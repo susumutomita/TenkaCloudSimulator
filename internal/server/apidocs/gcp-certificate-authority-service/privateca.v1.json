@@ -1,0 +1,3055 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Certificate Authority Service v1",
+    "version": "v1",
+    "description": "Google Cloud Certificate Authority Service on the local simulator. The certificates and revocation lists are real: other tools verify them. The keys of the authorities are plaintext in the state file. Trust no authority of the simulator outside a test. The configured project owner can use the API. The simulator does not evaluate Google IAM."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/privateca/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Pools"
+    },
+    {
+      "name": "Authorities"
+    },
+    {
+      "name": "Revocation lists"
+    },
+    {
+      "name": "Certificates"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "Operations"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/caPools": {
+      "post": {
+        "operationId": "locations.caPools.create",
+        "summary": "Create a pool",
+        "description": "Creates a pool for certificate authorities, with the rules for the certificates that they issue.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "caPoolId",
+            "in": "query",
+            "required": false,
+            "description": "Required. The ID of the new resource.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaPool"
+              },
+              "example": {
+                "tier": "ENTERPRISE",
+                "publishingOptions": {
+                  "publishCrl": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.caPools.list",
+        "summary": "List pools",
+        "description": "Lists the pools of a location by name.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCaPoolsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}": {
+      "get": {
+        "operationId": "locations.caPools.get",
+        "summary": "Get a pool",
+        "description": "Returns a pool.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaPool"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.caPools.patch",
+        "summary": "Change a pool",
+        "description": "Changes the fields that updateMask names.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. issuancePolicy, publishingOptions or labels.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaPool"
+              },
+              "example": {
+                "issuancePolicy": {
+                  "maximumLifetime": "86400s"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.caPools.delete",
+        "summary": "Delete a pool",
+        "description": "Deletes a pool that has no authorities, also none in their grace period.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}:fetchCaCerts": {
+      "post": {
+        "operationId": "locations.caPools.fetchCaCerts",
+        "summary": "Read the chains",
+        "description": "Returns the chain of each active authority of the pool.",
+        "tags": [
+          "Pools"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools/fetchCaCerts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchCaCertsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities": {
+      "post": {
+        "operationId": "locations.caPools.certificateAuthorities.create",
+        "summary": "Create an authority",
+        "description": "Makes a key and a root certificate, or the signing request of a subordinate authority. A root is STAGED at first.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "name": "certificateAuthorityId",
+            "in": "query",
+            "required": false,
+            "description": "Required. The ID of the new resource.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateAuthority"
+              },
+              "example": {
+                "type": "SELF_SIGNED",
+                "keySpec": {
+                  "algorithm": "EC_P256_SHA256"
+                },
+                "lifetime": "315360000s",
+                "config": {
+                  "subjectConfig": {
+                    "subject": {
+                      "commonName": "Test root",
+                      "organization": "Test"
+                    }
+                  },
+                  "x509Config": {
+                    "caOptions": {
+                      "isCa": true
+                    },
+                    "keyUsage": {
+                      "baseKeyUsage": {
+                        "certSign": true,
+                        "crlSign": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.caPools.certificateAuthorities.list",
+        "summary": "List authorities",
+        "description": "Lists the authorities of a pool by name.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCertificateAuthoritiesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}": {
+      "get": {
+        "operationId": "locations.caPools.certificateAuthorities.get",
+        "summary": "Get an authority",
+        "description": "Returns an authority with its chain. No reply has its private key.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateAuthority"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.caPools.certificateAuthorities.patch",
+        "summary": "Change an authority",
+        "description": "Changes the fields that updateMask names.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. labels, userDefinedAccessUrls, or subordinateConfig after the activation.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateAuthority"
+              },
+              "example": {
+                "labels": {
+                  "team": "red"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.caPools.certificateAuthorities.delete",
+        "summary": "Delete an authority",
+        "description": "Deletes an authority that is not enabled, with its key and certificates, after a grace period of 30 days.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          },
+          {
+            "name": "skipGracePeriod",
+            "in": "query",
+            "required": false,
+            "description": "Erases it at once.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "ignoreActiveCertificates",
+            "in": "query",
+            "required": false,
+            "description": "Deletes it also with certificates that are valid.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}:fetch": {
+      "get": {
+        "operationId": "locations.caPools.certificateAuthorities.fetch",
+        "summary": "Read the signing request",
+        "description": "Returns the signing request of a subordinate authority that waits for its activation.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/fetch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchCertificateAuthorityCsrResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}:activate": {
+      "post": {
+        "operationId": "locations.caPools.certificateAuthorities.activate",
+        "summary": "Activate an authority",
+        "description": "Takes the certificate that was signed for the request of a subordinate authority. The authority is STAGED after that.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/activate"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateCertificateAuthorityRequest"
+              },
+              "example": {
+                "pemCaCertificate": "-----BEGIN CERTIFICATE-----",
+                "subordinateConfig": {
+                  "certificateAuthority": "projects/tenkacloud-local/locations/us-central1/caPools/root/certificateAuthorities/root"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}:enable": {
+      "post": {
+        "operationId": "locations.caPools.certificateAuthorities.enable",
+        "summary": "Enable an authority",
+        "description": "The pool uses it for new certificates.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/enable"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}:disable": {
+      "post": {
+        "operationId": "locations.caPools.certificateAuthorities.disable",
+        "summary": "Disable an authority",
+        "description": "It issues nothing, but still signs revocation lists.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/disable"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisableCertificateAuthorityRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}:undelete": {
+      "post": {
+        "operationId": "locations.caPools.certificateAuthorities.undelete",
+        "summary": "Restore an authority",
+        "description": "Brings an authority back during the grace period. It is DISABLED after that.",
+        "tags": [
+          "Authorities"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities/undelete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}/certificateRevocationLists": {
+      "get": {
+        "operationId": "locations.caPools.certificateAuthorities.certificateRevocationLists.list",
+        "summary": "List revocation lists",
+        "description": "Lists the revocation lists of an authority, the oldest first.",
+        "tags": [
+          "Revocation lists"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities.certificateRevocationLists/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCertificateRevocationListsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificateAuthorities/{certificateAuthority}/certificateRevocationLists/{certificateRevocationList}": {
+      "get": {
+        "operationId": "locations.caPools.certificateAuthorities.certificateRevocationLists.get",
+        "summary": "Get a revocation list",
+        "description": "Returns a signed revocation list.",
+        "tags": [
+          "Revocation lists"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificateAuthorities.certificateRevocationLists/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificateAuthority"
+          },
+          {
+            "$ref": "#/components/parameters/certificateRevocationList"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateRevocationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificates": {
+      "post": {
+        "operationId": "locations.caPools.certificates.create",
+        "summary": "Issue a certificate",
+        "description": "Signs a certificate for a signing request, or for a config with a public key.",
+        "tags": [
+          "Certificates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "name": "certificateId",
+            "in": "query",
+            "required": false,
+            "description": "Required in a pool of the tier ENTERPRISE.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issuingCertificateAuthorityId",
+            "in": "query",
+            "required": false,
+            "description": "An authority of the pool that is ENABLED or STAGED.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "validateOnly",
+            "in": "query",
+            "required": false,
+            "description": "Stores nothing and returns no pemCertificate.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Certificate"
+              },
+              "example": {
+                "lifetime": "86400s",
+                "pemCsr": "-----BEGIN CERTIFICATE REQUEST-----"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.caPools.certificates.list",
+        "summary": "List certificates",
+        "description": "Lists the certificates of a pool by name.",
+        "tags": [
+          "Certificates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCertificatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificates/{certificate}": {
+      "get": {
+        "operationId": "locations.caPools.certificates.get",
+        "summary": "Get a certificate",
+        "description": "Returns a certificate with its chain.",
+        "tags": [
+          "Certificates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.caPools.certificates.patch",
+        "summary": "Change the labels",
+        "description": "Changes the labels of a certificate.",
+        "tags": [
+          "Certificates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificate"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. labels",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Certificate"
+              },
+              "example": {
+                "labels": {
+                  "team": "red"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/caPools/{caPool}/certificates/{certificate}:revoke": {
+      "post": {
+        "operationId": "locations.caPools.certificates.revoke",
+        "summary": "Revoke a certificate",
+        "description": "Revokes a certificate for good. With publishCrl of the pool a new revocation list is signed at once.",
+        "tags": [
+          "Certificates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.caPools.certificates/revoke"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/caPool"
+          },
+          {
+            "$ref": "#/components/parameters/certificate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeCertificateRequest"
+              },
+              "example": {
+                "reason": "KEY_COMPROMISE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/certificateTemplates": {
+      "post": {
+        "operationId": "locations.certificateTemplates.create",
+        "summary": "Create a template",
+        "description": "Creates rules and values that a request for a certificate can name.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.certificateTemplates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "certificateTemplateId",
+            "in": "query",
+            "required": false,
+            "description": "Required. The ID of the new resource.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateTemplate"
+              },
+              "example": {
+                "predefinedValues": {
+                  "keyUsage": {
+                    "extendedKeyUsage": {
+                      "serverAuth": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.certificateTemplates.list",
+        "summary": "List templates",
+        "description": "Lists the templates of a location by name.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.certificateTemplates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCertificateTemplatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/certificateTemplates/{certificateTemplate}": {
+      "get": {
+        "operationId": "locations.certificateTemplates.get",
+        "summary": "Get a template",
+        "description": "Returns a template.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.certificateTemplates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/certificateTemplate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.certificateTemplates.patch",
+        "summary": "Change a template",
+        "description": "Changes the fields that updateMask names.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.certificateTemplates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/certificateTemplate"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. description, predefinedValues, identityConstraints, passthroughExtensions, maximumLifetime or labels.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateTemplate"
+              },
+              "example": {
+                "description": "Web servers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.certificateTemplates.delete",
+        "summary": "Delete a template",
+        "description": "Deletes a template. The certificates that it made stay.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.certificateTemplates/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/certificateTemplate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations": {
+      "get": {
+        "operationId": "locations.operations.list",
+        "summary": "List operations",
+        "description": "Lists the newest 100 operations of the project that are in the location.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOperationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations/{operation}": {
+      "get": {
+        "operationId": "locations.operations.get",
+        "summary": "Get an operation",
+        "description": "Returns an operation. Each is done when it is first returned.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/certificate-authority-service/docs/reference/rest/v1/projects.locations.operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A region that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "caPool": {
+        "name": "caPool",
+        "in": "path",
+        "required": true,
+        "description": "Pool ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "certificateAuthority": {
+        "name": "certificateAuthority",
+        "in": "path",
+        "required": true,
+        "description": "Authority ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "certificate": {
+        "name": "certificate",
+        "in": "path",
+        "required": true,
+        "description": "Certificate ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "certificateRevocationList": {
+        "name": "certificateRevocationList",
+        "in": "path",
+        "required": true,
+        "description": "The ID that the list method returns.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "certificateTemplate": {
+        "name": "certificateTemplate",
+        "in": "path",
+        "required": true,
+        "description": "Template ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "CaPool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "tier": {
+            "type": "string",
+            "description": "ENTERPRISE or DEVOPS. The certificates of DEVOPS are not stored: they cannot be read or revoked. It cannot be changed."
+          },
+          "issuancePolicy": {
+            "$ref": "#/components/schemas/IssuancePolicy"
+          },
+          "publishingOptions": {
+            "$ref": "#/components/schemas/PublishingOptions"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "tier"
+        ]
+      },
+      "PublishingOptions": {
+        "type": "object",
+        "properties": {
+          "publishCrl": {
+            "type": "boolean",
+            "description": "Makes revocation lists for the methods of the API. The simulator serves them at no URL."
+          },
+          "publishCaCert": {
+            "type": "boolean",
+            "description": "false only."
+          },
+          "encodingFormat": {
+            "type": "string",
+            "description": "PEM only."
+          }
+        }
+      },
+      "IssuancePolicy": {
+        "type": "object",
+        "properties": {
+          "allowedKeyTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllowedKeyType"
+            }
+          },
+          "maximumLifetime": {
+            "type": "string",
+            "description": "A longer lifetime is cut."
+          },
+          "backdateDuration": {
+            "type": "string",
+            "description": "At most 172800s."
+          },
+          "allowRequesterSpecifiedNotBeforeTime": {
+            "type": "boolean"
+          },
+          "allowedIssuanceModes": {
+            "$ref": "#/components/schemas/IssuanceModes"
+          },
+          "baselineValues": {
+            "$ref": "#/components/schemas/X509Parameters",
+            "description": "Extensions of every certificate of the pool."
+          },
+          "identityConstraints": {
+            "$ref": "#/components/schemas/CertificateIdentityConstraints"
+          },
+          "passthroughExtensions": {
+            "$ref": "#/components/schemas/CertificateExtensionConstraints"
+          }
+        }
+      },
+      "AllowedKeyType": {
+        "type": "object",
+        "properties": {
+          "rsa": {
+            "$ref": "#/components/schemas/RsaKeyType"
+          },
+          "ellipticCurve": {
+            "$ref": "#/components/schemas/EcKeyType"
+          }
+        }
+      },
+      "RsaKeyType": {
+        "type": "object",
+        "properties": {
+          "minModulusSize": {
+            "type": "string",
+            "format": "int64"
+          },
+          "maxModulusSize": {
+            "type": "string",
+            "format": "int64"
+          }
+        }
+      },
+      "EcKeyType": {
+        "type": "object",
+        "properties": {
+          "signatureAlgorithm": {
+            "type": "string",
+            "description": "ECDSA_P256, ECDSA_P384 or EDDSA_25519."
+          }
+        }
+      },
+      "IssuanceModes": {
+        "type": "object",
+        "properties": {
+          "allowCsrBasedIssuance": {
+            "type": "boolean"
+          },
+          "allowConfigBasedIssuance": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CertificateIdentityConstraints": {
+        "type": "object",
+        "properties": {
+          "allowSubjectPassthrough": {
+            "type": "boolean"
+          },
+          "allowSubjectAltNamesPassthrough": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CertificateExtensionConstraints": {
+        "type": "object",
+        "properties": {
+          "knownExtensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "BASE_KEY_USAGE, EXTENDED_KEY_USAGE, CA_OPTIONS, POLICY_IDS, AIA_OCSP_SERVERS or NAME_CONSTRAINTS. Others that a request has are left out."
+          },
+          "additionalExtensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          }
+        }
+      },
+      "ObjectId": {
+        "type": "object",
+        "properties": {
+          "objectIdPath": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "objectIdPath"
+        ]
+      },
+      "X509Parameters": {
+        "type": "object",
+        "properties": {
+          "keyUsage": {
+            "$ref": "#/components/schemas/KeyUsage"
+          },
+          "caOptions": {
+            "$ref": "#/components/schemas/CaOptions"
+          },
+          "policyIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          },
+          "aiaOcspServers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nameConstraints": {
+            "$ref": "#/components/schemas/NameConstraints"
+          },
+          "additionalExtensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/X509Extension"
+            }
+          }
+        }
+      },
+      "KeyUsage": {
+        "type": "object",
+        "properties": {
+          "baseKeyUsage": {
+            "$ref": "#/components/schemas/KeyUsageOptions"
+          },
+          "extendedKeyUsage": {
+            "$ref": "#/components/schemas/ExtendedKeyUsageOptions"
+          },
+          "unknownExtendedKeyUsages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          }
+        }
+      },
+      "KeyUsageOptions": {
+        "type": "object",
+        "properties": {
+          "digitalSignature": {
+            "type": "boolean"
+          },
+          "contentCommitment": {
+            "type": "boolean"
+          },
+          "keyEncipherment": {
+            "type": "boolean"
+          },
+          "dataEncipherment": {
+            "type": "boolean"
+          },
+          "keyAgreement": {
+            "type": "boolean"
+          },
+          "certSign": {
+            "type": "boolean"
+          },
+          "crlSign": {
+            "type": "boolean"
+          },
+          "encipherOnly": {
+            "type": "boolean"
+          },
+          "decipherOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExtendedKeyUsageOptions": {
+        "type": "object",
+        "properties": {
+          "serverAuth": {
+            "type": "boolean"
+          },
+          "clientAuth": {
+            "type": "boolean"
+          },
+          "codeSigning": {
+            "type": "boolean"
+          },
+          "emailProtection": {
+            "type": "boolean"
+          },
+          "timeStamping": {
+            "type": "boolean"
+          },
+          "ocspSigning": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CaOptions": {
+        "type": "object",
+        "properties": {
+          "isCa": {
+            "type": "boolean"
+          },
+          "maxIssuerPathLength": {
+            "type": "integer"
+          }
+        }
+      },
+      "NameConstraints": {
+        "type": "object",
+        "properties": {
+          "critical": {
+            "type": "boolean"
+          },
+          "permittedDnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedDnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permittedIpRanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedIpRanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permittedEmailAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedEmailAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permittedUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "X509Extension": {
+        "type": "object",
+        "properties": {
+          "objectId": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string",
+            "description": "Base64 of the DER value."
+          }
+        },
+        "required": [
+          "objectId",
+          "value"
+        ]
+      },
+      "CertificateConfig": {
+        "type": "object",
+        "properties": {
+          "subjectConfig": {
+            "$ref": "#/components/schemas/SubjectConfig"
+          },
+          "x509Config": {
+            "$ref": "#/components/schemas/X509Parameters"
+          },
+          "publicKey": {
+            "$ref": "#/components/schemas/PublicKey",
+            "description": "Required for a certificate, not for an authority."
+          }
+        },
+        "required": [
+          "subjectConfig"
+        ]
+      },
+      "SubjectConfig": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "subjectAltName": {
+            "$ref": "#/components/schemas/SubjectAltNames"
+          }
+        }
+      },
+      "Subject": {
+        "type": "object",
+        "properties": {
+          "rdnSequence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativeDistinguishedName"
+            },
+            "description": "Instead of the other members."
+          },
+          "commonName": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "organizationalUnit": {
+            "type": "string"
+          },
+          "locality": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "streetAddress": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          }
+        }
+      },
+      "RelativeDistinguishedName": {
+        "type": "object",
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeTypeAndValue"
+            }
+          }
+        },
+        "required": [
+          "attributes"
+        ]
+      },
+      "AttributeTypeAndValue": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "objectId": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "SubjectAltNames": {
+        "type": "object",
+        "properties": {
+          "dnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ipAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PublicKey": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "PEM only."
+          },
+          "key": {
+            "type": "string",
+            "description": "Base64 of the PEM text."
+          }
+        },
+        "required": [
+          "format",
+          "key"
+        ]
+      },
+      "CertificateAuthority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "type": {
+            "type": "string",
+            "description": "SELF_SIGNED or SUBORDINATE."
+          },
+          "tier": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "config": {
+            "$ref": "#/components/schemas/CertificateConfig"
+          },
+          "lifetime": {
+            "type": "string"
+          },
+          "keySpec": {
+            "$ref": "#/components/schemas/KeyVersionSpec"
+          },
+          "subordinateConfig": {
+            "$ref": "#/components/schemas/SubordinateConfig",
+            "description": "Set by the activation."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only. ENABLED, DISABLED, STAGED, AWAITING_USER_ACTIVATION or DELETED."
+          },
+          "pemCaCertificates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Output only. The authority first and the root last."
+          },
+          "caCertificateDescriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateDescription"
+            },
+            "description": "Output only."
+          },
+          "userDefinedAccessUrls": {
+            "$ref": "#/components/schemas/UserDefinedAccessUrls",
+            "description": "URLs for the certificates that it issues. The simulator puts nothing there."
+          },
+          "deleteTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "expireTime": {
+            "type": "string",
+            "description": "Output only. When a deleted authority is erased."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "type",
+          "config",
+          "lifetime",
+          "keySpec"
+        ]
+      },
+      "KeyVersionSpec": {
+        "type": "object",
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "description": "RSA_PSS_2048_SHA256, RSA_PSS_3072_SHA256, RSA_PSS_4096_SHA256, RSA_PKCS1_2048_SHA256, RSA_PKCS1_3072_SHA256, RSA_PKCS1_4096_SHA256, EC_P256_SHA256 or EC_P384_SHA384."
+          }
+        },
+        "required": [
+          "algorithm"
+        ]
+      },
+      "SubordinateConfig": {
+        "type": "object",
+        "properties": {
+          "certificateAuthority": {
+            "type": "string",
+            "description": "The name of the issuer, if it is one of this project."
+          },
+          "pemIssuerChain": {
+            "$ref": "#/components/schemas/SubordinateConfigChain"
+          }
+        }
+      },
+      "SubordinateConfigChain": {
+        "type": "object",
+        "properties": {
+          "pemCertificates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The issuer first and the root last."
+          }
+        },
+        "required": [
+          "pemCertificates"
+        ]
+      },
+      "UserDefinedAccessUrls": {
+        "type": "object",
+        "properties": {
+          "aiaIssuingCertificateUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "crlAccessUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ActivateCertificateAuthorityRequest": {
+        "type": "object",
+        "properties": {
+          "pemCaCertificate": {
+            "type": "string"
+          },
+          "subordinateConfig": {
+            "$ref": "#/components/schemas/SubordinateConfig"
+          }
+        },
+        "required": [
+          "pemCaCertificate",
+          "subordinateConfig"
+        ]
+      },
+      "DisableCertificateAuthorityRequest": {
+        "type": "object",
+        "properties": {
+          "ignoreDependentResources": {
+            "type": "boolean",
+            "description": "Without effect: nothing in the simulator depends on an authority."
+          }
+        }
+      },
+      "FetchCertificateAuthorityCsrResponse": {
+        "type": "object",
+        "properties": {
+          "pemCsr": {
+            "type": "string"
+          }
+        }
+      },
+      "FetchCaCertsResponse": {
+        "type": "object",
+        "properties": {
+          "caCerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertChain"
+            }
+          }
+        }
+      },
+      "CertChain": {
+        "type": "object",
+        "properties": {
+          "certificates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Certificate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "config": {
+            "$ref": "#/components/schemas/CertificateConfig",
+            "description": "Either this or pemCsr."
+          },
+          "pemCsr": {
+            "type": "string"
+          },
+          "lifetime": {
+            "type": "string",
+            "description": "Cut to the maximum of the policies and to the lives of the issuers."
+          },
+          "certificateTemplate": {
+            "type": "string",
+            "description": "The name of a template of the same location."
+          },
+          "subjectMode": {
+            "type": "string",
+            "description": "DEFAULT or RDN_SEQUENCE, which keeps the subject of a signing request as it is."
+          },
+          "requestedNotBeforeTime": {
+            "type": "string",
+            "description": "In the last 48 hours, if the policy allows it."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "issuerCertificateAuthority": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "pemCertificate": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "pemCertificateChain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Output only."
+          },
+          "certificateDescription": {
+            "$ref": "#/components/schemas/CertificateDescription",
+            "description": "Output only."
+          },
+          "revocationDetails": {
+            "$ref": "#/components/schemas/RevocationDetails",
+            "description": "Output only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "lifetime"
+        ]
+      },
+      "CertificateDescription": {
+        "type": "object",
+        "properties": {
+          "subjectDescription": {
+            "$ref": "#/components/schemas/SubjectDescription"
+          },
+          "x509Description": {
+            "$ref": "#/components/schemas/X509Parameters"
+          },
+          "publicKey": {
+            "$ref": "#/components/schemas/PublicKey"
+          },
+          "subjectKeyId": {
+            "$ref": "#/components/schemas/KeyId"
+          },
+          "authorityKeyId": {
+            "$ref": "#/components/schemas/KeyId"
+          },
+          "crlDistributionPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aiaIssuingCertificateUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "certFingerprint": {
+            "$ref": "#/components/schemas/CertificateFingerprint"
+          },
+          "tbsCertificateDigest": {
+            "type": "string"
+          }
+        }
+      },
+      "SubjectDescription": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "subjectAltName": {
+            "$ref": "#/components/schemas/SubjectAltNames"
+          },
+          "hexSerialNumber": {
+            "type": "string"
+          },
+          "lifetime": {
+            "type": "string"
+          },
+          "notBeforeTime": {
+            "type": "string"
+          },
+          "notAfterTime": {
+            "type": "string"
+          }
+        }
+      },
+      "KeyId": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateFingerprint": {
+        "type": "object",
+        "properties": {
+          "sha256Hash": {
+            "type": "string"
+          }
+        }
+      },
+      "RevocationDetails": {
+        "type": "object",
+        "properties": {
+          "revocationState": {
+            "type": "string"
+          },
+          "revocationTime": {
+            "type": "string"
+          }
+        }
+      },
+      "RevokeCertificateRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "KEY_COMPROMISE, CERTIFICATE_AUTHORITY_COMPROMISE, AFFILIATION_CHANGED, SUPERSEDED, CESSATION_OF_OPERATION, CERTIFICATE_HOLD, PRIVILEGE_WITHDRAWN or ATTRIBUTE_AUTHORITY_COMPROMISE."
+          }
+        }
+      },
+      "CertificateRevocationList": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "string",
+            "format": "int64"
+          },
+          "revokedCertificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevokedCertificate"
+            }
+          },
+          "pemCrl": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "ACTIVE for the newest list, SUPERSEDED for the others."
+          },
+          "revisionId": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string"
+          }
+        }
+      },
+      "RevokedCertificate": {
+        "type": "object",
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "hexSerialNumber": {
+            "type": "string"
+          },
+          "revocationReason": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "description": {
+            "type": "string"
+          },
+          "predefinedValues": {
+            "$ref": "#/components/schemas/X509Parameters"
+          },
+          "identityConstraints": {
+            "$ref": "#/components/schemas/CertificateIdentityConstraints"
+          },
+          "passthroughExtensions": {
+            "$ref": "#/components/schemas/CertificateExtensionConstraints"
+          },
+          "maximumLifetime": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/OperationMetadata"
+          },
+          "response": {
+            "type": "object",
+            "description": "The resource, with its type in @type."
+          }
+        }
+      },
+      "OperationMetadata": {
+        "type": "object",
+        "properties": {
+          "createTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "verb": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "ListCaPoolsResponse": {
+        "type": "object",
+        "properties": {
+          "caPools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaPool"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListCertificateAuthoritiesResponse": {
+        "type": "object",
+        "properties": {
+          "certificateAuthorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateAuthority"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListCertificatesResponse": {
+        "type": "object",
+        "properties": {
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Certificate"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListCertificateRevocationListsResponse": {
+        "type": "object",
+        "properties": {
+          "certificateRevocationLists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateRevocationList"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListCertificateTemplatesResponse": {
+        "type": "object",
+        "properties": {
+          "certificateTemplates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateTemplate"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListOperationsResponse": {
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

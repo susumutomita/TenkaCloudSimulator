@@ -121,7 +121,7 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 - 学習用であり、本番クラウドの代替ではありません。API・IAM・画面の挙動は限定的です。
   記載のないサービスや操作は未対応で、ロードマップは実装済み機能ではありません。
-- Secrets Managerの値やKMSの鍵はローカルのSQLiteに保存します。実際の秘密情報の保管には使わないでください。
+- Secrets Managerの値やKMSの鍵、Google Cloudの秘密、パラメーター、鍵、認証局の鍵は、ローカルのSQLiteに平文で保存します。実際の秘密情報の保管には使わないでください。
 - **チームごとに別のプロセス・SQLite・operator token**を用意します。ユーザー認証、プロキシ経路の認可、
   IDに固定した参加者トークンの発行はホスト側の責務です。IAMのID選択やlocalhostへの接続だけではチームを隔離できません。
 - Google Cloud Storage・Azure Blobの認可はローカルの所有者設定であり、Google IAM・Azure RBACではありません。

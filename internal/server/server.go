@@ -513,6 +513,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPDNSConsoleCapability(r, capabilities, cloudConfig)
 		addGCPTraceCapability(r, capabilities, cloudConfig)
 		addGCPErrorReportingCapability(r, capabilities, cloudConfig)
+		addGCPSecurityCapabilities(r, capabilities, cloudConfig)
 		addGCPProfilerCapability(r, capabilities, cloudConfig)
 		addGCPBatchCapability(r, capabilities, cloudConfig)
 		addGCPCloudSQLCapability(r, capabilities, cloudConfig)

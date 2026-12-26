@@ -125,6 +125,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	security, err := newGCPSecurity(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
 		Subject: func(ctx context.Context) (string, bool) {
@@ -209,6 +213,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			tables.ServeHTTP(w, r)
 		case mediacdn.Owns(r):
 			mediaCDN.ServeHTTP(w, r)
+		case security.handler(r) != nil:
+			security.handler(r).ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):
