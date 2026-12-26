@@ -1217,6 +1217,24 @@ variables of its own, one update with `"Layers": []` and
 `"Environment": {"Variables": {}}` does the same. The queues and the bucket stay
 in the emulator.
 
+## ZIP functions in the AWS Emulator
+
+A ZIP function stays in the emulator even when `--aws-lambda-engine` is set.
+Tenka decides from the deployment package, so installing an engine or updating a
+stack cannot silently switch the runtime of a ZIP handler. For the Node.js and
+Python runtimes described above, Tenka can supply compatibility layers during
+stack preparation. A missing API does not trigger a retry in a container.
+
+For example, the Node.js layer adds the [Buffer](https://nodejs.org/docs/latest-v24.x/api/buffer.html)
+`Uint` spellings of the runtime's `UInt` methods. If `readUInt32BE` exists,
+`readUint32BE` uses that same method. Missing widths stay unavailable.
+
+This keeps ZIP deployments independent of a container engine and runtime
+images. The tradeoff is partial runtime compatibility. If a function needs a
+full runtime, package it as an image and use the explicit image path below.
+Reconsider running ZIPs in containers only with an explicit operator choice,
+a memory budget per environment and a way to keep service requests local.
+
 ## Run functions with a container image
 
 The AWS Emulator accepts a function with `PackageType: Image`, and every

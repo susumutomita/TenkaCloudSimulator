@@ -26,8 +26,20 @@ test("leaves the APIs that the runtime has", () => assert.ok(kept));
 for (const [owner, names] of [[AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
   for (const name of names) Object.defineProperty(owner, name, {value: undefined, writable: true, configurable: true});
 }
+const aliases = Object.getOwnPropertyNames(Buffer.prototype).filter(name => name.includes("Uint"));
+for (const name of aliases) delete Buffer.prototype[name];
 delete require.cache[require.resolve(path)];
 require(path);
+
+test("restores the Node.js Uint aliases including variable widths and BigInt", () => {
+  for (const name of aliases) assert.equal(Buffer.prototype[name], Buffer.prototype[name.replace("Uint", "UInt")], name);
+  const bytes = Buffer.alloc(8);
+  assert.equal(bytes.writeUintBE(0x123456, 1, 3), 4);
+  assert.equal(bytes.readUint32LE(0), 0x56341200);
+  assert.equal(bytes.writeBigUint64BE(1n, 0), 8);
+  assert.equal(bytes.readBigUint64LE(0), 1n << 56n);
+  assert.throws(() => bytes.readUint32BE(5), RangeError);
+});
 
 test("lets a bundled SDK extend the frozen awslambda object", () => {
   globalThis.awslambda.InvokeStore = "state";
