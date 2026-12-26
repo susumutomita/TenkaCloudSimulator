@@ -247,6 +247,9 @@ func (q *request) sgChange(group string, change func(tx *sql.Tx, vpc string, hav
 		if err := sgFits(tx, have, row{}); err != nil {
 			return err
 		}
+		if strings.HasPrefix(q.op.Name, "Revoke") {
+			return nil // It only makes room.
+		}
 		return withinBudget(tx) // The changes write their rows without this check.
 	})
 }
@@ -533,20 +536,16 @@ func (q *request) sgDescribeRules() (map[string]any, error) {
 			}
 			rules = append(rules, rule)
 		}
-		described := map[int]bool{}
 		for _, rule := range rules {
 			at := sgFind(have, rule)
 			if at < 0 {
 				return nil, sgMissing()
 			}
-			if described[at] {
-				return nil, invalid("The request describes the rule %s twice.", have[at].ID)
-			}
-			described[at] = true
 			rule.write(&have[at], q.e.cfg.Account)
 			if err := updateUnchecked(tx, have[at]); err != nil {
 				return nil, err
 			}
+			have[at].Generation++ // The request may describe the rule again.
 		}
 		return have, nil
 	})

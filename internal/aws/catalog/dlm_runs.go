@@ -415,11 +415,15 @@ func (r *lifecycleRun) act(ctx context.Context, p dlmPolicy, fired []dlmRule) er
 	if err != nil {
 		return err
 	}
+	expired := p.expired(snapshots, exists, managed, r.now)
+	if len(expired) == 0 {
+		return nil
+	}
 	rules, err := rbinRulesOf(r.tx, r.policy.Region)
 	if err != nil {
 		return err
 	}
-	for _, id := range p.expired(snapshots, exists, managed, r.now) {
+	for _, id := range expired {
 		if err := need(EBSARN("snapshot", r.policy.Region, id), "ec2:DeleteSnapshot"); err != nil {
 			return err
 		}

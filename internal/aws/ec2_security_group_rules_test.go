@@ -109,8 +109,12 @@ func TestEC2SecurityGroupRulesNameTheirSources(t *testing.T) {
 	refused("InvalidPermission.Duplicate", "ModifySecurityGroupRules", change(source+"CidrIpv4", "0.0.0.0/0")...)
 	refused("InvalidParameterValue", "ModifySecurityGroupRules", change(source+"CidrIpv4", "10.0.0.0/8", source+"CidrIpv6", "::/0")...)
 	ok("ModifySecurityGroupRules", change(source+"CidrIpv4", "10.0.0.0/8")...)
+	ok("UpdateSecurityGroupRuleDescriptionsIngress", "GroupId", db, "SecurityGroupRuleDescription.1.SecurityGroupRuleId", id, "SecurityGroupRuleDescription.1.Description", "first",
+		"SecurityGroupRuleDescription.2.SecurityGroupRuleId", id, "SecurityGroupRuleDescription.2.Description", "last")
+	if answer := ok("DescribeSecurityGroupRules", "SecurityGroupRuleId.1", id); !strings.Contains(answer, "<description>last</description>") {
+		t.Fatal(answer)
+	}
 	ok("UpdateSecurityGroupRuleDescriptionsIngress", rule(db, "tcp", "5432", "5432", "IpRanges.1.CidrIp", "10.0.0.0/8", "IpRanges.1.Description", "inside")...)
-	refused("InvalidParameterValue", "UpdateSecurityGroupRuleDescriptionsIngress", "GroupId", db, "SecurityGroupRuleDescription.1.SecurityGroupRuleId", id, "SecurityGroupRuleDescription.2.SecurityGroupRuleId", id)
 	if answer := ok("DescribeSecurityGroupRules", "SecurityGroupRuleId.1", id); !strings.Contains(answer, "<cidrIpv4>10.0.0.0/8</cidrIpv4><description>inside</description>") || strings.Contains(answer, web) {
 		t.Fatal(answer)
 	}
