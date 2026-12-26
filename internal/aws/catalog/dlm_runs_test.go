@@ -182,7 +182,7 @@ func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
 	age, now := dlmPolicy{id: id, rules: []dlmRule{{name: "old", age: 1, unit: "DAYS"}}}, h.now
 	expired := map[string]string{dlmTagPolicy: id, dlmTagSchedule: "old", dlmTagExpires: now.Format(time.RFC3339)}
 	kept := map[string]string{dlmTagPolicy: id, dlmTagSchedule: "old", dlmTagExpires: now.Add(time.Second).Format(time.RFC3339)}
-	list := []EBSSnapshot{{ID: "1", VolumeID: "gone", Tags: expired}, {ID: "2", VolumeID: "gone", Tags: expired}, {ID: "3", VolumeID: "untagged", Tags: expired}, {ID: "4", VolumeID: "untagged", Tags: expired},
+	list := []EBSSnapshot{{ID: "0", VolumeID: "gone", Tags: expired, Released: true}, {ID: "1", VolumeID: "gone", Tags: expired}, {ID: "2", VolumeID: "gone", Tags: expired}, {ID: "3", VolumeID: "untagged", Tags: expired}, {ID: "4", VolumeID: "untagged", Tags: expired},
 		{ID: "5", VolumeID: "live", Tags: expired}, {ID: "6", VolumeID: "live", Tags: kept}, {ID: "7", VolumeID: "live", Tags: expired}, {ID: "8", VolumeID: "live"}}
 	if got := age.expired(list, map[string]bool{"untagged": true, "live": true}, map[string]bool{"live": true}, now); strings.Join(got, "") != "51" {
 		t.Fatal("age retention", got)

@@ -40,6 +40,6 @@
   {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${copy}"}},
   {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${second}"}},
   {"op": "list_snapshot_blocks", "args": {"SnapshotId": "${child}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"client": "ec2", "op": "describe_snapshots", "args": {}, "expect": {"Snapshots#count": 0}}
+  {"client": "ec2", "op": "describe_snapshots", "args": {"SnapshotIds": ["${child}"]}, "error": "InvalidSnapshot.NotFound", "status": 400}
  ]
 }

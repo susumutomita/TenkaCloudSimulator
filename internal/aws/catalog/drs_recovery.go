@@ -71,11 +71,11 @@ func drsReplicationState(server row) string {
 // drsEndReplication stops or disconnects a server. Both delete its points in
 // time, as the API reference documents.
 func drsEndReplication(state string) func(*request, *sql.Tx, *row) error {
-	return func(_ *request, tx *sql.Tx, r *row) error {
+	return func(q *request, tx *sql.Tx, r *row) error {
 		if current := drsReplicationState(*r); current == state || current == replicationDisconnected {
 			return serverConflict("The replication of the source server %s is already %s.", r.ID, current)
 		}
-		return endReplication(tx, r, state)
+		return endReplication(tx, q.now(), r, state)
 	}
 }
 

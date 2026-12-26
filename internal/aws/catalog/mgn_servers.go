@@ -214,7 +214,7 @@ func mgnDisconnect(q *request, tx *sql.Tx, r *row) error {
 	if mgnState(*r) == "DISCONNECTED" {
 		return serverConflict("The source server %s is already disconnected.", r.ID)
 	}
-	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+	if err := endReplication(tx, q.now(), r, replicationDisconnected); err != nil {
 		return err
 	}
 	mgnSetState(*r, "DISCONNECTED")
@@ -236,8 +236,8 @@ func mgnArchive(q *request, tx *sql.Tx, r *row) error {
 
 // mgnDelete serves DeleteSourceServer. Every server may be deleted; its staged
 // data and its application membership go with it.
-func mgnDelete(_ *request, tx *sql.Tx, r *row) error {
-	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+func mgnDelete(q *request, tx *sql.Tx, r *row) error {
+	if err := endReplication(tx, q.now(), r, replicationDisconnected); err != nil {
 		return err
 	}
 	return deleteRow(tx, *r)

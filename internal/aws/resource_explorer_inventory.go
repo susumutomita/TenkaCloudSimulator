@@ -141,7 +141,7 @@ var reInventorySources = []reInventorySource{
 			}
 			return catalog.InventoryResource{ARN: networkARN(values[0], kind, values[1]), ResourceType: "ec2:" + kind, Region: values[0], Tags: tags}, true, nil
 		}},
-	{table: "aws_ebs_resources", query: `SELECT region, id, kind, document FROM aws_ebs_resources`,
+	{table: "aws_ebs_resources", query: `SELECT region, id, kind, document FROM aws_ebs_resources WHERE json_extract(document,'$.Bin') IS NULL`,
 		row: func(scan func(...any) error) (catalog.InventoryResource, bool, error) {
 			values, targets := reStringColumns(4)
 			if err := scan(targets...); err != nil {

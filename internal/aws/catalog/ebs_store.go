@@ -16,7 +16,8 @@ import (
 )
 
 // Amazon EBS volumes, snapshots and their blocks. This file is their only
-// writer. The EC2 Query API (internal/aws/ec2_volumes.go), the EBS direct APIs
+// writer, with ebs_protection.go for what protects a snapshot. The EC2 Query API
+// (internal/aws/ec2_volumes.go and ebs_ec2.go), the EBS direct APIs
 // (ebs_direct.go), Amazon Data Lifecycle Manager and the source servers of
 // AWS Elastic Disaster Recovery and AWS Transform MGN (source_servers.go) call
 // it inside their own transaction, so a snapshot is the same resource whichever
@@ -63,7 +64,8 @@ CREATE TABLE IF NOT EXISTS aws_ebs_block_map(
  owner TEXT NOT NULL REFERENCES aws_ebs_resources(id) ON DELETE CASCADE, block INTEGER NOT NULL CHECK(block>=0),
  checksum BLOB NOT NULL REFERENCES aws_ebs_blocks(checksum) ON DELETE RESTRICT, changed INTEGER NOT NULL,
  PRIMARY KEY(owner, block)) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS aws_ebs_block_map_checksum ON aws_ebs_block_map(checksum);`
+CREATE INDEX IF NOT EXISTS aws_ebs_block_map_checksum ON aws_ebs_block_map(checksum);
+CREATE TABLE IF NOT EXISTS aws_ebs_public_access(region TEXT PRIMARY KEY, state TEXT NOT NULL);`
 
 // InitEBSStorage creates the tables on open, also in an existing database.
 func InitEBSStorage(db *sql.DB) error { _, err := db.Exec(ebsSchema); return err }
@@ -90,9 +92,22 @@ type EBSVolume struct {
 	IOPS       int64  `json:",omitempty"`
 	Throughput int64  `json:",omitempty"`
 	SnapshotID string `json:",omitempty"`
-	Lineage    string
-	Created    time.Time
-	Tags       map[string]string
+	// SourceVolumeID is the volume that CopyVolumes copied.
+	SourceVolumeID string `json:",omitempty"`
+	Lineage        string
+	Created        time.Time
+	Tags           map[string]string
+	AutoEnableIO   bool             `json:",omitempty"`
+	Modified       *EBSModification `json:",omitempty"`
+	Bin            *EBSBin          `json:",omitempty"`
+}
+
+// EBSModification is the last ModifyVolume of a volume: when it was, and the
+// settings before it. The volume itself has the target settings.
+type EBSModification struct {
+	At                        time.Time
+	Type                      string
+	SizeGiB, IOPS, Throughput int64
 }
 
 // EBSSnapshot is the stored document of a snapshot.
@@ -113,8 +128,20 @@ type EBSSnapshot struct {
 	Deadline time.Time
 	Timeout  time.Duration `json:",omitempty"`
 	Tags     map[string]string
+	// Shared holds the accounts that may create volumes, and "all".
+	Shared  []string    `json:",omitempty"`
+	Lock    *EBSLock    `json:",omitempty"`
+	Tiering *EBSTiering `json:",omitempty"`
+	Bin     *EBSBin     `json:",omitempty"`
+	// Released marks a snapshot that its lifecycle policy no longer manages.
+	Released bool `json:",omitempty"`
 	// Blocks counts the written blocks, also those of a parent.
 	Blocks int64 `json:"-"`
+	// The clock decides these: the lock state or "", the tier, and the end of a
+	// temporary restore.
+	LockState     string    `json:"-"`
+	StorageTier   string    `json:"-"`
+	RestoreExpiry time.Time `json:"-"`
 }
 
 type ebsDocument interface{ EBSVolume | EBSSnapshot }
@@ -138,6 +165,8 @@ func (r ebsRecord) snapshot(now time.Time) (s EBSSnapshot, err error) {
 	if s.State == EBSPending && !now.Before(s.Deadline) {
 		s.State = EBSError
 	}
+	s.LockState = s.lockState(now)
+	s.StorageTier, s.RestoreExpiry = s.Tiering.at(now)
 	return s, err
 }
 
@@ -165,17 +194,31 @@ func ebsMissing(kind, id string) error {
 	return ebsRefuse("InvalidSnapshot.NotFound", "The snapshot '%s' does not exist.", id)
 }
 
-func ebsFind(db querier, kind, region, id string) (ebsRecord, error) {
+// ebsPlace tells whether a reader looks for resources in use or in the Recycle
+// Bin. Every reader names one, so what is in the bin cannot be used.
+type ebsPlace struct {
+	where string
+	args  []any
+}
+
+var ebsInUse = ebsPlace{where: " AND json_extract(document,'$.Bin') IS NULL"}
+
+// ebsInBin holds what Recycle Bin retains: after the exit time it is gone.
+func ebsInBin(now time.Time) ebsPlace {
+	return ebsPlace{" AND json_extract(document,'$.Bin.Exit')>?", []any{now.UnixMilli()}}
+}
+
+func ebsFind(db querier, place ebsPlace, kind, region, id string) (ebsRecord, error) {
 	r := ebsRecord{id: id, region: region}
-	err := db.QueryRow("SELECT seq, document FROM aws_ebs_resources WHERE id=? AND kind=? AND region=?", id, kind, region).Scan(&r.seq, &r.document)
+	err := db.QueryRow("SELECT seq, document FROM aws_ebs_resources WHERE id=? AND kind=? AND region=?"+place.where, append([]any{id, kind, region}, place.args...)...).Scan(&r.seq, &r.document)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ebsMissing(kind, id)
 	}
 	return r, err
 }
 
-func ebsList(db querier, kind, region string, each func(ebsRecord) error) error {
-	rows, err := db.Query("SELECT seq, id, document FROM aws_ebs_resources WHERE kind=? AND region=? ORDER BY seq", kind, region)
+func ebsList(db querier, place ebsPlace, kind, region string, each func(ebsRecord) error) error {
+	rows, err := db.Query("SELECT seq, id, document FROM aws_ebs_resources WHERE kind=? AND region=?"+place.where+" ORDER BY seq", append([]any{kind, region}, place.args...)...)
 	if err != nil {
 		return err
 	}
@@ -193,8 +236,12 @@ func ebsList(db querier, kind, region string, each func(ebsRecord) error) error 
 }
 
 // EBSVolumes returns the volumes of a Region in creation order.
-func EBSVolumes(db querier, region string) (out []EBSVolume, err error) {
-	err = ebsList(db, "volume", region, func(r ebsRecord) error {
+func EBSVolumes(db querier, region string) ([]EBSVolume, error) {
+	return ebsVolumes(db, ebsInUse, region)
+}
+
+func ebsVolumes(db querier, place ebsPlace, region string) (out []EBSVolume, err error) {
+	err = ebsList(db, place, "volume", region, func(r ebsRecord) error {
 		v, err := r.volume()
 		out = append(out, v)
 		return err
@@ -203,7 +250,11 @@ func EBSVolumes(db querier, region string) (out []EBSVolume, err error) {
 }
 
 // EBSSnapshots returns the snapshots of a Region in creation order.
-func EBSSnapshots(db querier, region string, now time.Time) (out []EBSSnapshot, err error) {
+func EBSSnapshots(db querier, region string, now time.Time) ([]EBSSnapshot, error) {
+	return ebsSnapshots(db, ebsInUse, region, now)
+}
+
+func ebsSnapshots(db querier, place ebsPlace, region string, now time.Time) (out []EBSSnapshot, err error) {
 	written := map[string]int64{}
 	rows, err := db.Query("SELECT owner, count(*) FROM aws_ebs_block_map GROUP BY owner")
 	if err != nil {
@@ -221,7 +272,7 @@ func EBSSnapshots(db querier, region string, now time.Time) (out []EBSSnapshot, 
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
-	err = ebsList(db, "snapshot", region, func(r ebsRecord) error {
+	err = ebsList(db, place, "snapshot", region, func(r ebsRecord) error {
 		s, err := r.snapshot(now)
 		s.Blocks = written[s.ID]
 		out = append(out, s)
@@ -231,11 +282,31 @@ func EBSSnapshots(db querier, region string, now time.Time) (out []EBSSnapshot, 
 }
 
 func ebsSnapshot(db querier, region, id string, now time.Time) (EBSSnapshot, error) {
-	r, err := ebsFind(db, "snapshot", region, id)
+	r, err := ebsFind(db, ebsInUse, "snapshot", region, id)
 	if err != nil {
 		return EBSSnapshot{}, err
 	}
 	return r.snapshot(now)
+}
+
+// ebsUsable returns a snapshot whose blocks can be read: a completed one that
+// is not in the archive tier.
+func ebsUsable(db querier, region, id string, now time.Time) (EBSSnapshot, error) {
+	s, err := ebsSnapshot(db, region, id, now)
+	if err == nil && s.State != EBSCompleted {
+		err = ebsRefuse("IncorrectState", "The snapshot '%s' is %s, not completed.", id, s.State)
+	} else if err == nil && s.StorageTier == ebsArchive {
+		err = ebsRefuse("IncorrectState", "The snapshot '%s' is archived; restore it with RestoreSnapshotTier first.", id)
+	}
+	return s, err
+}
+
+func ebsVolume(db querier, region, id string) (EBSVolume, error) {
+	r, err := ebsFind(db, ebsInUse, "volume", region, id)
+	if err != nil {
+		return EBSVolume{}, err
+	}
+	return r.volume()
 }
 
 // ebsReplay answers an idempotent retry: the resource an earlier request with
@@ -258,8 +329,12 @@ func ebsDigest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ebsInsert stores a new resource and maps the blocks of from to it.
-func ebsInsert[T ebsDocument](tx *sql.Tx, kind, region, id, token string, request []byte, document T, from string) error {
+// ebsInsert stores a new resource and maps the blocks of from to it. What is in
+// the Recycle Bin counts towards the limits, as AWS documents for volumes.
+func ebsInsert[T ebsDocument](tx *sql.Tx, now time.Time, kind, region, id, token string, request []byte, document T, from string) error {
+	if err := ebsSweep(tx, now); err != nil {
+		return err
+	}
 	limit, code := EBSVolumeLimit, "VolumeLimitExceeded"
 	if kind == "snapshot" {
 		limit, code = EBSSnapshotLimit, "SnapshotLimitExceeded"
@@ -269,7 +344,7 @@ func ebsInsert[T ebsDocument](tx *sql.Tx, kind, region, id, token string, reques
 		return err
 	}
 	if held >= limit {
-		return ebsRefuse(code, "The simulator holds at most %d EBS %ss per team.", limit, kind)
+		return ebsRefuse(code, "The simulator holds at most %d EBS %ss per team, with those in the Recycle Bin.", limit, kind)
 	}
 	raw, err := json.Marshal(document)
 	if err != nil {
@@ -291,8 +366,13 @@ func ebsUpdate[T ebsDocument](tx *sql.Tx, id string, document T) error {
 	return exactlyOne(tx.Exec("UPDATE aws_ebs_resources SET document=? WHERE id=?", string(raw), id))
 }
 
-// ebsRelease deletes block content that no volume or snapshot maps.
-func ebsRelease(tx *sql.Tx) error {
+// ebsSweep deletes what has left the Recycle Bin, and then the block content
+// that no volume or snapshot maps. Every change that adds or removes something
+// runs it, so no background work is needed.
+func ebsSweep(tx *sql.Tx, now time.Time) error {
+	if _, err := tx.Exec("DELETE FROM aws_ebs_resources WHERE json_extract(document,'$.Bin.Exit')<=?", now.UnixMilli()); err != nil {
+		return err
+	}
 	_, err := tx.Exec("DELETE FROM aws_ebs_blocks WHERE NOT EXISTS(SELECT 1 FROM aws_ebs_block_map m WHERE m.checksum=aws_ebs_blocks.checksum)")
 	return err
 }
@@ -360,7 +440,10 @@ func (v EBSVolume) PerformanceIOPS() int64 {
 }
 
 // CreateEBSVolume stores v, whose ID the caller chose and authorized. With a
-// SnapshotID the volume holds the blocks of that snapshot.
+// SnapshotID the volume holds the blocks of that snapshot, and with a
+// SourceVolumeID those of that volume, in the same zone. No document says that
+// the snapshots of a volume and of its copy can be compared, so a copy starts
+// its own lineage.
 func CreateEBSVolume(tx *sql.Tx, now time.Time, v EBSVolume, token string) (EBSVolume, error) {
 	request, err := json.Marshal(v)
 	if err != nil {
@@ -370,30 +453,31 @@ func CreateEBSVolume(tx *sql.Tx, now time.Time, v EBSVolume, token string) (EBSV
 		if err != nil {
 			return v, err
 		}
-		stored, err := ebsFind(tx, "volume", v.Region, id)
-		if err != nil {
-			return v, err
-		}
-		return stored.volume()
+		return ebsVolume(tx, v.Region, id)
 	}
 	v.Lineage, v.Created = v.ID, now
-	if v.SnapshotID != "" {
-		source, err := ebsSnapshot(tx, v.Region, v.SnapshotID, now)
+	from, least := v.SnapshotID, int64(0)
+	switch {
+	case v.SourceVolumeID != "":
+		source, err := ebsVolume(tx, v.Region, v.SourceVolumeID)
 		if err != nil {
 			return v, err
 		}
-		if source.State != EBSCompleted {
-			return v, ebsRefuse("IncorrectState", "The snapshot '%s' is %s, not completed.", source.ID, source.State)
+		from, least, v.Zone = source.ID, source.SizeGiB, source.Zone
+	case v.SnapshotID != "":
+		source, err := ebsUsable(tx, v.Region, v.SnapshotID, now)
+		if err != nil {
+			return v, err
 		}
-		if v.SizeGiB == 0 {
-			v.SizeGiB = source.SizeGiB
-		}
-		if v.SizeGiB < source.SizeGiB {
-			return v, ebsRefuse("InvalidParameterValue", "The size must be at least that of the snapshot, %d GiB.", source.SizeGiB)
-		}
-		v.Lineage = source.Lineage
-	} else if v.SizeGiB == 0 {
+		least, v.Lineage = source.SizeGiB, source.Lineage
+	case v.SizeGiB == 0:
 		return v, ebsRefuse("MissingParameter", "The request must contain the parameter size or snapshotId.")
+	}
+	if v.SizeGiB == 0 {
+		v.SizeGiB = least
+	}
+	if v.SizeGiB < least {
+		return v, ebsRefuse("InvalidParameterValue", "The size must be at least that of the source, %d GiB.", least)
 	}
 	if v.Type == "" {
 		v.Type = "gp2"
@@ -401,7 +485,7 @@ func CreateEBSVolume(tx *sql.Tx, now time.Time, v EBSVolume, token string) (EBSV
 	if err := v.settle(); err != nil {
 		return v, err
 	}
-	return v, ebsInsert(tx, "volume", v.Region, v.ID, token, request, v, v.SnapshotID)
+	return v, ebsInsert(tx, now, "volume", v.Region, v.ID, token, request, v, from)
 }
 
 // EBSVolumeChange holds the settings ModifyVolume received; zero is absent.
@@ -412,15 +496,12 @@ type EBSVolumeChange struct {
 
 // ModifyEBSVolume returns the volume before and after the change, which takes
 // effect at once.
-func ModifyEBSVolume(tx *sql.Tx, region, id string, change EBSVolumeChange) (before, after EBSVolume, err error) {
-	stored, err := ebsFind(tx, "volume", region, id)
-	if err != nil {
-		return before, after, err
-	}
-	if before, err = stored.volume(); err != nil {
+func ModifyEBSVolume(tx *sql.Tx, now time.Time, region, id string, change EBSVolumeChange) (before, after EBSVolume, err error) {
+	if before, err = ebsVolume(tx, region, id); err != nil {
 		return before, after, err
 	}
 	after = before
+	after.Modified = &EBSModification{now, before.Type, before.SizeGiB, before.PerformanceIOPS(), before.Throughput}
 	if change.SizeGiB != 0 {
 		after.SizeGiB = change.SizeGiB
 	}
@@ -446,26 +527,10 @@ func ModifyEBSVolume(tx *sql.Tx, region, id string, change EBSVolumeChange) (bef
 	return before, after, ebsUpdate(tx, id, after)
 }
 
-// DeleteEBS deletes a volume or a snapshot in any state, and the block content
-// only it held.
-func DeleteEBS(tx *sql.Tx, kind, region, id string) error {
-	if _, err := ebsFind(tx, kind, region, id); err != nil {
-		return err
-	}
-	if err := exactlyOne(tx.Exec("DELETE FROM aws_ebs_resources WHERE id=?", id)); err != nil {
-		return err
-	}
-	return ebsRelease(tx)
-}
-
 // SnapshotEBSVolume stores s as a completed snapshot of s.VolumeID: its blocks
 // are mapped in this transaction, so it is never seen half done.
 func SnapshotEBSVolume(tx *sql.Tx, now time.Time, s EBSSnapshot) (EBSSnapshot, error) {
-	stored, err := ebsFind(tx, "volume", s.Region, s.VolumeID)
-	if err != nil {
-		return s, err
-	}
-	volume, err := stored.volume()
+	volume, err := ebsVolume(tx, s.Region, s.VolumeID)
 	if err != nil {
 		return s, err
 	}
@@ -477,12 +542,9 @@ func SnapshotEBSVolume(tx *sql.Tx, now time.Time, s EBSSnapshot) (EBSSnapshot, e
 // same Region is documented as incremental and stays comparable with its
 // source; one in another Region starts its own lineage.
 func CopyEBSSnapshot(tx *sql.Tx, now time.Time, s EBSSnapshot, sourceRegion, sourceID string) (EBSSnapshot, error) {
-	source, err := ebsSnapshot(tx, sourceRegion, sourceID, now)
+	source, err := ebsUsable(tx, sourceRegion, sourceID, now)
 	if err != nil {
 		return s, err
-	}
-	if source.State != EBSCompleted {
-		return s, ebsRefuse("IncorrectState", "The snapshot '%s' is %s, not completed.", source.ID, source.State)
 	}
 	s.VolumeID, s.Copied, s.SizeGiB, s.Lineage = ebsArbitraryVolume, true, source.SizeGiB, s.ID
 	if sourceRegion == s.Region {
@@ -492,8 +554,8 @@ func CopyEBSSnapshot(tx *sql.Tx, now time.Time, s EBSSnapshot, sourceRegion, sou
 }
 
 func ebsComplete(tx *sql.Tx, now time.Time, s EBSSnapshot, from string) (EBSSnapshot, error) {
-	s.State, s.Started, s.Completed = EBSCompleted, now, now
-	if err := ebsInsert(tx, "snapshot", s.Region, s.ID, "", nil, s, from); err != nil {
+	s.State, s.Started, s.Completed, s.StorageTier = EBSCompleted, now, now, ebsStandard
+	if err := ebsInsert(tx, now, "snapshot", s.Region, s.ID, "", nil, s, from); err != nil {
 		return s, err
 	}
 	return s, tx.QueryRow("SELECT count(*) FROM aws_ebs_block_map WHERE owner=?", s.ID).Scan(&s.Blocks)
@@ -512,19 +574,16 @@ func startEBSSnapshot(tx *sql.Tx, now time.Time, s EBSSnapshot, token string) (E
 	}
 	s.State, s.Lineage, s.Started, s.Deadline = EBSPending, s.ID, now, now.Add(s.Timeout)
 	if s.ParentID != "" {
-		parent, err := ebsSnapshot(tx, s.Region, s.ParentID, now)
+		parent, err := ebsUsable(tx, s.Region, s.ParentID, now)
 		if err != nil {
 			return s, err
-		}
-		if parent.State != EBSCompleted {
-			return s, ebsRefuse("IncorrectState", "The parent snapshot is %s, not completed.", parent.State)
 		}
 		if s.SizeGiB < parent.SizeGiB {
 			return s, ebsRefuse("InvalidParameterValue", "VolumeSize must be at least that of the parent snapshot, %d GiB.", parent.SizeGiB)
 		}
 		s.Lineage = parent.Lineage
 	}
-	return s, ebsInsert(tx, "snapshot", s.Region, s.ID, token, request, s, s.ParentID)
+	return s, ebsInsert(tx, now, "snapshot", s.Region, s.ID, token, request, s, s.ParentID)
 }
 
 // putEBSBlock writes one block of a pending snapshot. The caller verified that
@@ -537,7 +596,7 @@ func putEBSBlock(tx *sql.Tx, now time.Time, s EBSSnapshot, block int64, sum [sha
 ON CONFLICT(owner,block) DO UPDATE SET checksum=excluded.checksum, changed=1`, s.ID, block, sum[:]); err != nil {
 		return err
 	}
-	if err := ebsRelease(tx); err != nil {
+	if err := ebsSweep(tx, now); err != nil {
 		return err
 	}
 	var mapped, stored int
@@ -630,9 +689,12 @@ func ebsOwnTags(tags map[string]string) (n int) {
 
 // ChangeEBSTags lets change edit the tags of a volume or snapshot. A lifecycle
 // policy can give a snapshot more tags than a caller may: a change that adds
-// none is allowed there too.
+// none is allowed there too. Tags can also change in the Recycle Bin.
 func ChangeEBSTags(tx *sql.Tx, kind, region, id string, now time.Time, change func(map[string]string)) error {
-	stored, err := ebsFind(tx, kind, region, id)
+	stored, err := ebsFind(tx, ebsInUse, kind, region, id)
+	if missing := (*EBSFailure)(nil); errors.As(err, &missing) {
+		stored, err = ebsFind(tx, ebsInBin(now), kind, region, id)
+	}
 	if err != nil {
 		return err
 	}
