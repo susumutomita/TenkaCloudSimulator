@@ -90,6 +90,7 @@ def check(binary):
                 reject(west.describe_route_tables, EXACT_NOT_FOUND, RouteTableIds=[table])
                 reject(west.create_route, EXACT_NOT_FOUND, GatewayId=gateway, **payload)
                 reject(c.delete_route, 'InvalidRoute.NotFound', **payload)
+                reject(c.replace_route, 'InvalidRoute.NotFound', GatewayId=gateway, **payload)
                 for protected in ('10.91.0.0/16', '10.91.3.0/24', '10.90.0.0/15', '169.254.168.0/22', '169.254.169.1/32'):
                     reject(c.create_route, 'InvalidParameterValue', GatewayId=gateway, RouteTableId=table, DestinationCidrBlock=protected)
                 assert r.create_route(RouteTableId=table, DestinationCidrBlock='192.0.2.123/0',
@@ -108,7 +109,18 @@ def check(binary):
                     {'State': 'available', 'VpcId': vpc},
                 ]
                 reject(c.create_route, 'RouteAlreadyExists', GatewayId=gateway, **payload)
-                reject(c.replace_route, 'UnsupportedOperation', GatewayId=gateway, **payload)
+                reject(r.replace_route, 'UnauthorizedOperation', GatewayId=gateway, **payload)
+                reject(c.replace_route, 'DryRunOperation', DryRun=True, GatewayId=gateway, **payload)
+                reject(c.replace_route, 'InvalidInternetGatewayID.NotFound', GatewayId=other_gateway, **payload)
+                assert exact(c, table) == saved
+                vpn = c.create_vpn_gateway(Type='ipsec.1')['VpnGateway']['VpnGatewayId']
+                c.attach_vpn_gateway(VpnGatewayId=vpn, VpcId=vpc)
+                assert c.replace_route(GatewayId=vpn, **payload)['ResponseMetadata']['HTTPStatusCode'] == 200
+                assert exact(c, table)['Routes'][0]['GatewayId'] == vpn
+                assert c.replace_route(GatewayId=gateway, **payload)['ResponseMetadata']['HTTPStatusCode'] == 200
+                assert exact(c, table) == saved
+                c.detach_vpn_gateway(VpnGatewayId=vpn, VpcId=vpc)
+                c.delete_vpn_gateway(VpnGatewayId=vpn)
                 reject(wrong.delete_route, 'UnauthorizedOperation', **payload)
                 reject(c.delete_route_table, 'DependencyViolation', RouteTableId=table)
                 reject(c.detach_internet_gateway, 'DependencyViolation', InternetGatewayId=gateway, VpcId=vpc)
