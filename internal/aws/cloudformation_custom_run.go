@@ -624,7 +624,7 @@ func retainStackCustom(record StackRecord, names []string) error {
 // commits. The driver sends the Delete requests, so the caller polls the stack.
 func (s *StackStore) beginStackDelete(ctx context.Context, tx *sql.Tx, record StackRecord) error {
 	if record.Status == "DELETE_IN_PROGRESS" {
-		return nil
+		return tx.Commit() // Only the token of this request is new.
 	}
 	step := stackStep{s: s, ctx: ctx, tx: tx, record: &record}
 	var creating *cfncallback.Ref
