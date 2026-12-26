@@ -21,7 +21,7 @@ const modules = Object.fromEntries(await Promise.all([...source.matchAll(/from '
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
   require: id => modules[id] ?? (id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
-const {buildCatalogRequest, formMembers, control, convertField, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
+const {buildCatalogRequest, formMembers, control, convertField, editValues, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Parameter order and the escaping of characters such as "~" and "*" differ
@@ -96,7 +96,7 @@ test('update forms start from the described resource and tags read back in every
   assert.equal(fieldText(elasticache, user, {Type: 'iam', Ignored: 1}), '{\n  "Type": "iam"\n}');
   const tags = resource('elasticache', 'user').operations.create.members.find(m => m.name === 'Tags');
   assert.equal(fieldText(elasticache, tags, [{Key: 'a', Value: '1'}, {Key: 'b'}]), 'a=1\nb=');
-  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean'}, undefined), false);
+  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean', required: true}, undefined), false);
   assert.equal(fieldText(elasticache, {name: 'L', type: 'list', element: 'string'}, ['a', 'b']), 'a, b');
   assert.deepEqual(input.tagPairs({a: '1'}), [['a', '1']]);
   assert.deepEqual(input.tagPairs([{key: 'k', value: 'v'}, {TagKey: 't', TagValue: null}, {Value: 'orphan'}]), [['k', 'v'], ['t', '']]);
@@ -321,6 +321,28 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   await flush();
   assert.deepEqual(calls.at(-1), ['ListTags', {ResourceId: id}]);
   assert.deepEqual(plain(find(n => n.props?.trackBy === 'key').props.items), [{key: 'team', value: 'vault'}]);
+
+  // The edit of an update that replaces the resource starts from a new read,
+  // also in a member that holds the whole resource. Another user's change stays.
+  const stored = {Name: 'costs', Description: 'first'}, arn = 'arn:e', string = {type: 'string', required: true};
+  const billing = {model: 'bcm-data-exports', title: 'Data Exports', protocol: 'json', targetPrefix: 'E', signingName: 'bcm-data-exports', bounds: [], operations: [],
+    inputShapes: {Export: {type: 'structure', members: [{name: 'Description', shape: 'S'}, {name: 'Name', shape: 'S'}]}, S: {type: 'string'}},
+    resources: [{kind: 'export', arnWire: 'ExportArn', nameWire: 'Name', operations: {
+      list: {name: 'ListExports', members: [], items: 'Exports', itemName: 'ExportName', itemArn: 'ExportArn'},
+      read: {name: 'GetExport', lookup: 'ExportArn', lookupKey: 'arn', wrapper: 'Export', members: [{name: 'ExportArn', ...string}]},
+      update: {name: 'UpdateExport', lookup: 'ExportArn', lookupKey: 'arn', replaces: true, from: 'Export', editable: ['Export'],
+        members: [{name: 'Export', type: 'structure', shape: 'Export', required: true}, {name: 'ExportArn', ...string}]}}}]};
+  view = mountCatalog({...props, request: async (path, options) => path === '/d' ? {ok: true, json: async () => ({services: [billing]})}
+    : {ok: true, text: async () => JSON.stringify(options.headers['X-Amz-Target'] === 'E.GetExport' ? {Export: {...stored, ExportArn: arn}} : {Exports: [{ExportName: 'costs', ExportArn: arn}]})}});
+  render();
+  await flush();
+  const exports = find(n => n.props?.columnDefinitions && n.props?.items?.length);
+  exports.props.columnDefinitions[0].cell(exports.props.items[0]).props.onFollow({preventDefault() {}});
+  await flush();
+  stored.Description = 'changed by another user';
+  find(n => n.children?.flat(Infinity).includes('Edit') && n.props?.onClick).props.onClick();
+  await flush();
+  assert.deepEqual(JSON.parse(all(find(n => n.props?.controlId === 'catalog-field-Export')).find(n => n.props?.onChange).props.value), stored);
 });
 
 test('the legacy AIOps bookmark is visibly unavailable if the model or investigation group is missing', async () => {
@@ -372,4 +394,17 @@ test('an update that replaces the resource keeps what the form did not change', 
   assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
   assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
   assert.equal(edit({}, true).changed, false);
+  // A toggle without a current value is sent only when it was used.
+  const on = {name: 'on', type: 'boolean'}, blank = {on: fieldText({}, on, undefined)};
+  assert.deepEqual(plain(formInput({}, [on], blank, {initial: blank, replaces: true})), {input: {}, problems: {}, changed: false});
+  assert.deepEqual(plain(formInput({}, [on], {on: false}, {initial: blank, replaces: true})), {input: {on: false}, problems: {}, changed: true});
+});
+
+test('an edit starts from members that the read returns under another name', () => {
+  const shapes = {P: {type: 'structure', members: [{name: 'topicsConfig', shape: 'L'}, {name: 'byName', shape: 'M'}, {name: 'tierConfig', shape: 'T'}]}, L: {type: 'list', member: {shape: 'T'}},
+    M: {type: 'map', key: {shape: 'S'}, value: {shape: 'T'}}, T: {type: 'structure', members: [{name: 'tierConfig', shape: 'S'}]}, S: {type: 'string'}};
+  const op = {reads: {kmsKeyId: 'kmsKeyArn', topicPolicyConfig: 'topicPolicy', topicsConfig: 'topics', tierConfig: 'tier'}};
+  const members = [{name: 'name', type: 'string'}, {name: 'kmsKeyId', type: 'string'}, {name: 'topicPolicyConfig', type: 'structure', shape: 'P'}];
+  assert.deepEqual(plain(editValues({inputShapes: shapes}, op, members, {name: 'n', kmsKeyArn: 'k', topicPolicy: {topics: [{tier: 'a', extra: 1}], byName: {x: {tier: 'b'}}, tier: {tier: 'c'}}})),
+    {name: 'n', kmsKeyId: 'k', topicPolicyConfig: JSON.stringify({topicsConfig: [{tierConfig: 'a'}], byName: {x: {tierConfig: 'b'}}, tierConfig: {tierConfig: 'c'}}, null, 2)});
 });

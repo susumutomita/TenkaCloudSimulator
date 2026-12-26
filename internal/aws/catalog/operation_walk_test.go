@@ -35,6 +35,7 @@ func TestEveryOperationAnswersD(t *testing.T) { walkOperations(t, 3, 4) }
 // cover them.
 var composed = []string{
 	"organizations", "application-autoscaling", "cloudcontrol", "billingconductor", "dataexchange StartJob", "datasync CreateLocationS3",
+	"ec2 DisassociateSubnetCidrBlock", "ec2 DisassociateVpcCidrBlock", // the VPCs and subnets are rows of the aws package
 	"firehose PutRecord", "firehose PutRecordBatch", "kinesisanalyticsv2 StartApplication", "sesv2 ListEmailIdentities",
 }
 

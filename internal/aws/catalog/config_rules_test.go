@@ -729,7 +729,11 @@ func TestConfigAuthorizesTheDocumentedActionsBeforeAnyDisclosureOrChange(t *test
 			// Changes made by an allowed run are undone by copying the database back.
 			snapshot := c.save()
 			var calls []string
-			c.restart(configPolicy(nil, "", &calls))
+			recorded := configPolicy(nil, "", &calls)
+			// A function of a test: the harness then sends each request once.
+			c.restart(func(ctx context.Context, principal, action, resource string) (string, error) {
+				return recorded(ctx, principal, action, resource)
+			})
 			if name == "put rule, create" {
 				// The ARN of a new rule is generated, so it is read back.
 				expect(t, c.config(test.op, test.input), 200, "")

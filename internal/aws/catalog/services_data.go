@@ -678,7 +678,7 @@ var firehose = &Service{
 		{Name: "ListDeliveryStreams", Kind: List, Resource: "deliveryStream", ListValue: "DeliveryStreamName", HasMore: "HasMoreDeliveryStreams",
 			Filters: map[string]string{"DeliveryStreamType": "DeliveryStreamType"}, ListRequiresWildcard: true},
 		{Name: "DeleteDeliveryStream", Kind: Delete, Resource: "deliveryStream", Lookup: "DeliveryStreamName", Accept: []string{"AllowForceDelete"}},
-		{Name: "StartDeliveryStreamEncryption", Kind: Update, Resource: "deliveryStream", Lookup: "DeliveryStreamName",
+		{Name: "StartDeliveryStreamEncryption", Kind: Update, Resource: "deliveryStream", Hide: []string{"DeliveryStreamEncryptionConfigurationInput"}, Lookup: "DeliveryStreamName",
 			Fields: []string{"DeliveryStreamEncryptionConfiguration"}, Check: firehoseEncryption},
 		{Name: "StopDeliveryStreamEncryption", Kind: Update, Resource: "deliveryStream", Lookup: "DeliveryStreamName",
 			Set: map[string]any{"DeliveryStreamEncryptionConfiguration": map[string]any{"Status": "DISABLED"}}},

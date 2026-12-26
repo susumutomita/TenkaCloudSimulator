@@ -98,7 +98,7 @@ var wickr = &Service{
 		{Name: "GetBot", Kind: Read, Resource: "bot", Parent: "networkId", Lookup: "botId", Described: true, Handle: wickrReads(wickrGetBot)},
 		{Name: "GetBotsCount", Kind: Native, Handle: wickrReads(wickrCountBots)},
 		{Name: "ListBots", Kind: List, Resource: "bot", Parent: "networkId", Described: true, Check: wickrListed(true, "username", "firstName", "displayName", "status", "groupId"), Handle: wickrReads(wickrListBots)},
-		{Name: "UpdateBot", Kind: Update, Resource: "bot", Parent: "networkId", Lookup: "botId", Fields: []string{"displayName", "groupId", "challenge", "suspend"}, Described: true,
+		{Name: "UpdateBot", Kind: Update, Resource: "bot", Parent: "networkId", Lookup: "botId", Fields: []string{"displayName", "groupId", "challenge", "suspend"}, Reads: map[string]string{"suspend": "suspended"}, Described: true,
 			Check: wickrCheckBot, Handle: wickrWrites(wickrUpdateBot)},
 		{Name: "DeleteBot", Kind: Delete, Resource: "bot", Parent: "networkId", Lookup: "botId", Described: true, Handle: wickrWrites(wickrDeleteBot)},
 

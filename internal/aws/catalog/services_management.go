@@ -330,7 +330,7 @@ var resourceGroups = &Service{
 		{Name: "GetGroup", Kind: Read, Resource: "group", Lookup: "Group", Check: groupIdentifier},
 		{Name: "ListGroups", Kind: List, Resource: "group"},
 		{Name: "UpdateGroupQuery", Kind: Update, Resource: "group", Lookup: "Group", Check: validateGroupQuery, Fields: []string{"ResourceQuery"}, CheckReplacement: requireStoredGroupQuery},
-		{Name: "UpdateGroup", Kind: Update, Resource: "group", Lookup: "Group", Check: groupIdentifier, Fields: []string{"Description", "Criticality", "Owner", "DisplayName"}},
+		{Name: "UpdateGroup", Kind: Update, Resource: "group", Edit: true, Lookup: "Group", Check: groupIdentifier, Fields: []string{"Description", "Criticality", "Owner", "DisplayName"}},
 		{Name: "DeleteGroup", Kind: Delete, Resource: "group", Lookup: "Group", Check: groupIdentifier},
 		{Name: "Tag", Kind: Tag, Lookup: "Arn"},
 		{Name: "Untag", Kind: Untag, Lookup: "Arn"},

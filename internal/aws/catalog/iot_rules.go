@@ -346,17 +346,7 @@ func iotRulePattern(document map[string]any) {
 	}
 }
 
-// iotRuleReplaced drops the optional members that the request leaves out:
-// ReplaceTopicRule needs all parameters of the rule.
-func iotRuleReplaced(document, supplied map[string]any) error {
-	for _, member := range []string{"description", "awsIotSqlVersion", "errorAction"} {
-		if _, sent := supplied[member]; !sent {
-			delete(document, member)
-		}
-	}
-	if _, sent := supplied["ruleDisabled"]; !sent {
-		document["ruleDisabled"] = false
-	}
+func iotRuleMerged(document, _ map[string]any) error {
 	iotRulePattern(document)
 	return nil
 }

@@ -5,11 +5,12 @@ const readPath = /^(?:batch-?)?(?:get|list(?!ener)|describe|search|verify)/i;
 // A last part that begins so may still be a name that the user chose, as in
 // /target-policies/{policyName}. It is an operation only where nothing but an
 // optional version precedes it, after one of these parts, or in these services.
-const readAfter = new Set(['actionTargets', 'cardvalidationdata', 'custom-data-identifiers', 'filters', 'findings', 'graphs', 'identities', 'insights',
-  'listings', 'logsources', 'mac', 'member', 'members', 'standards']);
+const readAfter = new Set(['actionTargets', 'agentspaces', 'associations', 'cardvalidationdata', 'custom-data-identifiers', 'filters', 'findings', 'goals', 'graphs', 'identities', 'insights',
+  'listings', 'logsources', 'mac', 'member', 'members', 'recommendations', 'standards',
+  'tasks']);
 const readUnder = new Set(['datastore', 'geofencing', 'jobs', 'tracking']);
-// Lists of Control Catalog, Ground Station, AWS IoT and VPC Lattice.
-const readWhole = /^(?:common-controls|domains|objectives|contacts|audit\/findings|targetgroups\/[^/]+\/listtargets)$/;
+// Lists of Control Catalog, Ground Station, AWS IoT, VPC Lattice and AWS DevOps Agent.
+const readWhole = /^(?:common-controls|domains|objectives|contacts|audit\/findings|targetgroups\/[^/]+\/listtargets|journal\/agent-space\/[^/]+\/(?:executions|journalRecords))$/;
 
 function operationName({headers = {}, body}) {
   const target = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-amz-target')?.[1];

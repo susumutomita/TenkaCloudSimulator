@@ -13,7 +13,7 @@ Schedules and schedule groups are stored in the team's SQLite database, and a wo
 | [DeleteScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_DeleteScheduleGroup.html) | `scheduler:DeleteScheduleGroup`, and `scheduler:DeleteSchedule` on every schedule in the group | `schedule-group/{name}` |
 | [TagResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_UntagResource.html), [ListTagsForResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_ListTagsForResource.html) | the action of the same name | `schedule-group/{name}` (schedules have no tags) |
 
-Every Region has the group `default`, which is used when a schedule names no group and cannot be deleted. An update replaces the whole schedule: an optional member that is left out returns to its default.
+Every Region has the group `default`, which is used when a schedule names no group and cannot be deleted. An update replaces the whole schedule: an optional member that is left out returns to its default. The console therefore sends every current value, so an edit of any field needs `iam:PassRole` on `Target.RoleArn`.
 
 ## When a schedule runs
 
