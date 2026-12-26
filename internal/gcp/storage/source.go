@@ -35,6 +35,7 @@ type ServedObject struct {
 	ContentType string
 	ETag        string // the MD5 of the data in hexadecimal digits
 	Updated     time.Time
+	Generation  int64
 }
 
 // ServeProjectObject reads an object in the same way for a provider that
@@ -60,7 +61,7 @@ func ServeProjectObject(ctx context.Context, db *sql.DB, environment, project, b
 		return served, ErrObjectTooLarge
 	}
 	var md5, updated string
-	if err = tx.QueryRowContext(ctx, "SELECT data, content_type, md5, updated FROM gcp_storage_objects WHERE environment = ? AND bucket = ? AND name = ?", environment, bucket, object).Scan(&served.Data, &served.ContentType, &md5, &updated); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT data, content_type, md5, updated, generation FROM gcp_storage_objects WHERE environment = ? AND bucket = ? AND name = ?", environment, bucket, object).Scan(&served.Data, &served.ContentType, &md5, &updated, &served.Generation); err != nil {
 		return served, err
 	}
 	digest, err := base64.StdEncoding.DecodeString(md5)

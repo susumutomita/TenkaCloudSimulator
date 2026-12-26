@@ -54,6 +54,10 @@ The project owner can open **Media CDN**, create services, origins and keysets, 
 
 The project owner can open **Dataflow**, launch a job of the template Word_Count over Cloud Storage objects, follow its messages and metrics, and cancel it. [Dataflow operations and limits](gcp-dataflow.md)
 
+## Pub/Sub, Cloud Tasks and Cloud Scheduler
+
+The project owner can open **Pub/Sub** to create topics and subscriptions, publish a message, pull and acknowledge; **Cloud Tasks** to create, pause, resume and purge queues, add a task for App Engine and read its last response; and **Cloud Scheduler** to create a job for Pub/Sub or App Engine, run, pause and resume it, and read the status of its last run. The pages show the common settings; the API has the others. [Pub/Sub](gcp-pubsub.md), [Cloud Tasks](gcp-cloud-tasks.md) and [Cloud Scheduler](gcp-cloud-scheduler.md) operations and limits
+
 ## Earth Engine
 
 The project owner can open **Earth Engine**, create folders, import a GeoTIFF object as an image, and read the values and statistics of a region of a band or of a normalized difference. There is no map and no public data catalog. [Earth Engine operations and limits](gcp-earth-engine.md)

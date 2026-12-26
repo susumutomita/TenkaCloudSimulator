@@ -618,6 +618,12 @@ Google Cloud Media CDN は構成済みプロジェクトの owner を確認し�
 
 Google Cloud Dataflow v1b3 は構成済みプロジェクトの owner を確認し、クラシック テンプレート Word_Count のジョブを受理時のトランザクションで SQLite に保存する。パイプラインは Go で実装し、テンプレートファイル、コンテナ、ワーカー VM は持たない。ワーカーは 1 件ずつ実行し、同じプロジェクトの Cloud Storage オブジェクトを 1 個ごとの短いトランザクションで読み、閉じてから単語を数える。出力オブジェクト、指標、状態 DONE は 1 つのトランザクションで保存するので、停止、キャンセル、上限超過では出力を残さない。ほかのテンプレート、Flex Template、jobs.create、ストリーミングは理由を付けて拒否する。[対応 API と制限](../gcp-dataflow.md)
 
+Google Cloud Workflows v1 と Workflow Executions v1 は構成済みプロジェクトの owner を確認し、YAML か JSON の定義を配置時に組み立て、実行ごとに版を固定して Go で評価する。外への HTTP、コネクター、コールバックを使う定義は配置時に拒否する。続きに使うのは、保存した乱数の種と待ちが終わった時刻だけで、再起動の後は同じ計算をやり直して続きから進む。計算と待ちはトランザクションの外で行い、同時に計算するのは 2 件まで、動ける実行は 10 件までとする。式の深さ、文字列、変数の合計、手順の数を先に確かめ、計算は決まった予算と合計 60 秒で終わる。取り消しと停止は計算の途中でも効く。[対応 API と制限](../gcp-workflows.md)
+
+Google Cloud Run functions は Cloud Functions API v2 で構成済みプロジェクトの owner だけに提供する。同じプロジェクトの Cloud Storage にある ZIP か tar.gz を SQLite に写し、Python 3.12 の関数を既存の隔離した CPython/WASI で 1 件ずつ実行する。ホストのファイル、環境変数、プロセス、ネットワークは渡さず、Lambda の分の枠を残す。コンテナのビルド、パッケージの導入、サービスアカウント、公開アクセスは持たない。順番待ちは 10 秒、待ちを含む応答は 25 秒までとし、HTTP サーバーの書き込み制限より先に 429 か 504 を返す。[対応 API と制限](../gcp-functions.md)
+
+Google Cloud Eventarc v1 は構成済みプロジェクトの owner を確認し、ローカルの Cloud Storage の作成、削除、メタデータの変更を、同じプロジェクトのワークフローか関数へ CloudEvents で届ける。イベントは SQLite のトリガーがオブジェクトの変更と同じトランザクションで記録する。ワークフローの開始は記録の削除と同じトランザクションなので 1 回だけ起きる。関数は呼ぶ前に試行を数え、失敗は 10 秒から 600 秒の間隔で 24 時間までやり直すので、2 回届くことがある。Pub/Sub などのほかのイベント、ほかの宛先、サービスアカウントの指定は拒否する。[対応 API と制限](../gcp-eventarc.md)
+
 Google Cloud Earth Engine v1 は構成済みプロジェクトの owner を確認し、フォルダ、画像アセット、インポートの記録を SQLite に保存する。画像のピクセルは、同じプロジェクトの Cloud Storage にある非圧縮 GeoTIFF をリクエスト内で読み取ったもので、公開データカタログや見本の画像は持たない。式は、決めた一覧のアルゴリズムだけを Go で評価し、一覧にないものは名前を示して拒否する。画像は短いトランザクションで読み取り、閉じてから計算する。計算は 1 件ずつ実行し、式の大きさ、ピクセルのメモリー、時間を先に制限する。再投影、ピラミッド、地図、エクスポートは持たないため、元のピクセルと異なる縮尺や座標参照系の要求は拒否する。公式の Python クライアントが起動時に読む discovery 文書は、提供するメソッドの定義から生成する。[対応 API と制限](../gcp-earth-engine.md)
 
 Google Cloud の Data Studio API v1 には資産を作る操作がないため、運営者が `--data-studio-assets-file` で 1 人の利用者と合成のレポート・データソースを渡す。ファイルは DB を開く前に全体を検査し、1 つでも誤りがあれば起動しない。資産、ゴミ箱の状態、共有は SQLite に保存し、完全に消した資産は同じファイルで再起動しても戻らない。構成済みプロジェクトの owner だけがその利用者として呼び出せ、資産の役割で操作を判定する。届かない資産は、存在しない資産と同じ 404 とする。検索は、文書を読み終えて DB の接続を返してから突き合わせる。レポートの描画とデータの接続は行わない。[対応 API と制限](../gcp-data-studio.md)
@@ -627,6 +633,11 @@ Google Cloud KMS v1 は構成済みプロジェクトの owner を確認し、�
 Google Cloud Secret Manager v1 と Parameter Manager v1 は構成済みプロジェクトの owner を確認し、全体とリージョンの秘密、パラメーター、版を SQLite に保存する。Google IAM は評価しないので、パラメーターの描画も同じ owner の秘密を読む。値は AWS Secrets Manager と同じく平文で、版ごとに専用の表の 1 行に置き、access、render、パラメーターの版の取得だけが返す。破棄、削除、期限切れ、遅らせた破棄では、Cloud KMS と同じ方法で行を消して上書きする。Pub/Sub へ知らせる回転と、顧客管理の鍵による暗号化は、理由を付けて拒否する。[対応 API と制限](../gcp-secret-manager.md)
 
 Google Cloud Certificate Authority Service v1 は構成済みプロジェクトの owner を確認し、プール、テンプレート、認証局、証明書、失効リストを SQLite に保存する。Google IAM は評価しない。証明書と失効リストは Go の標準ライブラリで本当に署名し、返す前に連鎖、期間、パスの長さ、名前の制限を検証する。外から受け取る証明書は、鍵の大きさを確かめてから、トランザクションの外で連鎖の中の署名を調べる。認証局の秘密鍵は AWS Private CA と同じく平文で専用の表に置き、猶予の 30 日が過ぎるか、すぐに消す指定があると、Cloud KMS と同じ方法で消す。URL には何も公開せず、OCSP の応答もしない。[対応 API と制限](../gcp-certificate-authority-service.md)
+Google Cloud Pub/Sub v1 は構成済みプロジェクトの owner を確認し、トピック、pull のサブスクリプション、スナップショット、メッセージを SQLite に保存する。メッセージの本体は 1 つだけ持ち、サブスクリプションごとに配信の状態を持つ。背景の処理はなく、要求のたびに、過ぎた確認応答の期限と有効期限をその時刻まで進める。再配信、順序キー、フィルター、デッドレター、seek は保存した状態を実際に変える。待つ pull はトランザクションを開かず、同時に 32 件までとする。push、BigQuery と Cloud Storage への書き出し、スキーマ、gRPC は持たず、理由を付けて拒否する。[対応 API と制限](../gcp-pubsub.md)
+
+Google Cloud Tasks v2 は構成済みプロジェクトの owner を確認し、キューとタスクを SQLite に保存する。1 つのワーカーが、期限の来たキューを順番に選び、キューの速さと再試行の設定に従って、同じプロジェクトの App Engine のバージョンへプロセスの中から要求を渡す。送信中はトランザクションを開かず、停止で中断した送信はやり直すので、同じタスクが 2 回以上届くことがある。App Engine は、外からの `X-AppEngine-*` ヘッダーと、名前に下線を含むヘッダーを取り除く。WSGI では両方が同じ名前になるためである。任意の URL へ送る HTTP ターゲットは拒否する。[対応 API と制限](../gcp-cloud-tasks.md)
+
+Google Cloud Scheduler v1 は構成済みプロジェクトの owner を確認し、unix-cron の予定とタイムゾーンに従って、同じプロジェクトの Pub/Sub トピックへ公開するか、App Engine へ要求を渡す。宛先の種類ごとに 1 件ずつ実行し、失敗した実行は次の予定の前まで再試行する。シミュレーターが止まっていた間の予定は飛ばし、中断した実行だけを続ける。サービス アカウントは使わず、任意の URL へ送る HTTP ターゲットと、英語に似た形の予定は拒否する。[対応 API と制限](../gcp-cloud-scheduler.md)
 
 Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。Trace explorer では、一覧のページや期間に含まれない保存済みトレースも、既知の16進IDで同じプロジェクトの `projects.traces.get` から読み取れる。一覧へ戻る際に元のページを再取得しない。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
 
