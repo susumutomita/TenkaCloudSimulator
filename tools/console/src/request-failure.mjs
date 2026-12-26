@@ -9,7 +9,7 @@ export function requestFailure({status, text, errorType, xmlMessage, xmlCode}) {
   try {
     const j = JSON.parse(text);
     detail = j;
-    message = j.message || (typeof j.error === 'object' ? j.error?.message : j.error) || message;
+    message = j.message || (typeof j.error === 'object' ? j.error?.message : j.error) || j.error_messages?.[0] || message;
   } catch {}
   const failure = Error((xmlCode || status) + ': ' + (message || text));
   failure.status = status;

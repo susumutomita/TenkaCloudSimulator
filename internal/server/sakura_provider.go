@@ -73,6 +73,9 @@ type ProviderConfig struct {
 	commandAPI         func() *aws.SSMCommandAPI
 	CloudStorage       CloudStorageConfig
 	SakuraDisks        *sakura.Config
+	// VMwareCloudOwner is the exercise identity that owns the organization of
+	// VMware Cloud on AWS; empty leaves the provider out.
+	VMwareCloudOwner string
 	// SakuraServerConsole is an opt-in read-only presentation switch. Only bind authenticated numeric loopback when enabled.
 	SakuraServerConsole bool
 	// CognitoLocalFederationConfig admits only direct, signed loopback
