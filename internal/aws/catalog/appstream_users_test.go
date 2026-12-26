@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,6 +89,11 @@ func TestAppStreamUserPool(t *testing.T) {
 		expect(t, h.as("DescribeUsers", map[string]any{"AuthenticationType": "USERPOOL", "NextToken": token}), 400, "InvalidParameterCombinationException")
 	}
 	expect(t, h.as("DescribeUsers", map[string]any{"AuthenticationType": "USERPOOL", "MaxResults": 0}), 400, "InvalidParameterCombinationException")
+	// A continuation with the largest MaxResults returns the rest instead of
+	// overflowing the page end.
+	if rest := h.asOK("DescribeUsers", map[string]any{"AuthenticationType": "USERPOOL", "MaxResults": int64(math.MaxInt64), "NextToken": "49"}); len(rest["Users"].([]any)) != 1 || rest["NextToken"] != nil {
+		t.Fatal(rest)
+	}
 	// User operations name no resource in the service authorization reference.
 	h.policy.calls = nil
 	h.policy.deny = map[string]bool{"appstream:DeleteUser": true}

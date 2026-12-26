@@ -266,7 +266,7 @@ DEDICATED = {
     'datapipeline': ('pipeline', 'Data Pipelines', 'No pipelines', 'DataPipeline.ListPipelines'),
     'discovery': ('importTask', 'Inventory imports', 'No inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
     'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
-    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
+    'eks': ('cluster nodegroup fargateProfile accessEntry', 'Clusters', 'None', 'GET /clusters'),
     'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
     'lightsail': ('disk staticIp instance blueprint bundle', 'Lightsail instances, disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetInstances',
                   'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
@@ -294,6 +294,23 @@ def fixture_args(model, op, **saved):
     """The arguments of the first accepted call of the operation in the service's SDK fixture."""
     steps = json.loads((FIXTURES / (model + '.json')).read_text())['steps']
     return substitute(next(step['args'] for step in steps if step.get('op') == op and 'error' not in step), saved)
+
+
+def check_review_recommendations(page, team, tab):
+    model = 'codeguru-reviewer'
+    client, source = team.client(model), team.client('codecommit')
+    repo = fixture_args(model, 'create_repository')
+    source.create_repository(**repo)
+    source.put_file(**fixture_args(model, 'put_file'))
+    association = team.control('POST', '/_simulator/v1/codeguru-reviewer/associations',
+                               {'region': 'us-east-1', **repo})['associationArn']
+    review = client.create_code_review(**fixture_args(model, 'create_code_review', association=association))['CodeReview']
+    arn = review['CodeReviewArn']
+    [finding] = client.list_recommendations(CodeReviewArn=arn)['RecommendationSummaries']
+    tab.click()
+    expect(page.get_by_text(finding['RecommendationId'], exact=True)).to_be_visible()
+    client.disassociate_repository(AssociationArn=association)
+    source.delete_repository(**repo)
 
 
 def wait_for(reached, what):
@@ -655,7 +672,9 @@ def expect_record(page, record):
         table = table.filter(has=page.get_by_role('columnheader', name=column, exact=True))
     row = table.locator('tbody tr').filter(has=page.get_by_text(next(iter(record.values())), exact=True))
     expect(row).to_have_count(1)
-    columns = [text.strip() for text in row.locator('xpath=ancestor::table[1]').get_by_role('columnheader').all_inner_texts()]
+    columns = []
+    while not columns:  # A row that the table replaced meanwhile has no table. The next call waits for the new one.
+        columns = row.evaluate("row => Array.from(row.closest('table')?.tHead.querySelectorAll('th') ?? [], th => th.innerText.trim())")
     for column, value in record.items():
         expect(row.locator(':scope > td, :scope > th').nth(columns.index(column))).to_have_text(value)
 
@@ -1529,7 +1548,9 @@ def run_console(flags):
                             expect(page.get_by_role('button', name='Import custom lens', exact=True)).to_be_disabled()
                             swept += 1
                             continue
-                        if (described['model'], kind['kind']) == ('fms', 'policy'):
+                        if (described['model'], kind['kind']) == ('codeguru-reviewer', 'recommendation'):
+                            check_review_recommendations(page, team, tab)
+                        elif (described['model'], kind['kind']) == ('fms', 'policy'):
                             select_fms_policy_tab(page, team, tab, described)
                         else:
                             tab.click()

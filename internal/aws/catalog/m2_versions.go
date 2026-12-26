@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"unicode"
@@ -139,6 +140,15 @@ func m2NewVersion(document, supplied map[string]any) error {
 	return nil
 }
 
+// m2ReadUpdate reads the batch sources of an update, after it refused one that
+// could not become a version.
+func m2ReadUpdate(q *request, app row, _ *row) error {
+	if err := m2NewVersion(maps.Clone(app.Document), q.input); err != nil {
+		return err
+	}
+	return q.m2Load(app.Document["engineType"])
+}
+
 var m2Days = map[string]int{"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 // m2WindowPoint parses ddd:hh24:mi into minutes from Monday 00:00.
@@ -230,12 +240,24 @@ func m2CreateEnvironment(input map[string]any) error {
 
 // m2PassRole checks iam:PassRole on the role an application is created with,
 // a dependent action of CreateApplication in the service authorization
-// reference.
+// reference, and reads the batch sources of its definition.
 func (q *request) m2PassRole(r row) error {
-	if role, ok := r.Document["roleArn"].(string); ok && r.Kind == "application" {
-		return q.authorizeAction("iam:PassRole", role)
+	if r.Kind != "application" {
+		return nil
 	}
-	return nil
+	if role, ok := r.Document["roleArn"].(string); ok {
+		if err := q.authorizeAction("iam:PassRole", role); err != nil {
+			return err
+		}
+	}
+	// A repeated client token answers with the application that it created,
+	// whatever became of the sources in the bucket.
+	var known bool
+	if err := q.e.store.db.QueryRowContext(q.ctx, "SELECT EXISTS(SELECT 1 FROM aws_catalog_idempotency WHERE service='m2' AND region=? AND operation=? AND token=? AND created>?)",
+		r.Region, q.op.Name, dataText(q.input["clientToken"]), q.now().Unix()-tokenLifetime("m2", q.op.Name)).Scan(&known); err != nil || known {
+		return err
+	}
+	return q.m2Load(r.Document["engineType"])
 }
 
 // m2Created completes a new application or environment in the creating
@@ -248,7 +270,10 @@ func (q *request) m2Created(tx *sql.Tx, r *row) error {
 		definition, _ := q.input["definition"].(map[string]any)
 		created, _ := r.Document["creationTime"].(string)
 		content, _ := definition["content"].(string)
-		return m2StoreVersion(tx, r.ARN, 1, created, content, r.Document["description"])
+		if err := m2StoreVersion(tx, r.ARN, 1, created, content, r.Document["description"]); err != nil {
+			return err
+		}
+		return q.m2StoreMembers(tx, r.ARN, 1, r.Document["engineType"])
 	case "environment":
 		var others int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_resources WHERE service='m2' AND kind='environment' AND name=? AND arn<>?", r.Name, r.ARN).Scan(&others); err != nil {
@@ -293,7 +318,10 @@ func (q *request) m2Versioned(tx *sql.Tx, r row) error {
 		}
 	}
 	created, _ := latest["creationTime"].(string)
-	return m2StoreVersion(tx, r.ARN, int64(version), created, content, r.Document["description"])
+	if err := m2StoreVersion(tx, r.ARN, int64(version), created, content, r.Document["description"]); err != nil {
+		return err
+	}
+	return q.m2StoreMembers(tx, r.ARN, int64(version), r.Document["engineType"])
 }
 
 func m2StoreVersion(tx *sql.Tx, arn string, version int64, created, content string, description any) error {

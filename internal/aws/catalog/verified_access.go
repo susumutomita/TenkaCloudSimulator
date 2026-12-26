@@ -76,7 +76,7 @@ var verifiedAccessOps = []Op{
 	{Name: "ModifyVerifiedAccessGroup", Kind: Update, Resource: vaGroup, Lookup: "VerifiedAccessGroupId", Accept: vaToken, Fields: []string{"Description", "VerifiedAccessInstanceId"}, Touch: vaTouch,
 		AuthorizeEach: (*request).vaARNs, Record: (*request).vaGroupChanged},
 	{Name: "GetVerifiedAccessGroupPolicy", Kind: Read, Resource: vaGroup, Lookup: "VerifiedAccessGroupId"},
-	{Name: "ModifyVerifiedAccessGroupPolicy", Kind: Update, Resource: vaGroup, Lookup: "VerifiedAccessGroupId", Accept: vaToken, Fields: vaPolicy, Touch: vaTouch, Merged: vaPolicyDocument},
+	{Name: "ModifyVerifiedAccessGroupPolicy", Kind: Update, Resource: vaGroup, Edit: true, Lookup: "VerifiedAccessGroupId", Accept: vaToken, Fields: vaPolicy, Touch: vaTouch, Merged: vaPolicyDocument},
 	{Name: "DeleteVerifiedAccessGroup", Kind: Delete, Resource: vaGroup, Lookup: "VerifiedAccessGroupId", Accept: vaToken, Set: vaGone},
 
 	{Name: "CreateVerifiedAccessEndpoint", Kind: Create, Resource: vaEndpoint, Accept: []string{"EndpointDomainPrefix"}, Check: vaNewEndpoint, AuthorizeEach: (*request).vaARNs, Record: (*request).vaEndpointPlaced},
@@ -85,7 +85,7 @@ var verifiedAccessOps = []Op{
 		Patch: vaMerge("LoadBalancerOptions"), Merged: func(document, _ map[string]any) error { return vaEndpointDocument(document) },
 		AuthorizeEach: (*request).vaARNs, Record: (*request).vaEndpointPlaced},
 	{Name: "GetVerifiedAccessEndpointPolicy", Kind: Read, Resource: vaEndpoint, Lookup: "VerifiedAccessEndpointId"},
-	{Name: "ModifyVerifiedAccessEndpointPolicy", Kind: Update, Resource: vaEndpoint, Lookup: "VerifiedAccessEndpointId", Accept: vaToken, Fields: vaPolicy, Touch: vaTouch, Merged: vaPolicyDocument},
+	{Name: "ModifyVerifiedAccessEndpointPolicy", Kind: Update, Resource: vaEndpoint, Edit: true, Lookup: "VerifiedAccessEndpointId", Accept: vaToken, Fields: vaPolicy, Touch: vaTouch, Merged: vaPolicyDocument},
 	{Name: "DeleteVerifiedAccessEndpoint", Kind: Delete, Resource: vaEndpoint, Lookup: "VerifiedAccessEndpointId", Accept: vaToken, Record: (*request).vaEndpointFreed,
 		Set: map[string]any{"DeletionTime": "$now", "Status": map[string]any{"Code": "deleted"}}},
 }

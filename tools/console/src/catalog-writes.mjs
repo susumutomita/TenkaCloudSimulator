@@ -5,11 +5,12 @@ const readPath = /^(?:batch-?)?(?:get|list(?!ener)|describe|search|verify)/i;
 // A last part that begins so may still be a name that the user chose, as in
 // /target-policies/{policyName}. It is an operation only where nothing but an
 // optional version precedes it, after one of these parts, or in these services.
-const readAfter = new Set(['actionTargets', 'cardvalidationdata', 'custom-data-identifiers', 'filters', 'findings', 'graphs', 'identities', 'insights',
-  'listings', 'logsources', 'mac', 'member', 'members', 'standards']);
+const readAfter = new Set(['actionTargets', 'agentspaces', 'associations', 'cardvalidationdata', 'custom-data-identifiers', 'filters', 'findings', 'goals', 'graphs', 'identities', 'insights',
+  'listings', 'logsources', 'mac', 'member', 'members', 'recommendations', 'standards',
+  'tasks']);
 const readUnder = new Set(['datastore', 'geofencing', 'jobs', 'tracking']);
-// Lists of Control Catalog, Ground Station, AWS IoT and VPC Lattice.
-const readWhole = /^(?:common-controls|domains|objectives|contacts|audit\/findings|targetgroups\/[^/]+\/listtargets)$/;
+// Lists of Control Catalog, Ground Station, AWS IoT, VPC Lattice and AWS DevOps Agent.
+const readWhole = /^(?:common-controls|domains|objectives|contacts|audit\/findings|targetgroups\/[^/]+\/listtargets|journal\/agent-space\/[^/]+\/(?:executions|journalRecords))$/;
 
 function operationName({headers = {}, body}) {
   const target = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-amz-target')?.[1];
@@ -19,9 +20,9 @@ function operationName({headers = {}, body}) {
 }
 
 // A REST request names no operation. Only a POST can be a read, and then the
-// last part of its path says so, as in /list-flows. Cloud Directory writes with
-// PUT alone. An unclear request counts as a write: it holds the picker for the
-// time of one request.
+// last part of its path says so, as in /list-flows. Cloud Directory and Nova
+// Act never write with POST. An unclear request counts as a write: it holds the
+// picker for the time of one request.
 export function changesState(path, options = {}) {
   const method = (options.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return false;
@@ -30,7 +31,7 @@ export function changesState(path, options = {}) {
   if (method !== 'POST') return true;
   // The media address of Kinesis Video is absolute.
   const parts = new URL(path, 'http://127.0.0.1').pathname.split('/').filter(Boolean);
-  if (parts[0] === 'amazonclouddirectory') return false;
+  if (parts[0] === 'amazonclouddirectory' || parts[0] === 'workflow-definitions') return false;
   if (readWhole.test(parts.join('/'))) return false;
   const before = parts.at(-2);
   return !readPath.test(parts.at(-1) ?? '') ||

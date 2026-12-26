@@ -34,7 +34,7 @@ test('a read that names itself does not hold the picker', () => {
   assert.deepEqual(unclear.map(({service, name, method}) => [method, service, name].join(' ')).sort(),
     ['POST ds VerifyTrust', 'PUT tnb ValidateSolFunctionPackageContent', 'PUT tnb ValidateSolNetworkPackageContent']);
   assert.ok(held.length < 80, String(held.length));
-  assert.equal(held.filter(({service}) => service === 'clouddirectory').length, 0);
+  assert.equal(held.filter(({service}) => ['clouddirectory', 'nova-act'].includes(service)).length, 0);
   assert.equal(changesState('/list-flows', {method: 'POST', body: '{}'}), false);
   assert.equal(changesState('/v1/connections?maxResults=5'), false);
   assert.equal(changesState('http://127.0.0.1:4566/getMedia', {method: 'POST', body: '{}'}), false);

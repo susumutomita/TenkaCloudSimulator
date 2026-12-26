@@ -309,6 +309,9 @@ func ec2Prefixes(texts []string) ([]netip.Prefix, error) {
 
 // ec2NativeRows reads every VPC, subnet or route of the native store by its ID.
 func ec2NativeRows(db querier, region, kind string) (map[string]cwanEC2, error) {
+	if missing, err := ec2TableMissing(db, "aws_ec2_network_resources"); missing || err != nil {
+		return nil, err
+	}
 	rows, err := db.Query("SELECT id, document FROM aws_ec2_network_resources WHERE region=? AND kind=?", region, "AWS::EC2::"+kind)
 	if err != nil {
 		return nil, err

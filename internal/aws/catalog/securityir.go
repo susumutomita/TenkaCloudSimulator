@@ -176,6 +176,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}
+	if b.spec.Model == novaActModel && shape != nil {
+		return novaActErrorMembers(shape, f)
+	}
 	if b.spec.Model == "location" && shape != nil {
 		return locationErrorMembers(b.model, code, f)
 	}

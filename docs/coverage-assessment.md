@@ -43,18 +43,14 @@ simulator serves it.
 | #227 | AWS Data Transfer Terminal | No botocore model. |
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
-| #178 | Amazon Nova Act | No botocore model. |
 | #177 | Amazon Monitron | No botocore model. |
 | #164 | Claude Platform on AWS | No botocore model; `bedrock-agent` is Agents for Amazon Bedrock. |
 | #289 | Amazon PartyRock | No botocore model; it is a consumer web application. |
 | #299 | AWS DeepRacer | No botocore model. |
 | #87 | AWS App Studio | No botocore model. |
-| #197 | AWS DevOps Agent | No botocore model. |
-| #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #245 | AWS Network Security Manager | No botocore model. |
-| #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |

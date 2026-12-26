@@ -1273,12 +1273,32 @@ CloudFormation. Name another tag or a digest to change the image. If `ImageUri`
 depends on the stack, Tenka cannot look the tag up at the deployment. It does so
 with the first event after each update and each start of the simulator.
 
+`UpdateFunctionCode` with an `ImageUri` gives such a function another image, as in
+Lambda, and keeps its `ImageConfig`. The emulator checks the permission of the
+caller, `RevisionId` and `DryRun`. Tenka answers `InvalidParameterValueException` if
+the image does not exist. The stack does not notice the change: an update of the
+stack with the same `ImageUri` and `ImageConfig` as before leaves the function as it
+is. Another `ImageConfig` brings back the image of the template. A function in
+the emulator cannot change an image this way, because its requests do not pass
+through Tenka.
+
 The container has what Lambda gives an image:
 
 - The Runtime API and the Extensions API, so base images of AWS, custom runtimes
   and the Lambda Web Adapter work.
 - The credentials of the function's role and the variables of the function. AWS
   SDKs find the simulator through `AWS_ENDPOINT_URL`.
+- Most names that the AWS SDKs use by default for the services in the function's
+  Region, such as `bedrock-runtime.us-east-1.amazonaws.com`, and for the global ones,
+  such as `iam.amazonaws.com`. They lead to the simulator, also for a program that
+  ignores or removes `AWS_ENDPOINT_URL`. The program must trust the CA file in
+  `SSL_CERT_FILE`, as most do. Tenka serves only requests that a role has signed for
+  the service and the Region of the name. These names also serve HTTP/2, which the AWS
+  SDK for JavaScript uses for the models of Amazon Bedrock. A stream in both
+  directions, such as `InvokeModelWithBidirectionalStream`, is refused. The address in
+  `AWS_ENDPOINT_URL` serves only HTTP/1.1. Other names lead to AWS if the function has
+  a network: those of Amazon S3, of other Regions, of dual-stack and FIPS endpoints,
+  and with the name of a resource in them.
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
@@ -1294,8 +1314,8 @@ it is killed.
 
 - Tenka keeps [layers of more than 128 MiB](aws-codebuild.md#build-container-images)
   itself, because the registry of the emulator refuses them.
-- Only stacks get this. A function that you create or update with
-  `CreateFunction` or `UpdateFunctionCode` fails as before.
+- Only a stack can create such a function. One that you create with `CreateFunction`
+  fails as before.
 - `GetFunction` describes the Node.js function. Published versions and aliases
   run the image of the unpublished function.
 - A principal that may update the code of the function can choose the image that
@@ -1779,8 +1799,23 @@ rules apply:
   a `Deny` with such a key keeps the refusal. The same applies to a policy variable
   in `Resource` or `NotResource` if the request has no value for it, and to `${` in a
   policy without the version `2012-10-17`.
-- The AWS Emulator names no resource if an action such as `PutMetricData` has none.
-  Then a conditional `Deny` for anything but `*` keeps the refusal. The same applies
+- In the policies of AWS, the ARN of a log group [ends with
+  `:*`](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/iam-access-control-overview-cwl.html)
+  for every action but `ListTagsForResource`, `TagResource` and `UntagResource`. The
+  AWS Emulator refuses a request such as `FilterLogEvents` then. For a log group,
+  Tenka therefore evaluates all statements, also those without a condition, for the ARN
+  with and without `:*`.
+- `StartQuery`, `DescribeFieldIndexes` and `DescribeIndexPolicies` can be about several
+  log groups, and the AWS Emulator does not say which. Tenka reads them from the request
+  and needs a permission for each one, as AWS does. It leaves the refusal if the request
+  does not name them clearly, for example if the query has a `SOURCE` command.
+- An action such as `ListStacks` has no resource, so a policy allows it only for `*`.
+  The refusal can name all resources of the service or of one kind, for example
+  `table/*`. Tenka then evaluates a `Resource` for this name and for `*`.
+- The AWS Emulator names no resource if an action such as `PutMetricData` has none, or
+  an ARN without the name, for example for `DescribeLogGroups`. Then a conditional
+  `Deny` for anything but `*` keeps the refusal, and for an ARN without the name any
+  such `Deny` does. The same applies
   if a function hands over a refusal for a resource that ends in `*`, because only
   the function says so. Then a conditional `Allow` with `NotResource`, with `?` in
   `Resource` or, for a refusal without an ARN, with `aws:ResourceAccount` does not
@@ -1799,8 +1834,9 @@ rules apply:
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
-  Manager, Step Functions and Systems Manager. Anything else in a request that
-  mentions tags makes them unknown.
+  Manager, Step Functions and Systems Manager, and the guardrails and inference
+  profiles of Amazon Bedrock. Anything else in a request that mentions tags makes
+  them unknown.
 - A function in the AWS Emulator sends its requests directly to the emulator. If
   the emulator refuses a request of a Node.js function with [the layer for
   requests](#let-functions-reach-selected-hosts), the layer hands the request and the
@@ -1818,9 +1854,10 @@ rules apply:
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
-- Tenka never repeats requests of more than 1 MiB, requests to Amazon S3 and AWS
-  STS, and requests to CloudFormation that the AWS Emulator refuses for the action
-  itself.
+- Tenka never repeats requests of more than 1 MiB, and requests to Amazon S3 and AWS
+  STS. Of the requests to CloudFormation, it repeats those whose name begins with
+  `Describe`, `Get` or `List`. The tags of a stack come from `DescribeStacks`, and
+  those of a resource of Amazon Bedrock from its `ListTagsForResource`.
 
 ### Names of distributions
 
@@ -1849,11 +1886,89 @@ origin. The names replace the listeners above.
   not. For these, Tenka puts `none` in front of the value of `Sec-Fetch-Site`. The
   origin gets both, for example `none,cross-site`. If its application compares the
   header with one word, let it look at `Origin`, which is unchanged.
+- A request can have a whole address in its path or query, for example
+  `/sign-in?next=https://example.test/`. The emulator finds nothing at such a
+  request, so Tenka sends `https%3A//`. The function or the origin reads the same
+  text after it decodes it.
+- `X-Amz-Cf-Id` of an answer is the ID of the request at Tenka.
 - A [build in a container](aws-codebuild.md#optional-container-builds) reaches the names too. Tenka looks for new
   distributions once a second and adds them to `/etc/hosts` of the container. Its
   CA bundle has the certificate.
 - Alternate domain names lead nowhere, and functions of the emulator cannot call
   the names.
+
+#### The web ACL of a named distribution
+
+The emulator evaluates the web ACL of the distribution and writes its log. Tenka
+adds two things for a distribution with a name:
+
+**Rules that the emulator does not have.** The group
+`AWSManagedRulesKnownBadInputsRuleSet` of the emulator has only `PROPFIND_METHOD` and
+`Host_localhost_HEADER`. Tenka refuses the requests that these rules match:
+
+| Rules | What matches |
+|---|---|
+| `Log4JRCE_HEADER`, `_QUERYSTRING`, `_BODY`, `_URIPATH` | A lookup such as `${jndi:ldap://example.com/}`, also if lookups inside it hide letters of `jndi` |
+| `JavaDeserializationRCE_HEADER`, `_BODY`, `_URIPATH`, `_QUERYSTRING` | `(java.lang.Runtime)`, `getRuntime().exec` and `class.module.classLoader` |
+| `ExploitablePaths_URIPATH` | The folder `web-inf` in the path |
+
+These follow the examples that
+[AWS publishes](https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-baseline.html).
+AWS does not publish its patterns, so AWS can refuse other requests.
+
+- Tenka reads the value as it is, decoded once and decoded twice. It reads the first
+  16 KB of a body, also without a `Content-Length`.
+- The viewer gets the 403 page of CloudFront. The [custom error
+  responses](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/GeneratingCustomErrorResponses.html)
+  and the response headers policy of the distribution do not change it.
+- The settings of the web ACL apply: the order of its rules, `Count` for the group or
+  the rule, and excluded rules. The emulator alone decides if the group has a scope-down
+  statement, if the rule has an action other than `Count` or a plain `Block`, or if an earlier
+  rule could let the request pass. Such an earlier rule allows requests, asks for a
+  CAPTCHA or a challenge, or refers to a rule group of the account. Inside the group,
+  Tenka compares only the rules of the table.
+- An earlier rule of the emulator can match the same request. The log then still
+  names the rule of Tenka.
+- Tenka writes the record to the log group of the logging configuration, with its
+  redacted fields and its filter. It writes nothing to Amazon S3 or Amazon Data
+  Firehose. The metrics and the sampled requests of the web ACL do not have the request.
+- `ReactJSRCE_BODY`, the rules of later versions and missing rules of other groups
+  match nothing.
+
+**The host and the ID of a request in the log.** The emulator records its own
+address as `host`, and no `requestId`. `FilterLogEvents` and `GetLogEvents` for a
+log group whose name begins with `aws-waf-logs-` return the name of the distribution and
+the ID that the viewer got as `X-Amz-Cf-Id`. They leave out the match of
+`Host_localhost_HEADER`, which only the emulator's address causes. A redacted `host`
+stays redacted. Every other
+reader gets the record as the emulator wrote it: a filter pattern, CloudWatch Logs
+Insights, a subscription, Amazon S3 and Amazon Data Firehose. So does the session of a
+role with a session policy, tags or MFA.
+
+### Addresses of function URLs and of the registry
+
+The emulator gives a function URL a port of its own machine, such as
+`https://127.0.0.1:44959/_aws/lambda-url/<id>/`. If the emulator runs in a container,
+nothing answers at this port outside of it. With `--aws-sdk-dir`, Tenka then
+serves the same address with the certificate of its browser endpoints. The path
+`/_aws/lambda-url/<id>/` is optional there.
+
+- Tenka learns an address when somebody creates, changes or reads the function URL,
+  with a template or with the Lambda API. It serves at most 256 of them, until it
+  stops.
+- The emulator checks `AuthType`. A request without a signature gets a 403 from a
+  function URL with `AWS_IAM`.
+- If another program uses the port, Tenka leaves it to that program.
+
+The registry of Amazon ECR has such a port, too. Tenka serves it after the first
+request to the ECR API of a Region that has a repository. A client on this machine
+reaches it under the name in the URI of a repository. If it cannot resolve that name,
+it can use `localhost` with the same port, which is the registry of the first Region:
+
+```sh
+aws ecr get-login-password | docker login --username AWS --password-stdin localhost:39917
+docker push localhost:39917/library:one
+```
 
 ## CloudFormation resource providers
 
@@ -2210,8 +2325,25 @@ to user pools through the simulator wait during that time, and get HTTP 503 if
 it takes too long. That includes other SAML sign-ins and sign-outs, and the
 discovery document and the token exchange of the browser endpoints. The list of
 browser endpoints does not wait, because it reads only the names of pools and
-domains. Requests that go directly to the emulator, such as its own sign-in
-page, do not wait either.
+domains. A program in a [container build](aws-codebuild.md#optional-container-builds)
+waits, too, if it uses the name of a sign-in domain. So does a signed request for a
+service other than S3 whose path has the form of a sign-in page or a token
+endpoint, such as `/canary/login`. If the emulator does not know the service, the
+user pool answers.
+
+Requests that go directly to the emulator, such as its own sign-in page, do not
+wait. Neither do requests that the emulator makes itself, for a distribution or an API
+whose origin or integration is a sign-in domain. **During that time a user who has not
+activated a second factor can sign in there with the password alone**, and the
+session stays valid afterwards. That is every user with an empty
+`UserMFASettingList`, also after `VerifySoftwareToken` without
+`SetUserMFAPreference`. A user who has activated one gets no code there.
+Amazon Cognito has no such time: it
+[leaves the authentication of federated users to their provider](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-mfa.html)
+and needs no change of the pool. The emulator (read in the source of 1.0.1358) gives
+codes only after a sign-in on its own
+[page](https://github.com/aws/aws-emulator/blob/v1.0.1358/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/state/hosted_ui.rs).
+That page has no step for a second factor and no exception for a federated user.
 
 The pool carries the tag `tenka:mfa-required` with the value `true` until the
 requirement is back. Right before each change of the requirement, Tenka reads

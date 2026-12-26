@@ -96,9 +96,10 @@ func withoutTag(definition map[string]any) map[string]any {
 
 func TestMainframeUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, mainframeModernization)
-	expect(t, h.rest("m2", "POST", "/applications/abc/deployments", map[string]any{"applicationVersion": 1, "environmentId": "env"}), 501, "UnknownOperationException")
-	expect(t, h.rest("m2", "POST", "/applications/abc/start", nil), 501, "UnknownOperationException")
-	expect(t, h.rest("m2", "GET", "/signed-bi-url", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("m2", "PATCH", "/environments/env", map[string]any{"desiredCapacity": 2}), 501, "UnknownOperationException")
+	for _, path := range []string{"/engine-versions", "/applications/abc/batch-job-executions/def/steps", "/signed-bi-url"} {
+		expect(t, h.rest("m2", "GET", path, nil), 501, "UnknownOperationException")
+	}
 }
 
 func TestMigrationHubStreamsAndTasks(t *testing.T) {

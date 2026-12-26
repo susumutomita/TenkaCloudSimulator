@@ -162,20 +162,21 @@ export function toWire(shapes, name, value) {
 }
 
 // fromWire maps a decoded response value back to official member names,
-// keeping only members the input shape has (used to pre-fill edits).
-export function fromWire(shapes, name, value) {
+// keeping only members the input shape has (used to pre-fill edits). reads
+// names the members that the response returns under another name.
+export function fromWire(shapes, name, value, reads = {}) {
   const shape = shapes?.[name];
   if (!shape || shape.document || value === null || typeof value !== 'object') return value;
   if (shape.type === 'structure') {
     const out = {};
     for (const member of shape.members || []) {
-      const wire = member.wire || member.name;
-      if (wire in value) out[member.name] = fromWire(shapes, member.shape, value[wire]);
+      const wire = reads[member.name] || member.wire || member.name;
+      if (wire in value) out[member.name] = fromWire(shapes, member.shape, value[wire], reads);
     }
     return out;
   }
-  if (shape.type === 'list') return Array.isArray(value) ? value.map(item => fromWire(shapes, shape.member.shape, item)) : value;
-  if (shape.type === 'map') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromWire(shapes, shape.value.shape, v)]));
+  if (shape.type === 'list') return Array.isArray(value) ? value.map(item => fromWire(shapes, shape.member.shape, item, reads)) : value;
+  if (shape.type === 'map') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromWire(shapes, shape.value.shape, v, reads)]));
   return value;
 }
 
@@ -239,4 +240,19 @@ export function catalogParent(service, resource, services) {
 // The grandparent input of an operation that takes the ancestry's member.
 export function ancestorInput(ancestry, op, value) {
   return ancestry && value && (op?.members || []).some(m => m.name === ancestry.member) ? {[ancestry.member]: value} : {};
+}
+
+// The parents of a listed row, for an operation on it, where one list returns
+// the children of every parent and the panel offers no parent to choose. The
+// row names its parents: a schedule its group, an act its run and session. The
+// scope of the list names the ones above, as the workflow definition of an act.
+export function rowParents(op, row, scope) {
+  if (!op?.parent || !row) return {};
+  const input = {};
+  for (const {name, location} of op.members || []) {
+    if (name === op.lookup || name !== op.parent && location !== 'uri') continue;
+    const value = row[name] ?? scope?.[name];
+    if (value !== undefined && value !== '') input[name] = value;
+  }
+  return input;
 }

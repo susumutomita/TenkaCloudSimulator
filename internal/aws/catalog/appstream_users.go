@@ -99,7 +99,9 @@ func appStreamPage(q *request, items []any, size int64, member string) (map[stri
 		start = n
 	}
 	end := int64(len(items))
-	if size > 0 && start+size < end {
+	// Compare against the remaining count so a huge MaxResults cannot
+	// overflow start+size.
+	if size > 0 && size < end-start {
 		end = start + size
 	}
 	out := map[string]any{member: items[start:end]}

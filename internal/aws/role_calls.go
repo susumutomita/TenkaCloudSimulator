@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // roleCalls serves principals of the AWS Emulator that use a service of Tenka.
@@ -151,7 +153,7 @@ func (c *roleCalls) call(ctx context.Context, region, service string, caller rol
 	if refused != "" {
 		return callFailure(http.StatusBadRequest, "AccessDeniedException", "User: "+caller.arn()+" is not authorized to perform: "+service+":"+operation+" on resource: "+refused)
 	}
-	return c.owners[service].serve(ctx, region, caller.role, service, target, body)
+	return c.owners[service].serve(catalog.WithRoleSession(ctx, caller.session), region, caller.role, service, target, body)
 }
 
 // caller finds the role of a session. IAM never uses an ID again, and call
@@ -232,7 +234,6 @@ func (c *roleCalls) authenticated(r *http.Request, s sdkSignature, grant roleGra
 	if err != nil || int64(len(body)) > routedLimit(s.service) {
 		return callFailure(http.StatusRequestEntityTooLarge, "RequestEntityTooLargeException", "The request has more than 1 MiB.")
 	}
-	// verify assumes a POST request to / without a query.
 	if r.URL.Path != "/" || r.URL.RawQuery != "" || !strings.Contains(";"+s.headers+";", ";x-amz-target;") || !grant.verify(r, s, body, time.Now()) {
 		return deny("InvalidSignatureException", "TenkaCloud Simulator cannot verify the signature of this request.")
 	}

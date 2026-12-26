@@ -57,22 +57,32 @@ func TestLogsOfContainersKeepTheStreamsOfTasks(t *testing.T) {
 		t.Fatalf("the oldest stream of a job is still there: %v", err)
 	}
 
-	// An AWS App Runner service needs no role. Its newest groups, streams and events stay.
-	service := func(i, stream int, messages ...string) {
-		t.Helper()
-		fine(put(catalog.ContainerLog{Group: fmt.Sprintf("/aws/apprunner/web/%032x/application", i), Stream: fmt.Sprintf("instance/%032x", stream), ServiceOwned: true, Messages: messages}))
-	}
-	for i := range appRunnerLogGroups + 1 {
-		service(i, 0, "old")
-	}
-	newest := appRunnerLogGroups
-	for stream := range appRunnerLogStreams + 1 {
-		service(newest, stream, slices.Repeat([]string{strings.Repeat("x", 1000)}, 500)...)
-	}
-	var groups, streams, events, others int
-	fine(db.Database().QueryRow(`SELECT (SELECT count(*) FROM aws_logs_groups WHERE name GLOB '/aws/apprunner/*'), (SELECT count(*) FROM aws_logs_streams WHERE group_name=?1),
- (SELECT count(*) FROM aws_logs_events WHERE group_name=?1), (SELECT count(*) FROM aws_logs_groups WHERE name IN ('/tasks','/aws/batch/job'))`, fmt.Sprintf("/aws/apprunner/web/%032x/application", newest)).Scan(&groups, &streams, &events, &others))
-	if groups != appRunnerLogGroups || streams != appRunnerLogStreams || events != appRunnerLogEvents || others != 2 {
-		t.Fatalf("%d groups, %d streams, %d events, %d other groups", groups, streams, events, others)
+	// A service with log groups of its own needs no role. Its newest groups,
+	// streams and events stay, and those of others are not touched.
+	for _, owned := range []struct {
+		group, stream string
+		keep          serviceLogs
+	}{
+		{"/aws/apprunner/web/%032x/application", "instance/%032x", appRunnerLogs},
+		{"/aws/m2/%010x/BatchJobLogs", "PAYJOB/%026x", mainframeLogs},
+	} {
+		service := func(i, stream int, messages ...string) {
+			t.Helper()
+			fine(put(catalog.ContainerLog{Group: fmt.Sprintf(owned.group, i), Stream: fmt.Sprintf(owned.stream, stream), ServiceOwned: true, Messages: messages}))
+		}
+		for i := range owned.keep.groups + 1 {
+			service(i, 0, "old")
+		}
+		newest := owned.keep.groups
+		for stream := range owned.keep.streams + 1 {
+			service(newest, stream, slices.Repeat([]string{strings.Repeat("x", 1000)}, 500)...)
+		}
+		var groups, streams, events, others int
+		prefix, _, _ := strings.Cut(owned.group, "%")
+		fine(db.Database().QueryRow(`SELECT (SELECT count(*) FROM aws_logs_groups WHERE name GLOB ?2), (SELECT count(*) FROM aws_logs_streams WHERE group_name=?1),
+ (SELECT count(*) FROM aws_logs_events WHERE group_name=?1), (SELECT count(*) FROM aws_logs_groups WHERE name IN ('/tasks','/aws/batch/job'))`, fmt.Sprintf(owned.group, newest), prefix+"*").Scan(&groups, &streams, &events, &others))
+		if groups != owned.keep.groups || streams != owned.keep.streams || events != min(owned.keep.events, owned.keep.bytes/1000) || others != 2 {
+			t.Fatalf("%s: %d groups, %d streams, %d events, %d other groups", owned.group, groups, streams, events, others)
+		}
 	}
 }

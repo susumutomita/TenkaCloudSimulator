@@ -21,7 +21,7 @@ const modules = Object.fromEntries(await Promise.all([...source.matchAll(/from '
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
   require: id => modules[id] ?? (id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
-const {buildCatalogRequest, formMembers, control, convertField, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
+const {buildCatalogRequest, formMembers, control, convertField, editValues, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Parameter order and the escaping of characters such as "~" and "*" differ
@@ -96,7 +96,7 @@ test('update forms start from the described resource and tags read back in every
   assert.equal(fieldText(elasticache, user, {Type: 'iam', Ignored: 1}), '{\n  "Type": "iam"\n}');
   const tags = resource('elasticache', 'user').operations.create.members.find(m => m.name === 'Tags');
   assert.equal(fieldText(elasticache, tags, [{Key: 'a', Value: '1'}, {Key: 'b'}]), 'a=1\nb=');
-  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean'}, undefined), false);
+  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean', required: true}, undefined), false);
   assert.equal(fieldText(elasticache, {name: 'L', type: 'list', element: 'string'}, ['a', 'b']), 'a, b');
   assert.deepEqual(input.tagPairs({a: '1'}), [['a', '1']]);
   assert.deepEqual(input.tagPairs([{key: 'k', value: 'v'}, {TagKey: 't', TagValue: null}, {Value: 'orphan'}]), [['k', 'v'], ['t', '']]);
@@ -174,6 +174,73 @@ function mountCatalog(props) {
   return {render,flush};
 }
 
+// Elements passed in props (Header actions, Form actions) are part of the tree.
+const isElement = value => value && typeof value === 'object' && 'props' in value && 'children' in value;
+function elements(node) {
+  if (!isElement(node)) return [];
+  const inProps = Object.values(node.props).flatMap(v => [v].flat(Infinity)).filter(isElement);
+  return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => elements(child ?? null))];
+}
+
+test('a list of every parent sends the parents of the row, and a create asks for them', async () => {
+  const string = (name, more) => ({name, type: 'string', ...more}), uri = name => string(name, {location: 'uri', required: true});
+  const act = {kind: 'act', idWire: 'actId', operations: {
+    list: {name: 'ListActs', method: 'POST', uri: '/definitions/{workflowDefinitionName}/acts', items: 'actSummaries', itemId: 'actId',
+      members: [string('sessionId', {location: 'querystring'}), uri('workflowDefinitionName'), string('workflowRunId', {location: 'querystring'})]},
+    create: {name: 'CreateAct', method: 'PUT', uri: '/definitions/{workflowDefinitionName}/runs/{workflowRunId}/sessions/{sessionId}/acts', parent: 'sessionId',
+      members: [uri('sessionId'), string('task', {required: true}), uri('workflowDefinitionName'), uri('workflowRunId')]},
+    update: {name: 'UpdateAct', method: 'PUT', uri: '/definitions/{workflowDefinitionName}/runs/{workflowRunId}/sessions/{sessionId}/acts/{actId}', parent: 'sessionId', lookup: 'actId', lookupKey: 'id', editable: ['status'],
+      members: [uri('actId'), uri('sessionId'), string('status', {required: true}), uri('workflowDefinitionName'), uri('workflowRunId')]}}};
+  const group = string('GroupName', {location: 'querystring', locationName: 'groupName'});
+  const schedule = {kind: 'schedule', nameWire: 'Name', operations: {
+    list: {name: 'ListSchedules', method: 'GET', uri: '/schedules', parent: 'GroupName', items: 'Schedules', itemName: 'Name', members: [string('GroupName', {location: 'querystring', locationName: 'ScheduleGroup'})]},
+    read: {name: 'GetSchedule', method: 'GET', uri: '/schedules/{Name}', parent: 'GroupName', lookup: 'Name', lookupKey: 'name', members: [group, uri('Name')]},
+    delete: {name: 'DeleteSchedule', method: 'DELETE', uri: '/schedules/{Name}', parent: 'GroupName', lookup: 'Name', lookupKey: 'name', members: [group, uri('Name')]}}};
+  const open = async (resource, answer) => {
+    const sent = [], models = [{model: 'example', title: 'Example', protocol: 'rest-json', signingName: 'example', bounds: [], operations: ['x'], resources: [resource]}];
+    const view = mountCatalog({region: 'us-east-1', catalog: {descriptors: '/d'}, onSaving: () => {}, request: async (path, options) => {
+      if (path === '/d') return {ok: true, json: async () => ({services: models})};
+      sent.push([options.method + ' ' + path, options.body && JSON.parse(options.body)]);
+      return {ok: true, text: async () => JSON.stringify(answer)};
+    }});
+    view.render();
+    const page = {sent, tree: await view.flush(), find: predicate => elements(page.tree).find(predicate), settle: async () => { page.tree = await view.flush(); },
+      press: async label => { page.find(n => n.props?.onClick && !n.props.disabled && n.props.variant !== 'primary' && n.children.flat(Infinity).includes(label)).props.onClick(); await page.settle(); },
+      fill: async (id, value) => { page.find(n => n.props?.controlId === id).children.flat(Infinity)[0].props.onChange({detail: {value}}); await page.settle(); },
+      submit: async () => { page.find(n => n.type === 'form').props.onSubmit({preventDefault() {}}); await page.settle(); },
+      row: async () => { const table = page.find(n => n.props?.columnDefinitions && n.props?.items?.length); table.props.columnDefinitions[0].cell(table.props.items[0]).props.onFollow({preventDefault() {}}); await page.settle(); }};
+    return page;
+  };
+
+  const acts = await open(act, {actSummaries: [{actId: 'a1', sessionId: 's1', workflowRunId: 'r1', status: 'RUNNING'}]});
+  assert.deepEqual(acts.sent, []);
+  await acts.fill('catalog-scope-workflowDefinitionName', 'shop');
+  await acts.press('List');
+  await acts.row();
+  await acts.press('Edit');
+  await acts.fill('catalog-field-status', 'FAILED');
+  await acts.submit();
+  assert.deepEqual(acts.sent.filter(([target]) => target.startsWith('PUT')), [['PUT /definitions/shop/runs/r1/sessions/s1/acts/a1', {status: 'FAILED'}]]);
+
+  const fresh = await open(act, {actSummaries: []});
+  await fresh.fill('catalog-scope-workflowDefinitionName', 'shop');
+  fresh.find(n => n.props?.onClick && n.props.variant === 'primary').props.onClick();
+  await fresh.settle();
+  await fresh.submit();
+  assert.deepEqual(fresh.sent, [], 'the form asks for the run and the session');
+  for (const [id, value] of [['workflowRunId', 'r1'], ['sessionId', 's1'], ['task', 'buy milk']]) await fresh.fill('catalog-field-' + id, value);
+  await fresh.submit();
+  assert.deepEqual(fresh.sent[0], ['PUT /definitions/shop/runs/r1/sessions/s1/acts', {task: 'buy milk'}]);
+
+  // The schedule of another group with the same name must not be the one deleted.
+  const schedules = await open(schedule, {Schedules: [{Name: 'nightly', GroupName: 'ops'}], Name: 'nightly', GroupName: 'ops'});
+  await schedules.row();
+  await schedules.press('Delete');
+  elements(schedules.find(n => n.props?.visible === true)).find(n => n.props?.variant === 'primary').props.onClick();
+  await schedules.settle();
+  assert.deepEqual(schedules.sent.map(([target]) => target).slice(0, 3), ['GET /schedules', 'GET /schedules/nightly?groupName=ops', 'DELETE /schedules/nightly?groupName=ops']);
+});
+
 test('the catalog view renders, opens a detail, edits and tags through native requests', async () => {
   const rds = service('rds');
   const sent = [];
@@ -194,13 +261,7 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   let view=mountCatalog(props);
   let tree;
   const render=()=>tree=view.render(), flush=async()=>tree=await view.flush();
-  // Elements passed in props (Header actions, Form actions) are part of the tree.
-  const isElement = value => value && typeof value === 'object' && 'props' in value && 'children' in value;
-  const all = (node = tree) => {
-    if (!isElement(node)) return [];
-    const inProps = Object.values(node.props).flatMap(v => [v].flat(Infinity)).filter(isElement);
-    return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => all(child ?? null))];
-  };
+  const all = () => elements(tree);
   const find = predicate => all().find(predicate);
   render();
   await flush();
@@ -260,6 +321,28 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   await flush();
   assert.deepEqual(calls.at(-1), ['ListTags', {ResourceId: id}]);
   assert.deepEqual(plain(find(n => n.props?.trackBy === 'key').props.items), [{key: 'team', value: 'vault'}]);
+
+  // The edit of an update that replaces the resource starts from a new read,
+  // also in a member that holds the whole resource. Another user's change stays.
+  const stored = {Name: 'costs', Description: 'first'}, arn = 'arn:e', string = {type: 'string', required: true};
+  const billing = {model: 'bcm-data-exports', title: 'Data Exports', protocol: 'json', targetPrefix: 'E', signingName: 'bcm-data-exports', bounds: [], operations: [],
+    inputShapes: {Export: {type: 'structure', members: [{name: 'Description', shape: 'S'}, {name: 'Name', shape: 'S'}]}, S: {type: 'string'}},
+    resources: [{kind: 'export', arnWire: 'ExportArn', nameWire: 'Name', operations: {
+      list: {name: 'ListExports', members: [], items: 'Exports', itemName: 'ExportName', itemArn: 'ExportArn'},
+      read: {name: 'GetExport', lookup: 'ExportArn', lookupKey: 'arn', wrapper: 'Export', members: [{name: 'ExportArn', ...string}]},
+      update: {name: 'UpdateExport', lookup: 'ExportArn', lookupKey: 'arn', replaces: true, from: 'Export', editable: ['Export'],
+        members: [{name: 'Export', type: 'structure', shape: 'Export', required: true}, {name: 'ExportArn', ...string}]}}}]};
+  view = mountCatalog({...props, request: async (path, options) => path === '/d' ? {ok: true, json: async () => ({services: [billing]})}
+    : {ok: true, text: async () => JSON.stringify(options.headers['X-Amz-Target'] === 'E.GetExport' ? {Export: {...stored, ExportArn: arn}} : {Exports: [{ExportName: 'costs', ExportArn: arn}]})}});
+  render();
+  await flush();
+  const exports = find(n => n.props?.columnDefinitions && n.props?.items?.length);
+  exports.props.columnDefinitions[0].cell(exports.props.items[0]).props.onFollow({preventDefault() {}});
+  await flush();
+  stored.Description = 'changed by another user';
+  find(n => n.children?.flat(Infinity).includes('Edit') && n.props?.onClick).props.onClick();
+  await flush();
+  assert.deepEqual(JSON.parse(all(find(n => n.props?.controlId === 'catalog-field-Export')).find(n => n.props?.onChange).props.value), stored);
 });
 
 test('the legacy AIOps bookmark is visibly unavailable if the model or investigation group is missing', async () => {
@@ -311,4 +394,17 @@ test('an update that replaces the resource keeps what the form did not change', 
   assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
   assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
   assert.equal(edit({}, true).changed, false);
+  // A toggle without a current value is sent only when it was used.
+  const on = {name: 'on', type: 'boolean'}, blank = {on: fieldText({}, on, undefined)};
+  assert.deepEqual(plain(formInput({}, [on], blank, {initial: blank, replaces: true})), {input: {}, problems: {}, changed: false});
+  assert.deepEqual(plain(formInput({}, [on], {on: false}, {initial: blank, replaces: true})), {input: {on: false}, problems: {}, changed: true});
+});
+
+test('an edit starts from members that the read returns under another name', () => {
+  const shapes = {P: {type: 'structure', members: [{name: 'topicsConfig', shape: 'L'}, {name: 'byName', shape: 'M'}, {name: 'tierConfig', shape: 'T'}]}, L: {type: 'list', member: {shape: 'T'}},
+    M: {type: 'map', key: {shape: 'S'}, value: {shape: 'T'}}, T: {type: 'structure', members: [{name: 'tierConfig', shape: 'S'}]}, S: {type: 'string'}};
+  const op = {reads: {kmsKeyId: 'kmsKeyArn', topicPolicyConfig: 'topicPolicy', topicsConfig: 'topics', tierConfig: 'tier'}};
+  const members = [{name: 'name', type: 'string'}, {name: 'kmsKeyId', type: 'string'}, {name: 'topicPolicyConfig', type: 'structure', shape: 'P'}];
+  assert.deepEqual(plain(editValues({inputShapes: shapes}, op, members, {name: 'n', kmsKeyArn: 'k', topicPolicy: {topics: [{tier: 'a', extra: 1}], byName: {x: {tier: 'b'}}, tier: {tier: 'c'}}})),
+    {name: 'n', kmsKeyId: 'k', topicPolicyConfig: JSON.stringify({topicsConfig: [{tierConfig: 'a'}], byName: {x: {tierConfig: 'b'}}, tierConfig: {tierConfig: 'c'}}, null, 2)});
 });

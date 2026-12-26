@@ -319,11 +319,15 @@ func TestCustomResourceStackOversizedValues(t *testing.T) {
 	}
 }
 
-// What waits for a function is counted once, when it is resolved.
+// An output is counted once: when the stack is accepted, or when the function that
+// it waits for has answered.
 func TestStackValuesOfDeferredOutputs(t *testing.T) {
 	body := customStackTemplate
-	for i := range 150 {
+	for i := range 100 {
 		body += fmt.Sprintf("  O%d: {Value: !Sub '${Seed.Word}${Mode}'}\n", i)
+	}
+	for i := range 45 {
+		body += fmt.Sprintf("  P%d: {Value: !Sub '${Mode}-'}\n", i)
 	}
 	record, err := compileStack("us-east-1", "sizes", body, map[string]string{"Mode": strings.Repeat("<", 4000)}, "CAPABILITY_IAM")
 	if err != nil {
@@ -338,9 +342,14 @@ func TestStackValuesOfDeferredOutputs(t *testing.T) {
 	if err = record.finishOutputs(); err != nil {
 		t.Fatal(err)
 	}
-	spent := left - record.Deferred.Left
-	if saved := stackBudget(len(encodeStackValue(t, record.Outputs))); spent < saved*98/100 || spent > saved {
-		t.Fatalf("%d bytes of outputs spent %d", saved, spent)
+	waited := 0
+	for key, value := range record.Outputs {
+		if key == "Word" || key[0] == 'O' {
+			waited += len(encodeStackValue(t, value)) + 1
+		}
+	}
+	if spent := int(left - record.Deferred.Left); spent != waited || len(record.Outputs) != 147 || record.Outputs["P1"] != strings.Repeat("<", 4000)+"-" {
+		t.Fatalf("%d outputs, of which %d bytes waited, spent %d", len(record.Outputs), waited, spent)
 	}
 }
 

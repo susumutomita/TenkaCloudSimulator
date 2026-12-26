@@ -58,6 +58,54 @@ real Cloudscape login, Services/region navigation, SSM Overview value read and
 practice portal submission, checks 100/95, no external requests, mobile width and
 stack cleanup. Flags/tokens are never printed.
 
+## The WordPress incident: import, seven flags and cleanup
+
+`wp-lifecycle.ts` drives the original `wp2shell-friday-night-patch` through the
+platform's own code: the catalog import, the stack deployment and teardown of its
+deployment handlers, and the multi-flag scoring with its SQL repositories, here on
+SQLite in memory. The same checkouts, tools and variables as above apply;
+`SIMULATOR_BINARY` names another executable than `dist/tenkacloud-simulator`, and
+with `WP_LIFECYCLE_TRACE=1` stderr also shows the stack trace of an error that ended
+the run.
+
+```sh
+"$BUN" test/platform/wp-lifecycle.ts
+```
+
+**It is expected to end with status 1 today.** The JSON on stdout names every
+capability that the original problem needs and does not get, and each step that was
+not reached or not passed. A run in which anything was missing is never complete,
+even when all later steps pass. As of the reviewed versions, missing are:
+
+| Capability | Where |
+| --- | --- |
+| The local host offers the problem and scores multi-flag cloud problems | TenkaCloud |
+| A template Description within the CloudFormation quota of 1,024 bytes (it has 1,105) | TenkaCloudChallenge |
+| A value for the template parameter `FlagSeed` in `cfnParameters` of `metadata.json` | TenkaCloudChallenge |
+| The trailing `/` of a request path in `pathParameters` of a `{proxy+}` route | undecided: the AWS documentation does not specify it |
+
+To find the rest, the runner goes on after the first three with a named replacement
+in memory: a shortened Description and a random value for that parameter. Everything
+else, including the function code and the grader, is the original, pinned by SHA-256
+and not copied into this repository. The platform must be at the commit above
+without local changes.
+
+Two processes hold a team each, with the same resource names in both. The runner
+checks that no remediation flag is ready beforehand; reads the evidence, repairs the
+site through SSM and WAF and calls the grader with the participant's identity only;
+submits wrong, unknown, duplicate (eight at once) and the other team's answers; and
+compares the ledger with the points in the metadata.
+
+The evidence bucket is versioned, so CloudFormation cannot delete it while versions
+remain. The runner records the version IDs when the stack is complete. After
+`DELETE_FAILED` it deletes exactly those versions and one delete marker for each of
+their keys. If the bucket holds anything else it deletes nothing and names the
+unknown entry; the test puts one there to prove it. Flags and tokens are never
+printed. `wp-lifecycle-report.mjs` holds the verdict and the ownership rule, tested
+by `test/console/wp-lifecycle-report.test.mjs`.
+
+The problem stays out of every catalog until this run is complete.
+
 ## CloudFormation and SDK coverage
 
 After `make build`, run `python test/platform/sdk-lifecycle.py -v` with

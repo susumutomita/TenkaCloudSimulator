@@ -22,7 +22,7 @@ func Services() []*Service {
 		// Databases, storage, backup, archive, streaming and messaging.
 		auroraDSQL, awsBackup, dataSync, elasticBlockStore, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, neptuneAnalytics, oracleDatabaseAtAWS, rds, rdsData, redshift, redshiftData, redshiftServerless, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
-		bedrock, bedrockAgentCore, bedrockAgentCoreData, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, polly, rekognition, sageMaker, augmentedAIRuntime, sageMakerRuntime, textract, transcribe, translate,
+		bedrock, bedrockAgentCore, bedrockAgentCoreData, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, novaAct, polly, rekognition, sageMaker, augmentedAIRuntime, sageMakerRuntime, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.
 		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotData, iotJobsData, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,
@@ -30,7 +30,7 @@ func Services() []*Service {
 		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
 		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
-		directConnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler, codeGuruReviewer, directoryService, directoryServiceData,
+		directConnect, interconnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler, codeGuruReviewer, directoryService, directoryServiceData,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
 		mediaConvert, mediaPackage, mediaPackageV2, mediaPackageVOD, mediaTailor,
 		mediaConnect, mediaLive, elementalInference, ivs, ivsChat, ivsRealtime,
@@ -38,7 +38,7 @@ func Services() []*Service {
 		deadlineCloud, databaseMigration, costExplorer, bcmDataExports, braket, artifact, aiopsGroup,
 		batch, outposts, pcs, serverlessRepo,
 		connectHealth, healthImaging, healthLake, omics, keyspaces, grafana,
-		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, chimeMeetingsService, chimeMessagingService, workMail, wickr, rePostPrivate, networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru,
+		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, chimeMeetingsService, chimeMessagingService, workMail, wickr, rePostPrivate, networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru, devopsAgent, securityAgent,
 		workspacesInstances,
 	}
 }

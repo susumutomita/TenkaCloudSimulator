@@ -200,22 +200,37 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 // the role. Retain the signed numeric loopback host, while selecting the actual
 // TLS peer exclusively from configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
-	token := r.Header.Get("X-Amz-Security-Token")
-	if routes == nil || routes.roles == nil || routes.emulator == nil || token == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
+	if !routes.ofRole(r) {
 		return false
-	}
-	deny := func() bool {
-		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
-		return true
 	}
 	ip, port, err := net.SplitHostPort(r.Host)
 	portNum, portErr := strconv.ParseUint(port, 10, 16)
 	if err != nil || ip != "127.0.0.1" || portErr != nil || portNum == 0 || r.TLS == nil {
-		return deny()
+		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
+		return true
+	}
+	return routes.forwardRole(w, r, nil)
+}
+
+func (routes *ServiceRoutes) ofRole(r *http.Request) bool {
+	return routes != nil && routes.roles != nil && routes.emulator != nil && r.Header.Get("X-Amz-Security-Token") != "" &&
+		!strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM")
+}
+
+// forwardRole is ForwardEmulatorRole for a host that its caller has checked. If
+// the host belongs to a service, the signature must have one of its scopes.
+func (routes *ServiceRoutes) forwardRole(w http.ResponseWriter, r *http.Request, scopes []serviceScope) bool {
+	if !routes.ofRole(r) {
+		return false
+	}
+	token := r.Header.Get("X-Amz-Security-Token")
+	deny := func() bool {
+		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
+		return true
 	}
 	sig, err := parseScopedSignature(r, routes, true)
 	grant, live := routes.roles.find(sig.key, token, time.Now())
-	if !live {
+	if !live || scopes != nil && !slices.Contains(scopes, serviceScope{sig.service, sig.region}) {
 		return deny()
 	}
 	delegated := routes.delegated(sig.service) || routes.groupDelegated(sig.service, r.Header.Get("X-Amz-Target"))
@@ -245,9 +260,14 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
 	ctx, cancel := routes.settings.lifetime(r, sig.service, allowTime(w, sig.service))
 	defer cancel()
+	w, leavePage, entered := routes.enterPage(ctx, w, r, sig.service)
+	if !entered {
+		return true
+	}
+	defer leavePage()
 	interpreted := slices.Contains(interpretedServices, sig.service)
-	repeatable := routes.standIns.repeatable(r, sig, grant)
-	if !interpreted && !repeatable && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
+	repeatable, changesCode := routes.standIns.repeatable(r, sig, grant), routes.provisioner.changesCode(r, sig.service)
+	if !interpreted && !repeatable && !changesCode && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
 		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
@@ -266,7 +286,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
-	if !interpreted && !(verified && repeatable) { // The AWS Emulator verifies it.
+	if !interpreted && !(verified && (repeatable || changesCode)) { // The AWS Emulator verifies it.
 		return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
 		})
@@ -274,11 +294,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if !verified && (grant.secret != "" || prepares) {
 		return deny()
 	}
-	// Every later step for the role ends with the grant: a wait, a preparation, a
-	// signature and the call itself.
-	granted, expire := context.WithDeadline(ctx, grant.until)
-	defer expire()
-	ctx, r = granted, r.WithContext(granted)
+	if interpreted {
+		// Every later step for the role ends with the grant: a wait, a preparation, a
+		// signature and the call itself. Any other request goes on if it has started.
+		granted, expire := context.WithDeadline(ctx, grant.until)
+		defer expire()
+		ctx, r = granted, r.WithContext(granted)
+	}
 	var stack url.Values
 	if sig.service == "cloudformation" {
 		if stack, err = stackForm(body); err != nil {
@@ -342,15 +364,25 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return true
 	}
 	defer left()
-	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
+	send := func(as *signer, body []byte) (*http.Response, error) {
+		if as != nil && !time.Now().Before(grant.until) {
+			return nil, context.DeadlineExceeded // The key signs nothing after the end of its grant.
+		}
 		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 		switch {
 		case other != nil:
 			other.sent(err == nil && resp.StatusCode != http.StatusOK)
-		case err == nil && verified && repeatable:
+		case err == nil && verified && repeatable && time.Now().Before(grant.until):
 			return routes.standIns.repeat(ctx, r, sig, grant, body, resp)
 		}
 		return resp, err
+	}
+	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
+		resp, err := send(as, body)
+		if err != nil || !verified {
+			return resp, err
+		}
+		return routes.provisioner.changeImage(ctx, r, sig, body, resp, func(body []byte) (*http.Response, error) { return send(&grant.signer, body) })
 	})
 }
 

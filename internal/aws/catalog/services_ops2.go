@@ -440,7 +440,7 @@ var costExplorer = &Service{
 		{Name: "DescribeCostCategoryDefinition", Kind: Read, Resource: "costCategory", Lookup: "CostCategoryArn", Accept: []string{"EffectiveOn"}},
 		{Name: "ListCostCategoryDefinitions", Kind: List, Resource: "costCategory", Accept: []string{"EffectiveOn"}},
 		{Name: "UpdateCostCategoryDefinition", Kind: Update, Resource: "costCategory", Lookup: "CostCategoryArn",
-			Fields: []string{"EffectiveStart", "RuleVersion", "Rules", "DefaultValue", "SplitChargeRules"}, Check: ceCostCategory, Merged: ceCostCategoryReplace},
+			Fields: []string{"EffectiveStart", "RuleVersion", "Rules", "DefaultValue", "SplitChargeRules"}, Check: ceCostCategory, Replaces: true},
 		{Name: "DeleteCostCategoryDefinition", Kind: Delete, Resource: "costCategory", Lookup: "CostCategoryArn"},
 		{Name: "CreateAnomalyMonitor", Kind: Create, Resource: "anomalyMonitor", From: "AnomalyMonitor", Check: ceAnomalyMonitor},
 		{Name: "GetAnomalyMonitors", Kind: List, Resource: "anomalyMonitor", Names: "MonitorArnList"},
@@ -491,17 +491,6 @@ func ceCostCategory(input map[string]any) error {
 			}
 		} else if rule["Value"] == nil || rule["InheritedValue"] != nil {
 			return invalid("A REGULAR rule needs Value and no InheritedValue.")
-		}
-	}
-	return nil
-}
-
-// ceCostCategoryReplace makes an update replace the optional members the
-// request leaves out, as the official update replaces the definition.
-func ceCostCategoryReplace(document, supplied map[string]any) error {
-	for _, key := range []string{"DefaultValue", "SplitChargeRules"} {
-		if _, ok := supplied[key]; !ok {
-			delete(document, key)
 		}
 	}
 	return nil
@@ -581,7 +570,8 @@ var bcmDataExports = &Service{
 		{Name: "GetExport", Kind: Read, Resource: "export", Lookup: "ExportArn"},
 		{Name: "ListExports", Kind: List, Resource: "export"},
 		{Name: "UpdateExport", Kind: Update, Resource: "export", Lookup: "ExportArn", From: "Export",
-			Fields: []string{"Name", "Description", "DataQuery", "DestinationConfigurations", "RefreshCadence"}, Check: bcmExportUpdate, Merged: bcmExportReplace},
+			Fields: []string{"Name", "Description", "DataQuery", "DestinationConfigurations", "RefreshCadence"}, Check: bcmExportUpdate, Replaces: true,
+			Merged: func(document, _ map[string]any) error { document["ExportName"] = document["Name"]; return nil }},
 		{Name: "DeleteExport", Kind: Delete, Resource: "export", Lookup: "ExportArn"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
@@ -618,16 +608,6 @@ func bcmExportUpdate(input map[string]any) error {
 			return invalid("The ExportArn of Export must equal ExportArn.")
 		}
 		delete(export, "ExportArn")
-	}
-	return nil
-}
-
-// bcmExportReplace keeps the list name current and makes an update replace
-// the optional description.
-func bcmExportReplace(document, supplied map[string]any) error {
-	document["ExportName"] = document["Name"]
-	if _, ok := supplied["Description"]; !ok {
-		delete(document, "Description")
 	}
 	return nil
 }
@@ -742,7 +722,7 @@ var aiopsGroup = &Service{
 	Resources: []*Resource{
 		{Kind: "investigationGroup", Shape: "GetInvestigationGroupResponse", Summary: "ListInvestigationGroupsModel", ID: "alnum:16",
 			ARN: "arn:{partition}:aiops:{region}:{account}:investigation-group/{id}", ARNMember: "arn",
-			NameMember: "name", Unique: true, Limit: 1, Cascade: true,
+			NameMember: "name", Unique: true, Limit: 1, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"retentionInDays": 90, "isCloudTrailEventHistoryEnabled": true,
 				"encryptionConfiguration": map[string]any{"type": "AWS_OWNED_KEY"}, "createdBy": "$account", "lastModifiedBy": "$account"}},
 		{Kind: "policy", Shape: "GetInvestigationGroupPolicyResponse", Singleton: true, ID: "name", Parent: "investigationGroup", ParentMember: "investigationGroupArn",
@@ -750,24 +730,27 @@ var aiopsGroup = &Service{
 			Generate: map[string]any{"investigationGroupArn": "$parentArn"}},
 	},
 	Ops: []Op{
-		{Name: "CreateInvestigationGroup", Kind: Create, Resource: "investigationGroup", Check: aiopsGroupCheck},
+		// The service authorization reference gives the create and the list no resource type.
+		{Name: "CreateInvestigationGroup", Kind: Create, Resource: "investigationGroup", Check: aiopsGroupCheck, PassRoles: []string{"roleArn"},
+			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetInvestigationGroup", Kind: Read, Resource: "investigationGroup", Lookup: "identifier"},
-		{Name: "ListInvestigationGroups", Kind: List, Resource: "investigationGroup"},
+		{Name: "ListInvestigationGroups", Kind: List, Resource: "investigationGroup", ListRequiresWildcard: true},
 		{Name: "UpdateInvestigationGroup", Kind: Update, Resource: "investigationGroup", Lookup: "identifier",
 			Fields: []string{"roleArn", "encryptionConfiguration", "tagKeyBoundaries", "chatbotNotificationChannel", "isCloudTrailEventHistoryEnabled", "crossAccountConfigurations"},
-			Check:  aiopsGroupCheck},
+			Check:  aiopsGroupCheck, PassRoles: []string{"roleArn"}},
 		{Name: "DeleteInvestigationGroup", Kind: Delete, Resource: "investigationGroup", Lookup: "identifier"},
-		{Name: "PutInvestigationGroupPolicy", Kind: Put, Resource: "policy", Parent: "identifier", Check: aiopsPolicy},
-		{Name: "GetInvestigationGroupPolicy", Kind: Read, Resource: "policy", Parent: "identifier"},
-		{Name: "DeleteInvestigationGroupPolicy", Kind: Delete, Resource: "policy", Parent: "identifier"},
+		{Name: "PutInvestigationGroupPolicy", Kind: Put, Resource: "policy", Parent: "identifier", AuthorizeParent: true, Check: aiopsPolicy},
+		{Name: "GetInvestigationGroupPolicy", Kind: Read, Resource: "policy", Parent: "identifier", AuthorizeParent: true},
+		{Name: "DeleteInvestigationGroupPolicy", Kind: Delete, Resource: "policy", Parent: "identifier", AuthorizeParent: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"The investigation group and its resource policy are stored configuration: no investigation, investigation event or finding exists, nothing is scanned or analyzed, no role is assumed, no chat message is sent and no CloudWatch alarm can start an investigation. The policy is stored as text and is not evaluated, so it grants no access.",
-		"One investigation group is allowed per Region, as in AWS. createdAt and lastModifiedAt are not reported, createdBy and lastModifiedBy report the account ID, and the retention default of 90 days, the AWS-owned key and CloudTrail event history enabled are stored as the documented defaults. The role, the KMS key, the SNS topic, chat application configurations and cross-account roles are stored without being resolved.",
+		"The investigation group and its resource policy are stored configuration: no investigation, investigation event or finding exists, nothing is scanned or analyzed, no role is assumed, no chat message is sent and no CloudWatch alarm can start an investigation. The policy is stored as text and is not evaluated, so it neither grants nor denies access.",
+		"One investigation group is allowed per Region, as in AWS. createdAt and lastModifiedAt are not reported, createdBy and lastModifiedBy report the account ID, and the retention default of 90 days, the AWS-owned key and CloudTrail event history enabled are stored as the documented defaults. An encryptionConfiguration must have type, and kmsKeyId with the type CUSTOMER_MANAGED_KMS_KEY only. The role, the KMS key, the SNS topic, chat application configurations and cross-account roles are stored without being resolved.",
 		"UpdateInvestigationGroup cannot change the name or retention, as the official operation offers neither. A group that has no policy reports only its ARN from GetInvestigationGroupPolicy instead of failing. Deleting a group deletes its policy.",
+		"IAM follows the service authorization reference: CreateInvestigationGroup and UpdateInvestigationGroup also need iam:PassRole on the roleArn they send, CreateInvestigationGroup with tags also needs aiops:TagResource on the new group, and CreateInvestigationGroup and ListInvestigationGroups have no resource type, so a policy allows them only on *. The three operations on the resource policy are authorized on the group. A refused request stores nothing. IAM of the simulator does not accept a policy with the condition key iam:PassedToService, aws:RequestTag or aws:TagKeys. Not checked: crossAccountConfigurations sourceRoleArn, for which the reference does not say whether iam:PassRole applies, and the kms permissions the user guide asks of the caller for a customer managed key.",
 	},
 }
 
@@ -784,8 +767,9 @@ func aiopsGroupCheck(input map[string]any) error {
 			}
 		}
 	}
-	if encryption, ok := input["encryptionConfiguration"].(map[string]any); ok && encryption["type"] == "CUSTOMER_MANAGED_KMS_KEY" && encryption["kmsKeyId"] == nil {
-		return invalid("A customer managed key needs kmsKeyId.")
+	if encryption, ok := input["encryptionConfiguration"].(map[string]any); ok &&
+		(encryption["type"] == nil || (encryption["type"] == "CUSTOMER_MANAGED_KMS_KEY") != (encryption["kmsKeyId"] != nil)) {
+		return invalid("encryptionConfiguration needs type, and kmsKeyId with the type CUSTOMER_MANAGED_KMS_KEY only.")
 	}
 	return nil
 }

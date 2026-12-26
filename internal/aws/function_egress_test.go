@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
@@ -251,13 +252,19 @@ func (c *egressCloud) reply(sender, environment string) functionReply {
 	return reply
 }
 
-type testOwner struct{ calls chan []string }
+type testOwner struct {
+	calls    chan []string
+	sessions chan string // the role sessions of StartBuild
+}
 
-func (o testOwner) serve(_ context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
+func (o testOwner) serve(ctx context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
 	o.calls <- []string{region, role, service, target, string(body)}
 	headers := map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}
 	if target == buildTarget+"ListBuilds" {
 		delete(headers, "Content-Type")
+	}
+	if target == buildTarget+"StartBuild" && o.sessions != nil {
+		o.sessions <- catalog.RoleSession(ctx)
 	}
 	return http.StatusOK, headers, []byte(`{"build":{}}`)
 }
@@ -856,7 +863,7 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	c := newEgressCloud(t)
 	const project = "arn:aws:codebuild:eu-west-1:000000000000:project/"
 	c.allowed["codebuild:StartBuild "+project+"archive"] = true
-	owner := testOwner{make(chan []string, 16)}
+	owner := testOwner{calls: make(chan []string, 16)}
 	egressRoutes(t, c, http.NotFoundHandler(), map[string]functionServer{"codebuild": owner})
 	method, address := "POST", "https://codebuild.eu-west-1.amazonaws.com/"
 	call := func(operation, body string) functionReply {
@@ -897,7 +904,8 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		allowIf("cognito-idp:AdminEnableUser", "*", secure), strings.Replace(allowIf("cognito-idp:AdminEnableUser", readerPool, secure), "Allow", "Deny", 1),
 		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure),
 		strings.Replace(allowIf("cognito-idp:AdminGetUser", readerPool, secure), `"Resource"`, `"NotResource"`, 1),
-		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`))
+		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`),
+		allowIf("cloudformation:ListStacks", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`))
 	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
 	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
 	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
@@ -929,6 +937,7 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		"another namespace for a reader of JSON":               {strings.Replace(metric, "[[", `[["x-amz-target","PutMetricData"],[`, 1), `{"Namespace":"Library/Films","x":"&Action=PutMetricData&Namespace=Library/Loans&y="}`, neededPermission{publish, ""}, "", 0},
 		"another namespace for a reader of CBOR":               {`"url":"https://monitoring.us-east-1.amazonaws.com/service/GraniteServiceVersion20100801/operation/PutMetricData","scope":"us-east-1/monitoring"`, "\xa2\x69Namespace\x6dLibrary/Films\x61x\x78\x37&Action=PutMetricData&Namespace=Library/Loans&Version=1", neededPermission{publish, ""}, "", 0},
 		"the namespace in a form":                              {`"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring"`, "Action=PutMetricData&Namespace=Library%2FLoans", neededPermission{publish, ""}, "", http.StatusOK},
+		"the stacks of the Region":                             {`"url":"https://cloudformation.us-east-1.amazonaws.com/","scope":"us-east-1/cloudformation"`, "Action=ListStacks&Version=2010-05-15", neededPermission{"cloudformation:ListStacks", "arn:aws:cloudformation:us-east-1:000000000000:*"}, "", http.StatusOK},
 		"a permission that nobody has":                         {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
 		"the refusal of another role":                          {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
 		"a Region without a simulator":                         {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},

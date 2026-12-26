@@ -78,7 +78,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 対応する操作と制限は各ガイドにまとめています。APIがあっても、画面・CloudFormation・Challengeのすべてに対応するとは限りません。
 
 - **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)）、
-  [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)。
+  [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)、
+  [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)。
 - **関数・メッセージ：** [Lambda](docs/lambda.md)、[API Gateway](docs/apigateway.md)、
   [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)。
 - **認可・シークレット：** [IAM](docs/iam.md)、[native SDK / STS](docs/sts-native.md)、
@@ -121,7 +122,7 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 - 学習用であり、本番クラウドの代替ではありません。API・IAM・画面の挙動は限定的です。
   記載のないサービスや操作は未対応で、ロードマップは実装済み機能ではありません。
-- Secrets Managerの値やKMSの鍵はローカルのSQLiteに保存します。実際の秘密情報の保管には使わないでください。
+- Secrets Managerの値やKMSの鍵、Google Cloudの秘密、パラメーター、鍵、認証局の鍵は、ローカルのSQLiteに平文で保存します。実際の秘密情報の保管には使わないでください。
 - **チームごとに別のプロセス・SQLite・operator token**を用意します。ユーザー認証、プロキシ経路の認可、
   IDに固定した参加者トークンの発行はホスト側の責務です。IAMのID選択やlocalhostへの接続だけではチームを隔離できません。
 - Google Cloud Storage・Azure Blobの認可はローカルの所有者設定であり、Google IAM・Azure RBACではありません。

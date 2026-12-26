@@ -173,31 +173,68 @@ func TestCFNWAFDriftAndAtomicCleanup(t *testing.T) {
 	if err := stacks.Create(r); err != nil {
 		t.Fatal(err)
 	}
+	elsewhere, err := compileStack(wafTestRegion, "elsewhere", strings.Replace(apiStackTemplate, "Outputs:\n", "Outputs:\n  StageArn: {Value: !Sub 'arn:aws:apigateway:${AWS::Region}::/restapis/${Api}/stages/${Stage}'}\n", 1), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = stacks.Create(elsewhere); err != nil {
+		t.Fatal(err)
+	}
 	waf, err := NewWAFStore(db.Database())
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, id := r.Outputs["StageArn"], r.Outputs["FilterId"]
+	stage, other, id := r.Outputs["StageArn"], elsewhere.Outputs["StageArn"], r.Outputs["FilterId"]
 	a, token, err := waf.Get(ctx, r.Region, id, "learner")
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.Rules[0].Action = WAFAction{Block: &WAFEmpty{}}
-	next, err := waf.Update(ctx, r.Region, a, token)
-	if err != nil {
+	if _, err = waf.Update(ctx, r.Region, a, token); err != nil {
+		t.Fatal(err)
+	}
+	if err = waf.Associate(ctx, r.Region, other, a.ARN); err != nil {
 		t.Fatal(err)
 	}
 	if err = stacks.Delete(r.Region, r.ID); err == nil {
-		t.Fatal("deleted externally updated ACL")
+		t.Fatal("deleted an ACL that protects a stage of another stack")
 	}
-	decision, err := waf.Evaluate(ctx, r.Region, stage, "/config", nil)
-	if err != nil || decision.Action != "BLOCK" {
-		t.Fatal("association removal did not roll back", decision, err)
+	for _, arn := range []string{stage, other} {
+		if decision, err := waf.Evaluate(ctx, r.Region, arn, "/config", nil); err != nil || decision.Action != "BLOCK" {
+			t.Fatal("association removal did not roll back", arn, decision, err)
+		}
 	}
-	if err = waf.Disassociate(ctx, r.Region, stage); err != nil {
+	if err = waf.Disassociate(ctx, r.Region, other); err != nil {
 		t.Fatal(err)
 	}
-	if err = waf.Delete(ctx, r.Region, id, a.Name, next); err != nil {
+	// The updated ACL is still the stack's own.
+	if err = stacks.Delete(r.Region, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := waf.List(ctx, r.Region, "", 100); err != nil || len(left) != 0 {
+		t.Fatal("stack ACL left behind", left, err)
+	}
+}
+
+func TestCFNWAFReplacementSurvivesStackDeletion(t *testing.T) {
+	ctx := context.Background()
+	db, _, stacks, _ := s3StackState(t)
+	r := compileWAFStack(t)
+	if err := stacks.Create(r); err != nil {
+		t.Fatal(err)
+	}
+	waf, err := NewWAFStore(db.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, token, err := waf.Get(ctx, r.Region, r.Outputs["FilterId"], "learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = waf.Disassociate(ctx, r.Region, r.Outputs["StageArn"]); err != nil {
+		t.Fatal(err)
+	}
+	if err = waf.Delete(ctx, r.Region, a.ID, a.Name, token); err != nil {
 		t.Fatal(err)
 	}
 	replacement, err := waf.Create(ctx, r.Region, a)
@@ -408,7 +445,7 @@ func TestCFNWAFTemplateAndPermissionContract(t *testing.T) {
 			t.Fatal(seen)
 		}
 		if deleting {
-			if seen["wafv2:DisassociateWebACL"] != r.Outputs["FilterArn"] || seen["wafv2:DeleteWebACL"] != r.Outputs["FilterArn"] {
+			if seen["wafv2:DisassociateWebACL"] != r.Outputs["FilterArn"] || seen["wafv2:GetWebACL"] != r.Outputs["FilterArn"] || seen["wafv2:DeleteWebACL"] != r.Outputs["FilterArn"] {
 				t.Fatal(seen)
 			}
 		} else if seen["wafv2:AssociateWebACL"] != r.Outputs["FilterArn"] || seen["wafv2:CreateWebACL"] != "*" {

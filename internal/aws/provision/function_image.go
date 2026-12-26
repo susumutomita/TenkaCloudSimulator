@@ -276,13 +276,23 @@ func (f *ImageFunction) Keep(present *Template) {
 	})
 }
 
+// StandInCode is the code of a stand-in for an image that somebody has found.
+func StandInCode(config ImageConfig, pin ImagePin) string {
+	return pin.mark(config) + pin.Name + "\n" + functionImage
+}
+
+// mark is the first line of a stand-in up to the name of its image.
+func (p ImagePin) mark(config ImageConfig) string {
+	if p.Name == p.Image {
+		p = ImagePin{} // The name has a digest itself.
+	}
+	note, _ := json.Marshal(imageNote{config, p}) // never fails
+	return imageMark + base64.StdEncoding.EncodeToString(note) + " "
+}
+
 // StandIn replaces the image by a function that asks Tenka to run it. layer is
 // the ARN of EgressLayer. Every other property of the function stays.
 func (f ImageFunction) StandIn(layer string) {
-	if f.Pin.Name == f.Pin.Image {
-		f.Pin = ImagePin{} // The name has a digest itself.
-	}
-	note, _ := json.Marshal(imageNote{f.config, f.Pin}) // never fails
 	none := map[string]any{"Ref": "AWS::NoValue"}
 	set := func(name string, value any) {
 		if f.condition == "" {
@@ -308,7 +318,7 @@ func (f ImageFunction) StandIn(layer string) {
 	}
 	set("PackageType", nil)
 	set("ImageConfig", nil)
-	set("Code", map[string]any{"ZipFile": map[string]any{"Fn::Join": []any{"", []any{imageMark + base64.StdEncoding.EncodeToString(note) + " ", f.uri, "\n" + functionImage}}}})
+	set("Code", map[string]any{"ZipFile": map[string]any{"Fn::Join": []any{"", []any{f.Pin.mark(f.config), f.uri, "\n" + functionImage}}}})
 	set("Runtime", "nodejs24.x")
 	set("Handler", "index.handler")
 	set("Layers", []any{layer})

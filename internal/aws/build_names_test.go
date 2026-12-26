@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
+	"testing/synctest"
 	"time"
 )
 
@@ -37,6 +40,7 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 			_, _ = io.WriteString(w, `{"UserPool":{"Id":"us-east-1_Crew","Domain":"harbour"}}`)
 		default:
 			body, _ := io.ReadAll(r.Body)
+			w.WriteHeader(http.StatusEarlyHints)
 			_, _ = fmt.Fprintf(w, "%s %s %s %s%s", r.Method, r.RequestURI, r.Header.Get("Authorization"), body, r.Header.Get("Origin"))
 		}
 	}))
@@ -94,8 +98,8 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 		r.Header.Set("Authorization", test.credentials)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
-		if got := w.Body.String(); got != test.want {
-			t.Errorf("%s %s: %q", test.host, test.path, got)
+		if got := w.Body.String(); got != test.want || test.host == domain && w.Code != http.StatusOK {
+			t.Errorf("%s %s: %d %q", test.host, test.path, w.Code, got)
 		}
 	}
 
@@ -136,4 +140,53 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 	if w := page("GET", signIn, "/harbour/oauth2/authorize", "", ""); w.Code == http.StatusForbidden || w.Code == http.StatusNotFound && w.Body.String() == "404 page not found\n" {
 		t.Errorf("the service provider does not know the connection: %d %s", w.Code, w.Body)
 	}
+}
+
+// The emulator goes on with a request whose caller went away, so the requirement
+// of a second factor must not be lifted under it. The clock is not the real one.
+func TestASignInRequestKeepsItsPlaceAndItsTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const long = relayDeadline - time.Second // for the wait, and again for the answer
+		arrived := make(chan struct{})
+		server, target := pipeServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body) // A pipe holds nothing that nobody reads.
+			close(arrived)
+			time.Sleep(long)
+			w.WriteHeader(http.StatusAccepted)
+		}), nil)
+		defer server.Close()
+		e := &localEmulator{host: "emulator.test", transport: &http.Transport{DisableKeepAlives: true, DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return target(ctx) }}}
+		send := func(ctx context.Context, body io.Reader) int {
+			w := httptest.NewRecorder()
+			e.signInDomain("harbour").ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/login", body).WithContext(ctx))
+			return w.Code
+		}
+		for want, body := range map[int]io.Reader{http.StatusRequestEntityTooLarge: strings.NewReader(strings.Repeat("a", signInForm+1)), http.StatusBadRequest: iotest.ErrReader(io.ErrUnexpectedEOF)} {
+			if got := send(t.Context(), body); got != want {
+				t.Errorf("status %d, want %d", got, want)
+			}
+		}
+		release, err := e.pools.write(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, leave := context.WithCancel(t.Context())
+		defer leave()
+		status := make(chan int, 1)
+		go func() { status <- send(ctx, strings.NewReader("username=ann")) }()
+		time.Sleep(long)
+		release()
+		<-arrived
+		leave()
+		brief, done := context.WithTimeout(t.Context(), long/2)
+		defer done()
+		if release, err := e.pools.write(brief); err == nil {
+			release()
+			t.Error("a sign-in lifts the requirement under a running request")
+		}
+		if got := <-status; got != http.StatusAccepted {
+			t.Errorf("status %d", got)
+		}
+		time.Sleep(long) // The emulator ends after a failure, too.
+	})
 }

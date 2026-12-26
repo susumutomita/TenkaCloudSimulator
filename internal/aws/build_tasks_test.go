@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
@@ -517,9 +518,12 @@ func TestTheLocalServerSignsAsTheOperator(t *testing.T) {
 		w.Header().Set("Content-Type", cognitoMedia)
 		_, _ = w.Write([]byte(strings.Repeat("x", 1<<20)))
 	})
-	status, headers, body := localServer{handler, secret}.serve(t.Context(), "eu-west-1", "ignored", "codebuild", "CodeBuild_20161006.ListProjects", []byte(`{}`))
+	status, headers, body := localServer{handler, secret}.serve(catalog.WithRoleSession(t.Context(), "nightly"), "eu-west-1", "ignored", "codebuild", "CodeBuild_20161006.ListProjects", []byte(`{}`))
 	if status != http.StatusOK || headers["Content-Type"] != cognitoMedia || len(body) != 1<<20 || !signedBuildOperator(seen.Context(), "eu-west-1") || seen.Header.Get("X-Amz-Target") != "CodeBuild_20161006.ListProjects" {
 		t.Error(status, headers, len(body))
+	}
+	if got := catalog.RoleSession(seen.Context()); got != "nightly" {
+		t.Errorf("the request lost its role session: %q", got)
 	}
 	if status, _, body := (localServer{handler, "another"}).serve(t.Context(), "eu-west-1", "", "codebuild", "CodeBuild_20161006.ListProjects", nil); status != http.StatusForbidden {
 		t.Errorf("%d %.80s", status, body)

@@ -28,7 +28,7 @@ func tokenLifetime(service, operation string) int64 {
 		return int64(appFlowTokenLife / time.Second)
 	case service == continuumModel:
 		return int64(continuumTokenLife / time.Second)
-	case service == directoryDataModel:
+	case service == directoryDataModel, service == daModel && operation == "CreateAgentSpace":
 		return 8 * 3600
 	case service == wickrModel:
 		return wickrTokenLifetime
@@ -324,6 +324,9 @@ func updateUnchecked(tx *sql.Tx, r row) error {
 }
 
 func deleteRow(tx *sql.Tx, r row) error {
+	if err := rdsUnprotected(r); err != nil {
+		return err
+	}
 	return exactlyOne(tx.Exec("DELETE FROM aws_catalog_resources WHERE service=? AND arn=? AND seq=? AND generation=?", r.Service, r.ARN, r.Seq, r.Generation))
 }
 

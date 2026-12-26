@@ -15,26 +15,28 @@ const (
 	// batchLogStreams is how many attempts of AWS Batch jobs keep their log
 	// stream. The store holds 1,000 streams for everything the team runs.
 	batchLogStreams = 100
-	// An AWS App Runner service logs without a request of its owner, and its log
-	// groups outlive it. These bounds are for all groups of that service together,
-	// the streams of one group, and the events and bytes of one group.
-	appRunnerLogGroups  = 40
-	appRunnerLogStreams = 5
-	appRunnerLogEvents  = 1000
-	appRunnerLogBytes   = 1 << 20
 )
+
+// serviceLogs bounds what a service logs in groups of its own. It does so without
+// a request of the caller, and the groups outlive what logged: the bounds leave
+// most of the 100 groups, 1,000 streams and 64 MiB of the store to the team.
+type serviceLogs struct {
+	groupName, streamName string // what only this service gives
+	groups                int
+	streams, events       int // of one group
+	bytes                 int // of one group
+}
 
 // batchStreamName is the last part of the stream names of job attempts, which
 // are "<job definition>/default/<32 hexadecimal digits>". The catalog starts no
 // Amazon ECS task whose stream would have such a name in the group of AWS Batch.
 var batchStreamName = "*/default/" + strings.Repeat("[0-9a-f]", 32)
 
-// appRunnerGroupName and appRunnerStreamName are the names that only AWS App
-// Runner gives: "/aws/apprunner/<service name>/<service ID>/<kind>" and
-// "<kind>/<32 hexadecimal digits>".
 var (
-	appRunnerGroupName  = "/aws/apprunner/*/" + strings.Repeat("[0-9a-f]", 32) + "/*"
-	appRunnerStreamName = "*/" + strings.Repeat("[0-9a-f]", 32)
+	// "/aws/apprunner/<service name>/<service ID>/<kind>" and "<kind>/<32 hexadecimal digits>".
+	appRunnerLogs = serviceLogs{"/aws/apprunner/*/" + strings.Repeat("[0-9a-f]", 32) + "/*", "*/" + strings.Repeat("[0-9a-f]", 32), 40, 5, 1000, 1 << 20}
+	// "/aws/m2/<application ID>/BatchJobLogs" and "<job name>/<execution ID>".
+	mainframeLogs = serviceLogs{"/aws/m2/" + strings.Repeat("[0-9a-z]", 10) + "/BatchJobLogs", "*/" + strings.Repeat("[0-9a-z]", 26), 10, 10, 2000, 512 << 10}
 )
 
 // LocalContainerLog keeps the output of AWS Batch jobs, Amazon ECS tasks and AWS
@@ -101,9 +103,13 @@ func (s *CloudWatchLogsStore) putContainerLog(ctx context.Context, tx *sql.Tx, t
 	return deliveryRefusal(err)
 }
 
-// writeServiceLog writes to a log group of AWS App Runner, which creates its
-// groups and streams itself. What is newest takes the place of what is oldest.
+// writeServiceLog writes to a log group of a service that creates its groups and
+// streams itself. What is newest takes the place of what is oldest.
 func (s *CloudWatchLogsStore) writeServiceLog(ctx context.Context, tx *sql.Tx, to catalog.ContainerLog) error {
+	keep := appRunnerLogs
+	if strings.HasPrefix(to.Group, "/aws/m2/") {
+		keep = mainframeLogs
+	}
 	var group, stream bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM aws_logs_groups WHERE region=? AND name=?),
  EXISTS(SELECT 1 FROM aws_logs_streams WHERE region=? AND group_name=? AND name=?)`, to.Region, to.Group, to.Region, to.Group, to.Stream).Scan(&group, &stream); err != nil {
@@ -111,7 +117,7 @@ func (s *CloudWatchLogsStore) writeServiceLog(ctx context.Context, tx *sql.Tx, t
 	}
 	if !group {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM aws_logs_groups WHERE rowid IN (SELECT rowid FROM aws_logs_groups
- WHERE name GLOB ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`, appRunnerGroupName, appRunnerLogGroups-1); err != nil {
+ WHERE name GLOB ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`, keep.groupName, keep.groups-1); err != nil {
 			return err
 		}
 		if err := s.createCatalogEntry(ctx, tx, to.Region, to.Group, nil); err != nil {
@@ -120,7 +126,7 @@ func (s *CloudWatchLogsStore) writeServiceLog(ctx context.Context, tx *sql.Tx, t
 	}
 	if !stream {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM aws_logs_streams WHERE rowid IN (SELECT rowid FROM aws_logs_streams
- WHERE region=? AND group_name=? AND name GLOB ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`, to.Region, to.Group, appRunnerStreamName, appRunnerLogStreams-1); err != nil {
+ WHERE region=? AND group_name=? AND name GLOB ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`, to.Region, to.Group, keep.streamName, keep.streams-1); err != nil {
 			return err
 		}
 		if err := s.createCatalogEntry(ctx, tx, to.Region, to.Group, &to.Stream); err != nil {
@@ -133,7 +139,7 @@ func (s *CloudWatchLogsStore) writeServiceLog(ctx context.Context, tx *sql.Tx, t
 	_, err := tx.ExecContext(ctx, `DELETE FROM aws_logs_events WHERE id IN (SELECT id FROM (SELECT id,
  row_number() OVER newest AS events, sum(length(CAST(message AS BLOB))) OVER newest AS bytes
  FROM aws_logs_events WHERE region=? AND group_name=? WINDOW newest AS (ORDER BY id DESC)) WHERE events>? OR bytes>?)`,
-		to.Region, to.Group, appRunnerLogEvents, appRunnerLogBytes)
+		to.Region, to.Group, keep.events, keep.bytes)
 	return err
 }
 

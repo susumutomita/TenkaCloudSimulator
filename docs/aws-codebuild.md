@@ -62,6 +62,11 @@ with the private emulator port directory. The simulator checks the project role'
 trust for `codebuild.amazonaws.com` and `s3:GetObject` permission on the exact
 object before reading it. Delegated reads require a signed local operator request.
 The router never retries a denied or missing object against a different store.
+With S3 in AWS Emulator, the simulator checks the policies of the role and then reads
+as its own operator. A bucket policy that denies only the role therefore has no
+effect. Neither has one that allows the role what its own policies do not, which
+is enough in the same account on AWS. The S3 operations of the [Node.js worker](#optional-sdk-operations-in-a-build)
+work the same way. [Container builds](#permissions) read as the role.
 
 Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
 latest object and the same environment, logs and artifact limits as the default
@@ -392,7 +397,7 @@ image. The simulator does not compare it with the environment type of the projec
 | Result | `BatchGetBuilds` reports `exportedEnvironmentVariables`, the phases with their contexts, and the `artifacts` location. |
 | Artifacts | `NO_ARTIFACTS` or `S3`, as single objects or one ZIP. One object has at most 16 MiB, and one build at most 256 MiB. |
 | Logs | Standard output and standard error go to CloudWatch Logs as the service role. The default group is `/aws/codebuild/<project>`, and the default stream is the part of the build ID after the colon. `logsConfig` can name others or disable the log. |
-| Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. |
+| Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. [Builds can wait for their turn](#more-builds-than-can-run-at-once). |
 
 These settings are accepted without an effect: `git-credential-helper`,
 `runtime-versions` and `computeType`. The log of the build says so for the first
@@ -405,8 +410,32 @@ member: other sources, secondary sources and artifacts, a VPC, file systems, a
 cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
 `on-failure` with a retry, and unknown keys of a buildspec. For an S3 source the
 buildspec is known only after the download. An unsupported one then fails
-`DOWNLOAD_SOURCE`. At most 8 build containers exist at once. This is a
-limit of the simulator, and a stopped build counts until its container is gone.
+`DOWNLOAD_SOURCE`.
+
+### More builds than can run at once
+
+At most 8 builds work at once in all Regions. This is a limit of the simulator, and a
+stopped build counts until its container is gone. `StartBuild` accepts the next
+40 builds too. They stay in the phase `QUEUED` and start in the order of their
+requests. The `timeoutInMinutes` of a build begins when it leaves the queue. A build that
+waits longer than the `queuedTimeoutInMinutes` of its project ends as `TIMED_OUT`,
+and `StopBuild` ends a waiting build at once. With a full queue `StartBuild`
+answers `AccountLimitExceededException` and stores nothing.
+
+A build can start other builds with its service role and wait for them. Such a
+build does not count while one of them runs, so its first one takes its place
+and starts at once. Without this rule, 8 builds that wait for builds in the queue would never
+end. The simulator knows the build that sent a request by its role session,
+`AWSCodeBuild-` and the UUID of the build. It does not know that build when the
+request comes from something in between, such as a Lambda function, a state machine or a
+role that the build assumed. Then both builds count. At most 32 containers exist at
+once, also with nested builds.
+
+In AWS, builds beyond the quota for their platform and compute type wait in a queue
+as well, and the queue holds [five times that quota](https://docs.aws.amazon.com/codebuild/latest/userguide/builds-working.html).
+The numbers 8 and 32 are choices of the simulator, not quotas of AWS.
+A `StartBuild` beyond the `concurrentBuildLimit` of its project returns an error,
+and waiting builds count toward that limit.
 
 ### Build container images
 
@@ -423,7 +452,8 @@ only for builds that may do so. A project without `privilegedMode` still runs
 without extra privileges.
 
 The registry of the AWS Emulator listens on a port that exists only where the
-emulator runs. When the emulator serves `ecr`, the build reaches that registry
+emulator runs. A client on the simulator's machine can use [the same
+port](aws-service-routing.md#addresses-of-function-urls-and-of-the-registry). When the emulator serves `ecr`, the build reaches that registry
 under the host and port of its repository URIs, in the Region of the build. It
 also reaches it as `<account>.dkr.ecr.<region>.amazonaws.com`, the name in AWS.
 The emulator replaces that name in the resources of a stack, but not in those
@@ -481,6 +511,13 @@ request decides about it, with the role policy and, for example, the bucket
 policy. The source, the parameters, the secrets, the artifacts and the log use
 the same role. A role that cannot create the log stream fails `PROVISIONING`.
 
+For example, `aws s3 cp s3://<bucket>/<key> <path>` copies an object into the
+container with the AWS CLI of the image. If the object is missing, the role does not
+allow the read, or the bucket policy denies it, the command fails and leaves no
+file. The build then reads `FAILED`. A permission of another project's role does not help.
+Only container builds decide this way. The [default mode](#default-no_source-build)
+refuses the command.
+
 A command reaches only the services that accept role sessions at the endpoint.
 [Assumed roles](aws-service-routing.md#assumed-roles) describes them.
 
@@ -490,7 +527,8 @@ The container has no host port, no files of the host and no socket of the engine
 connections to `https://127.0.0.1:<port>`, the address of the SDK endpoint, travel
 through the standard streams of the engine command. This is why a build works
 with the network `none`. The variable `AWS_ENDPOINT_URL` names the endpoint, and
-the usual CA variables name a file with its certificate.
+the usual CA variables name a file with its certificate. If the simulator
+listens on port 443 or 9001, the port in the container is 20443.
 
 A `--build-host` name resolves to the loopback interface of the container. The
 simulator ends the TLS connection with a certificate that exists for one build,
@@ -505,7 +543,11 @@ viewers, of the sign-in with SAML and of the local Entra directory, unless a pro
 in the build already uses the port. The simulator looks for new names every few
 seconds during a build. Requests of a page and the steps of a sign-in that a browser
 takes go through the [browser endpoints](aws-service-routing.md#isolated-browser-endpoints).
-All other requests go to the AWS Emulator as they are.
+All other requests go to the AWS Emulator as they are. A request to a sign-in domain
+can have at most 64 KiB. It waits up to 25 seconds while a
+[SAML sign-in](aws-service-routing.md#saml-sign-in-for-emulator-pools) changes a user pool,
+and then gets HTTP 503. The emulator has another 25 seconds to answer it. After
+that, the request gets HTTP 502.
 
 Chromium does not read the CA variables. The simulator therefore writes a
 certificate database to `$HOME/.pki/nssdb` that contains the same CA
@@ -529,8 +571,15 @@ TENKACLOUD_BUILD_ENGINE=/usr/local/bin/docker TENKACLOUD_BUILD_IMAGE=local-build
 ```
 
 It runs a report job that reads one object, is refused another one, calls a
-mapped host name, exports variables and uploads an artifact. Then it stops a
-build, and stops the simulator during a build.
+mapped host name, exports variables and uploads an artifact. Other builds copy a
+binary object with `aws s3 cp`: with success, with a role that does not allow it, with a
+role that a bucket policy denies, without the object, and with an option that does not
+exist. Then the test stops a build, and stops the simulator during a build.
+
+A stand-in for the AWS Emulator decides about these requests with its own copy of the
+two policies, by the session that it issued for the role. It does not check signatures.
+The denial by a bucket policy was not run against the AWS Emulator itself. A state
+machine that waits for a build has a test of its own, without a real container.
 
 These parts were not compared with AWS: the text of the phase contexts, the exact
 lines of the log, and the names of artifacts with unusual characters.
@@ -564,7 +613,7 @@ lines of the log, and the names of artifacts with unusual characters.
 | `StopBuild` makes a running build `STOPPED` at the request's instant, and the phase running then `STOPPED`. A recorded stop is final: if the engine clock steps back behind it, the build still reads `STOPPED` and another `StopBuild` changes nothing. A build is never read earlier than its start: behind its start it reads as it was when it started, so a build that takes no time stays ended and `StopBuild` leaves it as it is | user guide; the phase status is a simulator choice |
 | A build whose commands take no time (only `true` and `false`) has already ended when `StartBuild` answers, so that response reports it complete with its final status. In AWS a started build is always still in progress, because provisioning alone takes time | simulator difference |
 | The engine clock is assumed to move forward. After it steps back, a build that took time and ended on its own reads as of the earlier instant (but never earlier than its start): it can read `IN_PROGRESS` again, be stopped, and count against `concurrentBuildLimit` again. `StopBuild` answers with the build's state and never fails with an internal error because of it (tested for a stopped build, a build that takes no time and a running build read behind its start) | simulator limit |
-| `concurrentBuildLimit` counts the project's builds running at the simulator clock; a `StartBuild` beyond it returns an error ("builds return an error if the number of running builds reaches the concurrent build limit for the project", user guide page "Builds in AWS CodeBuild"). The code `AccountLimitExceededException` is unverified. The limit must be at least 1; `UpdateProject` takes `-1` to remove it (model). No account-level concurrency quota and no build queue exist, because no compute is used, so `queuedTimeoutInMinutes` has no effect | user guide, model; simulator |
+| `concurrentBuildLimit` counts the project's builds running at the simulator clock; a `StartBuild` beyond it returns an error ("builds return an error if the number of running builds reaches the concurrent build limit for the project", user guide page "Builds in AWS CodeBuild"). The code `AccountLimitExceededException` is unverified. The limit must be at least 1; `UpdateProject` takes `-1` to remove it (model). No account-level concurrency quota and no build queue exist, because no compute is used, so `queuedTimeoutInMinutes` has no effect. [Container builds](#more-builds-than-can-run-at-once) have a queue | user guide, model; simulator |
 | `idempotencyToken` replays the build it started for 5 minutes in its Region, and answers `InvalidInputException` when another parameter differs ("valid for 5 minutes", "returns a parameter mismatch error") | model; the error code is unverified |
 | After `BatchDeleteBuilds` removes a build, its ID reads as missing. Reusing its token in that Region returns `InvalidInputException` until 5 minutes from the original start. Only the Region, token digest and expiry remain. The next new build in that Region removes expired entries | simulator choice |
 | `buildNumber` starts at 1 per project and grows by 1; deleting a build never changes another build's number or frees a number | model |

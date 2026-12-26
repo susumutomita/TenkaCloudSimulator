@@ -1,0 +1,969 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Eventarc v1",
+    "version": "v1",
+    "description": "Google Cloud Eventarc Standard on the local simulator. A trigger delivers the changes of the objects in a local Cloud Storage bucket to a local workflow. The trigger of a function is part of the function. The configured project owner can use it. What the simulator does not do is refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/eventarc/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Triggers"
+    },
+    {
+      "name": "Providers"
+    },
+    {
+      "name": "Operations"
+    },
+    {
+      "name": "Locations"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/triggers": {
+      "post": {
+        "operationId": "triggers.create",
+        "summary": "Create a trigger",
+        "description": "Stores the trigger. The reply is an operation that is done. The bucket must be in the location of the trigger.",
+        "tags": [
+          "Triggers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.triggers/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "triggerId",
+            "in": "query",
+            "required": true,
+            "description": "1 to 63 lowercase letters, digits and hyphens, from a letter on.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trigger"
+              },
+              "example": {
+                "eventFilters": [
+                  {
+                    "attribute": "type",
+                    "value": "google.cloud.storage.object.v1.finalized"
+                  },
+                  {
+                    "attribute": "bucket",
+                    "value": "BUCKET"
+                  }
+                ],
+                "destination": {
+                  "workflow": "projects/PROJECT/locations/us-central1/workflows/greet"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "triggers.list",
+        "summary": "List triggers",
+        "description": "Lists the triggers of the location by their ID, with the ones of functions.",
+        "tags": [
+          "Triggers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.triggers/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTriggersResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/triggers/{trigger}": {
+      "get": {
+        "operationId": "triggers.get",
+        "summary": "Get a trigger",
+        "description": "Returns the trigger. conditions shows how the last delivery failed.",
+        "tags": [
+          "Triggers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.triggers/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/trigger"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trigger"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "triggers.patch",
+        "summary": "Change a trigger",
+        "description": "Changes the fields of updateMask. The filter for type cannot change.",
+        "tags": [
+          "Triggers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.triggers/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/trigger"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "The fields to change: destination, eventFilters, labels, eventDataContentType. The ones of the request without it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trigger"
+              },
+              "example": {
+                "labels": {
+                  "team": "a"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "triggers.delete",
+        "summary": "Delete a trigger",
+        "description": "Deletes the trigger with the events that wait.",
+        "tags": [
+          "Triggers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.triggers/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/trigger"
+          },
+          {
+            "name": "etag",
+            "in": "query",
+            "required": false,
+            "description": "The etag that the trigger must have.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/providers": {
+      "get": {
+        "operationId": "providers.list",
+        "summary": "List providers",
+        "description": "Lists Cloud Storage with the event types that the simulator delivers.",
+        "tags": [
+          "Providers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.providers/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProvidersResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/providers/{provider}": {
+      "get": {
+        "operationId": "providers.get",
+        "summary": "Get a provider",
+        "description": "Returns storage.googleapis.com.",
+        "tags": [
+          "Providers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.providers/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/provider"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Provider"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations": {
+      "get": {
+        "operationId": "operations.list",
+        "summary": "List operations",
+        "description": "Lists the operations of the location, the newest first.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOperationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "description": "Returns an operation. All of them are done.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations.operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations": {
+      "get": {
+        "operationId": "locations.list",
+        "summary": "List locations",
+        "description": "Lists the locations that the simulator serves.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLocationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}": {
+      "get": {
+        "operationId": "locations.get",
+        "summary": "Get a location",
+        "description": "Returns a location.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/eventarc/docs/reference/rest/v1/projects.locations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "trigger": {
+        "name": "trigger",
+        "in": "path",
+        "required": true,
+        "description": "Trigger ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "provider": {
+        "name": "provider",
+        "in": "path",
+        "required": true,
+        "description": "Provider ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Trigger": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "eventFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventFilter"
+            },
+            "description": "One for type and one for bucket."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Destination"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "eventDataContentType": {
+            "type": "string",
+            "description": "Only application/json."
+          },
+          "conditions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StateCondition"
+            },
+            "description": "Output only: delivery is how the last delivery failed and queue how many events found no room."
+          },
+          "retryPolicy": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "etag": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "EventFilter": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "type or bucket."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Destination": {
+        "type": "object",
+        "properties": {
+          "workflow": {
+            "type": "string",
+            "description": "projects/PROJECT/locations/LOCATION/workflows/WORKFLOW."
+          },
+          "cloudFunction": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "StateCondition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RetryPolicy": {
+        "type": "object",
+        "properties": {
+          "maxAttempts": {
+            "type": "integer",
+            "description": "Output only: 1 for a function without retries."
+          }
+        }
+      },
+      "ListTriggersResponse": {
+        "type": "object",
+        "properties": {
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Trigger"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Provider": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventType"
+            }
+          }
+        }
+      },
+      "EventType": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "filteringAttributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilteringAttribute"
+            }
+          },
+          "eventSchemaUri": {
+            "type": "string"
+          }
+        }
+      },
+      "FilteringAttribute": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ListProvidersResponse": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "response": {
+            "type": "object"
+          }
+        }
+      },
+      "ListOperationsResponse": {
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListLocationsResponse": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@ import (
 // changes commits together. Objects are read from the shared current-object
 // view, which holds the latest version that is not deleted.
 func LocalStorageGatewayFiles() *catalog.StorageGatewayFiles {
-	return catalog.NewStorageGatewayFiles(catalog.StorageGatewayObjects{
+	return &catalog.StorageGatewayFiles{
 		Open:   storageGatewayOpen,
 		Keys:   storageGatewayKeys,
 		Stat:   storageGatewayStat,
@@ -28,7 +28,7 @@ func LocalStorageGatewayFiles() *catalog.StorageGatewayFiles {
 			stored, versions, err := s3Usage(&s3RequestTx{Tx: tx, context: ctx})
 			return core.MaxStoredBytes - stored, core.MaxObjects - versions, err
 		},
-	})
+	}
 }
 
 func storageGatewayOpen(ctx context.Context, tx *sql.Tx, roleARN, bucket string) (func(action, resource string) bool, error) {

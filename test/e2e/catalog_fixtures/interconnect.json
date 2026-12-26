@@ -1,0 +1,50 @@
+{
+ "client": "interconnect",
+ "operator_file": {"flag": "--interconnect-environments-file", "content": {"environments": [{"region": "us-east-1", "environmentId": "fixture-cloud-1", "provider": {"cloudServiceProvider": "Example Cloud"}, "location": "example-east", "state": "available", "type": "Multicloud", "bandwidths": {"available": ["1Gbps"], "supported": ["1Gbps", "10Gbps"]}, "activationPageUrl": "https://partner.example/activate", "remoteIdentifierType": "account"}, {"region": "us-east-1", "environmentId": "fixture-mile-1", "provider": {"lastMileProvider": "Example Carrier"}, "location": "example-metro", "state": "available", "type": "LastMile", "bandwidths": {"available": ["1Gbps"], "supported": ["1Gbps", "10Gbps"]}}, {"region": "us-east-1", "environmentId": "fixture-closed-1", "provider": {"cloudServiceProvider": "Closed Cloud"}, "location": "example-east", "state": "unavailable", "type": "Multicloud", "bandwidths": {"available": ["1Gbps"], "supported": ["1Gbps", "10Gbps"]}}, {"region": "us-west-2", "environmentId": "fixture-west-1", "provider": {"cloudServiceProvider": "Example Cloud"}, "location": "example-west", "state": "available", "type": "Multicloud", "bandwidths": {"available": ["1Gbps"], "supported": ["1Gbps", "10Gbps"]}}]}},
+ "steps": [
+  {"op": "list_environments", "args": {}, "expect": {"environments#count": 3, "environments[0].environmentId": "fixture-cloud-1", "environments[0].activationPageUrl": "https://partner.example/activate"}},
+  {"op": "list_environments", "args": {"provider": {"lastMileProvider": "Example Carrier"}}, "expect": {"environments#count": 1, "environments[0].type": "LastMile"}},
+  {"op": "get_environment", "args": {"id": "fixture-cloud-1"}, "expect": {"environment.state": "available", "environment.location": "example-east", "environment.remoteIdentifierType": "account"}},
+  {"op": "get_environment", "args": {"id": "fixture-west-1"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "directconnect", "op": "create_direct_connect_gateway", "args": {"directConnectGatewayName": "fixture-hub"}, "save": {"gateway": "directConnectGateway.directConnectGatewayId"}},
+  {"op": "list_attach_points", "args": {"environmentId": "fixture-cloud-1"}, "expect": {"attachPoints#count": 1, "attachPoints[0].type": "DirectConnectGateway", "attachPoints[0].identifier": "${gateway}", "attachPoints[0].name": "fixture-hub"}},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "allow": ["interconnect:GetConnection"], "error": "AccessDeniedException", "status": 403},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}, "description": "first connection", "clientToken": "fixture-connection-1", "remoteAccount": {"identifier": "fixture-project"}, "tags": {"team": "a"}}, "allow": ["interconnect:CreateConnection"], "error": "AccessDeniedException", "status": 403},
+  {"op": "create_connection", "args": {"environmentId": "fixture-closed-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "error": "InterconnectClientException", "status": 400},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "10Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "error": "InterconnectClientException", "status": 400},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "fast", "attachPoint": {"directConnectGateway": "${gateway}"}}, "error": "InterconnectValidationException", "status": 400},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "00000000-0000-4000-8000-000000000000"}}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}, "description": "first connection", "clientToken": "fixture-connection-1", "remoteAccount": {"identifier": "fixture-project"}, "tags": {"team": "a"}}, "expect": {"connection.state": "requested", "connection.description": "first connection", "connection.location": "example-east", "connection.provider.cloudServiceProvider": "Example Cloud", "connection.tags": {"team": "a"}}, "save": {"connection": "connection.id", "arn": "connection.arn", "key": "connection.activationKey"}},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}, "description": "first connection", "clientToken": "fixture-connection-1", "remoteAccount": {"identifier": "fixture-project"}, "tags": {"team": "a"}}, "expect": {"connection.id": "${connection}"}},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}, "description": "another", "clientToken": "fixture-connection-1", "remoteAccount": {"identifier": "fixture-project"}, "tags": {"team": "a"}}, "error": "ConflictException", "status": 409},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "save": {"second": "connection.id"}, "expect": {"connection.state": "requested"}},
+  {"op": "create_connection", "args": {"environmentId": "fixture-cloud-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "error": "ServiceQuotaExceededException", "status": 402},
+  {"op": "create_connection", "args": {"environmentId": "fixture-mile-1", "bandwidth": "1Gbps", "attachPoint": {"directConnectGateway": "${gateway}"}}, "save": {"mile": "connection.id"}, "expect": {"connection.type": "LastMile", "connection.provider.lastMileProvider": "Example Carrier"}},
+  {"op": "list_connections", "args": {"maxResults": 2}, "expect": {"connections#count": 2}},
+  {"op": "list_connections", "args": {"environmentId": "fixture-mile-1", "state": "requested"}, "expect": {"connections#count": 1, "connections[0].id": "${mile}"}},
+  {"op": "list_connections", "args": {"attachPoint": {"directConnectGateway": "${gateway}"}, "provider": {"cloudServiceProvider": "Example Cloud"}}, "expect": {"connections#count": 2}},
+  {"op": "update_connection", "args": {"identifier": "${connection}", "bandwidth": "10Gbps"}, "error": "InterconnectClientException", "status": 400},
+  {"op": "update_connection", "args": {"identifier": "${connection}", "description": "renamed"}, "expect": {"connection.description": "renamed", "connection.state": "requested"}},
+  {"op": "tag_resource", "args": {"arn": "${arn}", "tags": {"stage": "test"}}},
+  {"op": "untag_resource", "args": {"arn": "${arn}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"arn": "${arn}"}, "expect": {"tags": {"stage": "test"}}},
+  {"op": "describe_connection_proposal", "args": {"activationKey": "${key}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "accept_connection_proposal", "args": {"activationKey": "${key}", "attachPoint": {"directConnectGateway": "${gateway}"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_partner_availability_searches", "args": {}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_environments", "args": {}, "expect": {"environments#count": 0}},
+  {"op": "list_connections", "args": {}, "expect": {"connections#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_connection", "args": {"identifier": "${connection}"}, "expect": {"connection.description": "renamed", "connection.state": "requested", "connection.activationKey": "${key}", "connection.arn": "${arn}"}}
+ ],
+ "cleanup": [
+  {"op": "delete_connection", "args": {"identifier": "${connection}"}, "expect": {"connection.state": "deleting"}},
+  {"op": "get_connection", "args": {"identifier": "${connection}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "delete_connection", "args": {"identifier": "${second}"}},
+  {"op": "delete_connection", "args": {"identifier": "${mile}"}},
+  {"op": "list_connections", "args": {}, "expect": {"connections#count": 0}},
+  {"client": "directconnect", "op": "delete_direct_connect_gateway", "args": {"directConnectGatewayId": "${gateway}"}}
+ ]
+}

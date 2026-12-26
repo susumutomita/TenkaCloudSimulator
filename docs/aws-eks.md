@@ -154,11 +154,23 @@ Open **AWS service catalog** and select **Amazon Elastic Kubernetes Service**. T
 
 - the DescribeCluster values
 - its node groups (ListNodegroups and DescribeNodegroup)
+- its Fargate profiles (ListFargateProfiles and DescribeFargateProfile)
 - its access entries (ListAccessEntries)
 - the policies associated with a selected entry (ListAssociatedAccessPolicies)
+- its [namespaces and Pods](#namespaces-and-pods-in-the-console)
 
-Each list keeps its own error. A new selection drops answers that were still loading for the old one. The panel only reads. Clusters, node groups and access entries are created and changed through the SDK or the API reference.
-
-The panel does not show Fargate profiles, namespaces or Pods.
+Each list keeps its own error. A new selection drops answers that were still loading for the old one. The panel creates and deletes Fargate profiles with CreateFargateProfile and DeleteFargateProfile; tags of a profile need the SDK. Everything else is created and changed through the SDK, the API reference or the Kubernetes API.
 
 Go tests are in `internal/aws/catalog/eks_test.go`, `eks_nodegroup_test.go`, `eks_fargate_test.go`, `eks_access_test.go` and `eks_pods_test.go`, and in `internal/server/eks_kubernetes_test.go` for the token. The boto3 fixture `test/e2e/catalog_fixtures/eks.json` runs through `aws_catalog_fixtures.py`. `test/e2e/eks_lifecycle.py` drives the workflow across a restart, and `test/e2e/eks_pods.py` runs Pods with tokens of local roles. `test/e2e/service_scripts.py` runs both against `dist/tenkacloud-simulator`. The finite model is `formal/EKSClusterLifecycle.tla`.
+
+### Namespaces and Pods in the console
+
+The panel reads them from the [Kubernetes API](#kubernetes-api) of the cluster, and only the token of a role opens that API. The console session cannot sign one, so you paste the output of this command, which you run with the [temporary credentials of a local role](sts-native.md):
+
+```sh
+aws eks get-token --cluster-name demo --query status.token --output text
+```
+
+The page keeps the token in its memory only. It is gone when you choose **Discard token**, select another cluster or leave the page, and when the cluster refuses it. The page sends it to the `/_eks/` path of that cluster and nowhere else, without the console session. The access policies of the role decide what you see. A role with a namespace scope cannot list the namespaces, so the panel asks for the name of one.
+
+Each Pod is shown with its phase, reason, exit code, message and Fargate profile, and with its log once its program has ended. The panel only reads Pods and does not follow them: refresh the list to see a change. The AWS console shows them to the signed-in principal, which needs `eks:AccessKubernetesApi` and permissions in Kubernetes ([View Kubernetes resources](https://docs.aws.amazon.com/eks/latest/userguide/view-kubernetes-resources.html), read on 2026-12-25). The simulator does not evaluate that action, because the token alone opens its Kubernetes API.

@@ -168,6 +168,8 @@ type Config struct {
 	GroundStation *GroundStationData
 	// ContinuumPackages holds the operator-supplied package information of AWS Continuum. nil means none.
 	ContinuumPackages *ContinuumPackages
+	// Interconnect holds the operator-supplied synthetic AWS Interconnect environments. nil means none.
+	Interconnect *InterconnectEnvironments
 	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
 	InspectorVulnerabilities *InspectorVulnerabilities
 	// InspectorFunctions reads, inside the caller's transaction, the functions
@@ -246,6 +248,8 @@ type Config struct {
 	// Modernization runtime environment in the native EC2 store, inside the
 	// creating transaction, and returns their VPC.
 	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
+	// MainframeS3 reads batch sources and data sets, and writes exported ones.
+	MainframeS3 MainframeObjects
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -406,6 +410,8 @@ type Engine struct {
 	// Amazon ECS task, the Amazon EKS Pod and the AWS PCS job that have the
 	// interpreter or wait for it.
 	batchGuest, ecsGuest, eksGuest, pcsGuest containerSlot
+	// m2Guest is the batch job of AWS Mainframe Modernization that runs.
+	m2Guest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
 	// RunEKSPods that a Fargate profile has a new Pod.
 	ecsWake, eksWake chan struct{}
@@ -424,6 +430,7 @@ type Engine struct {
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
 	docdb            docdbShared
+	nfs              nfsServer
 	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
@@ -471,6 +478,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.cloudTrailEvents = cfg.CloudTrailEventHistory
+		}
+		if spec == fsx {
+			if _, err := db.Exec(fsxFilesSchema); err != nil {
+				return nil, err
+			}
 		}
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
@@ -874,7 +886,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "m2" {
-			if _, err := db.Exec(m2Schema); err != nil {
+			if _, err := db.Exec(m2Schema + ";" + m2BatchSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1150,6 +1162,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == daModel {
+			if _, err := db.Exec(daSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == saModel {
+			if _, err := db.Exec(saSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == ngModel {
 			if _, err := db.Exec(ngSchema); err != nil {
 				return nil, err
@@ -1196,6 +1218,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen[interconnectModel] {
+		if err := cfg.Interconnect.served(cfg.Regions); err != nil {
+			return nil, err
+		}
+	}
 	if seen[devopsGuruModel] {
 		if _, err := db.Exec(dgSchema); err != nil {
 			return nil, err
@@ -1224,7 +1251,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["rds"] || seen["rds-data"] {
-		if _, err := db.Exec(auroraSQLSchema); err != nil {
+		if _, err := db.Exec(auroraSQLSchema + rdsEventSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1461,8 +1488,13 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
-			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		if op.Replaces || op.Reads != nil {
+			if op.Kind != Update || len(op.Fields) == 0 || op.Replaces && op.Handle != nil {
+				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+			}
+			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
+				return nil, fmt.Errorf("catalog %s operation %s edits %s, which its resource does not report", spec.Model, op.Name, member)
+			}
 		}
 		if op.BodyLimit != 0 {
 			payload := ""
@@ -1530,6 +1562,15 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s names an ancestor member without a grandparent resource", spec.Model, op.Name)
 			}
 		}
+		if op.Kind == Create && op.Handle == nil && res != nil && res.ParentMember != "" && res.Generate[res.ParentMember] == nil {
+			// The member that names the parent only finds it; a create stores what
+			// Generate gives.
+			for _, name := range []string{res.Shape, res.Summary} {
+				if shape := model.Shapes[name]; shape != nil && slices.Contains(shape.Required, res.ParentMember) {
+					return nil, fmt.Errorf("catalog %s operation %s does not store %s, which every %s has", spec.Model, op.Name, res.ParentMember, name)
+				}
+			}
+		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
 			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != Delete && op.Kind != List) || res == nil || op.Parent == "" ||
@@ -1538,6 +1579,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			}
 		}
 		b.ops[op.Name] = op
+	}
+	for _, res := range spec.Resources {
+		if _, err := b.edit(res); err != nil {
+			return nil, err
+		}
 	}
 	for _, question := range spec.Questions {
 		if b.ops[question.Op] == nil {
@@ -1595,7 +1641,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 		return true
 	}
 	b, _ := e.question(r)
-	return b != nil
+	return b != nil || e.cborBinding(r) != nil
 }
 
 // restService names the REST service of a request: the SigV4 credential
@@ -1628,6 +1674,9 @@ func credentialService(r *http.Request) string {
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMediaPackageStream(w, r) || e.serveSlurm(w, r) || e.serveMQTT(w, r) {
+		return
+	}
+	if e.refuseCBOR(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1682,12 +1731,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	official := b.model.Operations[op.Name]
 	var raw map[string]any
-	if b.model.Metadata.Protocol == "json" {
-		if len(body) > maxRequestBytes && !boundedJSON(body) {
-			err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
-		} else {
-			raw, err = decodeJSONObject(body)
-		}
+	if len(body) > maxRequestBytes && carriesBlob(b.model, b.model.Shapes[official.Input]) && !boundedJSON(body) {
+		err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
+	} else if b.model.Metadata.Protocol == "json" {
+		raw, err = decodeJSONObject(body)
 	} else {
 		raw, err = restInput(b.model, official, r, labels, body)
 	}
@@ -1890,6 +1937,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == novaActModel && region != novaActRegion {
+				return "", invalid("Amazon Nova Act has no endpoint in %s.", region)
+			}
 			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
 				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
 			}
@@ -1898,6 +1948,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == daModel && !daRegions[region] {
+				return "", invalid("AWS DevOps Agent has no endpoint in %s.", region)
 			}
 			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
 				// Older databases may contain environments in Regions without
@@ -2140,13 +2193,17 @@ func unrelatedFragment(name, kind string) bool {
 // family: every exact candidate first, then documented name fragments.
 func (b *binding) errorCode(opName, kind string) (string, int) {
 	if official := b.model.Operations[opName]; official != nil {
+		modeled := official.Errors
+		if len(modeled) == 0 && b.spec.Model == saModel {
+			modeled = saErrors
+		}
 		for _, candidates := range [][]string{errorFamilies[kind], genericFamilies[kind]} {
-			if name, ok := pick(official.Errors, candidates, kind); ok {
+			if name, ok := pick(modeled, candidates, kind); ok {
 				return name, b.status(name, kind)
 			}
 		}
 		if fallbackToValidation[kind] {
-			if name, ok := pick(official.Errors, errorFamilies["validation"], "validation"); ok {
+			if name, ok := pick(modeled, errorFamilies["validation"], "validation"); ok {
 				return name, b.status(name, "validation")
 			}
 		}
@@ -2232,18 +2289,20 @@ func accessDeniedIsBadRequest(model string) bool {
 	return false
 }
 
-// carriesBlob reports whether a JSON protocol request holds a blob in one of
-// its structures (the image of an Amazon Rekognition request), so that its
-// whole body can need more than the catalog bound.
+// carriesBlob tells whether a JSON request has a blob among its members, as the
+// image of Amazon Rekognition or the document of AWS Security Agent.
 func carriesBlob(model *Model, input *Shape) bool {
-	if model.Metadata.Protocol != "json" || input == nil {
+	if input == nil || input.Payload != "" || model.Metadata.Protocol != "json" && model.Metadata.Protocol != "rest-json" {
 		return false
 	}
-	for _, member := range input.Members {
-		for _, nested := range model.shape(member.Shape).Members {
-			if model.shape(nested.Shape).Type == "blob" {
-				return true
-			}
+	return holdsBlob(model, input, 0)
+}
+
+func holdsBlob(model *Model, shape *Shape, depth int) bool {
+	for _, member := range shape.Members {
+		nested := model.shape(member.Shape)
+		if nested.Type == "blob" || depth < 4 && holdsBlob(model, nested, depth+1) {
+			return true
 		}
 	}
 	return false

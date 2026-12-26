@@ -73,6 +73,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/elemental-inference/latest/userguide/what-is.html
   product('elemental-inference', 'AWS Elemental Inference', 'machine-learning', model('elementalinference', 'ListFeeds')),
   product('lex', 'Amazon Lex', 'machine-learning', model('lexv2-models', 'ListBots'), model('lexv2-runtime', 'RecognizeText', 'catalog-panel')),
+  // https://docs.aws.amazon.com/nova-act/latest/userguide/what-is-nova-act.html
+  product('nova-act', 'Amazon Nova Act', 'machine-learning', model('nova-act', 'ListWorkflowDefinitions')),
   product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
@@ -147,6 +149,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
   // https://docs.aws.amazon.com/devops-guru/latest/userguide/working-with-insights.html
   product('devops-guru', 'Amazon DevOps Guru', 'management', model('devops-guru', 'ListInsights', 'catalog-panel')),
+  product('devops-agent', 'AWS DevOps Agent', 'management', model('devops-agent', 'ListAgentSpaces')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
@@ -174,6 +177,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('apigateway', 'Amazon API Gateway', 'networking', route('apigateway')),
   product('cloudfront', 'Amazon CloudFront', 'networking', route('cloudfront')),
   product('directconnect', 'AWS Direct Connect', 'networking', model('directconnect', 'DescribeDirectConnectGateways')),
+  // https://docs.aws.amazon.com/interconnect/latest/userguide/what-is-interconnect.html
+  product('interconnect', 'AWS Interconnect', 'networking', model('interconnect', 'ListConnections')),
   product('globalaccelerator', 'AWS Global Accelerator', 'networking', model('globalaccelerator', 'ListAccelerators')),
   // https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.update.api.html
   product('arc-routing-control', 'Amazon Application Recovery Controller routing control', 'networking', model('route53-recovery-cluster', 'ListRoutingControls')),
@@ -193,6 +198,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
+  product('securityagent', 'AWS Security Agent', 'security', model('securityagent', 'ListAgentSpaces')),
   product('waf', 'AWS WAF', 'security', route('wafv2')),
   product('payment-cryptography-data', 'AWS Payment Cryptography Data', 'security', model('payment-cryptography-data', 'EncryptData', 'catalog-panel')),
 

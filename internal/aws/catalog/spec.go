@@ -114,8 +114,8 @@ type Op struct {
 	Keep func(input, document map[string]any) bool
 	// Order is the order of creation in which a List answers by default, as the
 	// reference documents it: Ascending or Descending. Without it a list
-	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
-	// where the operation has them, need it.
+	// ascends. The members SortBy, as CreationTime only, and SortOrder, sortOrder
+	// or Order, where the operation has them, need it.
 	Order string
 	// Element is the official list element of a List, or the official output
 	// structure of a Create, Update or Delete, that describes the resource in a
@@ -164,10 +164,15 @@ type Op struct {
 	// resource (for example DatabaseInput); they are stored like top-level
 	// members.
 	From string
-	// Replaces lists the optional Fields that an update removes when the request
-	// leaves them out, because the official operation replaces the resource. The
-	// descriptor says so, and the console then sends every value that it shows.
-	Replaces []string
+	// Replaces marks an update that replaces the resource, as the official
+	// operation does: each of the Fields that the request leaves out returns to
+	// the value of a new resource, or is removed. The descriptor says so, and the
+	// console then sends every value that it read. Only the generic update does
+	// this, so the operation has no Handle.
+	Replaces bool
+	// Reads names, for the input members of an update that the official read
+	// returns under another name, that name. It holds at every depth.
+	Reads map[string]string
 	// Accept lists input members whose official effect is already implied by
 	// the bounded model (for example force on a resource without children).
 	Accept []string
@@ -217,9 +222,15 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
-	// Hide lists update members the operation always refuses, so the
-	// published edit form does not offer them; Check still refuses them.
+	// Hide lists update members that the published edit form does not offer,
+	// because the operation always refuses them (Check still does), because
+	// one needs an accepted member that the form cannot set, or because it is
+	// an action, such as StartDeliveryStreamEncryption, and no edit.
 	Hide []string
+	// Edit marks the update that the console sends to change the resource: one
+	// of several that offer members, or one that offers none and that a page of
+	// its own sends, such as DeregisterJobDefinition.
+	Edit bool
 	// By restricts the lookup to the stored "name" or "id" only, for an
 	// operation whose official lookup member is exactly that one value. A tag
 	// operation with "id" takes a resource identifier instead of an ARN; the
@@ -241,7 +252,8 @@ type Op struct {
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an
 	// archive upload) or whose JSON request carries a blob in a structure (the
-	// image of Amazon Rekognition). Zero keeps the catalog bound.
+	// image of Amazon Rekognition, the document of AWS Security Agent), not in
+	// a list or a map. Zero keeps the catalog bound.
 	BodyLimit int64
 }
 
@@ -310,6 +322,9 @@ type Resource struct {
 	// ID selects the identifier generator: uuid, name, digits:<n>, or
 	// alnum, hex or base32 (a-z and 2-7) as alnum:<n>[:<prefix>].
 	ID string
+	// IDPrefix starts the generated identifier when the prefix depends on what
+	// the request names.
+	IDPrefix func(q *request) string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool
 	// Limit bounds live resources of this kind per region and parent. LimitCode
@@ -351,7 +366,8 @@ type Resource struct {
 	// Supplied returns the documents of a resource that AWS owns and no
 	// operation creates: the records of the file the operator named at
 	// start-up, or a fixed list the specification cites. The kind has no stored
-	// rows, and only reads and lists bind to it.
+	// rows, and only reads and lists bind to it. A document with the member
+	// suppliedRegion exists only in that Region.
 	Supplied func(cfg *Config) []map[string]any
 	// Unsearched says why AWS Resource Explorer cannot return this kind although
 	// its ARN is an official resource ARN format: its records are not rows of
@@ -486,6 +502,9 @@ type Service struct {
 	// AccountMembers are input members that name the owning account (for
 	// example registryId or CatalogId); when supplied they must equal it.
 	AccountMembers []string
+	// NeverTaken names members ("Shape.member") that the simulator refuses in
+	// every request. Clients offer the other members of the shape instead.
+	NeverTaken []string
 	// Bounds documents explicit differences and unsupported behavior.
 	Bounds []string
 }

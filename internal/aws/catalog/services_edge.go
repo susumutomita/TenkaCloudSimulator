@@ -545,7 +545,7 @@ var iotCore = &Service{
 		{Name: "GetTopicRule", Kind: Read, Resource: "topicRule", Lookup: "ruleName"},
 		{Name: "ListTopicRules", Kind: List, Resource: "topicRule", ListRequiresWildcard: true, Filters: map[string]string{"ruleDisabled": "ruleDisabled"}},
 		{Name: "ReplaceTopicRule", Kind: Update, Resource: "topicRule", Lookup: "ruleName", From: "topicRulePayload", Check: iotCheckRule, PassRoles: iotRuleRoles,
-			Fields: []string{"sql", "description", "actions", "ruleDisabled", "awsIotSqlVersion", "errorAction"}, Merged: iotRuleReplaced, Record: iotRuleDisabled},
+			Fields: []string{"sql", "description", "actions", "ruleDisabled", "awsIotSqlVersion", "errorAction"}, Replaces: true, Merged: iotRuleMerged, Record: iotRuleDisabled},
 		{Name: "EnableTopicRule", Kind: Update, Resource: "topicRule", Lookup: "ruleName", Set: map[string]any{"ruleDisabled": false}},
 		{Name: "DisableTopicRule", Kind: Update, Resource: "topicRule", Lookup: "ruleName", Set: map[string]any{"ruleDisabled": true}, Record: iotRuleDisabled},
 		{Name: "DeleteTopicRule", Kind: Delete, Resource: "topicRule", Lookup: "ruleName"},

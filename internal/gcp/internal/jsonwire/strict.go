@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 )
 
 // maxDepth is far above the nesting of every Google API message served here.
@@ -46,7 +47,7 @@ func members(d *json.Decoder, open json.Delim, depth int) error {
 		token, err := d.Token()
 		if err == nil && open == '{' {
 			name, _ := token.(string)
-			if name = strings.ToLower(name); seen[name] {
+			if name = fold(name); seen[name] {
 				return errObject
 			}
 			seen[name] = true
@@ -65,4 +66,18 @@ func members(d *json.Decoder, open json.Delim, depth int) error {
 		return errObject
 	}
 	return nil
+}
+
+// fold gives two names the same text when encoding/json reads them into the
+// same member. Lower case alone would miss "ſ", which counts as an "s".
+func fold(name string) string {
+	return strings.Map(func(r rune) rune {
+		for {
+			next := unicode.SimpleFold(r)
+			if next <= r {
+				return next // the smallest of the runes that are the same but for case
+			}
+			r = next
+		}
+	}, name)
 }

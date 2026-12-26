@@ -218,7 +218,13 @@ func deleteStackWAF(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 	if err != nil {
 		return err
 	}
-	err = DeleteWebACLTx(ctx, tx, record.Region, id, name, r.StateParts["LockToken"])
+	// The stack owns this ACL by its name and ID, whatever rules it has now: like
+	// the provider's delete handler, take the token of the present version. An
+	// ACL that was created again has another ID.
+	_, token, err := wafRead(ctx, tx, record.Region, id, name)
+	if err == nil {
+		err = DeleteWebACLTx(ctx, tx, record.Region, id, name, token)
+	}
 	var f ssmFailure
 	if errors.As(err, &f) && f.code == "WAFNonexistentItemException" {
 		return nil
@@ -272,6 +278,9 @@ func stackWAFPermissions(r StackResource, deleting bool, authorize func(string, 
 		return authorize(action, stringValue(r.Properties["WebACLArn"]))
 	}
 	if deleting {
+		if err := authorize("wafv2:GetWebACL", r.PhysicalID); err != nil {
+			return err
+		}
 		return authorize("wafv2:DeleteWebACL", r.PhysicalID)
 	}
 	return authorize("wafv2:CreateWebACL", "*")

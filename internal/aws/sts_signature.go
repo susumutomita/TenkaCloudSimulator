@@ -274,13 +274,17 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	return nil
 }
 
+// hostOverHTTP2 is the name of the host in a request over HTTP/2. Some SDKs sign
+// it in place of the header host.
+const hostOverHTTP2 = ":authority"
+
 func signedHeaderBlock(r *http.Request, names []string) string {
 	var canonical strings.Builder
 	for _, name := range names {
 		value := r.Host
 		if name == "content-length" && r.ContentLength >= 0 {
 			value = fmt.Sprint(r.ContentLength)
-		} else if name != "host" {
+		} else if name != "host" && name != hostOverHTTP2 {
 			values := append([]string(nil), r.Header.Values(name)...)
 			for i := range values {
 				values[i] = strings.Join(strings.Fields(values[i]), " ")

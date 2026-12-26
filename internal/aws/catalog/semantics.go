@@ -64,6 +64,9 @@ type request struct {
 	// child that childRows prepares, whose row is not stored yet, or the parent
 	// that a Preflight read from another service (Resource.ParentService).
 	owner *row
+	// m2Members are the batch sources that a new application version of AWS
+	// Mainframe Modernization keeps.
+	m2Members []m2Member
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
@@ -97,9 +100,12 @@ func (q *request) execute() (map[string]any, error) {
 		}
 		return out, err
 	}
-	if q.b.spec.Model == odbModel && !q.odbGuarded {
+	if (q.b.spec.Model == odbModel || q.b.spec.Model == novaActModel) && !q.odbGuarded {
 		q.odbGuarded = true
 		out, err := q.execute()
+		if q.b.spec.Model == novaActModel {
+			return out, q.novaActErrorFields(err)
+		}
 		return out, q.odbErrorFields(err)
 	}
 	if kind, ok := q.op.Kinds[dataText(q.input[q.op.KindBy])]; ok {
@@ -1032,7 +1038,7 @@ func newID(generator, name string) string {
 	if kind == "uuid" {
 		b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 		h := hex.EncodeToString(b)
-		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+		return prefix + h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 	}
 	alphabet := idAlphabets[kind]
 	for i := range b {
@@ -1053,7 +1059,7 @@ func idGenerator(text string) (kind string, size int, prefix string, err error) 
 	case "name":
 		return kind, 0, "", nil
 	case "uuid":
-		return kind, 16, "", nil
+		return kind, 16, rest, nil
 	case "digits":
 		size, err = strconv.Atoi(rest)
 		if err != nil || size < 4 || size > 32 {
@@ -1345,6 +1351,9 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 		name, _ = document[res.NameMember].(string)
 	}
 	id := newID(res.ID, name)
+	if res.IDPrefix != nil {
+		id = res.IDPrefix(q) + id
+	}
 	if res.Singleton {
 		id, name = "default", "default"
 	}
@@ -1669,6 +1678,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.rdsClusterStored(tx, r); err != nil {
 		return nil, err
 	}
+	if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+		return nil, err
+	}
 	for i := range children {
 		if err := insertNewResource(tx, q.b.spec.resource(children[i].Kind), &children[i], &r); err != nil {
 			return nil, err
@@ -1937,9 +1949,17 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		}
 		r.Document[target] = stored(value)
 	}
-	for _, key := range q.op.Replaces {
-		if _, sent := members[key]; !sent {
-			delete(r.Document, res.member(key))
+	if q.op.Replaces {
+		for _, key := range q.op.Fields {
+			if _, sent := members[key]; sent {
+				continue
+			}
+			target := res.member(key)
+			if value, generated := res.Generate[target]; generated {
+				r.Document[target] = q.generated(value, r, parent)
+			} else {
+				delete(r.Document, target)
+			}
 		}
 	}
 	if q.op.Patch != nil {
@@ -2001,7 +2021,14 @@ func (q *request) rename(tx *sql.Tx, res *Resource, r *row) error {
 		}
 	}
 	r.Name = name
-	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET name=? WHERE service=? AND arn=? AND seq=? AND generation=?", name, r.Service, r.ARN, r.Seq, r.Generation))
+	previous := r.ARN
+	if r.Service == "rds" {
+		// The name of an RDS resource is its identity and part of its ARN. Its
+		// place in the creation order, and so its role in a DB cluster, stays.
+		r.ID, r.ARN = name, q.formatARN(res, name, name, nil)
+		r.Document[res.ARNMember] = r.ARN
+	}
+	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET id=?, name=?, arn=? WHERE service=? AND arn=? AND seq=? AND generation=?", r.ID, name, r.ARN, r.Service, previous, r.Seq, r.Generation))
 }
 
 func (q *request) update() (map[string]any, error) {
@@ -2182,6 +2209,9 @@ func (q *request) update() (map[string]any, error) {
 			if err := q.op.Record(q, tx, &r); err != nil {
 				return err
 			}
+		}
+		if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+			return err
 		}
 		if err := updateRow(tx, r); err != nil {
 			return err
@@ -2398,6 +2428,9 @@ func (q *request) remove() (map[string]any, error) {
 				return err
 			}
 		}
+		if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+			return err
+		}
 		return deleteRow(tx, r)
 	})
 	if err != nil {
@@ -2507,7 +2540,7 @@ func (q *request) list() (map[string]any, error) {
 		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
 			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
 		}
-		for _, member := range []string{"SortOrder", "Order"} {
+		for _, member := range []string{"SortOrder", "Order", "sortOrder"} {
 			consumed[member] = true
 			if order, ok := q.input[member].(string); ok {
 				descending = strings.EqualFold(order, "Descending")
@@ -2651,9 +2684,9 @@ func (q *request) list() (map[string]any, error) {
 		}
 		filtered = selected
 	}
-	// EC2 filters narrow the resources that a request names: a named one that
-	// does not match is left out, not reported as missing.
-	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) })
+	// EC2 and RDS filters narrow the resources that a request names: a named one
+	// that does not match is left out, not reported as missing.
+	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) || !q.rdsSelects(r.Document) })
 	// A token is bound to the same filters and parent, not to the page size.
 	clone := map[string]any{}
 	for k, v := range q.input {
@@ -2785,6 +2818,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "elasticache" {
 		q.elastiCacheView(res.Kind, r, doc)
+	}
+	if q.b.spec.Model == "fsx" {
+		q.fsxView(r, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {

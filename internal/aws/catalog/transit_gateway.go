@@ -380,7 +380,7 @@ func modifyTransitAttachment(q *request, tx *sql.Tx, r *row) error {
 // or lets it propagate to one, or ends that. The change is complete at once, so
 // the answer gives the state that AWS reaches after a while.
 func transitLink(name, member, state string, record func(tx *sql.Tx, r *row, table string) error) Op {
-	return Op{Name: name, Kind: Update, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id",
+	return Op{Name: name, Kind: Update, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id", Hide: []string{"TransitGatewayRouteTableAnnouncementId"},
 		Accept: []string{"TransitGatewayRouteTableId"}, Check: func(input map[string]any) error {
 			if input["TransitGatewayAttachmentId"] == nil {
 				return ec2Refusal("MissingParameter", "The request must contain the parameter TransitGatewayAttachmentId.")

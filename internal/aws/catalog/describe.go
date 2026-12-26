@@ -140,9 +140,13 @@ type OpDescriptor struct {
 	// resource, fixed and account members, and resource members the bounded
 	// operation refuses (outside its reviewed fields).
 	Editable []string `json:"editable,omitempty"`
-	// Replaces marks an update that removes the optional members which the
-	// request leaves out, so a client sends every current value.
-	Replaces bool `json:"replaces,omitempty"`
+	// Replaces marks an update that removes or resets the members which the
+	// request leaves out, so a client sends every current value. Reads names the
+	// input members, at every depth, that the read returns under another name.
+	// From is the member, if any, that holds the whole resource.
+	Replaces bool              `json:"replaces,omitempty"`
+	Reads    map[string]string `json:"reads,omitempty"`
+	From     string            `json:"from,omitempty"`
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
@@ -316,21 +320,12 @@ func (b *binding) describe() Descriptor {
 				}
 			}
 		}
-		for i := range b.spec.Ops {
-			op := &b.spec.Ops[i]
-			for value, kind := range op.Kinds {
-				if kind == res.Kind {
-					// Clients of this kind always send the value that selects it.
-					one := *op
-					one.Resource, one.Fixed = kind, map[string]any{op.KindBy: value}
-					op = &one
-					break
-				}
-			}
-			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
+		edit, _ := b.edit(res) // bindModel refuses a specification with an error here.
+		for _, op := range b.operations(res) {
+			if b.spec.Model == "budgets" && op.Handle != nil {
 				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
 			}
-			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
+			if (op.Handle == nil || op.Described) && (op.Kind != Update || op.Name == edit) {
 				od := b.describeOp(op, res, inputs)
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
@@ -356,13 +351,61 @@ func (b *binding) describe() Descriptor {
 	return d
 }
 
+// operations lists the operations of a resource kind.
+func (b *binding) operations(res *Resource) []*Op {
+	var out []*Op
+	for i := range b.spec.Ops {
+		op := &b.spec.Ops[i]
+		for value, kind := range op.Kinds {
+			if kind == res.Kind {
+				// Clients of this kind always send the value that selects it.
+				one := *op
+				one.Resource, one.Fixed = kind, map[string]any{op.KindBy: value}
+				op = &one
+				break
+			}
+		}
+		if op.Resource == res.Kind {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+// edit names the update that the console's edit form sends, or "": the marked
+// one, or else the only one that offers members. An action such as StopPipe
+// offers none, so it never takes the place of the edit.
+func (b *binding) edit(res *Resource) (string, error) {
+	var marked, offering []string
+	for _, op := range b.operations(res) {
+		if op.Kind != Update || op.Handle != nil && !op.Described {
+			continue
+		}
+		if op.Edit {
+			marked = append(marked, op.Name)
+		} else if len(b.editable(op, res)) > 0 {
+			offering = append(offering, op.Name)
+		}
+	}
+	if len(marked) == 0 {
+		marked = offering
+	}
+	if len(marked) > 1 {
+		return "", fmt.Errorf("catalog %s resource %s has several updates that an edit could send; mark one with Edit: %s", b.spec.Model, res.Kind, strings.Join(marked, ", "))
+	}
+	return strings.Join(marked, ""), nil
+}
+
 func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape) OpDescriptor {
 	official := b.model.Operations[op.Name]
 	method, uri := official.HTTP.Method, official.HTTP.RequestURI
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: len(op.Replaces) > 0}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: op.Replaces, Reads: op.Reads}
+	if op.Replaces {
+		od.From = op.From
+	}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -592,7 +635,8 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 	q := &request{b: b, op: op}
 	var out []string
 	for _, name := range input.sortedMembers() {
-		if q.passive(name) || op.Fixed[name] != nil || slices.Contains(op.Hide, name) {
+		// A dry run changes nothing.
+		if q.passive(name) || op.Fixed[name] != nil || slices.Contains(op.Hide, name) || b.model.EC2 && name == "DryRun" {
 			continue
 		}
 		target := name
@@ -605,6 +649,69 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// unread returns the path of an editable member whose value the read of the
+// resource does not return, or "". The console would lose it in a replacing
+// update, because it sends back what it read. Another update may have such
+// members, but not one that Reads names.
+func (b *binding) unread(op *Op, res *Resource) string {
+	input, seen := b.model.shape(b.model.Operations[op.Name].Input), map[[2]string]bool{}
+	for _, name := range b.editable(op, res) {
+		if !op.Replaces && op.Reads[name] == "" {
+			continue
+		}
+		read := b.model.shape(res.Shape)
+		if name == op.From { // It holds the whole resource.
+			whole := input.Members[name]
+			whole.Shape = res.Shape
+			read = &Shape{Members: map[string]Member{name: whole}}
+		}
+		if path := b.lostMember(name, input.Members[name], read, op.Reads, seen); path != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+func (b *binding) lostMember(name string, member Member, read *Shape, reads map[string]string, seen map[[2]string]bool) string {
+	as, wire := name, member.wire(name)
+	if other, renamed := reads[name]; renamed {
+		as, wire = other, other
+	}
+	current, ok := read.Members[as]
+	if !ok || current.wire(as) != wire {
+		return name
+	}
+	if path := b.lost(member.Shape, current.Shape, reads, seen); path != "" {
+		return name + "." + path
+	}
+	return ""
+}
+
+// lost returns the path of the first member of an input shape that the shape of
+// its current value does not have, or "".
+func (b *binding) lost(input, read string, reads map[string]string, seen map[[2]string]bool) string {
+	if input == read || seen[[2]string{input, read}] {
+		return ""
+	}
+	seen[[2]string{input, read}] = true
+	from, to := b.model.shape(input), b.model.shape(read)
+	switch {
+	case from.Type != to.Type:
+		return "(" + to.Type + ")"
+	case from.Type == "structure":
+		for _, name := range from.sortedMembers() {
+			if path := b.lostMember(name, from.Members[name], to, reads, seen); path != "" {
+				return path
+			}
+		}
+	case from.Type == "list":
+		return b.lost(from.Member.Shape, to.Member.Shape, reads, seen)
+	case from.Type == "map":
+		return b.lost(from.Value.Shape, to.Value.Shape, reads, seen)
+	}
+	return ""
 }
 
 // inputShape registers a shape and every shape it reaches for clients.
@@ -631,6 +738,9 @@ func (b *binding) inputShape(name string, inputs map[string]InputShape) {
 			break
 		}
 		for _, member := range shape.sortedMembers() {
+			if slices.Contains(b.spec.NeverTaken, name+"."+member) {
+				continue
+			}
 			r := shape.Members[member]
 			b.inputShape(r.Shape, inputs)
 			im := InputMember{Name: member, Shape: r.Shape, Required: slices.Contains(shape.Required, member)}

@@ -1,7 +1,9 @@
 package aws
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"maps"
@@ -46,12 +48,49 @@ func (r *ServiceRoutes) buildZones() (zones []string) {
 func (b *BrowserEndpoints) buildEntries() map[string]http.Handler {
 	entries := map[string]http.Handler{}
 	for name, id := range b.apis {
-		entries[name] = b.forPages(b.emulator.below("/_aws/execute-api/" + id))
+		entries[name] = b.forPages(b.emulator.below("/_aws/execute-api/"+id, nil))
 	}
 	for name, domain := range b.domains {
-		entries[name] = b.forPages(b.emulator.below("/" + domain))
+		entries[name] = b.forPages(b.emulator.signInDomain(domain))
 	}
 	return entries
+}
+
+const signInForm = 64 << 10 // bytes of a request to a sign-in domain
+
+// signInDomain serves the pages and the token endpoint of a user pool. A request
+// waits like every other one to the pools: while a SAML sign-in has lifted the
+// MFA requirement, a user without a second factor would need only a password.
+func (e *localEmulator) signInDomain(domain string) http.Handler {
+	pages := e.below("/"+domain, nil)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		form, err := io.ReadAll(http.MaxBytesReader(w, r.Body, signInForm))
+		if large := (*http.MaxBytesError)(nil); errors.As(err, &large) {
+			http.Error(w, "The sign-in request is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Invalid sign-in request", http.StatusBadRequest)
+			return
+		}
+		wait, done := context.WithTimeout(r.Context(), relayDeadline)
+		release, err := e.pools.read(wait)
+		done()
+		if err != nil {
+			http.Error(w, string(errSignInsBusy), http.StatusServiceUnavailable)
+			return
+		}
+		held := &heldResponse{ResponseWriter: w}
+		defer held.send() // This runs after the release.
+		defer release()
+		// The emulator can go on with a request whose caller is gone, and a code
+		// works once. So the call has its own time and does not end with the caller.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), relayDeadline)
+		defer cancel()
+		r = r.WithContext(ctx)
+		r.Body = io.NopCloser(bytes.NewReader(form))
+		pages.ServeHTTP(held, r)
+	})
 }
 
 // forPages gives the requests of a page to the entry for browsers. The AWS

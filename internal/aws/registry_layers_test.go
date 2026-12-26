@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ type tideStore struct {
 	blobs, manifests map[string][]byte // by digest, and manifests also by tag
 	refuses          bool
 }
+
+// manifestSubject is the part of a manifest whose digest a registry need not know.
+var manifestSubject = regexp.MustCompile(`"subject": ?\{[^}]*\}`)
 
 func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
@@ -57,7 +61,7 @@ func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		for _, digest := range registryDigest.FindAllString(string(body), -1) {
+		for _, digest := range registryDigest.FindAllString(manifestSubject.ReplaceAllString(string(body), ""), -1) {
 			if s.blobs[digest] == nil && s.manifests[digest] == nil {
 				w.WriteHeader(http.StatusNotFound)
 				return
@@ -209,6 +213,111 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 		t.Errorf("the simulator keeps %d bytes in %d layers", emulator.layers.used, len(emulator.layers.files))
 	}
 	expect(send("GET", "blobs/"+digest, nil), http.StatusOK)
+}
+
+// Docker sends the manifest of an image and the attestation about it at the same
+// time. The attestation names the image, which has another digest in the
+// emulator. Repositories get both in different orders.
+func TestManifestsThatNameEachOther(t *testing.T) {
+	stores := map[string]*tideStore{"tides": nil, "team/referrers/tides": nil, "team/manifests/tides": nil}
+	for name := range stores {
+		stores[name] = &tideStore{blobs: map[string][]byte{}, manifests: map[string][]byte{}}
+	}
+	emulator := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
+		repository, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/v2/"), "tides/")
+		r.URL.Path = "/v2/tides/" + rest
+		stores[repository+"tides"].ServeHTTP(w, r)
+	})
+	layers, digest := &largeLayers{}, digestOf([]byte("tide"))
+	mark := markOf(digest, 4)
+	layers.files = map[string]largeLayer{digest: {size: 4, stored: 1}}
+	layers.name(digest, digestOf(mark))
+	for _, store := range stores {
+		store.blobs[digestOf(mark)] = mark
+	}
+	transport := layers.translate(emulator.transport)
+	call := func(method, path string, body []byte) (int, string) {
+		r, err := http.NewRequest(method, "https://"+emulator.host+"/v2/"+path, bytes.NewReader(body))
+		if err != nil {
+			t.Error(err)
+			return 0, ""
+		}
+		r.Header.Set("Authorization", "Basic dGlkZQ==")
+		response, err := transport.RoundTrip(r)
+		if err != nil {
+			t.Error(err)
+			return 0, ""
+		}
+		defer response.Body.Close()
+		content, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(content)
+	}
+	send := func(method, repository, reference string, body []byte) (int, string) {
+		return call(method, repository+"/manifests/"+reference, body)
+	}
+	push := func(repository string, manifest []byte) {
+		if status, _ := send("PUT", repository, digestOf(manifest), manifest); status != http.StatusCreated {
+			t.Errorf("HTTP %d for %s", status, manifest)
+		}
+	}
+	for repository := range stores {
+		if status, _ := call("HEAD", repository+"/blobs/"+digest, nil); status != http.StatusOK {
+			t.Errorf("the layer in %s: HTTP %d", repository, status)
+		}
+		// A layer can be larger than a manifest.
+		part := make([]byte, imageManifestLimit+1)
+		if status, _ := call("PUT", repository+"/blobs/uploads/a?digest="+digestOf(part), part); status != http.StatusCreated {
+			t.Errorf("another layer in %s: HTTP %d", repository, status)
+		}
+	}
+	for n := range 400 {
+		image := fmt.Appendf(nil, `{"schemaVersion":2,"layers":[{"digest":%q}],"annotations":{"tide":"%d"}}`, digest, n)
+		attestation := fmt.Appendf(nil, `{"schemaVersion":2, "subject": {"digest":%q}, "layers":[]}`, digestOf(image))
+		index := fmt.Appendf(nil, `{"manifests":[{"digest":%q},{"digest":%q}],"schemaVersion":2}`, digestOf(image), digestOf(attestation))
+		if n == 0 {
+			push("tides", attestation)
+			push("tides", image)
+			push("team/referrers/tides", image)
+			push("team/referrers/tides", attestation)
+		}
+		var clients sync.WaitGroup
+		for _, manifest := range [][]byte{image, attestation} {
+			for repository := range stores {
+				clients.Go(func() { push(repository, manifest) })
+			}
+		}
+		clients.Wait()
+		for repository, store := range stores {
+			push(repository, index)
+			if status, _ := send("PUT", repository, digestOf(image), attestation); status != http.StatusBadRequest {
+				t.Errorf("a manifest under the digest of another one: HTTP %d", status)
+			}
+			if !bytes.Equal(store.manifests[digestOf(attestation)], attestation) {
+				t.Errorf("the emulator has another attestation: %s", store.manifests[digestOf(attestation)])
+			}
+		}
+		// All keep their digests for clients, also when they are read again.
+		for range 2 {
+			for repository := range stores {
+				for _, manifest := range [][]byte{index, image, attestation} {
+					if status, content := send("GET", repository, digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
+						t.Fatalf("pair %d in %s: HTTP %d, %s for %s", n, repository, status, content, manifest)
+					}
+				}
+			}
+		}
+	}
+	for text, want := range map[string]string{
+		`{"subject":{"a":"` + digest + `"},"b":"` + digest + `","subject":"` + digest + `"}`: `{"subject":{"a":"` + digest + `"},"b":"` + digestOf(mark) + `","subject":"` + digest + `"}`,
+		`{"b":{"subject":"` + digest + `"}}`:                                                 `{"b":{"subject":"` + digestOf(mark) + `"}}`,
+		`{"subject":"` + digest:                                                              `{"subject":"` + digestOf(mark),
+		`["` + digest + `"]`:                                                                 `["` + digestOf(mark) + `"]`,
+		``:                                                                                   ``,
+	} {
+		if got := layers.stored([]byte(text)); got != want {
+			t.Errorf("%s became %s", text, got)
+		}
+	}
 }
 
 func TestLargeLayersHaveALimit(t *testing.T) {

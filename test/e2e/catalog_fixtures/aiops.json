@@ -1,9 +1,15 @@
 {
  "client": "aiops",
  "steps": [
+  {"op": "list_investigation_groups", "args": {}, "expect": {"investigationGroups#count": 0}},
+  {"op": "create_investigation_group", "args": {"name": "refused", "roleArn": "arn:aws:iam::000000000000:role/FixtureInvestigations", "tags": {"team": "a"}}, "allow": ["aiops:CreateInvestigationGroup", "aiops:TagResource"], "error": "AccessDeniedException", "status": 403},
+  {"op": "create_investigation_group", "args": {"name": "refused", "roleArn": "arn:aws:iam::000000000000:role/FixtureInvestigations", "tags": {"team": "a"}}, "allow": ["aiops:CreateInvestigationGroup", "iam:PassRole"], "error": "AccessDeniedException", "status": 403},
   {"op": "create_investigation_group", "args": {"name": "fixture-group", "roleArn": "arn:aws:iam::000000000000:role/FixtureInvestigations", "tags": {"team": "a"}, "chatbotNotificationChannel": {"arn:aws:sns:us-east-1:000000000000:fixture-alerts": ["arn:aws:chatbot::000000000000:chat-configuration/slack-channel/fixture"]}}, "save": {"group": "arn"}},
   {"op": "get_investigation_group", "args": {"identifier": "fixture-group"}, "expect": {"retentionInDays": 90, "isCloudTrailEventHistoryEnabled": true, "arn": "${group}"}},
   {"op": "update_investigation_group", "args": {"identifier": "fixture-group", "isCloudTrailEventHistoryEnabled": false}},
+  {"op": "update_investigation_group", "args": {"identifier": "fixture-group", "roleArn": "arn:aws:iam::000000000000:role/Other"}, "allow": ["aiops:UpdateInvestigationGroup"], "error": "AccessDeniedException", "status": 403},
+  {"op": "update_investigation_group", "args": {"identifier": "fixture-group", "roleArn": "arn:aws:iam::000000000000:role/Other"}, "allow": ["aiops:UpdateInvestigationGroup", "iam:PassRole"]},
+  {"op": "get_investigation_group", "args": {"identifier": "fixture-group"}, "expect": {"roleArn": "arn:aws:iam::000000000000:role/Other"}},
   {"op": "list_investigation_groups", "args": {}, "expect": {"investigationGroups#count": 1, "investigationGroups[0].name": "fixture-group"}},
   {"op": "put_investigation_group_policy", "args": {"identifier": "fixture-group", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[]}"}, "expect": {"investigationGroupArn": "${group}"}},
   {"op": "get_investigation_group_policy", "args": {"identifier": "fixture-group"}, "expect": {"policy": "{\"Version\":\"2012-10-17\",\"Statement\":[]}"}},

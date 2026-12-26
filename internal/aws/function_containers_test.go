@@ -245,7 +245,7 @@ func tideContainers(t *testing.T, cloud *tideCloud) (*FunctionContainers, string
 	if err := c.Attach(front.Listener.Addr().String(), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: front.Certificate().Raw})); err != nil {
 		t.Fatal(err)
 	}
-	c.port, c.runtimePort = 0, 0 // A real container has a loopback of its own.
+	c.port, c.runtimePort, c.servicesPort = 0, 0, 0 // A real container has a loopback of its own.
 	return c, dir
 }
 
@@ -320,7 +320,14 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 	digest := strings.TrimPrefix(cloud.image.digest, "sha256:")
 	run := strings.Split(strings.TrimSpace(fileText(t, dir, names[0], "run")), "\n")
-	if want := []string{"run", "--interactive", "--rm", "--pull=never", "--name", names[0], "--network", "sea", "--user", "0", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+	for _, name := range []string{"dynamodb.us-east-1", "bedrock-runtime.us-east-1", "api.ecr.us-east-1", "iam"} {
+		if i := slices.Index(run, name+".amazonaws.com:127.0.0.1"); i < 0 || run[i-1] != "--add-host" {
+			t.Errorf("the container finds %s elsewhere", name)
+		}
+	}
+	from, to := slices.Index(run, "--add-host"), slices.Index(run, "--volume")
+	run = slices.Delete(run, max(from, 0), to)
+	if want := []string{"run", "--interactive", "--rm", "--pull=never", "--name", names[0], "--network", "sea", "--user", "0", "--read-only", "--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--security-opt", "no-new-privileges",
 		"--volume", "/codebuild", "--entrypoint", "node", fakeImageID, "-e"}; !slices.Equal(run, want) {
 		t.Errorf("the agent: %q", run)
 	}

@@ -203,8 +203,10 @@ func TestContainerBuildOptions(t *testing.T) {
 			t.Errorf("the endpoint %s with a CA of %d bytes was accepted", address, len(ca))
 		}
 	}
-	if err := builds.Attach("127.0.0.1:80", []byte(authority)); err != nil {
-		t.Error(err)
+	for port, inside := range map[string]int{"80": 80, "443": 20443, "9001": 20443} { // The container needs 443 and 9001.
+		if err := builds.Attach("127.0.0.1:"+port, []byte(authority)); err != nil || builds.port != inside {
+			t.Errorf("the container has the endpoint %s at port %d, %v", port, builds.port, err)
+		}
 	}
 }
 

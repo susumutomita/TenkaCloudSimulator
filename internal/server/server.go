@@ -278,6 +278,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.M2Network = aws.M2Network
+	catalogConfig.MainframeS3 = aws.LocalMainframeS3
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -323,6 +324,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
 	catalogConfig.Artifact = options.Artifact
 	catalogConfig.GroundStation = options.GroundStation
+	catalogConfig.Interconnect = options.Interconnect
 	catalogConfig.InspectorVulnerabilities = options.InspectorVulnerabilities
 	catalogConfig.ContinuumPackages = options.ContinuumPackages
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
@@ -413,7 +415,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow, dataStudio, universalLedger)
+	flow, err := newGCPFlow(store.Database(), cloudConfig, lambdas.Python)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	gcpCatalog, appEngine, licenses, firebase, messaging, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow, dataStudio, universalLedger, flow)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -511,6 +519,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPDNSConsoleCapability(r, capabilities, cloudConfig)
 		addGCPTraceCapability(r, capabilities, cloudConfig)
 		addGCPErrorReportingCapability(r, capabilities, cloudConfig)
+		addGCPSecurityCapabilities(r, capabilities, cloudConfig)
 		addGCPProfilerCapability(r, capabilities, cloudConfig)
 		addGCPBatchCapability(r, capabilities, cloudConfig)
 		addGCPCloudSQLCapability(r, capabilities, cloudConfig)
@@ -521,6 +530,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPDataStudioCapability(r, capabilities, cloudConfig, dataStudio)
 		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
 		addGCPUniversalLedgerCapability(r, capabilities, cloudConfig, universalLedger)
+		addGCPFlowCapabilities(r, capabilities, cloudConfig, flow)
+		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
@@ -622,6 +633,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	awsBatchDone := make(chan struct{})
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
+	mainframeDone := make(chan struct{})
+	go func() { defer close(mainframeDone); catalogEngine.RunMainframeJobs(healthContext) }()
 	ecsTasksDone := make(chan struct{})
 	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
 	eksPodsDone := make(chan struct{})
@@ -655,6 +668,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(batchDone); batch.Run(healthContext) }()
 	dataflowDone := make(chan struct{})
 	go func() { defer close(dataflowDone); dataflow.Run(healthContext) }()
+	flowDone := make(chan struct{})
+	go func() { defer close(flowDone); flow.run(healthContext) }()
+	messagingDone := make(chan struct{})
+	go func() { defer close(messagingDone); messaging.run(healthContext) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -677,6 +694,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-iotRulesDone
 		<-smsEventsDone
 		<-awsBatchDone
+		<-mainframeDone
 		<-ecsTasksDone
 		<-eksPodsDone
 		<-pcsJobsDone
@@ -691,6 +709,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone
+		<-flowDone
+		<-messagingDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

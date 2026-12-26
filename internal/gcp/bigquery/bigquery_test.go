@@ -4,29 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type service struct {
 	*Engine
 	t       *testing.T
+	db      *storagefault.DB
 	subject string
+	direct  bool // serves requests once, without storage faults
 }
 
 // start serves an empty database.
 func start(t *testing.T) *service {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	s := &service{t: t, subject: "owner"}
-	s.Engine, err = New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1"},
+	db := storagefault.Open(t)
+	s := &service{t: t, db: db, subject: "owner"}
+	var err error
+	s.Engine, err = New(db.DB, Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1"},
 		Subject: func(context.Context) (string, bool) { return s.subject, true }})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +38,11 @@ func (s *service) call(method, path, body string, code int, parts ...string) {
 	r := httptest.NewRequest(method, "/bigquery/v2/projects/tenkacloud-local/"+path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
+	if s.direct {
+		s.ServeHTTP(w, r)
+	} else {
+		s.db.Serve(s, w, r)
+	}
 	if w.Code != code {
 		s.t.Fatalf("%s %s %s: %d %s", method, path, body, w.Code, w.Body)
 	}
@@ -149,6 +151,7 @@ func TestStopEndsRunningQuery(t *testing.T) {
 	s.config.Stop, stop = context.WithCancel(context.Background())
 	defer stop()
 	s.config.Now = func() time.Time { stop(); return time.Now() } // A query reads the time once it has its turn.
+	s.direct = true                                               // An attempt with a fault would stop the service before the query.
 	s.query("SELECT COUNT(*) FROM numbers AS a JOIN numbers AS b ON a.n + b.n < 0", 503, `"reason":"backendError"`, "is stopping")
 	s.call("GET", "jobs", "", 200, `{"kind":"bigquery#jobList"}`)
 }

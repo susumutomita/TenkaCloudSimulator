@@ -31,6 +31,8 @@ type ProviderConfig struct {
 	Artifact *catalog.ArtifactCatalog
 	// GroundStation is the validated operator-supplied synthetic satellites and ground stations file; nil means none.
 	GroundStation *catalog.GroundStationData
+	// Interconnect is the validated operator-supplied synthetic AWS Interconnect environments file; nil means none.
+	Interconnect *catalog.InterconnectEnvironments
 	// InspectorVulnerabilities is the validated operator-supplied vulnerability file of Amazon Inspector scans; nil means none.
 	InspectorVulnerabilities *catalog.InspectorVulnerabilities
 	// ContinuumPackages is the validated operator-supplied package information file of AWS Continuum; nil means none.

@@ -273,7 +273,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -403,15 +403,23 @@ export function formInput(service,members,values,{initial,replaces,t=en=>en}={})
 }
 
 // fieldText renders a current value as the text its control edits, so an
-// update form starts from the resource as the service last described it.
-export function fieldText(service,member,value){
- if(value===undefined||value===null)return member.type==='boolean'?false:'';
+// update form starts from the resource as the service last described it. An
+// optional toggle without a value stays blank: it is off, and nothing is sent.
+export function fieldText(service,member,value,reads){
+ if(value===undefined||value===null)return member.type==='boolean'&&member.required?false:'';
  const kind=control(service,member);
  if(kind==='tags')return tagPairs(value).map(([k,v])=>k+'='+v).join('\n');
- if(kind==='json')return JSON.stringify(fromWire(service.inputShapes,member.shape,value),null,2);
+ if(kind==='json')return JSON.stringify(fromWire(service.inputShapes,member.shape,value,reads),null,2);
  if(kind==='toggle')return value===true;
  if(Array.isArray(value))return value.join(', ');
  return typeof value==='object'?'':String(value);
+}
+
+// editValues starts the form of an update from the resource as its read returned
+// it, also where the read gives a member another name, or where one member holds
+// the whole resource (Data Exports Export).
+export function editValues(service,op,members,current){
+ return Object.fromEntries(members.map(m=>[m.name,fieldText(service,m,m.name===op.from?current:current[op.reads?.[m.name]||m.locationName||m.name],op.reads)]));
 }
 
 // resourceARN is the described ARN, or the simulator's ARN template filled
@@ -628,7 +636,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern falls back to the identity order. */}}
   return values[0]??identity(item);
  };
- const parentInput=op=>op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
+ const parentInput=(op,item)=>!parentResource?rowParents(op,item,scope):op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
  // Some official lists return plain ARNs or names; each becomes an item
  // carrying that one identifying key. An item that is a union holds its
  // resource in one member.
@@ -658,6 +666,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  // A parent row may carry only an ARN (Cloud Directory schema ARNs).
  const rowId=(res,r)=>{const k=rowKeys(res);return r?.[k.id]||r?.[k.name]||r?.[k.arn]||''};
+ // ListRecommendations identifies a review by ARN even when its summary includes a name.
+ const parentValue=row=>listOp?.parent==='CodeReviewArn'?(row?.CodeReviewArn||''):rowId(parentResource,row);
  async function loadParents(epoch,preferred,above){
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
@@ -671,7 +681,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   }
   const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
-  const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
+  const keep=rows.some(r=>parentValue(r)===preferred)?preferred:parentValue(rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
   return {owner:keep,ancestor,moved};
  }
@@ -751,7 +761,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    let value=item,token;
    if(batchDefinition){value=await readBatchRevision(item);if(!valid(epoch))return null}
    else if(curEdit){value=await readCURDefinition(item,epoch);if(!valid(epoch))return null}
-   else if(read){const out=await call(read,{...parentInput(read),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
+   else if(read){const out=await call(read,{...parentInput(read,item),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
    else{
     const describe=resource.operations.describe,list=resource.operations.list;
     // A describe operation whose names member is one string (RDS
@@ -763,8 +773,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      value=(out[list.items]||[]).find(row=>row.Arn===item.Arn);
      if(!value)throw Error(t('App block is no longer listed.','App Block が一覧にありません。'));
     }
-    else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
-    else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
+    else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe,item),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
+    else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe,item),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
     // The row was read before the write.
     else if(written&&list&&resource.operations.update){value=await listedRow(item,epoch);if(!valid(epoch))return null;setSelected(value)}
    }
@@ -786,14 +796,17 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const target=listTags&&tagTarget(service,resource,value,region,listTags);
   if(target){try{const tagged=await call(listTags,{[listTags.lookup]:target});if(valid(epoch))setTags(tagged[listTags.tagsKey]||null)}catch{/* Tag permission is independent of read permission. */}}
  }
- // Fixed and account members are filled by call(), so the form omits them.
- const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
+ // Fixed and account members are filled by call(), so the form omits them. It
+ // asks for a parent that the panel does not offer.
+ const skipped=op=>new Set([parentResource&&op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
  // Field values are converted and validated before any request; with a
  // problem nothing is sent.
  const readFields=(members,values,edit)=>formInput(service,members,values,{...edit,t});
  const createOp=batchDefinition?batchOperations.create:resource?.operations.create;
  const fields=useMemo(()=>fieldOrder(formMembers(createOp,skipped(createOp)),resource),[createOp]);
- function openCreate(){setForm({});setFieldErrors({});setError('');setNotice('');setPage('create')}
+ // Without a parent to choose, the scope of the list is the likely place.
+ const placed=()=>parentResource||!createOp?.parent?{}:Object.fromEntries(scopeMembers.filter(m=>scope[m.name]&&fields.some(f=>f.name===m.name)).map(m=>[m.name,scope[m.name]]));
+ function openCreate(){setForm(placed());setFieldErrors({});setError('');setNotice('');setPage('create')}
  async function create(nativeInput){
   if(batchDefinition&&(busy||writer.current))return;
   const op=createOp;const {input,problems}=nativeInput?{input:nativeInput,problems:{}}:readFields(fields,form);
@@ -839,7 +852,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   // An operation that deletes several resources takes a list, and reports in
   // its answer the ones it did not delete.
   const listed=op.members?.find(m=>m.name===op.lookup)?.type==='list',target=lookupValue(item,op);
-  try{const kept=(await call(op,{...parentInput(op),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
+  try{const kept=(await call(op,{...parentInput(op,item),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
   catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);settle()}}
   if(removed&&alive.current){await load();if(alive.current)setNotice(t('Resource deleted.','リソースを削除しました。'))}
  }
@@ -861,7 +874,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  const updateOp=resource?.operations.update;
  const curEdit=service?.model==='cur' && updateOp?.name==='ModifyReportDefinition';
- const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
+ const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.parent,updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
  const retentionEdit=isKinesisVideoRetention(service,resource,updateOp);
  const canEdit=!batchDefinition&&updateOp&&(retentionEdit||updateFields.length>0);
  const missingEditToken=()=>t('The service did not return the current version. Reopen Edit to read the resource again.','現在のバージョンを取得できませんでした。編集を開き直してください。');
@@ -877,7 +890,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    const definition={...value};delete definition.ReportStatus;
    current.ReportDefinition=definition;
   }
-  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,current[m.locationName||m.name])]));
+  const values=editValues(service,updateOp,updateFields,current);
   setNotice('');setError('');setFieldErrors({});setEditing({values,initial:values,token});setPage('edit');
  }
  // Editing from the list reads the resource first, so the form starts from
@@ -898,7 +911,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
   if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
-  const update=catalogUpdateInput(op,{...parentInput(op),[op.lookup]:lookupValue(selected,op)},input,editing.token);
+  const update=catalogUpdateInput(op,{...parentInput(op,selected),[op.lookup]:lookupValue(selected,op)},input,editing.token);
   if(update===null){setError(missingEditToken());return}
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);
@@ -1074,7 +1087,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   };
   return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
-     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
+     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
      {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
@@ -1399,7 +1412,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {ancestry&&<Box margin={{bottom:'m'}}><FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField></Box>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<Box margin={{bottom:'m'}}><FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
+     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=parentValue(p);return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<Box margin={{bottom:'m'}}><ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);newSelection();load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout></Box>}

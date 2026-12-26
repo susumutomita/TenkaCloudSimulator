@@ -52,9 +52,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 17 | 0 | 17 |
+| Implemented in part | 17 | 9 | 26 |
 | Configuration records only | 60 | 0 | 60 |
-| Not started | 4 | 81 | 85 |
+| Not started | 4 | 72 | 76 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -159,11 +159,12 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves none of these products.
+The simulator serves the products marked "Implemented in part" and none of the
+others.
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
-| Data Analytics | Pub/Sub | Not started | Topics, subscriptions and acknowledgement could run locally | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
+| Data Analytics | Pub/Sub | Implemented in part | Topics, pull subscriptions, redelivery, ordering, filters, dead letters, seek and snapshots. No push, export, schema or gRPC. [Operations and limits](gcp-pubsub.md) | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Anti Money Laundering AI (AML AI) | Not started | Needs a trained model that the simulator does not have | [financialservices v1](https://financialservices.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | AI/ML | CX Agent Studio | Not started | Agent definitions | [ces v1](https://ces.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Conversational Agents | Not started | Agents, intents and conversations | [dialogflow v3](https://dialogflow.googleapis.com/$discovery/rest?version=v3) |
@@ -237,19 +238,19 @@ The simulator serves none of these products.
 | Security | Assured Workloads | Not started | Folder and control records | [assuredworkloads v1](https://assuredworkloads.googleapis.com/$discovery/rest?version=v1) |
 | Security | Audit Manager | Not started | Audit reports | [auditmanager v1](https://auditmanager.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | Security | Binary Authorization | Not started | Signatures and policies could be checked locally | [binaryauthorization v1](https://binaryauthorization.googleapis.com/$discovery/rest?version=v1); [containeranalysis v1](https://containeranalysis.googleapis.com/$discovery/rest?version=v1) |
-| Security | Certificate Authority Service | Not started | Certificates could be issued and revoked locally | [privateca v1](https://privateca.googleapis.com/$discovery/rest?version=v1) |
+| Security | Certificate Authority Service | Implemented in part | Root and subordinate authorities that sign certificates and revocation lists, with issuance policies and templates. Nothing is published at a URL. [Operations and limits](gcp-certificate-authority-service.md) | [privateca v1](https://privateca.googleapis.com/$discovery/rest?version=v1) |
 | Security | Certificate Manager | Not started | Certificate and map records | [certificatemanager v1](https://certificatemanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cloud Asset Inventory | Not started | Local resources could be listed and searched | [cloudasset v1](https://cloudasset.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cloud External Key Manager (Cloud EKM) | Part of another product | The `ekmConnections` resource of Cloud KMS, for external key managers | — |
 | Security | Cloud HSM | Part of another product | The `HSM` protection level of Cloud KMS | — |
-| Security | Cloud Key Management Service (Cloud KMS) | Not started | Encryption and signatures could be computed locally | [cloudkms v1](https://cloudkms.googleapis.com/$discovery/rest?version=v1) |
+| Security | Cloud Key Management Service (Cloud KMS) | Implemented in part | Software keys that encrypt, sign and make MACs, with versions, rotation and scheduled destruction. No HSM, import or external keys. [Operations and limits](gcp-kms.md) | [cloudkms v1](https://cloudkms.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cyber Insurance Hub | No separate API | No public definition was found | — |
 | Security | Key Access Justifications (KAJ) | Part of another product | A policy field of Cloud KMS | — |
 | Security | Model Armor | Not started | Templates could be stored. Decisions need a trained model | [modelarmor v1](https://modelarmor.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | Security | Security Command Center | Not started | Finding records | [securitycenter v1](https://securitycenter.googleapis.com/$discovery/rest?version=v1) |
 | Security | Sensitive Data Protection | Not started | Rules, check digits and masking could be computed locally | [dlp v2](https://dlp.googleapis.com/$discovery/rest?version=v2) |
 | Security | VPC Service Controls | Part of another product | The `servicePerimeters` resource of Access Context Manager | — |
-| Security | Secret Manager | Not started | Secret versions could be stored locally | [secretmanager v1](https://secretmanager.googleapis.com/$discovery/rest?version=v1); [parametermanager v1](https://parametermanager.googleapis.com/$discovery/rest?version=v1) |
+| Security | Secret Manager | Implemented in part | Global and regional secrets with versions, aliases, expiry and delayed destruction, and Parameter Manager, which renders them. No rotation or notifications. [Operations and limits](gcp-secret-manager.md) | [secretmanager v1](https://secretmanager.googleapis.com/$discovery/rest?version=v1); [parametermanager v1](https://parametermanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Web Security Scanner | Not started | Scans external sites | [websecurityscanner v1](https://websecurityscanner.googleapis.com/$discovery/rest?version=v1) |
 | Identity | Access Approval | Not started | Answers requests from Google staff | [accessapproval v1](https://accessapproval.googleapis.com/$discovery/rest?version=v1) |
 | Identity | Access Context Manager | Not started | Access level records | [accesscontextmanager v1](https://accesscontextmanager.googleapis.com/$discovery/rest?version=v1) |
@@ -270,12 +271,12 @@ The simulator serves none of these products.
 | User Protection | Web Risk API | Not started | Decisions are data that Google owns | [webrisk v1](https://webrisk.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Cloud Run Services | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Run Jobs | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
-| Serverless | Cloud Run functions | Not started | Python functions could run in the built-in interpreter | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
+| Serverless | Cloud Run functions | Implemented in part | Python 3.12 functions for HTTP requests and for events, from Cloud Storage sources, run in the built-in interpreter, without packages. [Operations and limits](gcp-functions.md) | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Functions for Firebase | Part of another product | Cloud Run functions deployed through the Firebase tools | — |
-| Serverless | Cloud Scheduler | Not started | Schedules could deliver locally | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
-| Serverless | Cloud Tasks | Not started | Queues and retries could run locally | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
-| Serverless | Eventarc | Not started | Events of local services could be delivered | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
-| Serverless | Workflows | Not started | Definitions could run locally | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Cloud Scheduler | Implemented in part | Jobs with unix-cron schedules, time zones and retries, which publish to Pub/Sub or call App Engine. No HTTP target. [Operations and limits](gcp-cloud-scheduler.md) | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Cloud Tasks | Implemented in part | Queues with rates and retries, which send tasks to App Engine. No HTTP target. [Operations and limits](gcp-cloud-tasks.md) | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
+| Serverless | Eventarc | Implemented in part | Triggers deliver object events of the local Cloud Storage to workflows and functions. [Operations and limits](gcp-eventarc.md) | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Workflows | Implemented in part | Runs definitions with their steps, expressions, retries, parallel branches, waits and history. No HTTP calls, connectors or callbacks. [Operations and limits](gcp-workflows.md) | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Shell | Not started | The terminal needs its own runtime | [cloudshell v1](https://cloudshell.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Location Finder | Not started | Locations are data that Google owns | [cloudlocationfinder v1](https://cloudlocationfinder.googleapis.com/$discovery/rest?version=v1) |
 | Management | Infrastructure Manager | Not started | Runs Terraform | [config v1](https://config.googleapis.com/$discovery/rest?version=v1) |

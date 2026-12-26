@@ -878,7 +878,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                           'WrongDetailProjection',
                           'WrongProviderDefault'},
  'LoginInputIntent': {'FileCompletionIgnoresRevision', 'NonemptyDOMUsesControlledState', 'UnmountedFileCompletionPublishes', 'LocaleClearsIntent', 'LocaleInvalidatesCurrentFile', 'SubmitIgnoresBusy', 'CurrentFileErrorDiscarded', 'FlushDoesNotAdoptNativeValue', 'NativeAdoptionSkipsNewIntent', 'EmptyDOMReusesOldCredential', 'OldPasteSurvivesNewIntent', 'SubmitIgnoresFileGate', 'FocusSkipsNativeAdoption', 'KeyDownSkipsNativeAdoption'}}
-REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
+REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/internal.go', 'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
                            'internal/aws/cloudformation_conditions.go',
                            'internal/aws/cloudformation_conditions_link.go',
                            'internal/aws/cloudformation_intrinsics.go'},
@@ -1329,11 +1329,12 @@ REQUIRED_MUTANTS['CFNEventHistory'] = {'AcknowledgeBeforeFinalWrites',
  'SkipRegion',
  'SkipSelectedHistoryACK'}
 REQUIRED_SOURCE_SCOPES['CFNEventHistory'] = {'internal/aws/cloudformation.go',
- 'internal/aws/cloudformation_delete_token.go',
  'internal/aws/cloudformation_events.go',
  'internal/aws/cloudformation_events_cleanup_order_test.go',
- 'internal/aws/cloudformation_events_test.go',
- 'internal/aws/cloudformation_template.go'}
+ 'internal/aws/cloudformation_delete_token.go',
+ 'internal/aws/cloudformation_template.go',
+ 'internal/aws/cloudformation_template_test.go',
+ 'internal/aws/cloudformation_events_test.go'}
 
 
 # WAF ordered evaluation and association authorization are mandatory.
@@ -1443,7 +1444,7 @@ REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.g
 BASE_MODELS.add('LambdaLogTailDisclosure')
 BASE_INVARIANTS['LambdaLogTailDisclosure'] = {'TypeOK', 'DisplayCurrent', 'DisplayHasResponse', 'TailBound', 'ResponseAuthorized', 'ResponseSync', 'ResponseOptIn'}
 REQUIRED_MUTANTS['LambdaLogTailDisclosure'] = {'AcceptOldEpoch', 'SkipOptIn', 'KeepOnEpoch', 'KeepOnUnmount', 'AcceptUnmounted', 'KeepOnContext', 'SkipSync', 'SkipInvokePermission', 'SkipTailCap', 'SkipContextInvalidation', 'DisplayWithoutResponse'}
-REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'tools/console/src/lambda.jsx'}
+REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'internal/workload/python/library.go', 'internal/workload/python/compile_library.py', 'tools/console/src/lambda.jsx'}
 
 IDENTIFIER = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 
@@ -12450,6 +12451,8 @@ REQUIRED_SOURCE_SCOPES['CloudFrontViewerRouting'] = {
     'internal/aws/cloudfront_names_test.go',
     'internal/aws/cloudfront_viewers.go',
     'internal/aws/cloudfront_viewers_test.go',
+    'internal/aws/cloudfront_waf.go',
+    'internal/aws/cloudfront_waf_test.go',
     'internal/aws/provision/distribution.go',
     'internal/aws/provision/distribution_test.go',
     'internal/aws/service_routes.go',
@@ -12518,6 +12521,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/completed_routes_test.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/delegation_routes_test.go',
+    'internal/aws/emulator_addresses.go',
+    'internal/aws/emulator_addresses_test.go',
     'internal/aws/emulator_log_events.go',
     'internal/aws/emulator_log_events_test.go',
     'internal/aws/emulator_resources.go',
@@ -12866,6 +12871,8 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/repeated_request.go',
     'internal/aws/repeated_request_test.go',
     'internal/aws/role_policies.go',
+    'internal/aws/service_names.go',
+    'internal/aws/service_names_test.go',
     'internal/aws/stack_operations.go',
     'internal/aws/stand_in_role.go',
     'internal/aws/stand_in_role_test.go',
@@ -13027,6 +13034,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/function_egress.go',
     'internal/aws/function_egress_test.go',
     'internal/aws/function_environment.go',
+    'internal/aws/function_image_update.go',
+    'internal/aws/function_image_update_test.go',
     'internal/aws/function_runtime.go',
     'internal/aws/function_runtime_test.go',
     'internal/aws/function_source.go',
@@ -13741,6 +13750,8 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'formal/StorageGatewayAppliance.tla',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/storagegateway.json',
+    'internal/aws/catalog/nfs.go',
+    'internal/aws/catalog/nfs_files.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_data.go',
@@ -13749,7 +13760,6 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'internal/aws/catalog/storagegateway_files.go',
     'internal/aws/catalog/storagegateway_media.go',
     'internal/aws/catalog/storagegateway_media_test.go',
-    'internal/aws/catalog/storagegateway_nfs.go',
     'internal/aws/catalog/storagegateway_review_test.go',
     'internal/aws/catalog/storagegateway_test.go',
     'internal/aws/storagegateway_objects.go',
@@ -15827,6 +15837,29 @@ REQUIRED_MUTANTS['M2ApplicationVersions'] = {
 REQUIRED_SOURCE_SCOPES['M2ApplicationVersions'] = {
     'internal/aws/catalog/m2_versions.go',
     'internal/aws/catalog/m2_test.go',
+    'internal/aws/catalog/m2_sources.go',
+    'internal/aws/catalog/m2_history.go',
+    'internal/aws/catalog/m2_lifecycle.go',
+    'internal/aws/catalog/m2_jobs.go',
+    'internal/aws/catalog/m2_data_sets.go',
+    'internal/aws/catalog/m2_batch_test.go',
+    'internal/aws/container_logs.go',
+    'internal/aws/container_logs_test.go',
+    'test/e2e/m2_batch.py',
+    'internal/aws/mainframe/cobol_compute.go',
+    'internal/aws/mainframe/cobol_data.go',
+    'internal/aws/mainframe/cobol_expressions.go',
+    'internal/aws/mainframe/cobol_lex.go',
+    'internal/aws/mainframe/cobol_numbers.go',
+    'internal/aws/mainframe/cobol_parse.go',
+    'internal/aws/mainframe/cobol_run.go',
+    'internal/aws/mainframe/cobol_statements.go',
+    'internal/aws/mainframe/cobol_test.go',
+    'internal/aws/mainframe/jcl.go',
+    'internal/aws/mainframe/job.go',
+    'internal/aws/mainframe/job_test.go',
+    'internal/aws/mainframe/mainframe.go',
+    'internal/aws/mainframe/utilities.go',
     'internal/aws/catalog/services_migration.go',
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/semantics.go',
