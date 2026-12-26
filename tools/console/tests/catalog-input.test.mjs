@@ -388,12 +388,18 @@ test('form fields put the resource name first, then required, then optional memb
 test('an update that replaces the resource keeps what the form did not change', () => {
   const members = [{name: 'name', type: 'string', required: true}, {name: 'accessRoleArn', type: 'string'}, {name: 'note', type: 'string'}];
   const initial = {name: 'a', accessRoleArn: 'role', note: ''};
-  const edit = (values, replaces) => plain(formInput({}, members, {...initial, ...values}, {initial, replaces}));
+  const edit = (values, replaces, clears) => plain(formInput({}, members, {...initial, ...values}, {initial, replaces, clears}));
   assert.deepEqual(edit({name: 'b'}, true), {input: {name: 'b', accessRoleArn: 'role'}, problems: {}, changed: true});
   assert.deepEqual(edit({name: 'b'}), {input: {name: 'b'}, problems: {}, changed: true});
   assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
   assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
   assert.equal(edit({}, true).changed, false);
+  // An update that removes only some fields gets these, and refuses to empty the others.
+  const clears = ['accessRoleArn'];
+  assert.deepEqual(edit({name: 'b'}, false, clears), {input: {name: 'b', accessRoleArn: 'role'}, problems: {}, changed: true});
+  assert.deepEqual(edit({accessRoleArn: ''}, false, clears), {input: {name: 'a'}, problems: {}, changed: true});
+  assert.deepEqual(Object.keys(edit({name: ''}, false, clears).problems), ['name']);
+  assert.deepEqual(Object.keys(plain(formInput({}, members, {...initial, note: ''}, {initial: {...initial, note: 'n'}, clears})).problems), ['note']);
   // A toggle without a current value is sent only when it was used.
   const on = {name: 'on', type: 'boolean'}, blank = {on: fieldText({}, on, undefined)};
   assert.deepEqual(plain(formInput({}, [on], blank, {initial: blank, replaces: true})), {input: {}, problems: {}, changed: false});

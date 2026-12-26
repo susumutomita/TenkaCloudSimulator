@@ -62,6 +62,7 @@ var eniOps = []Op{
 	{Name: "DescribeNetworkInterfaceAttribute", Kind: Native, Handle: (*request).eniAttribute},
 	{Name: "ModifyNetworkInterfaceAttribute", Kind: Update, Resource: eniKind, Lookup: "NetworkInterfaceId", By: "id", AuthorizeEach: (*request).eniARNs,
 		Accept: []string{"Description", "SourceDestCheck", "Groups"}, Check: eniChange, Record: eniModify,
+		Hide:   []string{"AssociatePublicIpAddress", "AssociatedSubnetIds", "ConnectionTrackingSpecification", "EnaSrdSpecification", "EnablePrimaryIpv6"},
 		Answer: func(*request, row) map[string]any { return map[string]any{} }},
 	{Name: "DeleteNetworkInterface", Kind: Delete, Resource: eniKind, Lookup: "NetworkInterfaceId", By: "id", Record: eniDelete},
 }

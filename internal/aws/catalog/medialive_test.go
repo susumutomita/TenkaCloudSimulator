@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -643,7 +644,7 @@ func TestMediaLiveWritesAreAtomicUnderStorageFaults(t *testing.T) {
 // The console edits a channel with UpdateChannel, and then sends the role that it shows.
 func TestMediaLiveDescriptors(t *testing.T) {
 	for _, res := range newHarness(t, mediaLive).engine.Describe()[0].Resources {
-		if update := res.Ops["update"]; res.Kind == "channel" && (update.Name != "UpdateChannel" || !update.Replaces) {
+		if update := res.Ops["update"]; res.Kind == "channel" && (update.Name != "UpdateChannel" || update.Replaces || !slices.Equal(update.Clears, []string{"RoleArn"})) {
 			t.Fatalf("%+v", update)
 		}
 	}

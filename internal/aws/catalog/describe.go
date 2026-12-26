@@ -144,7 +144,9 @@ type OpDescriptor struct {
 	// request leaves out, so a client sends every current value. Reads names the
 	// input members, at every depth, that the read returns under another name.
 	// From is the member, if any, that holds the whole resource.
+	// Clears names the only members for which that is true of another update.
 	Replaces bool              `json:"replaces,omitempty"`
+	Clears   []string          `json:"clears,omitempty"`
 	Reads    map[string]string `json:"reads,omitempty"`
 	From     string            `json:"from,omitempty"`
 	// Token is the input member that must carry the resource's current
@@ -402,7 +404,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: op.Replaces || op.Clears != nil, Reads: op.Reads}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: op.Replaces, Clears: op.Clears, Reads: op.Reads}
 	if op.Replaces {
 		od.From = op.From
 	}

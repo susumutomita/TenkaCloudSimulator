@@ -387,15 +387,16 @@ export function convertField(member,text,service){
 // formInput converts the values of a form, and reports problems at their fields.
 // An edit form has initial values and sends the members that changed. An update
 // that replaces the resource removes what the request leaves out: it gets every
-// value, and leaves out a field that was emptied.
-export function formInput(service,members,values,{initial,replaces,t=en=>en}={}){
+// value, and leaves out a field that was emptied. clears names the only fields
+// for which another update does that.
+export function formInput(service,members,values,{initial,replaces,clears=[],t=en=>en}={}){
  const input={},problems={};let changed=false;
  for(const member of members){
-  const raw=values[member.name],before=initial?.[member.name],blank=raw===undefined||raw==='';
-  if(initial&&raw===before&&!member.required&&(blank||!replaces))continue;
+  const raw=values[member.name],before=initial?.[member.name],blank=raw===undefined||raw==='',removes=replaces||clears.includes(member.name);
+  if(initial&&raw===before&&!member.required&&(blank||!removes))continue;
   if(blank){
    if(member.required)problems[member.name]=t('Required.','必須です。');
-   else if(replaces)changed=true;
+   else if(removes)changed=true;
    else if(initial)problems[member.name]=t('Clearing a value is not supported here; use an SDK.','ここでは値を空にできません。SDK を使ってください。');
    continue;
   }
@@ -909,7 +910,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    if(ok&&alive.current)setEditing(null);
    return;
   }
-  const {input,problems,changed}=readFields(updateFields,editing.values,{initial:editing.initial,replaces:op.replaces});
+  const {input,problems,changed}=readFields(updateFields,editing.values,{initial:editing.initial,replaces:op.replaces,clears:op.clears});
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
   if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
@@ -1090,7 +1091,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   };
   return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
-     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
+     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces||updateOp.clears?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
      {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
