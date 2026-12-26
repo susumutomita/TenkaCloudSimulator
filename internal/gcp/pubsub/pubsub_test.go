@@ -5,32 +5,30 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // client calls the engine at a time that the test sets.
 type client struct {
 	*testing.T
+	db  *storagefault.DB
 	e   *Engine
 	now time.Time
 }
 
 func newClient(t *testing.T) *client {
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	c := &client{T: t, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
-	if c.e, err = New(db.Database(), Config{Project: "demo", Owner: "owner", Now: func() time.Time { return c.now },
+	db := storagefault.Open(t)
+	c := &client{T: t, db: db, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	var err error
+	if c.e, err = New(db.DB, Config{Project: "demo", Owner: "owner", Now: func() time.Time { return c.now },
 		Subject: func(context.Context) (string, bool) { return "owner", true }}); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +40,15 @@ func (c *client) call(code int, method, path, body string) (reply map[string]any
 	r := httptest.NewRequest(method, Prefix+"projects/demo/"+path, strings.NewReader(strings.ReplaceAll(body, "@", "projects/demo/")))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	c.e.ServeHTTP(w, r)
+	if strings.HasSuffix(path, ":pull") && !strings.Contains(body, "returnImmediately") {
+		c.e.ServeHTTP(w, r) // it waits for a message that another request publishes
+	} else {
+		trimmed := c.e.trimmed
+		c.db.Serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c.e.trimmed = trimmed // what an attempt removed is there again
+			c.e.ServeHTTP(w, r)
+		}), w, r)
+	}
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != code {
 		c.Fatalf("%s %s %.300s: %d %s, want %d", method, path, body, w.Code, w.Body, code)
 	}

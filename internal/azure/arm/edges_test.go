@@ -124,11 +124,11 @@ func TestOwnerBindingIsPersistedAndNeverReassigned(t *testing.T) {
 	h := newHarness(t)
 	cfg := testConfig(h)
 	cfg.Owner = "someone-else"
-	if _, err := New(h.core.Database(), cfg, Providers()); err == nil || !strings.Contains(err.Error(), "drift") {
+	if _, err := New(h.db.DB, cfg, Providers()); err == nil || !strings.Contains(err.Error(), "drift") {
 		t.Fatalf("owner drift must be refused: %v", err)
 	}
 	cfg = testConfig(h)
-	if _, err := New(h.core.Database(), cfg, Providers()); err != nil {
+	if _, err := New(h.db.DB, cfg, Providers()); err != nil {
 		t.Fatalf("the same binding reopens: %v", err)
 	}
 	for _, broken := range []func(*Config){
@@ -142,7 +142,7 @@ func TestOwnerBindingIsPersistedAndNeverReassigned(t *testing.T) {
 	} {
 		c := testConfig(h)
 		broken(&c)
-		if _, err := New(h.core.Database(), c, nil); err == nil {
+		if _, err := New(h.db.DB, c, nil); err == nil {
 			t.Fatal("incomplete configuration accepted")
 		}
 	}
@@ -152,11 +152,11 @@ func TestOwnerBindingIsPersistedAndNeverReassigned(t *testing.T) {
 	c := testConfig(h)
 	c.Now = nil
 	c.Environment = "other"
-	engine, err := New(h.core.Database(), c, nil)
+	engine, err := New(h.db.DB, c, nil)
 	if err != nil || engine.cfg.Now == nil {
 		t.Fatalf("default clock %v", err)
 	}
-	if _, err := New(h.core.Database(), testConfig(h), []*Provider{{Namespace: "Microsoft.Missing"}}); err == nil {
+	if _, err := New(h.db.DB, testConfig(h), []*Provider{{Namespace: "Microsoft.Missing"}}); err == nil {
 		t.Fatal("a provider without an embedded model is refused")
 	}
 	if _, ok := h.engine.cfg.Subject(context.Background()); ok {

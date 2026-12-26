@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type subjectKey struct{}
@@ -23,15 +23,12 @@ var fixedTime = time.Date(2026, 10, 1, 12, 0, 0, 123, time.UTC)
 
 type harness struct {
 	engine  *Engine
-	storage *core.Store
+	storage *storagefault.DB
 }
 
 func openTest(t *testing.T, path, project string) *harness {
 	t.Helper()
-	db, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := storagefault.OpenAt(t, path)
 	cfg := Config{Project: project, Owner: "owner", Now: func() time.Time { return fixedTime }, Subject: func(c context.Context) (string, bool) { s, ok := c.Value(subjectKey{}).(string); return s, ok }}
 	e, err := New(db.Database(), cfg)
 	if err != nil {
@@ -57,7 +54,7 @@ func (h *harness) call(t *testing.T, actor, method, path string, body any, want 
 		r.Header.Set("Content-Type", "application/json")
 	}
 	w := httptest.NewRecorder()
-	h.engine.ServeHTTP(w, r)
+	h.storage.Serve(h.engine, w, r)
 	if w.Code != want {
 		t.Fatalf("%s %s: got HTTP %d want %d: %s", method, path, w.Code, want, w.Body.String())
 	}

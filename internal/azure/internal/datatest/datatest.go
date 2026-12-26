@@ -8,14 +8,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/dataplane"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const (
@@ -27,8 +26,7 @@ const (
 // Subject are the time and the caller of the next request.
 type Host struct {
 	t       *testing.T
-	path    string
-	store   *core.Store
+	db      *storagefault.DB
 	catalog *arm.Engine
 	plane   http.Handler
 	open    func(*sql.DB, dataplane.Config) (http.Handler, error)
@@ -41,27 +39,22 @@ type Host struct {
 // "Microsoft.KeyVault/vaults", in a new state file.
 func New(t *testing.T, kind string, open func(*sql.DB, dataplane.Config) (http.Handler, error)) *Host {
 	t.Helper()
-	h := &Host{t: t, kind: kind, open: open, path: filepath.Join(t.TempDir(), "state.db"), Now: time.UnixMilli(1_800_000_000_000).UTC(), Subject: "owner"}
+	h := &Host{t: t, kind: kind, open: open, db: storagefault.Open(t), Now: time.UnixMilli(1_800_000_000_000).UTC(), Subject: "owner"}
 	h.start()
-	t.Cleanup(func() { _ = h.store.Close() })
 	return h
 }
 
 func (h *Host) start() {
 	h.t.Helper()
-	store, err := core.New(h.path)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	h.store = store
+	var err error
 	subject := func(context.Context) (string, bool) { return h.Subject, h.Subject != "" }
 	now := func() time.Time { return h.Now }
-	h.catalog, err = arm.New(store.Database(), arm.Config{Environment: "local", Subscription: subscription, Tenant: tenant, Owner: "owner",
+	h.catalog, err = arm.New(h.db.DB, arm.Config{Environment: "local", Subscription: subscription, Tenant: tenant, Owner: "owner",
 		Locations: []string{"eastus"}, BasePath: "/azure-arm", Subject: subject, Now: now}, arm.Providers())
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.plane, err = h.open(store.Database(), dataplane.Config{Owner: "owner", Subject: subject, Now: now,
+	h.plane, err = h.open(h.db.DB, dataplane.Config{Owner: "owner", Subject: subject, Now: now,
 		Resource: func(tx *sql.Tx, name string) (string, map[string]any, error) {
 			return h.catalog.Named(tx, h.kind, name)
 		}})
@@ -73,14 +66,13 @@ func (h *Host) start() {
 // Restart closes the state file and opens it again.
 func (h *Host) Restart() {
 	h.t.Helper()
-	if err := h.store.Close(); err != nil {
-		h.t.Fatal(err)
-	}
+	h.db.SetMaxIdleConns(0) // closes the connection
+	h.db.SetMaxIdleConns(1)
 	h.start()
 }
 
 // DB is the open state file.
-func (h *Host) DB() *sql.DB { return h.store.Database() }
+func (h *Host) DB() *sql.DB { return h.db.DB }
 
 // Resource creates the resource, or changes it, in the resource group "rg".
 func (h *Host) Resource(version, name string, body map[string]any) {
@@ -117,7 +109,8 @@ func (h *Host) manage(method, path string, body map[string]any) {
 }
 
 // Call sends a request, "METHOD path", to the data plane. The headers are
-// "Name: value"; the body is JSON unless one of them says otherwise.
+// "Name: value"; the body is JSON unless one of them says otherwise. It is
+// served with every storage fault first.
 func (h *Host) Call(request, body string, headers ...string) *httptest.ResponseRecorder {
 	h.t.Helper()
 	method, path, _ := strings.Cut(request, " ")
@@ -130,7 +123,7 @@ func (h *Host) Call(request, body string, headers ...string) *httptest.ResponseR
 		r.Header.Set(name, value)
 	}
 	w := httptest.NewRecorder()
-	h.plane.ServeHTTP(w, r)
+	h.db.Serve(h.plane, w, r)
 	return w
 }
 

@@ -5,12 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type subjectKey struct{}
@@ -24,8 +23,7 @@ const (
 type harness struct {
 	t      *testing.T
 	engine *Engine
-	core   *core.Store
-	path   string
+	db     *storagefault.DB
 	now    time.Time
 	header [2]string // one more header of the next call
 }
@@ -37,20 +35,15 @@ func testConfig(h *harness) Config {
 
 func newHarness(t *testing.T, providers ...*Provider) *harness {
 	t.Helper()
-	h := &harness{t: t, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC), path: filepath.Join(t.TempDir(), "state.db")}
-	store, err := core.New(h.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	h := &harness{t: t, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC), db: storagefault.Open(t)}
 	if len(providers) == 0 {
 		providers = Providers()
 	}
-	engine, err := New(store.Database(), testConfig(h), providers)
+	engine, err := New(h.db.DB, testConfig(h), providers)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.engine, h.core = engine, store
+	h.engine = engine
 	return h
 }
 
@@ -83,7 +76,11 @@ func (h *harness) call(subject, method, path string, body any) reply {
 		req = req.WithContext(context.WithValue(req.Context(), subjectKey{}, subject))
 	}
 	recorder := httptest.NewRecorder()
-	h.engine.ServeHTTP(recorder, req)
+	if h.db == nil {
+		h.engine.ServeHTTP(recorder, req) // the test injects the faults itself
+	} else {
+		h.db.Serve(h.engine, recorder, req)
+	}
 	out := reply{status: recorder.Code, raw: recorder.Body.String()}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out.body)
 	return out
