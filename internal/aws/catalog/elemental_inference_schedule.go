@@ -11,16 +11,6 @@ import (
 // scheduled time".
 const eiFinishedKept = 48 * time.Hour
 
-func eiActionRequest(in map[string]any) error {
-	operations, _ := in["operations"].([]any)
-	for _, operation := range operations {
-		if eiMember(operation) == "updateClippingDataSourceConfiguration" {
-			return invalid("operations: the simulator has no sports data, so no game can be attached.")
-		}
-	}
-	return nil
-}
-
 func eiActionNameFree(tx querier, r row) error {
 	_, err := findBy(tx, eiModel, r.Region, r.Kind, r.Parent, r.Name, "id")
 	if err == nil {
@@ -50,11 +40,11 @@ func eiPlanAction(q *request, tx *sql.Tx, r *row) error {
 	if feed.Document["status"] == "ARCHIVED" {
 		return invalid("The feed %s is ARCHIVED.", feed.ID)
 	}
-	return eiApply(feed.Document, r.Document)
+	return eiApply(q, feed.Document, r.Document)
 }
 
 // eiApply changes the outputs of a feed as the operations of an action say.
-func eiApply(feed, action map[string]any) error {
+func eiApply(q *request, feed, action map[string]any) error {
 	named := map[string]map[string]any{}
 	for _, output := range eiOutputList(feed) {
 		named[dataText(output["name"])] = output
@@ -70,9 +60,18 @@ func eiApply(feed, action map[string]any) error {
 		}
 		if kind == "updateOutputStatus" {
 			output["status"] = lookupPath(operation, "updateOutputStatus.status")
-		} else if eiMember(output["outputConfig"]) != "clipping" {
-			// No output here has a game, so removing one changes nothing.
+			continue
+		}
+		clipping, _ := lookupPath(output, "outputConfig.clipping").(map[string]any)
+		if clipping == nil {
 			return invalid("Output %s is not an event clipping output.", name)
+		}
+		delete(clipping, "dataSourceConfiguration")
+		if source, sent := lookupPath(operation, kind+".dataSourceConfiguration").(map[string]any); sent {
+			if err := q.eiCheckGame(source["fixtureId"]); err != nil {
+				return err
+			}
+			clipping["dataSourceConfiguration"] = source
 		}
 	}
 	return nil
@@ -129,9 +128,9 @@ func eiCatchUp(q *request, tx *sql.Tx, id string) error {
 			next := feed
 			next.Document = ibClone(feed.Document)
 			next.Document["outputs"] = stored(feed.Document["outputs"])
-			err := eiApply(next.Document, action.Document)
+			err := eiApply(q, next.Document, action.Document)
 			if err == nil {
-				_, err = eiCheckOutputs(tx, next)
+				_, err = eiCheckOutputs(q, tx, next)
 			}
 			if err == nil {
 				_, _, err = encodeRow(next) // refuses a feed that no longer fits its row

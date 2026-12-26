@@ -92,9 +92,9 @@ func eiMember(union any) string {
 }
 
 // eiKeepFeed completes a feed that is created or replaced and moves its references.
-func eiKeepFeed(_ *request, tx *sql.Tx, r *row) error {
+func eiKeepFeed(q *request, tx *sql.Tx, r *row) error {
 	r.Document["dataEndpoints"] = []any{fmt.Sprintf("https://%s.data.elemental-inference.%s.invalid", r.ID, r.Region)}
-	targets, err := eiCheckOutputs(tx, *r)
+	targets, err := eiCheckOutputs(q, tx, *r)
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func eiTargets(output map[string]any) []eiTarget {
 
 // eiCheckOutputs checks the outputs of a feed against each other and against
 // what they refer to, which it returns.
-func eiCheckOutputs(tx querier, feed row) (map[eiTarget]row, error) {
+func eiCheckOutputs(q *request, tx querier, feed row) (map[eiTarget]row, error) {
 	outputs := eiOutputList(feed.Document)
 	if len(outputs) > eiOutputs {
 		return nil, &fault{kind: "limit", message: fmt.Sprintf("A feed has at most %d outputs.", eiOutputs)}
@@ -206,21 +206,21 @@ func eiCheckOutputs(tx querier, feed row) (map[eiTarget]row, error) {
 			}
 			targets[target] = found
 		}
-		if err := eiCheckOutput(feed, output, named, targets); err != nil {
+		if err := eiCheckOutput(q, feed, output, named, targets); err != nil {
 			return nil, err
 		}
 	}
 	return targets, nil
 }
 
-func eiCheckOutput(feed row, output map[string]any, named map[string]map[string]any, targets map[eiTarget]row) error {
+func eiCheckOutput(q *request, feed row, output map[string]any, named map[string]map[string]any, targets map[eiTarget]row) error {
 	name := dataText(output["name"])
 	config, _ := output["outputConfig"].(map[string]any)
 	settings, _ := config[eiMember(config)].(map[string]any)
 	switch eiMember(config) {
 	case "clipping":
 		if settings["dataSourceConfiguration"] != nil {
-			return invalid("outputs: the simulator has no sports data, so output %s cannot name a fixtureId.", name)
+			return q.eiCheckGame(lookupPath(settings, "dataSourceConfiguration.fixtureId"))
 		}
 	case "cropping":
 		groups, _ := settings["templateGroups"].([]any)

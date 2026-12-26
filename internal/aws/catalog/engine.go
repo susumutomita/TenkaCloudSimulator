@@ -179,6 +179,8 @@ type Config struct {
 	ContinuumPackages *ContinuumPackages
 	// Interconnect holds the operator-supplied synthetic AWS Interconnect environments. nil means none.
 	Interconnect *InterconnectEnvironments
+	// ElementalInference holds the operator-supplied synthetic games. nil means none.
+	ElementalInference *ElementalInferenceGames
 	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
 	InspectorVulnerabilities *InspectorVulnerabilities
 	// InspectorFunctions reads, inside the caller's transaction, the functions

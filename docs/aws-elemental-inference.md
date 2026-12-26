@@ -1,10 +1,12 @@
 # AWS Elemental Inference
 
-The simulator serves 32 of the 37 operations of the API `elementalinference`, which AWS signs as `elemental-inference`: dictionaries, question sets and their versions, functions, feeds with their association and schedule, and tags.
+The simulator serves all 37 operations of the API `elementalinference`, which AWS signs as `elemental-inference`: dictionaries, question sets and their versions, functions, feeds with their association, schedule and policy, sports fixtures, and tags.
 
 **They are settings only.** The simulator receives no video and runs no model. It answers no question, calls no function and writes no subtitle, so a feed never has metadata, events or metrics. A feed that is `ACTIVE` only has the name of a resource.
 
-Sources read on 2026-12-25: the botocore 1.45.8 model `elementalinference/2018-11-14`, the [API reference](https://docs.aws.amazon.com/elemental-inference/latest/APIReference/Welcome.html), the [user guide](https://docs.aws.amazon.com/elemental-inference/latest/userguide/what-is.html), the [endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/elemental-inference.html), and the [service authorization data](https://servicereference.us-east-1.amazonaws.com/v1/elemental-inference/elemental-inference.json).
+The "processing job" of [issue #219](https://github.com/susumutomita/TenkaCloudSimulator/issues/219) has no public API: `CreateFeed` with its outputs, `AssociateFeed` and `CreateScheduleAction` stand in for it, because they say what is processed, for which resource and when.
+
+Sources read on 2026-12-25: the botocore 1.45.8 model `elementalinference/2018-11-14`, the [API reference](https://docs.aws.amazon.com/elemental-inference/latest/APIReference/Welcome.html), the [user guide](https://docs.aws.amazon.com/elemental-inference/latest/userguide/what-is.html), the [endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/elemental-inference.html), and the [service authorization data](https://servicereference.us-east-1.amazonaws.com/v1/elemental-inference/elemental-inference.json). The rules for feed policies and fixtures were read on 2026-12-26 through a search engine that quotes the [policy requirements](https://docs.aws.amazon.com/elemental-inference/latest/userguide/feed-policies-requirements.html) and the API reference, because the documentation host was not reachable.
 
 ## A feed with a dictionary and a schedule
 
@@ -30,10 +32,8 @@ Use the endpoint and the credentials that the simulator shows. The service answe
 ## What does not work
 
 - **`dataEndpoints` of a feed does not work.** The API requires the member, so the simulator answers a name below `.invalid`, which never resolves. `PutMedia` and `GetMetadata` are not in the AWS SDKs and have no entrance here.
-- `PutFeedPolicy`, `GetFeedPolicy` and `DeleteFeedPolicy` return `UnknownOperationException` with HTTP 501. A feed policy can only allow or deny `GetMetadata`, so a stored one would have no effect here.
-- `SearchFixtures` and `GetFixture` return `UnknownOperationException` with HTTP 501. The games belong to a sports data source.
-- `dataSourceConfiguration` of a clipping output, and `updateClippingDataSourceConfiguration` of a schedule action, answer `ValidationException`, because no `fixtureId` can be found.
-- `removeClippingDataSourceConfiguration` of a schedule action changes nothing, because no output has such a source. The action still becomes `COMPLETED`.
+- **A feed policy gives nobody access.** It can only allow or deny `GetMetadata`, so the simulator checks it, stores it and never evaluates it.
+- **A game reports no plays.** A clipping output can name a game, but no clip or callback follows from it.
 - AWS Elemental MediaLive and AWS Elemental MediaConvert of the simulator do not associate a feed.
 
 ## Permissions
@@ -45,7 +45,10 @@ The IAM actions have the prefix `elemental-inference` and the names of the opera
 | `ListDictionaries`, `ListQuestionSets`, `ListFunctions`, `ListFeeds`, `ListTagsForResource` | `*` |
 | Every `Create…` of a dictionary, question set, function or feed | The ARN of the new resource, so a policy needs `<type>/*` or `*`. Tags also need `elemental-inference:TagResource`. |
 | Operations on versions | The question set |
-| Operations on associations and schedule actions | The feed |
+| Operations on associations, schedule actions and feed policies | The feed |
+| `SearchFixtures`, `GetFixture` | `*` |
+
+The service authorization data (version 1.5) does not list `SearchFixtures` and `GetFixture`. The simulator asks for `elemental-inference:SearchFixtures` and `elemental-inference:GetFixture`, a simulator choice.
 
 `CreateFeed` and `UpdateFeed` with `accessRoleArn` also need `iam:PassRole` on that role. The condition keys of the service are not evaluated: a statement that allows with a condition allows nothing, and a policy with a condition that the simulator does not know, such as `iam:PassedToService`, is refused when it is stored. Leave out the `Condition` for an exercise.
 
@@ -86,6 +89,40 @@ Not checked: that the role exists and trusts the service, that a model or a temp
 
 A schedule action runs 1 hour to 3 years ahead, in whole seconds. The simulator applies a due action before the next request about its feed, in the order of the times, with all of its operations or none. AWS takes some minutes. If the feed no longer fits the action, the action becomes `FAILED` with `INVALID_ACTION_TARGET`. A finished action is deleted 48 hours after its time and counts for the quota until then.
 
+## Feed policies
+
+A feed has at most one policy, a JSON text of at most 2,048 characters. `PutFeedPolicy` replaces it, and it goes with the feed. `PutFeedPolicy` answers `ValidationException` unless:
+
+- `Version` is `2012-10-17` or `2008-10-17`, and there is at least one statement.
+- Every statement has a `Sid` of its own, `Effect`, `Principal`, `Action` and `Resource`. Only `Condition` can come with them.
+- `Action` is `elemental-inference:GetMetadata`.
+- `Principal` names accounts, identities or services. `*` and IAM groups are refused.
+
+The simulator does not check that `Resource` is the ARN of the feed, that a principal exists, or that a condition key is known.
+
+## Sports fixtures
+
+The API calls a game a fixture. In AWS the games come from a sports data source. The simulator has none, so the operator can start it with a file of synthetic games:
+
+```bash
+./dist/tenkacloud-simulator serve --elemental-inference-fixtures-file games.json
+```
+
+```json
+{"fixtures": [
+  {"fixtureId": "game-1", "sport": "soccer", "name": "Blue - Red", "fixtureGroup": "Example Cup",
+   "scheduledStart": "2030-06-01T18:00:00Z", "status": "Scheduled",
+   "competitors": [{"name": "Blue", "isHome": true}, {"name": "Red", "isHome": false}]}
+]}
+```
+
+`sport` is a value of `DataSourceSport`. The other members are those of `FixtureSummary`, and `scheduledStart` is required. The file has at most 500 games and 1 MiB. A file with a mistake stops the start. Do not put games of a real data provider in it.
+
+- `SearchFixtures` finds the games of one sport on at most seven days in UTC. A `COMPETITOR` filter compares the whole name and ignores the case. Every filter must match.
+- `GetFixture` answers `ValidationException` for an unknown `fixtureId`.
+- `dataSourceConfiguration` of a clipping output and `updateClippingDataSourceConfiguration` of a schedule action accept a `fixtureId` of the file. `removeClippingDataSourceConfiguration` takes it away.
+- The games are not stored. After a start without the file, a feed keeps its `fixtureId`, but `UpdateFeed` with it is refused, and a scheduled action that leaves it there becomes `FAILED`.
+
 ## Quotas
 
 | Quota | Value |
@@ -123,4 +160,4 @@ AWS does not document these, so they can differ from AWS:
 
 ## Checks
 
-`test/e2e/catalog_fixtures/elementalinference.json` runs every served operation with boto3 1.45.8 through `test/e2e/aws_catalog_fixtures.py`: the refusals, a restart, a second team and the cleanup. `internal/aws/catalog/elemental_inference_test.go` moves the clock across the times of a schedule and checks the versions, the references, the quotas and the permissions.
+`test/e2e/catalog_fixtures/elementalinference.json` runs the operations with boto3 1.45.8 through `test/e2e/aws_catalog_fixtures.py`: the refusals, a restart, a second team and the cleanup. `internal/aws/catalog/elemental_inference_test.go` moves the clock across the times of a schedule and checks the versions, the references, the quotas and the permissions.
