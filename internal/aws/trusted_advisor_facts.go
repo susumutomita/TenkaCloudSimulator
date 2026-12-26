@@ -27,8 +27,16 @@ func LocalTrustedAdvisorFacts(ctx context.Context, tx *sql.Tx) (catalog.TrustedA
 			}
 			group.Name = native.Name
 			for _, rule := range native.rules {
-				if !rule.egress {
-					group.Ingress = append(group.Ingress, catalog.TrustedAdvisorIngress{Protocol: "tcp", FromPort: rule.from, ToPort: rule.to, CIDR: rule.cidr})
+				from, to := int(rule.From), int(rule.To)
+				switch rule.Protocol {
+				case "-1":
+					from, to = 0, 65535
+				case "tcp", "udp":
+				default:
+					continue // no ports
+				}
+				if !rule.Egress && rule.SourceMember() == "CidrIpv4" {
+					group.Ingress = append(group.Ingress, catalog.TrustedAdvisorIngress{Protocol: rule.Protocol, FromPort: from, ToPort: to, CIDR: rule.Source})
 				}
 			}
 		} else {

@@ -6823,8 +6823,11 @@
         "internal/aws/ec2_cidr_blocks.go",
         "internal/aws/ec2_describe.go",
         "internal/aws/catalog/vpc_prefix_lists.go",
+        "internal/aws/catalog/vpc_security_group_rules.go",
         "internal/aws/catalog/vpc_dhcp_options.go",
         "internal/aws/catalog/vpc_cidr_reservations.go",
+        "internal/aws/catalog/vpc_network_interfaces.go",
+        "internal/aws/catalog/vpc_elastic_ips.go",
         "internal/aws/ec2_tags_test.go",
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",
@@ -28230,8 +28233,8 @@
       "id": "EC2DetachedSecurityGroupRules",
       "model": "formal/EC2DetachedSecurityGroupRules.tla",
       "config": "formal/EC2DetachedSecurityGroupRules.cfg",
-      "bounds": "Four operations per trace, two representative rule tuples, one rule per direction, one native group plus framed peer/stack-owned records; explicit exact-grant, out-of-region, wrong-owner, parent CIDR and failed confirm cases.",
-      "limits": "Abstracts XML/Query/SQLite/React mechanics, physical IP networks, timing and API edge parsing. Describes only the native group projection, not the distinct CloudFormation read protocol, no actual NIC/traffic, and no implementation refinement.",
+      "bounds": "Four operations per trace, two representative rule tuples, one rule per direction, one native group plus framed peer/stack-owned records; explicit exact-grant, out-of-region, wrong-owner, a source group outside the parent VPC and failed confirm cases.",
+      "limits": "Abstracts XML/Query/SQLite/React mechanics, physical IP networks, timing and API edge parsing, and treats a protocol, its ports and its source as one rule without the count per address family. Describes only the native group projection, not the distinct CloudFormation read protocol, no actual NIC/traffic, and no implementation refinement.",
       "properties": [
         "TypeOK",
         "OwnershipFrame",
@@ -28239,8 +28242,8 @@
         "ExactTransition"
       ],
       "source_scope": [
+        "internal/aws/catalog/vpc_security_group_rules.go",
         "internal/aws/ec2_read.go",
-        "internal/aws/ec2_security_group_rules_native.go",
         "internal/aws/ec2_security_groups_native_query.go",
         "internal/aws/ec2_security_groups_native_store.go",
         "internal/aws/ec2_security_groups_read.go",
@@ -29393,7 +29396,7 @@
         "ExactReadProjection",
         "VerifiedSelectedConsole"
       ],
-      "limits": "Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof.",
+      "limits": "Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation, IPv6 rules and their terminal rule 32768, ICMP types and codes, protocols other than -1, 6 and 17, or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof.",
       "source_scope": [
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_network_acl.go",

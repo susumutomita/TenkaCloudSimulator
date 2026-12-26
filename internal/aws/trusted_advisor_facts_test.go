@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 const taAuthoredFile = `{"checks":[{"id":"own","name":"n","description":"d","awsServices":["s3"],"pillars":["security"],"source":"ta_check","metadata":{"0":"Region"}}],
@@ -29,15 +30,19 @@ func TestTrustedAdvisorEvaluatesNativeResourcesBesideAuthoredData(t *testing.T) 
 		t.Fatal(err)
 	}
 	inner, err := stacks.createEC2NativeSecurityGroup(t.Context(), "us-west-2", ec2NativeSecurityGroupQuery{name: "inner", description: "d", vpc: newNativeSGVPC(t, stacks, "us-west-2", "10.1.0.0/16")})
-	if err == nil {
-		err = stacks.changeEC2NativeSGRule(t.Context(), "us-west-2", inner.ID, ec2NativeSGRule{from: 22, to: 22, cidr: "10.1.0.0/24"}, true)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	pcsSeedNetwork(t, db, EC2NetworkResource{ID: "vpc-aaaa1111", Kind: "AWS::EC2::VPC", CIDR: "10.2.0.0/16"},
 		EC2NetworkResource{ID: "sg-aaaa1111", Kind: ec2SecurityGroupKind, VPCID: "vpc-aaaa1111", Ingress: []EC2IngressRule{{"tcp", 443, 443, "0.0.0.0/0"}, {"tcp", 443, 443, "0.0.0.0/0"},
 			{"tcp", 3000, 4000, "0.0.0.0/0"}, {"tcp", 8080, 8080, "0.0.0.0/0"}, {"tcp", 22, 22, "10.0.0.0/8"}}})
+	f := ec2VPCFixture{t, &Gateway{Stacks: stacks, Identities: core.NewIdentities(state)}, stacks, state}
+	f.withRules()
+	for protocol, source := range map[string]string{"tcp": "10.1.0.0/24", "icmp": "0.0.0.0/0"} { // ICMP has no port
+		rule := sgRuleRequest("AuthorizeSecurityGroupIngress", inner.ID, source, 22)
+		rule.Set("IpPermissions.1.IpProtocol", protocol)
+		f.expect(f.call("", "us-west-2", nil, rule), 200, "")
+	}
 	serve := func(file string) func(method, path string, input any, status int) map[string]any {
 		cfg := catalog.Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "admin", TrustedAdvisorFacts: LocalTrustedAdvisorFacts,
 			Now: func() time.Time { return time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC) },

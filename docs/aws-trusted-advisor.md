@@ -24,7 +24,7 @@ The simulator's own rules, where AWS publishes none:
 - A resource ID is `<Region>-<group ID>-<protocol>-<from>-<to>`, `<Region>-<group ID>` for a group without an open rule, or the bucket name with `_` for each dot.
 - The metadata columns are the report columns of the check without **Status**, a member of its own, and **Association**, which the simulator does not track. `Security Group Name` is empty for a group of a CloudFormation stack, whose name the simulator does not keep. `MFA Delete Enabled` is always `No`, because the S3 API here refuses MFA Delete.
 
-`AuthorizeSecurityGroupIngress` accepts only addresses inside the VPC, so an open rule comes from `SecurityGroupIngress` in a CloudFormation template.
+The check reads the inbound IPv4 CIDR rules of TCP and UDP and of all protocols, both those of a CloudFormation template and those that `AuthorizeSecurityGroupIngress` saved. It reads no ICMP rule and no IPv6, prefix list or security group source.
 
 ## Provenance
 

@@ -166,7 +166,11 @@ var ec2MalformedIDs = []struct {
 	form    *regexp.Regexp
 	code    string
 }{
-	{[]string{"PrefixListId", "PrefixListIds[]"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"PrefixListId", "PrefixListIds[]", "IpPermissions[].PrefixListIds[].PrefixListId", "SecurityGroupRules[].SecurityGroupRule.PrefixListId"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"GroupId", "Groups[]", "IpPermissions[].UserIdGroupPairs[].GroupId", "SecurityGroupRules[].SecurityGroupRule.ReferencedGroupId"}, regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidGroupId.Malformed"},
+	{[]string{"SecurityGroupRuleIds[]", "SecurityGroupRules[].SecurityGroupRuleId", "SecurityGroupRuleDescriptions[].SecurityGroupRuleId"}, regexp.MustCompile(`^sgr-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidSecurityGroupRuleId.Malformed"},
+	{[]string{"NetworkInterfaceId", "NetworkInterfaceIds[]"}, regexp.MustCompile(`^eni-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidNetworkInterfaceId.Malformed"},
+	{[]string{"PublicIps[]"}, regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}$`), "InvalidAddress.Malformed"},
 	{[]string{"DhcpOptionsId", "DhcpOptionsIds[]"}, regexp.MustCompile(`^(dopt-([0-9a-f]{8}|[0-9a-f]{17})|` + noDHCPOptions + `)$`), "InvalidDhcpOptionsId.Malformed"},
 }
 

@@ -138,13 +138,13 @@ test('abort discards stale responses and a blocked or ambiguous mutation is neve
   assert.equal(nativeSGFailure(Error('unknown completion')),'unconfirmed');
 });
 
-const ingressRule={from:443,to:443,cidr:'10.44.4.0/24'}, outboundRule={from:8080,to:8088,cidr:'10.44.2.3/32'};
+const ingressRule={protocol:'tcp',from:443,to:443,source:'10.44.4.0/24',description:''}, outboundRule={...ingressRule,from:8080,to:8088,source:'10.44.2.3/32'};
 const ruleOperations = [
   'AuthorizeSecurityGroupIngress','AuthorizeSecurityGroupEgress','RevokeSecurityGroupIngress','RevokeSecurityGroupEgress',
 ];
-const perm=({from,to,cidr},protocol='tcp')=>elem('item',[
-  elem('ipProtocol',protocol),elem('fromPort',String(from)),elem('toPort',String(to)),
-  elem('ipRanges',[elem('item',[elem('cidrIp',cidr)])]),
+const perm=({protocol,from,to,source},{list='ipRanges',key='cidrIp',more=[]}={})=>elem('item',[
+  elem('ipProtocol',protocol),...(from===null?[]:[elem('fromPort',String(from)),elem('toPort',String(to))]),
+  ...(list==='ipRanges'?[]:[elem('ipRanges')]),elem(list,[elem('item',[elem(key,source),...more])]),
 ]);
 const withRules=({incoming=[],outgoing=[]}={})=>row({rules:incoming.map(x=>perm(x)),
   extra:outgoing.length?[elem('ipPermissionsEgress',outgoing.map(x=>perm(x)))]:[]});
@@ -152,22 +152,23 @@ const ruleReply=(action,success='true')=>doc(action,[elem('return',success)]);
 const ruleOptions={parse,rulesEnabled:true};
 
 test('detached rule controls need precise authenticated capability, actions and scope',()=>{
-  const ec2={...capability,operations:[...capability.operations,...ruleOperations],detachedSecurityGroupRuleProfile:'tcp-ipv4-same-vpc',
+  const ec2={...capability,detachedSecurityGroupRuleProfile:'all-protocols-and-sources',
     detachedSecurityGroupRulesPerDirection:60};
   const can=(fields={},auth=true,extra={})=>vpcNativeSecurityGroupRulesAvailable({services:{ec2:{...ec2,...fields}},...extra},auth);
   assert.equal(can(),true);
   assert.equal(can({detachedSecurityGroupRulesPerDirection:61}),false);
   assert.equal(can({detachedSecurityGroupRuleProfile:'anything-else'}),false);
-  assert.equal(can({operations:ec2.operations.slice(0,-1)}),false);
   assert.equal(can({},true,{consoleScope:{instanceId:'i-00000000'}}),false);
   assert.equal(can({},false),false);
-  assert.deepEqual(nativeSGRule(ingressRule,selected),ingressRule);
-  assert.deepEqual(nativeSGRule({from:'8080',to:'8088',cidr:outboundRule.cidr},selected),outboundRule);
+  assert.deepEqual(nativeSGRule({protocol:'tcp',from:'8080',to:'8088',source:outboundRule.source}),outboundRule);
   for (const rule of [
-    {...ingressRule,cidr:'10.44.4.1/24'},{...ingressRule,cidr:'10.45.0.0/16'},{...ingressRule,cidr:'0.0.0.0/0'},
-    {...ingressRule,from:0},{...ingressRule,from:'0443'},{...ingressRule,to:65536},{...ingressRule,to:442},
-  ]) assert.equal(nativeSGRule(rule,selected),null);
-  assert.equal(nativeSGRule(ingressRule,{...selected,managedBy:'cloudformation'}),null);
+    {source:'0.0.0.0/0'},{source:'2001:db8::/32'},{source:'::/0'},{source:id},{source:'pl-'+'e'.repeat(17)},
+    {protocol:'udp',from:0,to:65535},{protocol:'icmp',from:8,to:-1},{protocol:'icmpv6',from:-1,to:-1},{protocol:'-1',from:null,to:null},{protocol:'50',from:null,to:null},
+  ]) assert.deepEqual(nativeSGRule({...ingressRule,...rule}),{...ingressRule,...rule});
+  for (const rule of [
+    {source:'10.44.4.1/24'},{source:'2001:db8::1/32'},{source:'2001:DB8::/32'},{source:'::/129'},{source:'sg-short'},{source:''},{protocol:'256'},{protocol:'TCP'},
+    {from:'0443'},{to:65536},{to:442},{from:-1},{protocol:'icmp',from:-1,to:0},{protocol:'icmp',from:256,to:0},{description:'日'},
+  ]) assert.equal(nativeSGRule({...ingressRule,...rule}),null,JSON.stringify(rule));
 });
 
 test('DescribeSecurityGroups reads bounded exact saved directions without inventing egress',()=>{
@@ -175,12 +176,15 @@ test('DescribeSecurityGroups reads bounded exact saved directions without invent
   assert.deepEqual(parseVpcNativeSecurityGroups(describe([row()]),selected,opts),[{...normalized,ingress:[],egress:[]}]);
   assert.deepEqual(parseVpcNativeSecurityGroups(describe([withRules({incoming:[ingressRule],outgoing:[outboundRule]})]),selected,opts),
     [{...normalized,ingress:[ingressRule],egress:[outboundRule]}]);
+  const peer={...ingressRule,source:id,description:'peer'}, open={...ingressRule,protocol:'-1',from:null,to:null,source:'::/0'};
+  assert.deepEqual(parseVpcNativeSecurityGroups(describe([row({rules:[
+    perm(peer,{list:'groups',key:'groupId',more:[elem('userId','000000000000'),elem('description','peer')]}),
+    perm(open,{list:'ipv6Ranges',key:'cidrIpv6'})]})]),selected,opts)[0].ingress,[peer,open]);
   for (const r of [
     withRules({incoming:[ingressRule,ingressRule]}),
-    withRules({incoming:[outboundRule,ingressRule]}),
-    withRules({outgoing:[{...ingressRule,cidr:'10.45.4.0/24'}]}),
-    withRules({outgoing:Array.from({length:61},(_,i)=>({...ingressRule,from:i+1,to:i+1}))}),
-    row({rules:[perm(ingressRule,'udp')]}),
+    withRules({outgoing:Array.from({length:121},(_,i)=>({...ingressRule,from:i+1,to:i+1}))}),
+    row({rules:[perm(ingressRule,{list:'ipv6Ranges',key:'cidrIpv6'})]}),
+    row({rules:[elem('item',[elem('ipProtocol','-1'),elem('ipRanges')])]}),
     row({extra:[elem('ipPermissionsEgress',[elem('unexpected')])]}),
   ]) assert.throws(()=>parseVpcNativeSecurityGroups(describe([r]),selected,opts),/Invalid or incomplete/);
 });
@@ -207,7 +211,7 @@ test('console sends scoped official Query actions and accepts only exact directi
     assert.deepEqual(group[direction==='ingress'?'egress':'ingress'],peer);
     assert.deepEqual(Object.fromEntries(seen.at(-2).body),{Action:action,Version:'2016-11-15',GroupId:id,
       'IpPermissions.1.IpProtocol':'tcp','IpPermissions.1.FromPort':String(permission.from),
-      'IpPermissions.1.ToPort':String(permission.to),'IpPermissions.1.IpRanges.1.CidrIp':permission.cidr});
+      'IpPermissions.1.ToPort':String(permission.to),'IpPermissions.1.IpRanges.1.CidrIp':permission.source});
     assert.equal(seen.at(-1).body.get('Filter.1.Value.1'),selected.id);
   }
   assert.equal(outcomes.length,0);
@@ -227,4 +231,16 @@ test('no rule write from an unbound scope; no retry or success without preservin
   assert.equal(calls.length,1);
   await assert.rejects(changeVpcNativeSecurityGroupRule(request,region,selected,group,'ingress',ingressRule,true,ruleOptions),/Invalid or incomplete/);
   assert.equal(calls.length,3);
+});
+
+test('a rule that names a group sends its own member, its description and no port of a protocol without ports',async()=>{
+  const peer={protocol:'-1',from:null,to:null,source:id,description:'inside'};
+  const read=perm(peer,{list:'groups',key:'groupId',more:[elem('userId','000000000000'),elem('description','inside')]});
+  const seen=[], request=requestWith([describe([row()]),doc(ruleOperations[0],[elem('return','true'),elem('securityGroupRuleSet')]),describe([row({rules:[read]})])],seen);
+  const [group]=await loadVpcNativeSecurityGroups(request,region,selected,ruleOptions);
+  const result=await changeVpcNativeSecurityGroupRule(request,region,selected,group,'ingress',peer,true,ruleOptions);
+  assert.deepEqual(result.changed.ingress,[peer]);
+  assert.deepEqual(Object.fromEntries(seen[1].body),{Action:ruleOperations[0],Version:'2016-11-15',GroupId:id,'IpPermissions.1.IpProtocol':'-1',
+    'IpPermissions.1.Groups.1.GroupId':id,'IpPermissions.1.Groups.1.Description':'inside'});
+  assert.equal(nativeSGFailure(Error('InvalidPrefixListID.NotFound: x')),'missingSource');
 });

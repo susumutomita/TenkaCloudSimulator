@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 type nativeACLCohortView struct {
 	defaultACL nativeACLDefault
 	byACL      map[string][]ec2NetworkACLAssociationRead
+	ipv6       bool // whether the VPC has an IPv6 block
 }
 
 // Cache verified cohorts and one regional subnet inventory in this same
@@ -38,7 +41,11 @@ func (view *nativeACLReadSnapshot) cohort(vpc string) (nativeACLCohortView, erro
 	if err != nil {
 		return nativeACLCohortView{}, fmt.Errorf("%w: %w", errNetworkACLState, err)
 	}
-	c := nativeACLCohortView{d, byACL}
+	ipv6, err := catalog.EC2VPCHasIPv6(view.tx, view.region, vpc)
+	if err != nil {
+		return nativeACLCohortView{}, err
+	}
+	c := nativeACLCohortView{d, byACL, ipv6}
 	view.cohorts[vpc] = c
 	return c, nil
 }
@@ -97,7 +104,7 @@ func (view *nativeACLReadSnapshot) record(id string) (ec2NetworkACLRead, error) 
 			return ec2NetworkACLRead{}, errNetworkACLState
 		}
 		return ec2NetworkACLRead{ID: d.id, VPCID: d.vpcID, OwnerID: "000000000000", Default: true,
-			Entries: nativeDefaultNetworkACLEntries(), Associations: ec2NetworkACLAssociationSet{Items: cohort.byACL[id]},
+			Entries: nativeDefaultNetworkACLEntries(cohort.ipv6), Associations: ec2NetworkACLAssociationSet{Items: cohort.byACL[id]},
 			Mode: "default-config-only"}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -111,7 +118,11 @@ func (view *nativeACLReadSnapshot) record(id string) (ec2NetworkACLRead, error) 
 	if err != nil {
 		return ec2NetworkACLRead{}, err
 	}
-	record := ec2NetworkACLRecord(r)
+	cohort, err := view.cohort(r.VPCID)
+	if err != nil {
+		return ec2NetworkACLRead{}, err
+	}
+	record := ec2NetworkACLRecord(r, cohort.ipv6)
 	if len(refs) > 0 {
 		record.Mode = "attached-config-only"
 		record.Associations.Items = refs

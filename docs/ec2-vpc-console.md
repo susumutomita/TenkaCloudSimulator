@@ -12,8 +12,8 @@ still needs the server's IAM permission for each actual resource and operation.
 | Subnets | [Regional inventory, native IPv4 creation, and verified implicit or explicit route-table association](ec2-native-subnet.md). On eligible native subnets, use Actions to [change the saved network ACL](ec2-detached-network-acls.md#change-a-subnets-saved-network-acl). |
 | Route tables | Tags, saved IPv4 routes, and subnet associations. Native operations are available where backed by the [route table](ec2-read-discovery.md#route-table-readback) and [route](ec2-native-default-route.md) APIs. [Tags on custom EC2-managed tables](ec2-read-discovery.md#native-route-table-tag-editing) can be edited; the main table keeps no tags. |
 | Internet gateways | [Regional inventory, detached creation/deletion, VPC attachment/detachment, and tags](ec2-internet-gateways.md#console-and-reference). Select a row and use **Actions**, as in the AWS console. CloudFormation-owned gateways remain read-only here. |
-| Network ACLs | [Stored ACLs, IPv4 rules and associations](ec2-detached-network-acls.md). Rules are editable only while a custom ACL is detached. This does not filter traffic. |
-| Security groups | Select a VPC to see stored groups. [Native detached groups and supported TCP/IPv4 rules](ec2-read-discovery.md#security-group-readback) can be managed where advertised, including [their tags](ec2-read-discovery.md#native-security-group-tag-editing); CloudFormation groups are read-only here. |
+| Network ACLs | [Stored ACLs, IPv4 and IPv6 rules and associations](ec2-detached-network-acls.md). Rules are editable only while a custom ACL is detached. This does not filter traffic. |
+| Security groups | Select a VPC to see stored groups. [Native detached groups](ec2-read-discovery.md#security-group-readback) and [their rules](ec2-vpc-security-group-rules.md) can be managed where advertised, including [their tags](ec2-read-discovery.md#native-security-group-tag-editing); CloudFormation groups are read-only here. |
 
 The links use the selected region. A resolved subnet can link to its actual
 route table and VPC. Route-table references only appear as links to destinations

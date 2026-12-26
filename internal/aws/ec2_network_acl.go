@@ -198,7 +198,7 @@ func parseEC2NetworkACLRequest(action string, fields map[string][]string) (ec2Ne
 			return q, f
 		}
 	default:
-		return q, ec2Invalid("UnsupportedOperation", "Only detached network ACL and IPv4 entry configuration is supported.")
+		return q, ec2Invalid("UnsupportedOperation", "Only detached network ACL and entry configuration is supported.")
 	}
 	return q, nil
 }
@@ -264,16 +264,18 @@ type ec2NetworkACLEntry struct {
 	Protocol  string                  `xml:"protocol"`
 	Action    string                  `xml:"ruleAction"`
 	Egress    bool                    `xml:"egress"`
-	CIDR      string                  `xml:"cidrBlock"`
+	CIDR      string                  `xml:"cidrBlock,omitempty"`
+	IPv6CIDR  string                  `xml:"ipv6CidrBlock,omitempty" json:",omitempty"`
+	ICMP      *ec2NetworkACLICMP      `xml:"icmpTypeCode,omitempty" json:",omitempty"`
 	PortRange *ec2NetworkACLPortRange `xml:"portRange,omitempty" json:",omitempty"`
 }
 
-func ec2NetworkACLRecord(r EC2NetworkResource) ec2NetworkACLRead {
+func ec2NetworkACLRecord(r EC2NetworkResource, ipv6 bool) ec2NetworkACLRead {
 	// Verified read snapshots add the current association projection.
 	// Neither a detached nor an attached configuration filters packets.
 	return ec2NetworkACLRead{
 		ID: r.ID, VPCID: r.VPCID, OwnerID: "000000000000", Mode: "detached-config-only",
-		Entries: networkACLRecordEntries(r.NativeACLRules),
+		Entries: networkACLRecordEntries(r.NativeACLRules, ipv6),
 		Tags:    ec2ReadTags(r.Tags),
 	}
 }
@@ -306,7 +308,7 @@ func (s *StackStore) executeEC2NetworkACL(ctx context.Context, action, region st
 		ok := true
 		out.Return = &ok
 	default:
-		return nil, ec2Invalid("UnsupportedOperation", "Only detached network ACL and IPv4 entry configuration is supported.")
+		return nil, ec2Invalid("UnsupportedOperation", "Only detached network ACL and entry configuration is supported.")
 	}
 	return out, nil
 }

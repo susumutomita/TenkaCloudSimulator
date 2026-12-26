@@ -165,6 +165,30 @@ test('detached ACL entries decode all ordered native rules without asserting ass
   }
 });
 
+test('IPv6 and ICMP rules are read and sent by their own members, and a VPC with an IPv6 block has the rules of both families',async()=>{
+  const ping={number:10,protocol:'1',action:'allow',cidr:'0.0.0.0/0',egress:false,icmp:{type:8,code:-1}};
+  const web={number:20,protocol:'6',action:'allow',cidr:'2001:db8::/32',egress:false,ports:{from:443,to:443}};
+  const wire=rule=>item({ruleNumber:String(rule.number),protocol:rule.protocol,ruleAction:rule.action,egress:String(rule.egress),
+    [rule.cidr.includes(':')?'ipv6CidrBlock':'cidrBlock']:rule.cidr,
+    ...(rule.icmp?{icmpTypeCode:columns({code:String(rule.icmp.code),type:String(rule.icmp.type)})}:{}),
+    ...(rule.ports?{portRange:columns({from:String(rule.ports.from),to:String(rule.ports.to)})}:{})});
+  const all=(number,action,cidr,egress)=>wire({number,protocol:'-1',action,cidr,egress});
+  const last=egress=>[entry(String(egress)),all(32768,'deny','::/0',egress)];
+  const rules=(...inbound)=>list(record({entrySet:[...inbound.map(wire),...last(false),...last(true)]}));
+  const [acl]=parseNetworkACLInventory(rules(ping),vpc.id);
+  assert.deepEqual(acl.entries.slice(0,3).map(rule=>[rule.number,rule.cidr]),[[10,'0.0.0.0/0'],[32767,'0.0.0.0/0'],[32768,'::/0']]);
+  const f=transport(rules(ping),doc('CreateNetworkAclEntry',[node('return','true')]),rules(ping,web));
+  const next=await changeNetworkACLRule(f.request,region,vpc,acl,'create',web,f.options);
+  assert.deepEqual(next.entries.slice(0,2),[ping,web]);
+  assertRequest(f.requests[1],{Action:'CreateNetworkAclEntry',NetworkAclId:id,RuleNumber:'20',Egress:'false',Protocol:'6',RuleAction:'allow',
+    Ipv6CidrBlock:web.cidr,'PortRange.From':'443','PortRange.To':'443'});
+  for (const bad of [{...ping,icmp:undefined},{...ping,icmp:{type:-1,code:0}},{...ping,icmp:{type:256,code:0}},{...ping,ports:{from:1,to:1}},
+    {...web,cidr:'2001:db8::1/32'},{...web,icmp:{type:1,code:1}},{...web,protocol:'58',ports:undefined},{...web,protocol:'256',ports:undefined}]) {
+    assert.equal(normalizeNetworkACLRule(bad),null,JSON.stringify(bad));
+  }
+  assert.throws(()=>parseNetworkACLInventory(list(record({entrySet:[...last(false),entry('true')]})),vpc.id),/Invalid or incomplete/);
+});
+
 test('each rule action verifies source row, exact native acknowledgement, and same-ACL final rule',async()=>{
   for (const [kind,operation,before,after,input] of [
     ['create','CreateNetworkAclEntry',[],[tcp],{...tcp,cidr:'192.0.2.19/24'}],
