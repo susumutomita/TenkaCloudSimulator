@@ -544,7 +544,7 @@ func TestAnOldExecutionThatEndsStays(t *testing.T) {
 	}
 	f.call(200, "GET", old[0], nil)
 	var ended, early int
-	if err := f.db.QueryRow("SELECT TOTAL(ended<>''), TOTAL(ended LIKE '%05Z') FROM gcp_workflows_executions").Scan(&ended, &early); err != nil || ended != maxExecutions || early != maxExecutions/2-2 {
+	if err := f.db.QueryRow("SELECT TOTAL(ended<>''), TOTAL(ended LIKE '%:05Z') FROM gcp_workflows_executions").Scan(&ended, &early); err != nil || ended != maxExecutions || early != maxExecutions/2-2 {
 		t.Error(ended, early, err)
 	}
 	// The same when the others take all the room and the clock went back since.

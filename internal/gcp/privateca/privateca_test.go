@@ -197,8 +197,8 @@ func TestIssueUnderAuthorities(t *testing.T) {
 		s.call(200, "POST", "caPools/turn/certificateAuthorities/"+id+":enable", nil)
 	}
 	s.now = begin.Add(2 * time.Hour)
-	for range 3 {
-		if by := s.call(200, "POST", "caPools/turn/certificates", host)["issuerCertificateAuthority"]; by != parent+"caPools/turn/certificateAuthorities/new" {
+	for _, id := range []string{"a", "b", "c"} {
+		if by := s.call(200, "POST", "caPools/turn/certificates?certificateId="+id, host)["issuerCertificateAuthority"]; by != parent+"caPools/turn/certificateAuthorities/new" {
 			t.Fatal(by)
 		}
 	}
