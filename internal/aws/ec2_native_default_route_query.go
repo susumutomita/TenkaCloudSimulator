@@ -10,13 +10,14 @@ import (
 )
 
 const (
-	ec2CreateNativeDefaultRoute = "CreateRoute"
-	ec2DeleteNativeDefaultRoute = "DeleteRoute"
-	ec2NativeDefaultCIDR        = "0.0.0.0/0"
-	EC2NativeIPv4RouteLimit     = 16
+	ec2CreateNativeDefaultRoute  = "CreateRoute"
+	ec2ReplaceNativeDefaultRoute = "ReplaceRoute"
+	ec2DeleteNativeDefaultRoute  = "DeleteRoute"
+	ec2NativeDefaultCIDR         = "0.0.0.0/0"
+	EC2NativeIPv4RouteLimit      = 16
 )
 
-var ec2NativeDefaultRouteOperations = []string{ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute}
+var ec2NativeDefaultRouteOperations = []string{ec2CreateNativeDefaultRoute, ec2ReplaceNativeDefaultRoute, ec2DeleteNativeDefaultRoute}
 
 type ec2NativeDefaultRouteQuery struct {
 	table, gateway string
@@ -31,7 +32,7 @@ func (q ec2NativeDefaultRouteQuery) permissions(action, region string) [][2]stri
 func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2NativeDefaultRouteQuery, *ec2Failure) {
 	var q ec2NativeDefaultRouteQuery
 	if !slices.Contains(ec2NativeDefaultRouteOperations, action) {
-		return q, ec2Invalid("UnsupportedOperation", "Only CreateRoute and DeleteRoute are supported.")
+		return q, ec2Invalid("UnsupportedOperation", "Only CreateRoute, ReplaceRoute and DeleteRoute are supported.")
 	}
 	var destination string
 	for _, field := range slices.Sorted(maps.Keys(fields)) {
@@ -47,8 +48,11 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 		case "DestinationCidrBlock":
 			destination = value
 		case "GatewayId", "TransitGatewayId", "VpcEndpointId":
-			if action != ec2CreateNativeDefaultRoute {
+			if action == ec2DeleteNativeDefaultRoute {
 				return q, ec2Invalid("UnsupportedOperation", "DeleteRoute uses only the exact destination and route table.")
+			}
+			if value == "" {
+				return q, ec2Invalid("MissingParameter", field+" must name a route target.")
 			}
 			if q.gateway != "" {
 				return q, ec2Invalid("InvalidParameterCombination", "Send one of GatewayId, TransitGatewayId and VpcEndpointId.")
@@ -69,8 +73,8 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 			return q, ec2Invalid("UnsupportedOperation", "Only an IPv4 route to an internet gateway, a virtual private gateway, a transit gateway or a firewall endpoint is supported.")
 		}
 	}
-	if q.table == "" || destination == "" || action == ec2CreateNativeDefaultRoute && q.gateway == "" {
-		return q, ec2Invalid("MissingParameter", "RouteTableId and DestinationCidrBlock are required. CreateRoute also requires GatewayId, TransitGatewayId or VpcEndpointId.")
+	if q.table == "" || destination == "" || action != ec2DeleteNativeDefaultRoute && q.gateway == "" {
+		return q, ec2Invalid("MissingParameter", "RouteTableId and DestinationCidrBlock are required. CreateRoute and ReplaceRoute also require GatewayId, TransitGatewayId or VpcEndpointId.")
 	}
 	if !ec2NativeRouteTableID.MatchString(q.table) {
 		return q, ec2Invalid("InvalidRouteTableId.Malformed", "RouteTableId must be an rtb- ID.")
@@ -80,10 +84,10 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 		return q, ec2Invalid("InvalidParameterValue", "DestinationCidrBlock must be an IPv4 CIDR.")
 	}
 	q.destination = prefix.Masked()
-	if action == ec2DeleteNativeDefaultRoute && destination != q.destination.String() {
-		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute requires the exact saved IPv4 CIDR.")
+	if action != ec2CreateNativeDefaultRoute && destination != q.destination.String() {
+		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute and ReplaceRoute require the exact saved IPv4 CIDR.")
 	}
-	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) && !ec2CatalogGatewayID.MatchString(q.gateway) {
+	if action != ec2DeleteNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) && !ec2CatalogGatewayID.MatchString(q.gateway) {
 		if strings.HasPrefix(q.gateway, "vgw-") {
 			return q, ec2Invalid("InvalidVpnGatewayID.Malformed", "GatewayId must be a complete vgw- ID.")
 		}
@@ -106,7 +110,7 @@ func (s *StackStore) executeEC2NativeDefaultRoute(ctx context.Context, action, r
 	if q.dryRun {
 		return nil, ec2Invalid("DryRunOperation", "The caller has the requested permission; DryRun changed nothing.")
 	}
-	if err := s.changeNativeDefaultRoute(ctx, region, q, action == ec2CreateNativeDefaultRoute); err != nil {
+	if err := s.changeNativeDefaultRoute(ctx, region, q, action); err != nil {
 		return nil, err
 	}
 	return &ec2NativeDefaultRouteResponse{XMLName: xml.Name{Local: action + "Response"}, Return: true}, nil

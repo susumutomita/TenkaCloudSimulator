@@ -152,7 +152,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		"CreateRouteTable", "DeleteRouteTable",
 		"AssociateRouteTable", "DisassociateRouteTable", "ReplaceRouteTableAssociation",
 		"CreateInternetGateway", "DescribeInternetGateways", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway",
-		"CreateRoute", "DeleteRoute",
+		"CreateRoute", "ReplaceRoute", "DeleteRoute",
 		"CopySnapshot", "CreateSnapshot", "CreateVolume", "DeleteSnapshot", "DeleteVolume", "DescribeSnapshots", "DescribeVolumes", "ModifyVolume",
 	}
 	if !reflect.DeepEqual(ec2.Operations, wantOperations) {

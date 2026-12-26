@@ -188,7 +188,8 @@ func TestEC2NativeDefaultRouteRefusesUnsupportedQueryShapes(t *testing.T) {
 		{"Action=DeleteRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=0.0.0.0/0&DestinationCidrBlock=0.0.0.0/0", "InvalidParameterValue"},
 		{"Action=DeleteRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=0.0.0.0/0&GatewayId=igw-01234567", "UnsupportedOperation"},
 		{"Action=DeleteRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=192.0.2.18/0", "InvalidRoute.NotFound"},
-		{"Action=ReplaceRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=0.0.0.0/0&GatewayId=igw-01234567", "UnsupportedOperation"},
+		{"Action=ReplaceRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=0.0.0.0/0", "MissingParameter"},
+		{"Action=ReplaceRoute&RouteTableId=rtb-01234567&DestinationCidrBlock=0.0.0.0/0&GatewayId=&TransitGatewayId=tgw-0123456789abcdef0", "MissingParameter"},
 		{"Action=DescribeRouteTables&RouteTableId.1=rtb-01234567&RouteTableId.2=rtb-01234568", "UnsupportedOperation"},
 		{"Action=DescribeRouteTables&RouteTableId.1=bad", "InvalidRouteTableId.Malformed"},
 	} {

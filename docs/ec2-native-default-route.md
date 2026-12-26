@@ -24,12 +24,13 @@ cannot read or mutate these route tables.
 | --- | --- |
 | [CreateRoute][create] | Send one `RouteTableId`, IPv4 `DestinationCidrBlock` and `GatewayId`. The destination is canonicalized; for example, `198.51.100.19/24` becomes `198.51.100.0/24`. Detached and other-VPC gateways are refused. A duplicate canonical destination returns `RouteAlreadyExists` without replacing it. |
 | [DescribeRouteTables][describe] | Each saved route appears with canonical `DestinationCidrBlock`, the target `GatewayId`, `Origin=CreateRoute` and `State=active`. This means validated, saved configuration only. Use a single exact `RouteTableId.1` (SDK `RouteTableIds=[id]`), an explicit `association.subnet-id` filter, or no selector. The exact selector has at most one response row; a missing table returns `InvalidRouteTableID.NotFound`. The full regional consistency check occurs before selecting any output. Exact-ID readback is unpaged and cannot be combined with a filter. The [regional list](ec2-read-discovery.md#route-table-readback) can be paged with or without an explicit subnet filter. |
+| [ReplaceRoute][replace] | Specify the exact stored IPv4 CIDR, table and one supported target as for CreateRoute. Requires `ec2:ReplaceRoute` on the table. A missing route returns `InvalidRoute.NotFound`. Target validation and replacement share one transaction, including switches between internet and VPN gateways. A failure preserves the previous target. The console still offers create and delete only. |
 | [DeleteRoute][delete] | Send the exact `RouteTableId` and exact canonical `DestinationCidrBlock`. No target parameter. Removes only the saved gateway route for that destination; other routes stay unchanged. An absent route returns `InvalidRoute.NotFound`. The managed `local` route cannot be removed and returns `InvalidParameterValue`. |
 
 For writes, the [EC2 action][iam] must be allowed on the exact
 `arn:aws:ec2:<region>:000000000000:route-table/<id>`. Ordinary
 `ec2:DescribeRouteTables` is required on `*`, even with the exact selector.
-`DryRun=true` for the two mutations checks permissions only, returns
+`DryRun=true` for all three mutations checks permissions only, returns
 `DryRunOperation` or `UnauthorizedOperation` and never reads or changes route
 state. The native table, VPC, linked gateway, typed claims and regional stack
 declarations must agree within the same SQLite transaction. Failures, including
@@ -52,7 +53,7 @@ one another; the simulator stores each exact canonical prefix independently
 and does not perform longest-prefix forwarding. Existing saved IPv4 default
 routes keep the same durable identity and work without migration.
 
-[ReplaceRoute][replace], IPv6/prefix-list destinations,
+IPv6/prefix-list destinations,
 other targets and main route-table associations are
 outside this slice. It does not make a NIC, assign public addresses,
 forward packets, or validate internet connectivity. Do not downgrade a

@@ -173,12 +173,30 @@ func nativeIPv4RoutesInRegion(ctx context.Context, tx *sql.Tx, region string) (m
 	return nativeIPv4Routes(ctx, tx, region, all, declared, links)
 }
 
-func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string, q ec2NativeDefaultRouteQuery, create bool) error {
+func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string, q ec2NativeDefaultRouteQuery, action string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// Replace consumes the old slot before validating the new target. Both
+	// stores share this transaction, so a failed change restores the old route.
+	if action != ec2CreateNativeDefaultRoute {
+		old := q
+		old.gateway = ""
+		if err := mutateNativeRoute(ctx, tx, region, old, false); err != nil {
+			return err
+		}
+	}
+	if action != ec2DeleteNativeDefaultRoute {
+		if err := mutateNativeRoute(ctx, tx, region, q, true); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func mutateNativeRoute(ctx context.Context, tx *sql.Tx, region string, q ec2NativeDefaultRouteQuery, create bool) error {
 	table, err := readNativeRouteTable(ctx, tx, region, q.table)
 	if err != nil {
 		return err
@@ -197,7 +215,7 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 	if changed, err := changeGatewayRoute(ctx, tx, region, table, q, create); err != nil {
 		return err
 	} else if changed {
-		return tx.Commit()
+		return nil
 	}
 	before, err := readInternetGatewayInventory(ctx, tx, region)
 	if err != nil {
@@ -289,5 +307,5 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 		!reflect.DeepEqual(after.links.byVPC[table.VPCID], link) {
 		return errEC2NativeDefaultRouteState
 	}
-	return tx.Commit()
+	return nil
 }

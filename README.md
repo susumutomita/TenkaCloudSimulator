@@ -394,7 +394,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [local internet gateway allocation, VPC attachment and tags in SDK and Console](docs/ec2-internet-gateways.md),
   [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),
   [tags on EC2-managed custom route tables in SDK and Console](docs/ec2-read-discovery.md#native-route-table-tag-editing),
-  [native IPv4 route configuration](docs/ec2-native-default-route.md),
+  [native IPv4 route configuration and atomic target replacement with `ReplaceRoute`](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached groups](docs/ec2-read-discovery.md#security-group-readback),
   [security group rules for IPv4, IPv6, prefix lists and other groups, saved without filtering](docs/ec2-vpc-security-group-rules.md),
