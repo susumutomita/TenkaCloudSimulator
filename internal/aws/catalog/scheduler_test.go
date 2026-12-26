@@ -176,6 +176,11 @@ func TestCronFollowsTheOfficialExamplesAndClockChanges(t *testing.T) {
 		{"cron(30 2 * * ? *)", "America/New_York", "2026-03-07T12:00:00Z", "2026-03-09T06:30:00Z"}, // 02:30 is skipped on the 8th
 		{"cron(30 1 * * ? *)", "America/New_York", "2026-10-31T12:00:00Z", "2026-11-01T06:30:00Z"}, // 01:30 comes twice
 	} {
+		for _, host := range []string{"Local", "localtime", "posixrules"} {
+			if _, err := parseSchedule(map[string]any{"ScheduleExpression": c.expression, "ScheduleExpressionTimezone": host}); err == nil {
+				t.Error("the zone of the host was taken:", host)
+			}
+		}
 		times, err := parseSchedule(map[string]any{"ScheduleExpression": c.expression, "ScheduleExpressionTimezone": c.zone})
 		if err != nil {
 			t.Fatal(c.expression, err)
