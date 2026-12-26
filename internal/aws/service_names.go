@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -80,10 +81,11 @@ secretsmanager securityhub securitylake serverlessrepo servicecatalog
 servicecatalog-appregistry=servicecatalog servicediscovery servicequotas shield signer sms-voice
 sms-voice.pinpoint=sms-voice snow-device-management snowball sns social-messaging sqs ssm ssm-contacts
 ssm-guiconnect ssm-incidents ssm-quicksetup ssm-sap sso states storage-omics=omics storagegateway
-stream-logs=logs streams.dynamodb=dynamodb sts support supportapp swf sync-states=states synthetics tagging
-tags-omics=omics tax textract thinclient timestream-influxdb tracking.geo=geo transcribe transfer translate
-trustedadvisor verifiedpermissions voice-chime=chime voiceid vpc-lattice waf-regional wafv2 wellarchitected
-wisdom workdocs workflows-omics=omics workmail workmailmessageflow workspaces workspaces-web xray
+stream-logs=logs streaming-logs=logs streams.dynamodb=dynamodb sts support supportapp swf sync-states=states
+synthetics tagging tags-omics=omics tax textract thinclient timestream-influxdb tracking.geo=geo transcribe
+transfer translate trustedadvisor verification.signer=signer verifiedpermissions voice-chime=chime voiceid
+vpc-lattice waf-regional wafv2 wellarchitected wisdom workdocs workflows-omics=omics workmail
+workmailmessageflow workspaces workspaces-web xray
 `
 	// Below the domain of a Region that has IPv6, too.
 	regionalAPIHosts = `
@@ -120,13 +122,16 @@ freetier.us-east-1.api.aws=freetier@us-east-1 iam.amazonaws.com=iam@us-east-1
 importexport.amazonaws.com=IngestionService@us-east-1 invoicing.us-east-1.api.aws=invoicing@us-east-1
 networkmanager.us-west-2.amazonaws.com=networkmanager@us-west-2
 notifications-contacts.us-east-1.api.aws=notifications-contacts@us-east-1
-organizations.us-east-1.amazonaws.com=organizations@us-east-1 payments.us-east-1.api.aws=payments@us-east-1
+organizations.us-east-1.amazonaws.com=organizations@us-east-1
+partnercentral-channel.global.api.aws=partnercentral-channel@us-east-1
+payments.us-east-1.api.aws=payments@us-east-1
 pricingplanmanager.us-east-1.api.aws=pricingplanmanager@us-east-1
 route53-recovery-control-config.us-west-2.amazonaws.com=route53-recovery-control-config@us-west-2
 route53.amazonaws.com=route53@us-east-1 savingsplans.amazonaws.com=savingsplans@us-east-1
 sdb.amazonaws.com=sdb@us-east-1 shield.us-east-1.amazonaws.com=shield@us-east-1
 sts.amazonaws.com=sts@us-east-1 support.us-east-1.amazonaws.com=support@us-east-1
-tax.us-east-1.amazonaws.com=tax@us-east-1 waf.amazonaws.com=waf@us-east-1
+sustainability.global.api.aws=sustainability@us-east-1 tax.us-east-1.amazonaws.com=tax@us-east-1
+waf.amazonaws.com=waf@us-east-1
 `
 )
 
@@ -183,16 +188,18 @@ func (r *ServiceRoutes) named(hosts map[string][]serviceScope) http.Handler {
 			http.Error(w, "unknown service", http.StatusMisdirectedRequest)
 			return
 		}
-		if !r.signForHTTP1(request) || !r.forwardRole(w, request, scopes) {
+		if !r.signForHTTP1(w, request) || !r.forwardRole(w, request, scopes) {
 			cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
 		}
 	})
 }
 
+var statedHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // signForHTTP1 signs a request again if a role has signed it in the form for
 // HTTP/2. The AWS Emulator speaks only HTTP/1.1. It reports whether the request
 // can go on.
-func (r *ServiceRoutes) signForHTTP1(request *http.Request) bool {
+func (r *ServiceRoutes) signForHTTP1(w http.ResponseWriter, request *http.Request) bool {
 	sig, _ := parseScopedSignature(request, r, true) // forwardRole looks at the error.
 	names := strings.Split(sig.headers, ";")
 	place := slices.Index(names, hostOverHTTP2)
@@ -204,15 +211,19 @@ func (r *ServiceRoutes) signForHTTP1(request *http.Request) bool {
 	again := sig
 	again.headers = strings.Join(names, ";")
 	grant, live := r.roles.find(sig.key, request.Header.Get("X-Amz-Security-Token"), time.Now())
-	if !live || !signsItsHeaders(request, again) {
+	// A stream in both directions has no hash of its content. Its body does not end
+	// before the answer.
+	stated := request.Header.Get("X-Amz-Content-Sha256")
+	if !live || !signsItsHeaders(request, again) || stated != "" && !statedHash.MatchString(stated) {
 		return false
 	}
+	allowTime(w, sig.service)
 	limit := relayedLimit(sig.service)
 	body, err := io.ReadAll(io.LimitReader(request.Body, limit+1))
 	if err != nil || int64(len(body)) > limit || !grant.verify(request, sig, body, time.Now()) {
 		return false
 	}
-	request.Body = io.NopCloser(bytes.NewReader(body))
+	request.Body, request.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	path, query, _ := canonicalTarget(sig.service, request.URL)
 	mac := signatureMAC(again, grant.secret, request.Header.Get("X-Amz-Date"), request.Method, path, query, signedHeaderBlock(request, names), payloadHash(body))
 	request.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", sig.key, again.scope, again.headers, mac))

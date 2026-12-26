@@ -305,11 +305,12 @@ func TestARoleCanSearchSeveralLogGroups(t *testing.T) {
 		"a denial that can be about":      {onePolicy(region, strings.Replace(allowIf("logs:*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`), "Allow", "Deny", 1)), "DescribeQueries", `{"logGroupName":"/library/journal"}`, false},
 		"another denial of that sort":     {onePolicy(region, strings.ReplaceAll(locked, "StartQuery", "*")), "StartLiveTail", `{"logGroupIdentifiers":["` + strings.Replace(journalLogs, "journal", "door", 1) + `"]}`, false},
 		"a denial of every group":         {onePolicy(region, `{"Effect":"Deny","Action":"logs:*","Resource":"*"}`), "DescribeQueries", `{}`, false},
-		"a field with the same name":      {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"filter source = 'desk'"}`, true},
+		"a field with the same name":      {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"filter\tsource = 'desk'"}`, true},
 		"a query after a vertical tab":    {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\u000bSOURCE logGroups()"}`, false},
 		"a query after another space":     {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\u00a0SOURCE logGroups()"}`, false},
 		"a query after a byte order mark": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\ufeffSOURCE logGroups()"}`, false},
 		"a query after a carriage return": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# a\rSOURCE logGroups()"}`, false},
+		"a query after a form feed":       {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# a\u000cSOURCE logGroups()"}`, false},
 		"a query after a line separator":  {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# a\u2028 SOURCE logGroups()"}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {

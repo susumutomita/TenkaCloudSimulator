@@ -1288,13 +1288,14 @@ The container has what Lambda gives an image:
   and the Lambda Web Adapter work.
 - The credentials of the function's role and the variables of the function. AWS
   SDKs find the simulator through `AWS_ENDPOINT_URL`.
-- The names that the AWS SDKs use by default for the services in the function's
+- Most names that the AWS SDKs use by default for the services in the function's
   Region, such as `bedrock-runtime.us-east-1.amazonaws.com`, and for the global ones,
   such as `iam.amazonaws.com`. They lead to the simulator, also for a program that
   ignores or removes `AWS_ENDPOINT_URL`. The program must trust the CA file in
   `SSL_CERT_FILE`, as most do. Tenka serves only requests that a role has signed for
   the service and the Region of the name. These names also serve HTTP/2, which the AWS
-  SDK for JavaScript uses for the models of Amazon Bedrock. The address in
+  SDK for JavaScript uses for the models of Amazon Bedrock. A stream in both
+  directions, such as `InvokeModelWithBidirectionalStream`, is refused. The address in
   `AWS_ENDPOINT_URL` serves only HTTP/1.1. Other names lead to AWS if the function has
   a network: those of Amazon S3, of other Regions, of dual-stack and FIPS endpoints,
   and with the name of a resource in them.

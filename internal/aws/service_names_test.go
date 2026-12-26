@@ -129,7 +129,16 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 		"another secret":               {signer{present.key, "other", present.token}, func(*http.Request) {}, http.StatusForbidden},
 		"another session":              {signer{present.key, present.secret, "other"}, func(*http.Request) {}, http.StatusForbidden},
 		"a header without a signature": {present, func(r *http.Request) { r.Header.Set("X-Amz-Extra", "1") }, http.StatusForbidden},
-		"another body":                 {present, func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader(`{"MaxResults":2}`)) }, http.StatusForbidden},
+		"a stream in both directions": {present, func(r *http.Request) {
+			r.Header.Set("X-Amz-Content-Sha256", "STREAMING-AWS4-HMAC-SHA256-EVENTS")
+			open, _ := io.Pipe() // It does not end.
+			r.Body, r.ContentLength = open, -1
+			t.Cleanup(func() { _ = open.Close() })
+			signed := sig
+			signed.headers = strings.Replace(sig.headers, "content-length;", "", 1)
+			signLikeSDK(r, present, signed, nil)
+		}, http.StatusForbidden},
+		"another body": {present, func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader(`{"MaxResults":2}`)) }, http.StatusForbidden},
 	} {
 		r := roleRequest(t.Context(), tc.as, "cognito-idp", "ListUserPools", page, time.Now())
 		r.RequestURI, r.URL, r.Host = "", &url.URL{Scheme: "https", Host: pools, Path: "/"}, pools

@@ -279,7 +279,7 @@ var (
 	severalLogGroups = []string{"logs:StartQuery", "logs:DescribeFieldIndexes", "logs:DescribeIndexPolicies"}
 	// ownSource is a query that names its log groups itself. Its command follows
 	// any kind of space, also one that ends a line only for some.
-	ownSource = regexp.MustCompile(`(?im)(^|[|(\r\x{85}\p{Zl}\p{Zp}])[\s\p{Z}\p{C}]*source\b`)
+	ownSource = regexp.MustCompile(`(?im)(^|[|(\x{b}-\x{1f}\x{7f}-\x{9f}\p{Zl}\p{Zp}])[\s\p{Z}\p{C}]*source\b`)
 )
 
 // logGroups returns the ARNs of the log groups that a request names, or none if
