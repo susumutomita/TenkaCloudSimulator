@@ -206,7 +206,7 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 	}
 	r.UpdateTime = rest.Stamp(q.Now)
 	var reply json.RawMessage
-	err := e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
+	err = e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
 		if events {
 			err = e.bind(tx, &r)
 		}
