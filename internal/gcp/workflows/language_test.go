@@ -71,7 +71,7 @@ func TestExpressions(t *testing.T) {
 		`1 + true`: `Cannot use '+' with integer and boolean`, `"a" < "b"`: `The operands of '<' must be numbers; got: string and string`, `m == m`: `Cannot compare map and map with '=='`, `1 in null`: `The argument of 'in' must be a dict or an array; got: null`,
 		`base64.decode("*")`: `The data is not valid Base64`, `text.encode("é", "US-ASCII")`: `The charset does not have the character 'é'`, `text.encode("e")`: `Bytes cannot be encoded as JSON. Encode them with base64.encode or decode them with text.decode`,
 		`time.format(1, "localtime")`: `The timezone is not one of the tz database: "localtime"`,
-		`text.match_regex("a", "(")`: `The regular expression is not valid`, `text.split("a", "")`: `The separator must not be an empty string`,
+		`text.match_regex("a", "(")`:  `The regular expression is not valid`, `text.split("a", "")`: `The separator must not be an empty string`,
 		`nothing + 1`:                     `failed to build: error in step s: error evaluating return value: symbol 'nothing' is neither a variable nor a sub-workflow name`,
 		`text.substring("a", 1)`:          `failed to build: error in step s: error evaluating return value: text.substring needs the argument "end"`,
 		`http.get("https://example.com")`: `failed to build: error in step s: error evaluating return value: The simulator makes no HTTP requests from a workflow. It cannot call http.get`,

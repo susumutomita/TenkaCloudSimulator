@@ -128,7 +128,7 @@ func (r *reader) scalar(token json.Token, s Shape, at *place) error {
 	if token == nil { // null
 		return nil
 	}
-	text, quote := "", int64(0) // quote is the length of one quotation mark around it
+	text, quote := "", int64(0) // quote is 1 when the number is written as a text
 	switch given := token.(type) {
 	case json.Number:
 		text = string(given)
@@ -139,14 +139,13 @@ func (r *reader) scalar(token json.Token, s Shape, at *place) error {
 	from := to - int64(len(text)) - 2*quote
 	isInteger := s[""] == nil
 	plain, ok := digits(text, isInteger)
-	// A text with escapes is longer in the message, so it does not begin at from.
-	if !ok || quote > 0 && r.raw[from] != '"' || string(r.raw[from+quote:to-quote]) != text {
+	if !ok || quote == 1 && r.raw[from] != '"' { // or a text with escapes, which is longer
 		if isInteger {
 			return Refusal(at.String() + " must be a 64-bit integer.")
 		}
 		return Refusal(at.String() + " must be a number.")
 	}
-	if quote > 0 || plain != text {
+	if quote == 1 || plain != text {
 		r.numbers = append(r.numbers, number{from, to, plain})
 	}
 	return nil

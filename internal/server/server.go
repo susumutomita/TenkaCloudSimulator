@@ -421,7 +421,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow, dataStudio, universalLedger, flow)
+	gcpCatalog, appEngine, licenses, firebase, messaging, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow, dataStudio, universalLedger, flow)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -531,6 +531,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
 		addGCPUniversalLedgerCapability(r, capabilities, cloudConfig, universalLedger)
 		addGCPFlowCapabilities(r, capabilities, cloudConfig, flow)
+		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
@@ -669,6 +670,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(dataflowDone); dataflow.Run(healthContext) }()
 	flowDone := make(chan struct{})
 	go func() { defer close(flowDone); flow.run(healthContext) }()
+	messagingDone := make(chan struct{})
+	go func() { defer close(messagingDone); messaging.run(healthContext) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -707,6 +710,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-batchDone
 		<-dataflowDone
 		<-flowDone
+		<-messagingDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

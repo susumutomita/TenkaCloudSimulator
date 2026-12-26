@@ -6956,7 +6956,23 @@
         "internal/gcp/eventarc/triggers.go",
         "internal/gcp/eventarc/worker.go",
         "internal/gcp/eventarc/eventarc_test.go",
-        "test/e2e/gcp_eventarc_sdk.py"
+        "test/e2e/gcp_eventarc_sdk.py",
+        "internal/gcp/pubsub/filter.go",
+        "internal/gcp/pubsub/http.go",
+        "internal/gcp/pubsub/messages.go",
+        "internal/gcp/pubsub/resources.go",
+        "internal/gcp/pubsub/pubsub_test.go",
+        "internal/server/gcp_messaging.go",
+        "test/e2e/gcp_messaging_sdk.py",
+        "internal/gcp/internal/retry/retry.go",
+        "internal/gcp/cloudtasks/http.go",
+        "internal/gcp/cloudtasks/queues.go",
+        "internal/gcp/cloudtasks/tasks.go",
+        "internal/gcp/cloudtasks/worker.go",
+        "internal/gcp/cloudscheduler/http.go",
+        "internal/gcp/cloudscheduler/jobs.go",
+        "internal/gcp/cloudscheduler/worker.go",
+        "internal/gcp/cloudscheduler/cron.go"
       ],
       "mutants": [
         {
@@ -18616,7 +18632,8 @@
         "internal/gcp/storage/source.go",
         "internal/server/cloud_storage.go",
         "internal/server/server.go",
-        "tools/gcpmodels/appengine.py"
+        "tools/gcpmodels/appengine.py",
+        "internal/gcp/appengine/internal.go"
       ],
       "mutants": [
         {
