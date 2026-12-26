@@ -153,7 +153,7 @@ class AcceptanceTests(unittest.TestCase):
         suite = 'ec2-describe-subnets'
         spec = dict(gate.SUITES[suite])
         name, pinned = spec['oracle']
-        self.assertEqual(pinned, '6443bc90b6fec1c7b8bf277cc090b00f6dd431fac3481d120fdefa0ccb09b2d9')
+        self.assertEqual(pinned, 'fab5fd2a50ff9ee149b0dbe9eaecca8b509da81e35b5613c269b2ad4afd0ba56')
         spec['oracle'] = name, gate.digest(b'fixed fixture')
         oracle = self.root / name
         oracle.parent.mkdir(parents=True, exist_ok=True)

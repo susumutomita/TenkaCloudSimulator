@@ -146,7 +146,7 @@ func TestSakuraServerDefaultDisabledPreservesLegacyProviderSet(t *testing.T) {
 	defer closeState()
 	caps := sakuraServerRequest(t, h, "GET", "/_simulator/v1/capabilities", "", false, 200)
 	sakuraAssertPeerCapabilities(t, caps)
-	if !reflect.DeepEqual(caps["providers"], []any{"aws", "azure", "azure-arm", "azure-queue", "gcp"}) {
+	if !reflect.DeepEqual(caps["providers"], []any{"aws", "azure", "azure-appconfig", "azure-arm", "azure-keyvault", "azure-queue", "azure-table", "gcp"}) {
 		t.Fatal("default provider set changed")
 	}
 	for _, capability := range []string{"sakura", "sakuraServer"} {
@@ -194,7 +194,7 @@ func TestSakuraServerOptInUsesRegistryAuthenticationAndCopiedScope(t *testing.T)
 	}
 	caps := sakuraServerRequest(t, access, "GET", "/_simulator/v1/capabilities", "", true, 200)
 	sakuraAssertPeerCapabilities(t, caps)
-	if !reflect.DeepEqual(caps["providers"], []any{"aws", "azure", "azure-arm", "azure-queue", "gcp", "sakura"}) {
+	if !reflect.DeepEqual(caps["providers"], []any{"aws", "azure", "azure-appconfig", "azure-arm", "azure-keyvault", "azure-queue", "azure-table", "gcp", "sakura"}) {
 		t.Fatal("optional registry missing provider")
 	}
 	capability := caps["sakura"].(map[string]any)

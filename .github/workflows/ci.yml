@@ -169,27 +169,32 @@ jobs:
             part: 2/3
           - shard: workloads
             packages: ./internal/workload/python ./internal/workload/guesttcp
-          - shard: gcp-catalogs
-            packages: ./internal/gcp/appengine ./internal/gcp/catalog
+          - shard: gcp
+            packages: ./internal/gcp/...
+          - shard: azure
+            packages: ./internal/azure/...
           - shard: aws-catalog-a
             packages: ./internal/aws/catalog
-            part: 0/5
+            part: 0/6
           - shard: aws-catalog-b
             packages: ./internal/aws/catalog
-            part: 1/5
+            part: 1/6
           - shard: aws-catalog-c
             packages: ./internal/aws/catalog
-            part: 2/5
+            part: 2/6
           - shard: aws-catalog-d
             packages: ./internal/aws/catalog
-            part: 3/5
+            part: 3/6
           - shard: aws-catalog-e
             packages: ./internal/aws/catalog
-            part: 4/5
+            part: 4/6
+          - shard: aws-catalog-f
+            packages: ./internal/aws/catalog
+            part: 5/6
           - shard: cli-cognito
             packages: ./cmd/simulator ./internal/aws/cognitoidp
           - shard: rest
-            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/appengine ./internal/gcp/catalog ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp
+            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/... ./internal/azure/... ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp
     steps:
       - uses: actions/checkout@v7.0.1
         with:
