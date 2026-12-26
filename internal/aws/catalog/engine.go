@@ -430,6 +430,7 @@ type Engine struct {
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
 	docdb            docdbShared
+	nfs              nfsServer
 	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
@@ -477,6 +478,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.cloudTrailEvents = cfg.CloudTrailEventHistory
+		}
+		if spec == fsx {
+			if _, err := db.Exec(fsxFilesSchema); err != nil {
+				return nil, err
+			}
 		}
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
