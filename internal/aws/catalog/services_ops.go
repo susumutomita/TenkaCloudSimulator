@@ -557,7 +557,7 @@ var budgets = &Service{
 		{Name: "CreateBudget", Action: "ModifyBudget", Kind: Create, Resource: "budget", From: "Budget", Check: budgetDefinition, Accept: []string{"NotificationsWithSubscribers"}},
 		{Name: "DescribeBudget", Action: "ViewBudget", Kind: Read, Resource: "budget", Lookup: "BudgetName", Accept: []string{"ShowFilterExpression"}},
 		{Name: "DescribeBudgets", Action: "ViewBudget", Kind: List, Resource: "budget", Accept: []string{"ShowFilterExpression"}},
-		{Name: "UpdateBudget", Action: "ModifyBudget", Kind: Update, Resource: "budget", From: "NewBudget", Lookup: "NewBudget.BudgetName", Check: budgetDefinition, Merged: budgetMerged, Touch: []string{"LastUpdatedTime"},
+		{Name: "UpdateBudget", Action: "ModifyBudget", Kind: Update, Resource: "budget", Edit: true, From: "NewBudget", Lookup: "NewBudget.BudgetName", Check: budgetDefinition, Merged: budgetMerged, Touch: []string{"LastUpdatedTime"},
 			Fields: []string{"BudgetName", "BudgetLimit", "PlannedBudgetLimits", "CostFilters", "CostTypes", "TimeUnit", "TimePeriod", "BudgetType", "Metrics"}},
 		{Name: "DeleteBudget", Action: "ModifyBudget", Kind: Delete, Resource: "budget", Lookup: "BudgetName"},
 		{Name: "CreateNotification", Action: "ModifyBudget", Kind: Update, Resource: "budget", Lookup: "BudgetName", Handle: (*request).budgetOperation},

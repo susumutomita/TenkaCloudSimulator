@@ -5,7 +5,7 @@ English | [日本語](README.ja.md)
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.
 AWS is the main focus, with limited Google Cloud, Azure and optional Sakura support.
 Supported console actions and APIs share the same SQLite state.
-In CloudFormation, choose **Create stack** to paste or upload YAML or JSON, choose **Next** to validate it, supply parameters, acknowledge any required IAM capability, then review and choose **Submit**. The VPC example runs with default settings. Open a stack for events and outputs, or select it to delete its managed resources. Updates and change sets are unsupported. A template can also run a local Lambda function as a [custom resource](docs/cloudformation-callbacks.md); such a stack is created and deleted in the background. A Python function can call the API Gateway stages of the same simulator [with their AWS URLs](docs/lambda.md#関数内http), and nothing else.
+In CloudFormation, choose **Create stack** to paste or upload YAML or JSON, choose **Next** to validate it, supply parameters, acknowledge any required IAM capability, then review and choose **Submit**. The VPC example runs with default settings. Open a stack for events and outputs, or select it to delete its managed resources. Updates and change sets are unsupported. Terraform can create and destroy a stack with [`aws_cloudformation_stack`](docs/cloudformation-rest.md#read-the-template-back-and-repeat-a-deletion). A template can also run a local Lambda function as a [custom resource](docs/cloudformation-callbacks.md); such a stack is created and deleted in the background. A Python function can call the API Gateway stages of the same simulator [with their AWS URLs](docs/lambda.md#関数内http), and nothing else.
 EC2 offers **Create VPC** and, for local administrators using the [VM runtime](docs/start.md#explicit-battle-runtime-linux-and-macos), **Launch instances** with the first configured AMI prefilled.
 New EC2-owned VPCs have one [main route table and a read-only IPv4 `local` route](docs/ec2-read-discovery.md#native-vpc-lifecycle); each [block added later](docs/ec2-vpc-addresses.md) brings its own. The VPC console shows which subnets use the main table without an explicit association. [Route table reads](docs/ec2-read-discovery.md#route-table-readback) support bounded regional pages and an explicit-only subnet association filter. There is no automatic migration. An operator can [repair one legacy native VPC on a stopped copy](docs/ec2-legacy-native-main-repair.md); CloudFormation ownership is unchanged. Native subnet [settings](docs/ec2-native-subnet.md) save the public IPv4 auto-assign preference without allocating an address or forwarding traffic.
 
@@ -427,11 +427,17 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Universal Ledger transactions with verified signatures, balances and settlement on one local ledger (`--universal-ledger-operator-key-file`)](docs/gcp-universal-ledger.md),
   [Media CDN services, origins and keysets with a local path that routes, checks signatures and caches](docs/gcp-media-cdn.md),
   [Dataflow jobs of the classic template Word_Count over Cloud Storage objects](docs/gcp-dataflow.md),
+  [Workflows that run their steps, expressions, retries, parallel branches and waits, without HTTP calls or connectors](docs/gcp-workflows.md),
+  [Cloud Run functions in Python 3.12 from Cloud Storage sources, without packages or network](docs/gcp-functions.md),
+  [Eventarc triggers that deliver the object events of local buckets to those workflows and functions](docs/gcp-eventarc.md),
   [Earth Engine images from GeoTIFF objects, with expressions and region statistics over their pixels](docs/gcp-earth-engine.md),
   [Data Studio search, trash, sharing and purge of synthetic assets from an operator's file (`--data-studio-assets-file`)](docs/gcp-data-studio.md),
   [Cloud KMS keys that encrypt, sign and make MACs in software, with versions, rotation and destruction](docs/gcp-kms.md),
   [Secret Manager and Parameter Manager with versions, aliases, expiry and parameters that render secrets](docs/gcp-secret-manager.md),
   [Certificate Authority Service that signs real certificates and revocation lists and publishes none at a URL](docs/gcp-certificate-authority-service.md),
+  [Pub/Sub topics and pull subscriptions with redelivery, ordering keys, filters, dead letters and seek (REST only, no push)](docs/gcp-pubsub.md),
+  [Cloud Tasks queues with rates and retries that call the simulated App Engine](docs/gcp-cloud-tasks.md),
+  [Cloud Scheduler cron jobs that publish to Pub/Sub or call App Engine](docs/gcp-cloud-scheduler.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),

@@ -288,21 +288,6 @@ func appSyncDataSourceUpdate(db querier, previous, next row) error {
 	return rows.Err()
 }
 
-// appSyncReplaceDataSource makes UpdateDataSource a replacement: an optional
-// member the request leaves out is removed, so a configuration of the
-// previous type never stays behind.
-func appSyncReplaceDataSource(document, supplied map[string]any) error {
-	for _, member := range appSyncDataSourceFields {
-		if _, ok := supplied[member]; !ok {
-			delete(document, member)
-		}
-	}
-	return nil
-}
-
-var appSyncDataSourceFields = []string{"description", "type", "serviceRoleArn", "dynamodbConfig", "lambdaConfig", "elasticsearchConfig",
-	"openSearchServiceConfig", "httpConfig", "relationalDatabaseConfig", "eventBridgeConfig", "metricsConfig"}
-
 // appSyncPassedRoles names, per operation, the members that pass an IAM role
 // to AppSync. The service authorization reference lists iam:PassRole as a
 // dependent action of exactly these six served operations.

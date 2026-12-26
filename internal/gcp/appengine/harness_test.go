@@ -180,12 +180,16 @@ type fakeRunner struct {
 	calls  []pythonruntime.Invocation
 	result pythonruntime.Result
 	err    error
+	during func() // runs in each invocation
 }
 
 func (f *fakeRunner) Run(ctx context.Context, in pythonruntime.Invocation) (pythonruntime.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, in)
+	if f.during != nil {
+		f.during()
+	}
 	return f.result, f.err
 }
 

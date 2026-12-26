@@ -60,8 +60,10 @@ type StackRecord struct {
 	Resources                 []StackResource
 	Parameters                map[string]string
 	ResolvedParameters        map[string]string `json:",omitempty"`
-	StatusReason              string            `json:",omitempty"`
-	Deferred                  *stackDeferred    `json:",omitempty"`
+	// Template is empty for a stack that an older version saved.
+	Template     string         `json:",omitempty"`
+	StatusReason string         `json:",omitempty"`
+	Deferred     *stackDeferred `json:",omitempty"`
 }
 
 func NewStackStore(db *sql.DB) (*StackStore, error) {
@@ -526,7 +528,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	bytes := make([]byte, 16)
 	_, _ = rand.Read(bytes)
 	id := fmt.Sprintf("arn:aws:cloudformation:%s:000000000000:stack/%s/%s", region, name, hex.EncodeToString(bytes))
-	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}}
+	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}, Template: body}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
 	attrs := map[string]string{}
 	resolver := newStackValues(refs, attrs)
@@ -1115,9 +1117,25 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 	return s.deleteCheckedContext(context.Background(), region, name, authorize)
 }
 func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name string, authorize func(StackRecord) error, retain ...string) error {
+	return s.deleteRequest(ctx, region, name, "", authorize, retain...)
+}
+
+// deleteRequest deletes one stack. A repeated token answers for the deletion
+// that it already made, and never deletes a newer stack of the same name.
+func (s *StackStore) deleteRequest(ctx context.Context, region, name, token string, authorize func(StackRecord) error, retain ...string) error {
 	// Capture and authorize an incarnation before invalidating live network NICs.
 	// No SQL transaction is held while seal/join waits for packet callbacks.
 	captured, err := stackRecords(s.db, region, name)
+	// Read the token after the capture: a captured replacement exists only once
+	// the deletion that freed its name, and saved the token, has committed.
+	if deleted, e := s.deletedByToken(region, name, token); e != nil {
+		return e
+	} else if deleted != nil {
+		if authorize != nil {
+			return authorize(*deleted)
+		}
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -1181,11 +1199,14 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 	if err = retainStackCustom(records[0], retain); err != nil {
 		return err
 	}
-	if hasStackCustom(records[0]) {
-		return s.beginStackDelete(ctx, tx, records[0])
-	}
 	if err = beginStackEvents(tx, records[0]); err != nil {
 		return err
+	}
+	if err = saveStackDeleteToken(tx, records[0], token); err != nil {
+		return err
+	}
+	if hasStackCustom(records[0]) {
+		return s.beginStackDelete(ctx, tx, records[0])
 	}
 	if err = appendStackEvent(tx, records[0], nil, "DELETE_IN_PROGRESS"); err != nil {
 		return err
@@ -1438,8 +1459,8 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := form.Get("Action")
-	if action != "CreateStack" && action != "DescribeStacks" && action != "DeleteStack" && action != "DescribeStackEvents" && action != "ValidateTemplate" {
-		cfnError(w, ssmFailure{"NotImplemented", "Only CreateStack, DescribeStacks, DescribeStackEvents, DeleteStack and ValidateTemplate are supported."})
+	if action != "CreateStack" && action != "DescribeStacks" && action != "DeleteStack" && action != "DescribeStackEvents" && action != "GetTemplate" && action != "ValidateTemplate" {
+		cfnError(w, ssmFailure{"NotImplemented", "Only CreateStack, DescribeStacks, DescribeStackEvents, GetTemplate, DeleteStack and ValidateTemplate are supported."})
 		return
 	}
 	if form.Get("Version") != "2010-05-15" {
@@ -1486,14 +1507,28 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch key {
-		case "TemplateBody", "TemplateURL", "ClientRequestToken":
+		case "TemplateBody", "TemplateURL":
 			if action != "CreateStack" {
 				fail("CreateStack-only field.")
+				return
+			}
+		case "ClientRequestToken":
+			if action != "CreateStack" && action != "DeleteStack" {
+				fail("ClientRequestToken is supported only by CreateStack and DeleteStack.")
+				return
+			}
+			if action == "DeleteStack" && !stackRequestToken.MatchString(values[0]) {
+				fail("Invalid ClientRequestToken.")
 				return
 			}
 		case "NextToken":
 			if action != "DescribeStackEvents" {
 				fail("NextToken is supported only by DescribeStackEvents.")
+				return
+			}
+		case "TemplateStage":
+			if action != "GetTemplate" {
+				fail("TemplateStage is supported only by GetTemplate.")
 				return
 			}
 		case "Action", "Version", "StackName":
@@ -1513,7 +1548,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 	}
 	// Exercise IAM permission is not permission to read host-private answers.
 	_, nativeSDK := SDKIdentityFromContext(r.Context())
-	if (action == "DescribeStacks" || action == "DescribeStackEvents") && r.Header.Get("X-Simulator-Access-Role") == "participant" && !nativeSDK {
+	if (action == "DescribeStacks" || action == "DescribeStackEvents" || action == "GetTemplate") && r.Header.Get("X-Simulator-Access-Role") == "participant" && !nativeSDK {
 		cfnError(w, ssmFailure{"AccessDenied", "Stack outputs are reserved for the host."})
 		return
 	}
@@ -1666,6 +1701,13 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cfnResponse(w, action, result)
+	case "GetTemplate":
+		result, e := g.Stacks.templateXML(region, name, form.Get("TemplateStage"), authorize)
+		if e != nil {
+			cfnError(w, e)
+			return
+		}
+		cfnResponse(w, action, result)
 	case "DescribeStacks":
 		if name == "" {
 			if err = authorize("*"); err != nil {
@@ -1713,7 +1755,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				retained = append(retained, values[0])
 			}
 		}
-		if err = g.Stacks.deleteCheckedContext(r.Context(), region, name, func(record StackRecord) error {
+		if err = g.Stacks.deleteRequest(r.Context(), region, name, form.Get("ClientRequestToken"), func(record StackRecord) error {
 			if e := authorize(record.ID); e != nil {
 				return e
 			}

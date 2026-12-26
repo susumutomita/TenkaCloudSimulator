@@ -1423,9 +1423,9 @@
        "parent": "appBundleIdentifier"
       },
       "update": {
-       "name": "ConnectAppAuthorization",
-       "method": "POST",
-       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}/connect",
+       "name": "UpdateAppAuthorization",
+       "method": "PATCH",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}",
        "members": [
         {
          "name": "appAuthorizationIdentifier",
@@ -1448,15 +1448,23 @@
          "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
         },
         {
-         "name": "authRequest",
+         "name": "credential",
          "type": "structure",
-         "shape": "AuthRequest"
+         "shape": "Credential"
+        },
+        {
+         "name": "tenant",
+         "type": "structure",
+         "shape": "Tenant"
         }
        ],
-       "wrapper": "appAuthorizationSummary",
+       "wrapper": "appAuthorization",
        "lookup": "appAuthorizationIdentifier",
        "lookupKey": "name",
-       "parent": "appBundleIdentifier"
+       "parent": "appBundleIdentifier",
+       "editable": [
+        "tenant"
+       ]
       }
      }
     },
@@ -1614,36 +1622,6 @@
         }
        ],
        "wrapper": "ingestion",
-       "lookup": "ingestionIdentifier",
-       "lookupKey": "name",
-       "parent": "appBundleIdentifier"
-      },
-      "update": {
-       "name": "StopIngestion",
-       "method": "POST",
-       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/stop",
-       "members": [
-        {
-         "name": "appBundleIdentifier",
-         "location": "uri",
-         "locationName": "appBundleIdentifier",
-         "type": "string",
-         "required": true,
-         "min": 1,
-         "max": 1011,
-         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
-        },
-        {
-         "name": "ingestionIdentifier",
-         "location": "uri",
-         "locationName": "ingestionIdentifier",
-         "type": "string",
-         "required": true,
-         "min": 1,
-         "max": 1011,
-         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
-        }
-       ],
        "lookup": "ingestionIdentifier",
        "lookupKey": "name",
        "parent": "appBundleIdentifier"
@@ -2021,21 +1999,6 @@
       }
      ]
     },
-    "AuthRequest": {
-     "type": "structure",
-     "members": [
-      {
-       "name": "code",
-       "shape": "SensitiveString2048",
-       "required": true
-      },
-      {
-       "name": "redirectUri",
-       "shape": "RedirectUri",
-       "required": true
-      }
-     ]
-    },
     "Credential": {
      "type": "structure",
      "members": [
@@ -2115,11 +2078,6 @@
       }
      ],
      "union": true
-    },
-    "RedirectUri": {
-     "type": "string",
-     "min": 0,
-     "max": 1024
     },
     "S3Bucket": {
      "type": "structure",

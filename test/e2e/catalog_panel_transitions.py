@@ -1,4 +1,4 @@
-"""Exercise children listed without their parent, service refusals, sandbox expiry and catalog panel unmounts."""
+"""Exercise children listed without their parent, a replacing edit, service refusals, sandbox expiry and catalog panel unmounts."""
 import json
 import os
 import re
@@ -71,6 +71,35 @@ def check_children_of_every_parent(page, team, descriptors):
     assert [s['GroupName'] for s in scheduler.list_schedules()['Schedules']] == ['default']
 
 
+def check_replacing_edit(page, team, descriptors):
+    """UpdateGuardrail removes what a request leaves out. The edit of one field keeps the rest."""
+    bedrock = team.client('bedrock')
+    made = bedrock.create_guardrail(
+        name='advice', description='first', blockedInputMessaging='No.', blockedOutputsMessaging='No answer.',
+        kmsKeyId='arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000',
+        topicPolicyConfig={'topicsConfig': [{'name': 'Investing', 'definition': 'Advice.', 'type': 'DENY'}], 'tierConfig': {'tierName': 'CLASSIC'}},
+        wordPolicyConfig={'wordsConfig': [{'text': 'stock'}], 'managedWordListsConfig': [{'type': 'PROFANITY'}]},
+        contentPolicyConfig={'filtersConfig': [{'type': 'HATE', 'inputStrength': 'HIGH', 'outputStrength': 'LOW'}]})['guardrailId']
+
+    def read():
+        found = bedrock.get_guardrail(guardrailIdentifier=made)
+        return {k: v for k, v in found.items() if k not in ('ResponseMetadata', 'updatedAt')}
+
+    before = read()
+    assert {'kmsKeyArn', 'topicPolicy', 'wordPolicy', 'contentPolicy'} <= set(before), before
+    select_service(page, descriptors, 'bedrock')
+    page.get_by_role('tab', name='Guardrails', exact=True).click()
+    page.get_by_role('link', name='advice', exact=True).click()
+    page.get_by_role('button', name='Edit', exact=True).click()
+    page.locator('[id="catalog-field-description"]').fill('second')
+    page.get_by_role('button', name='Save changes', exact=True).click()
+    expect(page.get_by_text('Resource updated.')).to_be_visible()
+    after = read()
+    assert after == {**before, 'description': 'second'}, (before, after)
+    bedrock.delete_guardrail(guardrailIdentifier=made)
+    page.get_by_role('navigation', name='Catalog location').get_by_role('link').nth(1).click()
+
+
 def check_catalog_panel_transitions(page, team, descriptors):
     """Check native service refusals and panel cleanup with a fresh sandbox."""
     def select(model):
@@ -141,6 +170,7 @@ def run():
                 page.get_by_role('menuitem', name='Service catalog', exact=True).click()
                 expect(page.get_by_role('heading', level=1, name='AWS service catalog')).to_be_visible()
                 check_children_of_every_parent(page, team, descriptors)
+                check_replacing_edit(page, team, descriptors)
                 check_catalog_panel_transitions(page, team, descriptors)
                 assert not outside and not errors, (outside, errors)
         finally:

@@ -316,18 +316,6 @@ func (q *request) erUpdating(tx *sql.Tx, r row) error {
 	return nil
 }
 
-// erReplaceWorkflow makes UpdateMatchingWorkflow replace the stored
-// configuration: every required member is in the request, and an optional one
-// the request omits is removed instead of silently kept.
-func erReplaceWorkflow(document, supplied map[string]any) error {
-	for _, member := range []string{"description", "incrementalRunConfig"} {
-		if _, ok := supplied[member]; !ok {
-			delete(document, member)
-		}
-	}
-	return nil
-}
-
 // erWorkflowProjection adds the list-summary member derived from the stored
 // technique and removes nothing else.
 func erWorkflowProjection(document map[string]any) {

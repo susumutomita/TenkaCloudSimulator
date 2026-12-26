@@ -1,0 +1,1758 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pub/Sub v1",
+    "version": "v1",
+    "description": "Google Cloud Pub/Sub on the local simulator. Topics hand messages to pull subscriptions, which deliver them until they are acknowledged. The configured project owner can use it. The simulator sends no message to an endpoint or another cloud, and it refuses by name what it does not do."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/pubsub/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Topics"
+    },
+    {
+      "name": "Subscriptions"
+    },
+    {
+      "name": "Snapshots"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/topics/{topic}": {
+      "put": {
+        "operationId": "topics.create",
+        "summary": "Create a topic",
+        "description": "Creates a topic. An existing name is refused with 409 ALREADY_EXISTS.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Topic"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "topics.get",
+        "summary": "Get a topic",
+        "description": "Returns a topic.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "topics.patch",
+        "summary": "Change a topic",
+        "description": "Changes labels or messageRetentionDuration, which updateMask names.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTopicRequest"
+              },
+              "example": {
+                "topic": {
+                  "labels": {
+                    "team": "one"
+                  }
+                },
+                "updateMask": "labels"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "topics.delete",
+        "summary": "Delete a topic",
+        "description": "Deletes a topic. Its subscriptions stay with the messages that they have, and show the topic _deleted-topic_.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/topics": {
+      "get": {
+        "operationId": "topics.list",
+        "summary": "List topics",
+        "description": "Lists the topics of the project by name.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTopicsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/topics/{topic}:publish": {
+      "post": {
+        "operationId": "topics.publish",
+        "summary": "Publish messages",
+        "description": "Hands every message to all subscriptions of the topic whose filter it matches.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/publish"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              },
+              "example": {
+                "messages": [
+                  {
+                    "data": "aGVsbG8=",
+                    "attributes": {
+                      "kind": "order"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/topics/{topic}/subscriptions": {
+      "get": {
+        "operationId": "topics.subscriptions.list",
+        "summary": "List subscriptions of a topic",
+        "description": "Lists the names of the subscriptions that are attached to a topic.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics.subscriptions/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTopicSubscriptionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/topics/{topic}/snapshots": {
+      "get": {
+        "operationId": "topics.snapshots.list",
+        "summary": "List snapshots of a topic",
+        "description": "Lists the names of the snapshots of a topic.",
+        "tags": [
+          "Topics"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics.snapshots/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/topic"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTopicSnapshotsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}": {
+      "put": {
+        "operationId": "subscriptions.create",
+        "summary": "Create a subscription",
+        "description": "Creates a pull subscription. It receives what is published from now on.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Subscription"
+              },
+              "example": {
+                "topic": "projects/PROJECT/topics/orders",
+                "ackDeadlineSeconds": 10
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "subscriptions.get",
+        "summary": "Get a subscription",
+        "description": "Returns a subscription with the defaults that apply.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "subscriptions.patch",
+        "summary": "Change a subscription",
+        "description": "Changes the fields that updateMask names. The topic, the filter and enableMessageOrdering cannot change.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSubscriptionRequest"
+              },
+              "example": {
+                "subscription": {
+                  "ackDeadlineSeconds": 60
+                },
+                "updateMask": "ackDeadlineSeconds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "subscriptions.delete",
+        "summary": "Delete a subscription",
+        "description": "Deletes a subscription and its messages.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions": {
+      "get": {
+        "operationId": "subscriptions.list",
+        "summary": "List subscriptions",
+        "description": "Lists the subscriptions of the project by name.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSubscriptionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}:pull": {
+      "post": {
+        "operationId": "subscriptions.pull",
+        "summary": "Pull messages",
+        "description": "Returns messages that are available. Without any, it waits at most 10 seconds, unless returnImmediately is true. A message that is not acknowledged before its deadline comes again.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/pull"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PullRequest"
+              },
+              "example": {
+                "maxMessages": 10,
+                "returnImmediately": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}:acknowledge": {
+      "post": {
+        "operationId": "subscriptions.acknowledge",
+        "summary": "Acknowledge messages",
+        "description": "Ends the delivery of messages. An ID whose deadline has passed changes nothing. With enableExactlyOnceDelivery the reply is then 400 with the IDs that failed.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/acknowledge"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeRequest"
+              },
+              "example": {
+                "ackIds": [
+                  "ACK_ID"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}:modifyAckDeadline": {
+      "post": {
+        "operationId": "subscriptions.modifyAckDeadline",
+        "summary": "Change deadlines",
+        "description": "Sets the deadline from now on. 0 is a negative acknowledgment: the message is available again after the backoff of the retry policy.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/modifyAckDeadline"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyAckDeadlineRequest"
+              },
+              "example": {
+                "ackIds": [
+                  "ACK_ID"
+                ],
+                "ackDeadlineSeconds": 60
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}:seek": {
+      "post": {
+        "operationId": "subscriptions.seek",
+        "summary": "Seek to a time or a snapshot",
+        "description": "Messages published before the time become acknowledged, later ones unacknowledged. A snapshot restores the state of its subscription.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/seek"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeekRequest"
+              },
+              "example": {
+                "snapshot": "projects/PROJECT/snapshots/before-release"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/subscriptions/{subscription}:detach": {
+      "post": {
+        "operationId": "subscriptions.detach",
+        "summary": "Detach a subscription",
+        "description": "Detaches a subscription from its topic and drops its messages. It cannot be pulled any more.",
+        "tags": [
+          "Subscriptions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/detach"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/snapshots/{snapshot}": {
+      "put": {
+        "operationId": "snapshots.create",
+        "summary": "Create a snapshot",
+        "description": "Holds the messages that the subscription has not acknowledged, and all that is published later. It expires seven days after the oldest of them was published.",
+        "tags": [
+          "Snapshots"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.snapshots/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/snapshot"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSnapshotRequest"
+              },
+              "example": {
+                "subscription": "projects/PROJECT/subscriptions/worker"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "snapshots.get",
+        "summary": "Get a snapshot",
+        "description": "Returns a snapshot.",
+        "tags": [
+          "Snapshots"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.snapshots/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/snapshot"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "snapshots.patch",
+        "summary": "Change a snapshot",
+        "description": "Changes the labels of a snapshot.",
+        "tags": [
+          "Snapshots"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.snapshots/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/snapshot"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSnapshotRequest"
+              },
+              "example": {
+                "snapshot": {
+                  "labels": {
+                    "team": "one"
+                  }
+                },
+                "updateMask": "labels"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "snapshots.delete",
+        "summary": "Delete a snapshot",
+        "description": "Deletes a snapshot.",
+        "tags": [
+          "Snapshots"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.snapshots/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/snapshot"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/snapshots": {
+      "get": {
+        "operationId": "snapshots.list",
+        "summary": "List snapshots",
+        "description": "Lists the snapshots of the project by name.",
+        "tags": [
+          "Snapshots"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.snapshots/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSnapshotsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "topic": {
+        "name": "topic",
+        "in": "path",
+        "required": true,
+        "description": "Topic ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "subscription": {
+        "name": "subscription",
+        "in": "path",
+        "required": true,
+        "description": "Subscription ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "snapshot": {
+        "name": "snapshot",
+        "in": "path",
+        "required": true,
+        "description": "Snapshot ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Topic": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "As in the path."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "messageRetentionDuration": {
+            "type": "string",
+            "description": "From 600s to 2678400s. All subscriptions of the topic can seek back over this time."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: ACTIVE."
+          }
+        }
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "As in the path."
+          },
+          "topic": {
+            "type": "string",
+            "description": "projects/PROJECT/topics/TOPIC"
+          },
+          "ackDeadlineSeconds": {
+            "type": "integer",
+            "description": "From 10 to 600. The default is 10, and 60 with enableExactlyOnceDelivery."
+          },
+          "retainAckedMessages": {
+            "type": "boolean"
+          },
+          "messageRetentionDuration": {
+            "type": "string",
+            "description": "From 600s to 2678400s. The default is 604800s."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "enableMessageOrdering": {
+            "type": "boolean"
+          },
+          "expirationPolicy": {
+            "$ref": "#/components/schemas/ExpirationPolicy"
+          },
+          "filter": {
+            "type": "string",
+            "description": "At most 256 bytes, for example attributes.kind = \"order\"."
+          },
+          "deadLetterPolicy": {
+            "$ref": "#/components/schemas/DeadLetterPolicy"
+          },
+          "retryPolicy": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          },
+          "enableExactlyOnceDelivery": {
+            "type": "boolean",
+            "description": "Not together with enableMessageOrdering."
+          },
+          "detached": {
+            "type": "boolean",
+            "description": "Output only."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: ACTIVE."
+          },
+          "pushConfig": {
+            "type": "object",
+            "description": "Always empty: the subscription is pulled."
+          },
+          "topicMessageRetentionDuration": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "topic"
+        ]
+      },
+      "ExpirationPolicy": {
+        "type": "object",
+        "properties": {
+          "ttl": {
+            "type": "string",
+            "description": "At least 86400s. Without it the subscription never expires. The default policy has 2678400s."
+          }
+        }
+      },
+      "DeadLetterPolicy": {
+        "type": "object",
+        "properties": {
+          "deadLetterTopic": {
+            "type": "string",
+            "description": "An existing topic that is not the one of the subscription."
+          },
+          "maxDeliveryAttempts": {
+            "type": "integer",
+            "description": "From 5 to 100. The default is 5."
+          }
+        },
+        "required": [
+          "deadLetterTopic"
+        ]
+      },
+      "RetryPolicy": {
+        "type": "object",
+        "properties": {
+          "minimumBackoff": {
+            "type": "string",
+            "description": "From 0s to 600s. The default is 10s."
+          },
+          "maximumBackoff": {
+            "type": "string",
+            "description": "From 0s to 600s. The default is 600s."
+          }
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "expireTime": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PubsubMessage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Base64. A message has data or an attribute."
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "orderingKey": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "publishTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "PublishRequest": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PubsubMessage"
+            }
+          }
+        },
+        "required": [
+          "messages"
+        ]
+      },
+      "PublishResponse": {
+        "type": "object",
+        "properties": {
+          "messageIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PullRequest": {
+        "type": "object",
+        "properties": {
+          "maxMessages": {
+            "type": "integer"
+          },
+          "returnImmediately": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maxMessages"
+        ]
+      },
+      "PullResponse": {
+        "type": "object",
+        "properties": {
+          "receivedMessages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedMessage"
+            }
+          }
+        }
+      },
+      "ReceivedMessage": {
+        "type": "object",
+        "properties": {
+          "ackId": {
+            "type": "string"
+          },
+          "message": {
+            "$ref": "#/components/schemas/PubsubMessage"
+          },
+          "deliveryAttempt": {
+            "type": "integer",
+            "description": "Only with a deadLetterPolicy."
+          }
+        }
+      },
+      "AcknowledgeRequest": {
+        "type": "object",
+        "properties": {
+          "ackIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ackIds"
+        ]
+      },
+      "ModifyAckDeadlineRequest": {
+        "type": "object",
+        "properties": {
+          "ackIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ackDeadlineSeconds": {
+            "type": "integer",
+            "description": "From 0 to 600."
+          }
+        },
+        "required": [
+          "ackIds",
+          "ackDeadlineSeconds"
+        ]
+      },
+      "SeekRequest": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "RFC 3339. Either this or snapshot."
+          },
+          "snapshot": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateSnapshotRequest": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "subscription"
+        ]
+      },
+      "UpdateTopicRequest": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "updateMask": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "updateMask"
+        ]
+      },
+      "UpdateSubscriptionRequest": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/Subscription"
+          },
+          "updateMask": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscription",
+          "updateMask"
+        ]
+      },
+      "UpdateSnapshotRequest": {
+        "type": "object",
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
+          },
+          "updateMask": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot",
+          "updateMask"
+        ]
+      },
+      "ListTopicsResponse": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListSubscriptionsResponse": {
+        "type": "object",
+        "properties": {
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subscription"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListSnapshotsResponse": {
+        "type": "object",
+        "properties": {
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListTopicSubscriptionsResponse": {
+        "type": "object",
+        "properties": {
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListTopicSnapshotsResponse": {
+        "type": "object",
+        "properties": {
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

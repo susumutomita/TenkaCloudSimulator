@@ -35,7 +35,7 @@ var recycleBin = &Service{
 		{Name: "GetRule", Kind: Read, Resource: "rule", Lookup: "Identifier"},
 		{Name: "ListRules", Kind: List, Resource: "rule", ListRequiresWildcard: true, Filters: map[string]string{"ResourceType": "ResourceType", "LockState": "LockState"},
 			Accept: []string{"ResourceTags", "ExcludeResourceTags"}, Keep: rbinListed},
-		{Name: "UpdateRule", Kind: Update, Resource: "rule", Lookup: "Identifier", Fields: []string{"RetentionPeriod", "Description", "ResourceTags", "ExcludeResourceTags"},
+		{Name: "UpdateRule", Kind: Update, Resource: "rule", Edit: true, Lookup: "Identifier", Fields: []string{"RetentionPeriod", "Description", "ResourceTags", "ExcludeResourceTags"},
 			Hide: []string{"ResourceType"}, Check: rbinSameType, Merged: rbinChange},
 		{Name: "DeleteRule", Kind: Delete, Resource: "rule", Lookup: "Identifier", CheckDelete: func(_ querier, r row) error { return rbinOpen(r.Document) }},
 		{Name: "LockRule", Kind: Update, Resource: "rule", Lookup: "Identifier", Fields: []string{"LockConfiguration"}, CheckUpdate: rbinLock, Set: map[string]any{"LockState": "locked"}},

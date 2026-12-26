@@ -508,7 +508,7 @@ var sesV2 = &Service{
 		{Name: "GetContactList", Kind: Read, Resource: "contactList", Lookup: "ContactListName"},
 		{Name: "ListContactLists", Kind: List, Resource: "contactList"},
 		{Name: "UpdateContactList", Kind: Update, Resource: "contactList", Lookup: "ContactListName",
-			Fields: []string{"Topics", "Description"}, Touch: []string{"LastUpdatedTimestamp"}},
+			Fields: []string{"Topics", "Description"}, Replaces: true, Touch: []string{"LastUpdatedTimestamp"}},
 		{Name: "DeleteContactList", Kind: Delete, Resource: "contactList", Lookup: "ContactListName"},
 		{Name: "CreateEmailTemplate", Kind: Create, Resource: "emailTemplate"},
 		// Keep GetEmailTemplate as the Console's primary detail read.
@@ -523,7 +523,7 @@ var sesV2 = &Service{
 	},
 	Bounds: []string{
 		"SES v2 domain identities are limited to lowercase names under .test with one existing exact local public Route 53 zone. Three Easy DKIM CNAME records in the captured zone establish local DNS control. Get and List recheck records. Verification uses the local database without external DNS or DKIM signing. Page sizes and live identities are limited to 100 per region.",
-		"Configuration sets, one contact list and email templates are stored locally. TestRenderEmailTemplate previews stored subject, text and HTML as MIME using flat string replacements in simple {{name}} tags. Advanced Handlebars forms, missing values, header control characters and previews larger than 256 KiB are rejected. Template preview does not send a message.",
+		"Configuration sets, one contact list and email templates are stored locally. UpdateContactList replaces the description and the topics: one left out of the request is removed. TestRenderEmailTemplate previews stored subject, text and HTML as MIME using flat string replacements in simple {{name}} tags. Advanced Handlebars forms, missing values, header control characters and previews larger than 256 KiB are rejected. Template preview does not send a message.",
 		"SendEmail accepts one current verified .test sender and one To recipient at inbox.ses.test. Use a UTF-8 Simple subject with Text and/or Html, or a stored TemplateName and flat TemplateData. The in-process mailbox inbox@inbox.ses.test stores the complete message, and other local mailboxes refuse it. One accepted submission receives one MessageId. The local operator may inspect or delete up to 100 saved receipts per region, with 256 KiB per MIME message. Raw email, SMTP, external destinations, bulk delivery and GetMessageInsights are unsupported.",
 		"Individual email address identities, identity tags and configuration options, DKIM signing, dedicated IPs, contacts, suppression lists, event destinations, the Put*Options operations and account settings are unsupported. Configuration sets keep the options given at creation and refuse PageSize.",
 	},

@@ -212,6 +212,12 @@ func connectUpdate(name, kind, lookup string, fields ...string) Op {
 	return Op{Name: name, Kind: Update, Resource: kind, Parent: "InstanceId", Lookup: lookup, Touch: []string{"LastModifiedTime"}, Fields: fields}
 }
 
+// connectEdit marks the update that the console's edit form sends.
+func connectEdit(op Op) Op {
+	op.Edit = true
+	return op
+}
+
 // connectConfigUpdate binds UpdateQuickConnectConfig with the same destination
 // rule as CreateQuickConnect.
 func connectConfigUpdate() Op {
@@ -254,13 +260,13 @@ var connect = &Service{
 		connectUpdate("UpdateQueueName", "queue", "QueueId", "Name", "Description"),
 		connectUpdate("UpdateQueueMaxContacts", "queue", "QueueId", "MaxContacts"),
 		connectUpdate("UpdateQueueHoursOfOperation", "queue", "QueueId", "HoursOfOperationId"),
-		connectUpdate("UpdateQueueStatus", "queue", "QueueId", "Status"),
+		connectEdit(connectUpdate("UpdateQueueStatus", "queue", "QueueId", "Status")),
 		{Name: "DeleteQueue", Kind: Delete, Resource: "queue", Parent: "InstanceId", Lookup: "QueueId"},
 		{Name: "CreateQuickConnect", Kind: Create, Resource: "quickConnect", Parent: "InstanceId", Check: connectQuickConnect},
 		{Name: "DescribeQuickConnect", Kind: Read, Resource: "quickConnect", Parent: "InstanceId", Lookup: "QuickConnectId"},
 		{Name: "ListQuickConnects", Kind: List, Resource: "quickConnect", Parent: "InstanceId"},
 		connectUpdate("UpdateQuickConnectName", "quickConnect", "QuickConnectId", "Name", "Description"),
-		connectConfigUpdate(),
+		connectEdit(connectConfigUpdate()),
 		{Name: "DeleteQuickConnect", Kind: Delete, Resource: "quickConnect", Parent: "InstanceId", Lookup: "QuickConnectId"},
 		{Name: "CreateAgentStatus", Kind: Create, Resource: "agentStatus", Parent: "InstanceId", Check: connectTagKeys},
 		{Name: "DescribeAgentStatus", Kind: Read, Resource: "agentStatus", Parent: "InstanceId", Lookup: "AgentStatusId"},
@@ -270,7 +276,7 @@ var connect = &Service{
 		{Name: "DescribeContactFlow", Kind: Read, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
 		{Name: "ListContactFlows", Kind: List, Resource: "contactFlow", Parent: "InstanceId"},
 		connectFlowUpdate("UpdateContactFlowName", "Name", "Description"),
-		connectFlowContent(),
+		connectEdit(connectFlowContent()),
 		{Name: "DeleteContactFlow", Kind: Delete, Resource: "contactFlow", Parent: "InstanceId", Lookup: "ContactFlowId", Check: connectFlowCheck},
 		{Name: "StartTaskContact", Kind: Native, Handle: connectContactHandle},
 		{Name: "DescribeContact", Kind: Native, Handle: connectContactHandle},

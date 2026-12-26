@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -164,10 +165,18 @@ type Op struct {
 	// resource (for example DatabaseInput); they are stored like top-level
 	// members.
 	From string
-	// Replaces lists the optional Fields that an update removes when the request
-	// leaves them out, because the official operation replaces the resource. The
-	// descriptor says so, and the console then sends every value that it shows.
-	Replaces []string
+	// Replaces marks an update that replaces the resource, as the official
+	// operation does: each of the Fields that the request leaves out returns to
+	// the value of a new resource, or is removed. The descriptor says so, and the
+	// console then sends every value that it read. Only the generic update does
+	// this, so the operation has no Handle.
+	Replaces bool
+	// Clears lists the Fields for which alone that holds: the official update
+	// keeps the others when the request leaves them out.
+	Clears []string
+	// Reads names, for the input members of an update that the official read
+	// returns under another name, that name. It holds at every depth.
+	Reads map[string]string
 	// Accept lists input members whose official effect is already implied by
 	// the bounded model (for example force on a resource without children).
 	Accept []string
@@ -217,10 +226,15 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
-	// Hide lists update members the operation always refuses, so the
-	// published edit form does not offer them; Check still refuses them. It
-	// also lists one that needs an accepted member which the form cannot set.
+	// Hide lists update members that the published edit form does not offer,
+	// because the operation always refuses them (Check still does), because
+	// one needs an accepted member that the form cannot set, or because it is
+	// an action, such as StartDeliveryStreamEncryption, and no edit.
 	Hide []string
+	// Edit marks the update that the console sends to change the resource: one
+	// of several that offer members, or one that offers none and that a page of
+	// its own sends, such as DeregisterJobDefinition.
+	Edit bool
 	// By restricts the lookup to the stored "name" or "id" only, for an
 	// operation whose official lookup member is exactly that one value. A tag
 	// operation with "id" takes a resource identifier instead of an ARN; the
@@ -246,6 +260,9 @@ type Op struct {
 	// a list or a map. Zero keeps the catalog bound.
 	BodyLimit int64
 }
+
+// clears reports whether an update without the member removes its value.
+func (op *Op) clears(member string) bool { return op.Replaces || slices.Contains(op.Clears, member) }
 
 // Failure returns a semantic validation error with a modeled exception code
 // for use in Check hooks. The code is used only when the operation models it.

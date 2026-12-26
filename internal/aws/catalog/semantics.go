@@ -1957,9 +1957,15 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		}
 		r.Document[target] = stored(value)
 	}
-	for _, key := range q.op.Replaces {
-		if _, sent := members[key]; !sent {
-			delete(r.Document, res.member(key))
+	for _, key := range q.op.Fields {
+		if _, sent := members[key]; sent || !q.op.clears(key) {
+			continue
+		}
+		target := res.member(key)
+		if value, generated := res.Generate[target]; generated {
+			r.Document[target] = q.generated(value, r, parent)
+		} else {
+			delete(r.Document, target)
 		}
 	}
 	if q.op.Patch != nil {

@@ -180,13 +180,12 @@ var mediaLive = &Service{
 		{Name: "CreateChannel", Kind: Create, Resource: "channel", Check: mediaLiveChannel},
 		{Name: "DescribeChannel", Kind: Read, Resource: "channel", Lookup: "ChannelId"},
 		{Name: "ListChannels", Kind: List, Resource: "channel"},
-		// The console edits with the last Update of a kind, which must be UpdateChannel.
 		{Name: "StartChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Set: map[string]any{"State": "STARTING"}, CheckUpdate: mediaLiveStart},
 		{Name: "StopChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Set: map[string]any{"State": "STOPPING"}, CheckUpdate: mediaLiveStop},
 		// "If you do not specify this on an update call but the role was previously
 		// set that role will be removed." So nobody runs a channel that they
 		// changed with a role that they may not pass.
-		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel, CheckUpdate: mediaLiveChannelUpdate, Replaces: []string{"RoleArn"},
+		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel, CheckUpdate: mediaLiveChannelUpdate, Clears: []string{"RoleArn"},
 			Fields: []string{"CdiInputSpecification", "Destinations", "EncoderSettings", "InputAttachments", "InputSpecification", "LogLevel", "Maintenance", "Name", "RoleArn", "ChannelEngineVersion"}},
 		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "ChannelId", CheckInUse: mediaLiveChannelDeletable},
 		{Name: "ListAlerts", Kind: Native, Handle: mediaLiveListAlerts},
