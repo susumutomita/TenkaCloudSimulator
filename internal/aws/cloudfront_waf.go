@@ -339,6 +339,7 @@ func (e *localEmulator) site(id string) http.Handler {
 		r.Header.Del(edgeRequestHeader) // CloudFront sets it.
 		var body []byte
 		if r.ContentLength != 0 { // It is -1 without a stated length.
+			withoutDeadlines(w)
 			var err error
 			if body, err = io.ReadAll(io.LimitReader(r.Body, edgeInspectedBody)); err != nil {
 				http.Error(w, "Invalid viewer request", http.StatusBadRequest)

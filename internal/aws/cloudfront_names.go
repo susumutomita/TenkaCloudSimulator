@@ -184,11 +184,16 @@ func (e *localEmulator) below(root string, adapt func(*http.Response) error) htt
 			http.Error(w, "Invalid viewer request", http.StatusBadRequest)
 			return
 		}
-		// An origin can stream for longer than a call of an API lasts.
-		control := http.NewResponseController(w)
-		_, _ = control.SetReadDeadline(time.Time{}), control.SetWriteDeadline(time.Time{})
+		withoutDeadlines(w)
 		proxy.ServeHTTP(w, r)
 	})
+}
+
+// withoutDeadlines lets a viewer and an origin stream for longer than a call of
+// an API lasts.
+func withoutDeadlines(w http.ResponseWriter) {
+	control := http.NewResponseController(w)
+	_, _ = control.SetReadDeadline(time.Time{}), control.SetWriteDeadline(time.Time{})
 }
 
 // fetchSites returns the values of Sec-Fetch-Site for the AWS Emulator. It

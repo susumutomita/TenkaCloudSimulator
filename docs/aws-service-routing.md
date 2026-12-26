@@ -1923,7 +1923,7 @@ AWS does not publish its patterns, so AWS can refuse other requests.
   and the response headers policy of the distribution do not change it.
 - The settings of the web ACL apply: the order of its rules, `Count` for the group or
   the rule, and excluded rules. The emulator alone decides if the group has a scope-down
-  statement, if the rule has an action other than a plain `Block`, or if an earlier
+  statement, if the rule has an action other than `Count` or a plain `Block`, or if an earlier
   rule could let the request pass. Such an earlier rule allows requests, asks for a
   CAPTCHA or a challenge, or refers to a rule group of the account. Inside the group,
   Tenka compares only the rules of the table.

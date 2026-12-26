@@ -235,6 +235,30 @@ func TestADistributionGetsTheWholeBody(t *testing.T) {
 	}
 }
 
+func TestADistributionWaitsForASlowBody(t *testing.T) {
+	pier := newPierWAF(t)
+	pier.rules = knownInputs("2", "")
+	front := httptest.NewUnstartedServer(pier.site("PIER1"))
+	front.Config.ReadTimeout, front.Config.WriteTimeout = 100*time.Millisecond, 100*time.Millisecond
+	front.Start()
+	t.Cleanup(front.Close)
+	body, viewer := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(viewer, "slow ")
+		time.Sleep(300 * time.Millisecond)
+		_, _ = io.WriteString(viewer, "tide")
+		_ = viewer.Close()
+	}()
+	answer, err := http.Post(front.URL+"/deck", "text/plain", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer answer.Body.Close()
+	if answer.StatusCode != http.StatusOK || len(pier.reached) != 1 || pier.reached[0] != distributionRoot+"PIER1/deck slow tide" {
+		t.Error(answer.Status, pier.reached)
+	}
+}
+
 // The emulator reads only what follows :// and its host.
 func TestAnAddressCanBePartOfARequest(t *testing.T) {
 	pier := newPierWAF(t)
