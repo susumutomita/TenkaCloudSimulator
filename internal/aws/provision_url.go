@@ -366,5 +366,7 @@ func (c *provisionChannel) callFunctionURL(ctx context.Context, region, method s
 			return nil, 0, err
 		}
 	}
-	return c.emulator.rest(ctx, region, "lambda", method, "/2021-10-31/functions/"+address.name+"/url", query, body)
+	answer, status, err := c.emulator.rest(ctx, region, "lambda", method, "/2021-10-31/functions/"+address.name+"/url", query, body)
+	c.emulator.serveFunctionURLs(answer)
+	return answer, status, err
 }

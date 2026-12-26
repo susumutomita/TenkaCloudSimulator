@@ -1,6 +1,8 @@
 package aws
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -143,6 +145,8 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		return strings.Replace(onePolicy(statements...), "2012", "2008", 1)
 	}
 	group, ungroup := []neededPermission{{create, journalLogs}}, []neededPermission{{remove, journalLogs}}
+	const allStreams = `{"Effect":"Allow","Action":"logs:*","Resource":"` + journalLogs + `:*"}`
+	search := []neededPermission{{"logs:FilterLogEvents", journalLogs}}
 	for name, tc := range map[string]struct {
 		policy, service, operation, body string
 		needs                            []neededPermission
@@ -173,7 +177,14 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		"another resource":                           {onePolicy(allowIf(create, "arn:aws:logs:*:*:log-group:/archive/*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"another action":                             {onePolicy(allowIf("logs:Delete*", "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"actions that a statement leaves out":        {onePolicy(`{"Effect":"Allow","NotAction":"iam:*","Resource":"*","Condition":` + team + `}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
-		"a statement without a condition":            {onePolicy(`{"Effect":"Allow","Action":"logs:*","Resource":"*"}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a statement without a condition":            {onePolicy(`{"Effect":"Allow","Action":"cognito-idp:*","Resource":"*"}`), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool}}, false},
+		"a group in the form of AWS":                 {onePolicy(allStreams), "logs", "FilterLogEvents", `{}`, search, true},
+		"another group in that form":                 {onePolicy(allStreams), "logs", "FilterLogEvents", `{}`, []neededPermission{{"logs:FilterLogEvents", journalLogs + "s"}}, false},
+		"one stream of the group":                    {onePolicy(strings.Replace(allStreams, ":*", ":log-stream:today", 1)), "logs", "FilterLogEvents", `{}`, search, false},
+		"a denial of the group in that form":         {onePolicy(allStreams, strings.Replace(allStreams, "Allow", "Deny", 1)), "logs", "FilterLogEvents", `{}`, search, false},
+		"a condition beside that form":               {onePolicy(allowIf("logs:*", journalLogs+":*", teamOfResource)), "logs", "FilterLogEvents", `{}`, search, true},
+		"another value beside that form":             {onePolicy(allowIf("logs:*", journalLogs+":*", strings.Replace(teamOfResource, "books", "films", 1))), "logs", "FilterLogEvents", `{}`, search, false},
+		"the tags of a group in that form":           {onePolicy(allStreams), "logs", "TagResource", `{}`, []neededPermission{{"logs:TagResource", journalLogs}}, false},
 		"a denial that applies":                      {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"a denial that does not apply":               {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"false"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
 		"a denial that nobody can evaluate":          {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"StringEquals":{"logs:LogGeneratingResourceArns":"x"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
@@ -223,6 +234,111 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 	}
 }
 
+func TestARoleCanReadStacksUnderACondition(t *testing.T) {
+	const everyStack = "arn:aws:cloudformation:us-east-1:000000000000:*"
+	list, read := []neededPermission{{"cloudformation:ListStacks", everyStack}}, []neededPermission{{"cloudformation:DescribeStackEvents", stageStack}}
+	ownRegion := allowIf("cloudformation:ListStacks", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)
+	tagged := allowIf("cloudformation:Describe*", "arn:aws:cloudformation:*:*:stack/s/*", `{"Null":{"aws:ResourceTag/team":"false"},"StringNotEquals":{"aws:ResourceTag/owner":"harbor"}}`)
+	for name, tc := range map[string]struct {
+		policy, body, tags string
+		runs               bool
+	}{
+		"the stacks of the Region":      {ownRegion, "Action=ListStacks&Version=2010-05-15", "", true},
+		"the stacks of another Region":  {strings.Replace(ownRegion, "us-east-1", "eu-west-1", 1), "Action=ListStacks&Version=2010-05-15", "", false},
+		"all stacks but one":            {strings.Replace(ownRegion, `"Resource":"*"`, `"NotResource":"`+stageStack+`"`, 1), "Action=ListStacks&Version=2010-05-15", "", false},
+		"a denial of all stacks":        {ownRegion + "," + strings.Replace(ownRegion, "Allow", "Deny", 1), "Action=ListStacks&Version=2010-05-15", "", false},
+		"two operations":                {ownRegion, "Action=ListStacks&Action=DeleteStack", "", false},
+		"a stack with the tag":          {tagged, "Action=DescribeStackEvents&StackName=s", "<member><Key>team</Key><Value>books</Value></member>", true},
+		"a stack without the tag":       {tagged, "Action=DescribeStackEvents&StackName=s", "", false},
+		"a stack with a tag that stops": {tagged, "Action=DescribeStackEvents&StackName=s", "<member><Key>team</Key><Value>books</Value></member><member><Key>owner</Key><Value>harbor</Value></member>", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, onePolicy(tc.policy), map[string][]neededPermission{"ListStacks": list, "DescribeStackEvents": read})
+			s.found, s.tags = true, tc.tags
+			w := s.call("cloudformation", "", tc.body)
+			if runs := w.Code == http.StatusOK; runs != tc.runs || !tc.runs && s.called("CreateRole") != 0 {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			s.settle()
+		})
+	}
+	s := repeatStage(t, onePolicy(tagged), map[string][]neededPermission{"DescribeStackEvents": {{"cloudformation:DescribeStackEvents", stageStack + "2"}}})
+	s.found, s.tags = true, "<member><Key>team</Key><Value>books</Value></member>"
+	if w := s.call("cloudformation", "", "Action=DescribeStackEvents&StackName=s"); w.Code == http.StatusOK {
+		t.Error("took the tags of another stack")
+	}
+	s.settle()
+}
+
+func TestARoleCanUseModelsUnderACondition(t *testing.T) {
+	const (
+		profiles = "arn:aws:bedrock:us-east-1:000000000000:application-inference-profile/"
+		mine     = "/inference-profiles/arn%3Aaws%3Abedrock%3Aus-east-1%3A000000000000%3Aapplication-inference-profile%2Fnovels"
+		sent     = `{"inferenceProfileName":"novels","tags":[{"key":"team","value":"books"}]}`
+	)
+	create := allowIf("bedrock:CreateInferenceProfile", "*", `{"StringEquals":{"aws:RequestTag/team":"books"},"ForAllValues:StringEquals":{"aws:TagKeys":["team"]}}`)
+	change := allowIf("bedrock:*", profiles+"*", teamOfResource)
+	for name, tc := range map[string]struct {
+		policy, method, target, body string
+		need                         neededPermission
+		runs                         bool
+	}{
+		"a new profile with the tag":       {create, "POST", "/inference-profiles", sent, neededPermission{"bedrock:CreateInferenceProfile", profiles + "*"}, true},
+		"a new profile with another tag":   {create, "POST", "/inference-profiles", strings.Replace(sent, "books", "films", 1), neededPermission{"bedrock:CreateInferenceProfile", profiles + "*"}, false},
+		"a new profile without a tag":      {create, "POST", "/inference-profiles", `{"inferenceProfileName":"novels"}`, neededPermission{"bedrock:CreateInferenceProfile", profiles + "*"}, false},
+		"the tag in another operation":     {create, "PUT", "/inference-profiles", sent, neededPermission{"bedrock:CreateInferenceProfile", profiles + "*"}, false},
+		"a permission for one new profile": {strings.Replace(create, `"Resource":"*"`, `"Resource":"`+profiles+`novels"`, 1), "POST", "/inference-profiles", sent, neededPermission{"bedrock:CreateInferenceProfile", profiles + "*"}, false},
+		"a profile with the tag":           {change, "DELETE", mine, "", neededPermission{"bedrock:DeleteInferenceProfile", profiles + "novels"}, true},
+		"a profile without the tag":        {change, "DELETE", mine, "", neededPermission{"bedrock:DeleteInferenceProfile", profiles + "poems"}, false},
+		"a profile that nobody finds":      {change, "DELETE", mine, "", neededPermission{"bedrock:DeleteInferenceProfile", profiles + "none"}, false},
+		"a query":                          {change, "GET", "/inference-profiles?type=APPLICATION&maxResults=100", "", neededPermission{"bedrock:GetInferenceProfile", profiles + "novels"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target, err := url.ParseRequestURI(tc.target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			operation := tc.method + " " + target.Path
+			s := repeatStage(t, onePolicy(tc.policy), map[string][]neededPermission{operation: {tc.need}})
+			s.routes.external["bedrock"] = true
+			serve := s.more
+			s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+				if operation != "POST /listTagsForResource" {
+					return serve(w, r, operation, form, body)
+				}
+				switch string(body) {
+				case `{"resourceARN":"` + profiles + `novels"}`:
+					fmt.Fprint(w, `{"tags":[{"key":"team","value":"books"}]}`)
+				case `{"resourceARN":"` + profiles + `poems"}`:
+					fmt.Fprint(w, `{"tags":[]}`)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+				return true
+			}
+			w := httptest.NewRecorder()
+			if !s.routes.ForwardEmulatorRole(w, restRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "bedrock", tc.method, target, tc.body)) {
+				t.Fatal("the role request was not delegated")
+			}
+			if runs := w.Code == http.StatusOK; runs != tc.runs || !tc.runs && s.called("CreateRole") != 0 {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			s.settle()
+		})
+	}
+}
+
+func restRequest(ctx context.Context, as signer, service, method string, target *url.URL, body string) *http.Request {
+	now := time.Now().UTC()
+	s := sdkSignature{service: service, region: "us-east-1", date: now.Format("20060102"), headers: "host;x-amz-date;x-amz-security-token"}
+	s.scope = s.date + "/us-east-1/" + service + "/aws4_request"
+	r := httptest.NewRequest(method, "https://127.0.0.1:443/", strings.NewReader(body)).WithContext(ctx)
+	r.URL, r.TLS = target, &tls.ConnectionState{}
+	r.Header = http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
+	signLikeSDK(r, as, s, []byte(body))
+	return r
+}
+
 func TestAConditionCanNameTheNamespaceOfAMetric(t *testing.T) {
 	const publish = "cloudwatch:PutMetricData"
 	library := allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`)
@@ -265,7 +381,7 @@ func TestAConditionCanNameTheNamespaceOfAMetric(t *testing.T) {
 
 func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 	policy := onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
-	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}, "ListTypes": {{"cloudformation:ListTypes", "*"}}, "ListBuckets": {{"s3:ListAllMyBuckets", "*"}}}
+	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}, "CancelUpdateStack": {{"cloudformation:CancelUpdateStack", stageStack}}, "ListBuckets": {{"s3:ListAllMyBuckets", "*"}}}
 	for name, tc := range map[string]struct {
 		service, operation, body string
 		change                   func(*standInStage)
@@ -275,7 +391,7 @@ func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 		"a session without its secret":       {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.regrant(func(g *roleGrant) { g.secret = "" }) }},
 		"a large request":                    {"logs", "CreateLogGroup", `{"x":"` + strings.Repeat("x", repeatedBody) + `"}`, nil},
 		"AWS STS":                            {"sts", "", "Action=GetAccessKeyInfo&Version=2011-06-15", nil},
-		"AWS CloudFormation":                 {"cloudformation", "", "Action=ListTypes&Version=2010-05-15", nil},
+		"a change by AWS CloudFormation":     {"cloudformation", "", "Action=CancelUpdateStack&StackName=s&Version=2010-05-15", nil},
 		"Amazon S3":                          {"s3", "", "Action=ListBuckets", func(s *standInStage) { s.routes.external["s3"] = true }},
 		"an emulator that evaluates nothing": {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["SimulateCustomPolicy"] = http.StatusBadRequest }},
 		"an emulator that makes no role":     {"logs", "CreateLogGroup", `{}`, func(s *standInStage) { s.status["CreateRole"] = http.StatusBadRequest }},
@@ -398,6 +514,7 @@ func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
 		"a refusal":                {403, fmt.Sprintf(text, journalLogs), neededPermission{"logs:TagResource", journalLogs}},
 		"a refusal with 400":       {400, fmt.Sprintf(text, "*"), neededPermission{"logs:TagResource", "*"}},
 		"a group with its streams": {400, fmt.Sprintf(text, journalLogs+":*"), neededPermission{"logs:TagResource", journalLogs + ":*"}},
+		"everything of a service":  {403, fmt.Sprintf(text, "arn:aws:cloudformation:us-east-1:000000000000:*"), neededPermission{"logs:TagResource", "arn:aws:cloudformation:us-east-1:000000000000:*"}},
 		"an action without one":    {403, strings.ReplaceAll(strings.Replace(text, " on resource: %s", "", 1), "logs:TagResource", "cloudwatch:PutMetricData"), neededPermission{"cloudwatch:PutMetricData", ""}},
 		"an unclear resource":      {403, fmt.Sprintf(text, ""), neededPermission{}},
 		"another status":           {500, fmt.Sprintf(text, journalLogs), neededPermission{}},
@@ -492,6 +609,8 @@ func TestEachOperationStatesItsTagsInOnePlace(t *testing.T) {
 	const map1, list1, list2, names = `{"team":"books"}`, `[{"Key":"team","Value":"books"}]`, `[{"TagKey":"team","TagValue":"books"}]`, `["team","year"]`
 	small, left := strings.ToLower(list1), maps.Clone(tagForms)
 	for operation, member := range map[string]string{
+		"bedrock CreateGuardrail": `"tags":` + small, "bedrock CreateInferenceProfile": `"tags":` + small,
+		"bedrock TagResource": `"tags":` + small, "bedrock UntagResource": `"tagKeys":` + names,
 		"cognito-idp CreateUserPool": `"UserPoolTags":` + map1, "cognito-idp UpdateUserPool": `"UserPoolTags":` + map1,
 		"cognito-idp TagResource": `"Tags":` + map1, "cognito-idp UntagResource": `"TagKeys":` + names,
 		"dynamodb CreateTable": `"Tags":` + list1, "dynamodb TagResource": `"Tags":` + list1, "dynamodb UntagResource": `"TagKeys":` + names,
@@ -506,7 +625,10 @@ func TestEachOperationStatesItsTagsInOnePlace(t *testing.T) {
 	} {
 		read := func(body string) sentTags {
 			service, name, _ := strings.Cut(operation, " ")
-			path := map[string]string{"lambda CreateFunction": "/2015-03-31/functions", "lambda TagResource": "/2017-03-31/tags/arn"}[operation]
+			path := map[string]string{
+				"bedrock CreateGuardrail": "/guardrails", "bedrock CreateInferenceProfile": "/inference-profiles", "bedrock TagResource": "/tagResource", "bedrock UntagResource": "/untagResource",
+				"lambda CreateFunction": "/2015-03-31/functions", "lambda TagResource": "/2017-03-31/tags/arn",
+			}[operation]
 			r := httptest.NewRequest("POST", "https://127.0.0.1"+path, nil)
 			if path == "" {
 				r.Header.Set("X-Amz-Target", "Any_1."+name)

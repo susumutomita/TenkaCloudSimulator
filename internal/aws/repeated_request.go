@@ -34,7 +34,7 @@ const (
 // The resource is empty if the refusal names none.
 type neededPermission struct{ action, resource string }
 
-var missingPermission = regexp.MustCompile(`User: (\S+) is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128})(?: on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:[^\s"<>&*?$\\]+(?::\*)?))? because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
+var missingPermission = regexp.MustCompile(`User: (\S+) is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128})(?: on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:(?:[^\s"<>&*?$\\]+(?:[:/]\*)?|\*)))? because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
 
 // missing reads the permission and who does not have it from an answer, and
 // leaves the answer as it was.
@@ -73,10 +73,18 @@ func errorCode(header http.Header, body []byte) string {
 }
 
 // neverRepeated services need the caller's own role or do not need another one:
-// AWS CloudFormation goes on with the role after its answer, AWS STS names it in
-// the session that it issues, and the AWS Emulator evaluates the conditions of
-// Amazon S3 itself.
-var neverRepeated = []string{"cloudformation", "s3", "sts"}
+// AWS STS names it in the session that it issues, and the AWS Emulator evaluates
+// the conditions of Amazon S3 itself.
+var neverRepeated = []string{"s3", "sts"}
+
+// readsStacks reports whether a request to AWS CloudFormation only reads. For
+// any other one, CloudFormation goes on with the role after its answer.
+func readsStacks(r *http.Request, body []byte) bool {
+	form, err := url.ParseQuery(string(body))
+	return err == nil && r.URL.RawQuery == "" && len(form["Action"]) == 1 && stackReads.MatchString(form.Get("Action"))
+}
+
+var stackReads = regexp.MustCompile(`^(?:Describe|Get|List)[A-Z]`)
 
 // repeatable reports whether Tenka may keep the body of a role's request, to
 // send it again if the AWS Emulator refuses it.
@@ -89,6 +97,9 @@ func (s *standIns) repeatable(r *http.Request, sig sdkSignature, grant roleGrant
 // request again. That role has the policies of the caller's role and exactly the
 // permission that was missing.
 func (s *standIns) repeat(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, body []byte, answer *http.Response) (*http.Response, error) {
+	if sig.service == "cloudformation" && !readsStacks(r, body) {
+		return answer, nil
+	}
 	var found []neededPermission
 	sender := "" // the other role, if it sent the request
 	for range permissionsPerRequest {
@@ -129,10 +140,19 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	// A function can also name everything of one kind, such as all functions.
 	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*")
 	need.resource = cmp.Or(need.resource, "*")
+	names := []string{need.resource}
+	group := isLogGroup(need)
+	if group {
+		names = append(names, need.resource+":*")
+	} else if strings.HasSuffix(need.resource, "*") {
+		// An operation such as ListStacks has no resource. A policy allows it only for
+		// "*", but the AWS Emulator names all resources of the service or of one kind.
+		names = append(names, "*")
+	}
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
 	for _, statement := range caller.statements {
-		if statement.plain() {
+		if statement.plain() && !group {
 			continue
 		}
 		if len(statement.actions) == 0 && statement.allow || !applies("(?i)", statement.actions, statement.except, need.action) {
@@ -183,9 +203,16 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		if session.told && unnamed && (statement.field != "Resource" || strings.Contains(statement.resources, "?")) {
 			continue // Nor does it show that this permission is about the resource of the request.
 		}
-		applies, err := s.emulator.applies(ctx, sig.region, view.entries, statement, need)
-		if err != nil {
-			return nil, err
+		applies := false
+		for i, name := range names {
+			if i > 0 && name == "*" && statement.field != "Resource" {
+				continue // It is about all resources but some.
+			}
+			about, err := s.emulator.applies(ctx, sig.region, view.entries, statement, neededPermission{need.action, name})
+			if err != nil {
+				return nil, err
+			}
+			applies = applies || about
 		}
 		if applies && !statement.allow {
 			return nil, nil
@@ -209,6 +236,17 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	}
 	return s.create(ctx, sig.region, "", session, caller, settled)
 }
+
+// isLogGroup reports whether a policy names the resource with ":*" at its end.
+// The AWS Emulator leaves that out for a log group, so it misses a permission
+// that has it. In AWS, only three operations go without it:
+// https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/iam-access-control-overview-cwl.html
+func isLogGroup(need neededPermission) bool {
+	return logGroupName.MatchString(need.resource) && strings.HasPrefix(need.action, "logs:") &&
+		!slices.Contains([]string{"logs:ListTagsForResource", "logs:TagResource", "logs:UntagResource"}, need.action)
+}
+
+var logGroupName = regexp.MustCompile(`^arn:aws:logs:[a-z0-9-]+:[0-9]+:log-group:[^:*]+$`)
 
 // applies asks the AWS Emulator whether a statement is about this request.
 func (e *localEmulator) applies(ctx context.Context, region string, entries map[string]contextEntry, statement roleStatement, need neededPermission) (bool, error) {
@@ -250,6 +288,12 @@ func (e *localEmulator) resourceTags(ctx context.Context, region, arn string) pr
 		}
 		return provision.Tags{Complete: true, Values: answer.Tags}
 	}
+	if strings.HasPrefix(arn, "arn:aws:cloudformation:") {
+		return e.stackTags(ctx, region, arn)
+	}
+	if strings.HasPrefix(arn, "arn:aws:bedrock:") {
+		return e.modelTags(ctx, region, arn)
+	}
 	var answer struct {
 		ResourceTagMappingList []struct {
 			ResourceARN string
@@ -262,6 +306,44 @@ func (e *localEmulator) resourceTags(ctx context.Context, region, arn string) pr
 	}
 	values := map[string]string{}
 	for _, tag := range answer.ResourceTagMappingList[0].Tags {
+		values[tag.Key] = tag.Value
+	}
+	return provision.Tags{Complete: true, Values: values}
+}
+
+// stackTags reads the tags of a stack, which only AWS CloudFormation tells.
+func (e *localEmulator) stackTags(ctx context.Context, region, id string) provision.Tags {
+	var answer struct {
+		Stacks []struct {
+			ID   string                        `xml:"StackId"`
+			Tags []struct{ Key, Value string } `xml:"Tags>member"`
+		} `xml:"DescribeStacksResult>Stacks>member"`
+	}
+	data, status, err := e.query(ctx, region, "cloudformation", url.Values{"Action": {"DescribeStacks"}, "Version": {"2010-05-15"}, "StackName": {id}})
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || len(answer.Stacks) != 1 || answer.Stacks[0].ID != id {
+		return provision.Tags{}
+	}
+	values := map[string]string{}
+	for _, tag := range answer.Stacks[0].Tags {
+		values[tag.Key] = tag.Value
+	}
+	return provision.Tags{Complete: true, Values: values}
+}
+
+// modelTags reads the tags of a resource of Amazon Bedrock, such as an inference
+// profile. The list of all tagged resources has none of them.
+func (e *localEmulator) modelTags(ctx context.Context, region, arn string) provision.Tags {
+	body, err := json.Marshal(map[string]string{"resourceARN": arn})
+	if err != nil {
+		return provision.Tags{}
+	}
+	var answer struct{ Tags []struct{ Key, Value string } }
+	data, status, err := e.rest(ctx, region, "bedrock", http.MethodPost, "/listTagsForResource", nil, body)
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &answer) != nil {
+		return provision.Tags{}
+	}
+	values := map[string]string{}
+	for _, tag := range answer.Tags {
 		values[tag.Key] = tag.Value
 	}
 	return provision.Tags{Complete: true, Values: values}
@@ -292,36 +374,40 @@ type tagForm struct {
 // tagForms are the requests whose tags Tenka reads, by the service and the
 // operation. The forms are those of the API models of AWS.
 var tagForms = map[string]tagForm{
-	"cognito-idp CreateUserPool":   {member: "UserPoolTags"},
-	"cognito-idp TagResource":      {member: "Tags"},
-	"cognito-idp UntagResource":    {member: "TagKeys", removes: true},
-	"cognito-idp UpdateUserPool":   {member: "UserPoolTags"},
-	"dynamodb CreateTable":         {member: "Tags", key: "Key", value: "Value"},
-	"dynamodb TagResource":         {member: "Tags", key: "Key", value: "Value"},
-	"dynamodb UntagResource":       {member: "TagKeys", removes: true},
-	"events PutRule":               {member: "Tags", key: "Key", value: "Value"},
-	"events TagResource":           {member: "Tags", key: "Key", value: "Value"},
-	"events UntagResource":         {member: "TagKeys", removes: true},
-	"kms CreateKey":                {member: "Tags", key: "TagKey", value: "TagValue"},
-	"kms TagResource":              {member: "Tags", key: "TagKey", value: "TagValue"},
-	"kms UntagResource":            {member: "TagKeys", removes: true},
-	"lambda CreateFunction":        {member: "Tags"},
-	"lambda TagResource":           {member: "Tags"},
-	"logs CreateLogGroup":          {member: "tags"},
-	"logs TagLogGroup":             {member: "tags"},
-	"logs TagResource":             {member: "tags"},
-	"logs UntagLogGroup":           {member: "tags", removes: true},
-	"logs UntagResource":           {member: "tagKeys", removes: true},
-	"secretsmanager CreateSecret":  {member: "Tags", key: "Key", value: "Value"},
-	"secretsmanager TagResource":   {member: "Tags", key: "Key", value: "Value"},
-	"secretsmanager UntagResource": {member: "TagKeys", removes: true},
-	"ssm AddTagsToResource":        {member: "Tags", key: "Key", value: "Value"},
-	"ssm PutParameter":             {member: "Tags", key: "Key", value: "Value"},
-	"ssm RemoveTagsFromResource":   {member: "TagKeys", removes: true},
-	"states CreateActivity":        {member: "tags", key: "key", value: "value"},
-	"states CreateStateMachine":    {member: "tags", key: "key", value: "value"},
-	"states TagResource":           {member: "tags", key: "key", value: "value"},
-	"states UntagResource":         {member: "tagKeys", removes: true},
+	"bedrock CreateGuardrail":        {member: "tags", key: "key", value: "value"},
+	"bedrock CreateInferenceProfile": {member: "tags", key: "key", value: "value"},
+	"bedrock TagResource":            {member: "tags", key: "key", value: "value"},
+	"bedrock UntagResource":          {member: "tagKeys", removes: true},
+	"cognito-idp CreateUserPool":     {member: "UserPoolTags"},
+	"cognito-idp TagResource":        {member: "Tags"},
+	"cognito-idp UntagResource":      {member: "TagKeys", removes: true},
+	"cognito-idp UpdateUserPool":     {member: "UserPoolTags"},
+	"dynamodb CreateTable":           {member: "Tags", key: "Key", value: "Value"},
+	"dynamodb TagResource":           {member: "Tags", key: "Key", value: "Value"},
+	"dynamodb UntagResource":         {member: "TagKeys", removes: true},
+	"events PutRule":                 {member: "Tags", key: "Key", value: "Value"},
+	"events TagResource":             {member: "Tags", key: "Key", value: "Value"},
+	"events UntagResource":           {member: "TagKeys", removes: true},
+	"kms CreateKey":                  {member: "Tags", key: "TagKey", value: "TagValue"},
+	"kms TagResource":                {member: "Tags", key: "TagKey", value: "TagValue"},
+	"kms UntagResource":              {member: "TagKeys", removes: true},
+	"lambda CreateFunction":          {member: "Tags"},
+	"lambda TagResource":             {member: "Tags"},
+	"logs CreateLogGroup":            {member: "tags"},
+	"logs TagLogGroup":               {member: "tags"},
+	"logs TagResource":               {member: "tags"},
+	"logs UntagLogGroup":             {member: "tags", removes: true},
+	"logs UntagResource":             {member: "tagKeys", removes: true},
+	"secretsmanager CreateSecret":    {member: "Tags", key: "Key", value: "Value"},
+	"secretsmanager TagResource":     {member: "Tags", key: "Key", value: "Value"},
+	"secretsmanager UntagResource":   {member: "TagKeys", removes: true},
+	"ssm AddTagsToResource":          {member: "Tags", key: "Key", value: "Value"},
+	"ssm PutParameter":               {member: "Tags", key: "Key", value: "Value"},
+	"ssm RemoveTagsFromResource":     {member: "TagKeys", removes: true},
+	"states CreateActivity":          {member: "tags", key: "key", value: "value"},
+	"states CreateStateMachine":      {member: "tags", key: "key", value: "value"},
+	"states TagResource":             {member: "tags", key: "key", value: "value"},
+	"states UntagResource":           {member: "tagKeys", removes: true},
 }
 
 // memberKeys are the condition keys whose value a request states in one member,
@@ -388,22 +474,35 @@ func hidesForm(body []byte, such func(name string) bool) bool {
 // formName is the start of a pair that can be the name of a parameter.
 var formName = regexp.MustCompile(`^(?:[\w.-]|%[0-9a-fA-F]{2})*`)
 
+// restOperations are the operations of tagForms that a path names. The last
+// part of a path that ends with a slash is the resource.
+var restOperations = map[string]string{
+	"bedrock /guardrails":          "CreateGuardrail",
+	"bedrock /inference-profiles":  "CreateInferenceProfile",
+	"bedrock /tagResource":         "TagResource",
+	"bedrock /untagResource":       "UntagResource",
+	"lambda /2015-03-31/functions": "CreateFunction",
+	"lambda /2017-03-31/tags/":     "TagResource",
+}
+
 // requestOperation names a request as tagForms does.
 func requestOperation(r *http.Request, service string) string {
-	if service != "lambda" {
+	if service != "bedrock" && service != "lambda" {
 		target := r.Header.Values("X-Amz-Target")
 		if len(target) != 1 {
 			return ""
 		}
 		return service + " " + target[0][strings.LastIndexByte(target[0], '.')+1:]
 	}
-	switch path := r.URL.EscapedPath(); {
-	case r.Method == http.MethodPost && path == "/2015-03-31/functions":
-		return "lambda CreateFunction"
-	case r.Method == http.MethodPost && strings.HasPrefix(path, "/2017-03-31/tags/"):
-		return "lambda TagResource"
+	path := service + " " + r.URL.EscapedPath()
+	name := restOperations[path]
+	if name == "" && !strings.HasSuffix(path, "/") {
+		name = restOperations[path[:strings.LastIndexByte(path, '/')+1]]
 	}
-	return ""
+	if r.Method != http.MethodPost || name == "" {
+		return ""
+	}
+	return service + " " + name
 }
 
 // requestTags reads the tags of a request. Each operation states them in one

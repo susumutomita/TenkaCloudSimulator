@@ -27,6 +27,7 @@ type emulatorRegistry struct {
 	name     string
 	port     int
 	official string // the registry's name in AWS, on the port of HTTPS
+	local    string // for a client on this machine that cannot resolve the name
 	emulator *localEmulator
 	proxy    http.Handler
 }
@@ -59,7 +60,7 @@ func (e *localEmulator) registry(ctx context.Context, region string) (*emulatorR
 	registry.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&url.URL{Scheme: "https", Host: e.host})
-			r.Out.Host = strings.ToLower(r.In.Host)
+			r.Out.Host = registry.known(r.In.Host)
 			// A Connection header can name other headers, and the proxy drops those.
 			if token := r.In.Header.Get("Authorization"); token != "" {
 				r.Out.Header.Set("Authorization", token)
@@ -114,9 +115,17 @@ func (r *emulatorRegistry) authority() string {
 	return r.name + ":" + strconv.Itoa(r.port)
 }
 
+// known is the host of a request as the emulator knows it.
+func (r *emulatorRegistry) known(host string) string {
+	if strings.EqualFold(host, r.local) {
+		return r.authority()
+	}
+	return strings.ToLower(host)
+}
+
 // serves reports whether a client means this registry by the host.
 func (r *emulatorRegistry) serves(host string) bool {
-	return strings.EqualFold(host, r.authority()) || r.official != "" && strings.EqualFold(host, r.official)
+	return strings.EqualFold(host, r.authority()) || r.official != "" && strings.EqualFold(host, r.official) || r.local != "" && strings.EqualFold(host, r.local)
 }
 
 // or shares a port with another service, which may be nil.
@@ -138,7 +147,7 @@ func (r *emulatorRegistry) ServeHTTP(w http.ResponseWriter, request *http.Reques
 	if path := request.URL.EscapedPath(); len(request.Header.Values("Authorization")) == 0 && path != "/v2/" && r.serves(request.Host) && registryPath.MatchString(path) {
 		// A client can wait for this answer before it sends its token. Docker does
 		// since its images are in containerd. ECR has no public repository.
-		w.Header().Set("WWW-Authenticate", `Basic realm="https://`+r.authority()+`/",service="ecr.amazonaws.com"`)
+		w.Header().Set("WWW-Authenticate", `Basic realm="https://`+strings.ToLower(request.Host)+`/",service="ecr.amazonaws.com"`)
 		http.Error(w, "Not Authorized", http.StatusUnauthorized)
 		return
 	}
@@ -190,7 +199,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 			http.Error(w, "invalid upload", http.StatusBadRequest)
 			return
 		}
-		part.Host = strings.ToLower(request.Host)
+		part.Host = r.known(request.Host)
 		part.Header.Set("Authorization", request.Header.Get("Authorization"))
 		part.Header.Set("Content-Type", "application/octet-stream")
 		// A range counts the bytes of the layer, and not those of its mark.

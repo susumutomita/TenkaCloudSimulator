@@ -257,7 +257,7 @@ func (s *standInStage) simulate(w http.ResponseWriter, form url.Values) {
 			continue
 		}
 		if resource := form.Get("ResourceArns.member.1"); resource != "" {
-			holds[0] = holds[0] && (namesAction(statement.Resource, resource) || statement.NotResource != nil && !namesAction(statement.NotResource, resource))
+			holds[0] = holds[0] && (resource == "*" || !strings.HasSuffix(statement.Action, ":ListStacks")) && (namesAction(statement.Resource, resource) || statement.NotResource != nil && !namesAction(statement.NotResource, resource))
 		}
 		fmt.Fprintf(w, "<member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member>", statement.Action, map[bool]string{true: "allowed", false: "implicitDeny"}[holds[0]])
 	}

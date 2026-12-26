@@ -251,8 +251,8 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	defer leavePage()
 	interpreted := slices.Contains(interpretedServices, sig.service)
-	repeatable := routes.standIns.repeatable(r, sig, grant)
-	if !interpreted && !repeatable && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
+	repeatable, changesCode := routes.standIns.repeatable(r, sig, grant), routes.provisioner.changesCode(r, sig.service)
+	if !interpreted && !repeatable && !changesCode && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
 		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
@@ -271,7 +271,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
-	if !interpreted && !(verified && repeatable) { // The AWS Emulator verifies it.
+	if !interpreted && !(verified && (repeatable || changesCode)) { // The AWS Emulator verifies it.
 		return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
 		})
@@ -347,7 +347,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return true
 	}
 	defer left()
-	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
+	send := func(as *signer, body []byte) (*http.Response, error) {
 		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 		switch {
 		case other != nil:
@@ -356,6 +356,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return routes.standIns.repeat(ctx, r, sig, grant, body, resp)
 		}
 		return resp, err
+	}
+	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
+		resp, err := send(as, body)
+		if err != nil || !verified {
+			return resp, err
+		}
+		return routes.provisioner.changeImage(ctx, r, sig, body, resp, func(body []byte) (*http.Response, error) { return send(&grant.signer, body) })
 	})
 }
 

@@ -450,8 +450,9 @@ type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
 	// pools is held exclusively while a sign-in has changed a user pool.
-	pools  gate
-	layers largeLayers // of images, for the container registry
+	pools     gate
+	layers    largeLayers // of images, for the container registry
+	addresses emulatorAddresses
 }
 
 const gateReaders = 64
@@ -692,8 +693,15 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer left()
-	return routes.finish(w, r, s, operator, body, func() (*http.Response, error) {
+	send := func(body []byte) (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator.signer, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+	}
+	return routes.finish(w, r, s, operator, body, func() (*http.Response, error) {
+		resp, err := send(body)
+		if err != nil {
+			return nil, err
+		}
+		return routes.provisioner.changeImage(ctx, r, s, body, resp, send)
 	})
 }
 
@@ -892,7 +900,12 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	grant := s.service == "sts" && routes.roles != nil && fields.Get("Action") == "AssumeRole"
 	template := s.service == "cloudformation" && fields.Get("Action") == "GetTemplate"
 	names := s.service == "cloudfront" && resp.StatusCode/100 == 2 && routes.namesDistributions()
-	if !grant && !template && !names {
+	records := s.service == "logs" && resp.StatusCode == http.StatusOK && routes.namesDistributions() && readsRecords(r.Header.Get("X-Amz-Target"), body)
+	if s.service == "ecr" && resp.StatusCode == http.StatusOK {
+		routes.emulator.serveRegistry(r.Context(), s.region)
+	}
+	urls := s.service == "lambda" && resp.StatusCode/100 == 2 && namesFunctionURL(r.URL.Path)
+	if !grant && !template && !names && !records && !urls {
 		copyResponse(w, resp, resp.Body)
 		return true
 	}
@@ -907,6 +920,13 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	}
 	if names {
 		response = nameDistributions(response, routes.naming())
+		resp.Header.Del("Content-Length")
+	}
+	if urls {
+		routes.emulator.serveFunctionURLs(response)
+	}
+	if records {
+		response = nameRecords(response)
 		resp.Header.Del("Content-Length")
 	}
 	if template {

@@ -422,7 +422,11 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 		return fmt.Errorf("malformed authorization %q", r.Header.Get("Authorization"))
 	}
 	sum := func(data []byte) string { digest := sha256.Sum256(data); return hex.EncodeToString(digest[:]) }
-	canonical := []string{r.Method, r.URL.EscapedPath(), strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")}
+	path := r.URL.EscapedPath()
+	if parts[4] != "s3" {
+		path = strings.ReplaceAll(strictEscape(path), "%2F", "/")
+	}
+	canonical := []string{r.Method, path, strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")}
 	names := strings.Split(parts[5], ";")
 	for name := range r.Header {
 		if lower := strings.ToLower(name); strings.HasPrefix(lower, "x-amz-") && !slices.Contains(names, lower) {
@@ -2525,7 +2529,11 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	payload := sha256.Sum256(body)
 	query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
-	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
+	path := r.URL.EscapedPath()
+	if s.service != "s3" {
+		path = strings.ReplaceAll(path, "%", "%25")
+	}
+	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, path, query, signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
 	r.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", as.key, s.scope, s.headers, mac))
 }
 

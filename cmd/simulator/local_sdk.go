@@ -100,9 +100,11 @@ func localSDKListener(l net.Listener, dir, token string, routes *aws.ServiceRout
 		return nil, nil, errors.Join(err, os.Remove(dir))
 	}
 	stopViewers := routes.StartCloudFrontViewers(leaves[1])
+	stopAddresses := routes.ServeEmulatorAddresses(leaves[1])
 	var files []string
 	cleanup := func() error {
 		stopViewers()
+		stopAddresses()
 		failure := stopBrowser()
 		for i := len(files) - 1; i >= 0; i-- {
 			if e := os.Remove(files[i]); e != nil && !errors.Is(e, os.ErrNotExist) {
