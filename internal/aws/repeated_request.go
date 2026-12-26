@@ -115,7 +115,7 @@ func (s *standIns) repeat(ctx context.Context, r *http.Request, sig sdkSignature
 		if role == nil {
 			return answer, nil
 		}
-		if !time.Now().Before(session.until) { // while Tenka made the role
+		if !session.until.IsZero() && !time.Now().Before(session.until) { // while Tenka made the role
 			role.leave()
 			return answer, nil
 		}
