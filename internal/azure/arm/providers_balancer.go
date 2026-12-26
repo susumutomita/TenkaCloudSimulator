@@ -341,19 +341,47 @@ func balancerFrontends(c *Change, frontends []map[string]any) (string, error) {
 	return network, nil
 }
 
+// backendNetwork returns the ID of the virtual network of one backend address.
+func backendNetwork(pool, backend map[string]any) string {
+	if own := text(backend, "properties.virtualNetwork.id"); own != "" {
+		return own
+	}
+	if subnet := text(backend, "properties.subnet.id"); subnet != "" {
+		return networkOf(subnet)
+	}
+	return text(pool, "properties.virtualNetwork.id")
+}
+
+// backendsInside refuses an address space of a virtual network that leaves out
+// a backend address of a load balancer.
+func backendsInside(c *Change, space []netip.Prefix) error {
+	network := text(c.Document, "id")
+	for _, find := range []func(string, string) ([]map[string]any, error){c.Referrers, c.Users} {
+		balancers, err := find(network, balancerType)
+		if err != nil {
+			return err
+		}
+		for _, balancer := range balancers {
+			for _, pool := range objects(balancer, splitRef("properties.backendAddressPools[]")) {
+				for _, backend := range objects(pool, splitRef("properties.loadBalancerBackendAddresses[]")) {
+					address, err := netip.ParseAddr(text(backend, "properties.ipAddress"))
+					if err == nil && strings.EqualFold(network, backendNetwork(pool, backend)) && !contained(space, netip.PrefixFrom(address, address.BitLen())) {
+						return unsuitable("The backend address %s of the load balancer '%s' would lie outside the new address space.", address, balancer["name"])
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func balancerPools(c *Change, pools []map[string]any, network string) error {
 	var space []netip.Prefix
 	for _, pool := range pools {
 		shared := text(pool, "properties.virtualNetwork.id")
 		names, addresses := map[string]bool{}, map[netip.Addr]bool{}
 		for _, backend := range objects(pool, splitRef("properties.loadBalancerBackendAddresses[]")) {
-			own := text(backend, "properties.virtualNetwork.id")
-			if subnet := text(backend, "properties.subnet.id"); subnet != "" && own == "" {
-				own = networkOf(subnet)
-			}
-			if own == "" {
-				own = shared
-			}
+			own := backendNetwork(pool, backend)
 			address, err := netip.ParseAddr(text(backend, "properties.ipAddress"))
 			label := strings.ToLower(text(backend, "name"))
 			if err != nil || own == "" || label == "" || names[label] || addresses[address] {

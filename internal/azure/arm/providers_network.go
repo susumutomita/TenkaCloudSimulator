@@ -176,7 +176,10 @@ func vnetCheck(c *Change) error {
 			}
 		}
 	}
-	return nil
+	if c.Previous == nil {
+		return nil
+	}
+	return backendsInside(c, space)
 }
 
 func subnetCheck(c *Change) error {

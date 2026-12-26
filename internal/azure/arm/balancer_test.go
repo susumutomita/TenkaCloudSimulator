@@ -129,6 +129,9 @@ func TestLoadBalancerRules(t *testing.T) {
 		return object(`{"location":"eastus","properties":{"frontendIPConfigurations":[{"name":"front","properties":{` + front + `}}],
  "loadBalancingRules":[{"name":"ha","properties":{` + rule + `,"frontendIPConfiguration":{"id":"LB/frontendIPConfigurations/front"}}}]}}`)
 	}
+	network := func(space ...string) map[string]any {
+		return map[string]any{"location": "eastus", "properties": map[string]any{"addressSpace": map[string]any{"addressPrefixes": space}}}
+	}
 	const app, every = `"subnet":{"id":"VNET/subnets/app"}`, `"protocol":"All","frontendPort":0,"backendPort":0`
 	at := lbPath + netAPI
 	runCases(t, h, []hookCase{
@@ -158,6 +161,8 @@ func TestLoadBalancerRules(t *testing.T) {
 		{"subnet in use", "DELETE", vnetPath + "/subnets/app" + netAPI, nil, 409, "InUseSubnetCannotBeDeleted"},
 		{"pool in another network", "", lbPath + "/backendAddressPools/pool" + netAPI, object(`{"properties":{"virtualNetwork":{"id":"VNETb"},"loadBalancerBackendAddresses":[{"name":"a","properties":{"ipAddress":"10.1.0.4"}}]}}`), 400, "InvalidRequestFormat"},
 		{"pool", "", lbPath + "/backendAddressPools/pool" + netAPI, object(`{"properties":{"virtualNetwork":{"id":"VNET"},"loadBalancerBackendAddresses":[{"name":"a","properties":{"ipAddress":"10.0.0.4"}}]}}`), 201, ""},
+		{"network without the backend", "", vnetPath + netAPI, network("10.0.1.0/24", "10.0.2.0/24", "10.1.0.0/16"), 400, "InvalidRequestFormat"},
+		{"network with the backend", "", vnetPath + netAPI, network("10.0.0.0/22"), 200, ""},
 	})
 	subnet := expect(t, h.do("GET", vnetPath+"/subnets/app"+netAPI, nil), 200, "")
 	if got := ids(subnet.body, "properties.ipConfigurations[].id"); got != "front front" {
