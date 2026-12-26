@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PROVIDERS, SERVICES, serviceAvailable, servicesForProvider, serviceFromHash, hashForService, providerForService, sakuraConfiguration} from '../../tools/console/src/console-navigation.mjs';
 const capabilities={services:{s3:{},ssm:{},iam:{},lambda:{},apigateway:{},cloudformation:{},kms:{},sqs:{},logs:{},secretsmanager:{},dynamodb:{}},cloudStorage:{gcp:{project:'dummy-project'},azure:{account:'dummyaccount'}}};
 test('each provider is the same catalog level and contains only real console routes',()=>{
-  assert.deepEqual(PROVIDERS.map(p=>p.id),['aws','gcp','azure','sakura']);
+  assert.deepEqual(PROVIDERS.map(p=>p.id),['aws','gcp','azure','sakura','vmware']);
   assert.equal(servicesForProvider('aws',capabilities).length,11);
   assert.deepEqual(servicesForProvider('gcp',capabilities).map(s=>s.id),['gcp-storage']);
   assert.deepEqual(servicesForProvider('azure',capabilities).map(s=>s.id),['azure-blob']);
@@ -83,7 +83,7 @@ test('Sakura discovery requires explicit provider console capability and fixed n
   const native={service:'IaaS Disk configuration',apiVersion:'1.1',console:true,availabilityReported:false,
     endpoint:'/_simulator/providers/sakura/cloud/zone/is1a/api/cloud/1.1/disk',
     operations:['GET /disk','POST /disk','GET /disk/{id}','PUT /disk/{id}','DELETE /disk/{id}']};
-  const enabled={...capabilities,providers:['aws','gcp','azure','sakura'],sakura:native};
+  const enabled={...capabilities,providers:['aws','gcp','azure','sakura','vmware'],sakura:native};
   const before=JSON.stringify(enabled);
   assert.deepEqual(sakuraConfiguration(enabled),{endpoint:native.endpoint,zone:'is1a'});
   assert.equal(serviceAvailable('sakura-disks',enabled),true);

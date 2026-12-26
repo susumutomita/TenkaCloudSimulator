@@ -51,7 +51,7 @@ simulator serves it.
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
-| #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
+| #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. The simulator separately serves its SDDC configuration through VMware's own API, without vSphere. [Details](#vmware-cloud-on-aws) |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
 | #393 | Data Studio Pro | No discovery document. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
@@ -113,6 +113,18 @@ key that the operator supplies. [Universal Ledger](gcp-universal-ledger.md),
 [REST reference](https://docs.cloud.google.com/universal-ledger/reference/rest),
 [v1 discovery document](https://universalledger.googleapis.com/$discovery/rest?version=v1)
 and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-started).
+
+### VMware Cloud on AWS
+
+[#285](https://github.com/susumutomita/TenkaCloudSimulator/issues/285) was checked
+on 2026-12-26. The service has not ended: Broadcom sells it, and AWS has not resold
+it since 2024-04-30. Its Go client takes the addresses of the service and of the
+token service, so both can be the simulator. The client is under BSD-2-Clause, and
+nothing of it is copied. The optional provider serves the organization, the
+connected AWS account, compatible subnets, SDDCs, clusters, hosts and tasks as
+configuration. An SDDC is always `FAILED`, because no ESXi host, vCenter Server or
+NSX runs. NSX, vCenter, SDDC groups, billing and templates are refused.
+[Limits and sources](vmware-cloud-on-aws.md)
 
 ## Every operation performs real work or reads provider-owned data
 

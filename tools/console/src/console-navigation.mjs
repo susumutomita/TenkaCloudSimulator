@@ -26,6 +26,7 @@ import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
 import {firebaseStorageScope} from './gcp-firebase-storage.mjs';
 import {traceConfiguration} from './gcp-trace.mjs';
+import {vmwareCloudScope} from './vmware-cloud.mjs';
 
 // Console discovery only: this catalog never grants API or exercise authority.
 export const PROVIDERS = Object.freeze([
@@ -33,6 +34,7 @@ export const PROVIDERS = Object.freeze([
   {id: 'gcp', label: 'Google Cloud', defaultService: 'gcp-storage'},
   {id: 'azure', label: 'Azure', defaultService: 'azure-blob'},
   {id: 'sakura', label: 'Sakura Cloud', defaultService: 'sakura-disks'},
+  {id: 'vmware', label: 'VMware Cloud', defaultService: 'vmware-cloud'},
 ]);
 export const SERVICES = Object.freeze([
   {id: 'ec2', provider: 'aws', label: 'EC2', capability: 'ec2', route: '/ec2', keywords: 'instance compute インスタンス コンピューティング'},
@@ -88,6 +90,7 @@ export const SERVICES = Object.freeze([
   {id: 'azure-arm', provider: 'azure', label: 'Resource Manager', route: '/azure-arm', keywords: 'arm resource group subscription リソース グループ リソースグループ サブスクリプション リソースマネージャー'},
   {id: 'sakura-servers', provider: 'sakura', label: 'Servers', route: '/sakura-servers', keywords: 'sakura cloud server metadata さくらのクラウド サーバ メタデータ'},
   {id: 'sakura-disks', provider: 'sakura', label: 'Disks', route: '/sakura-disks', keywords: 'sakura cloud disk configuration storage さくらのクラウド さくら ディスク 構成 ストレージ'},
+  {id: 'vmware-cloud', provider: 'vmware', label: 'VMware Cloud on AWS', route: '/vmware-cloud', keywords: 'vmware vmc sddc cluster esxi vcenter クラスター ホスト'},
 ]);
 const timestreamProduct = Object.freeze({id: TIMESTREAM_PRODUCT_ID, provider: 'aws',
   label: TIMESTREAM_CATALOG_PRODUCT.title, category: TIMESTREAM_CATALOG_PRODUCT.category});
@@ -144,7 +147,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler, vmwareCloud: current?.vmwareCloud};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -208,6 +211,7 @@ export function serviceAvailable(id, capabilities) {
   if (service.provider === 'aws') return !!capabilities.services?.[service.capability];
   if (id === 'sakura-servers') return sakuraServerConfiguration(capabilities) !== null;
   if (service.provider === 'sakura') return sakuraConfiguration(capabilities) !== null;
+  if (service.provider === 'vmware') return vmwareCloudScope(capabilities) !== null;
   if (service.id === 'gcp-appengine') return typeof capabilities.gcpAppEngine?.endpoint === 'string' && typeof capabilities.gcpAppEngine.project === 'string'
     && capabilities.gcpAppEngine.project.length > 0 && typeof capabilities.gcpAppEngine.dataPlane === 'string';
   if (service.id === 'gcp-dns') return dnsConfigured(capabilities.gcpDns);

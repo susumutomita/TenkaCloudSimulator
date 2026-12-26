@@ -1,0 +1,27 @@
+/* VMware Cloud on AWS view. No VMware assets. */
+.vmware-cloud{color:#1b2a32;background:#fff;min-height:100vh;font:14px/1.5 system-ui,sans-serif}
+.vmware-cloud>header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:#25333d;color:#fff}
+.vmware-cloud>header>div{margin-inline-start:auto}
+.vmware-boundary{margin:0;padding:8px 16px;background:#fff4d6;border-bottom:1px solid #c99700}
+.vmware-workspace{display:grid;grid-template-columns:14rem minmax(0,1fr)}
+.vmware-workspace nav{display:flex;flex-direction:column;padding:12px 0;border-inline-end:1px solid #b3b3b3}
+.vmware-workspace nav button{min-height:36px;padding:6px 16px;text-align:start;border:0;border-inline-start:4px solid transparent;background:none;color:inherit;font:inherit}
+.vmware-workspace nav button[aria-current=page]{background:#e3f0f7;border-inline-start-color:#00648f;font-weight:600}
+.vmware-workspace main{padding:16px;min-width:0}
+.vmware-cloud h1{font-size:22px;margin:0 0 4px}
+.vmware-actions,.vmware-query,.vmware-cloud dialog footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.vmware-actions button,.vmware-query button,.vmware-cloud dialog button{min-height:32px;padding:4px 12px;border:1px solid #00648f;background:#fff;color:#00567a;font:inherit}
+.vmware-workspace button:disabled{color:#595959;border-color:#8c8c8c}
+.vmware-workspace :is(button,a,input,select,pre,summary):focus-visible{outline:2px solid #00567a;outline-offset:2px}
+.vmware-actions a{color:#00567a}
+.vmware-table{overflow-x:auto}
+.vmware-table table{width:100%;min-width:44rem;border-collapse:collapse}
+.vmware-table :is(th,td){padding:6px 8px;border-bottom:1px solid #ccc;text-align:start}
+.vmware-cloud pre{max-height:24rem;overflow:auto;padding:8px;border:1px solid #b3b3b3;background:#f7f7f7;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.vmware-error{padding:8px;border:1px solid #c21d00;background:#fff0ee}
+.vmware-notice{padding:8px;border:1px solid #00648f;background:#e3f0f7}
+.vmware-cloud dialog{width:min(36rem,100vw);max-height:90vh;overflow:auto;border:1px solid #565656}
+.vmware-field{display:grid;gap:2px;margin:8px 0}
+.vmware-workspace :is(input:not([type=checkbox],[type=radio]),select){min-height:32px;padding:4px 6px;border:1px solid #737373;background:#fff;color:inherit;font:inherit;max-width:100%}
+.vmware-workspace input:is([type=checkbox],[type=radio]){width:18px;height:18px;justify-self:start}
+@media(max-width:700px){.vmware-workspace{grid-template-columns:minmax(0,1fr)}.vmware-workspace nav{border-inline-end:0;border-bottom:1px solid #b3b3b3}}

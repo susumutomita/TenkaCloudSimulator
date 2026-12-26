@@ -21,6 +21,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/vmwarecloud"
 )
 
 type accessSession struct {
@@ -49,6 +50,9 @@ type Access struct {
 	terminalHandoffs map[[32]byte]terminalHandoff
 	terminalBrowsers map[[32]byte]terminalHandoff
 	boundBrowsers    map[[32]byte]consoleHandoff
+	vmwareTokens     map[[32]byte]vmwareSession
+	vmwareIssued     int
+	VMwareCloud      bool // The provider has an owner, so its token service exists.
 	now              func() time.Time
 }
 
@@ -64,7 +68,7 @@ func NewAccessWithRoutes(next http.Handler, operatorToken string, allowRemote bo
 		return nil, fmt.Errorf("operator token must contain 32–256 URL-safe characters")
 	}
 	sum := sha256.Sum256([]byte(operatorToken))
-	return &Access{next: next, routes: routes, sdk: newSDKAuthority(operatorToken), operator: sum, cookie: "tcsim_" + hex.EncodeToString(sum[:6]), remote: allowRemote, sessions: map[[32]byte]accessSession{}, browsers: map[[32]byte]browserSession{}, handoffs: map[[32]byte]consoleHandoff{}, terminalHandoffs: map[[32]byte]terminalHandoff{}, terminalBrowsers: map[[32]byte]terminalHandoff{}, boundBrowsers: map[[32]byte]consoleHandoff{}, now: time.Now}, nil
+	return &Access{next: next, routes: routes, sdk: newSDKAuthority(operatorToken), operator: sum, cookie: "tcsim_" + hex.EncodeToString(sum[:6]), remote: allowRemote, sessions: map[[32]byte]accessSession{}, browsers: map[[32]byte]browserSession{}, handoffs: map[[32]byte]consoleHandoff{}, terminalHandoffs: map[[32]byte]terminalHandoff{}, terminalBrowsers: map[[32]byte]terminalHandoff{}, boundBrowsers: map[[32]byte]consoleHandoff{}, vmwareTokens: map[[32]byte]vmwareSession{}, now: time.Now}, nil
 }
 func (a *Access) credential(token string) (accessSession, bool) {
 	sum := sha256.Sum256([]byte(token))
@@ -314,6 +318,10 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.next.ServeHTTP(w, r)
 		return
 	}
+	if a.VMwareCloud && r.URL.Path == vmwareCloudPath+vmwarecloud.TokenPath {
+		a.exchangeVMwareToken(w, r)
+		return
+	}
 	token := r.Header.Get("X-Simulator-Token")
 	var principal string
 	var ok bool
@@ -325,6 +333,8 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r, principal, ok = request, identity, true
+	} else if native := vmwareToken(r); native != "" {
+		principal, ok = a.vmwareIdentity(native)
 	} else if token != "" {
 		principal, ok = a.identity(token)
 		r = withLiveIdentity(r, a.identity, token, principal)
@@ -345,6 +355,10 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		if r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/_simulator/console/") || strings.HasPrefix(r.URL.Path, "/_simulator/docs/")) {
 			http.Redirect(w, r, "/_simulator/login", 303)
+			return
+		}
+		if path, found := strings.CutPrefix(r.URL.Path, vmwareCloudPath+"/"); found {
+			vmwarecloud.Unauthenticated(w, "/"+path)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

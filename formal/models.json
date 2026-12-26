@@ -1131,6 +1131,8 @@
         "tools/console/src/main.jsx",
         "tools/console/src/login.jsx",
         "internal/server/access_browser_test.go",
+        "internal/server/vmware_cloud.go",
+        "internal/server/vmware_cloud_test.go",
         "test/e2e/console_logout.py"
       ],
       "mutants": [
@@ -7051,6 +7053,13 @@
         "internal/azure/table/store.go",
         "internal/azure/table/table_test.go",
         "internal/server/azure_data.go",
+        "internal/server/vmware_cloud.go",
+        "internal/vmwarecloud/account.go",
+        "internal/vmwarecloud/provider.go",
+        "internal/vmwarecloud/provider_test.go",
+        "internal/vmwarecloud/sddc.go",
+        "internal/vmwarecloud/spec.go",
+        "internal/vmwarecloud/store.go",
         "internal/server/azure_keyvault.go"
       ],
       "mutants": [
@@ -24345,7 +24354,8 @@
         "tools/console/src/ec2-native-subnets.mjs",
         "tools/console/src/ec2-vpc-native-subnets.jsx",
         "tools/console/src/ec2-readonly.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "internal/aws/ec2_local_subnets.go"
       ],
       "mutants": [
         {
