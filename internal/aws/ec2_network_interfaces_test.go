@@ -25,6 +25,9 @@ func TestEC2AddressesBelongToTheirInterface(t *testing.T) {
 	for _, bad := range []string{"10.0.0.3", "10.0.0.15", "10.0.0.16", "x"} {
 		refused("InvalidParameterValue", "CreateNetworkInterface", in("PrivateIpAddress", bad)...)
 	}
+	// Each address belongs to the blocks of its own family.
+	refused("InvalidParameterValue", "CreateNetworkInterface", in("PrivateIpAddress", v6+"5")...)
+	refused("InvalidParameterValue", "CreateNetworkInterface", in("Ipv6Addresses.1.Ipv6Address", "10.0.0.5")...)
 	named := ok("CreateNetworkInterface", in("PrivateIpAddress", "10.0.0.5", "Ipv6AddressCount", "1")...)
 	if address := ec2Element(t, named, "ipv6Address"); !strings.HasPrefix(address, strings.TrimSuffix(v6, ":")) {
 		t.Fatal(address, v6)

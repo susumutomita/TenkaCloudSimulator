@@ -168,11 +168,11 @@ func (q *request) eniPlace(tx *sql.Tx, r *row, groups []string, want eniAddresse
 		}
 		pool.reserved = append(pool.reserved, block)
 	}
-	ipv4, err := pool.take(want.ipv4, want.moreIPv4, pool.lowestIPv4)
+	ipv4, err := pool.take(blocks[:1], want.ipv4, want.moreIPv4, pool.lowestIPv4)
 	if err != nil {
 		return err
 	}
-	ipv6, err := pool.take(want.ipv6, want.moreIPv6, pool.randomIPv6)
+	ipv6, err := pool.take(blocks[1:], want.ipv6, want.moreIPv6, pool.randomIPv6)
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,8 @@ type addressPool struct {
 }
 
 // take gives the wanted addresses, choosing where one is "", and more chosen ones.
-func (p *addressPool) take(wanted []string, more int64, choose func() (netip.Addr, bool)) ([]string, error) {
+// The blocks are those of one address family.
+func (p *addressPool) take(blocks []netip.Prefix, wanted []string, more int64, choose func() (netip.Addr, bool)) ([]string, error) {
 	// The given addresses come first, so that no choice takes one of them.
 	given := make([]netip.Addr, len(wanted)+int(more))
 	for i, text := range wanted {
@@ -237,7 +238,7 @@ func (p *addressPool) take(wanted []string, more int64, choose func() (netip.Add
 		if err != nil || address.Is4In6() || address.Zone() != "" {
 			return nil, ec2Refusal("InvalidParameterValue", "%s is not an IP address.", clip(text))
 		}
-		if !slices.ContainsFunc(p.blocks, func(b netip.Prefix) bool { return b.Contains(address) && !ec2KeepsAddress(b, address) }) {
+		if !slices.ContainsFunc(blocks, func(b netip.Prefix) bool { return b.Contains(address) && !ec2KeepsAddress(b, address) }) {
 			return nil, invalid("The address %s is not an assignable address of the subnet.", address)
 		}
 		if p.used[address] {
