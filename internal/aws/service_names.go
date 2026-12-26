@@ -7,7 +7,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -188,13 +187,13 @@ func (r *ServiceRoutes) named(hosts map[string][]serviceScope) http.Handler {
 			http.Error(w, "unknown service", http.StatusMisdirectedRequest)
 			return
 		}
-		if !r.signForHTTP1(w, request) || !r.forwardRole(w, request, scopes) {
+		// A stream in both directions does not end before its answer.
+		stream := strings.HasSuffix(request.Header.Get("X-Amz-Content-Sha256"), "-EVENTS")
+		if stream || !r.signForHTTP1(w, request) || !r.forwardRole(w, request, scopes) {
 			cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
 		}
 	})
 }
-
-var statedHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // signForHTTP1 signs a request again if a role has signed it in the form for
 // HTTP/2. The AWS Emulator speaks only HTTP/1.1. It reports whether the request
@@ -211,10 +210,7 @@ func (r *ServiceRoutes) signForHTTP1(w http.ResponseWriter, request *http.Reques
 	again := sig
 	again.headers = strings.Join(names, ";")
 	grant, live := r.roles.find(sig.key, request.Header.Get("X-Amz-Security-Token"), time.Now())
-	// A stream in both directions has no hash of its content. Its body does not end
-	// before the answer.
-	stated := request.Header.Get("X-Amz-Content-Sha256")
-	if !live || !signsItsHeaders(request, again) || stated != "" && !statedHash.MatchString(stated) {
+	if !live || !signsItsHeaders(request, again) {
 		return false
 	}
 	allowTime(w, sig.service)
