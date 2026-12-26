@@ -527,7 +527,8 @@ The container has no host port, no files of the host and no socket of the engine
 connections to `https://127.0.0.1:<port>`, the address of the SDK endpoint, travel
 through the standard streams of the engine command. This is why a build works
 with the network `none`. The variable `AWS_ENDPOINT_URL` names the endpoint, and
-the usual CA variables name a file with its certificate.
+the usual CA variables name a file with its certificate. If the simulator
+listens on port 443 or 9001, the port in the container is 20443.
 
 A `--build-host` name resolves to the loopback interface of the container. The
 simulator ends the TLS connection with a certificate that exists for one build,

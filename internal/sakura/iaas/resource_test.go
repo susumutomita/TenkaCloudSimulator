@@ -17,16 +17,31 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const zonePath = "/cloud/zone/is1a/api/cloud/1.1/"
 
+// zone returns the handlers of a new database. Each request meets the storage faults first.
+func zone(t *testing.T) (db *sql.DB, disks, servers, resources http.Handler) {
+	t.Helper()
+	store := storagefault.Open(t)
+	disk, err := NewDiskStore(store.DB, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := serverContractHandler(t, store.DB)
+	sweep := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { store.Serve(h, w, r) })
+	}
+	return store.DB, sweep(testHandler(t, disk)), sweep(server), sweep(NewResourceHandler(server))
+}
+
 // One network from creation to cleanup: what holds a resource, what a refusal leaves and
 // what goes away with a server.
 func TestNetworkRelations(t *testing.T) {
-	_, db, _ := fixture(t)
-	servers := serverContractHandler(t, db)
-	resources := NewResourceHandler(servers)
+	db, _, servers, resources := zone(t)
 	create := func(path, body string) string {
 		t.Helper()
 		for _, v := range diskCall(t, resources, "POST", zonePath+path, body, 201) {
@@ -68,10 +83,9 @@ func TestNetworkRelations(t *testing.T) {
 
 // Disks and labels of a server: one place for a disk, and nothing in use goes away.
 func TestDiskConnectionAndLabels(t *testing.T) {
-	store, db, _ := fixture(t)
-	disks, servers := testHandler(t, store), serverContractHandler(t, db)
-	resources := NewResourceHandler(servers)
-	if !resources.Serves(zonePath+"icon") || resources.Serves(zonePath+"disk") || resources.Serves("/cloud/zone/tk1a/api/cloud/1.1/icon") {
+	db, disks, servers, resources := zone(t)
+	kinds := NewResourceHandler(serverContractHandler(t, db))
+	if !kinds.Serves(zonePath+"icon") || kinds.Serves(zonePath+"disk") || kinds.Serves("/cloud/zone/tk1a/api/cloud/1.1/icon") {
 		t.Fatal("wrong routes")
 	}
 	diskCall(t, resources, "POST", zonePath+"icon", `{"Icon":{"Name":"i","Image":"`+testIcon(t)+`"}}`, 201)
@@ -115,8 +129,7 @@ func testIcon(t *testing.T) string {
 
 // Each kind keeps the fields that it accepts and refuses the others without a change.
 func TestResourceFields(t *testing.T) {
-	_, db, _ := fixture(t)
-	h := NewResourceHandler(serverContractHandler(t, db))
+	db, _, _, h := zone(t)
 	for kind, c := range map[string]struct {
 		create, update string
 		refused        map[string]int
@@ -164,9 +177,7 @@ func TestResourceFields(t *testing.T) {
 
 // Requests that must not look accepted, and the example of the reference that must work.
 func TestCreationBoundaries(t *testing.T) {
-	store, db, _ := fixture(t)
-	disks, servers := testHandler(t, store), serverContractHandler(t, db)
-	resources := NewResourceHandler(servers)
+	_, disks, servers, resources := zone(t)
 	var photo bytes.Buffer
 	if e := jpeg.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); e != nil {
 		t.Fatal(e)

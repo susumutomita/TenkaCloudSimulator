@@ -5,35 +5,31 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type harness struct {
 	*testing.T
 	*Handler
+	db    *storagefault.DB
 	owner string // the identity of the next requests
 }
 
 func newHarness(t *testing.T) *harness {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
+	db := storagefault.Open(t)
+	h, err := New(db.DB, "learner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
-	h, err := New(store.Database(), "learner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &harness{t, h, "learner"}
+	return &harness{t, h, db, "learner"}
 }
 
 // newBucket returns the key of the site account, too. The bucket is versioned.
@@ -52,9 +48,13 @@ func (h *harness) send(r *http.Request, status int) *httptest.ResponseRecorder {
 	r.URL.RawPath = r.URL.EscapedPath() // as the provider registry does
 	w := httptest.NewRecorder()
 	if strings.HasPrefix(r.URL.Path, ManagementPath) {
-		h.ServeManagement(w, r)
-	} else if !h.ServeData(w, r) {
-		h.Fatalf("%s names no site", r.URL.Path)
+		h.db.Serve(http.HandlerFunc(h.ServeManagement), w, r)
+	} else {
+		h.db.Serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !h.ServeData(w, r) {
+				h.Fatalf("%s names no site", r.URL.Path)
+			}
+		}), w, r)
 	}
 	if w.Code != status {
 		h.Fatalf("%s %s: %d, want %d: %s", r.Method, r.RequestURI, w.Code, status, w.Body)
@@ -109,7 +109,7 @@ func (h *harness) data(key [2]string, method, path, body string, status int, hea
 		uri, _, _ := strings.Cut(r.RequestURI, "?")
 		query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
 		scope := stamp[:8] + "/jp-north-1/s3/aws4_request"
-		text := digest([]byte(strings.Join([]string{method, uri, query, lines, names, digest([]byte(body))}, "\n")))
+		text := digest([]byte(strings.Join([]string{method, uri, query, lines, names, r.Header.Get("X-Amz-Content-Sha256")}, "\n")))
 		signing := []byte("AWS4" + key[1])
 		for part := range strings.SplitSeq(scope, "/") {
 			signing = mac(signing, part)

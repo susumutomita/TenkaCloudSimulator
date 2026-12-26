@@ -4,13 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type step struct {
@@ -22,12 +21,8 @@ type step struct {
 // steps sends the requests in their order. Bytes are written as {text}.
 func steps(t *testing.T, all []step) {
 	t.Helper()
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	engine, err := New(store.Database(), Config{Project: "local-project", Owner: "owner", Zones: []string{"us-central1-a", "us-east1-b"},
+	db := storagefault.Open(t)
+	engine, err := New(db.DB, Config{Project: "local-project", Owner: "owner", Zones: []string{"us-central1-a", "us-east1-b"},
 		Subject: func(context.Context) (string, bool) { return "owner", true }, Now: func() time.Time { return time.UnixMilli(1_800_000_000_000) }})
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +40,7 @@ func steps(t *testing.T, all []step) {
 		r := httptest.NewRequest(method, api+strings.Replace(path, "~", "projects/local-project", 1), strings.NewReader(encoded(s.body)))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		engine.ServeHTTP(w, r)
+		db.Serve(engine, w, r)
 		if w.Code != s.code || !strings.Contains(w.Body.String(), encoded(s.part)) {
 			t.Errorf("%s %s: %d %s, want %d with %s", s.request, s.body, w.Code, w.Body, s.code, encoded(s.part))
 		}

@@ -266,7 +266,7 @@ DEDICATED = {
     'datapipeline': ('pipeline', 'Data Pipelines', 'No pipelines', 'DataPipeline.ListPipelines'),
     'discovery': ('importTask', 'Inventory imports', 'No inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
     'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
-    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
+    'eks': ('cluster nodegroup fargateProfile accessEntry', 'Clusters', 'None', 'GET /clusters'),
     'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
     'lightsail': ('disk staticIp instance blueprint bundle', 'Lightsail instances, disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetInstances',
                   'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
@@ -655,7 +655,9 @@ def expect_record(page, record):
         table = table.filter(has=page.get_by_role('columnheader', name=column, exact=True))
     row = table.locator('tbody tr').filter(has=page.get_by_text(next(iter(record.values())), exact=True))
     expect(row).to_have_count(1)
-    columns = [text.strip() for text in row.locator('xpath=ancestor::table[1]').get_by_role('columnheader').all_inner_texts()]
+    columns = []
+    while not columns:  # A row that the table replaced meanwhile has no table. The next call waits for the new one.
+        columns = row.evaluate("row => Array.from(row.closest('table')?.tHead.querySelectorAll('th') ?? [], th => th.innerText.trim())")
     for column, value in record.items():
         expect(row.locator(':scope > td, :scope > th').nth(columns.index(column))).to_have_text(value)
 

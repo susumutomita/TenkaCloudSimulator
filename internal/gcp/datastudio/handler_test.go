@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const sampleFile = `{"user":"Ana@Example.com","assets":[
@@ -20,11 +20,8 @@ const sampleFile = `{"user":"Ana@Example.com","assets":[
  {"name":"d1","assetType":"DATA_SOURCE","title":"Orders","owner":"ana@example.com","creator":"ana@example.com","createTime":"2026-09-01T00:00:00Z","updateTime":"2026-11-02T00:00:00Z"}]}`
 
 func TestDataStudio(t *testing.T) {
-	store, err := core.New(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	db := storagefault.Open(t)
+	var err error
 	start := func(file string) *Handler {
 		cfg := Config{Project: "demo", Owner: "owner", Subject: func(context.Context) (string, bool) { return "owner", true }}
 		if file != "" {
@@ -32,7 +29,7 @@ func TestDataStudio(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		h, err := New(store.Database(), cfg)
+		h, err := New(db.DB, cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +40,7 @@ func TestDataStudio(t *testing.T) {
 	send := func(code int, method, path, body, want string) map[string]any {
 		t.Helper()
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(method, Prefix+path, strings.NewReader(body)))
+		db.Serve(h, w, httptest.NewRequest(method, Prefix+path, strings.NewReader(body)))
 		if w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("%s %s %s: %d %s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}

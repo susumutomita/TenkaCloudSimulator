@@ -4,35 +4,31 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // A launch that the built-in template cannot do is refused, and a job whose
 // input or output is not there fails with its reason.
 func TestLaunchesAndJobsAreChecked(t *testing.T) {
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := storage.New(db.Database(), storage.Config{Environment: "local", Projects: []storage.Project{{ID: "demo-project", Number: "1"}},
+	db := storagefault.Open(t)
+	if _, err := storage.New(db.DB, storage.Config{Environment: "local", Projects: []storage.Project{{ID: "demo-project", Number: "1"}},
 		AuthorizeTx: func(context.Context, *sql.Tx, storage.Actor, string, storage.Resource) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
-	e, err := New(db.Database(), Config{Environment: "local", Project: "demo-project", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
+	e, err := New(db.DB, Config{Environment: "local", Project: "demo-project", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
 		Subject: func(context.Context) (string, bool) { return "owner", true }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Database().Exec("INSERT INTO gcp_storage_buckets(environment,name,project,location,created) VALUES('local','texts','demo-project','US','2026-01-01T00:00:00Z')"); err != nil {
+	if _, err := db.DB.Exec("INSERT INTO gcp_storage_buckets(environment,name,project,location,created) VALUES('local','texts','demo-project','US','2026-01-01T00:00:00Z')"); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"in/a.txt", "zip/a.gz"} {
@@ -42,11 +38,12 @@ func TestLaunchesAndJobsAreChecked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	serve := func(w http.ResponseWriter, r *http.Request) { db.Serve(e, w, r) }
 	send := func(code int, method, path, body, want string) string {
 		t.Helper()
 		r, w := httptest.NewRequest(method, path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
-		if e.ServeHTTP(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
+		if serve(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s %s %.300s: %d %s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}
 		return w.Body.String()
@@ -137,13 +134,14 @@ func TestLaunchesAndJobsAreChecked(t *testing.T) {
 	}
 	run()
 	send(200, "GET", base+"jobs/"+id+"?view=JOB_VIEW_ALL", "", `"currentState":"JOB_STATE_CANCELLED"`)
-	if _, err := storage.ReadProjectObject(t.Context(), db.Database(), "local", "demo-project", "texts", "out/n-00000-of-00001", 1<<20); err == nil {
+	if _, err := storage.ReadProjectObject(t.Context(), db.DB, "local", "demo-project", "texts", "out/n-00000-of-00001", 1<<20); err == nil {
 		t.Error("the cancelled job wrote its output")
 	}
 
 	// Run works until its context ends, and a launch wakes it.
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan struct{})
+	serve = e.ServeHTTP // no faults while the worker writes
 	go func() { e.Run(ctx); close(stopped) }()
 	id = create(in, out)
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(5 * time.Millisecond) {

@@ -212,13 +212,17 @@ def run_crossprovider_console():
                     view.get_by_role('button', name='Delete object '+object_name, exact=True).click()
                     view.get_by_label('Type the exact object name to confirm', exact=True).fill(object_name)
                     audit(owner, 'gcp-delete', width)
-                    view.get_by_role('button', name='Delete', exact=True).click()
+                    with owner.expect_response(lambda response: response.request.method=='DELETE' and response.url.split('?',1)[0]==a+metadata_path) as removed:
+                        view.get_by_role('button', name='Delete', exact=True).click()
+                    assert removed.value.status == 204
                     expect(view.get_by_role('button', name='Download '+object_name, exact=True)).to_have_count(0)
                     gcp_media(a,operator,bucket,object_name,404)
                     view.get_by_role('button', name='Back to buckets', exact=True).click()
                     view.get_by_role('button', name='Delete bucket '+bucket, exact=True).click()
                     view.get_by_label('Type the exact bucket name to confirm', exact=True).fill(bucket)
-                    view.get_by_role('button', name='Delete', exact=True).click()
+                    with owner.expect_response(lambda response: response.request.method=='DELETE' and response.url.split('?',1)[0]==a+GCP+'/b/'+bucket) as removed:
+                        view.get_by_role('button', name='Delete', exact=True).click()
+                    assert removed.value.status == 204
                     expect(view.get_by_role('button', name=bucket, exact=True)).to_have_count(0)
                     assert not json.loads(native(a,operator,'GET',GCP+'/b?project=tenkacloud-local')[0])['items'], 'Deleted bucket remains in actual project list'
                     # The owner learns that nobody holds the name; other identities get403.

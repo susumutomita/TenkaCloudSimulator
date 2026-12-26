@@ -7,12 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // wire returns a length-delimited field of a protocol buffer.
@@ -58,12 +57,8 @@ func TestOtherContentIsRefused(t *testing.T) {
 
 // Agents and other clients get a reason for what the service does not take.
 func TestRequestsAreChecked(t *testing.T) {
-	db, err := core.New(filepath.Join(t.TempDir(), "team.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	e, err := New(db.Database(), Config{Project: "profiler-local", Owner: "owner", Now: func() time.Time { return time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC) },
+	db := storagefault.Open(t)
+	e, err := New(db.DB, Config{Project: "profiler-local", Owner: "owner", Now: func() time.Time { return time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC) },
 		Subject: func(context.Context) (string, bool) { return "owner", true }})
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +67,7 @@ func TestRequestsAreChecked(t *testing.T) {
 		t.Helper()
 		r, w := httptest.NewRequest(method, path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
-		if e.ServeHTTP(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
+		if db.Serve(e, w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s %s %.200s: %d %s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}
 		return w.Body.String()
