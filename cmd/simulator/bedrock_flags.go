@@ -21,7 +21,7 @@ const (
 // listener and reads no environment variable; run validates before startup.
 type bedrockCLIFlags struct {
 	backend, ollamaURL, appleHelper                                           string
-	models                                                                    []string
+	models, claudeModels                                                      []string
 	timeout                                                                   time.Duration
 	concurrency                                                               int
 	backendSet, urlSet, appleHelperSet, modelsSet, timeoutSet, concurrencySet bool
@@ -56,6 +56,10 @@ func registerBedrockFlags(set *flag.FlagSet) (*bedrockCLIFlags, error) {
 	})
 	set.Func("bedrock-model", "Repeatable operator mapping MODEL_ID=LOCAL_MODEL, for example anthropic.claude-3-haiku-20240307-v1:0=llama3.2:1b (models are never downloaded)", func(value string) error {
 		values.models, values.modelsSet = append(values.models, value), true
+		return nil
+	})
+	set.Func("claude-platform-model", "Repeatable operator mapping MODEL_ID=LOCAL_MODEL for Claude Platform on AWS, for example claude-sonnet-4-6=llama3.2:1b (the local model answers, not Claude)", func(value string) error {
+		values.claudeModels, values.modelsSet = append(values.claudeModels, value), true
 		return nil
 	})
 	set.Func("bedrock-runtime-timeout", "Per-request local generation deadline, "+inference.MinTimeout.String()+"–"+inference.MaxTimeout.String()+" (default "+defaultBedrockTimeout.String()+")", func(value string) error {
@@ -119,19 +123,31 @@ func validateBedrockFlags(values bedrockCLIFlags, unsafeNoAuth bool) (*aws.Bedro
 	default:
 		return nil, errors.New("--bedrock-runtime-backend must be ollama or apple")
 	}
-	if len(values.models) == 0 {
-		return nil, errors.New("--bedrock-runtime-backend requires at least one --bedrock-model MODEL_ID=LOCAL_MODEL mapping")
+	if !values.modelsSet {
+		return nil, errors.New("--bedrock-runtime-backend requires at least one --bedrock-model or --claude-platform-model MODEL_ID=LOCAL_MODEL mapping")
 	}
-	models := make(map[string]string, len(values.models))
-	for _, mapping := range values.models {
+	models, err := modelMappings("--bedrock-model", values.models)
+	if err != nil {
+		return nil, err
+	}
+	claude, err := modelMappings("--claude-platform-model", values.claudeModels)
+	if err != nil {
+		return nil, err
+	}
+	return aws.NewBedrockRuntime(aws.BedrockRuntimeConfig{Backend: backend, Models: models, ClaudeModels: claude, Timeout: values.timeout, Concurrency: values.concurrency})
+}
+
+func modelMappings(name string, values []string) (map[string]string, error) {
+	models := make(map[string]string, len(values))
+	for _, mapping := range values {
 		id, local, ok := strings.Cut(mapping, "=")
 		if !ok || id == "" || local == "" {
-			return nil, errors.New("--bedrock-model must be MODEL_ID=LOCAL_MODEL")
+			return nil, fmt.Errorf("%s must be MODEL_ID=LOCAL_MODEL", name)
 		}
 		if _, duplicate := models[id]; duplicate {
-			return nil, fmt.Errorf("--bedrock-model maps %s more than once", id)
+			return nil, fmt.Errorf("%s maps %s more than once", name, id)
 		}
 		models[id] = local
 	}
-	return aws.NewBedrockRuntime(aws.BedrockRuntimeConfig{Backend: backend, Models: models, Timeout: values.timeout, Concurrency: values.concurrency})
+	return models, nil
 }

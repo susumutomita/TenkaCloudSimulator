@@ -202,29 +202,47 @@ func anthropicText(raw json.RawMessage, where string) (string, *bedrockError) {
 	return strings.Join(texts, "\n"), nil
 }
 
+// anthropicFields are the members of one Anthropic Messages body.
+type anthropicFields map[string]json.RawMessage
+
+func decodeAnthropic(data []byte, required, optional []string) (anthropicFields, *bedrockError) {
+	if failure := bedrockValidBody(data); failure != nil {
+		return nil, failure
+	}
+	fields, failure := bedrockObject(data, "The Anthropic Messages body", append(optional, required...)...)
+	if failure != nil {
+		return nil, failure
+	}
+	for _, name := range required {
+		if fields[name] == nil {
+			return nil, bedrockInvalid("%s is required.", name)
+		}
+	}
+	return fields, nil
+}
+
 // parseAnthropicInvoke decodes an InvokeModel body in the Anthropic Claude
 // Messages shape used by Bedrock.
 func parseAnthropicInvoke(data []byte) (inference.Request, *bedrockError) {
-	var request inference.Request
-	if failure := bedrockValidBody(data); failure != nil {
-		return request, failure
-	}
-	fields, failure := bedrockObject(data, "The Anthropic Messages body", "anthropic_version", "max_tokens", "messages", "system", "temperature", "top_p", "top_k")
+	fields, failure := decodeAnthropic(data, []string{"anthropic_version", "max_tokens", "messages"}, []string{"system", "temperature", "top_p", "top_k"})
 	if failure != nil {
-		return request, failure
-	}
-	for _, required := range []string{"anthropic_version", "max_tokens", "messages"} {
-		if fields[required] == nil {
-			return request, bedrockInvalid("%s is required.", required)
-		}
+		return inference.Request{}, failure
 	}
 	version, failure := bedrockString(fields["anthropic_version"], "anthropic_version")
 	if failure != nil {
-		return request, failure
+		return inference.Request{}, failure
 	}
 	if version != bedrockAnthropicVersion {
-		return request, bedrockInvalid("anthropic_version must be %s.", bedrockAnthropicVersion)
+		return inference.Request{}, bedrockInvalid("anthropic_version must be %s.", bedrockAnthropicVersion)
 	}
+	return fields.request()
+}
+
+// request translates the conversation and the settings of a body that
+// decodeAnthropic accepted.
+func (fields anthropicFields) request() (inference.Request, *bedrockError) {
+	var request inference.Request
+	var failure *bedrockError
 	if request.MaxTokens, failure = bedrockInteger(fields["max_tokens"], "max_tokens", 1, BedrockMaxOutputTokens); failure != nil {
 		return request, failure
 	}

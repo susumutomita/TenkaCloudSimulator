@@ -95,7 +95,7 @@ func privatePostgresPeerIngress(ctx context.Context, tx *sql.Tx, net EC2NetworkS
 				if err != nil {
 					return errGuestLease
 				}
-				if rule.Protocol == "tcp" && rule.FromPort <= 5432 && rule.ToPort >= 5432 && prefix.Contains(ip) {
+				if rule.Protocol == "tcp" && *rule.FromPort <= 5432 && *rule.ToPort >= 5432 && prefix.Contains(ip) {
 					allowed = true
 				}
 			}

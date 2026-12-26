@@ -43,6 +43,7 @@ var prefixListOps = []Op{
 	ec2Describe("DescribeManagedPrefixLists", prefixListKind, "PrefixListIds", map[string]string{
 		"owner-id": "OwnerId", "prefix-list-id": "PrefixListId", "prefix-list-name": "PrefixListName"}),
 	{Name: "GetManagedPrefixListEntries", Kind: Native, Handle: (*request).ec2PrefixListEntries},
+	{Name: "GetManagedPrefixListAssociations", Kind: Native, Handle: (*request).ec2PrefixListAssociations},
 	{Name: "ModifyManagedPrefixList", Kind: Update, Resource: prefixListKind, Lookup: "PrefixListId", By: "id",
 		Fields: []string{"PrefixListName", "MaxEntries"}, Accept: []string{"CurrentVersion", "AddEntries", "RemoveEntries"},
 		Check: checkPrefixListChange, Record: changePrefixList},
@@ -53,7 +54,7 @@ var prefixListOps = []Op{
 }
 
 var prefixListBounds = []string{
-	"Customer-managed prefix lists keep up to 1,000 entries and the last 1,000 versions, 100 lists per Region. An entry needs a CIDR block without host bits. A change is complete when it is answered. The entries of all versions count towards the metadata budget of the catalog. A list is a record: no route, security group or transit gateway can name it. There are no AWS-managed prefix lists, no IPAM resolver and no use of a list of another account. A CurrentVersion that is not the current one answers IncorrectState; adding an entry that the list has, or removing one that it does not have, answers InvalidParameterValue.",
+	"Customer-managed prefix lists keep up to 1,000 entries and the last 1,000 versions, 100 lists per Region. An entry needs a CIDR block without host bits. A change is complete when it is answered. The entries of all versions count towards the metadata budget of the catalog. A list is a record. Rules of security groups can name it, and it cannot be deleted before them; no route or transit gateway can name one. There are no AWS-managed prefix lists, no IPAM resolver and no use of a list of another account. A CurrentVersion that is not the current one answers IncorrectState; adding an entry that the list has, or removing one that it does not have, answers InvalidParameterValue.",
 }
 
 func checkPrefixList(input map[string]any) error {
@@ -182,6 +183,11 @@ func changePrefixList(q *request, tx *sql.Tx, r *row) error {
 		next[cidr] = description
 	}
 	r.Document["State"] = "modify-complete"
+	if _, resized := q.input["MaxEntries"]; resized {
+		if err := sgFitsResized(tx, *r); err != nil {
+			return err
+		}
+	}
 	if len(added)+len(removed) == 0 {
 		return prefixListFits(r, entries)
 	}
@@ -247,7 +253,14 @@ func putPrefixListVersion(tx *sql.Tx, r *row, version int64, entries, next map[s
 }
 
 func deletePrefixList(_ *request, tx *sql.Tx, r *row) error {
-	_, err := tx.Exec("DELETE FROM aws_ec2_prefix_list_entries WHERE region=? AND list=?", r.Region, r.ID)
+	naming, err := sgRulesNaming(tx, r.Region, r.ID)
+	if err != nil {
+		return err
+	}
+	if len(naming) > 0 {
+		return ec2Refusal("DependencyViolation", "The rule %s of the security group %s still names the prefix list %s.", naming[0].ID, naming[0].Parent, r.ID)
+	}
+	_, err = tx.Exec("DELETE FROM aws_ec2_prefix_list_entries WHERE region=? AND list=?", r.Region, r.ID)
 	return err
 }
 

@@ -459,7 +459,7 @@ func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, s
 		point.Number, before = last.Number+1, last.Disks
 	}
 	if report.Full {
-		if err := deletePoints(tx, q.region, points); err != nil {
+		if err := deletePoints(tx, q.now(), q.region, points); err != nil {
 			return point, err
 		}
 		points, before = nil, nil
@@ -492,7 +492,7 @@ func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, s
 	}
 	points = append(points, point)
 	if extra := len(points) - keep; extra > 0 {
-		if err := deletePoints(tx, q.region, points[:extra]); err != nil {
+		if err := deletePoints(tx, q.now(), q.region, points[:extra]); err != nil {
 			return point, err
 		}
 		points = points[extra:]
@@ -545,12 +545,20 @@ func blockDigest(blocks map[int64][]byte) string {
 }
 
 // deletePoints deletes the EBS snapshots of points. A snapshot that was already
-// deleted through Amazon EC2 is no reason to keep the others.
-func deletePoints(tx *sql.Tx, region string, points []recoveryPoint) error {
+// deleted through Amazon EC2, or that is locked there, is no reason to keep the
+// others.
+func deletePoints(tx *sql.Tx, now time.Time, region string, points []recoveryPoint) error {
+	if len(points) == 0 {
+		return nil
+	}
+	rules, err := rbinRulesOf(tx, region)
+	if err != nil {
+		return err
+	}
 	for _, point := range points {
 		for _, disk := range point.Disks {
-			var gone *EBSFailure
-			if err := DeleteEBS(tx, "snapshot", region, disk.Snapshot); err != nil && !errors.As(err, &gone) {
+			var refused *EBSFailure
+			if err := rules.delete(tx, now, "snapshot", region, disk.Snapshot); err != nil && !errors.As(err, &refused) {
 				return err
 			}
 		}
@@ -573,12 +581,12 @@ func setReplication(server row, state string, disks []any) {
 
 // endReplication deletes the points in time of a server and what it reports
 // about replicated data.
-func endReplication(tx *sql.Tx, server *row, state string) error {
+func endReplication(tx *sql.Tx, now time.Time, server *row, state string) error {
 	points, err := recoveryPoints(*server)
 	if err != nil {
 		return err
 	}
-	if err := deletePoints(tx, server.Region, points); err != nil {
+	if err := deletePoints(tx, now, server.Region, points); err != nil {
 		return err
 	}
 	delete(server.Document, "recoveryPoints")

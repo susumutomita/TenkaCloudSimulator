@@ -196,24 +196,11 @@ marker. Delete requires the exact `GroupId` resource ARN. Stack-owned groups
 cannot be adopted or deleted through this API. There is no default group,
 implicit egress or packet execution. A regional [Application Load Balancer](elb.md) may reference the group as placement configuration; EC2 refuses deletion until every referencing ALB is deleted.
 
-For this detached profile, `AuthorizeSecurityGroupIngress`,
-`AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` and
-`RevokeSecurityGroupEgress` accept an explicit `GroupId`, exactly one
-`IpPermissions` entry with protocol `tcp`, an inclusive port range of 1–65535,
-and one canonical `IpRanges.CidrIp` contained within the first IPv4 CIDR of the owning VPC.
-Each operation requires its own `ec2:` action on the exact group's ARN.
-A duplicate tuple or a missing revoke returns a refusal, not success. Up to
-60 rules per direction are saved; describing the group reports both actual
-saved directions (egress is omitted when empty). Rules survive database
-reopen and are removed atomically with that group. They do not appear in the
-guest network-policy record and do not affect packets.
-
-The native APIs reject CloudFormation-owned groups, IPv6, UDP/ICMP, all-protocol
-or externally addressed ranges, group/prefix-list targets, multiple permissions
-or ranges in one call, tags and descriptions on rules, group-name selectors,
-rule-ID forms, and `DryRun=true`. `DescribeSecurityGroupRules` and
-`ModifySecurityGroupRules` are outside this subset. Use `DescribeSecurityGroups`
-to verify saved tuples; local mutation receipts are not firewall attestations.
+The rules of such a group have IDs, tags and every kind of source; see
+[Security group rules](ec2-vpc-security-group-rules.md). They are saved records: they do
+not appear in the guest network-policy record and do not affect packets. Deleting the
+group deletes its rules in the same transaction. CloudFormation-owned groups refuse these
+operations.
 
 In an ordinary signed-in Console, select a VPC in **VPC → Resource details →
 Security groups**. CloudFormation-owned VPCs show their saved rules and tags

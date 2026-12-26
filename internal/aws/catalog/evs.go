@@ -12,20 +12,22 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Amazon Elastic VMware Service (evs): environment requests stored as
-// configuration metadata. Creating an environment in AWS validates DNS,
-// provisions VLAN subnets and bare-metal ESX hosts and deploys VMware Cloud
-// Foundation over several hours. The simulator does none of that, so every
-// environment stays CREATING, no host or VLAN is provisioned, and the list
-// operations on hosts and VLANs answer the documented ValidationException for
-// an environment that is still initializing. docs/aws-evs.md lists every rule,
-// where it comes from and which rules could not be checked.
+// Amazon Elastic VMware Service (evs). With vcfVersion SELF_DEPLOYED, AWS
+// provisions only the VLAN subnets, which the simulator's EC2 store can hold:
+// such an environment is CREATED (evs_selfdeployed.go). With a VCF version, AWS
+// also provisions bare-metal ESX hosts and deploys VMware Cloud Foundation over
+// several hours. The simulator does none of that, so such an environment stays
+// CREATING, and the operations on its hosts and VLANs answer the documented
+// ValidationException for an environment that is still initializing.
+// docs/aws-evs.md lists every rule, where it comes from and which rules could
+// not be checked.
 const evsModel = "evs"
 
 const evsSchema = `
@@ -50,7 +52,7 @@ const (
 	evsDefaultPage = 100
 	// The model documents that a pagination token expires after 24 hours.
 	evsTokenLifetime = 24 * time.Hour
-	// Reported for every environment: the simulator deploys nothing.
+	// Reported for every environment with a VCF version: nothing is deployed.
 	evsStateDetails = "The simulator stores this environment request as configuration metadata. It does not validate DNS, provision VLAN subnets or ESX hosts, or deploy VMware Cloud Foundation, so the environment stays CREATING."
 )
 
@@ -75,6 +77,19 @@ type evsEnvironment struct {
 	Document            map[string]any
 	Tags                map[string]string
 	CreatedMS, Modified int64
+	// Hosts and Vlans are the outputs that a SELF_DEPLOYED environment stores.
+	// The other environments store the hosts and VLANs of their request.
+	Hosts, Vlans []any
+}
+
+func (env evsEnvironment) selfDeployed() bool { return env.Document["vcfVersion"] == evsSelfDeployed }
+
+// state is derived, so that a row of an earlier version keeps its meaning.
+func (env evsEnvironment) state() string {
+	if env.selfDeployed() {
+		return "CREATED"
+	}
+	return "CREATING"
 }
 
 // evsValidation refuses input that breaks a documented rule; the model
@@ -130,12 +145,18 @@ func evsCheckCreate(input map[string]any) error {
 	if name, ok := input["environmentName"].(string); ok && !evsNameStart.MatchString(name) {
 		return evsValidation("environmentName %s must start with an alphanumeric character.", name)
 	}
+	if err := evsCheckMode(input); err != nil {
+		return err
+	}
 	// VcfHostnames: "Each hostname must be unique" (compared without case,
 	// as DNS names are).
 	appliances, _ := input["vcfHostnames"].(map[string]any)
 	used := map[string]string{}
 	for _, member := range evsAppliances {
-		name, _ := appliances[member].(string)
+		name, given := appliances[member].(string)
+		if !given {
+			break // SELF_DEPLOYED names no appliances
+		}
 		if other, ok := used[strings.ToLower(name)]; ok {
 			return evsValidation("vcfHostnames.%s %s repeats vcfHostnames.%s; each VCF hostname must be unique.", member, name, other)
 		}
@@ -174,6 +195,9 @@ func evsCheckCreate(input map[string]any) error {
 			}
 		}
 		prefixes, names = append(prefixes, prefix), append(names, member)
+		if input["vcfVersion"] == evsSelfDeployed && slices.Contains([]string{"vMotion", "vSan", "vTep"}, member) && prefix.Bits() != prefixes[0].Bits() {
+			return evsValidation("initialVlans.%s.cidr %s must have the size of initialVlans.vmkManagement.cidr.", member, text)
+		}
 	}
 	if public, _ := vlans["isHcxPublic"].(bool); public {
 		if _, ok := vlans["hcxNetworkAclId"]; !ok {
@@ -210,16 +234,17 @@ func evsNewID() string {
 // evsLoad reads one environment of the request's Region by its ID.
 func (q *request) evsLoad(db evsQuerier, id string) (evsEnvironment, error) {
 	env := evsEnvironment{ID: id}
-	var document, tags string
-	err := db.QueryRowContext(q.ctx, "SELECT document,tags,created_ms,modified_ms FROM aws_evs_environments WHERE id=? AND region=?", id, q.region).
-		Scan(&document, &tags, &env.CreatedMS, &env.Modified)
+	var document, tags, hosts, vlans string
+	err := db.QueryRowContext(q.ctx, "SELECT document,tags,hosts,vlans,created_ms,modified_ms FROM aws_evs_environments WHERE id=? AND region=?", id, q.region).
+		Scan(&document, &tags, &hosts, &vlans, &env.CreatedMS, &env.Modified)
 	if errors.Is(err, sql.ErrNoRows) {
 		return env, evsNotFound(id, "Environment "+id+" was not found.")
 	}
 	if err != nil {
 		return env, err
 	}
-	if json.Unmarshal([]byte(document), &env.Document) != nil || env.Document == nil || json.Unmarshal([]byte(tags), &env.Tags) != nil || env.Tags == nil {
+	if json.Unmarshal([]byte(document), &env.Document) != nil || env.Document == nil || json.Unmarshal([]byte(tags), &env.Tags) != nil || env.Tags == nil ||
+		env.selfDeployed() && (json.Unmarshal([]byte(hosts), &env.Hosts) != nil || json.Unmarshal([]byte(vlans), &env.Vlans) != nil) {
 		return env, errors.New("stored Amazon EVS environment is damaged")
 	}
 	return env, nil
@@ -229,6 +254,9 @@ func (q *request) evsLoad(db evsQuerier, id string) (evsEnvironment, error) {
 func (q *request) evsDescribe(env evsEnvironment, state string, modified int64) map[string]any {
 	out := map[string]any{"environmentId": env.ID, "environmentArn": q.evsARN(env.ID), "environmentState": state,
 		"stateDetails": evsStateDetails, "createdAt": evsTime(env.CreatedMS), "modifiedAt": evsTime(modified)}
+	if env.selfDeployed() {
+		out["stateDetails"], out["environmentStatus"] = evsSelfDeployedDetails, "UNKNOWN"
+	}
 	for _, member := range evsEchoed {
 		if value, ok := env.Document[member]; ok {
 			out[member] = value
@@ -238,8 +266,11 @@ func (q *request) evsDescribe(env evsEnvironment, state string, modified int64) 
 }
 
 func (q *request) evsSummary(env evsEnvironment) map[string]any {
-	out := map[string]any{"environmentId": env.ID, "environmentArn": q.evsARN(env.ID), "environmentState": "CREATING",
+	out := map[string]any{"environmentId": env.ID, "environmentArn": q.evsARN(env.ID), "environmentState": env.state(),
 		"createdAt": evsTime(env.CreatedMS), "modifiedAt": evsTime(env.Modified)}
+	if env.selfDeployed() {
+		out["environmentStatus"] = "UNKNOWN"
+	}
 	for _, member := range []string{"environmentName", "vcfVersion"} {
 		if value, ok := env.Document[member]; ok {
 			out[member] = value
@@ -284,21 +315,15 @@ func (q *request) evs() (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return q.evsProject(map[string]any{"environment": q.evsDescribe(env, "CREATING", env.Modified)})
+		return q.evsProject(map[string]any{"environment": q.evsDescribe(env, env.state(), env.Modified)})
 	case "DeleteEnvironment":
 		return q.evsDelete(id)
 	case "CreateEnvironmentHost":
-		// The model declares no ResourceNotFoundException for this operation, so
-		// a missing environment resolves to its ValidationException.
-		if _, err := q.evsLoad(q.e.store.db, id); err != nil {
-			return nil, err
-		}
-		return nil, evsStateRefusal("validation", "Environment %s is not deployed: CreateEnvironmentHost can only be used after the environment is deployed, and the simulator never deploys VMware Cloud Foundation.", id)
+		return q.evsCreateHost(id)
+	case "DeleteEnvironmentHost":
+		return q.evsDeleteHost(id)
 	default: // ListEnvironmentHosts, ListEnvironmentVlans
-		if _, err := q.evsLoad(q.e.store.db, id); err != nil {
-			return nil, err
-		}
-		return nil, evsStateRefusal("validation", "Environment %s is still initializing (CREATING); its hosts and VLANs cannot be listed until it is deployed, which the simulator never does.", id)
+		return q.evsListParts(id)
 	}
 }
 
@@ -321,6 +346,11 @@ func (q *request) evsCreate() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.input["vcfVersion"] == evsSelfDeployed {
+		if err := q.evsAuthorizeSubnets(); err != nil {
+			return nil, err
+		}
+	}
 	document := map[string]any{}
 	for _, member := range evsEchoed {
 		if value, ok := q.input[member]; ok {
@@ -331,8 +361,7 @@ func (q *request) evsCreate() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	hostsText, _ := json.Marshal(q.input["hosts"])
-	vlansText, _ := json.Marshal(q.input["initialVlans"])
+	env := evsEnvironment{ID: id, Document: document}
 	name, hasName := q.input["environmentName"].(string)
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
@@ -352,23 +381,24 @@ func (q *request) evsCreate() (map[string]any, error) {
 				return evsValidation("An environment named %s already exists in this Region.", name)
 			}
 		}
-		hosts, _ := q.input["hosts"].([]any)
-		for _, item := range hosts {
-			host, _ := item.(map[string]any)["hostName"].(string)
-			var owner string
-			err := tx.QueryRowContext(q.ctx, "SELECT environment FROM aws_evs_host_names WHERE region=? AND host_name=?", q.region, strings.ToLower(host)).Scan(&owner)
-			if err == nil {
-				return evsValidation("Host name %s is already used by environment %s; host DNS hostnames must be unique across Amazon EVS environments.", host, owner)
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-		}
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return err
 		}
 		now := q.now().UnixMilli()
+		env.CreatedMS, env.Modified = now, now
+		hosts, vlans := q.input["hosts"], q.input["initialVlans"]
+		if env.selfDeployed() {
+			if err := q.evsVPCFree(tx); err != nil {
+				return err
+			}
+			if vlans, err = q.evsProvideVlans(tx, env); err != nil {
+				return err
+			}
+			hosts = []any{}
+		}
+		hostsText, _ := json.Marshal(hosts)
+		vlansText, _ := json.Marshal(vlans)
 		var stored any
 		if hasName {
 			stored = name
@@ -377,13 +407,12 @@ func (q *request) evsCreate() (map[string]any, error) {
 			id, q.region, stored, string(documentText), string(hostsText), string(vlansText), jsonMarshalTags(tags), now, now, seq)); err != nil {
 			return err
 		}
-		for _, item := range hosts {
+		for _, item := range hosts.([]any) {
 			host, _ := item.(map[string]any)["hostName"].(string)
-			if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_evs_host_names(region,host_name,environment) VALUES(?,?,?)", q.region, strings.ToLower(host), id)); err != nil {
+			if err := q.evsTakeHostName(tx, id, host); err != nil {
 				return err
 			}
 		}
-		env := evsEnvironment{ID: id, Document: document, CreatedMS: now, Modified: now}
 		out, err = q.evsProject(map[string]any{"environment": q.evsDescribe(env, "CREATING", now)})
 		return err
 	})
@@ -393,14 +422,32 @@ func (q *request) evsCreate() (map[string]any, error) {
 	return out, nil
 }
 
-// evsDelete removes an environment at once. It has no host, VLAN or secret
-// to tear down, so it is reported DELETED and is gone from later reads.
+// evsTakeHostName keeps a host name unique in the Region.
+func (q *request) evsTakeHostName(tx *sql.Tx, id, host string) error {
+	var owner string
+	err := tx.QueryRowContext(q.ctx, "SELECT environment FROM aws_evs_host_names WHERE region=? AND host_name=?", q.region, strings.ToLower(host)).Scan(&owner)
+	if err == nil {
+		return evsValidation("Host name %s is already used by environment %s; host DNS hostnames must be unique across Amazon EVS environments.", host, owner)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_evs_host_names(region,host_name,environment) VALUES(?,?,?)", q.region, strings.ToLower(host), id))
+}
+
+// evsDelete removes an environment at once, with the VLAN subnets that it made,
+// so it is reported DELETED and is gone from later reads.
 func (q *request) evsDelete(id string) (map[string]any, error) {
 	var out map[string]any
 	err := q.commit(func(tx *sql.Tx) error {
 		env, err := q.evsLoad(tx, id)
 		if err != nil {
 			return err
+		}
+		if env.selfDeployed() {
+			if err := q.evsReleaseVlans(tx, env); err != nil {
+				return err
+			}
 		}
 		if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_evs_environments WHERE id=? AND region=?", id, q.region)); err != nil {
 			return err
@@ -424,7 +471,11 @@ func (q *request) evsPageScope() string {
 		}
 	}
 	sort.Strings(states)
-	sum := sha256.Sum256([]byte(q.op.Name + "\x00" + q.region + "\x00" + q.principal + "\x00" + strings.Join(states, ",")))
+	scope := q.op.Name + "\x00" + q.region + "\x00" + q.principal + "\x00" + strings.Join(states, ",")
+	if id, ok := q.input["environmentId"].(string); ok {
+		scope += "\x00" + id
+	}
+	sum := sha256.Sum256([]byte(scope))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -450,33 +501,32 @@ func (q *request) evsAfter(token string) (int64, error) {
 	return int64(after), nil
 }
 
-func (q *request) evsList() (map[string]any, error) {
-	limit := evsDefaultPage
+// evsPage reads the size of a page and the position after which it begins.
+func (q *request) evsPage() (limit int, after int64, err error) {
+	limit = evsDefaultPage
 	if n, ok := q.input["maxResults"].(int64); ok {
 		limit = int(n)
 	}
-	var after int64
 	if token, ok := q.input["nextToken"].(string); ok {
-		var err error
-		if after, err = q.evsAfter(token); err != nil {
-			return nil, err
-		}
+		after, err = q.evsAfter(token)
+	}
+	return limit, after, err
+}
+
+func (q *request) evsList() (map[string]any, error) {
+	limit, after, err := q.evsPage()
+	if err != nil {
+		return nil, err
 	}
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	// Every stored environment is CREATING; a state filter that omits it
-	// matches nothing. An empty filter list filters nothing.
-	if list, ok := q.input["state"].([]any); ok && len(list) > 0 {
-		matches := false
-		for _, state := range list {
-			matches = matches || state == "CREATING"
-		}
-		if !matches {
-			return q.evsProject(map[string]any{"environmentSummaries": []any{}})
-		}
-	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT id,document,tags,created_ms,modified_ms,seq FROM aws_evs_environments WHERE region=? AND seq>? ORDER BY seq LIMIT ?", q.region, after, limit+1)
+	// An empty filter list filters nothing.
+	states, _ := q.input["state"].([]any)
+	wants := func(state string) bool { return len(states) == 0 || slices.Contains(states, any(state)) }
+	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT id,document,tags,created_ms,modified_ms,seq FROM aws_evs_environments
+		WHERE region=? AND seq>? AND iif(coalesce(json_extract(document,'$.vcfVersion'),'')=?,?,?) ORDER BY seq LIMIT ?`,
+		q.region, after, evsSelfDeployed, wants("CREATED"), wants("CREATING"), limit+1)
 	if err != nil {
 		return nil, err
 	}
@@ -572,6 +622,7 @@ var elasticVMware = &Service{
 		{Name: "ListEnvironments", Kind: Native, Handle: (*request).evs},
 		{Name: "DeleteEnvironment", Kind: Native, Handle: (*request).evs},
 		{Name: "CreateEnvironmentHost", Kind: Native, Handle: (*request).evs, Check: evsCheckCreateHost},
+		{Name: "DeleteEnvironmentHost", Kind: Native, Handle: (*request).evs},
 		{Name: "ListEnvironmentHosts", Kind: Native, Handle: (*request).evs},
 		{Name: "ListEnvironmentVlans", Kind: Native, Handle: (*request).evs},
 		{Name: "TagResource", Kind: Native, Handle: (*request).evs, Check: evsCheckTags},
@@ -579,10 +630,12 @@ var elasticVMware = &Service{
 		{Name: "ListTagsForResource", Kind: Native, Handle: (*request).evs},
 	},
 	Bounds: []string{
-		"Environments are stored requests, not deployments: no DNS record is validated, no VLAN subnet, ESX host, Elastic IP association or Secrets Manager secret is created, and VMware Cloud Foundation is never deployed. Every environment therefore stays CREATING with a stateDetails that says so; environmentStatus, checks and credentials are never reported, because no check runs and no secret exists. The VPC, subnet, security groups, KMS key, key pairs, placement groups, Dedicated Hosts, route server peers and network ACL are checked for shape only, not against native EC2, KMS or VPC state, and the licence keys and Broadcom site ID are stored as given.",
-		"ListEnvironmentHosts and ListEnvironmentVlans answer ValidationException for an existing environment, the documented answer for a list operation on an environment that is still initializing, and CreateEnvironmentHost answers ValidationException because a host can only be added after the environment is deployed; a missing environment is ResourceNotFoundException for the two lists and ValidationException for CreateEnvironmentHost, which models no other error. DeleteEnvironmentHost, AssociateEipToVlan and DisassociateEipFromVlan return UnknownOperationException with HTTP 501: they act on hosts and VLANs that the simulator never provisions. The Common Errors page gives UnknownOperationException HTTP 404; the simulator answers 501 for these bound-but-unserved operations and 400 for operation names the pinned model lacks. ValidationException carries reason (fieldValidationFailed for input, including an environment name or host name another environment of the Region already uses; other for state and quota refusals) and no fieldList; ResourceNotFoundException carries resourceId (the environment ID, or the ARN for tag operations) and resourceType environment, a value the simulator chose because AWS does not document it.",
-		"CreateEnvironment follows the pinned model (botocore 1.41.6): every member it marks required, vcfVersion VCF-5.2.1 only and instanceType i4i.metal only, exactly 4 hosts, 1 licence and 2 route server peers. The current API reference also lists VCF-5.2.2, SELF_DEPLOYED and further instance types and makes most members optional; the pinned model refuses them. Documented rules enforced: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; dedicatedHostId and placementGroupId are not used together (also on CreateEnvironmentHost); environmentName starts with an alphanumeric character and is unique in the Region; the nine VCF appliance hostnames are unique (compared without case, as DNS names); host names are unique within the request and across the Region's environments (compared without case, as DNS names); at most 3 environments per Region (the documented default quota, which the simulator does not raise), refused with ValidationException, the only error CreateEnvironment models. termsAccepted false is stored as sent and licence key reuse is not refused (AWS reports reuse through the KEY_REUSE check, which does not run here). Not verified and accepted: a host name equal to a VCF appliance hostname, an empty host name (the model pattern admits it), and a VLAN CIDR with host bits set (overlap is computed on the masked network).",
-		"DeleteEnvironment removes the environment at once and answers it with environmentState DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment (TooManyTagsException documents more than 200 as the limit), refused with ServiceQuotaExceededException, which the reference names instead of the deprecated TooManyTagsException; tag keys follow the model pattern, and keys beginning with aws:, which the AWS tagging guide reserves for AWS use, are refused with ValidationException (in any letter case, a simulator choice). Tag operations refuse an ARN of another Region or account with ResourceNotFoundException after authorizing it as given. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN.",
-		"ListEnvironments returns environments in creation order (the order is not documented), 100 per page when maxResults is omitted (a simulator choice), and filters by state; an empty state list filters nothing. A nextToken is bound to the operation, Region, caller and state filter and expires after 24 hours of the engine clock, as the model documents; an altered or expired token answers the documented HTTP 400 InvalidToken error, which the model defines no shape for.",
+		"With vcfVersion SELF_DEPLOYED an environment is CREATED: its ten VLAN subnets are created in the simulator's Amazon EC2 in the same transaction, in the Availability Zone of the service access subnet. The VPC, subnet and security groups must exist and be managed by EC2, and the CIDR blocks must be inside the VPC and free. While the environment exists, EC2 refuses to delete what it uses; DeleteEnvironment deletes the VLAN subnets with their route table associations and is refused while the environment has hosts. A VPC has at most one self-deployed environment. environmentStatus is UNKNOWN, because there is no connector. isHcxPublic true and hcxNetworkAclId are refused, because there is no public block of VPC IPAM. The VLAN IDs 10 to 100 and the use of the initialVlans member names as functionName are simulator choices.",
+		"The simulator has no EC2 bare-metal instances, so no ESX host and no VMware software ever runs. CreateEnvironmentHost on a self-deployed environment records the host as CREATE_FAILED with a stateDetails that says so and without an instance, address or network interface; esxVersion is checked for its length only. The default quota of 5 hosts counts none of them; at most 20 are kept per environment (a simulator choice), and each must be deleted before the environment, as documented. KMS keys, key pairs, placement groups and Dedicated Hosts are checked for shape only.",
+		"With VCF-5.2.1 or VCF-5.2.2 an environment is a stored request, not a deployment: no DNS record is validated, nothing is created, and it stays CREATING with a stateDetails that says so. Its VPC, subnet, security groups, route server peers and network ACL are checked for shape only, and the licence keys and Broadcom site ID are stored as given. The host and VLAN operations answer ValidationException for it, the documented answer for an environment that is still initializing. An environment that an earlier version of the simulator stored is of this kind.",
+		"AssociateEipToVlan, DisassociateEipFromVlan, the connector, entitlement and account settings operations, GetVersions and GetDepotUrl return UnknownOperationException with HTTP 501. ValidationException carries reason (fieldValidationFailed for input, including an environment name or host name another environment of the Region already uses; other for state, quota and EC2 refusals) and no fieldList; ResourceNotFoundException carries resourceId and resourceType environment or host, values the simulator chose because AWS does not document them.",
+		"Documented rules enforced on CreateEnvironment: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; environmentName starts with an alphanumeric character and is unique in the Region; at most 3 environments per Region (the default quota). SELF_DEPLOYED refuses licenseInfo, hosts, vcfHostnames, siteId and connectivityInfo and needs vMotion, vSan and vTep of the size of vmkManagement. A VCF version needs those members, exactly 4 hosts of i4i.metal, i7i.metal-24xl or i7i.metal-48xl, 1 licence and 2 route server peers, and unique appliance hostnames. dedicatedHostId and placementGroupId are not used together, and host names are unique across the Region's environments (compared without case, as DNS names). Not verified and accepted: termsAccepted false, a reused licence key, a host name equal to a VCF appliance hostname, an empty host name, a VLAN CIDR with host bits set (the masked network counts), and an environment with a VCF version in a VPC that has another one. The minimum size /22 of the VPC is not checked.",
+		"DeleteEnvironment and DeleteEnvironmentHost remove at once and answer DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment, refused with ServiceQuotaExceededException; keys beginning with aws: are refused with ValidationException (in any letter case, a simulator choice). Tag operations refuse an ARN of another Region or account with ResourceNotFoundException after authorizing it as given. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN. CreateEnvironment with SELF_DEPLOYED also needs ec2:CreateSubnet on the VPC and on subnet/*, as the policy example of the user guide does; the service authorization reference does not list it, so this is a simulator choice of the narrower reading. No other ec2 permission is needed. The VLAN subnets don't get the tag AmazonEVSManaged, whose value AWS does not document, and condition keys such as aws:RequestTag are not evaluated.",
+		"The lists return creation order (not documented), 100 per page when maxResults is omitted (a simulator choice), and ListEnvironments filters by state; an empty state list filters nothing. A nextToken is bound to the operation, Region, caller, environment and state filter and expires after 24 hours of the engine clock, as the model documents; an altered or expired token answers the documented HTTP 400 InvalidToken error, which the model defines no shape for.",
 	},
 }

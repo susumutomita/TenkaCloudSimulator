@@ -86,6 +86,9 @@ type request struct {
 	// filters are the parsed Filters of an EC2 Describe request.
 	filters     []EC2Filter
 	filterPaths map[string]string
+	// scnImport is the file of a bill-of-materials import, read and checked
+	// before the transaction that stores its records.
+	scnImport *scnRun
 	// ampStarted is when a request that writes a Prometheus rules file began to
 	// have the due rules evaluated.
 	ampStarted time.Time
@@ -99,6 +102,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, q.erFailure
 		}
 		return out, err
+	}
+	if q.b.spec.Model == "repostspace" && !q.odbGuarded {
+		q.odbGuarded = true
+		out, err := q.execute()
+		return out, q.rePostErrorFields(err)
 	}
 	if (q.b.spec.Model == odbModel || q.b.spec.Model == novaActModel) && !q.odbGuarded {
 		q.odbGuarded = true
@@ -1949,17 +1957,15 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		}
 		r.Document[target] = stored(value)
 	}
-	if q.op.Replaces {
-		for _, key := range q.op.Fields {
-			if _, sent := members[key]; sent {
-				continue
-			}
-			target := res.member(key)
-			if value, generated := res.Generate[target]; generated {
-				r.Document[target] = q.generated(value, r, parent)
-			} else {
-				delete(r.Document, target)
-			}
+	for _, key := range q.op.Fields {
+		if _, sent := members[key]; sent || !q.op.clears(key) {
+			continue
+		}
+		target := res.member(key)
+		if value, generated := res.Generate[target]; generated {
+			r.Document[target] = q.generated(value, r, parent)
+		} else {
+			delete(r.Document, target)
 		}
 	}
 	if q.op.Patch != nil {
@@ -2069,9 +2075,6 @@ func (q *request) update() (map[string]any, error) {
 	r, err = q.prepareUpdateDocument(r, parent)
 	if err != nil {
 		return nil, err
-	}
-	if r.Service == "mwaa" {
-		q.mwaaRecordUpdate(&r)
 	}
 	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
@@ -3041,14 +3044,16 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 }
 
 // tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
-// maximum of the official model for a service that serves it (Clean Rooms and
-// Control Tower).
+// maximum of the official model for a service that serves it (Clean Rooms,
+// Control Tower and Network Security Manager).
 func (q *request) tagLimit() int {
 	switch q.b.spec.Model {
 	case crService:
 		return crTagLimit
 	case "controltower":
 		return ctMaxTags
+	case nsmModel:
+		return nsmTagLimit
 	}
 	return maxTagsPerResource
 }

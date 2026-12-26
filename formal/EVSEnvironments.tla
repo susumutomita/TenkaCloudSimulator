@@ -1,5 +1,6 @@
 ---------------------------- MODULE EVSEnvironments ----------------------------
-(* Amazon Elastic VMware Service environments in internal/aws/catalog/evs.go:
+(* Amazon Elastic VMware Service environments with a VCF version, in
+   internal/aws/catalog/evs.go (EVSSelfDeployed.tla has the other ones):
    a create stores a request, never a deployment, under a Region quota and
    Region-unique host names; refused creates and deletes change nothing;
    authorization comes before existence is disclosed; reads and the host list

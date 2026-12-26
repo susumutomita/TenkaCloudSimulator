@@ -147,7 +147,6 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		"DescribeInstances", "DescribeVpcs", "DescribeSubnets", "DescribeSecurityGroups", "DescribeRouteTables",
 		"CreateVpc", "DeleteVpc", "DescribeVpcAttribute", "ModifyVpcAttribute", "CreateTags", "DeleteTags",
 		"CreateSubnet", "DeleteSubnet", "ModifySubnetAttribute", "CreateSecurityGroup", "DeleteSecurityGroup",
-		"AuthorizeSecurityGroupIngress", "AuthorizeSecurityGroupEgress", "RevokeSecurityGroupIngress", "RevokeSecurityGroupEgress",
 		"CreateNetworkAcl", "DescribeNetworkAcls", "DeleteNetworkAcl",
 		"CreateNetworkAclEntry", "ReplaceNetworkAclEntry", "DeleteNetworkAclEntry", "ReplaceNetworkAclAssociation",
 		"CreateRouteTable", "DeleteRouteTable",
@@ -171,7 +170,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	}
 	if ec2.Pagination || !ec2.Filters || ec2.ResourceLimit != 1000 || !reflect.DeepEqual(ec2.DescribeSelectors, wantSelectors) ||
 		!reflect.DeepEqual(ec2.DetachedConfigurationOnly, []string{"native security groups", "native network ACLs"}) ||
-		ec2.DetachedSecurityGroupRuleProfile != "tcp-ipv4-same-vpc" || ec2.DetachedSecurityGroupRules != 60 ||
+		ec2.DetachedSecurityGroupRuleProfile != "all-protocols-and-sources" || ec2.DetachedSecurityGroupRules != 60 ||
 		ec2.InternetGatewayPageLimit != 100 ||
 		!reflect.DeepEqual(ec2.InternetGatewayLifecycle, []string{"DescribeInternetGateways", "CreateInternetGateway", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway"}) ||
 		!reflect.DeepEqual(ec2.RouteTableLifecycle, []string{"DescribeRouteTables", "CreateRouteTable", "DeleteRouteTable"}) ||

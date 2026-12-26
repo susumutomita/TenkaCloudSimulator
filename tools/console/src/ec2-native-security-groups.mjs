@@ -1,5 +1,6 @@
 import {parseEC2Error} from './ec2-response.mjs';
 import {ec2IPv4Prefix} from './ec2-ipv4-route-prefix.mjs';
+import {ec2IPv6Prefix} from './ec2-ipv6-prefix.mjs';
 import {vpcSecurityGroupsAvailable} from './ec2-security-groups.mjs';
 
 const ns = 'http://ec2.amazonaws.com/doc/2016-11-15/';
@@ -31,9 +32,8 @@ export function vpcNativeSecurityGroupsAvailable(capabilities, authenticationReq
 export function vpcNativeSecurityGroupRulesAvailable(capabilities, authenticationRequired) {
   const ec2=capabilities?.services?.ec2;
   return vpcNativeSecurityGroupsAvailable(capabilities,authenticationRequired)
-    && ec2.detachedSecurityGroupRuleProfile==='tcp-ipv4-same-vpc'
-    && ec2.detachedSecurityGroupRulesPerDirection===ruleLimit
-    && ruleOperations.every(action=>ec2.operations.includes(action));
+    && ec2.detachedSecurityGroupRuleProfile==='all-protocols-and-sources'
+    && ec2.detachedSecurityGroupRulesPerDirection===ruleLimit;
 }
 
 export function nativeSGTarget(vpc) {
@@ -101,30 +101,45 @@ function tags(found) {
   });
 }
 
-const compareRules=(a,b)=>a.from-b.from||a.to-b.to||(a.cidr<b.cidr?-1:a.cidr>b.cidr?1:0);
-export function nativeSGRule(rule,vpc) {
-  const parent=ec2IPv4Prefix(vpc?.cidr), prefix=ec2IPv4Prefix(rule?.cidr);
-  function port(raw) {
-    const t=String(raw??'');
-    return /^[1-9][0-9]{0,4}$/.test(t)&&Number(t)<=65535?Number(t):0;
-  }
-  const from=port(rule?.from),to=port(rule?.to);
-  if (!nativeSGTarget(vpc)||!parent||parent.masked!==vpc.cidr||parent.bits<16||parent.bits>28
-      ||!prefix||prefix.masked!==rule.cidr||prefix.start<parent.start||prefix.end>parent.end
-      ||!from||to<from) return null;
-  return {from,to,cidr:rule.cidr};
+// The source or destination of a rule: its members in a permission and the value
+// that EC2 answers for it.
+const ruleSources=[
+  {list:'groups',sent:'Groups.1.GroupId',key:'groupId',valid:text=>groupID.test(text)},
+  {list:'ipRanges',sent:'IpRanges.1.CidrIp',key:'cidrIp',valid:text=>ec2IPv4Prefix(text)?.masked===text},
+  {list:'ipv6Ranges',sent:'Ipv6Ranges.1.CidrIpv6',key:'cidrIpv6',valid:text=>text!==''&&ec2IPv6Prefix(text)===text},
+  {list:'prefixListIds',sent:'PrefixListIds.1.PrefixListId',key:'prefixListId',valid:text=>/^pl-[0-9a-f]{17}$/.test(text)},
+];
+const ruleSource=text=>typeof text==='string'?ruleSources.find(kind=>kind.valid(text)):undefined;
+export const nativeSGRuleKey=rule=>[rule.protocol,rule.from,rule.to,rule.source].join(' ');
+
+// nativeSGRule reads one rule. ICMP has its type and code in from and to; a
+// protocol without ports has null there.
+export function nativeSGRule(rule) {
+  const protocol=rule?.protocol??'', description=rule?.description??'', icmp=/^icmp(v6)?$/.test(protocol);
+  const ports=icmp||protocol==='tcp'||protocol==='udp';
+  const port=raw=>/^(-1|0|[1-9][0-9]{0,4})$/.test(String(raw??''))?Number(raw):NaN;
+  const from=ports?port(rule.from):null, to=ports?port(rule.to):null, least=icmp?-1:0, most=icmp?255:65535;
+  if (!ruleSource(rule?.source)||description!==''&&!validText(description)
+      ||!ports&&!/^(-1|0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])$/.test(protocol)
+      ||ports&&!(from>=least&&from<=most&&to>=least&&to<=most&&(icmp?from!==-1||to===-1:from<=to))) return null;
+  return {protocol,from,to,source:rule.source,description};
 }
 
-function readRules(node,vpc) {
-  const result=members(node,ruleLimit).map(item=>{
-    const rule=fields(item,['ipProtocol','fromPort','toPort','ipRanges']);
-    const ranges=members(rule.get('ipRanges'),1);
-    if (leaf(rule,'ipProtocol')!=='tcp'||ranges.length!==1) invalid();
-    const r=nativeSGRule({from:leaf(rule,'fromPort'),to:leaf(rule,'toPort'),cidr:leaf(fields(ranges[0],['cidrIp']),'cidrIp')},vpc);
-    if (!r) invalid();
-    return Object.freeze(r);
+function readRules(node) {
+  // An address family has its own limit in each direction.
+  const result=members(node,2*ruleLimit).flatMap(item=>{
+    const found=fields(item,['ipProtocol','fromPort','toPort',...ruleSources.map(kind=>kind.list)]);
+    const port=key=>found.has(key)?leaf(found,key):undefined;
+    const rows=ruleSources.flatMap(kind=>!found.has(kind.list)?[]:members(found.get(kind.list),2*ruleLimit).map(source=>{
+      const row=fields(source,[kind.key,'description',...(kind.list==='groups'?['userId']:[])]);
+      const rule=nativeSGRule({protocol:leaf(found,'ipProtocol'),from:port('fromPort'),to:port('toPort'),source:leaf(row,kind.key),
+        description:row.has('description')?leaf(row,'description'):''});
+      if (!rule||!kind.valid(rule.source)) invalid();
+      return Object.freeze(rule);
+    }));
+    return rows.length?rows:invalid();
   });
-  if (result.some((r,i)=>i>0&&compareRules(result[i-1],r)>=0)) invalid();
+  if (result.length>2*ruleLimit||new Set(result.map(nativeSGRuleKey)).size!==result.length) invalid();
   return Object.freeze(result);
 }
 
@@ -145,8 +160,8 @@ export function parseVpcNativeSecurityGroups(document,vpc,{rulesEnabled=false}={
       members(row.get('ipPermissions'),0);
       return group;
     }
-    return Object.freeze({...group,tags:Object.freeze(group.tags.map(Object.freeze)),ingress:readRules(row.get('ipPermissions'),vpc),
-      egress:row.has('ipPermissionsEgress')?readRules(row.get('ipPermissionsEgress'),vpc):Object.freeze([])});
+    return Object.freeze({...group,tags:Object.freeze(group.tags.map(Object.freeze)),ingress:readRules(row.get('ipPermissions')),
+      egress:row.has('ipPermissionsEgress')?readRules(row.get('ipPermissionsEgress')):Object.freeze([])});
   });
 }
 
@@ -200,20 +215,24 @@ export async function deleteVpcNativeSecurityGroup(request,region,vpc,group,opts
 
 export async function changeVpcNativeSecurityGroupRule(request,region,vpc,group,direction,draft,add,opts={}) {
   const scoped=ruleRows.get(group);
-  const r=nativeSGRule(draft,vpc);
+  const r=nativeSGRule(draft);
   if ((direction!=='ingress'&&direction!=='egress')||typeof add!=='boolean'||opts.rulesEnabled!==true
       ||!scoped||scoped.request!==request||scoped.region!==region||scoped.id!==vpc.id||scoped.cidr!==vpc.cidr||!r) invalid();
-  const original=group[direction], exists=original.some(saved=>compareRules(saved,r)===0);
-  if (exists===add||(add&&original.length>=ruleLimit)) invalid();
+  const same=saved=>nativeSGRuleKey(saved)===nativeSGRuleKey(r);
+  const original=group[direction];
+  if (original.some(same)===add) invalid();
   const action=ruleActions[direction][add?'add':'remove'];
-  const doc=await send(request,region,action,{GroupId:group.id,'IpPermissions.1.IpProtocol':'tcp',
-    'IpPermissions.1.FromPort':r.from,'IpPermissions.1.ToPort':r.to,'IpPermissions.1.IpRanges.1.CidrIp':r.cidr},opts);
-  if (leaf(envelope(doc,action,['return']),'return')!=='true') invalid();
+  const {sent}=ruleSource(r.source), permission='IpPermissions.1.';
+  const doc=await send(request,region,action,{GroupId:group.id,[permission+'IpProtocol']:r.protocol,
+    ...(r.from===null?{}:{[permission+'FromPort']:r.from,[permission+'ToPort']:r.to}),[permission+sent]:r.source,
+    ...(add&&r.description?{[permission+sent.replace(/[^.]+$/,'Description')]:r.description}:{})},opts);
+  if (leaf(envelope(doc,action,['return',add?'securityGroupRuleSet':'revokedSecurityGroupRuleSet']),'return')!=='true') invalid();
   const rows=await loadVpcNativeSecurityGroups(request,region,vpc,opts);
   const checked=rows.find(item=>item.id===group.id);
-  const expected=add?[...original,r].sort(compareRules):original.filter(saved=>compareRules(saved,r)!==0);
+  const expected=add?[...original,r]:original.filter(saved=>!same(saved));
   const peer=direction==='ingress'?'egress':'ingress';
-  const equal=(a,b)=>a.length===b.length&&a.every((saved,i)=>compareRules(saved,b[i])===0);
+  const text=rules=>JSON.stringify(rules.map(rule=>nativeSGRuleKey(rule)+' '+rule.description).sort());
+  const equal=(a,b)=>text(a)===text(b);
   if (!checked||checked.name!==group.name||checked.description!==group.description
       ||!equal(checked[direction],expected)||!equal(checked[peer],group[peer])) invalid();
   return {changed:checked,rows};
@@ -227,5 +246,6 @@ export function nativeSGFailure(error) {
   if (message.startsWith('InvalidPermission.NotFound:')) return 'missingRule';
   if (message.startsWith('RulesPerSecurityGroupLimitExceeded:')) return 'ruleLimit';
   if (message.startsWith('DependencyViolation:')) return 'dependency';
+  if (/^(InvalidGroup\.NotFound|InvalidPrefixListID\.NotFound|InvalidParameter):/.test(message)) return 'missingSource';
   return 'unconfirmed';
 }

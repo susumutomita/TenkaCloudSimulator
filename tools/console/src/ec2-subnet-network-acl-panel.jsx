@@ -127,9 +127,10 @@ export default function SubnetNetworkACLPanel({request,region,vpcId,subnetId,own
               return <Table key={label} variant="embedded" trackBy="number" header={<Header variant="h3">{label}</Header>}
                 items={selected.entries.filter(rule=>rule.egress===egress)} ariaLabels={{tableLabel:label}}
                 columnDefinitions={[
-                  {id:'number',header:t('Rule number','ルール番号'),cell:rule=>rule.number===32767?'*':rule.number},
-                  {id:'protocol',header:t('Protocol','プロトコル'),cell:rule=>rule.protocol==='-1'?t('All','すべて'):rule.protocol==='6'?'TCP':'UDP'},
-                  {id:'ports',header:t('Port range','ポート範囲'),cell:rule=>rule.ports?rule.ports.from+'–'+rule.ports.to:'—'},
+                  {id:'number',header:t('Rule number','ルール番号'),cell:rule=>rule.number>=32767?'*':rule.number},
+                  {id:'protocol',header:t('Protocol','プロトコル'),cell:rule=>rule.protocol==='-1'?t('All','すべて'):{1:'ICMP',6:'TCP',17:'UDP',58:'ICMPv6'}[rule.protocol]??rule.protocol},
+                  {id:'ports',header:t('Port range, or ICMP type and code','ポート範囲、または ICMP のタイプとコード'),
+                    cell:rule=>rule.icmp?rule.icmp.type+' / '+rule.icmp.code:rule.ports?rule.ports.from+'–'+rule.ports.to:'—'},
                   {id:'cidr',header:egress?t('Destination','送信先'):t('Source','送信元'),cell:rule=>rule.cidr},
                   {id:'action',header:t('Allow / Deny','許可 / 拒否'),cell:rule=>rule.action==='allow'?t('Allow','許可'):t('Deny','拒否')},
                 ]}/>;

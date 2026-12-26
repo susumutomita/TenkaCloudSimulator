@@ -15,7 +15,7 @@ import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {loadVpcSecurityGroups, vpcSecurityGroupsFailure} from './ec2-security-groups.mjs';
 import {changeVpcNativeSecurityGroupRule, createVpcNativeSecurityGroup, deleteVpcNativeSecurityGroup, loadVpcNativeSecurityGroups,
-  nativeSGFailure, nativeSGName, nativeSGRule, nativeSGTarget, validNativeSGDescription} from './ec2-native-security-groups.mjs';
+  nativeSGFailure, nativeSGName, nativeSGRule, nativeSGRuleKey, nativeSGTarget, validNativeSGDescription} from './ec2-native-security-groups.mjs';
 import {securityGroupTagTarget} from './ec2-security-group-tags.mjs';
 import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
 
@@ -107,6 +107,10 @@ function LegacyVPCSecurityGroups({vpc, region, request, inventory=false, groupId
   </SpaceBetween>;
 }
 
+const protocols = {tcp:'TCP',udp:'UDP',icmp:'ICMPv4',icmpv6:'ICMPv6'};
+const ports = rule => rule.from===null?'':rule.from===rule.to?String(rule.from):rule.from+'–'+rule.to;
+const ruleText = rule => [rule.source,rule.from===null?protocols[rule.protocol]??rule.protocol:rule.from+'–'+rule.to].join(' ');
+
 function NativeRuleList({rows,direction,onAdd,onRemove}) {
   const {t}=useLocale();
   const inbound=direction==='ingress';
@@ -114,14 +118,16 @@ function NativeRuleList({rows,direction,onAdd,onRemove}) {
   const add=inbound?t('Add inbound rule','受信ルールを追加'):t('Add outbound rule','送信ルールを追加');
   const remove=inbound?t('Remove inbound rule','受信ルールを削除'):t('Remove outbound rule','送信ルールを削除');
   return <SpaceBetween size="xs">
-    <Header variant="h3" actions={<Button disabled={rows.length>=60} onClick={onAdd}>{add}</Button>}>{title}</Header>
-    <Table variant="embedded" items={rows} trackBy={r=>r.from+'-'+r.to+'-'+r.cidr}
+    <Header variant="h3" actions={<Button onClick={onAdd}>{add}</Button>}>{title}</Header>
+    <Table variant="embedded" items={rows} trackBy={nativeSGRuleKey}
       ariaLabels={{tableLabel:title}}
       columnDefinitions={[
-        {id:'protocol',header:t('Protocol','プロトコル'),cell:()=> 'TCP'},
-        {id:'ports',header:t('Port range','ポート範囲'),cell:r=>r.from===r.to?r.from:r.from+'–'+r.to},
-        {id:'cidr',header:inbound?t('Source IPv4 CIDR','送信元 IPv4 CIDR'):t('Destination IPv4 CIDR','宛先 IPv4 CIDR'),cell:r=>wrap(r.cidr)},
-        {id:'action',header:t('Action','操作'),cell:r=><Button ariaLabel={remove+' '+r.cidr+' '+r.from+'–'+r.to}
+        {id:'protocol',header:t('Protocol','プロトコル'),cell:r=>protocols[r.protocol]??(r.protocol==='-1'?t('All','すべて'):r.protocol)},
+        {id:'ports',header:t('Port range, or ICMP type and code','ポート範囲、または ICMP のタイプとコード'),
+          cell:r=>r.from===null||r.from===-1?t('All','すべて'):protocols[r.protocol].startsWith('ICMP')?r.from+' / '+(r.to===-1?t('All','すべて'):r.to):ports(r)},
+        {id:'source',header:inbound?t('Source','送信元'):t('Destination','宛先'),cell:r=>wrap(r.source)},
+        {id:'description',header:t('Description','説明'),cell:r=>r.description?wrap(r.description):'—'},
+        {id:'action',header:t('Action','操作'),cell:r=><Button ariaLabel={remove+' '+ruleText(r)}
           onClick={()=>onRemove(r)}>{t('Remove','削除')}</Button>},
       ]}
       empty={<Box color="text-body-secondary">{t('No rules are saved in this direction.','この方向に保存されたルールはありません。')}</Box>}/>
@@ -192,7 +198,7 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
 
   const nameValid = !!nativeSGName(dialog?.name), descriptionValid = validNativeSGDescription(dialog?.description);
   const ruleDialog=dialog?.kind==='rule-add'||dialog?.kind==='rule-remove';
-  const ruleValid=nativeSGRule(dialog?.rule,scope.vpc);
+  const ruleValid=nativeSGRule(dialog?.rule);
   const canSubmit = !!dialog && (dialog.kind==='create' ? nameValid && descriptionValid :
     ruleDialog ? scope.rulesEnabled && !!ruleValid : dialog.confirm==='delete');
   function change(key,value) {setModal(old=>old?.scope===scope?{...old,[key]:value}:old);}
@@ -233,12 +239,14 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
     duplicateRule:t('That exact rule is already saved in this direction.','この方向に同じルールが保存されています。'),
     missingRule:t('The selected rule is no longer present.','選択したルールはすでにありません。'),
     ruleLimit:t('No more rules can be saved in this direction.','この方向のルールは上限に達しています。'),
+    missingSource:t('The security group or prefix list was not found in this VPC.','この VPC にそのセキュリティグループまたはプレフィックスリストがありません。'),
     dependency:t('This security group still has a dependency.','このセキュリティグループには依存リソースが残っています。'),
     unconfirmed:t('Could not confirm security group state. No change was reported.','セキュリティグループの状態を確認できず、変更結果は表示していません。'),
   };
   const createLabel = t('Create security group','セキュリティグループを作成');
   const deleteLabel = t('Delete security group','セキュリティグループを削除');
   const refreshLabel = t('Refresh security groups','セキュリティグループを更新');
+  const protocolOptions=[...Object.entries(protocols).map(([value,label])=>({value,label})),{value:'-1',label:t('All','すべて')}];
   const labels={create:createLabel,delete:deleteLabel,
     'rule-add':dialog?.direction==='ingress'?t('Add inbound rule','受信ルールを追加'):t('Add outbound rule','送信ルールを追加'),
     'rule-remove':dialog?.direction==='ingress'?t('Remove inbound rule','受信ルールを削除'):t('Remove outbound rule','送信ルールを削除')};
@@ -250,7 +258,7 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
   };
   function editRule(direction,rule) {
     if (!ready||writeBlocked||!scope.rulesEnabled||!group) return;
-    setModal({scope,kind:rule?'rule-remove':'rule-add',group,direction,rule:rule||{from:'',to:'',cidr:''}});
+    setModal({scope,kind:rule?'rule-remove':'rule-add',group,direction,rule:rule||{protocol:'tcp',from:'',to:'',source:'',description:''}});
   }
   return <SpaceBetween size="m">
     <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
@@ -258,7 +266,7 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
       <Button disabled={!ready} onClick={()=>setModal({scope,kind:'create',name:'',description:''})}>{createLabel}</Button>
     </SpaceBetween>}>{t('Security groups','セキュリティグループ')}</Header>
     <Alert type="info">{scope.rulesEnabled
-      ? t('Save TCP/IPv4 rules only within this VPC CIDR. Groups are not attached and saved rules do not affect traffic.','この VPC の CIDR 内の TCP/IPv4 ルールのみを保存します。グループは未接続で、保存したルールは通信に影響しません。')
+      ? t('Rules are saved as records. Groups are not attached and saved rules do not affect traffic.','ルールは記録として保存します。グループは未接続で、保存したルールは通信に影響しません。')
       : t('Detached configuration only. These groups have no editable rules and do not attach to instances or affect traffic.',
         '未接続の設定のみを保存します。ルールの編集やインスタンスへの接続はできず、通信にも影響しません。')}</Alert>
     {notice?.scope===scope&&<Alert type="success">{notices[notice.kind]}{wrap(notice.id)}</Alert>}
@@ -310,13 +318,21 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
         </>:ruleDialog?<>
           <Box>{t('Selected group: ','選択済みグループ: ')}{wrap(dialog.group.id)}</Box>
           {dialog.kind==='rule-add'?<>
-            <FormField label={t('Protocol','プロトコル')}><Input value="TCP" disabled/></FormField>
-            {[['from',t('From port','開始ポート')],['to',t('To port','終了ポート')],
-              ['cidr',dialog.direction==='ingress'?t('Source IPv4 CIDR','送信元 IPv4 CIDR'):t('Destination IPv4 CIDR','宛先 IPv4 CIDR')]].map(([key,label])=>
-              <FormField key={key} label={label} constraintText={key==='cidr'?t('Use a canonical IPv4 CIDR within: ','次の範囲に含まれる正規の IPv4 CIDR: ')+cidr:t('1–65535','1〜65535')}>
+            <FormField label={t('Protocol','プロトコル')}>
+              <Select selectedOption={protocolOptions.find(o=>o.value===dialog.rule.protocol)} options={protocolOptions} disabled={writing}
+                onChange={({detail})=>change('rule',{...dialog.rule,protocol:detail.selectedOption.value})}/>
+            </FormField>
+            {[...(dialog.rule.protocol==='-1'?[]:/^icmp/.test(dialog.rule.protocol)
+              ?[['from',t('ICMP type','ICMP タイプ'),t('-1–255. -1 is every type.','-1〜255。-1 はすべてのタイプです。')],
+                ['to',t('ICMP code','ICMP コード'),t('-1–255. -1 is every code.','-1〜255。-1 はすべてのコードです。')]]
+              :[['from',t('From port','開始ポート'),t('0–65535','0〜65535')],['to',t('To port','終了ポート'),t('0–65535','0〜65535')]]),
+              ['source',dialog.direction==='ingress'?t('Source','送信元'):t('Destination','宛先'),
+                t('An IPv4 or IPv6 CIDR block, or the ID of a prefix list or of a security group in this VPC.','IPv4 か IPv6 の CIDR ブロック、またはプレフィックスリストかこの VPC のセキュリティグループの ID。')],
+              ['description',t('Rule description','ルールの説明'),t('Optional, up to 255 characters.','省略可。255 文字まで。')]].map(([key,label,constraint])=>
+              <FormField key={key} label={label} constraintText={constraint}>
                 <Input value={dialog.rule[key]} disabled={writing} onChange={({detail})=>change('rule',{...dialog.rule,[key]:detail.value})}/>
               </FormField>)}
-          </>:<Box>{wrap('TCP '+dialog.rule.from+'–'+dialog.rule.to+' · '+dialog.rule.cidr)}</Box>}
+          </>:<Box>{wrap(ruleText(dialog.rule))}</Box>}
         </>:<>
           <Box>{t('Delete saved group: ','削除するグループ: ')}{wrap(dialog.group.name)} ({wrap(dialog.group.id)})</Box>
           <FormField label={t('Type delete to confirm','確認のため delete と入力')}>

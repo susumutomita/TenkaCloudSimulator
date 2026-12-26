@@ -6,16 +6,16 @@ func Services() []*Service {
 		// Developer tools and application services.
 		amplify, codeConnections, ecr, stepFunctions,
 		// Analytics.
-		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch, openSearchServerless,
+		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch, openSearchServerless, supplyChain,
 		// Application integration and messaging.
 		appFabric, eventBridge, eventBridgePipes, eventBridgeScheduler, eventBridgeSchemas, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.
 		appRunner, applicationScaling, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.
-		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog, serviceQuotas,
+		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, recycleBin, resourceGroups, serviceCatalog, serviceQuotas,
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
-		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
+		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, networkSecurityManager, paymentCryptography, paymentCryptographyData,
 		cloudHSM, continuum, securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, ec2Networking, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, zonalShift, rtbFabric, vpcLattice,
@@ -27,7 +27,7 @@ func Services() []*Service {
 		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotData, iotJobsData, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
-		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
+		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, incidentContacts, licenseManager,
 		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, interconnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler, codeGuruReviewer, directoryService, directoryServiceData,

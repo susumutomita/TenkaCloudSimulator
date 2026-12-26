@@ -10,7 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import {capacityProblem, mwaaStrategies, mwaaWorkerQuota, updateEnvironment, updateInput} from './mwaa-environment.mjs';
 
 // Worker capacity and replacement strategy of one environment. The change is
-// stored; no Airflow runs, so the environment status never advances.
+// stored; one worker of the simulator runs the DAGs whatever the capacity is.
 export default function MwaaCapacity({request, region, environment, current, busy, write, onEnvironment, t}) {
   const [minimum, setMinimum] = useState('');
   const [maximum, setMaximum] = useState('');
@@ -39,7 +39,7 @@ export default function MwaaCapacity({request, region, environment, current, bus
       pending.current = null; release();
     }
   }
-  return <Container header={<Header variant="h2" description={t('Stored only: no Airflow runs, so the status stays ', '保存のみです。Airflow は動作しないため、ステータスは ') + (current?.Status || 'CREATING') + t('.', ' のままです。')}>
+  return <Container header={<Header variant="h2" description={t('Stored only: the simulator runs one task at a time. Status: ', '保存のみです。シミュレーターはタスクを一度に 1 つ動かします。ステータス: ') + (current?.Status || 'CREATING')}>
     {t('Worker capacity', 'ワーカーのキャパシティ')}</Header>}>
     <form onSubmit={e => {e.preventDefault(); save();}}>
       <SpaceBetween size="m">

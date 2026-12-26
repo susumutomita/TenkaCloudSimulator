@@ -83,47 +83,26 @@ func efsGroups(value any) ([]string, error) {
 	return out, nil
 }
 
-// efsReserved reports the five addresses AWS reserves in every subnet: the
-// network address, the next three and the last one.
-func efsReserved(prefix netip.Prefix, addr netip.Addr) bool {
-	first := prefix.Masked().Addr()
-	reserved := first
-	for range 4 {
-		if addr == reserved {
-			return true
-		}
-		reserved = reserved.Next()
-	}
-	return addr == efsLast(prefix)
-}
-
-func efsLast(prefix netip.Prefix) netip.Addr {
-	raw := prefix.Masked().Addr().As4()
-	host := uint32(raw[0])<<24 | uint32(raw[1])<<16 | uint32(raw[2])<<8 | uint32(raw[3])
-	host |= uint32(1)<<(32-prefix.Bits()) - 1
-	return netip.AddrFrom4([4]byte{byte(host >> 24), byte(host >> 16), byte(host >> 8), byte(host)})
-}
-
 // efsAddress chooses the address of a new mount target in the subnet: the
 // requested one, or the lowest address that is neither reserved nor held by
-// another mount target of the subnet.
-func efsAddress(cidr, requested string, used map[string]bool) (string, error) {
+// another mount target or a network interface of the subnet.
+func efsAddress(cidr, requested string, used map[netip.Addr]bool) (string, error) {
 	prefix, err := netip.ParsePrefix(cidr)
 	if err != nil || !prefix.Addr().Is4() {
 		return "", errors.New("native EC2 subnet has no IPv4 CIDR block")
 	}
 	if requested != "" {
 		addr, err := netip.ParseAddr(requested)
-		if err != nil || !addr.Is4() || !prefix.Contains(addr) || efsReserved(prefix, addr) {
+		if err != nil || !addr.Is4() || !prefix.Contains(addr) || ec2KeepsAddress(prefix, addr) {
 			return "", efsBad("IpAddress %s is not an assignable address of the subnet's CIDR block %s.", requested, cidr)
 		}
-		if used[addr.String()] {
+		if used[addr] {
 			return "", &fault{kind: "conflict", code: "IpAddressInUse", message: fmt.Sprintf("IpAddress %s is already in use in the subnet.", requested)}
 		}
 		return addr.String(), nil
 	}
 	for addr := prefix.Masked().Addr(); prefix.Contains(addr); addr = addr.Next() {
-		if !efsReserved(prefix, addr) && !used[addr.String()] {
+		if !ec2KeepsAddress(prefix, addr) && !used[addr] {
 			return addr.String(), nil
 		}
 	}
@@ -177,13 +156,9 @@ func efsCreateMountTarget(q *request) (map[string]any, error) {
 				return &fault{kind: "conflict", code: "MountTargetConflict", message: fmt.Sprintf("The file system already has mount target %s in %s.", m.ID, m.Zone)}
 			}
 		}
-		peers, err := efsMTs(tx, "region=? AND subnet=?", q.region, subnetID)
+		used, err := ec2SubnetAddresses(tx, q.region, subnetID)
 		if err != nil {
 			return err
-		}
-		used := map[string]bool{}
-		for _, m := range peers {
-			used[m.IP] = true
 		}
 		ip, err := efsAddress(subnet.CIDR, requested, used)
 		if err != nil {

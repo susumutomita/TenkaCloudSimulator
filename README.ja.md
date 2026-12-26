@@ -89,9 +89,11 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [VPC の DNS 設定](docs/ec2-vpc-dns-attributes.md)、
   [VPC への IPv4 ブロックの追加と、VPC・サブネットの IPv6 ブロック（SDK）](docs/ec2-vpc-addresses.md)、
   [マネージドプレフィックスリスト・DHCP オプションセット・サブネットの CIDR 予約の設定の保存（SDK）](docs/ec2-vpc-configuration.md)、
+  [Elastic IP アドレスとネットワークインターフェイスの設定の保存（通信はしません）](docs/ec2-vpc-interfaces.md)、
+  [セキュリティグループのルール（IPv4・IPv6・プレフィックスリスト・ほかのグループ。保存だけで通信は制限しません）](docs/ec2-vpc-security-group-rules.md)、
   [EC2 管理 VPC の名前とタグの設定 API](docs/ec2-read-discovery.md#native-vpc-tag-editing)、
   [保存済みの EC2 管理サブネットの名前とタグの設定 API](docs/ec2-native-subnet.md#native-subnet-tag-editing)、
-  [ネットワーク ACL のルールとネイティブ IPv4 サブネットの関連付け](docs/ec2-detached-network-acls.md)、
+  [ネットワーク ACL のルール（IPv4・IPv6・ICMP）とネイティブサブネットの関連付け](docs/ec2-detached-network-acls.md)、
   [Elastic Load Balancing](docs/elb.md)（コンソールでの配置・リスナー・Lambda ターゲット状態の確認とヘルスチェックパスの編集）、
   [Route 53](docs/route53.md)。
 - **スケーリング：** [コンソールでスケーリングプランを作成し、DynamoDB テーブルの容量を確認する](docs/autoscaling-plans.md)。
@@ -99,7 +101,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [SSM値パラメータ](docs/cloudformation-ssm-parameters.md)、
   [native IAM profile](docs/cloudformation-iam-profiles.md)、
   [固定SSM policy](docs/iam-ssm-managed-policy.md)。
-- **ローカルAI推論（任意で有効化）：** [自分のOllamaで動くBedrock Runtime InvokeModel/Converse](docs/bedrock-runtime.md)。
+- **ローカルAI推論（任意で有効化）：** [自分のOllamaで動くBedrock Runtime InvokeModel/Converse](docs/bedrock-runtime.md)と、
+  [Claude Platform on AWSのmessages](docs/aws-claude-platform.md)（答えるのは手元のモデルで、Claudeではありません）。
   既定では無効です。クラウドへの代替接続、ストリーミング、ツール利用には対応しません。
 - **他クラウド：** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md)、
   [App Engine（Python 3.12 WSGIバージョン、トラフィック分割、ファイアウォール）](docs/gcp-appengine.md)、

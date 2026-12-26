@@ -27,7 +27,7 @@ The answer has `sourceServerID`, `timestamp` and one entry of `ebsSnapshotIDs` p
 | `blocks` | The blocks that changed since the previous report, at most 16 in one report. A block is 512 KiB; shorter `data` (base64) ends in zeros. A block never supplied reads as zeros. |
 | `full` | `true` says that `blocks` is the whole content. It deletes the earlier points in time, and it is the way to change the disks or to continue after someone deleted the newest EBS snapshot. |
 
-One transaction stores one report as one point in time. It creates a completed EBS snapshot per disk, on the basis of the disk's previous snapshot, and records a SHA-256 checksum of the disk's block map. The snapshots have the tag `AWSElasticDisasterRecoveryManaged` with the source server ID, and the server's `stagingAreaTags`. When the [EBS limits](aws-ebs.md#storage-and-limits) of the team are reached, the report answers HTTP 409 and stores nothing.
+One transaction stores one report as one point in time. It creates a completed EBS snapshot per disk, on the basis of the disk's previous snapshot, and records a SHA-256 checksum of the disk's block map. The snapshots have the tag `AWSElasticDisasterRecoveryManaged` with the source server ID, and the server's `stagingAreaTags`. When the [EBS limits](aws-ebs.md#storage-and-limits) of the team are reached, the report answers HTTP 409 and stores nothing. A snapshot of an old point that is [locked](aws-ebs.md#locks) is not deleted with it, and the rules of [Recycle Bin](aws-ebs.md#recycle-bin) apply.
 
 ## Operations
 

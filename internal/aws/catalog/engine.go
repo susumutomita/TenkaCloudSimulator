@@ -104,11 +104,20 @@ type Config struct {
 	// MediaConvert lets transcoding jobs use local roles and objects. Without
 	// it a job is never started and stays SUBMITTED.
 	MediaConvert MediaConvertIO
+	// MediaLive lets running channels use local roles and objects. Without it
+	// a started channel stays STARTING.
+	MediaLive MediaLiveIO
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// IncidentPublish does the same for the updates of an Incident Manager
+	// incident on the topics of its chat channel and notification targets.
+	IncidentPublish func(ctx context.Context, tx *sql.Tx, topicARN, message string) (string, error)
+	// EvaluateAlarms evaluates the CloudWatch alarms that start incidents, before
+	// the incidents are listed.
+	EvaluateAlarms func(ctx context.Context) error
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
@@ -221,6 +230,9 @@ type Config struct {
 	// Region, or of the native CloudFront distributions, that a Firewall
 	// Manager policy of that resource type covers.
 	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
+	// StageFirewalls gives Network Security Manager the API Gateway stages and
+	// their web ACLs. Without it nothing is in the scope of a deployment.
+	StageFirewalls StageFirewalls
 	// ZonalShiftResources lists, in Seq order, the native load balancers of a
 	// Region that have Availability Zones. Without it no resource is managed
 	// for zonal shifts.
@@ -250,6 +262,8 @@ type Config struct {
 	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
 	// MainframeS3 reads batch sources and data sets, and writes exported ones.
 	MainframeS3 MainframeObjects
+	// EVSNetwork makes the VLAN subnets of an Amazon EVS environment.
+	EVSNetwork EVSNetwork
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -302,6 +316,9 @@ type Config struct {
 	// SecurityLake is the trusted local S3, IAM and SQS composition that
 	// Amazon Security Lake keeps records and subscriber access in.
 	SecurityLake *SecurityLakeResources
+	// SupplyChainS3 is the Amazon S3 access of AWS Supply Chain. nil means that
+	// no flow or import can read or write a file.
+	SupplyChainS3 *SupplyChainObjects
 	// TransferObjects opens the local S3 objects of a Transfer Family user
 	// inside the caller's transaction. A refusal is a *TransferRefusal. Without
 	// it no SFTP server opens a port.
@@ -350,6 +367,9 @@ type Config struct {
 	// AgentCore is the trusted native composition that runs the agent code of
 	// Amazon Bedrock AgentCore. nil deploys no code and refuses invocations.
 	AgentCore *AgentCoreRunner
+	// MWAA is the trusted native composition that reads the DAG folders of
+	// Amazon MWAA and runs their tasks. nil leaves environments CREATING.
+	MWAA *MWAARunner
 	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
 	// responder gateway and writes its answer. When it wrote nothing it returns
 	// the status and the reason: 408 when the responder missed the limit and 503
@@ -412,6 +432,8 @@ type Engine struct {
 	batchGuest, ecsGuest, eksGuest, pcsGuest containerSlot
 	// m2Guest is the batch job of AWS Mainframe Modernization that runs.
 	m2Guest containerSlot
+	// mwaaGuest is the DAG task that Amazon MWAA runs or waits to run.
+	mwaaGuest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
 	// RunEKSPods that a Fargate profile has a new Pod.
 	ecsWake, eksWake chan struct{}
@@ -444,6 +466,9 @@ type Engine struct {
 	// rekDecoding has the one place for an Amazon Rekognition image whose pixels
 	// are in memory.
 	rekDecoding chan struct{}
+	// scnReading has the one place for a supply chain import whose file is in
+	// memory. Flows need none: they run one after another.
+	scnReading chan struct{}
 }
 
 // New validates every reviewed specification against its embedded official
@@ -467,7 +492,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), scnReading: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	if _, err := db.Exec(portSchema + ";" + redisSchema + ";" + docdbSchema); err != nil {
 		return nil, err
 	}
@@ -759,6 +784,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "glue" {
 			if _, err := db.Exec(glueJobRunSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "mwaa" {
+			if _, err := db.Exec(mwaaSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1056,6 +1086,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if err := InitEC2Routes(db); err != nil {
 				return nil, err
 			}
+			if err := e.adoptSecurityGroupRules(); err != nil {
+				return nil, err
+			}
 		}
 		if spec.Model == ebsModel || spec.Model == "dlm" {
 			if err := InitEBSStorage(db); err != nil {
@@ -1157,6 +1190,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == nsmModel {
+			if _, err := db.Exec(nsmSchema); err != nil {
+				return nil, err
+			}
+			if cfg.StageFirewalls != nil {
+				if _, err := db.Exec(cfg.StageFirewalls.Schema()); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if spec.Model == "securitylake" {
 			if err := e.initSecurityLake(); err != nil {
 				return nil, err
@@ -1169,6 +1212,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == saModel {
 			if _, err := db.Exec(saSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == scnModel {
+			if _, err := db.Exec(scnSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1256,7 +1304,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["medialive"] {
-		if _, err := db.Exec(medialiveScheduleSchema); err != nil {
+		if err := mediaLivePrepare(db); err != nil {
 			return nil, err
 		}
 	}
@@ -1488,8 +1536,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if op.Replaces || op.Reads != nil {
-			if op.Kind != Update || len(op.Fields) == 0 || op.Replaces && op.Handle != nil {
+		if op.Replaces || op.Clears != nil || op.Reads != nil {
+			unknown := func(member string) bool { return !slices.Contains(op.Fields, member) }
+			if op.Kind != Update || len(op.Fields) == 0 || (op.Replaces || op.Clears != nil) && op.Handle != nil || slices.ContainsFunc(op.Clears, unknown) {
 				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
 			}
 			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
@@ -2281,9 +2330,10 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	// The IAM Identity Center and Amazon Rekognition API references document
-	// AccessDeniedException as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel:
+	// The IAM Identity Center, Amazon Rekognition and Incident Manager Contacts
+	// API references document AccessDeniedException as HTTP 400 in the Errors
+	// section of every operation.
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel, contactsModel:
 		return true
 	}
 	return false

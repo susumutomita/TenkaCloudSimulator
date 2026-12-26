@@ -202,8 +202,10 @@ const scheduleMaxRate = 100 * 365 * 24 * time.Hour
 // parseSchedule reads the times of a stored schedule document.
 func parseSchedule(document map[string]any) (scheduleTimes, error) {
 	times, expression := scheduleTimes{}, dataText(document["ScheduleExpression"])
-	zone, err := time.LoadLocation(dataText(document["ScheduleExpressionTimezone"]))
-	if err != nil || zone == time.Local {
+	name := dataText(document["ScheduleExpressionTimezone"])
+	zone, err := time.LoadLocation(name)
+	// The names of the last two files say where the host is, like Local.
+	if err != nil || zone == time.Local || name == "localtime" || name == "posixrules" {
 		return times, invalid("ScheduleExpressionTimezone must be a time zone name of the IANA database.")
 	}
 	times.zone = zone

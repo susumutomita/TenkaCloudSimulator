@@ -448,6 +448,9 @@ func (t *fsxTx) file(id int64) (*nfsFile, error) {
 	f := &nfsFile{id: id, parent: v.file(fsxRootFile), fs: v.Seq, dir: true, mode: 0o755, atime: made, mtime: made, ctime: made}
 	switch number {
 	case fsxMountFile:
+		if v.above == nil { // The root volume is mounted in no other; the ID is forged.
+			return nil, nfsStale
+		}
 		f.parent, f.fs = v.above.file(fsxRootFile), v.above.Seq
 		return f, err
 	case fsxControlFile:

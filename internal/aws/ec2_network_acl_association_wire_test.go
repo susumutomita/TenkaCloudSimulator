@@ -72,7 +72,7 @@ func TestEC2NetworkACLAssociationQueryLifecycleAndRestart(t *testing.T) {
 	d := nativeDefaultACLID(region, vpc)
 	emptyDefault := naclRegressionQuery(t, f, url.Values{"Action": {"DescribeNetworkAcls"}, "NetworkAclId.1": {d}}).NetworkACLs.Items
 	if len(emptyDefault) != 1 || !emptyDefault[0].Default || len(emptyDefault[0].Associations.Items) != 0 ||
-		!reflect.DeepEqual(emptyDefault[0].Entries, nativeDefaultNetworkACLEntries()) {
+		!reflect.DeepEqual(emptyDefault[0].Entries, nativeDefaultNetworkACLEntries(false)) {
 		t.Fatalf("new VPC did not store the true default ACL: %+v", emptyDefault)
 	}
 	subnet := createNetworkACLSubnet(f, vpc, "10.88.1.0/24")

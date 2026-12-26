@@ -7,10 +7,12 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
 import SelectableTable from './selectable-table.jsx';
 import {ScheduleView, kindText, startText, validName, validTime} from './medialive-schedule.mjs';
 
-// The schedule of a MediaLive channel: list, add an input switch, delete.
+// The schedule of a MediaLive channel: list, add an input switch, delete. Its
+// alerts say why it did not start or what it cannot do.
 export default function MediaLiveSchedule({region, request, t}) {
   const view = useRef(null);
   const [state, setState] = useState(null);
@@ -28,9 +30,14 @@ export default function MediaLiveSchedule({region, request, t}) {
   const attachments = view.current?.attachments() ?? [];
   const ready = validName(form.name) && validTime(form.time) && attachments.includes(form.attachment);
   return <SpaceBetween size="l">
-    <Alert type="info">{t('No channel runs in the simulator, so schedule actions are stored and validated but never execute. StartChannel and StopChannel return HTTP 501.',
-      'シミュレーターではチャネルが実行されないため、スケジュールのアクションは検証して保存されるだけで実行されません。StartChannel と StopChannel は HTTP 501 を返します。')}</Alert>
-    <Container header={<Header variant="h2" counter={state.channels ? '(' + state.channels.length + ')' : undefined}>{t('Channel schedules', 'チャネルのスケジュール')}</Header>}>
+    <Alert type="info">{t('The simulator encodes nothing: a channel can start when it only passes Dolby audio through to audio-only HLS outputs in Amazon S3. Video and AAC do not work: a channel that needs an encoder says why it does not start.',
+      'シミュレーターにはエンコーダーがありません。Dolby 音声をそのまま Amazon S3 の音声だけの HLS 出力へ渡すチャネルだけを開始できます。映像と AAC は動きません。エンコードが必要なチャネルは、開始できない理由を返します。')}</Alert>
+    <Container header={<Header variant="h2" counter={state.channels ? '(' + state.channels.length + ')' : undefined}
+      actions={<SpaceBetween direction="horizontal" size="xs">
+        <Button iconName="refresh" ariaLabel={t('Refresh channels', 'チャネルを更新')} disabled={state.busy} onClick={() => view.current.load()}/>
+        <Button disabled={state.busy || channel?.state !== 'IDLE'} onClick={() => view.current.run('start')}>{t('Start channel', 'チャネルを開始')}</Button>
+        <Button disabled={state.busy || !channel || ['IDLE', 'STOPPING'].includes(channel.state)} onClick={() => view.current.run('stop')}>{t('Stop channel', 'チャネルを停止')}</Button>
+      </SpaceBetween>}>{t('Channel schedules', 'チャネルのスケジュール')}</Header>}>
       <SpaceBetween size="m">
         {state.listError && <Alert type="error">{state.listError}</Alert>}
         <SelectableTable label={t('Channel schedules', 'チャネルのスケジュール')} rowName={item => (item.name ?? '') + ' ' + item.id}
@@ -70,6 +77,21 @@ export default function MediaLiveSchedule({region, request, t}) {
         </form>
         {state.writeError && <Alert type="error">{state.writeError}</Alert>}
         {state.message && <Alert type="success">{state.message}</Alert>}
+      </SpaceBetween>
+    </Container>}
+    {channel && <Container header={<Header variant="h2" counter={state.alerts ? '(' + state.alerts.length + ')' : undefined}
+      description={t('Why the channel did not start, or what it cannot read or write. A cleared alert stays for 5 minutes.', 'チャネルが開始しなかった理由や、読み書きできないものを示します。解消したアラートは 5 分間残ります。')}
+      actions={<Button iconName="refresh" ariaLabel={t('Refresh alerts', 'アラートを更新')} disabled={state.busy} onClick={() => view.current.load()}/>}>{t('Alerts of ', 'アラート: ')}{channel.name ?? channel.id}</Header>}>
+      <SpaceBetween size="m">
+        {state.alertError && <Alert type="error">{state.alertError}</Alert>}
+        <Table items={state.alerts || []} loading={state.alerts === null} trackBy="id" variant="embedded" wrapLines empty={t('No alerts', 'アラートはありません')}
+          ariaLabels={{tableLabel: t('Alerts of ', 'アラート: ') + (channel.name ?? channel.id)}}
+          columnDefinitions={[{id: 'type', header: t('Alert', 'アラート'), minWidth: 180, cell: item => item.alertType},
+            {id: 'state', header: t('State', '状態'), minWidth: 100, cell: item => item.state},
+            {id: 'pipeline', header: t('Pipeline', 'パイプライン'), minWidth: 110, cell: item => item.pipelineId},
+            {id: 'message', header: t('Message', 'メッセージ'), minWidth: 320, cell: item => item.message},
+            {id: 'set', header: t('Set', '発生'), minWidth: 200, cell: item => item.setTimestamp},
+            {id: 'cleared', header: t('Cleared', '解消'), minWidth: 200, cell: item => item.clearedTimestamp ?? '-'}]}/>
       </SpaceBetween>
     </Container>}
   </SpaceBetween>;

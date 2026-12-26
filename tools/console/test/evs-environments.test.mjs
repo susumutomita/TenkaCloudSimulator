@@ -119,10 +119,10 @@ test('clearing the selection aborts a pending load and drops its answer', async 
 test('the host list shows the documented refusal for an environment that is still initializing', async () => {
   const refused = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ValidationException', reason: 'other', message: 'Environment env-a is still initializing.'}})});
   assert.deepEqual(await hostsAnswer(refused.request, 'us-east-1', 'env-a'), {refused: 'ValidationException: Environment env-a is still initializing.'});
-  const listed = fake({ListEnvironmentHosts: () => ({body: {environmentHosts: [{hostName: 'esx1'}]}})});
-  assert.deepEqual(await hostsAnswer(listed.request, 'us-east-1', 'env-a'), {hosts: [{hostName: 'esx1'}]});
-  const empty = fake({ListEnvironmentHosts: () => ({status: 200, text: ''})});
-  assert.deepEqual(await hostsAnswer(empty.request, 'us-east-1', 'env-a'), {hosts: []});
+  const listed = fake({ListEnvironmentHosts: () => ({body: {environmentHosts: [{hostName: 'esx1'}]}}), ListEnvironmentVlans: () => ({body: {environmentVlans: [{vlanId: 10}]}})});
+  assert.deepEqual(await hostsAnswer(listed.request, 'us-east-1', 'env-a'), {hosts: [{hostName: 'esx1'}], vlans: [{vlanId: 10}]});
+  const empty = fake({ListEnvironmentHosts: () => ({status: 200, text: ''}), ListEnvironmentVlans: () => ({status: 200, text: ''})});
+  assert.deepEqual(await hostsAnswer(empty.request, 'us-east-1', 'env-a'), {hosts: [], vlans: []});
   const controller = new AbortController();
   controller.abort();
   const aborted = fake({ListEnvironmentHosts: () => ({body: {}})});

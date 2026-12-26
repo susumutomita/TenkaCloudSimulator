@@ -2,16 +2,48 @@ package aws
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"net/http"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+const sgRuleFailureRegion = "us-east-1"
+
+func sgRuleLineInventory(t *testing.T, f ec2VPCFixture) []ec2SecurityGroupRead {
+	t.Helper()
+	var out ec2DescribeSecurityGroupsResponse
+	body := f.expect(f.call("", sgRuleFailureRegion, nil, url.Values{"Action": {"DescribeSecurityGroups"}}), http.StatusOK, "")
+	if err := xml.Unmarshal([]byte(body), &out); err != nil || out.RequestID == "" {
+		t.Fatalf("invalid group inventory (%v): %s", err, body)
+	}
+	return out.Groups.Items
+}
+
+func sgRuleLineExec(t *testing.T, f ec2VPCFixture, statement string, args ...any) {
+	t.Helper()
+	if _, err := f.store.Database().Exec(statement, args...); err != nil {
+		t.Fatalf("fixture SQL failed: %v", err)
+	}
+}
+
+func sgRuleLineNoResult(t *testing.T, f ec2VPCFixture, query url.Values, ids ...string) {
+	t.Helper()
+	body := f.expect(f.call("", sgRuleFailureRegion, nil, query), http.StatusInternalServerError, "InternalError")
+	for _, marker := range append([]string{"<return>", "<securityGroupInfo>"}, ids...) {
+		if strings.Contains(body, marker) {
+			t.Fatalf("failed %s published a receipt or partial state: %s", query.Get("Action"), body)
+		}
+	}
+}
 
 // The native rule projection shares DescribeSecurityGroups with CloudFormation.
 // Neither writer can adopt the other's rows, even during a failed readback.
 func TestEC2NativeSGRuleKeepsLegacyReadbackIndependent(t *testing.T) {
 	f := newEC2VPCFixture(t)
+	f.withRules()
 	const tpl = `{"Resources":{
 		"Vpc":{"Type":"AWS::EC2::VPC","Properties":{"CidrBlock":"10.128.0.0/16"}},
 		"Group":{"Type":"AWS::EC2::SecurityGroup","Properties":{
@@ -39,7 +71,7 @@ func TestEC2NativeSGRuleKeepsLegacyReadbackIndependent(t *testing.T) {
 	}
 	vpc := f.create("", url.Values{"CidrBlock": {"10.129.0.0/16"}})
 	group := createSGForRuleTest(t, f, vpc.ID, "native peer")
-	f.expect(f.call("", sgRuleFailureRegion, nil, sgRuleRequest(ec2AuthorizeNativeSGIngress, group, "10.129.1.0/24", 443)), http.StatusOK, "")
+	f.expect(f.call("", sgRuleFailureRegion, nil, sgRuleRequest("AuthorizeSecurityGroupIngress", group, "10.129.1.0/24", 443)), http.StatusOK, "")
 	query := url.Values{"Action": {"DescribeSecurityGroups"}}
 	healthy := sgRuleLineInventory(t, f)
 	if len(healthy) != 2 {
@@ -51,7 +83,7 @@ func TestEC2NativeSGRuleKeepsLegacyReadbackIndependent(t *testing.T) {
 			t.Fatalf("recovery changed one or both owners: %+v", after)
 		}
 	}
-	f.expect(f.call("", sgRuleFailureRegion, nil, sgRuleRequest(ec2AuthorizeNativeSGIngress, legacy, "10.128.1.0/24", 443)), http.StatusBadRequest, "UnsupportedOperation")
+	f.expect(f.call("", sgRuleFailureRegion, nil, sgRuleRequest("AuthorizeSecurityGroupIngress", legacy, "10.128.1.0/24", 443)), http.StatusBadRequest, "UnsupportedOperation")
 	recoverExact(t)
 
 	const where = " WHERE region=? AND id=?"
@@ -64,7 +96,7 @@ func TestEC2NativeSGRuleKeepsLegacyReadbackIndependent(t *testing.T) {
 		}
 		return raw
 	}
-	overfull := make([]EC2IngressRule, ec2NativeSGRuleLimit+1)
+	overfull := make([]EC2IngressRule, 61)
 	for n := range overfull {
 		overfull[n] = EC2IngressRule{Protocol: "tcp", FromPort: 10000 + n, ToPort: 10000 + n, CIDR: "10.128.1.0/24"}
 	}

@@ -1444,7 +1444,7 @@ REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.g
 BASE_MODELS.add('LambdaLogTailDisclosure')
 BASE_INVARIANTS['LambdaLogTailDisclosure'] = {'TypeOK', 'DisplayCurrent', 'DisplayHasResponse', 'TailBound', 'ResponseAuthorized', 'ResponseSync', 'ResponseOptIn'}
 REQUIRED_MUTANTS['LambdaLogTailDisclosure'] = {'AcceptOldEpoch', 'SkipOptIn', 'KeepOnEpoch', 'KeepOnUnmount', 'AcceptUnmounted', 'KeepOnContext', 'SkipSync', 'SkipInvokePermission', 'SkipTailCap', 'SkipContextInvalidation', 'DisplayWithoutResponse'}
-REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'internal/workload/python/library.go', 'internal/workload/python/compile_library.py', 'tools/console/src/lambda.jsx'}
+REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/bootstrap.py', 'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'internal/workload/python/library.go', 'internal/workload/python/compile_library.py', 'tools/console/src/lambda.jsx'}
 
 IDENTIFIER = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 
@@ -1989,8 +1989,8 @@ REQUIRED_SOURCE_SCOPES['EC2NativeRouteTableLifecycle'] = {'internal/aws/cloudfor
 BASE_MODELS.add('EC2DetachedSecurityGroupRules')
 BASE_INVARIANTS['EC2DetachedSecurityGroupRules'] = {'OwnershipFrame', 'TypeOK', 'DirectionBounds', 'ExactTransition'}
 REQUIRED_SOURCE_SCOPES['EC2DetachedSecurityGroupRules'] = {
+    'internal/aws/catalog/vpc_security_group_rules.go',
     'internal/aws/ec2_read.go',
-    'internal/aws/ec2_security_group_rules_native.go',
     'internal/aws/ec2_security_groups_native_query.go',
     'internal/aws/ec2_security_groups_native_store.go',
     'internal/aws/ec2_security_groups_read.go',
@@ -9006,6 +9006,15 @@ REQUIRED_MUTANTS['IncidentManagerRecords'] = {
 REQUIRED_SOURCE_SCOPES['IncidentManagerRecords'] = {
     'internal/aws/catalog/ssm_incidents.go',
     'internal/aws/catalog/ssm_incidents_test.go',
+    'internal/aws/catalog/ssm_incidents_start.go',
+    'internal/aws/catalog/ssm_incidents_start_test.go',
+    'internal/aws/catalog/ssm_contacts.go',
+    'internal/aws/catalog/ssm_contacts_test.go',
+    'internal/aws/catalog/models/ssm-contacts.json',
+    'internal/server/incident_sink.go',
+    'internal/server/incident_sink_test.go',
+    'test/e2e/catalog_fixtures/ssm-contacts.json',
+    'test/e2e/ssm_contacts.py',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/services_ops_test.go',
     'internal/aws/catalog/selection.json',
@@ -9444,7 +9453,7 @@ REQUIRED_SOURCE_SCOPES['MQBrokerLifecycle'] = {
 }
 
 
-# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that time never advances.
+# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that only a read DAG folder advances.
 BASE_MODELS.add('MWAAEnvironmentRules')
 BASE_INVARIANTS['MWAAEnvironmentRules'] = {
     'TypeOK',
@@ -9454,6 +9463,8 @@ BASE_INVARIANTS['MWAAEnvironmentRules'] = {
     'RegionIsolation',
     'RegionLimit',
     'StatusStaysCreating',
+    'StatusFollowsFolder',
+    'RoleWasPassed',
     'DeleteRemoves',
     'VersionFamilyStable',
 }
@@ -9468,9 +9479,18 @@ REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
     'AdvanceStatusWithTime',
     'DeleteKeepsRow',
     'AllowMajorVersionChange',
+    'AcceptRefusedFolder',
+    'UseUnpassedRole',
 }
 REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
+    'internal/aws/mwaa_airflow.py',
+    'internal/aws/mwaa_run.go',
     'internal/aws/catalog/mwaa.go',
+    'internal/aws/catalog/mwaa_dags.go',
+    'internal/aws/catalog/mwaa_guest.go',
+    'internal/aws/catalog/mwaa_rest.go',
+    'internal/aws/catalog/mwaa_runs.go',
+    'internal/aws/catalog/mwaa_schedule.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
 }
@@ -15684,6 +15704,12 @@ REQUIRED_MUTANTS['MediaLiveSchedule'] = {
 REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
     'internal/aws/catalog/medialive_inputs.go',
     'internal/aws/catalog/medialive_schedule.go',
+    'internal/aws/catalog/medialive_audio.go',
+    'internal/aws/catalog/medialive_hls.go',
+    'internal/aws/catalog/medialive_plan.go',
+    'internal/aws/catalog/medialive_run.go',
+    'internal/aws/catalog/medialive_run_test.go',
+    'internal/aws/medialive_s3.go',
     'internal/aws/catalog/medialive_test.go',
     'internal/aws/catalog/services_media2.go',
     'internal/aws/catalog/services_media2_test.go',
@@ -15695,6 +15721,7 @@ REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
     'internal/aws/catalog/models/medialive.json',
     'test/e2e/catalog_fixtures/medialive.json',
     'test/e2e/medialive_schedule.py',
+    'test/e2e/medialive_channel.py',
     'tools/console/src/medialive-schedule.jsx',
     'tools/console/src/medialive-schedule.mjs',
     'tools/console/test/medialive-schedule.test.mjs',
@@ -16288,6 +16315,72 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+# Messages of Claude Platform on AWS share the slots of Bedrock Runtime.
+REQUIRED_SOURCE_SCOPES['BedrockRuntimeAdmission'] |= {
+    'internal/aws/claudeplatform_gateway.go',
+    'internal/aws/claudeplatform_inference.go',
+    'internal/server/claude_platform.go',
+}
+
+# Workspaces and files of Claude Platform on AWS.
+BASE_MODELS.add('ClaudePlatformFiles')
+BASE_INVARIANTS['ClaudePlatformFiles'] = {'TypeOK', 'AuthorizationFirst', 'RefusalKeepsFiles', 'OwnFilesOnly', 'FilesNeedActiveWorkspace', 'ExpiredFilesGo', 'DefaultStays'}
+REQUIRED_MUTANTS['ClaudePlatformFiles'] = {
+    'LookupBeforeAuthorization', 'OmitAuthorization', 'OmitFileWorkspace', 'AdmitArchivedWorkspace', 'KeepFilesOfArchivedWorkspace',
+    'KeepExpiredBytes', 'KeepOldMetadata', 'SweepOnRefusal', 'ArchiveDefault',
+}
+REQUIRED_SOURCE_SCOPES['ClaudePlatformFiles'] = {
+    'internal/aws/claudeplatform/files.go',
+    'internal/aws/claudeplatform/store.go',
+    'internal/aws/claudeplatform/workspaces.go',
+    'internal/aws/claudeplatform_gateway.go',
+    'internal/aws/claudeplatform_gateway_test.go',
+    'internal/aws/s3.go',
+    'internal/aws/signing_names.go',
+    'internal/aws/ssm.go',
+    'internal/server/claude_platform.go',
+    'internal/server/server.go',
+}
+
+# AWS Supply Chain: records of events and flows, client tokens, runs and deletion.
+BASE_MODELS.add('SupplyChainLake')
+BASE_INVARIANTS['SupplyChainLake'] = {
+    'TypeOK',
+    'RunAfterPut',
+    'EventWhole',
+    'TokenStoresOnce',
+    'OneRunPerPut',
+    'FailedRunStoresNothing',
+    'RightsAtEveryRun',
+    'NothingLeftBehind',
+}
+REQUIRED_MUTANTS['SupplyChainLake'] = {
+    'StoreIntoDeletedDataset',
+    'RunOutlivesFlow',
+    'PositionPassesPuts',
+    'KeepFirstRecordOfWrongEvent',
+    'IgnoreToken',
+    'CommitPositionFirst',
+    'ForgetFailedRun',
+    'FailedRunKeepsRecords',
+    'ReadWithoutRights',
+    'DeleteLeavesRecords',
+    'DeleteLeavesRuns',
+}
+REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
+    'internal/aws/catalog/models/supplychain.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/supplychain.go',
+    'internal/aws/catalog/supplychain_entities.txt',
+    'internal/aws/catalog/supplychain_flows.go',
+    'internal/aws/catalog/supplychain_records.go',
+    'internal/aws/catalog/supplychain_test.go',
+    'internal/aws/supplychain_s3.go',
+    'internal/aws/supplychain_s3_test.go',
+    'test/e2e/catalog_fixtures/supplychain.json',
+    'test/e2e/supplychain_workflow.py',
+}
+
 BASE_MODELS.add('ContinuumPackageDecisions')
 BASE_INVARIANTS['ContinuumPackageDecisions'] = {
     'TypeOK',
@@ -16352,4 +16445,81 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/s3_cloudformation.go',
     'internal/aws/servicecatalog_stacks.go',
     'internal/server/server.go',
+}
+BASE_MODELS.add('NetworkSecurityManager')
+BASE_INVARIANTS['NetworkSecurityManager'] = {
+    'TypeOK',
+    'HighestPriorityWins',
+    'UnprotectedIsProtected',
+    'OverrideReplaces',
+    'RetrofitApplies',
+    'DraftWithoutEffect',
+    'NothingLeft',
+    'CustomerACLKept',
+}
+REQUIRED_MUTANTS['NetworkSecurityManager'] = {
+    'LastPriorityWins',
+    'KeepStaleConfiguration',
+    'LeaveStageOpen',
+    'IgnoreOverride',
+    'SkipRetrofit',
+    'ApplyDraft',
+    'KeepUnusedACL',
+    'KeepACLOfRemovedPolicy',
+    'RemediateAnyway',
+    'FirstPolicyDisablesAll',
+    'RetrofitWithoutConsent',
+}
+REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
+    'internal/aws/catalog/nsm.go',
+    'internal/aws/catalog/nsm_enforce.go',
+    'internal/aws/catalog/services_nsm.go',
+    'internal/aws/catalog/nsm_test.go',
+    'internal/aws/nsm_firewalls.go',
+    'internal/aws/nsm_firewalls_test.go',
+    'internal/aws/wafv2_store.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/network-security-manager.json',
+    'internal/server/server.go',
+    'test/e2e/network_security_manager.py',
+    'formal/NetworkSecurityManager.tla',
+    'formal/NetworkSecurityManager.cfg',
+}
+
+BASE_MODELS.add('EVSSelfDeployed')
+BASE_INVARIANTS['EVSSelfDeployed'] = {
+    'TypeOK',
+    'SubnetsLiveWithEnvironment',
+    'NoDanglingRoute',
+    'HostsNeverCreated',
+    'UniqueHostNames',
+    'CreatedHasSubnets',
+}
+REQUIRED_MUTANTS['EVSSelfDeployed'] = {
+    'StoreWithoutSubnets',
+    'KeepSubnetsOnDelete',
+    'EC2DeletesUsedSubnet',
+    'KeepRouteAssociation',
+    'DeleteWithHosts',
+    'PretendHostWorks',
+    'ShareHostName',
+    'PromoteStoredRequest',
+}
+REQUIRED_SOURCE_SCOPES['EVSSelfDeployed'] = {
+    'internal/aws/catalog/evs.go',
+    'internal/aws/catalog/evs_selfdeployed.go',
+    'internal/aws/catalog/evs_test.go',
+    'internal/aws/evs_network.go',
+    'internal/aws/evs_network_test.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_route_association_native_store.go',
+    'internal/aws/ec2_endpoint_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/evs.json',
+    'internal/server/server.go',
+    'test/e2e/evs_environment.py',
+    'formal/EVSSelfDeployed.tla',
+    'formal/EVSSelfDeployed.cfg',
 }

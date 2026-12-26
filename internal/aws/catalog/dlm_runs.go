@@ -415,14 +415,25 @@ func (r *lifecycleRun) act(ctx context.Context, p dlmPolicy, fired []dlmRule) er
 	if err != nil {
 		return err
 	}
-	for _, id := range p.expired(snapshots, exists, managed, r.now) {
+	expired := p.expired(snapshots, exists, managed, r.now)
+	if len(expired) == 0 {
+		return nil
+	}
+	rules, err := rbinRulesOf(r.tx, r.policy.Region)
+	if err != nil {
+		return err
+	}
+	for _, id := range expired {
 		if err := need(EBSARN("snapshot", r.policy.Region, id), "ec2:DeleteSnapshot"); err != nil {
 			return err
 		}
-		if err := DeleteEBS(r.tx, "snapshot", r.policy.Region, id); err != nil {
+		deleted, err := rules.expire(r.tx, r.now, r.policy.Region, id)
+		if err != nil {
 			return err
 		}
-		r.Deleted++
+		if deleted {
+			r.Deleted++
+		}
 	}
 	return nil
 }
@@ -486,7 +497,7 @@ func (p dlmPolicy) expired(snapshots []EBSSnapshot, exists, managed map[string]b
 	for i := len(snapshots) - 1; i >= 0; i-- {
 		s := snapshots[i]
 		rule, known := rules[s.Tags[dlmTagSchedule]]
-		if s.Tags[dlmTagPolicy] != p.id || !known || exists[s.VolumeID] && !managed[s.VolumeID] {
+		if s.Released || s.Tags[dlmTagPolicy] != p.id || !known || exists[s.VolumeID] && !managed[s.VolumeID] {
 			continue
 		}
 		group := [2]string{s.VolumeID, rule.name}

@@ -81,6 +81,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/connecthealth/latest/userguide/what-is-service.html
   product('connect-health', 'Amazon Connect Health', 'business-applications', model('connecthealth', 'ListDomains')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
+  product('supply-chain', 'AWS Supply Chain', 'business-applications', model('supplychain', 'ListInstances')),
   product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
   product('wickr', 'AWS Wickr', 'business-applications', model('wickr', 'ListNetworks')),
   product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),
@@ -158,7 +159,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-deploying.html
   product('systems-manager', 'AWS Systems Manager', 'management', route('ssm'), route('ssm-documents'),
     route('ssm-inventory'), route('ssm-session'), route('ssm-appconfig'),
-    model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans')),
+    model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans'), model('ssm-contacts', 'ListContacts')),
   product('trusted-advisor', 'AWS Trusted Advisor', 'management', model('trustedadvisor', 'ListRecommendations', 'catalog-panel')),
   product('wellarchitected', 'AWS Well-Architected Tool', 'management', model('wellarchitected', 'ListWorkloads')),
 
@@ -196,6 +197,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
+  product('network-security-manager', 'AWS Network Security Manager', 'security', model('network-security-manager', 'ListPolicies')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
   product('securityagent', 'AWS Security Agent', 'security', model('securityagent', 'ListAgentSpaces')),
@@ -205,7 +207,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 
   product('backup', 'AWS Backup', 'storage', model('backup', 'ListBackupVaults')),
-  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel')),
+  // https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin.html
+  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel'), model('rbin', 'ListRules')),
   product('efs', 'Amazon Elastic File System', 'storage', model('efs', 'DescribeFileSystems')),
   product('fsx', 'Amazon FSx', 'storage', model('fsx', 'DescribeFileSystems')),
   product('s3', 'Amazon S3', 'storage', route('s3')),

@@ -106,6 +106,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 
 ### #91 Amazon Connect Decisions — D
 - No botocore model exists (`connectdecisions`, no `decision` service in the 1.41.6 list). Add to the "no public API" table.
+- Update, 2026-12-25: the official documentation uses the API of AWS Supply Chain, which the pinned release has as `supplychain` (signing `scn`). It is [served](aws-supplychain.md). It has no operation for decisions.
 
 ### #100 Amazon WorkMail — A (organization-scoped configuration)
 - workmail / json / target `WorkMailService`, signing `workmail` (workmailmessageflow is a data plane).
@@ -258,7 +259,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 ### #222 AWS Elemental MediaLive — A (selected kinds)
 - medialive / REST-JSON / signing `medialive`, paths /prod/...
 - inputSecurityGroup (generated id): CreateInputSecurityGroup, DescribeInputSecurityGroup, ListInputSecurityGroups, UpdateInputSecurityGroup, DeleteInputSecurityGroup. cloudWatchAlarmTemplateGroup and template (Create/Get/List/Update/Delete each), eventBridgeRuleTemplateGroup and template (same), network (Create/Describe/List/Update/DeleteNetwork), sdiSource, channelPlacementGroup (cluster ref), input (CreateInput/DescribeInput/ListInputs/UpdateInput/DeleteInput; refuse devices/ingest endpoints or not report them), channel (Create/Describe/List/Update/DeleteChannel; stays IDLE, encoderSettings stored, references inputs by id), multiplex and multiplexProgram (parent). Tags via CreateTags/DeleteTags(tagKeys)/ListTagsForResource on /prod/tags/{resource-arn} (operation names, not TagResource).
-- Unbound: Start/Stop/Batch*, schedule actions, devices/claim/transfer, clusters/nodes (on-prem registration), signal maps (deployments), offerings/reservations (purchases), thumbnails.
+- StartChannel, StopChannel, ListAlerts and the schedule were added later: a channel passes Dolby audio through to HLS ([MediaLive channels](aws-medialive.md)).
+- Unbound: RestartChannelPipelines, devices/claim/transfer, clusters/nodes (on-prem registration), signal maps (deployments), offerings/reservations (purchases), thumbnails.
 
 ### #223 AWS Elemental MediaPackage — A (three models)
 - mediapackage / REST-JSON / signing `mediapackage`: channel (CreateChannel, DescribeChannel, ListChannels, UpdateChannel, DeleteChannel; id is client-chosen), originEndpoint (parent channel via ChannelId): Create/Describe/List/Update/DeleteOriginEndpoint; tags /tags/{resource-arn}. Do not report ingest endpoint URLs/credentials; RotateChannelCredentials/RotateIngestEndpointCredentials, ConfigureLogs, harvest jobs (copy content to S3) unbound.

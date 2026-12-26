@@ -44,20 +44,24 @@ var bedrockModelID = regexp.MustCompile(`^[a-z0-9-]{1,63}([.][a-z0-9-]{1,63}){1,
 func ValidBedrockModelID(id string) bool { return bedrockModelID.MatchString(id) }
 
 // BedrockRuntimeConfig is trusted operator configuration. Clients choose only
-// among Models keys; they never supply a backend URL or backend model name.
+// among the keys of the two maps; they never supply a backend URL or backend
+// model name.
 type BedrockRuntimeConfig struct {
-	Backend     inference.Backend
-	Models      map[string]string
-	Timeout     time.Duration
-	Concurrency int
+	Backend      inference.Backend
+	Models       map[string]string
+	ClaudeModels map[string]string // Claude model IDs of Claude Platform on AWS.
+	Timeout      time.Duration
+	Concurrency  int
 }
 
 // BedrockRuntime serves bounded, text-only, non-streaming InvokeModel
 // (Anthropic Messages body) and Converse through one explicitly selected
-// local backend. It stores and logs no prompt or response.
+// local backend. Claude Platform on AWS answers messages through the same
+// instance, so both share its slots. It stores and logs no prompt or response.
 type BedrockRuntime struct {
 	backend *inference.Bounded
 	models  map[string]string
+	claude  map[string]string
 	base    context.Context
 	stop    context.CancelFunc
 }
@@ -67,25 +71,46 @@ func NewBedrockRuntime(config BedrockRuntimeConfig) (*BedrockRuntime, error) {
 	if config.Backend == nil {
 		return nil, errors.New("Bedrock Runtime requires an explicitly selected backend")
 	}
-	if len(config.Models) == 0 || len(config.Models) > bedrockMaxModels {
+	if n := len(config.Models) + len(config.ClaudeModels); n == 0 || n > bedrockMaxModels {
 		return nil, fmt.Errorf("Bedrock Runtime requires 1–%d operator model mappings", bedrockMaxModels)
 	}
-	models := make(map[string]string, len(config.Models))
-	for id, backendModel := range config.Models {
-		if !ValidBedrockModelID(id) {
-			return nil, fmt.Errorf("invalid Bedrock model ID %q", id)
-		}
-		if !config.Backend.ValidModel(backendModel) {
-			return nil, fmt.Errorf("invalid or non-local %s model name for %s", config.Backend.Name(), id)
-		}
-		models[id] = backendModel
+	models, err := mappedModels(config.Backend, config.Models, "Bedrock", bedrockModelID)
+	if err != nil {
+		return nil, err
+	}
+	claude, err := mappedModels(config.Backend, config.ClaudeModels, "Claude", claudeModelID)
+	if err != nil {
+		return nil, err
 	}
 	bounded, err := inference.NewBounded(config.Backend, config.Timeout, config.Concurrency)
 	if err != nil {
 		return nil, err
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &BedrockRuntime{backend: bounded, models: models, base: base, stop: stop}, nil
+	return &BedrockRuntime{backend: bounded, models: models, claude: claude, base: base, stop: stop}, nil
+}
+
+func mappedModels(backend inference.Backend, configured map[string]string, kind string, form *regexp.Regexp) (map[string]string, error) {
+	models := make(map[string]string, len(configured))
+	for id, backendModel := range configured {
+		if !form.MatchString(id) {
+			return nil, fmt.Errorf("invalid %s model ID %q", kind, id)
+		}
+		if !backend.ValidModel(backendModel) {
+			return nil, fmt.Errorf("invalid or non-local %s model name for %s", backend.Name(), id)
+		}
+		models[id] = backendModel
+	}
+	return models, nil
+}
+
+func sortedModelIDs(models map[string]string) []string {
+	ids := make([]string, 0, len(models))
+	for id := range models {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // Close cancels in-flight generations and refuses later ones before they
@@ -99,14 +124,7 @@ func (b *BedrockRuntime) Close() {
 func (b *BedrockRuntime) BackendName() string { return b.backend.Name() }
 
 // ModelIDs lists the operator-mapped Bedrock model IDs.
-func (b *BedrockRuntime) ModelIDs() []string {
-	ids := make([]string, 0, len(b.models))
-	for id := range b.models {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
-}
+func (b *BedrockRuntime) ModelIDs() []string { return sortedModelIDs(b.models) }
 
 // Timeout is the per-request generation deadline.
 func (b *BedrockRuntime) Timeout() time.Duration { return b.backend.Timeout() }
@@ -324,7 +342,7 @@ func (g *Gateway) bedrockRuntime(w http.ResponseWriter, r *http.Request) *bedroc
 		return &bedrockError{code: "UnknownOperationException", status: http.StatusNotImplemented, message: "The simulator does not implement Amazon Bedrock Runtime " + operation + "; only non-streaming text InvokeModel and Converse are available."}
 	}
 	runtime := g.BedrockRuntime
-	if runtime == nil {
+	if runtime == nil || len(runtime.models) == 0 {
 		return &bedrockError{code: "UnknownOperationException", status: http.StatusNotImplemented, message: "Amazon Bedrock Runtime inference is disabled in this simulator process. The operator must explicitly select a local backend; there is no cloud or synthetic fallback."}
 	}
 	if r.Header.Get("X-Amz-Target") != "" {
@@ -408,7 +426,8 @@ func (g *Gateway) bedrockRuntime(w http.ResponseWriter, r *http.Request) *bedroc
 	return nil
 }
 
-func writeAnthropicResult(w http.ResponseWriter, modelID string, result inference.Result, latency int64) {
+// anthropicMessage is a reply in the Anthropic Messages shape.
+func anthropicMessage(id, model string, result inference.Result) map[string]any {
 	stop := "end_turn"
 	if result.Stop == inference.StopLength {
 		stop = "max_tokens"
@@ -417,16 +436,20 @@ func writeAnthropicResult(w http.ResponseWriter, modelID string, result inferenc
 	if result.Text != "" {
 		content = append(content, map[string]string{"type": "text", "text": result.Text})
 	}
+	return map[string]any{
+		"id": id, "type": "message", "role": "assistant", "model": model,
+		"content": content, "stop_reason": stop, "stop_sequence": nil,
+		"usage": map[string]int{"input_tokens": result.InputTokens, "output_tokens": result.OutputTokens},
+	}
+}
+
+func writeAnthropicResult(w http.ResponseWriter, modelID string, result inference.Result, latency int64) {
 	random := make([]byte, 12)
 	_, _ = rand.Read(random)
 	w.Header().Set("X-Amzn-Bedrock-Input-Token-Count", strconv.Itoa(result.InputTokens))
 	w.Header().Set("X-Amzn-Bedrock-Output-Token-Count", strconv.Itoa(result.OutputTokens))
 	w.Header().Set("X-Amzn-Bedrock-Invocation-Latency", strconv.FormatInt(latency, 10))
-	writeBedrockJSON(w, http.StatusOK, map[string]any{
-		"id": "msg_bdrk_" + hex.EncodeToString(random), "type": "message", "role": "assistant", "model": modelID,
-		"content": content, "stop_reason": stop, "stop_sequence": nil,
-		"usage": map[string]int{"input_tokens": result.InputTokens, "output_tokens": result.OutputTokens},
-	})
+	writeBedrockJSON(w, http.StatusOK, anthropicMessage("msg_bdrk_"+hex.EncodeToString(random), modelID, result))
 }
 
 func writeConverseResult(w http.ResponseWriter, result inference.Result, latency int64) {

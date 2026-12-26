@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func incHarness(t *testing.T) *harness { return newHarness(t, incidentManager) }
+func incHarness(t *testing.T) *harness { return newHarness(t, incidentManager, incidentContacts) }
 
 func incPost(h *harness, op string, input map[string]any) reply {
 	h.t.Helper()
@@ -185,7 +185,7 @@ func TestIncidentUpdateResolvesOnTheEngineClockAndRefusesReopening(t *testing.T)
 	expect(t, incPost(h, "updateIncidentRecord", map[string]any{"arn": arn + "x", "status": "RESOLVED"}), 404, "ResourceNotFoundException")
 }
 
-func TestIncidentTimelineHoldsOnlyCallerEventsInOrder(t *testing.T) {
+func TestIncidentTimelineOrdersAndFiltersEvents(t *testing.T) {
 	h := incHarness(t)
 	incSet(t, h, "us-east-1")
 	arn := incStart(t, h, incPlan(t, h, "tl", nil), nil)
@@ -225,7 +225,7 @@ func TestIncidentTimelineHoldsOnlyCallerEventsInOrder(t *testing.T) {
 		}
 		return out
 	}
-	if got := data("ASCENDING", nil); len(got) != 3 || got[0] != early || got[2] != late {
+	if got := data("ASCENDING", nil); len(got) != 4 || got[1] != early || got[3] != late { // The start is the first event.
 		t.Fatalf("ascending %v", got)
 	}
 	if got := data("DESCENDING", nil); got[0] != late || got[2] != early {
@@ -240,7 +240,7 @@ func TestIncidentTimelineHoldsOnlyCallerEventsInOrder(t *testing.T) {
 	if got := filter("eventTime", map[string]any{"after": at(15)}); len(got) != 2 {
 		t.Fatalf("after filter %v", got)
 	}
-	if got := filter("eventTime", map[string]any{"before": at(15)}); len(got) != 1 {
+	if got := filter("eventTime", map[string]any{"before": at(15)}); len(got) != 2 {
 		t.Fatalf("before filter %v", got)
 	}
 	if got := filter("eventReference", map[string]any{"equals": map[string]any{"stringValues": []any{arn}}}); len(got) != 1 {
@@ -256,7 +256,7 @@ func TestIncidentTimelineHoldsOnlyCallerEventsInOrder(t *testing.T) {
 		t.Fatalf("first page %v", first.body)
 	}
 	second := incPost(h, "listTimelineEvents", map[string]any{"incidentRecordArn": arn, "maxResults": 2, "nextToken": first.body["nextToken"]})
-	if len(second.body["eventSummaries"].([]any)) != 1 || second.body["nextToken"] != nil {
+	if len(second.body["eventSummaries"].([]any)) != 2 || second.body["nextToken"] != nil {
 		t.Fatalf("second page %v", second.body)
 	}
 	expect(t, incPost(h, "listTimelineEvents", map[string]any{"incidentRecordArn": arn, "maxResults": 2, "nextToken": "bogus"}), 400, "ValidationException")
@@ -297,15 +297,20 @@ func TestIncidentTimelineEventLimitAndClientTokens(t *testing.T) {
 	expect(t, event("tok", "different"), 409, "ConflictException")
 	var count int
 	h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind='timelineEvent'").Scan(&count)
-	if count != 1 {
-		t.Fatalf("replays must store one event, got %d", count)
+	if count != 2 {
+		t.Fatalf("replays must store one event beside the start, got %d", count)
 	}
-	for i := 1; i < incidentsMaxEvents; i++ {
+	for i := 2; i < incidentsMaxEvents; i++ {
 		if _, err := h.db.Exec("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) SELECT service,region,kind,parent,?,?,?,document,tags,?,1 FROM (SELECT * FROM aws_catalog_resources WHERE kind='timelineEvent' LIMIT 1)", fmt.Sprint("e", i), fmt.Sprint("e", i), fmt.Sprint("arn-e", i), 1000+i); err != nil {
 			t.Fatal(err)
 		}
 	}
 	expect(t, event("", "overflow"), 400, "ValidationException")
+	// A full timeline does not stop an update, which then leaves no event.
+	expect(t, incPost(h, "updateIncidentRecord", map[string]any{"arn": arn, "status": "RESOLVED"}), 204, "")
+	if h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind='timelineEvent'").Scan(&count); count != incidentsMaxEvents {
+		t.Fatalf("%d events", count)
+	}
 }
 
 func TestIncidentRelatedItemsAreBoundedAndRefuseExternalSystems(t *testing.T) {
@@ -415,7 +420,7 @@ func TestIncidentRecordsListFilterPageAndDelete(t *testing.T) {
 	expect(t, incPost(h, "deleteIncidentRecord", map[string]any{"arn": arns[1]}), 204, "")
 	expect(t, incPost(h, "deleteIncidentRecord", map[string]any{"arn": arns[1]}), 204, "")
 	var children int
-	h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind IN ('timelineEvent','relatedItem')").Scan(&children)
+	h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind IN ('timelineEvent','relatedItem') AND parent NOT IN (SELECT id FROM aws_catalog_resources WHERE kind='incidentRecord')").Scan(&children)
 	if children != 0 {
 		t.Fatalf("children of a deleted incident remain: %d", children)
 	}
@@ -497,7 +502,7 @@ func TestIncidentRefusalsAndTagTargets(t *testing.T) {
 	plan := incPlan(t, h, "ref", nil)
 	arn := incStart(t, h, plan, nil)
 	rows, next := incRows(t, h)
-	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan, "triggerDetails": map[string]any{"source": "x", "timestamp": "2026-11-06T12:00:00Z"}}), 400, "ValidationException")
+	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan, "triggerDetails": map[string]any{"source": "aws.cloudwatch", "timestamp": "2026-11-06T12:00:00Z"}}), 400, "ValidationException")
 	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan + "-missing"}), 404, "ResourceNotFoundException")
 	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": arn}), 404, "ResourceNotFoundException")
 	expect(t, incGet(h, "getIncidentRecord", "arn", plan), 404, "ResourceNotFoundException")
@@ -645,7 +650,7 @@ func TestIncidentWritesAreAtomicUnderStorageFaults(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
 				h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: now}
-				engine, err := New(db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{incidentManager})
+				engine, err := New(db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{incidentManager, incidentContacts})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -675,7 +680,7 @@ func TestIncidentWritesAreAtomicUnderStorageFaults(t *testing.T) {
 func TestIncidentDamagedStoredRowsAreReportedNotHidden(t *testing.T) {
 	h := incHarness(t)
 	incSet(t, h, "us-east-1")
-	arn := incStart(t, h, incPlan(t, h, "dmg", nil), nil)
+	arn := incStart(t, h, incPlan(t, h, "dmg", map[string]any{"dedupeString": "one"}), nil)
 	inject(t, h.db, "UPDATE aws_catalog_resources SET document='[' WHERE kind='incidentRecord'")
 	for _, r := range []reply{incGet(h, "getIncidentRecord", "arn", arn), incPost(h, "listIncidentRecords", map[string]any{}),
 		incPost(h, "updateIncidentRecord", map[string]any{"arn": arn, "status": "RESOLVED"}), incPost(h, "startIncident", map[string]any{"responsePlanArn": "arn:aws:ssm-incidents::000000000000:response-plan/dmg"})} {
@@ -1061,22 +1066,24 @@ func TestResponsePlanPassRoleOnAutomationRoles(t *testing.T) {
 	}
 }
 
-// UpdateResponsePlan lists ssm-incidents:TagResource as a dependent action for
-// incidentTemplateTags, which the simulator refuses with the other template
-// members: the refusal evaluates no TagResource and changes no tag.
-func TestUpdateResponsePlanRefusesTemplateTagsWithoutTagging(t *testing.T) {
+// UpdateResponsePlan needs ssm-incidents:TagResource for incidentTemplateTags,
+// because later incidents carry them.
+func TestUpdateResponsePlanChangesTheTemplateAndAuthorizesItsTags(t *testing.T) {
 	h := incHarness(t)
+	incSet(t, h, "us-east-1")
 	plan := incPlan(t, h, "fixed", nil)
-	var tagged int
-	h.engine.cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
-		if action == "ssm-incidents:TagResource" {
-			tagged++
-		}
-		return "allowed", nil
+	change := map[string]any{"arn": plan, "incidentTemplateTitle": "New", "incidentTemplateDedupeString": "d", "incidentTemplateTags": map[string]any{"k": "v"}}
+	h.policy.deny["ssm-incidents:TagResource"] = true
+	expect(t, incPost(h, "updateResponsePlan", change), 403, "AccessDeniedException")
+	if got := incGet(h, "getResponsePlan", "arn", plan); got.body["incidentTemplate"].(map[string]any)["title"] != "Outage" {
+		t.Fatalf("a denied update changed the plan: %v", got.body)
 	}
-	expect(t, incPost(h, "updateResponsePlan", map[string]any{"arn": plan, "incidentTemplateTags": map[string]any{"k": "v"}}), 400, "ValidationException")
-	tags := h.rest("ssm-incidents", "GET", "/tags/"+url.PathEscape(plan), nil)
-	if listed, _ := tags.body["tags"].(map[string]any); tagged != 0 || tags.status != 200 || len(listed) != 0 {
-		t.Fatalf("TagResource evaluated %d times, tags %v", tagged, tags.body)
+	delete(h.policy.deny, "ssm-incidents:TagResource")
+	expect(t, incPost(h, "updateResponsePlan", change), 204, "")
+	incident := incStart(t, h, plan, nil)
+	record := incGet(h, "getIncidentRecord", "arn", incident).body["incidentRecord"].(map[string]any)
+	tags := h.rest("ssm-incidents", "GET", "/tags/"+url.PathEscape(incident), nil).body["tags"].(map[string]any)
+	if record["title"] != "New" || record["dedupeString"] != "d" || fmt.Sprint(record["impact"]) != "3" || tags["k"] != "v" {
+		t.Fatalf("record %v, tags %v", record, tags)
 	}
 }

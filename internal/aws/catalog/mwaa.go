@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 )
 
 // Rules of Amazon MWAA that the generic resource engine cannot express. Each
@@ -137,8 +136,8 @@ func mwaaMerged(document, supplied map[string]any) error {
 }
 
 // mwaaReferences resolves the customer managed KMS key inside the create
-// transaction. IAM roles, S3 buckets, subnets and security groups are not
-// resolved: the simulator has no native stores it may read for them here.
+// transaction. The execution role and the bucket are resolved when the
+// environment is created (see mwaa_dags.go); subnets and security groups are not.
 func (q *request) mwaaReferences(tx *sql.Tx, document map[string]any) error {
 	key := mwaaText(document, "KmsKey")
 	if key == "" {
@@ -162,14 +161,4 @@ func (q *request) mwaaReferences(tx *sql.Tx, document map[string]any) error {
 		return Failure("ValidationException", "The KMS key "+key+" is disabled or pending deletion.")
 	}
 	return nil
-}
-
-// mwaaRecordUpdate records a successful UpdateEnvironment in LastUpdate. The
-// update is only stored, so no Status is reported: nothing applies it.
-func (q *request) mwaaRecordUpdate(r *row) {
-	last := map[string]any{"CreatedAt": q.now().Format(time.RFC3339Nano)}
-	if strategy, ok := q.input["WorkerReplacementStrategy"].(string); ok {
-		last["WorkerReplacementStrategy"] = strategy
-	}
-	r.Document["LastUpdate"] = last
 }

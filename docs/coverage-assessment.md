@@ -44,13 +44,12 @@ simulator serves it.
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
 | #177 | Amazon Monitron | No botocore model. |
-| #164 | Claude Platform on AWS | No botocore model; `bedrock-agent` is Agents for Amazon Bedrock. |
+| #164 | Claude Platform on AWS | No botocore model; it serves the Claude API, so the catalog has no configuration to serve. The simulator separately serves its workspaces, its files and, with an opt-in local model, text messages. [Local workflow](aws-claude-platform.md) |
 | #289 | Amazon PartyRock | No botocore model; it is a consumer web application. |
 | #299 | AWS DeepRacer | No botocore model. |
 | #87 | AWS App Studio | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
-| #245 | AWS Network Security Manager | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
@@ -121,7 +120,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | --- | --- | --- |
 | #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text with a trained model, which the simulator does not have. DetectPHI and PHI detection jobs find only written forms of protected health information with the simulator's own rules; the other jobs are recorded as FAILED, and the other Detect* and Infer* are refused. [Rules and job lifecycle](aws-comprehend-medical.md) |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
-| #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. The simulator separately stores environment requests that stay CREATING and answers the documented refusals for hosts and VLANs. [Local workflow](aws-evs.md) |
+| #230 | Amazon Elastic VMware Service | ESX hosts are EC2 bare-metal instances that run VMware Cloud Foundation, and connectors reach its appliances. The simulator separately creates self-deployed environments with real VLAN subnets, records hosts as CREATE_FAILED and stores requests with a VCF version as CREATING. The Elastic IP association of VLANs, the account settings and the connector and entitlement operations are not served yet. [Local workflow](aws-evs.md) |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. The simulator separately links local fixture accounts and keeps text messages in a local sink. [Local workflow](aws-socialmessaging.md) |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
 | #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator evaluates two checks with published criteria (HCP4007jGY and R365s2Qddf) over its own security groups and buckets, and separately stores lifecycle stages and resource exclusions, also over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
@@ -129,7 +128,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls, a landing zone and registered organizational units with their member accounts as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
-| #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
+| #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. The simulator separately validates deployment specifications against operator-supplied workload definitions, and records each accepted deployment as FAILED with the events that say why. [Local workflow](aws-launch-wizard.md) |
 | #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. The simulator separately runs jobs of the classic batch template Word_Count over its own Cloud Storage. [Local workflow](gcp-dataflow.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload. |
 | #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |

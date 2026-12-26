@@ -226,6 +226,15 @@ func snsServicePublishTx(ctx context.Context, tx *sql.Tx, topicARN, body string,
 // LocalSocialEventPublish publishes one AWS End User Messaging Social event.
 var LocalSocialEventPublish = localEventPublisher(snsSocialService)
 
+// LocalIncidentPublish publishes the updates of Incident Manager incidents. It
+// is nil when another backend serves SNS, because the topics are not here then.
+func LocalIncidentPublish(routes *ServiceRoutes) func(ctx context.Context, tx *sql.Tx, topicARN, message string) (string, error) {
+	if routes != nil && routes.external["sns"] {
+		return nil
+	}
+	return localEventPublisher(snsIncidentService)
+}
+
 // localEventPublisher publishes the events of an AWS service on Standard topics
 // whose policy allows the service. SQS queue policies are not implemented:
 // whoever subscribed a queue needed sqs:SendMessage on it, which authorizes the

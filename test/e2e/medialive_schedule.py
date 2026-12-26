@@ -49,7 +49,7 @@ def main():
             refused(lambda: live.batch_update_schedule(ChannelId=channel['Id'], Deletes={'ActionNames': ['break']}), 'UnprocessableEntityException', 422)
             refused(lambda: live.update_channel(ChannelId=channel['Id'], InputAttachments=[{'InputId': main_feed['Id'], 'InputAttachmentName': 'main'}]),
                     'UnprocessableEntityException', 422)
-            refused(lambda: live.start_channel(ChannelId=channel['Id']), 'UnknownOperationException', 501)
+            refused(lambda: live.start_channel(ChannelId=channel['Id']), 'BadRequestException', 400)
             # Another team sees nothing of this one.
             assert other.client('medialive').list_inputs()['Inputs'] == []
             refused(lambda: other.client('medialive').describe_schedule(ChannelId=channel['Id']), 'NotFoundException', 404)

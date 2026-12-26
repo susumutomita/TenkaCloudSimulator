@@ -166,7 +166,11 @@ var ec2MalformedIDs = []struct {
 	form    *regexp.Regexp
 	code    string
 }{
-	{[]string{"PrefixListId", "PrefixListIds[]"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"PrefixListId", "PrefixListIds[]", "IpPermissions[].PrefixListIds[].PrefixListId", "SecurityGroupRules[].SecurityGroupRule.PrefixListId"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"GroupId", "Groups[]", "IpPermissions[].UserIdGroupPairs[].GroupId", "SecurityGroupRules[].SecurityGroupRule.ReferencedGroupId"}, regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidGroupId.Malformed"},
+	{[]string{"SecurityGroupRuleIds[]", "SecurityGroupRules[].SecurityGroupRuleId", "SecurityGroupRuleDescriptions[].SecurityGroupRuleId"}, regexp.MustCompile(`^sgr-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidSecurityGroupRuleId.Malformed"},
+	{[]string{"NetworkInterfaceId", "NetworkInterfaceIds[]"}, regexp.MustCompile(`^eni-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidNetworkInterfaceId.Malformed"},
+	{[]string{"PublicIps[]"}, regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}$`), "InvalidAddress.Malformed"},
 	{[]string{"DhcpOptionsId", "DhcpOptionsIds[]"}, regexp.MustCompile(`^(dopt-([0-9a-f]{8}|[0-9a-f]{17})|` + noDHCPOptions + `)$`), "InvalidDhcpOptionsId.Malformed"},
 }
 
@@ -191,9 +195,12 @@ func (q *request) ec2Execute() (map[string]any, error) {
 	if err := ec2IDsWellFormed(q.input); err != nil {
 		return nil, err
 	}
-	res := q.resource()
 	if specifications, sent := q.input["TagSpecifications"].([]any); sent {
-		if err := ec2TagSpecifications(res, specifications); err != nil {
+		tagged := ebsTagKinds[q.op.Name]
+		if res := q.resource(); res != nil {
+			tagged = res.ec2Type()
+		}
+		if err := ec2TagSpecifications(tagged, specifications); err != nil {
 			return nil, err
 		}
 	}
@@ -214,7 +221,11 @@ func (q *request) ec2Execute() (map[string]any, error) {
 func (q *request) ec2Answer(members map[string]any) map[string]any {
 	enc, shape, out := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}, q.b.model.shape(q.official.Output), map[string]any{}
 	for name, value := range members {
-		if rendered, ok := enc.project(shape.Members[name].Shape, value, 0); ok {
+		member, official := shape.Members[name]
+		if !official { // A handler may share its record with an operation that shows more of it.
+			continue
+		}
+		if rendered, ok := enc.project(member.Shape, value, 0); ok {
 			out[name] = rendered
 		}
 	}
@@ -234,11 +245,11 @@ func (res *Resource) ec2Type() string {
 // ec2TagSpecifications checks the tags of a create request: each specification
 // names the type of the new resource, and the tags follow the tag restrictions.
 // https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Tags.html#tag-restrictions
-func ec2TagSpecifications(res *Resource, specifications []any) error {
+func ec2TagSpecifications(tagged string, specifications []any) error {
 	seen := map[string]bool{}
 	for _, item := range specifications {
 		specification, _ := item.(map[string]any)
-		if kind, _ := specification["ResourceType"].(string); res == nil || kind != res.ec2Type() {
+		if kind, _ := specification["ResourceType"].(string); tagged == "" || kind != tagged {
 			return invalid("'%s' is not a valid taggable resource type for this operation.", clip(kind))
 		}
 		tags, _ := specification["Tags"].([]any)

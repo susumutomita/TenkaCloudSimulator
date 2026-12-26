@@ -186,6 +186,13 @@ func nativeSubnetRows(ctx context.Context, tx *sql.Tx, region string) ([]ec2Subn
 	return answer, nil
 }
 
+func newNativeSubnet(region, vpc, cidr, az string) EC2NetworkResource {
+	random := make([]byte, 9)
+	_, _ = rand.Read(random)
+	return EC2NetworkResource{Region: region, ID: "subnet-" + hex.EncodeToString(random)[:17], Kind: ec2NativeSubnetKind,
+		StackID: ec2NativeOwner, VPCID: vpc, CIDR: cidr, AvailabilityZone: az, Revision: 1}
+}
+
 func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec2SubnetMutation) (ec2SubnetRead, error) {
 	if q.az == "" {
 		q.az = region + "a"
@@ -193,21 +200,34 @@ func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec
 	if !nativeSubnetAZ(region, q.az) {
 		return ec2SubnetRead{}, ec2Invalid("InvalidParameterValue", "AvailabilityZone must be a supported zone of this region.")
 	}
-	random := make([]byte, 9)
-	_, _ = rand.Read(random)
-	id := "subnet-" + hex.EncodeToString(random)[:17]
+	r := newNativeSubnet(region, q.vpc, q.cidr, q.az)
 	if q.authorizeCreatedID != nil {
-		if err := q.authorizeCreatedID(id); err != nil {
+		if err := q.authorizeCreatedID(r.ID); err != nil {
 			return ec2SubnetRead{}, err
 		}
 	}
-	r := EC2NetworkResource{Region: region, ID: id, Kind: ec2NativeSubnetKind,
-		StackID: ec2NativeOwner, VPCID: q.vpc, CIDR: q.cidr, AvailabilityZone: q.az, Revision: 1}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ec2SubnetRead{}, err
 	}
 	defer tx.Rollback()
+	read, err := addNativeSubnet(ctx, tx, r)
+	if err != nil {
+		return ec2SubnetRead{}, err
+	}
+	var added []catalog.EC2CIDRBlock
+	if q.ipv6 != "" {
+		block, err := catalog.AssociateEC2SubnetIPv6(tx, region, r.VPCID, r.ID, q.ipv6)
+		if err != nil {
+			return ec2SubnetRead{}, ec2CatalogRefusal(err)
+		}
+		added = append(added, block)
+	}
+	return read.complete(region, added), tx.Commit()
+}
+
+// addNativeSubnet creates a subnet in the transaction of the caller.
+func addNativeSubnet(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) (ec2SubnetRead, error) {
 	read, err := nativeSubnetReadback(ctx, tx, r)
 	if errors.Is(err, errEC2NetworkOutsideVPC) {
 		return ec2SubnetRead{}, ec2Invalid("InvalidSubnet.Range", "The subnet lies outside its VPC.")
@@ -215,7 +235,7 @@ func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec
 	if err != nil {
 		return ec2SubnetRead{}, err
 	}
-	_, marked, err := rawNativeACLDefault(ctx, tx, region, r.VPCID)
+	_, marked, err := rawNativeACLDefault(ctx, tx, r.Region, r.VPCID)
 	if err != nil {
 		return ec2SubnetRead{}, err
 	}
@@ -239,18 +259,7 @@ func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec
 	if marked {
 		want++
 	}
-	if err := nativeACLRequireWriteDelta(ctx, tx, before, want); err != nil {
-		return ec2SubnetRead{}, err
-	}
-	var added []catalog.EC2CIDRBlock
-	if q.ipv6 != "" {
-		block, err := catalog.AssociateEC2SubnetIPv6(tx, region, r.VPCID, r.ID, q.ipv6)
-		if err != nil {
-			return ec2SubnetRead{}, ec2CatalogRefusal(err)
-		}
-		added = append(added, block)
-	}
-	return read.complete(region, added), tx.Commit()
+	return read, nativeACLRequireWriteDelta(ctx, tx, before, want)
 }
 
 func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) error {
@@ -259,6 +268,14 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 		return err
 	}
 	defer tx.Rollback()
+	if err := removeNativeSubnet(ctx, tx, region, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// removeNativeSubnet deletes a subnet in the transaction of the caller.
+func removeNativeSubnet(ctx context.Context, tx *sql.Tx, region, id string) error {
 	r, err := networkRead(ctx, tx, region, id)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Kind != ec2NativeSubnetKind {
 		return ec2Invalid("InvalidSubnetID.NotFound", "The subnet does not exist in this region.")
@@ -321,10 +338,7 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 	if marked {
 		want++
 	}
-	if err := nativeACLRequireWriteDelta(ctx, tx, before, want); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nativeACLRequireWriteDelta(ctx, tx, before, want)
 }
 
 // Store only the requested launch preference. This never allocates an address,

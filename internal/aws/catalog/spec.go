@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -170,6 +171,9 @@ type Op struct {
 	// console then sends every value that it read. Only the generic update does
 	// this, so the operation has no Handle.
 	Replaces bool
+	// Clears lists the Fields for which alone that holds: the official update
+	// keeps the others when the request leaves them out.
+	Clears []string
 	// Reads names, for the input members of an update that the official read
 	// returns under another name, that name. It holds at every depth.
 	Reads map[string]string
@@ -256,6 +260,9 @@ type Op struct {
 	// a list or a map. Zero keeps the catalog bound.
 	BodyLimit int64
 }
+
+// clears reports whether an update without the member removes its value.
+func (op *Op) clears(member string) bool { return op.Replaces || slices.Contains(op.Clears, member) }
 
 // Failure returns a semantic validation error with a modeled exception code
 // for use in Check hooks. The code is used only when the operation models it.

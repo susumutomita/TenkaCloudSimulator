@@ -197,6 +197,8 @@ import WorkspacesInstances from './workspaces-instances.jsx';
 import {wsiPanel} from './workspaces-instances.mjs';
 import QuickSightPanel from './quicksight-panel.jsx';
 import {quickSightPanel} from './quicksight-panel.mjs';
+import NetworkSecurityManager from './network-security-manager.jsx';
+import {nsmPanel} from './network-security-manager.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -215,7 +217,7 @@ import BeanstalkEnvironments, {BeanstalkTemplates} from './beanstalk-environment
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import KendraDocuments from './kendra-documents.jsx';
 import RePostAccess from './repostspace-access.jsx';
-import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import {rePostTarget} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
 import TransferPrincipals from './transfer-principals.jsx';
 import {transferServer} from './transfer-principals.mjs';
@@ -273,7 +275,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire,unlistedParents} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -385,15 +387,16 @@ export function convertField(member,text,service){
 // formInput converts the values of a form, and reports problems at their fields.
 // An edit form has initial values and sends the members that changed. An update
 // that replaces the resource removes what the request leaves out: it gets every
-// value, and leaves out a field that was emptied.
-export function formInput(service,members,values,{initial,replaces,t=en=>en}={}){
+// value, and leaves out a field that was emptied. clears names the only fields
+// for which another update does that.
+export function formInput(service,members,values,{initial,replaces,clears=[],t=en=>en}={}){
  const input={},problems={};let changed=false;
  for(const member of members){
-  const raw=values[member.name],before=initial?.[member.name],blank=raw===undefined||raw==='';
-  if(initial&&raw===before&&!member.required&&(blank||!replaces))continue;
+  const raw=values[member.name],before=initial?.[member.name],blank=raw===undefined||raw==='',removes=replaces||clears.includes(member.name);
+  if(initial&&raw===before&&!member.required&&(blank||!removes))continue;
   if(blank){
    if(member.required)problems[member.name]=t('Required.','必須です。');
-   else if(replaces)changed=true;
+   else if(removes)changed=true;
    else if(initial)problems[member.name]=t('Clearing a value is not supported here; use an SDK.','ここでは値を空にできません。SDK を使ってください。');
    continue;
   }
@@ -680,7 +683,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
   const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
-  const rows=listRows(list,page);setParents(rows);
+  const rows=[...unlistedParents(parentOwner.service,parentResource),...listRows(list,page)];setParents(rows);
   const keep=rows.some(r=>parentValue(r)===preferred)?preferred:parentValue(rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
   return {owner:keep,ancestor,moved};
@@ -907,7 +910,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    if(ok&&alive.current)setEditing(null);
    return;
   }
-  const {input,problems,changed}=readFields(updateFields,editing.values,{initial:editing.initial,replaces:op.replaces});
+  const {input,problems,changed}=readFields(updateFields,editing.values,{initial:editing.initial,replaces:op.replaces,clears:op.clears});
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
   if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
@@ -1061,7 +1064,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   </ContentLayout>;
  }
  if(page==='detail'||page==='edit'){
-  const entries=Object.entries(detail||{});
+  const access=rePostTarget(service,resource,detail);
+  const entries=Object.entries(detail||{}).filter(([k])=>!access?.shown.includes(k));
   const scalars=entries.filter(([,v])=>isScalar(v)||Array.isArray(v)&&v.every(x=>isScalar(x)));
   const complex=entries.filter(([k,v])=>!scalars.some(([s])=>s===k)&&k!==resource.tagsWire);
   const section=(k,v)=>{
@@ -1087,7 +1091,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   };
   return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
-     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
+     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces||updateOp.clears?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
      {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
@@ -1129,8 +1133,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
       <KendraDocuments key={region+'-'+detail.Id} indexId={detail.Id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
-    {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
-      <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&access&&<RePostAccess key={region+'|'+access.key}
+      target={access} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&latticeTarget(service,resource,detail,region)&&<LatticeAccess key={region+'|'+detail.arn}
       target={latticeTarget(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&transferServer(service,resource,detail,region)&&<TransferPrincipals key={region+'|'+detail.ServerId}
@@ -1270,6 +1274,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
    {quickSightPanel(service) && <QuickSightPanel key={region} region={region} request={request} account={service.account} t={t}/>}
+   {nsmPanel(service) && <NetworkSecurityManager key={region} region={region} request={request} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={onPanelPending}/>}

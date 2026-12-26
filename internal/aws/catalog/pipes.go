@@ -547,6 +547,8 @@ type pipe struct {
 	row   row
 	live  bool // still RUNNING with the definition the batch was read with
 	allow func(action, resource string) error
+	// starts counts the incidents that the events of this step started.
+	starts int
 	// reason is what this step makes of StateReason; nil leaves it.
 	reason *string
 }
@@ -991,7 +993,7 @@ func (p *pipe) putEvent(bus string, item pipesItem, detail []byte) error {
 		return "allowed"
 	}
 	now := p.q.now()
-	router := &eventsRouter{q: p.q, tx: p.tx, decide: decide, at: now.Format(time.RFC3339Nano)}
+	router := &eventsRouter{q: p.q, tx: p.tx, decide: decide, starts: &p.starts, at: now.Format(time.RFC3339Nano)}
 	_, failure, err := router.publish(bus, entry, now)
 	if failure != nil {
 		return pipesRefuse("%v: %v", failure["ErrorCode"], failure["ErrorMessage"])

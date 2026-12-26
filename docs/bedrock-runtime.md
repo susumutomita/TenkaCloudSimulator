@@ -75,12 +75,13 @@ also listed here and can be called with InvokeModel and Converse.
 | `--bedrock-apple-helper` | Absolute path to the trusted optional helper, used only with `apple`. No PATH search, environment discovery or automatic build. |
 | `--bedrock-ollama-url` | `http://<numeric loopback IP>:<port>`, default `http://127.0.0.1:11434`. Host names, HTTPS, credentials, paths, queries and non-loopback addresses are refused. |
 | `--bedrock-model` | Repeatable `MODEL_ID=LOCAL_MODEL`, 1–32 mappings. `MODEL_ID` uses the Bedrock foundation-model ID form, including geography-prefixed IDs such as `us.anthropic.…`. `LOCAL_MODEL` is `system` for Apple or an Ollama tag; `:cloud` and `-cloud` tags are refused because Ollama runs them remotely. |
+| `--claude-platform-model` | Repeatable `MODEL_ID=LOCAL_MODEL` for [Claude Platform on AWS](aws-claude-platform.md), for example `claude-sonnet-4-6=llama3.2:1b`. It uses the same backend, timeout and slots. The 32 mappings are the total of both flags, and one of the two flags is enough. |
 | `--bedrock-runtime-timeout` | Per-request generation deadline, 1s–5m, default 1m. |
 | `--bedrock-runtime-concurrency` | Simultaneous generations, 1–8, default 2. Extra requests fail at once with `ThrottlingException`; they are not queued. |
 
 Any Bedrock flag without `--bedrock-runtime-backend` is a startup error, and
-the backend cannot be combined with `--unsafe-no-auth`. Every flag except
-`--bedrock-model` may be given only once; a repeat is refused, not overridden.
+the backend cannot be combined with `--unsafe-no-auth`. Every flag except the
+two model mappings may be given only once; a repeat is refused, not overridden.
 Startup does not contact Ollama, so a stopped Ollama is reported on the first
 request.
 
