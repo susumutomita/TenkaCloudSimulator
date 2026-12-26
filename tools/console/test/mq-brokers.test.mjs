@@ -115,14 +115,16 @@ test('broker edits use the regional API, keep denied drafts and read back pendin
     brokerArn: 'arn:aws:mq:us-east-1:000000000000:broker:orders:b-a', engineVersion: '5.17.6', autoMinorVersionUpgrade: false};
   const pending = {...original, pendingEngineVersion: '5.18', autoMinorVersionUpgrade: true};
   const applied = {...original, engineVersion: '5.18', autoMinorVersionUpgrade: true};
+  const concurrent = {...applied, pendingEngineVersion: '5.18.1'};
   const page = {brokerSummaries: [original, {...original, brokerId: 'b-b', brokerName: 'other'}]};
   const calls = [], locks = [];
   const answer = (body, status = 200) => ({status, ok: status < 400, text: async () => body ? JSON.stringify(body) : ''});
   let release;
-  const replies = [answer(page), answer(original), answer({message: 'Update denied'}, 403),
-    answer({brokerId: 'b-a', engineVersion: '5.18'}), new Promise(resolve => {release = () => resolve(answer(pending));}),
+  const replies = [answer(page), answer(original), answer(original), answer({message: 'Update denied'}, 403),
+    answer(original), answer({brokerId: 'b-a', engineVersion: '5.18'}), new Promise(resolve => {release = () => resolve(answer(pending));}),
     answer(null, 204), answer({...applied, brokerState: 'REBOOT_IN_PROGRESS'}),
-    answer(page), answer(applied), answer({brokerId: 'b-a'}), answer({Message: 'Read denied'}, 403),
+    answer(page), answer(applied), answer(concurrent),
+    answer(concurrent), answer({brokerId: 'b-a'}), answer({Message: 'Read denied'}, 403),
     answer({...applied, brokerId: 'b-bad'})];
   const request = async (path, options) => {calls.push({path, ...options}); return replies.shift();};
   const panel = (await loadPanel('src/mq-brokers.jsx'))({region, request, onPending: value => locks.push(value)});
@@ -155,9 +157,10 @@ test('broker edits use the regional API, keep denied drafts and read back pendin
   choose(1);
   assert.equal(get('table').selectedItems[0].id, 'b-a');
   assert.equal(locks.at(-1), true);
-  assert.equal(calls.length, 5);
-  assert.deepEqual(calls[3].headers, {'X-Simulator-Service': 'mq', 'X-Simulator-Region': region, 'Content-Type': 'application/json'});
-  assert.deepEqual(JSON.parse(calls[3].body), {engineVersion: '5.18', autoMinorVersionUpgrade: true});
+  assert.equal(calls.length, 7);
+  const update = calls.at(-2);
+  assert.deepEqual(update.headers, {'X-Simulator-Service': 'mq', 'X-Simulator-Region': region, 'Content-Type': 'application/json'});
+  assert.deepEqual(JSON.parse(update.body), {engineVersion: '5.18', autoMinorVersionUpgrade: true});
   release();
   await panel.settle();
   assert.equal(locks.at(-1), false);
@@ -179,6 +182,12 @@ test('broker edits use the regional API, keep denied drafts and read back pendin
   get('input').onChange({detail: {value: '5.19'}});
   submit()(event);
   await panel.settle();
+  assert.match(get('alert').children, /Broker settings changed/);
+  assert.match(text(panel.render()), /Pending until reboot: engine 5\.18\.1/);
+  assert.equal(button('Save changes').disabled, true);
+  get('input').onChange({detail: {value: '5.19'}});
+  submit()(event);
+  await panel.settle();
   assert.equal(get('alert').type, 'error');
   assert.match(get('alert').children, /accepted.*Refresh failed.*Read denied/);
   assert.equal(get('input'), undefined);
@@ -189,10 +198,10 @@ test('broker edits use the regional API, keep denied drafts and read back pendin
   assert.equal(get('input'), undefined);
   assert.equal(locks.at(-1), false);
   assert.deepEqual(calls.map(c => [c.method, c.path]), [
-    ['GET', list], ['GET', path], ['PUT', path], ['PUT', path], ['GET', path],
+    ['GET', list], ['GET', path], ['GET', path], ['PUT', path], ['GET', path], ['PUT', path], ['GET', path],
     ['POST', path + '/reboot'], ['GET', path], ['GET', list], ['GET', path],
-    ['PUT', path], ['GET', path], ['GET', '/v1/brokers/b-b']
+    ['GET', path], ['GET', path], ['PUT', path], ['GET', path], ['GET', '/v1/brokers/b-b']
   ]);
-  assert.equal(calls[5].body, undefined);
-  assert.deepEqual(JSON.parse(calls[9].body), {engineVersion: '5.19'});
+  assert.equal(calls.find(call => call.method === 'POST').body, undefined);
+  assert.deepEqual(JSON.parse(calls.at(-3).body), {engineVersion: '5.19'});
 });

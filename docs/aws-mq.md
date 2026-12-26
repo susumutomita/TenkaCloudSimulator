@@ -53,7 +53,9 @@ Configurations stored by the previous release (rows of `aws_catalog_resources` w
 
 In **AWS service catalog**, open **Amazon MQ** and select a broker in the current Region. The panel shows the current engine version, pending changes and automatic minor upgrade setting. For a `RUNNING` broker, enter a **Target engine version** or change **Enable automatic minor version upgrades**. Leave the version blank to preserve an existing pending upgrade.
 
-**Save changes** sends only changed fields to UpdateBroker. The automatic upgrade setting takes effect immediately. Choose **Reboot broker** to apply the pending version and any other pending changes. The panel reads DescribeBroker after each action and keeps the broker selected. Choose **Refresh** after the reboot to see the broker return to `RUNNING`. If a write succeeds and the read fails, refresh before trying another change. Selection stays locked while requests run. **Delete broker** asks for confirmation.
+**Save changes** reads the broker again. If the broker state or engine settings have changed, the panel shows the latest values for review and skips the write. Otherwise it sends only changed fields to UpdateBroker. The API has no revision token, so another writer can still change the broker between the read and update.
+
+The automatic upgrade setting takes effect immediately. Choose **Reboot broker** to apply the pending version and any other pending changes. The panel reads DescribeBroker after each action and keeps the broker selected. Choose **Refresh** after the reboot to see the broker return to `RUNNING`. If a write succeeds and the read fails, refresh before trying another change. Selection stays locked while requests run. **Delete broker** asks for confirmation.
 
 Open **Configurations** to list saved configurations, create one or inspect its details. The console uses the same regional APIs as the SDK. Open **Brokers** to return to the broker list. Manage revisions and users through the SDK or Scalar. Concurrent UpdateConfiguration calls on one configuration are serialized. One wins and the others answer ConflictException.
 

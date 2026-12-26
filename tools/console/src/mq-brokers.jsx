@@ -54,12 +54,15 @@ export default function MQBrokers({region, request, onPending}) {
       if (active.current === controller) {active.current = null; setBusy(false); onPending(false);}
     }
   }
-  async function describe(item, signal) {
+  async function read(item, signal) {
     const result = await call('/v1/brokers/' + encodeURIComponent(item.id), 'GET', signal);
     if (result.brokerId !== item.id || typeof result.brokerArn !== 'string' || !result.brokerArn.startsWith('arn:aws:mq:' + region + ':') ||
         (item.arn && result.brokerArn !== item.arn) || (result.brokerName && result.brokerName !== item.name)) {
       throw Error(t('The broker details do not match the selected broker.', '取得した情報が選択したブローカーと一致しません。'));
     }
+    return result;
+  }
+  function display(item, result) {
     // Reboot can change the state and apply a pending instance type.
     setRows(list => list.map(row => row.id === item.id ? {...row,
       state: result.brokerState ?? row.state, instance: result.hostInstanceType ?? row.instance} : row));
@@ -75,7 +78,7 @@ export default function MQBrokers({region, request, onPending}) {
     const updated = brokerRows(pages);
     setRows(updated);
     const item = updated.find(row => row.id === keepId);
-    if (item) {setSelectedId(item.id); await describe(item, signal);}
+    if (item) {setSelectedId(item.id); display(item, await read(item, signal));}
   }
   useEffect(() => {
     setRows([]);
@@ -88,7 +91,7 @@ export default function MQBrokers({region, request, onPending}) {
   const refresh = () => run(signal => list(signal, selectedId));
   const select = items => selectWhenIdle(active, items, next => {
     setSelectedId(next[0]?.id); show(null); setFeedback(null); setConfirm(false);
-  }, item => run(signal => describe(item, signal)));
+  }, item => run(async signal => display(item, await read(item, signal))));
   const writable = !!broker && !!detail && detail.brokerId === broker.id && canChange(detail.brokerState);
   const editable = writable && typeof detail.autoMinorVersionUpgrade === 'boolean' && ['ACTIVEMQ', 'RABBITMQ'].includes(detail.engineType);
   const {input, problem} = editable ? brokerUpdate(detail, editor.target, editor.automatic) : {};
@@ -103,13 +106,23 @@ export default function MQBrokers({region, request, onPending}) {
     if (!writable || latest.current !== editor || (method === 'PUT' && !input) || (method === 'POST' && dirty)) return;
     return run(async signal => {
       const path = '/v1/brokers/' + encodeURIComponent(broker.id) + (method === 'POST' ? '/reboot' : '');
+      if (method === 'PUT') {
+        // UpdateBroker has no revision token. Recheck the values the
+        // operator edited before replacing another client's pending change.
+        const current = await read(broker, signal);
+        if (['brokerState', 'engineType', 'engineVersion', 'pendingEngineVersion', 'autoMinorVersionUpgrade'].some(key => current[key] !== detail[key])) {
+          display(broker, current);
+          throw Error(t('Broker settings changed. Review the latest values before saving.',
+            'ブローカーの設定が変更されました。最新の値を確認してから保存してください。'));
+        }
+      }
       await call(path, method, signal, method === 'PUT' ? input : undefined);
       show(null);
       // UpdateBroker echoes the input. DescribeBroker distinguishes a
       // pending version from the version in effect.
       try {
         if (method === 'DELETE') await list(signal);
-        else await describe(broker, signal);
+        else display(broker, await read(broker, signal));
       } catch (error) {
         throw Error(done + t('. Refresh failed. ', '。再読み込みに失敗しました。') + error.message);
       }
