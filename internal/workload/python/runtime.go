@@ -117,6 +117,8 @@ type Result struct {
 	// Logs is the start of the captured output, at most MaxLogBytes, stdout followed
 	// by stderr. A run that ended without a result has it too.
 	Logs string
+	// LogEnd is the end of the same output, also at most MaxLogBytes.
+	LogEnd string
 	// LogTail contains the last captured bytes, stdout followed by stderr, not
 	// chronological interleaving. It can begin inside a UTF-8 character. Reserved
 	// protocol frames are excluded; unflushed guest buffers cannot be recovered.
@@ -174,8 +176,9 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 }
 
 // WithModule returns the ZIP of guest code with one more file: a trusted
-// provider's module that holds handler, the function to run. Guest code cannot
-// take the module's place, because ValidateCode refuses a repeated name.
+// provider's module that holds handler, the function to run. ValidateCode refuses
+// a second file of that name, but Python prefers a package of the guest with the
+// same name, so an answer of the module is as untrusted as the guest code.
 func WithModule(code []byte, file string, source []byte, handler string) ([]byte, error) {
 	z, err := zip.NewReader(bytes.NewReader(code), int64(len(code)))
 	if err != nil {
@@ -373,15 +376,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		pending = exchange.pending[:min(len(exchange.pending), MaxOutputBytes-output.Len())]
 	}
 	tail := capturedLogTail(output.Bytes(), pending, stderr.Bytes())
-	logs := func(stdout []byte) string {
+	printed := func(stdout []byte) Result {
 		all := string(stdout) + stderr.String()
-		return all[:min(len(all), MaxLogBytes)]
+		return Result{Logs: all[:min(len(all), MaxLogBytes)], LogEnd: all[max(0, len(all)-MaxLogBytes):], LogTail: tail}
 	}
 	if ended := ctx.Err(); ended != nil {
 		if context.Cause(ctx) == ErrAnswer {
 			ended = ErrAnswer
 		}
-		return Result{Logs: logs(output.Bytes()), LogTail: tail}, ended
+		return printed(output.Bytes()), ended
 	}
 	if exchange != nil {
 		if e := exchange.finish(); e != nil {
@@ -389,15 +392,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		}
 	}
 	if output.exceeded || stderr.exceeded {
-		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errors.New("Function output exceeded 256 KiB")
+		return printed(output.Bytes()), errors.New("Function output exceeded 256 KiB")
 	}
 	if err != nil {
-		return Result{Logs: logs(output.Bytes()), LogTail: tail}, fmt.Errorf("Python sandbox exited before returning: %w", err)
+		return printed(output.Bytes()), fmt.Errorf("Python sandbox exited before returning: %w", err)
 	}
 	marker := []byte("\x1eTCSIM_RESULT ")
 	index := bytes.LastIndex(output.Bytes(), marker)
 	if index < 0 {
-		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errNoResult
+		return printed(output.Bytes()), errNoResult
 	}
 	var response struct {
 		Payload json.RawMessage `json:"payload"`
@@ -406,7 +409,9 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if json.Unmarshal(output.Bytes()[index+len(marker):], &response) != nil || response.Payload == nil {
 		return Result{LogTail: tail}, errors.New("Python sandbox returned an invalid result")
 	}
-	return Result{Payload: response.Payload, FunctionError: response.Error, Logs: logs(output.Bytes()[:index]), LogTail: tail}, nil
+	result := printed(output.Bytes()[:index])
+	result.Payload, result.FunctionError = response.Payload, response.Error
+	return result, nil
 }
 
 // capturedLogTail uses the full bounded capture, never the legacy Logs prefix.

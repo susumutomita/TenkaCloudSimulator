@@ -219,10 +219,6 @@ func TestMWAAUpdateValidatesTheMergedEnvironmentAndRecordsLastUpdate(t *testing.
 	if fmt.Sprint(env["MaxWorkers"]) != "8" || fmt.Sprint(env["MinWorkers"]) != "2" || env["Status"] != "CREATING" || env["WorkerReplacementStrategy"] != nil {
 		t.Fatalf("update %v", env)
 	}
-	// The status is a stored fact: it never reaches AVAILABLE with time because nothing provisions an environment.
-	if env["Status"] != "CREATING" {
-		t.Fatalf("status %v", env["Status"])
-	}
 }
 
 func TestMWAARowsOfTheEarlierReleaseStayReadableAndUpdatable(t *testing.T) {
@@ -401,7 +397,7 @@ func TestMWAAUnboundOperationsAnswerNotImplemented(t *testing.T) {
 	expect(t, m.call("us-east-1", "PUT", "/environments/etl", mwaaEnvironment(nil)), 200, "")
 	before := m.snapshot()
 	for _, op := range []struct{ method, path string }{
-		{"POST", "/clitoken/etl"}, {"POST", "/webtoken/etl"}, {"POST", "/restapi/etl"}, {"POST", "/metrics/environments/etl"},
+		{"POST", "/clitoken/etl"}, {"POST", "/webtoken/etl"}, {"POST", "/metrics/environments/etl"},
 	} {
 		m.refused(op.method+" "+op.path, before, m.call("us-east-1", op.method, op.path, map[string]any{}), 501, "UnknownOperationException")
 	}

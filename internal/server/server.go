@@ -308,6 +308,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.AgentCore = aws.AgentCoreRunner(func() *aws.Gateway { return gateway })
+	catalogConfig.MWAA = aws.MWAARunner(func() *aws.Gateway { return gateway })
 	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
 	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.MediaConvert = aws.LocalMediaConvert()
@@ -644,6 +645,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(eksPodsDone); catalogEngine.RunEKSPods(healthContext) }()
 	pcsJobsDone := make(chan struct{})
 	go func() { defer close(pcsJobsDone); catalogEngine.RunPCSJobs(healthContext) }()
+	mwaaDone := make(chan struct{})
+	go func() { defer close(mwaaDone); catalogEngine.RunMWAA(healthContext) }()
 	appRunnerDone := make(chan struct{})
 	go func() { defer close(appRunnerDone); catalogEngine.RunAppRunnerDeployments(healthContext) }()
 	lifecycleDone := make(chan struct{})
@@ -697,6 +700,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-ecsTasksDone
 		<-eksPodsDone
 		<-pcsJobsDone
+		<-mwaaDone
 		<-appRunnerDone
 		<-lifecycleDone
 		<-sageMakerDone

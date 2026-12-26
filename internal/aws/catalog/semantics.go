@@ -2062,9 +2062,6 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.Service == "mwaa" {
-		q.mwaaRecordUpdate(&r)
-	}
 	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
 		if err := q.e.ownedPrivateRDS.preflightModify(q, r); err != nil {

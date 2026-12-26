@@ -9107,6 +9107,7 @@
       ],
       "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. library.go and compile_library.py change only how the interpreter loads its standard library, which is not modeled. server.go scope covers only Tail capability metadata, not native authorization correctness.",
       "source_scope": [
+        "internal/workload/python/bootstrap.py",
         "internal/workload/python/runtime.go",
         "internal/workload/python/library.go",
         "internal/workload/python/compile_library.py",
@@ -53813,7 +53814,7 @@
       "id": "MWAAEnvironmentRules",
       "model": "formal/MWAAEnvironmentRules.tla",
       "config": "formal/MWAAEnvironmentRules.cfg",
-      "bounds": "Two Regions, two environment names, a limit of one environment per Region, a worker range that is ordered or inverted, scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), create, update and delete each with an authorization and a storage outcome, a time step that changes nothing, and a reopen step.",
+      "bounds": "Two Regions, two environment names, a limit of one environment per Region, a worker range that is ordered or inverted, scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), an environment of an earlier release with a role that nobody was seen to pass, an update with or without a role, create, update and delete each with an authorization and a storage outcome, a worker step that finds a DAG folder it can use or a refusal, a time step that changes nothing, and a reopen step.",
       "properties": [
         "TypeOK",
         "CapacityOrdered",
@@ -53822,12 +53823,21 @@
         "RegionIsolation",
         "RegionLimit",
         "StatusStaysCreating",
+        "StatusFollowsFolder",
+        "RoleWasPassed",
         "DeleteRemoves",
         "VersionFamilyStable"
       ],
-      "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
+      "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, that elapsed time never advances an environment past CREATING while its DAG folder was not read, and that the status after the read is AVAILABLE for a readable folder of an Airflow 2 environment, else CREATE_FAILED, which no update changes, and that no folder is read as a role that nobody was seen to pass. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the later statuses of an update (UPDATING, UPDATE_FAILED), the UNAVAILABLE status after a fault of the simulator, the trust of the role, what the interpreter answers, the Airflow REST API, DAG runs and their tasks, the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
       "source_scope": [
+        "internal/aws/mwaa_airflow.py",
+        "internal/aws/mwaa_run.go",
         "internal/aws/catalog/mwaa.go",
+        "internal/aws/catalog/mwaa_dags.go",
+        "internal/aws/catalog/mwaa_guest.go",
+        "internal/aws/catalog/mwaa_rest.go",
+        "internal/aws/catalog/mwaa_runs.go",
+        "internal/aws/catalog/mwaa_schedule.go",
         "internal/aws/catalog/services_integration.go",
         "internal/aws/catalog/semantics.go"
       ],
@@ -53935,17 +53945,39 @@
           "id": "AllowMajorVersionChange",
           "edits": [
             {
-              "old": "okUpdate == allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
-              "new": "okUpdate == allowed /\\ durable /\\ exists /\\ Valid(",
+              "old": "okUpdate == allowed /\\ durable /\\ exists /\\ env[r][n].status # \"CREATE_FAILED\" /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "okUpdate == allowed /\\ durable /\\ exists /\\ env[r][n].status # \"CREATE_FAILED\" /\\ Valid(",
               "count": 1
             },
             {
-              "old": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
-              "new": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ Valid(",
+              "old": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ env[r][n].status # \"CREATE_FAILED\" /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ env[r][n].status # \"CREATE_FAILED\" /\\ Valid(",
               "count": 1
             }
           ],
           "expect_invariant": "VersionFamilyStable"
+        },
+        {
+          "id": "AcceptRefusedFolder",
+          "edits": [
+            {
+              "old": "IF read=\"good\" /\\ env[r][n].fam=\"two\" THEN",
+              "new": "IF env[r][n].fam=\"two\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusFollowsFolder"
+        },
+        {
+          "id": "UseUnpassedRole",
+          "edits": [
+            {
+              "old": " /\\ env[r][n].passed\n",
+              "new": "\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleWasPassed"
         }
       ]
     },

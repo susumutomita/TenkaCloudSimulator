@@ -1,7 +1,7 @@
 // Native Amazon MWAA calls for the worker capacity of one environment. The
 // limits are the simulator's: 25 workers per environment is the default
-// service quota the engine enforces, and an update is only stored (the
-// environment stays CREATING because nothing provisions Airflow).
+// service quota the engine enforces, and the capacity is only stored: one
+// worker runs one task at a time.
 export const mwaaEnvironmentOperations = ['GetEnvironment', 'UpdateEnvironment'];
 export const mwaaWorkerQuota = 25;
 export const mwaaStrategies = ['FORCED', 'GRACEFUL'];

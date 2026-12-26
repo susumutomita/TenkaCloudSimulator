@@ -185,6 +185,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == "location" && shape != nil {
 		return locationErrorMembers(b.model, code, f)
 	}
+	if b.spec.Model == "mwaa" {
+		return f.fields // Only an error of the Airflow REST API has them.
+	}
 	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != dlModel && b.spec.Model != "medialive" && b.spec.Model != ggModel && b.spec.Model != odbModel && b.spec.Model != "qbusiness" && b.spec.Model != sbModel && b.spec.Model != "iot" && b.spec.Model != "ecs" && b.spec.Model != "workspaces" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" && b.spec.Model != "iotsitewise" && b.spec.Model != directoryDataModel && b.spec.Model != sageMakerRuntimeModel && b.spec.Model != continuumModel && b.spec.Model != wickrModel || shape == nil {
 		return nil
 	}

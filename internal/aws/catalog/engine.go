@@ -356,6 +356,9 @@ type Config struct {
 	// AgentCore is the trusted native composition that runs the agent code of
 	// Amazon Bedrock AgentCore. nil deploys no code and refuses invocations.
 	AgentCore *AgentCoreRunner
+	// MWAA is the trusted native composition that reads the DAG folders of
+	// Amazon MWAA and runs their tasks. nil leaves environments CREATING.
+	MWAA *MWAARunner
 	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
 	// responder gateway and writes its answer. When it wrote nothing it returns
 	// the status and the reason: 408 when the responder missed the limit and 503
@@ -418,6 +421,8 @@ type Engine struct {
 	batchGuest, ecsGuest, eksGuest, pcsGuest containerSlot
 	// m2Guest is the batch job of AWS Mainframe Modernization that runs.
 	m2Guest containerSlot
+	// mwaaGuest is the DAG task that Amazon MWAA runs or waits to run.
+	mwaaGuest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
 	// RunEKSPods that a Fargate profile has a new Pod.
 	ecsWake, eksWake chan struct{}
@@ -765,6 +770,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "glue" {
 			if _, err := db.Exec(glueJobRunSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "mwaa" {
+			if _, err := db.Exec(mwaaSchema); err != nil {
 				return nil, err
 			}
 		}
