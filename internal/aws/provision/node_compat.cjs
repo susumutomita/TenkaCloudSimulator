@@ -13,6 +13,15 @@ const add = (owner, name, value) => {
   if (owner[name] === undefined) set(owner, name, value);
 };
 
+// Node exposes two spellings of the same unsigned integer methods.
+// Leave unsupported widths absent and preserve the runtime's own aliases.
+for (const operation of ["read", "write"]) {
+  for (const suffix of ["UInt8", "UInt16LE", "UInt16BE", "UInt32LE", "UInt32BE", "UIntLE", "UIntBE", "BigUInt64LE", "BigUInt64BE"]) {
+    const method = Buffer.prototype[operation + suffix];
+    if (typeof method === "function") add(Buffer.prototype, operation + suffix.replace("UInt", "Uint"), method);
+  }
+}
+
 const invalid = (name, kind) => Object.assign(new TypeError(`The "${name}" argument must be ${kind}`), {code: "ERR_INVALID_ARG_TYPE"});
 
 // A bundled AWS SDK adds its invocation state to this object. The emulator

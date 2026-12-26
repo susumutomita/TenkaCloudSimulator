@@ -180,6 +180,11 @@ Node.js functions in the AWS Emulator can call hosts outside it if you
 with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
 a local service. This is off by default.
 
+[ZIP functions](docs/aws-service-routing.md#zip-functions-in-the-aws-emulator)
+stay in the AWS Emulator even when you enable the container engine. The Node.js
+layer also supplies missing `Buffer` aliases such as `readUint32BE` when the
+runtime has the corresponding `readUInt32BE` method.
+
 The AWS Emulator does not run Lambda functions with a container image. With
 [`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
 Tenka runs these images in a local container engine. This is also off by default.
