@@ -47,6 +47,7 @@ SPECIAL = {
     'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',
     'gcp_universal_ledger': 'the google-cloud-universalledger package, which needs a newer google-api-core than the pinned one',
+    'fsx_nfs': 'the tools and the library of libnfs',
     'keyspaces_cql': 'the cassandra-driver and cassandra-sigv4 packages',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',

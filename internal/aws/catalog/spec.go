@@ -218,7 +218,8 @@ type Op struct {
 	// decides whether it is required.
 	Token string
 	// Hide lists update members the operation always refuses, so the
-	// published edit form does not offer them; Check still refuses them.
+	// published edit form does not offer them; Check still refuses them. It
+	// also lists one that needs an accepted member which the form cannot set.
 	Hide []string
 	// By restricts the lookup to the stored "name" or "id" only, for an
 	// operation whose official lookup member is exactly that one value. A tag

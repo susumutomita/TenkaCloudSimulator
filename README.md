@@ -279,13 +279,13 @@ Some resources serve the clients of their own protocol on a TCP port of
 - Redis: ElastiCache and MemoryDB clusters
 - CQL (Cassandra): Amazon Keyspaces, one port for a Region with a keyspace
 - MongoDB: DocumentDB clusters with an instance
-- NFS version 3: file shares of Storage Gateway
+- NFS version 3: file shares of Storage Gateway, FSx for OpenZFS file systems
 - SFTP: servers of AWS Transfer Family
 
 Most clients sign in with a simulator access token or an access key. SFTP users
-have an SSH key, and an NFS client needs only the secret path of its share. These
-ports open only in a standalone simulator with authentication, never with
-`--allow-remote`. How to connect and sign in is in the
+have an SSH key, and an NFS client needs only the secret path of its share or
+volume. These ports open only in a standalone simulator with authentication,
+never with `--allow-remote`. How to connect and sign in is in the
 [local ports guide](docs/local-ports.md).
 
 ## Try it: run a Python Lambda and read its output
@@ -513,7 +513,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **AWS Health (part of the service).** Read synthetic events, event types and affected entities that you supply in a file with `--health-events-file` (they are not AWS events; without the file there are none), with account visibility, clock-derived status and paging. The organizational view is not served. [AWS Health](docs/aws-health.md)
 - **AWS Trusted Advisor (part of the service).** See which security groups open ports to 0.0.0.0/0 and which S3 buckets lack versioning: the simulator applies the published criteria of these two checks to its own resources. Add synthetic checks, recommendations and resource findings with `--trustedadvisor-data-file`, move prioritized recommendations through their lifecycle and include or exclude resources. Every result names its origin; none is an AWS finding and no other check runs. [Trusted Advisor](docs/aws-trusted-advisor.md)
 - **Amazon GameLift Streams (part of the service).** Applications become READY when their executable is in a local S3 bucket. Stream groups keep their locations, capacities and application associations, and expire after 365 days. No compute is provisioned and no media is streamed, so a stream session is recorded as `ERROR` with `placementTimeout` and never becomes active; connecting to one answers 501. [Operations and limits](docs/aws-gameliftstreams.md)
-- **Amazon FSx (part of the service).** Create and update OpenZFS file systems with their root volume, add, change and delete volumes below it, keep Lustre file systems and file caches, and back up and restore file systems, as stored settings only. No NFS, SMB, iSCSI or Lustre protocol is served and no file data exists, so file systems stay `CREATING`, volumes and updates of storage, throughput or network stay `PENDING`, and a backup holds settings and no data. Windows and ONTAP file systems are refused. [Operations and limits](docs/aws-fsx.md), [file caches](docs/aws-file-cache.md)
+- **Amazon FSx (part of the service).** Create and update OpenZFS file systems with their root volume, add, change and delete volumes below it, and back up and restore file systems with their files. NFS version 3 clients on the same computer mount the volumes on a [local port](docs/local-ports.md); a random part of the volume path, which DescribeVolumes shows, admits them. Snapshots can be read, restored and cloned. Lustre file systems and file caches are stored settings that stay `CREATING`, and updates of storage, throughput or network stay `PENDING`. No SMB, iSCSI or Lustre protocol is served, and Windows and ONTAP file systems are refused. [Operations and limits](docs/aws-fsx.md), [file caches](docs/aws-file-cache.md)
 - **AWS Compute Optimizer (part of the service).** Opt a Region in and out, and list EC2 instance recommendations from synthetic data that you supply in a file with `--compute-optimizer-recommendations-file` (they are not AWS findings; the simulator analyzes nothing and without the file there are none). [Compute Optimizer](docs/aws-compute-optimizer.md)
 - **Amazon Inspector (part of the service).** Enable Lambda standard scanning, read coverage and findings, and suppress findings with filters. The simulator reads the package versions in the ZIP of its own Lambda functions (`requirements.txt` and `*.dist-info`) and compares them with a vulnerability file that you supply with `--inspector-vulnerability-file`. Every finding names that file, its version and its SHA-256; nothing comes from the AWS vulnerability database, and without the file nothing is found. Amazon EC2, Amazon ECR and code scanning are refused. [Amazon Inspector](docs/aws-inspector.md)
 - **AWS Continuum for software supply chain (preview, part of the service).** Keep a deny policy and its exceptions, and ask for decisions about package versions with their evidence. A decision is computed only from the policy, the exceptions, the malicious-package baseline and a file of vulnerabilities that you supply with `--continuum-package-file`. The simulator has no vulnerability or malware data: a response header says how many of your records cover the package, and an `ALLOW` without any does not mean that it is safe. Code scans, findings, patches and penetration tests answer 501. [AWS Continuum](docs/aws-continuum.md)
@@ -669,8 +669,11 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   configuration. Instance status is `creating`, `stopped` or `starting`
   (`deleting` in a successful delete response) and never `available`, with no
   database endpoint. An instance can be stopped, started and restored from a
-  manual DB snapshot, which holds configuration only.
-  [States and DB snapshots](docs/aws-rds.md)
+  manual DB snapshot, which holds configuration only. An instance can also be
+  renamed, and an instance or a DB cluster can be protected from deletion. A DB
+  parameter group returns only the values its user changed, and DescribeEvents
+  lists what the RDS operations here did, for up to 14 days.
+  [States, settings, events and DB snapshots](docs/aws-rds.md)
   These do not run workloads, provide data planes or provision real cloud resources.
   AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
   rejects schedule settings; a `Scheduled` definition requires a nonblank

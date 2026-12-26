@@ -10,25 +10,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
 // NFS version 3 (RFC 1813) and its MOUNT protocol over ONC RPC (RFC 5531) on
-// one TCP port per file share. There is no port mapper, UDP or lock manager.
+// one TCP port per export. There is no port mapper, UDP or lock manager.
 //
 // AUTH_SYS lets a client claim any user, so it admits nobody here. What admits
-// a client is the Path of the share, which holds a random part: only somebody
-// who may describe the share knows it. MOUNT answers it with the handle of the
-// root, and each handle carries a MAC with that random part as the key. A
-// client that sends a valid handle therefore knows the Path as well, whichever
-// connection it uses and also after a restart.
+// a client is the path that it mounts, which holds a random part: only somebody
+// who may describe the share or volume knows it. MOUNT answers it with the
+// handle of the directory, and each handle carries a MAC with that random part
+// as the key. A client that sends a valid handle therefore knows the path as
+// well, whichever connection it uses and also after a restart.
 
 const (
 	rpcMount = 100005
@@ -93,23 +91,17 @@ func nfsStatusOf(err error) nfsStatus {
 	return nfsServerFault
 }
 
+// The types of files, as RFC 1813 numbers them.
+const nfsRegular, nfsFolder, nfsLink uint32 = 1, 2, 5
+
 // nfsUser is who a client claims to be. It only selects the permission bits of
-// files; what a share may do in S3 is up to its role.
+// files.
 type nfsUser struct {
 	uid, gid uint32
 	groups   []uint32
 }
 
 func (u nfsUser) member(gid uint32) bool { return u.gid == gid || slices.Contains(u.groups, gid) }
-
-// squash maps users to nfsnobody. RootSquash is the documented default.
-// https://docs.aws.amazon.com/filegateway/latest/files3/CreatingAnNFSFileShare.html
-func (u nfsUser) squash(setting string) nfsUser {
-	if setting == "AllSquash" || setting != "NoSquash" && u.uid == 0 {
-		return nfsUser{uid: sgwNobody, gid: sgwNobody}
-	}
-	return u
-}
 
 // xdrIn reads XDR (RFC 4506). short stays set after a value that is cut off or
 // longer than allowed, and every later value is zero.
@@ -175,44 +167,47 @@ func (out *xdrOut) time(at time.Time) {
 }
 
 // attributes writes fattr3.
-func (out *xdrOut) attributes(t *sgwTx, f *sgwFile) {
-	kind, links := uint32(1), uint32(1)
-	if f.dir {
-		kind, links = 2, uint32(2+f.folders)
+func (out *xdrOut) attributes(f *nfsFile) {
+	kind, links := nfsRegular, uint32(1)
+	switch {
+	case f.dir:
+		kind, links = nfsFolder, uint32(2+f.folders)
+	case f.link:
+		kind = nfsLink
 	}
 	out.u32(kind, f.mode, links, f.uid, f.gid)
-	out.u64(uint64(f.size), uint64(f.size), 0, uint64(t.share.Seq), uint64(f.id))
+	out.u64(uint64(f.size), uint64(f.size), 0, uint64(f.fs), uint64(f.id))
 	out.time(f.atime)
 	out.time(f.mtime)
 	out.time(f.ctime)
 }
 
 // after writes post_op_attr.
-func (out *xdrOut) after(t *sgwTx, f *sgwFile) {
+func (out *xdrOut) after(f *nfsFile) {
 	out.u32(1)
-	out.attributes(t, f)
+	out.attributes(f)
 }
 
 // changed writes wcc_data, without the optional attributes from before.
-func (out *xdrOut) changed(t *sgwTx, f *sgwFile) {
+func (out *xdrOut) changed(f *nfsFile) {
 	out.u32(0)
-	out.after(t, f)
+	out.after(f)
 }
 
 // changedDirectory reads a directory again after a change and writes wcc_data.
-func (out *xdrOut) changedDirectory(t *sgwTx, dir *sgwFile) error {
+func (out *xdrOut) changedDirectory(t *nfsTx, dir *nfsFile) error {
 	fresh, err := t.file(dir.id)
 	if err == nil {
-		out.changed(t, fresh)
+		out.changed(fresh)
 	}
 	return err
 }
 
 // created writes what CREATE and MKDIR return.
-func (out *xdrOut) created(t *sgwTx, f, dir *sgwFile) error {
+func (out *xdrOut) created(t *nfsTx, f, dir *nfsFile) error {
 	out.u32(1)
-	out.bytes(nfsHandle(t.secret, f.id))
-	out.after(t, f)
+	out.bytes(nfsHandle(t.export.secret, f.id))
+	out.after(f)
 	return out.changedDirectory(t, dir)
 }
 
@@ -228,7 +223,7 @@ func nfsHandle(secret string, id int64) []byte {
 type nfsCall struct {
 	xdrIn
 	secret string
-	forged bool // a handle is not one that this share gave out
+	forged bool // a handle is not one that this export gave out
 }
 
 func (in *nfsCall) handle() int64 {
@@ -276,67 +271,24 @@ func (in *nfsCall) attributes() (set nfsAttributes) {
 	return set
 }
 
-// set changes the attributes of f that the user may change. Only root, which
-// needs a share without RootSquash, gives a file to another user.
-func (t *sgwTx) set(f *sgwFile, set nfsAttributes, created bool) error {
-	owner := created || t.user.uid == 0 || t.user.uid == f.uid
-	if set.mode != nil {
-		if !owner {
-			return nfsNotPermitted
-		}
-		f.mode = *set.mode & 0o7777
-	}
-	if set.uid != nil && *set.uid != f.uid {
-		if t.user.uid != 0 {
-			return nfsNotPermitted
-		}
-		f.uid = *set.uid
-	}
-	if set.gid != nil && *set.gid != f.gid {
-		if t.user.uid != 0 && !(owner && t.user.member(*set.gid)) {
-			return nfsNotPermitted
-		}
-		f.gid = *set.gid
-	}
-	for _, change := range []struct {
-		set nfsSetTime
-		at  *time.Time
-	}{{set.atime, &f.atime}, {set.mtime, &f.mtime}} {
-		switch change.set.how {
-		case 1:
-			if !owner && !t.may(f, 2) {
-				return nfsAccess
-			}
-			*change.at = t.now
-		case 2:
-			if !owner {
-				return nfsNotPermitted
-			}
-			*change.at = change.set.at
-		}
-	}
-	return nil
-}
-
 // nfsOperation is a procedure whose arguments were read. It runs in a
 // transaction and writes what follows the status of a success.
-type nfsOperation func(t *sgwTx, out *xdrOut) error
+type nfsOperation func(t *nfsTx, out *xdrOut) error
 
 // nfsProcedures has the procedures of RFC 1813 by number. read only reads the
 // arguments: the operation it returns runs after all of them, and every handle,
 // proved to be valid. void is the number of optional values, all absent, that
-// follow the status of a failure. A gateway has no links and refuses to make one:
-// https://aws.amazon.com/storagegateway/faqs/
+// follow the status of a failure.
 var nfsProcedures = [22]struct {
 	void int
 	read func(*nfsCall) nfsOperation
 }{
 	1: {0, func(in *nfsCall) nfsOperation { // GETATTR
 		id := in.handle()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			f, err := t.file(id)
 			if err == nil {
-				out.attributes(t, f)
+				out.attributes(f)
 			}
 			return err
 		}
@@ -344,21 +296,47 @@ var nfsProcedures = [22]struct {
 	2: {2, nfsSetAttributes},
 	3: {1, nfsLookup},
 	4: {1, nfsAccessible},
-	5: {1, nil}, // READLINK
+	5: {1, func(in *nfsCall) nfsOperation { // READLINK
+		id := in.handle()
+		return func(t *nfsTx, out *xdrOut) error {
+			f, err := t.file(id)
+			if err != nil {
+				return err
+			}
+			if !f.link {
+				return nfsInvalid
+			}
+			target, err := t.read(f, 0, f.size)
+			if err == nil {
+				out.after(f)
+				out.bytes(target)
+			}
+			return err
+		}
+	}},
 	6: {1, nfsRead},
 	7: {2, nfsWrite},
 	8: {2, nfsCreate},
 	9: {2, func(in *nfsCall) nfsOperation { // MKDIR
 		dir, name, set := in.handle(), in.name(), in.attributes()
-		return func(t *sgwTx, out *xdrOut) error { return t.create(out, dir, name, set, true, nil) }
+		return func(t *nfsTx, out *xdrOut) error { return t.create(out, dir, name, set, nfsFolder, nil, nil, nil) }
 	}},
-	10: {2, nil}, // SYMLINK
+	10: {2, func(in *nfsCall) nfsOperation { // SYMLINK
+		dir, name, set, target := in.handle(), in.name(), in.attributes(), in.bytes(nfsPathBytes)
+		in.short = in.short || len(target) == 0
+		return func(t *nfsTx, out *xdrOut) error {
+			if !t.links {
+				return nfsNotSupported
+			}
+			return t.create(out, dir, name, set, nfsLink, target, nil, nil)
+		}
+	}},
 	11: {2, nil}, // MKNOD
 	12: {2, nfsRemove(false)},
 	13: {2, nfsRemove(true)}, // RMDIR
 	14: {4, func(in *nfsCall) nfsOperation { // RENAME
 		from, name, to, newName := in.handle(), in.name(), in.handle(), in.name()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			source, err := t.directory(from)
 			if err != nil {
 				return err
@@ -367,7 +345,7 @@ var nfsProcedures = [22]struct {
 			if err != nil {
 				return err
 			}
-			if err := t.rename(source, name, target, newName); err != nil {
+			if err := t.move(source, name, target, newName); err != nil {
 				return err
 			}
 			return errors.Join(out.changedDirectory(t, source), out.changedDirectory(t, target))
@@ -378,45 +356,48 @@ var nfsProcedures = [22]struct {
 	17: {1, nfsReadDirectory(true)},
 	18: {1, func(in *nfsCall) nfsOperation { // FSSTAT
 		id := in.handle()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			f, err := t.file(id)
 			if err != nil {
 				return err
 			}
-			bytes, objects, err := t.Free(t.ctx, t.tx)
+			bytes, freeBytes, files, freeFiles, err := t.space()
 			if err != nil {
 				return err
 			}
-			out.after(t, f)
-			out.u64(core.MaxStoredBytes, uint64(max(bytes, 0)), uint64(max(bytes, 0)), core.MaxObjects, uint64(max(objects, 0)), uint64(max(objects, 0)))
+			out.after(f)
+			for _, n := range []int64{bytes, freeBytes, freeBytes, files, freeFiles, freeFiles} {
+				out.u64(uint64(max(n, 0)))
+			}
 			out.u32(0)
 			return nil
 		}
 	}},
 	19: {1, func(in *nfsCall) nfsOperation { // FSINFO
 		id := in.handle()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			f, err := t.file(id)
 			if err != nil {
 				return err
 			}
-			out.after(t, f)
+			out.after(f)
 			out.u32(nfsTransfer, nfsTransfer, 4096, nfsTransfer, nfsTransfer, 4096, nfsListed)
-			out.u64(core.MaxObjectBytes)
-			out.u32(0, 1)        // times have nanoseconds
-			out.u32(0x08 | 0x10) // all files have the same PATHCONF, and times can be set
+			out.u64(uint64(t.most))
+			out.u32(0, 1) // times have nanoseconds
+			// All files have the same PATHCONF, and times can be set.
+			out.u32(0x08 | 0x10 | map[bool]uint32{true: 0x02}[t.links])
 			return nil
 		}
 	}},
 	20: {1, func(in *nfsCall) nfsOperation { // PATHCONF
 		id := in.handle()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			f, err := t.file(id)
 			if err != nil {
 				return err
 			}
-			out.after(t, f)
-			out.u32(1, sgwNameBytes)
+			out.after(f)
+			out.u32(1, nfsNameBytes)
 			for _, v := range []bool{true, true, false, true} { // long names are refused, chown is restricted, and names keep their case
 				out.bool(v)
 			}
@@ -426,12 +407,12 @@ var nfsProcedures = [22]struct {
 	21: {2, func(in *nfsCall) nfsOperation { // COMMIT
 		id := in.handle()
 		_, _ = in.u64(), in.u32() // always the whole file
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			f, err := t.commit(id)
 			if err != nil {
 				return err
 			}
-			out.changed(t, f)
+			out.changed(f)
 			out.data = append(out.data, t.open.verifier[:]...)
 			return nil
 		}
@@ -445,49 +426,31 @@ func nfsSetAttributes(in *nfsCall) nfsOperation {
 	if guarded {
 		guard = in.time()
 	}
-	return func(t *sgwTx, out *xdrOut) error {
+	return func(t *nfsTx, out *xdrOut) error {
 		f, err := t.file(id)
 		if err != nil {
 			return err
-		}
-		if f.path == "" {
-			return nfsNotPermitted // the root has the defaults of the share
 		}
 		if guarded && !guard.Equal(f.ctime) {
 			return nfsNotSync
 		}
 		if set != (nfsAttributes{}) {
-			if f.dir && set.size != nil {
-				return nfsIsDirectory
-			}
-			data, err := t.content(f)
-			if err != nil {
+			size, err := t.resizes(f, set)
+			if err := errors.Join(err, t.set(f, set, false)); err != nil {
 				return err
 			}
-			if set.size != nil {
-				if err := t.accessible(f, 2); err != nil {
-					return err
-				}
-				if *set.size > core.MaxObjectBytes {
-					return nfsFileTooLarge
-				}
-				data, f.mtime = sgwResize(data, int64(*set.size)), t.now
-			}
-			if err := t.set(f, set, false); err != nil {
-				return err
-			}
-			if err := t.put(f, data); err != nil {
+			if err := t.save(f, size); err != nil {
 				return err
 			}
 		}
-		out.changed(t, f)
+		out.changed(f)
 		return nil
 	}
 }
 
 func nfsLookup(in *nfsCall) nfsOperation {
 	id, name := in.handle(), in.name()
-	return func(t *sgwTx, out *xdrOut) error {
+	return func(t *nfsTx, out *xdrOut) error {
 		dir, err := t.directory(id)
 		if err != nil {
 			return err
@@ -508,35 +471,35 @@ func nfsLookup(in *nfsCall) nfsOperation {
 		if f == nil {
 			return nfsNoEntry
 		}
-		out.bytes(nfsHandle(t.secret, f.id))
-		out.after(t, f)
-		out.after(t, dir)
+		out.bytes(nfsHandle(t.export.secret, f.id))
+		out.after(f)
+		out.after(dir)
 		return nil
 	}
 }
 
 func nfsAccessible(in *nfsCall) nfsOperation {
 	id, asked := in.handle(), in.u32()
-	return func(t *sgwTx, out *xdrOut) error {
+	return func(t *nfsTx, out *xdrOut) error {
 		f, err := t.file(id)
 		if err != nil {
 			return err
 		}
 		const read, lookup, modify, extend, remove, execute = 1, 2, 4, 8, 16, 32
-		key, granted := t.key(f.path, f.dir), uint32(0)
+		granted := uint32(0)
 		if t.may(f, 4) {
 			granted |= read
 		}
 		if t.may(f, 1) {
 			granted |= map[bool]uint32{true: lookup, false: execute}[f.dir]
 		}
-		if t.may(f, 2) && t.allow("s3:PutObject", key) == nil {
+		if t.may(f, 2) && t.change(f, false) == nil {
 			granted |= modify | extend
 		}
-		if f.dir && t.may(f, 2) && t.allow("s3:DeleteObject", key) == nil {
+		if f.dir && t.may(f, 2) && t.change(f, true) == nil {
 			granted |= remove
 		}
-		out.after(t, f)
+		out.after(f)
 		out.u32(granted & asked)
 		return nil
 	}
@@ -544,13 +507,10 @@ func nfsAccessible(in *nfsCall) nfsOperation {
 
 func nfsRead(in *nfsCall) nfsOperation {
 	id, offset, count := in.handle(), in.u64(), in.u32()
-	return func(t *sgwTx, out *xdrOut) error {
+	return func(t *nfsTx, out *xdrOut) error {
 		f, err := t.file(id)
 		if err != nil {
 			return err
-		}
-		if f.dir {
-			return nfsIsDirectory
 		}
 		if err := t.accessible(f, 4); err != nil {
 			return err
@@ -563,7 +523,7 @@ func nfsRead(in *nfsCall) nfsOperation {
 		if !t.keep(int64(len(data))) {
 			return nfsTryLater
 		}
-		out.after(t, f)
+		out.after(f)
 		out.u32(uint32(len(data)))
 		out.bool(start+int64(len(data)) == f.size)
 		out.bytes(data)
@@ -574,7 +534,7 @@ func nfsRead(in *nfsCall) nfsOperation {
 func nfsWrite(in *nfsCall) nfsOperation {
 	id, offset, count, stable, data := in.handle(), in.u64(), in.u32(), in.u32(), in.bytes(nfsTransfer)
 	in.short = in.short || stable > 2
-	return func(t *sgwTx, out *xdrOut) error {
+	return func(t *nfsTx, out *xdrOut) error {
 		if int(count) != len(data) {
 			return nfsInvalid
 		}
@@ -585,11 +545,15 @@ func nfsWrite(in *nfsCall) nfsOperation {
 		if err := t.accessible(f, 2); err != nil {
 			return err
 		}
-		if err := t.write(f, offset, data, stable != 0); err != nil {
+		if len(data) > 0 && (offset > uint64(t.most) || offset+uint64(len(data)) > uint64(t.most)) {
+			return nfsFileTooLarge
+		}
+		stored, err := t.write(f, int64(offset), data, stable != 0)
+		if err != nil {
 			return err
 		}
-		out.changed(t, f)
-		out.u32(count, map[bool]uint32{true: 2}[stable != 0]) // FILE_SYNC or UNSTABLE
+		out.changed(f)
+		out.u32(count, map[bool]uint32{true: 2}[stored]) // FILE_SYNC or UNSTABLE
 		out.data = append(out.data, t.open.verifier[:]...)
 		return nil
 	}
@@ -608,92 +572,29 @@ func nfsCreate(in *nfsCall) nfsOperation {
 	default:
 		in.short = true
 	}
-	return func(t *sgwTx, out *xdrOut) error {
-		return t.create(out, dir, name, set, false, func(f *sgwFile) error {
-			var made []byte
-			if err := t.tx.QueryRow("SELECT verifier FROM aws_storagegateway_files WHERE id=?", f.id).Scan(&made); err != nil {
-				return err
-			}
-			if f.dir || how == guarded || how == exclusive && subtle.ConstantTimeCompare(made, verifier) != 1 {
+	return func(t *nfsTx, out *xdrOut) error {
+		return t.create(out, dir, name, set, nfsRegular, nil, verifier, func(f *nfsFile) error {
+			if f.dir || f.link || how == guarded {
 				return nfsExists
 			}
-			if set.size == nil { // the other attributes are only for a new file
-				return nil
+			if made, err := t.verifier(f); err != nil {
+				return err
+			} else if how == exclusive && subtle.ConstantTimeCompare(made, verifier) != 1 {
+				return nfsExists
 			}
-			if err := t.accessible(f, 2); err != nil {
+			size, err := t.resizes(f, set) // the other attributes are only for a new file
+			if err != nil || size == nil {
 				return err
 			}
-			if *set.size > core.MaxObjectBytes {
-				return nfsFileTooLarge
-			}
-			data, err := t.content(f)
-			if err != nil {
-				return err
-			}
-			f.mtime = t.now
-			return t.put(f, sgwResize(data, int64(*set.size)))
-		}, verifier...)
+			return t.save(f, size)
+		})
 	}
-}
-
-// create makes a file or directory and writes the reply. existing decides on a
-// file that has the name already; without it the name is refused.
-func (t *sgwTx) create(out *xdrOut, id int64, name string, set nfsAttributes, folder bool, existing func(*sgwFile) error, verifier ...byte) error {
-	dir, err := t.directory(id)
-	if err != nil {
-		return err
-	}
-	if !t.may(dir, 1) {
-		return nfsAccess
-	}
-	f, err := t.child(dir, name)
-	if err != nil {
-		return err
-	}
-	if f != nil {
-		if existing == nil {
-			return nfsExists
-		}
-		if err := existing(f); err != nil {
-			return err
-		}
-		return out.created(t, f, dir)
-	}
-	if err := t.renames(dir, nil); err != nil {
-		return err
-	}
-	var data []byte
-	if set.size != nil && !folder {
-		if *set.size > core.MaxObjectBytes {
-			return nfsFileTooLarge
-		}
-		data = make([]byte, *set.size)
-	}
-	f = &sgwFile{path: path.Join(dir.path, name), dir: folder, atime: t.now, mtime: t.now}
-	t.defaults(f)
-	f.uid, f.gid = t.user.uid, t.user.gid
-	if err := t.set(f, set, true); err != nil {
-		return err
-	}
-	if err := errors.Join(t.put(f, data), t.vacate(dir.id, name)); err != nil {
-		return err
-	}
-	if f.id, err = t.id(dir.id, name); err != nil {
-		return err
-	}
-	if err := exactlyOne(t.tx.Exec("UPDATE aws_storagegateway_files SET verifier=? WHERE id=?", verifier, f.id)); err != nil {
-		return err
-	}
-	if f, err = t.file(f.id); err != nil {
-		return err
-	}
-	return out.created(t, f, dir)
 }
 
 func nfsRemove(folder bool) func(*nfsCall) nfsOperation {
 	return func(in *nfsCall) nfsOperation {
 		id, name := in.handle(), in.name()
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			dir, err := t.directory(id)
 			if err != nil {
 				return err
@@ -712,10 +613,7 @@ func nfsRemove(folder bool) func(*nfsCall) nfsOperation {
 			if err := t.renames(dir, f); err != nil {
 				return err
 			}
-			if err := t.remove(f); err != nil {
-				return err
-			}
-			if err := t.retain(dir); err != nil {
+			if err := t.remove(dir, name, f); err != nil {
 				return err
 			}
 			return out.changedDirectory(t, dir)
@@ -731,7 +629,7 @@ func nfsReadDirectory(plus bool) func(*nfsCall) nfsOperation {
 		if plus {
 			most = in.u32() // the former limit is a hint for the names alone
 		}
-		return func(t *sgwTx, out *xdrOut) error {
+		return func(t *nfsTx, out *xdrOut) error {
 			dir, err := t.directory(id)
 			if err != nil {
 				return err
@@ -747,9 +645,9 @@ func nfsReadDirectory(plus bool) func(*nfsCall) nfsOperation {
 			if above == 0 {
 				above = dir.id
 			}
-			listed = append([]sgwEntry{{dir.id, "."}, {above, ".."}}, listed...)
+			listed = append([]nfsEntry{{dir.id, "."}, {above, ".."}}, listed...)
 			start := len(out.data) - 4 // the status counts as well
-			out.after(t, dir)
+			out.after(dir)
 			out.u64(0)
 			const end = 8 // no more entries, and whether the directory ends
 			limit, some := start+int(min(most, nfsListed)), false
@@ -792,8 +690,8 @@ func nfsReadDirectory(plus bool) func(*nfsCall) nfsOperation {
 }
 
 // entry writes the attributes and the handle of a directory entry, or neither
-// when the role may not read them.
-func (out *xdrOut) entry(t *sgwTx, dir *sgwFile, entry sgwEntry, place int) (err error) {
+// when the client may not read them.
+func (out *xdrOut) entry(t *nfsTx, dir *nfsFile, entry nfsEntry, place int) (err error) {
 	f := dir
 	switch {
 	case place == 1:
@@ -808,15 +706,15 @@ func (out *xdrOut) entry(t *sgwTx, dir *sgwFile, entry sgwEntry, place int) (err
 	if err != nil {
 		return err
 	}
-	out.after(t, f)
+	out.after(f)
 	out.u32(1)
-	out.bytes(nfsHandle(t.secret, f.id))
+	out.bytes(nfsHandle(t.export.secret, f.id))
 	return nil
 }
 
 // nfsOnce are the procedures that can fail when the same call runs twice:
-// SETATTR, CREATE, MKDIR, REMOVE, RMDIR and RENAME.
-var nfsOnce = []uint32{2, 8, 9, 12, 13, 14}
+// SETATTR, CREATE, MKDIR, SYMLINK, REMOVE, RMDIR and RENAME.
+var nfsOnce = []uint32{2, 8, 9, 10, 12, 13, 14}
 
 // nfsReplies remembers the last successful calls of nfsOnce. A client whose
 // connection ended before the reply sends the call again on a new connection,
@@ -888,8 +786,8 @@ func nfsPlace(procedure uint32, args []byte) string {
 // that sent it ended. An open one means that two clients chose the same ID. The
 // simulator sees the end of a connection only when it reads from it again, so
 // this waits a moment without holding up the share.
-func (s *sgwSession) repeated(call, place string) []byte {
-	replies := &s.client.e.cfg.StorageGatewayFiles.replies
+func (s *nfsSession) repeated(call, place string) []byte {
+	replies := &s.client.e.nfs.replies
 	known, found := replies.find(s.ctx, call, place)
 	if found && known.by.Err() == nil {
 		s.open.mu.Unlock()
@@ -941,14 +839,14 @@ func rpcCall(in io.Reader, keep func(int64) bool) (record []byte, whole bool, er
 	}
 }
 
-func serveNFS(c *portClient, share row) {
-	s := sgwJoin(c, share)
+func serveNFS(c *portClient, export nfsExport) {
+	s := nfsJoin(c, export)
 	defer func() {
 		c.cancel() // first, for a client that sends its last call again
 		s.leave()
 	}()
-	// The share acts through its role. No identity of the simulator stands
-	// behind the client, and nothing can take it for one.
+	// No identity of the simulator stands behind the client, and nothing can
+	// take it for one. A file share acts through its role.
 	nobody := PortIdentity{Context: provider.WithLiveCredential(c.ctx, func(context.Context) (context.Context, error) { return nil, errPortSignIn })}
 	in := bufio.NewReaderSize(c, 64<<10)
 	for {
@@ -970,11 +868,11 @@ func serveNFS(c *portClient, share row) {
 
 // answer returns the reply to one call, after four bytes for the record mark,
 // or nil when the record is no call. signIn is called once the client proved
-// that it knows the Path of the share.
-func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
+// that it knows the path of the export.
+func (s *nfsSession) answer(record []byte, whole bool, signIn func()) []byte {
 	s.open.mu.Lock()
 	defer s.open.mu.Unlock()
-	in := &nfsCall{xdrIn: xdrIn{left: record}, secret: s.secret}
+	in := &nfsCall{xdrIn: xdrIn{left: record}, secret: s.export.secret}
 	xid, kind, version := in.u32(), in.u32(), in.u32()
 	program, programVersion, procedure := in.u32(), in.u32(), in.u32()
 	flavor, credential := in.u32(), &xdrIn{left: in.bytes(400)}
@@ -988,7 +886,7 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 		out.u32(1, 0, 2, 2)
 		return out.data
 	}
-	user, machine := nfsUser{uid: sgwNobody, gid: sgwNobody}, []byte(nil)
+	user, machine := nfsUser{uid: nfsNobody, gid: nfsNobody}, []byte(nil)
 	switch flavor {
 	case 0: // AUTH_NONE
 	case 1: // AUTH_SYS
@@ -1022,7 +920,7 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 		}
 		var path []byte
 		if procedure == 1 || procedure == 3 {
-			path = in.bytes(sgwPathBytes)
+			path = in.bytes(nfsPathBytes)
 		}
 		if in.short {
 			out.u32(garbage)
@@ -1049,7 +947,7 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 			}
 			run := func() nfsStatus {
 				out.u32(0, 0)
-				return nfsStatusOf(s.run(user, func(t *sgwTx) error { return operation(t, out) }))
+				return nfsStatusOf(s.export.run(s, user, func(t *nfsTx) error { return operation(t, out) }))
 			}
 			if !in.forged {
 				signIn()
@@ -1065,11 +963,11 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 					return reply
 				}
 				if status = run(); status == 0 {
-					s.client.e.cfg.StorageGatewayFiles.replies.add(nfsReplied{call: call, by: s.ctx, at: time.Now(), reply: string(out.data)})
+					s.client.e.nfs.replies.add(nfsReplied{call: call, by: s.ctx, at: time.Now(), reply: string(out.data)})
 				}
 			default:
 				if status = run(); procedure == 7 {
-					s.client.e.cfg.StorageGatewayFiles.replies.wrote(s.ctx, nfsPlace(2, args))
+					s.client.e.nfs.replies.wrote(s.ctx, nfsPlace(2, args))
 				}
 			}
 		}
@@ -1080,28 +978,4 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 		}
 	}
 	return out.data
-}
-
-// mount gives a client that names the exact Path the handle of the root.
-func (s *sgwSession) mount(path []byte, user nfsUser, out *xdrOut, signIn func()) {
-	if subtle.ConstantTimeCompare(path, []byte(dataText(s.share.Document["Path"]))) != 1 {
-		out.u32(uint32(nfsAccess))
-		return
-	}
-	var root int64
-	err := s.run(user, func(t *sgwTx) (err error) {
-		root, err = t.id(0, "")
-		return err
-	})
-	switch status := nfsStatusOf(err); status {
-	case 0:
-		signIn()
-		out.u32(0)
-		out.bytes(nfsHandle(s.secret, root))
-		out.u32(1, 1) // AUTH_SYS
-	case nfsAccess, nfsIO:
-		out.u32(uint32(status))
-	default:
-		out.u32(uint32(nfsServerFault))
-	}
 }

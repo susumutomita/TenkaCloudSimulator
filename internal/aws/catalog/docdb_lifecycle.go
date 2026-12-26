@@ -285,6 +285,9 @@ func (q *request) docdbCreating(tx *sql.Tx, r row) error {
 		}
 		return nil
 	case "dbInstance":
+		// The immutable identifier ties an instance to its snapshots when it is
+		// renamed. Instances of an earlier release have none.
+		r.Document["DbiResourceId"] = newID("alnum:26:db-", "")
 	default:
 		return nil
 	}
@@ -520,6 +523,9 @@ func docdbStartStop(start bool) func(*request) (map[string]any, error) {
 				}
 			}
 			docdbMark(cluster.Document, next, q.now())
+			if err := q.rdsEvents(tx, cluster, q.op.Name); err != nil {
+				return err
+			}
 			return updateRow(tx, cluster)
 		})
 		if err != nil {
@@ -570,6 +576,10 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 		if removed.Seq != found.Seq {
 			return &fault{kind: "notfound", code: "DBClusterNotFoundFault", message: fmt.Sprintf("DBCluster %s not found.", name)}
 		}
+		// Say so before the caller deletes the instances for nothing.
+		if err := rdsUnprotected(removed); err != nil {
+			return err
+		}
 		members, err := docdbMembers(tx, removed)
 		if err != nil {
 			return err
@@ -578,6 +588,9 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 			return docdbClusterState(fmt.Sprintf("The cluster %s still has %d instances; delete them first.", name, len(members)))
 		}
 		if err := q.rdsFinalClusterSnapshot(tx, removed); err != nil {
+			return err
+		}
+		if err := q.rdsEvents(tx, removed, q.op.Name); err != nil {
 			return err
 		}
 		return deleteRow(tx, removed)

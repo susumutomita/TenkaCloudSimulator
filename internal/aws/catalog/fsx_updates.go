@@ -7,12 +7,12 @@ import (
 )
 
 // UpdateFileSystem for FSx for OpenZFS. Settings that only the API keeps change
-// at once. New storage, SSD IOPS, throughput and network type are work for a
-// file server, which does not exist: they are recorded as an administrative
+// at once. New storage, SSD IOPS, throughput and network type change hardware,
+// which does not exist here: they are recorded as an administrative
 // action that stays PENDING ("Amazon FSx is waiting to process the
 // administrative action"), and the present values stay as they are.
 
-const fsxWaits = "The simulator runs no file server, so this update waits and is never processed. The present values stay in effect. Create or restore a file system with the new values instead."
+const fsxWaits = "The simulator has no disks or network interfaces that could change, so this update waits and is never processed. The present values stay in effect. Create or restore a file system with the new values instead."
 
 func fsxUpdateFileSystem(input map[string]any) error {
 	if err := refuseMembers(input, "UnsupportedOperation", "the simulator updates FSx for OpenZFS file systems only.",
