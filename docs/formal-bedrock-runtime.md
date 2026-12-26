@@ -2,7 +2,9 @@
 
 `formal/BedrockRuntimeAdmission.tla` is a finite abstraction of how the opt-in
 [Bedrock Runtime](bedrock-runtime.md) admits a request to the one
-operator-selected local backend and reports its result. It is bounded model
+operator-selected local backend and reports its result. The messages of
+[Claude Platform on AWS](aws-claude-platform.md) use the same backend and the same
+slots, so the model covers them too. It is bounded model
 checking, not a proof that the Go code refines the model.
 
 ## What is modeled

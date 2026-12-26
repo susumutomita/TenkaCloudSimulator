@@ -36,6 +36,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveSupport(w, r)
 		return
 	}
+	if isClaudePlatform(r) {
+		g.serveClaudePlatform(w, r)
+		return
+	}
 	// Bedrock Runtime shares the "bedrock" signing name with the control-plane
 	// catalog, so its distinct route prefixes are recognized first.
 	if isBedrockRuntime(r) {

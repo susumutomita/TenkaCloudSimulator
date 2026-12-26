@@ -43,7 +43,7 @@ func TestBedrockFlagsDefaultDisabledAndRejectOrphanOptions(t *testing.T) {
 			t.Fatal("Bedrock Runtime became enabled by default")
 		}
 	}
-	for _, orphan := range []string{"--bedrock-apple-helper=/synthetic-helper", "--bedrock-ollama-url=" + "http://127.0.0.1:11434", "--bedrock-model=a.b=c", "--bedrock-runtime-timeout=5s", "--bedrock-runtime-concurrency=1"} {
+	for _, orphan := range []string{"--bedrock-apple-helper=/synthetic-helper", "--bedrock-ollama-url=" + "http://127.0.0.1:11434", "--bedrock-model=a.b=c", "--claude-platform-model=claude-a=c", "--bedrock-runtime-timeout=5s", "--bedrock-runtime-concurrency=1"} {
 		values, err := parsedBedrockFlags(t, orphan)
 		if err != nil {
 			t.Fatal(err)
@@ -107,6 +107,9 @@ func TestBedrockFlagsRefuseUnsafeUnavailableAndAmbiguousConfiguration(t *testing
 		{[]string{"--bedrock-runtime-backend=ollama", model, model}, false, "more than once"},
 		{[]string{"--bedrock-runtime-backend=ollama", "--bedrock-model=" + bedrockCLIModel + "=gpt-oss:120b-cloud"}, false, "non-local"},
 		{[]string{"--bedrock-runtime-backend=ollama", "--bedrock-model=Bad=llama3"}, false, "invalid Bedrock model ID"},
+		{[]string{"--bedrock-runtime-backend=ollama", "--claude-platform-model=anthropic.claude-a=llama3"}, false, "invalid Claude model ID"},
+		{[]string{"--bedrock-runtime-backend=ollama", "--claude-platform-model=claude-a"}, false, "MODEL_ID=LOCAL_MODEL"},
+		{[]string{"--bedrock-runtime-backend=ollama", "--claude-platform-model=claude-a=gpt-oss:120b-cloud"}, false, "non-local"},
 		{[]string{"--bedrock-runtime-backend=ollama", "--bedrock-ollama-url=http://localhost:11434", model}, false, "numeric loopback"},
 		{[]string{"--bedrock-runtime-backend=ollama", "--bedrock-ollama-url=http://192.168.1.2:11434", model}, false, "numeric loopback"},
 		{[]string{"--bedrock-runtime-backend=ollama", "--bedrock-ollama-url=https://127.0.0.1:11434", model}, false, "numeric loopback"},

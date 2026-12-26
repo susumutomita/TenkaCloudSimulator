@@ -16305,6 +16305,32 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+# Messages of Claude Platform on AWS share the slots of Bedrock Runtime.
+REQUIRED_SOURCE_SCOPES['BedrockRuntimeAdmission'] |= {
+    'internal/aws/claudeplatform_gateway.go',
+    'internal/aws/claudeplatform_inference.go',
+    'internal/server/claude_platform.go',
+}
+
+# Workspaces and files of Claude Platform on AWS.
+BASE_MODELS.add('ClaudePlatformFiles')
+BASE_INVARIANTS['ClaudePlatformFiles'] = {'TypeOK', 'AuthorizationFirst', 'RefusalKeepsFiles', 'OwnFilesOnly', 'FilesNeedActiveWorkspace', 'ExpiredFilesGo', 'DefaultStays'}
+REQUIRED_MUTANTS['ClaudePlatformFiles'] = {
+    'LookupBeforeAuthorization', 'OmitAuthorization', 'OmitFileWorkspace', 'AdmitArchivedWorkspace', 'KeepFilesOfArchivedWorkspace',
+    'KeepExpiredBytes', 'KeepOldMetadata', 'SweepOnRefusal', 'ArchiveDefault',
+}
+REQUIRED_SOURCE_SCOPES['ClaudePlatformFiles'] = {
+    'internal/aws/claudeplatform/files.go',
+    'internal/aws/claudeplatform/store.go',
+    'internal/aws/claudeplatform/workspaces.go',
+    'internal/aws/claudeplatform_gateway.go',
+    'internal/aws/claudeplatform_gateway_test.go',
+    'internal/aws/s3.go',
+    'internal/aws/signing_names.go',
+    'internal/aws/ssm.go',
+    'internal/server/claude_platform.go',
+    'internal/server/server.go',
+}
 BASE_MODELS.add('ContinuumPackageDecisions')
 BASE_INVARIANTS['ContinuumPackageDecisions'] = {
     'TypeOK',

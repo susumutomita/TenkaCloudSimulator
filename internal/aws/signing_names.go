@@ -8,7 +8,8 @@ import (
 // signingName is the form of a service name in a SigV4 credential scope.
 var signingName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
 
-// signingNames are the names in the service models of the AWS SDK for Python.
+// signingNames are the names in the service models of the AWS SDK for Python, and
+// aws-external-anthropic, whose clients are the Anthropic SDKs.
 // The list only finds misspelled names in a policy or a route. A request with
 // a name that is newer than the list follows the wildcard.
 var signingNames = strings.Fields(`
@@ -16,7 +17,8 @@ access-analyzer account account-access acm acm-pca aco-automation agent-registry
 airflow-serverless amplify amplifybackend amplifyuibuilder aoss apigateway app-integrations appconfig
 appfabric appflow application-autoscaling application-cost-profiler application-signals applicationinsights
 appmesh apprunner appstream appsync aps arc-region-switch arc-zonal-shift artifact athena auditmanager
-autoscaling autoscaling-plans aws-marketplace awsssoportal b2bi backup backup-gateway backup-search batch
+autoscaling autoscaling-plans aws-external-anthropic
+aws-marketplace awsssoportal b2bi backup backup-gateway backup-search batch
 bcm-dashboards bcm-data-exports bcm-pricing-calculator bcm-recommended-actions bedrock bedrock-agentcore
 billing billingconductor braket budgets cases cassandra ce chatbot chime cleanrooms cleanrooms-ml cloud9
 cloudcontrolapi clouddirectory cloudformation cloudfront cloudfront-keyvaluestore cloudhsm cloudsearch
