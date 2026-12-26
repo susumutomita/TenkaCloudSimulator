@@ -112,16 +112,16 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	e.release = c.routes.roles.lend(as, session, time.Now().Add(environmentAge+time.Hour))
 	server, runtime := pipeServer(e.runtime, nil)
 	e.server = server
-	names := serviceHosts(e.function.region)
-	authority, secure, err := serviceCertificate(names)
+	hosts := serviceHosts(e.function.region, e.function.account)
+	authority, secure, err := serviceCertificate(hosts)
 	if err != nil {
 		return containerFault("%v", err)
 	}
-	services, named := pipeServer(c.routes.named(names), secure)
+	services, named := pipeServer(c.routes.named(hosts), secure)
 	e.services = services
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", e.name, "--network", c.network, "--user", "0", "--read-only", "--cap-drop", "ALL",
 		"--cap-add", "NET_BIND_SERVICE", "--security-opt", "no-new-privileges"} // for the port of HTTPS
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(hosts)) {
 		args = append(args, "--add-host", name+":127.0.0.1")
 	}
 	args = append(args, "--volume", "/codebuild")

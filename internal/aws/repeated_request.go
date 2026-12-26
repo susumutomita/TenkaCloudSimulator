@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
@@ -114,6 +115,10 @@ func (s *standIns) repeat(ctx context.Context, r *http.Request, sig sdkSignature
 		if role == nil {
 			return answer, nil
 		}
+		if !time.Now().Before(session.until) { // while Tenka made the role
+			role.leave()
+			return answer, nil
+		}
 		found, sender = append(found, need), role.name
 		next, err := s.emulator.relay(ctx, r, sig, &role.signer, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 		role.leave()
@@ -168,7 +173,8 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 // allows evaluates the statements that the AWS Emulator cannot.
 func (s *standIns) allows(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, caller *callerPolicies, body []byte, need neededPermission) (bool, error) {
 	// A function can also name everything of one kind, such as all functions.
-	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*") || withoutName.MatchString(need.resource)
+	nameless := withoutName.MatchString(need.resource)
+	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*") || nameless
 	need.resource = cmp.Or(need.resource, "*")
 	names := []string{need.resource}
 	group := isLogGroup(need)
@@ -182,8 +188,8 @@ func (s *standIns) allows(ctx context.Context, r *http.Request, sig sdkSignature
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
 	for _, statement := range caller.statements {
-		if statement.plain() && !group {
-			continue
+		if statement.plain() && !group && (statement.allow || !nameless) {
+			continue // The AWS Emulator has evaluated it.
 		}
 		if len(statement.actions) == 0 && statement.allow || !applies("(?i)", statement.actions, statement.except, need.action) {
 			continue
@@ -271,8 +277,9 @@ var (
 	withoutName = regexp.MustCompile(`^(?:[^:]*:){5}(?:.*::.*|.*[:/])?$`)
 	// severalLogGroups are the operations that AWS allows for each log group.
 	severalLogGroups = []string{"logs:StartQuery", "logs:DescribeFieldIndexes", "logs:DescribeIndexPolicies"}
-	// ownSource is a query that names its log groups itself.
-	ownSource = regexp.MustCompile(`(?im)(^|[|(])\s*source\b`)
+	// ownSource is a query that names its log groups itself. Its command follows
+	// any kind of space, also one that ends a line only for some.
+	ownSource = regexp.MustCompile(`(?im)(^|[|(\r\x{85}\p{Zl}\p{Zp}])[\s\p{Z}\p{C}]*source\b`)
 )
 
 // logGroups returns the ARNs of the log groups that a request names, or none if

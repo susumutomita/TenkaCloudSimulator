@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -170,8 +171,13 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		http.Error(w, "the simulator has no room for the layer", http.StatusRequestEntityTooLarge)
 		return
 	}
+	if failure := (*os.PathError)(nil); errors.As(err, &failure) {
+		log.Printf("cannot keep a layer of a container image: %v", failure)
+		http.Error(w, "the simulator cannot keep a copy of the layer", http.StatusInsufficientStorage)
+		return
+	}
 	if err != nil {
-		http.Error(w, "the layer is incomplete, or there is no space for a copy of it", http.StatusBadRequest)
+		http.Error(w, "the layer is incomplete", http.StatusBadRequest)
 		return
 	}
 	accepted := false

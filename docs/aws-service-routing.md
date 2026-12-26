@@ -1288,12 +1288,14 @@ The container has what Lambda gives an image:
   and the Lambda Web Adapter work.
 - The credentials of the function's role and the variables of the function. AWS
   SDKs find the simulator through `AWS_ENDPOINT_URL`.
-- The names of the services of AWS in the function's Region, such as
-  `bedrock-runtime.us-east-1.amazonaws.com`, and the global ones, such as
-  `iam.amazonaws.com`. They lead to the simulator, also for a program that ignores or
-  removes `AWS_ENDPOINT_URL`. The program must trust the CA file in `SSL_CERT_FILE`,
-  as most do. The names of Amazon S3 and of other Regions lead to AWS if the
-  function has a network.
+- The names that the AWS SDKs use by default for the services in the function's
+  Region, such as `bedrock-runtime.us-east-1.amazonaws.com`, and for the global ones,
+  such as `iam.amazonaws.com`. They lead to the simulator, also for a program that
+  ignores or removes `AWS_ENDPOINT_URL`. The program must trust the CA file in
+  `SSL_CERT_FILE`, as most do. Tenka serves only requests that a role has signed for
+  the service and the Region of the name. Other names lead to AWS if the function has
+  a network: those of Amazon S3, of other Regions, of dual-stack and FIPS endpoints,
+  and with the name of a resource in them.
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
@@ -1809,7 +1811,8 @@ rules apply:
   `table/*`. Tenka then evaluates a `Resource` for this name and for `*`.
 - The AWS Emulator names no resource if an action such as `PutMetricData` has none, or
   an ARN without the name, for example for `DescribeLogGroups`. Then a conditional
-  `Deny` for anything but `*` keeps the refusal. The same applies
+  `Deny` for anything but `*` keeps the refusal, and for an ARN without the name any
+  such `Deny` does. The same applies
   if a function hands over a refusal for a resource that ends in `*`, because only
   the function says so. Then a conditional `Allow` with `NotResource`, with `?` in
   `Resource` or, for a refusal without an ARN, with `aws:ResourceAccount` does not

@@ -209,7 +209,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
 		return true
 	}
-	return routes.forwardRole(w, r)
+	return routes.forwardRole(w, r, nil)
 }
 
 func (routes *ServiceRoutes) ofRole(r *http.Request) bool {
@@ -217,8 +217,9 @@ func (routes *ServiceRoutes) ofRole(r *http.Request) bool {
 		!strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM")
 }
 
-// forwardRole is ForwardEmulatorRole for a host that its caller has checked.
-func (routes *ServiceRoutes) forwardRole(w http.ResponseWriter, r *http.Request) bool {
+// forwardRole is ForwardEmulatorRole for a host that its caller has checked. If
+// the host belongs to a service, the signature must have one of its scopes.
+func (routes *ServiceRoutes) forwardRole(w http.ResponseWriter, r *http.Request, scopes []serviceScope) bool {
 	if !routes.ofRole(r) {
 		return false
 	}
@@ -229,7 +230,7 @@ func (routes *ServiceRoutes) forwardRole(w http.ResponseWriter, r *http.Request)
 	}
 	sig, err := parseScopedSignature(r, routes, true)
 	grant, live := routes.roles.find(sig.key, token, time.Now())
-	if !live {
+	if !live || scopes != nil && !slices.Contains(scopes, serviceScope{sig.service, sig.region}) {
 		return deny()
 	}
 	delegated := routes.delegated(sig.service) || routes.groupDelegated(sig.service, r.Header.Get("X-Amz-Target"))

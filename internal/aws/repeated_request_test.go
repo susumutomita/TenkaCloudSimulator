@@ -286,23 +286,31 @@ func TestARoleCanSearchSeveralLogGroups(t *testing.T) {
 		policy, operation, body string
 		runs                    bool
 	}{
-		"two permitted groups":       {onePolicy(door, journal), "StartQuery", "{" + both + "," + search + "}", true},
-		"their ARNs":                 {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["` + journalLogs + `","` + journalLogs + `:*"],` + search + "}", true},
-		"one permitted group of two": {onePolicy(journal), "StartQuery", "{" + both + "," + search + "}", false},
-		"a denied group":             {onePolicy(region, locked), "StartQuery", "{" + both + "," + search + "}", false},
-		"a denial of another group":  {onePolicy(region, locked), "StartQuery", `{"logGroupName":"/library/journal",` + search + "}", true},
-		"no group":                   {onePolicy(region), "StartQuery", "{" + search + "}", false},
-		"a group of another account": {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["arn:aws:logs:us-east-1:111111111111:log-group:/library/journal"],` + search + "}", false},
-		"a pattern":                  {onePolicy(door, journal), "StartQuery", `{"logGroupNames":["/library/*"],` + search + "}", false},
-		"a group that is no text":    {onePolicy(region), "StartQuery", `{"logGroupNames":["/library/door",7],` + search + "}", false},
-		"a member twice":             {onePolicy(region), "StartQuery", "{" + both + "," + both + "," + search + "}", false},
-		"an unknown member":          {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"logGroupArns":["` + journalLogs + `"]}`, false},
-		"a query with its own group": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# all\n SOURCE logGroups(namePrefix: ['/'])"}`, false},
-		"another language":           {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"queryLanguage":"SQL"}`, false},
-		"a form after the text":      {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"x":"&logGroupName=a"}`, false},
-		"fields of a group":          {onePolicy(allowIf("logs:Describe*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "DescribeFieldIndexes", `{"logGroupIdentifiers":["/library/journal"]}`, true},
-		"all saved queries":          {onePolicy(region), "DescribeQueries", `{}`, true},
-		"a denial that can be about": {onePolicy(region, strings.Replace(allowIf("logs:*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`), "Allow", "Deny", 1)), "DescribeQueries", `{"logGroupName":"/library/journal"}`, false},
+		"two permitted groups":            {onePolicy(door, journal), "StartQuery", "{" + both + "," + search + "}", true},
+		"their ARNs":                      {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["` + journalLogs + `","` + journalLogs + `:*"],` + search + "}", true},
+		"one permitted group of two":      {onePolicy(journal), "StartQuery", "{" + both + "," + search + "}", false},
+		"a denied group":                  {onePolicy(region, locked), "StartQuery", "{" + both + "," + search + "}", false},
+		"a denial of another group":       {onePolicy(region, locked), "StartQuery", `{"logGroupName":"/library/journal",` + search + "}", true},
+		"no group":                        {onePolicy(region), "StartQuery", "{" + search + "}", false},
+		"a group of another account":      {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["arn:aws:logs:us-east-1:111111111111:log-group:/library/journal"],` + search + "}", false},
+		"a pattern":                       {onePolicy(door, journal), "StartQuery", `{"logGroupNames":["/library/*"],` + search + "}", false},
+		"a group that is no text":         {onePolicy(region), "StartQuery", `{"logGroupNames":["/library/door",7],` + search + "}", false},
+		"a member twice":                  {onePolicy(region), "StartQuery", "{" + both + "," + both + "," + search + "}", false},
+		"an unknown member":               {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"logGroupArns":["` + journalLogs + `"]}`, false},
+		"a query with its own group":      {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# all\n SOURCE logGroups(namePrefix: ['/'])"}`, false},
+		"another language":                {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"queryLanguage":"SQL"}`, false},
+		"a form after the text":           {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"x":"&logGroupName=a"}`, false},
+		"fields of a group":               {onePolicy(allowIf("logs:Describe*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "DescribeFieldIndexes", `{"logGroupIdentifiers":["/library/journal"]}`, true},
+		"all saved queries":               {onePolicy(region), "DescribeQueries", `{}`, true},
+		"a denial that can be about":      {onePolicy(region, strings.Replace(allowIf("logs:*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`), "Allow", "Deny", 1)), "DescribeQueries", `{"logGroupName":"/library/journal"}`, false},
+		"another denial of that sort":     {onePolicy(region, strings.ReplaceAll(locked, "StartQuery", "*")), "StartLiveTail", `{"logGroupIdentifiers":["` + strings.Replace(journalLogs, "journal", "door", 1) + `"]}`, false},
+		"a denial of every group":         {onePolicy(region, `{"Effect":"Deny","Action":"logs:*","Resource":"*"}`), "DescribeQueries", `{}`, false},
+		"a field with the same name":      {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"filter source = 'desk'"}`, true},
+		"a query after a vertical tab":    {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\u000bSOURCE logGroups()"}`, false},
+		"a query after another space":     {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\u00a0SOURCE logGroups()"}`, false},
+		"a query after a byte order mark": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"\ufeffSOURCE logGroups()"}`, false},
+		"a query after a carriage return": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# a\rSOURCE logGroups()"}`, false},
+		"a query after a line separator":  {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# a\u2028 SOURCE logGroups()"}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := repeatStage(t, tc.policy, map[string][]neededPermission{tc.operation: {{"logs:" + tc.operation, unnamed}}})
@@ -487,6 +495,19 @@ func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 	if w := s.call("logs", "CreateLogGroup", `{}`); w.Code != http.StatusBadRequest {
 		t.Errorf("a refusal at the end of a session: %d %s", w.Code, w.Body)
 	}
+	// The session can also end while Tenka makes the other role.
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation == "CreateRole" {
+			time.Sleep(700 * time.Millisecond)
+		}
+		return serve(w, r, operation, form, body)
+	}
+	made := s.called("CreateRole")
+	s.regrant(func(g *roleGrant) { g.until = time.Now().Add(600 * time.Millisecond) })
+	if w := s.call("logs", "CreateLogGroup", `{}`); w.Code != http.StatusBadRequest || s.called("CreateRole") != made+1 {
+		t.Errorf("a role for a session that has ended: %d %s, %v", w.Code, w.Body, s.calls)
+	}
+	s.settle()
 }
 
 // regrant changes the session of the caller.

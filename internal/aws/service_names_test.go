@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,18 +18,18 @@ import (
 func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 	const pools = "cognito-idp.us-east-1.amazonaws.com"
 	s := repeatStage(t, onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), nil)
-	hosts := make(chan string, 1)
+	asked := make(chan string, 1)
 	serve := s.more
 	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 		if operation == "ListUserPools" {
-			hosts <- r.Host
+			asked <- r.Host
 			_, _ = io.WriteString(w, `{"UserPools":[]}`)
 			return true
 		}
 		return serve(w, r, operation, form, body)
 	}
-	names := serviceHosts("us-east-1")
-	authority, secure, err := serviceCertificate(names)
+	hosts := serviceHosts("us-east-1", "000000000000")
+	authority, secure, err := serviceCertificate(hosts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,17 +39,32 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]bool{}
-	for _, name := range names {
-		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: name}); err != nil || seen[name] {
-			t.Error(name, err)
+	for name, scopes := range hosts {
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: name}); err != nil || len(scopes) == 0 {
+			t.Error(name, scopes, err)
 		}
-		seen[name] = true
+		if strings.HasPrefix(name, "s3.") || strings.Contains(name, ".s3.") {
+			t.Errorf("the public files of Amazon S3 are out of reach at %s", name)
+		}
 	}
-	if seen["s3.us-east-1.amazonaws.com"] {
-		t.Error("the public files of Amazon S3 are out of reach")
+	for name, want := range map[string][]serviceScope{
+		"bedrock-runtime.us-east-1.amazonaws.com":   {{"bedrock", "us-east-1"}},
+		"000000000000.ddb.us-east-1.amazonaws.com":  {{"dynamodb", "us-east-1"}},
+		"maps.geo.us-east-1.amazonaws.com":          {{"geo", "us-east-1"}, {"geo-maps", "us-east-1"}},
+		"organizations.us-east-1.amazonaws.com":     {{"organizations", "us-east-1"}},
+		"networkmanager.us-west-2.amazonaws.com":    {{"networkmanager", "us-west-2"}},
+		"dsql.us-east-1.api.aws":                    {{"dsql", "us-east-1"}},
+		"api.tunneling.iot.us-east-1.amazonaws.com": {{"IoTSecuredTunneling", "us-east-1"}},
+		"dynamodb.us-west-2.amazonaws.com":          nil,
+	} {
+		if !slices.Equal(hosts[name], want) {
+			t.Errorf("%s: %v", name, hosts[name])
+		}
 	}
-	server, target := pipeServer(s.routes.named(names), secure)
+	if there := serviceHosts("eu-west-1", "000000000000"); !slices.Equal(there["sts.amazonaws.com"], []serviceScope{{"sts", "us-east-1"}}) || there["sts.eu-west-1.amazonaws.com"] == nil {
+		t.Error("AWS STS has two names in most Regions")
+	}
+	server, target := pipeServer(s.routes.named(hosts), secure)
 	defer server.Close()
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots},
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return target(ctx) }}}
@@ -64,6 +80,8 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 		status int
 	}{
 		"a service":          {pools, present, http.StatusOK},
+		"with its port":      {pools + ":443", present, http.StatusOK},
+		"another service":    {"logs.us-east-1.amazonaws.com", present, http.StatusForbidden},
 		"another name":       {"cognito-idp.eu-west-1.amazonaws.com", present, http.StatusMisdirectedRequest},
 		"an unknown session": {pools, signer{"ASIACALLER01", rolesSecret, "other"}, http.StatusForbidden},
 		"a key of a user":    {pools, signer{"AKIACALLER01", rolesSecret, ""}, http.StatusForbidden},
@@ -86,7 +104,7 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 			t.Errorf("%s: %d %s", name, answer.StatusCode, text)
 		}
 		if tc.status == http.StatusOK {
-			if host := <-hosts; host != tc.host || !strings.Contains(string(text), "UserPools") {
+			if host := <-asked; host != tc.host || !strings.Contains(string(text), "UserPools") {
 				t.Errorf("%s: the emulator got %s and answered %s", name, host, text)
 			}
 		}
@@ -95,6 +113,6 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 	if w := s.call("cognito-idp", "ListUserPools", `{}`); w.Code != http.StatusOK {
 		t.Error(w.Code, w.Body)
 	}
-	<-hosts
+	<-asked
 	s.settle()
 }
