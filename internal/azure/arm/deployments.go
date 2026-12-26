@@ -333,7 +333,7 @@ func (d *deployment) rehearse() ([]outcome, error) {
 		}
 		if stored, err := q.current(tx); err == nil {
 			d.before[p] = stored.Document
-		} else if !errors.Is(err, sql.ErrNoRows) {
+		} else if !errors.Is(err, sql.ErrNoRows) && !errors.As(err, &refused) {
 			return nil, err
 		}
 	}
