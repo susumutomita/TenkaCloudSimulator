@@ -1037,15 +1037,17 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 // text if the operator's key sealed the prepared one. A transform changes the
 // prepared text, so its seal fits only the one of the original stage. Without a
 // stage, the caller asks for that one, too.
-func (e *localEmulator) restoreTemplate(ctx context.Context, caller signer, region string, question url.Values, response []byte) ([]byte, error) {
+func (e *localEmulator) restoreTemplate(ctx context.Context, region string, question url.Values, response []byte) ([]byte, error) {
 	if question.Get("TemplateStage") == "Processed" {
 		return response, nil
 	}
 	text, start, stop := templateBody(response)
 	source, sealed := provision.Original(text, e.secret)
 	if !sealed && !question.Has("TemplateStage") && provision.Prepared(text) {
+		// The caller may read this template: AWS has one permission for both stages. A
+		// condition in it can be one that the emulator does not evaluate.
 		question.Set("TemplateStage", "Original")
-		answer, status, err := readEmulator(e.signed(ctx, caller, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
+		answer, status, err := readEmulator(e.signed(ctx, signer{e.key, e.secret, ""}, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
 		if err != nil || status != http.StatusOK {
 			return nil, fmt.Errorf("cannot read the original template: HTTP %d, %v", status, err)
 		}

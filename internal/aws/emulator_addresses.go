@@ -62,6 +62,12 @@ func (a *emulatorAddresses) serve(address string, handler http.Handler) {
 	if !a.lacks(address) {
 		return
 	}
+	// Some systems let a second program listen on one of the addresses that the
+	// first one has.
+	if other, err := net.DialTimeout("tcp4", address, time.Second); err == nil {
+		_ = other.Close()
+		return
+	}
 	listener, err := net.Listen("tcp4", address)
 	if err != nil {
 		return

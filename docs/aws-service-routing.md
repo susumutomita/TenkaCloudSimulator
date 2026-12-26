@@ -1277,7 +1277,8 @@ with the first event after each update and each start of the simulator.
 Lambda, and keeps its `ImageConfig`. The emulator checks the permission of the
 caller, `RevisionId` and `DryRun`. Tenka answers `InvalidParameterValueException` if
 the image does not exist. The stack does not notice the change: an update of the
-stack with the same `ImageUri` as before leaves the function as it is. A function in
+stack with the same `ImageUri` and `ImageConfig` as before leaves the function as it
+is. Another `ImageConfig` brings back the image of the template. A function in
 the emulator cannot change an image this way, because its requests do not pass
 through Tenka.
 
@@ -1287,6 +1288,12 @@ The container has what Lambda gives an image:
   and the Lambda Web Adapter work.
 - The credentials of the function's role and the variables of the function. AWS
   SDKs find the simulator through `AWS_ENDPOINT_URL`.
+- The names of the services of AWS in the function's Region, such as
+  `bedrock-runtime.us-east-1.amazonaws.com`, and the global ones, such as
+  `iam.amazonaws.com`. They lead to the simulator, also for a program that ignores or
+  removes `AWS_ENDPOINT_URL`. The program must trust the CA file in `SSL_CERT_FILE`,
+  as most do. The names of Amazon S3 and of other Regions lead to AWS if the
+  function has a network.
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
@@ -1793,11 +1800,16 @@ rules apply:
   AWS Emulator refuses a request such as `FilterLogEvents` then. For a log group,
   Tenka therefore evaluates all statements, also those without a condition, for the ARN
   with and without `:*`.
+- `StartQuery`, `DescribeFieldIndexes` and `DescribeIndexPolicies` can be about several
+  log groups, and the AWS Emulator does not say which. Tenka reads them from the request
+  and needs a permission for each one, as AWS does. It leaves the refusal if the request
+  does not name them clearly, for example if the query has a `SOURCE` command.
 - An action such as `ListStacks` has no resource, so a policy allows it only for `*`.
   The refusal can name all resources of the service or of one kind, for example
   `table/*`. Tenka then evaluates a `Resource` for this name and for `*`.
-- The AWS Emulator names no resource if an action such as `PutMetricData` has none.
-  Then a conditional `Deny` for anything but `*` keeps the refusal. The same applies
+- The AWS Emulator names no resource if an action such as `PutMetricData` has none, or
+  an ARN without the name, for example for `DescribeLogGroups`. Then a conditional
+  `Deny` for anything but `*` keeps the refusal. The same applies
   if a function hands over a refusal for a resource that ends in `*`, because only
   the function says so. Then a conditional `Allow` with `NotResource`, with `?` in
   `Resource` or, for a refusal without an ARN, with `aws:ResourceAccount` does not
@@ -1890,7 +1902,7 @@ adds two things for a distribution with a name:
 
 | Rules | What matches |
 |---|---|
-| `Log4JRCE_HEADER`, `_QUERYSTRING`, `_BODY`, `_URIPATH` | A lookup such as `${jndi:ldap://example.com/}`, also with a lookup inside it that hides the word |
+| `Log4JRCE_HEADER`, `_QUERYSTRING`, `_BODY`, `_URIPATH` | A lookup such as `${jndi:ldap://example.com/}`, also if lookups inside it hide letters of `jndi` |
 | `JavaDeserializationRCE_HEADER`, `_BODY`, `_URIPATH`, `_QUERYSTRING` | `(java.lang.Runtime)`, `getRuntime().exec` and `class.module.classLoader` |
 | `ExploitablePaths_URIPATH` | The folder `web-inf` in the path |
 
@@ -1922,7 +1934,8 @@ log group whose name begins with `aws-waf-logs-` return the name of the distribu
 the ID that the viewer got as `X-Amz-Cf-Id`. They leave out the match of
 `Host_localhost_HEADER`, which only the emulator's address causes. Every other
 reader gets the record as the emulator wrote it: a filter pattern, CloudWatch Logs
-Insights, a subscription, Amazon S3 and Amazon Data Firehose.
+Insights, a subscription, Amazon S3 and Amazon Data Firehose. So does the session of a
+role with a session policy, tags or MFA.
 
 ### Addresses of function URLs and of the registry
 

@@ -960,8 +960,8 @@ func TestGetTemplateTrustsOnlySealedOriginals(t *testing.T) {
 }
 
 // A transform changes the template that the emulator returns without a stage.
-// Whoever asks reads the original stage, too. The processed stage shows what the
-// stack really has.
+// The operator then reads the original stage, too. The processed stage shows what
+// the stack really has.
 func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 	const loop = `"Fn::ForEach::Topics":["Name",["A"],{"Topic${Name}":{"Type":"AWS::SNS::Topic"}}]`
@@ -1014,7 +1014,7 @@ func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 			} else {
 				routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", form.Encode()))
 			}
-			if w.Code != test.status || test.status == 200 && !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(test.want)+"</TemplateBody>") || f.called(key+" GetTemplate") != test.questions || len(f.calls) != test.questions {
+			if w.Code != test.status || test.status == 200 && !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(test.want)+"</TemplateBody>") || len(f.calls) != test.questions || !strings.HasPrefix(f.calls[0], key+" GetTemplate") || test.questions == 2 && !strings.HasPrefix(f.calls[1], "EmulatorOperator GetTemplate") {
 				t.Errorf("%s, %s: %d %s, calls %v", caller, name, w.Code, w.Body, f.calls)
 			}
 		}

@@ -137,8 +137,38 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		return nil, err
 	}
 	need := needs[len(needs)-1]
+	targets := []string{need.resource}
+	if unnamedLogGroup.MatchString(need.resource) && slices.Contains(severalLogGroups, need.action) {
+		// The request itself tells them.
+		targets, session.told = logGroups(r, sig.region, strings.Split(who, ":")[4], body), false
+		if len(targets) == 0 {
+			return nil, nil
+		}
+	}
+	for _, target := range targets {
+		if allowed, err := s.allows(ctx, r, sig, session, caller, body, neededPermission{need.action, target}); err != nil || !allowed {
+			return nil, err
+		}
+	}
+	granted := map[grant]bool{}
+	for _, one := range needs {
+		resources, err := json.Marshal(cmp.Or(one.resource, "*"))
+		if err != nil {
+			return nil, err
+		}
+		granted[grant{allow: true, field: "Resource", resources: string(resources), pattern: one.action}] = true
+	}
+	settled, err := grantedPolicy(granted)
+	if err != nil {
+		return nil, err
+	}
+	return s.create(ctx, sig.region, "", session, caller, settled)
+}
+
+// allows evaluates the statements that the AWS Emulator cannot.
+func (s *standIns) allows(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, caller *callerPolicies, body []byte, need neededPermission) (bool, error) {
 	// A function can also name everything of one kind, such as all functions.
-	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*")
+	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*") || withoutName.MatchString(need.resource)
 	need.resource = cmp.Or(need.resource, "*")
 	names := []string{need.resource}
 	group := isLogGroup(need)
@@ -193,48 +223,33 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 			slices.ContainsFunc(statement.variables, func(key string) bool { return !view.names(key) })
 		if unknown || statement.literal {
 			if !statement.allow {
-				return nil, nil // It can deny the request.
+				return false, nil // It can deny the request.
 			}
 			continue
 		}
 		if !statement.allow && unnamed && (statement.field != "Resource" || statement.resources != `"*"`) {
-			return nil, nil // The refusal does not show that this denial is about another resource.
+			return false, nil // The refusal does not show that this denial is about another resource.
 		}
 		if session.told && unnamed && (statement.field != "Resource" || strings.Contains(statement.resources, "?")) {
 			continue // Nor does it show that this permission is about the resource of the request.
 		}
 		applies := false
 		for i, name := range names {
-			if i > 0 && name == "*" && statement.field != "Resource" {
+			if i > 0 && name == "*" && statement.allow && statement.field != "Resource" {
 				continue // It is about all resources but some.
 			}
 			about, err := s.emulator.applies(ctx, sig.region, view.entries, statement, neededPermission{need.action, name})
 			if err != nil {
-				return nil, err
+				return false, err
 			}
 			applies = applies || about
 		}
 		if applies && !statement.allow {
-			return nil, nil
+			return false, nil
 		}
 		allowed = allowed || applies
 	}
-	if !allowed {
-		return nil, nil
-	}
-	granted := map[grant]bool{}
-	for _, one := range needs {
-		resources, err := json.Marshal(cmp.Or(one.resource, "*"))
-		if err != nil {
-			return nil, err
-		}
-		granted[grant{allow: true, field: "Resource", resources: string(resources), pattern: one.action}] = true
-	}
-	settled, err := grantedPolicy(granted)
-	if err != nil {
-		return nil, err
-	}
-	return s.create(ctx, sig.region, "", session, caller, settled)
+	return allowed, nil
 }
 
 // isLogGroup reports whether a policy names the resource with ":*" at its end.
@@ -246,7 +261,57 @@ func isLogGroup(need neededPermission) bool {
 		!slices.Contains([]string{"logs:ListTagsForResource", "logs:TagResource", "logs:UntagResource"}, need.action)
 }
 
-var logGroupName = regexp.MustCompile(`^arn:aws:logs:[a-z0-9-]+:[0-9]+:log-group:[^:*]+$`)
+var (
+	logGroupName  = regexp.MustCompile(`^arn:aws:logs:[a-z0-9-]+:[0-9]+:log-group:[^:*]+$`)
+	logGroupLabel = regexp.MustCompile(`^[\w./#-]{1,512}$`)
+	// unnamedLogGroup is what the AWS Emulator names for an operation without a
+	// log group and for one that can be about several, such as StartQuery.
+	unnamedLogGroup = regexp.MustCompile(`^arn:aws:logs:[a-z0-9-]+:[0-9]+:log-group::log-stream:$`)
+	// withoutName is an ARN whose name the AWS Emulator leaves out.
+	withoutName = regexp.MustCompile(`^(?:[^:]*:){5}(?:.*::.*|.*[:/])?$`)
+	// severalLogGroups are the operations that AWS allows for each log group.
+	severalLogGroups = []string{"logs:StartQuery", "logs:DescribeFieldIndexes", "logs:DescribeIndexPolicies"}
+	// ownSource is a query that names its log groups itself.
+	ownSource = regexp.MustCompile(`(?im)(^|[|(])\s*source\b`)
+)
+
+// logGroups returns the ARNs of the log groups that a request names, or none if
+// it can be about others.
+func logGroups(r *http.Request, region, account string, body []byte) (groups []string) {
+	about := func(name string) bool {
+		name = strings.ToLower(name)
+		return strings.Contains(name, "loggroup") || strings.Contains(name, "query")
+	}
+	members, err := onlyMembers(body)
+	if err != nil || r.URL.RawQuery != "" || hidesForm(body, about) {
+		return nil
+	}
+	for name, value := range members {
+		var texts []string
+		if text, err := tagText(value); err == nil {
+			texts = []string{text}
+		} else if texts, err = tagNames(value); err != nil && about(name) {
+			return nil
+		}
+		switch {
+		case name == "queryString" && len(texts) == 1 && !ownSource.MatchString(texts[0]),
+			name == "queryLanguage" && slices.Equal(texts, []string{"CWLI"}):
+		case name == "logGroupName" || name == "logGroupNames" || name == "logGroupIdentifiers":
+			for _, text := range texts {
+				if arn := strings.TrimSuffix(text, ":*"); name == "logGroupIdentifiers" && logGroupName.MatchString(arn) {
+					groups = append(groups, arn)
+				} else if logGroupLabel.MatchString(text) {
+					groups = append(groups, "arn:aws:logs:"+region+":"+account+":log-group:"+text)
+				} else {
+					return nil
+				}
+			}
+		case about(name):
+			return nil
+		}
+	}
+	return groups
+}
 
 // applies asks the AWS Emulator whether a statement is about this request.
 func (e *localEmulator) applies(ctx context.Context, region string, entries map[string]contextEntry, statement roleStatement, need neededPermission) (bool, error) {
@@ -509,7 +574,7 @@ func requestOperation(r *http.Request, service string) string {
 // place. They are unknown if anything else in the request is about tags.
 func requestTags(r *http.Request, service string, body []byte) sentTags {
 	unknown, sent := sentTags{}, sentTags{set: provision.Tags{Complete: true, Values: map[string]string{}}}
-	if aboutTags(r.URL.RawQuery) || strings.Contains(r.URL.RawQuery, "%") {
+	if aboutTags(r.URL.RawQuery) || strings.Contains(r.URL.RawQuery, "%") || slices.ContainsFunc(slices.Collect(maps.Keys(r.Header)), aboutTags) {
 		return unknown
 	}
 	if len(body) == 0 {

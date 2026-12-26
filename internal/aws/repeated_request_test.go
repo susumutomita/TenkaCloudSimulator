@@ -247,6 +247,7 @@ func TestARoleCanReadStacksUnderACondition(t *testing.T) {
 		"the stacks of another Region":  {strings.Replace(ownRegion, "us-east-1", "eu-west-1", 1), "Action=ListStacks&Version=2010-05-15", "", false},
 		"all stacks but one":            {strings.Replace(ownRegion, `"Resource":"*"`, `"NotResource":"`+stageStack+`"`, 1), "Action=ListStacks&Version=2010-05-15", "", false},
 		"a denial of all stacks":        {ownRegion + "," + strings.Replace(ownRegion, "Allow", "Deny", 1), "Action=ListStacks&Version=2010-05-15", "", false},
+		"a denial of all but public":    {ownRegion + "," + strings.Replace(strings.Replace(ownRegion, "Allow", "Deny", 1), `"Resource":"*"`, `"NotResource":"arn:aws:cloudformation:*:*:stack/public/*"`, 1), "Action=ListStacks&Version=2010-05-15", "", false},
 		"two operations":                {ownRegion, "Action=ListStacks&Action=DeleteStack", "", false},
 		"a stack with the tag":          {tagged, "Action=DescribeStackEvents&StackName=s", "<member><Key>team</Key><Value>books</Value></member>", true},
 		"a stack without the tag":       {tagged, "Action=DescribeStackEvents&StackName=s", "", false},
@@ -268,6 +269,50 @@ func TestARoleCanReadStacksUnderACondition(t *testing.T) {
 		t.Error("took the tags of another stack")
 	}
 	s.settle()
+}
+
+// The AWS Emulator does not name the log groups of these operations.
+func TestARoleCanSearchSeveralLogGroups(t *testing.T) {
+	const (
+		unnamed = "arn:aws:logs:us-east-1:000000000000:log-group::log-stream:"
+		door    = `{"Effect":"Allow","Action":"logs:StartQuery","Resource":"arn:aws:logs:us-east-1:000000000000:log-group:/library/door"}`
+		both    = `"logGroupNames":["/library/journal","/library/door"]`
+		search  = `"queryString":"fields @message | filter eventSource = 'desk'"`
+	)
+	journal := strings.ReplaceAll(door, "door", "journal:*")
+	locked := strings.Replace(door, "Allow", "Deny", 1)
+	region := allowIf("logs:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)
+	for name, tc := range map[string]struct {
+		policy, operation, body string
+		runs                    bool
+	}{
+		"two permitted groups":       {onePolicy(door, journal), "StartQuery", "{" + both + "," + search + "}", true},
+		"their ARNs":                 {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["` + journalLogs + `","` + journalLogs + `:*"],` + search + "}", true},
+		"one permitted group of two": {onePolicy(journal), "StartQuery", "{" + both + "," + search + "}", false},
+		"a denied group":             {onePolicy(region, locked), "StartQuery", "{" + both + "," + search + "}", false},
+		"a denial of another group":  {onePolicy(region, locked), "StartQuery", `{"logGroupName":"/library/journal",` + search + "}", true},
+		"no group":                   {onePolicy(region), "StartQuery", "{" + search + "}", false},
+		"a group of another account": {onePolicy(door, journal), "StartQuery", `{"logGroupIdentifiers":["arn:aws:logs:us-east-1:111111111111:log-group:/library/journal"],` + search + "}", false},
+		"a pattern":                  {onePolicy(door, journal), "StartQuery", `{"logGroupNames":["/library/*"],` + search + "}", false},
+		"a group that is no text":    {onePolicy(region), "StartQuery", `{"logGroupNames":["/library/door",7],` + search + "}", false},
+		"a member twice":             {onePolicy(region), "StartQuery", "{" + both + "," + both + "," + search + "}", false},
+		"an unknown member":          {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"logGroupArns":["` + journalLogs + `"]}`, false},
+		"a query with its own group": {onePolicy(region), "StartQuery", "{" + both + `,"queryString":"# all\n SOURCE logGroups(namePrefix: ['/'])"}`, false},
+		"another language":           {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"queryLanguage":"SQL"}`, false},
+		"a form after the text":      {onePolicy(region), "StartQuery", "{" + both + "," + search + `,"x":"&logGroupName=a"}`, false},
+		"fields of a group":          {onePolicy(allowIf("logs:Describe*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "DescribeFieldIndexes", `{"logGroupIdentifiers":["/library/journal"]}`, true},
+		"all saved queries":          {onePolicy(region), "DescribeQueries", `{}`, true},
+		"a denial that can be about": {onePolicy(region, strings.Replace(allowIf("logs:*", journalLogs+":*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`), "Allow", "Deny", 1)), "DescribeQueries", `{"logGroupName":"/library/journal"}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, tc.policy, map[string][]neededPermission{tc.operation: {{"logs:" + tc.operation, unnamed}}})
+			w := s.call("logs", tc.operation, tc.body)
+			if runs := w.Code == http.StatusOK; runs != tc.runs || !tc.runs && s.called("CreateRole") != 0 {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			s.settle()
+		})
+	}
 }
 
 func TestARoleCanUseModelsUnderACondition(t *testing.T) {
@@ -422,10 +467,26 @@ func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 	}
 	// The same request runs without any of these reasons.
 	s := repeatStage(t, policy, group)
+	var left time.Duration
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		time.Sleep(left)
+		return serve(w, r, operation, form, body)
+	}
 	if w := s.call("logs", "CreateLogGroup", `{"x":"`+strings.Repeat("x", repeatedBody-8)+`"}`); w.Code != http.StatusOK {
 		t.Errorf("%d %s %v", w.Code, w.Body, s.calls)
 	}
 	s.settle()
+	// A request goes on when the session of its caller ends, and does not start again.
+	s.regrant(func(g *roleGrant) { g.until = time.Now().Add(100 * time.Millisecond) })
+	left = 150 * time.Millisecond
+	if w := s.call("logs", "DescribeLogGroups", `{}`); w.Code == http.StatusBadGateway {
+		t.Errorf("a request at the end of a session: %d %s", w.Code, w.Body)
+	}
+	s.regrant(func(g *roleGrant) { g.until = time.Now().Add(100 * time.Millisecond) })
+	if w := s.call("logs", "CreateLogGroup", `{}`); w.Code != http.StatusBadRequest {
+		t.Errorf("a refusal at the end of a session: %d %s", w.Code, w.Body)
+	}
 }
 
 // regrant changes the session of the caller.
@@ -698,6 +759,10 @@ func TestUnclearTagsAreUnknown(t *testing.T) {
 	r.Header["X-Amz-Target"] = []string{"Logs_20140328.CreateLogGroup", "Logs_20140328.UntagLogGroup"}
 	if got := requestTags(r, "logs", []byte(`{"tags":{"team":"books"}}`)); got.set.Complete {
 		t.Errorf("two operations: %+v", got)
+	}
+	r = httptest.NewRequest("POST", "/", nil)
+	if r.Header.Set("X-Amz-Tagging", "team=books"); requestTags(r, "iot", []byte(`{}`)).set.Complete {
+		t.Error("tags in a header")
 	}
 	if got := requestTags(httptest.NewRequest("PUT", "/2015-03-31/functions", nil), "lambda", []byte(`{"Tags":{"team":"books"}}`)); got.set.Complete {
 		t.Errorf("another method: %+v", got)

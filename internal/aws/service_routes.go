@@ -931,7 +931,7 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	}
 	if template {
 		// The stack can come from an earlier policy.
-		restored, err := routes.emulator.restoreTemplate(resp.Request.Context(), caller.signer, s.region, fields, response)
+		restored, err := routes.emulator.restoreTemplate(resp.Request.Context(), s.region, fields, response)
 		if err != nil {
 			http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 			return true

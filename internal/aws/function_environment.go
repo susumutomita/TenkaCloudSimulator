@@ -58,7 +58,8 @@ type functionEnvironment struct {
 
 	agent     *buildAgent
 	server    *http.Server
-	release   func() // the credentials of the function
+	services  *http.Server // by their names in AWS
+	release   func()       // the credentials of the function
 	processes []chan struct{}
 
 	// The owner's lock guards these.
@@ -111,8 +112,19 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	e.release = c.routes.roles.lend(as, session, time.Now().Add(environmentAge+time.Hour))
 	server, runtime := pipeServer(e.runtime, nil)
 	e.server = server
+	names := serviceHosts(e.function.region)
+	authority, secure, err := serviceCertificate(names)
+	if err != nil {
+		return containerFault("%v", err)
+	}
+	services, named := pipeServer(c.routes.named(names), secure)
+	e.services = services
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", e.name, "--network", c.network, "--user", "0", "--read-only", "--cap-drop", "ALL",
-		"--security-opt", "no-new-privileges", "--volume", "/codebuild"}
+		"--cap-add", "NET_BIND_SERVICE", "--security-opt", "no-new-privileges"} // for the port of HTTPS
+	for _, name := range names {
+		args = append(args, "--add-host", name+":127.0.0.1")
+	}
+	args = append(args, "--volume", "/codebuild")
 	if c.network != "none" && c.routes.entra.path != "" {
 		// The container has no way to the local Entra. Without one, a request with
 		// synthetic credentials must not reach the real one.
@@ -121,10 +133,10 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 		}
 	}
 	args = append(args, "--entrypoint", "node", agent, "-e", buildAgentSource)
-	if e.agent, err = startAgent(exec.Command(c.engine, args...), io.Discard, []agentTarget{dialer(c.address), runtime}); err != nil {
+	if e.agent, err = startAgent(exec.Command(c.engine, args...), io.Discard, []agentTarget{dialer(c.address), runtime, named}); err != nil {
 		return containerFault("%v", err)
 	}
-	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort}, c.ca, nil)
+	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort, c.servicesPort}, c.ca+authority, nil)
 	if err != nil {
 		reason := e.agent.errors.String()
 		if reason == "" {
@@ -383,8 +395,10 @@ func (e *functionEnvironment) close() {
 			}
 		}
 	}
-	if e.server != nil {
-		_ = e.server.Close()
+	for _, server := range []*http.Server{e.server, e.services} {
+		if server != nil {
+			_ = server.Close()
+		}
 	}
 	if e.release != nil {
 		e.release()

@@ -41,7 +41,7 @@ var edgeRules = []struct {
 		regexp.MustCompile(`(?i)\(java\.lang\.runtime\)|getruntime\(\)\s*\.\s*exec|class\.module\.classloader`)},
 	{"ExploitablePaths", []string{"URIPath"}, regexp.MustCompile(`(?i)(^|/)web-inf(/|$)`)},
 	{"Log4JRCE", []string{"Header", "QueryString", "Body", "URIPath"},
-		regexp.MustCompile(`(?i)\$\{[^{}]{0,16}(jndi\s*:|\$\{(lower|upper|env|sys|date|ctx|main|java|base64|:)?:)`)},
+		regexp.MustCompile(`(?i)\$\{\s*(jndi\s*:|j?n?d?i?\$\{[^{}]*:)`)},
 }
 
 // edgeMatch is a rule that matches a request, with its label.
@@ -230,6 +230,9 @@ func edgeRecord(r *http.Request, distribution, request string, at time.Time, acl
 		Value string `json:"value"`
 	}
 	headers := []pair{{"host", r.Host}}
+	if hidden["host"] {
+		headers[0].Value = redacted
+	}
 	for name, values := range r.Header {
 		name = strings.ToLower(name)
 		for _, value := range values {
