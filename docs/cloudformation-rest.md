@@ -194,14 +194,14 @@ The exact original catalog fixture is retained at
 SHA-256 `fb2af9be3ba67619b80de0ad8f00dc102aaade740742aea5861c9039d8bd09e6`.
 Its default-disabled ScoreSteal condition omits the optional SSM item/permissions
 and conditioned outputs. A new enabled stack adds the SSM item and matching
-inline permissions. `test/e2e/cloudformation_crypto.py` is the mandatory proposed
-real-CLI/boto3 acceptance: unchanged fixture, two separate DB/token environments,
+inline permissions. `test/e2e/cloudformation_crypto.py` is the real-CLI/boto3
+acceptance of this template: unchanged fixture, two separate DB/token environments,
 defaults and enabled mode, actual SSM permissions/refusals, invalid-input and late
 name-conflict rollback, restart and cleanup. At `2d76646` the helper passed against a regular embedded CLI: 73 SDK logical
 calls/sends/raw HTTP responses/parsed responses, plus nine auxiliary HTTP pairs,
 across four CLI process incarnations. This dated result is not the new combined
 61-case E2E after the normal main139eb merge. Those checks subsequently passed at docs-only `414c902` (980.726 seconds), including reflow/start. The full 429-case formal gate passed at `c298972`; this is not host grading acceptance.
-It is not a game or grading acceptance. The standalone final DeleteStack ACK
+It is not a game or grading acceptance; `test/platform/crypto-lifecycle.ts` is. The standalone final DeleteStack ACK
 correction from `7d56d9d` is now integrated as source: exactly one selected stack
 row must be deleted and both selected stack and owned-claim records must be
 absent before commit. A refusal rolls back the transaction. The new finite model
@@ -236,8 +236,11 @@ Legacy ManagedPolicyArns references remain metadata-only. Neither path grants
 AWS sign-in, federation or external-account authority. The builtin permission
 document adds no EC2 runtime, SSM agent, commands or Session Manager execution.
 See [the bounded builtin contract](iam-ssm-managed-policy.md). Host coordination,
-private-output filtering and
-actual crypto-battle scoring remain outside this simulator acceptance.
+private-output filtering and the scoring of crypto-battle belong to TenkaCloud and
+TenkaCloudChallenge. The development run `test/platform/crypto-lifecycle.ts` plays the
+original Battle with two teams through their own code and two simulators; see
+[its section](../test/platform/README.md#crypto-battle-the-optional-score-item-from-import-to-cleanup)
+for what it proves and what it does not.
 
 A separate candidate check now verifies every selected SSM parameter (region/name) and S3 bucket (global name) is absent at the very end of the same deletion transaction, after all resource, ownership and stack cleanup writes. It detects ignored physical DELETEs and late reinsertion, rolling back on failure. Existing missing-resource and nonempty-bucket behavior is preserved. This does not change the standalone native S3 DeleteBucket API or promise acknowledgement checks for other resource types. The 196 native/scoped model receipts are historical inputs; the current combined 429-case formal suite passed at `c298972`; 61 E2E/start checks subsequently passed at docs-only `414c902`; exact-head hosted CI for this publication candidate remains pending.
 

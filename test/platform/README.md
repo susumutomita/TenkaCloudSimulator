@@ -106,6 +106,60 @@ by `test/console/wp-lifecycle-report.test.mjs`.
 
 The problem stays out of every catalog until this run is complete.
 
+## Crypto Battle: the optional score item, from import to cleanup
+
+`crypto-lifecycle.ts` plays the original `crypto-battle` with two teams. The
+checkouts, tools and variables are the same as above (`CRYPTO_LIFECYCLE_TRACE=1` adds
+the stack trace); the platform must be at the commit above without local changes, and
+the Battle is pinned by the Git tree of its directory.
+
+```sh
+"$BUN" test/platform/crypto-lifecycle.ts
+```
+
+It ends with status 0 only when every step passed, takes about half a minute, and
+prints one JSON object with the numbers of each step. Orders are random, so the
+scores differ between runs. It is not a CI job.
+
+The original code does the work: the catalog import, the stack deployment and
+teardown, the plugin bundle, the scoring pass, the roster, the coordination handlers,
+the score ledger and the leaderboard of the platform, and the rules of the Battle.
+The runner injects AWS clients, an event bus, a bucket and SQLite in one temporary
+file. It proves:
+
+- **Off, as shipped:** the stack has no parameter and no private output. In ten
+  minutes of play the item is never offered, and its two moves are refused.
+- **On:** `ScoreStealEnabled` and `ScoreStealKey` are set in memory, as OPERATOR.md of
+  the Battle allows. Both teams get the same resource names in two processes. A
+  participant reads the team's own Parameter Store value, and is refused the other
+  process, the stack outputs and a write. The portal leaves the private output out.
+- **Play:** the scoring pass starts the match from the platform's roster with the
+  outputs of both stacks. Each team answers every ordinary Order from its own
+  projection, and each answer earns exactly the points that the Order names. The item
+  is not offered in the first five minutes, and to both teams after that.
+- **Item:** the receipt of the other team and a wrong digit give no item and cost 6
+  points each. The right answer gives the item, and using it moves 10 points. Of eight
+  simultaneous copies of a move one counts; replays do not even write the match.
+- **Score:** game, deployment row, sum of the ledger and both leaderboards agree. The
+  ledger holds each of these points once.
+- **Restart:** the host and both simulators come back with the same match, scores and
+  value, refuse the replays, and the match goes on.
+- **Cleanup:** the match ends with its last team, and no stack, parameter or role is
+  left.
+
+Time is the clock argument of the platform's handlers. No state is written directly,
+and receipts, keys and tokens are never printed.
+
+It does not prove:
+
+- the HTTP routes, Lambda, S3 or Turso around these handlers, real AWS, or a browser;
+- an `Idempotency-Key`: the platform's hosted route for these moves takes none. What
+  makes a move single-use is the nonce inside it;
+- the ledger's reason for an item: the platform's list of reasons does not know the
+  names that the Battle sends, and files them under `coordination`;
+- the platform's local host: it starts this Battle without a stack and without
+  deployment inputs, so the item cannot be enabled there.
+
 ## CloudFormation and SDK coverage
 
 After `make build`, run `python test/platform/sdk-lifecycle.py -v` with
