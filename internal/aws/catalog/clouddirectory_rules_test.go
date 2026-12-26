@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -158,7 +159,11 @@ func TestCloudDirectoryAuthorizesTheDocumentedActionsBeforeAnyDisclosure(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			var calls []string
-			c.restart(dirPolicy(nil, false, &calls))
+			recorded := dirPolicy(nil, false, &calls)
+			// A function of a test: the harness then sends each request once.
+			c.restart(func(ctx context.Context, principal, action, resource string) (string, error) {
+				return recorded(ctx, principal, action, resource)
+			})
 			before := c.dump()
 			r := c.call(tc.op, tc.input)
 			if fmt.Sprint(calls) != fmt.Sprint(tc.checks) {

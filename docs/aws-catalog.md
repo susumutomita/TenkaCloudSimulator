@@ -61,14 +61,14 @@ clusters and instances become available on the simulator clock; an instance of
 another engine is `creating`, `stopped` or `starting` and never available
 ([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
 port exists, and no password is ever stored (a password, secret or port member
-is refused with `InvalidParameterValue`). The `neptune` client can use 29 of the
-39 bound operations and the `docdb` client 26, since neither model has option
+is refused with `InvalidParameterValue`). The `neptune` client can use 34 of the
+44 bound operations and the `docdb` client 28, since neither model has option
 groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB
 parameter groups. A DB cluster snapshot
 is copied and restored only for [Aurora](aws-aurora.md), whose snapshots hold
 the SQL data. Failover, point-in-time restore, replica, backtrack, switchover and
 data plane operations return 501
-`UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
+`UnknownOperationException`, the RDS refusals apply (such as
 subnet group names that do not start with a letter), and parameter group
 families such as `aurora-mysql8.0`, `neptune1.3` and `docdb5.0` are stored
 without being checked.
@@ -372,7 +372,8 @@ native requests and reads every result back from the service.
   fixed and account members and resource members outside the reviewed update
   fields, and sends only changed and required members. Members the bounded
   model still refuses (for example ElastiCache `Passwords`) are refused by the
-  service with its error.
+  service with its error. An action, such as `StopPipe` or `ArchiveWave`, is
+  no edit. Of several updates that take values, the specification marks one.
 - **Tags** are added and removed on the resource page through the bound tag
   and untag operations. They are read with the list-tags operation or,
   without one (Redshift), from the description; a resource whose shape
@@ -401,8 +402,9 @@ operation reads it alone. When that read fails, the view shows the error and no
 values.
 
 The console cannot clear an optional value in an edit (an empty field is
-refused; use an SDK), does not pre-fill members the description names
-differently (RDS `SubnetIds` against `Subnets`), offers one update operation
+refused; use an SDK) unless the update replaces the resource, does not pre-fill
+members the description names differently (RDS `SubnetIds` against `Subnets`)
+unless the specification gives that name, offers one update operation
 per resource kind (ECR repositories edit `PutImageScanningConfiguration`
 only), filters only the rows already loaded rather than sending service-side
 filters, does not page through tags, has no column preferences or
@@ -417,8 +419,10 @@ output shapes the descriptors publish (`xmlShapes`, `output`,
 `resultWrapper`, and per-member `key`, `itemKey`, `emptyKey`, `flattened`).
 Descriptors of every service also publish `inputShapes` (with `shape` on each
 complex create, update, put or tag member), `editable` on update operations,
-`replaces` on an update that removes the optional members left out (the console
-then sends every current value), and `arnTemplate` or `tagsWire` where a resource needs them; they are served
+`replaces` on an update that removes or resets the optional members left out (the
+console then sends every current value, also a role, which needs `iam:PassRole`),
+`from` with the input member that then holds the whole resource (Data Exports
+`Export`, AWS IoT `topicRulePayload`), `reads` with the names under which the read returns input members that it renames, and `arnTemplate` or `tagsWire` where a resource needs them; they are served
 at `/_simulator/v1/catalog/aws`, not in the capability document.
 
 The [catalog API reference](/_simulator/docs/catalog.html) serves one OpenAPI

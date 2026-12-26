@@ -1,0 +1,1226 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud Tasks v2",
+    "version": "v2",
+    "description": "Google Cloud Tasks on the local simulator. A queue sends its tasks to the App Engine application of the project until a reply is a success. The configured project owner can use it. The simulator sends no task to an HTTP target or another cloud, and it refuses by name what it does not do."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/cloudtasks/v2"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Locations"
+    },
+    {
+      "name": "Queues"
+    },
+    {
+      "name": "Tasks"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations": {
+      "get": {
+        "operationId": "locations.list",
+        "summary": "List locations",
+        "description": "Lists the locations that the simulator serves.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLocationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}": {
+      "get": {
+        "operationId": "locations.get",
+        "summary": "Get a location",
+        "description": "Returns a location.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues": {
+      "post": {
+        "operationId": "locations.queues.create",
+        "summary": "Create a queue",
+        "description": "Creates a queue. An existing name is refused with 409 ALREADY_EXISTS.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Queue"
+              },
+              "example": {
+                "name": "projects/PROJECT/locations/us-central1/queues/jobs",
+                "retryConfig": {
+                  "maxAttempts": 5
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.queues.list",
+        "summary": "List queues",
+        "description": "Lists the queues of a location by name.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListQueuesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}": {
+      "get": {
+        "operationId": "locations.queues.get",
+        "summary": "Get a queue",
+        "description": "Returns a queue with the defaults that apply.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.queues.patch",
+        "summary": "Change or create a queue",
+        "description": "Changes the fields that updateMask names, all of them without it. A queue that does not exist is created.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "appEngineRoutingOverride, rateLimits, retryConfig or a field in one of them.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Queue"
+              },
+              "example": {
+                "rateLimits": {
+                  "maxDispatchesPerSecond": 5
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.queues.delete",
+        "summary": "Delete a queue",
+        "description": "Deletes a queue and its tasks.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}:pause": {
+      "post": {
+        "operationId": "locations.queues.pause",
+        "summary": "Pause a queue",
+        "description": "Sends no task until the queue is resumed. A task can still be added, and one can be run by hand.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/pause"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}:resume": {
+      "post": {
+        "operationId": "locations.queues.resume",
+        "summary": "Resume a queue",
+        "description": "Sends the tasks that are due.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/resume"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}:purge": {
+      "post": {
+        "operationId": "locations.queues.purge",
+        "summary": "Purge a queue",
+        "description": "Deletes all tasks that the queue has now.",
+        "tags": [
+          "Queues"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues/purge"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}/tasks": {
+      "post": {
+        "operationId": "locations.queues.tasks.create",
+        "summary": "Create a task",
+        "description": "Adds a task, which is sent to the App Engine application of the project in the region of the queue. A name that is in use, or was in the last hour, is refused with 409 ALREADY_EXISTS.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              },
+              "example": {
+                "task": {
+                  "appEngineHttpRequest": {
+                    "relativeUri": "/work",
+                    "body": "aGVsbG8="
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.queues.tasks.list",
+        "summary": "List tasks",
+        "description": "Lists the tasks that have not ended.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          },
+          {
+            "name": "responseView",
+            "in": "query",
+            "required": false,
+            "description": "BASIC, the default, or FULL, which adds the body of the request.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTasksResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}/tasks/{task}": {
+      "get": {
+        "operationId": "locations.queues.tasks.get",
+        "summary": "Get a task",
+        "description": "Returns a task with its last attempt. A task that has ended is not found.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          },
+          {
+            "$ref": "#/components/parameters/task"
+          },
+          {
+            "name": "responseView",
+            "in": "query",
+            "required": false,
+            "description": "BASIC, the default, or FULL, which adds the body of the request.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.queues.tasks.delete",
+        "summary": "Delete a task",
+        "description": "Deletes a task.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          },
+          {
+            "$ref": "#/components/parameters/task"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/queues/{queue}/tasks/{task}:run": {
+      "post": {
+        "operationId": "locations.queues.tasks.run",
+        "summary": "Run a task now",
+        "description": "Sends a task before all others, also from a queue that is paused or has reached its rate.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues.tasks/run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/queue"
+          },
+          {
+            "$ref": "#/components/parameters/task"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTaskRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "queue": {
+        "name": "queue",
+        "in": "path",
+        "required": true,
+        "description": "Queue ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "task": {
+        "name": "task",
+        "in": "path",
+        "required": true,
+        "description": "Task ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Queue": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/locations/us-central1/queues/QUEUE. Required to create a queue."
+          },
+          "appEngineRoutingOverride": {
+            "$ref": "#/components/schemas/AppEngineRouting"
+          },
+          "rateLimits": {
+            "$ref": "#/components/schemas/RateLimits"
+          },
+          "retryConfig": {
+            "$ref": "#/components/schemas/RetryConfig"
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: RUNNING or PAUSED."
+          },
+          "purgeTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "AppEngineRouting": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "The default service without it."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version that the traffic split chooses without it."
+          },
+          "host": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "RateLimits": {
+        "type": "object",
+        "properties": {
+          "maxDispatchesPerSecond": {
+            "type": "number",
+            "description": "At most 500, the default."
+          },
+          "maxBurstSize": {
+            "type": "integer",
+            "description": "Output only."
+          },
+          "maxConcurrentDispatches": {
+            "type": "integer",
+            "description": "At most 5000. The default is 1000. The simulator sends one task at a time."
+          }
+        }
+      },
+      "RetryConfig": {
+        "type": "object",
+        "properties": {
+          "maxAttempts": {
+            "type": "integer",
+            "description": "The default is 100, and -1 is without a limit."
+          },
+          "maxRetryDuration": {
+            "type": "string",
+            "description": "From the first attempt on. 0s, the default, is without a limit."
+          },
+          "minBackoff": {
+            "type": "string",
+            "description": "The default is 0.100s."
+          },
+          "maxBackoff": {
+            "type": "string",
+            "description": "The default is 3600s."
+          },
+          "maxDoublings": {
+            "type": "integer",
+            "description": "The default is 16."
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/locations/us-central1/queues/jobs/tasks/TASK. A task without a name gets one."
+          },
+          "appEngineHttpRequest": {
+            "$ref": "#/components/schemas/AppEngineHttpRequest"
+          },
+          "scheduleTime": {
+            "type": "string",
+            "description": "RFC 3339, at most 30 days from now."
+          },
+          "dispatchDeadline": {
+            "type": "string",
+            "description": "From 15s to 86415s. The default is 600s. An attempt ends after 10 seconds in the simulator."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "dispatchCount": {
+            "type": "integer",
+            "description": "Output only."
+          },
+          "responseCount": {
+            "type": "integer",
+            "description": "Output only."
+          },
+          "firstAttempt": {
+            "$ref": "#/components/schemas/Attempt"
+          },
+          "lastAttempt": {
+            "$ref": "#/components/schemas/Attempt"
+          },
+          "view": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "AppEngineHttpRequest": {
+        "type": "object",
+        "properties": {
+          "httpMethod": {
+            "type": "string",
+            "description": "POST, the default, GET, HEAD, PUT, DELETE, PATCH or OPTIONS."
+          },
+          "appEngineRouting": {
+            "$ref": "#/components/schemas/AppEngineRouting"
+          },
+          "relativeUri": {
+            "type": "string",
+            "description": "A path with a query. The default is /."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB, only with POST and PUT."
+          }
+        }
+      },
+      "Attempt": {
+        "type": "object",
+        "properties": {
+          "scheduleTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "dispatchTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "responseTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "responseStatus": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "A google.rpc.Code."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateTaskRequest": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "responseView": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task"
+        ]
+      },
+      "RunTaskRequest": {
+        "type": "object",
+        "properties": {
+          "responseView": {
+            "type": "string"
+          }
+        }
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListLocationsResponse": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListQueuesResponse": {
+        "type": "object",
+        "properties": {
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Queue"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListTasksResponse": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

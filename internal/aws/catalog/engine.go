@@ -430,6 +430,7 @@ type Engine struct {
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
 	docdb            docdbShared
+	nfs              nfsServer
 	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
@@ -477,6 +478,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			e.cloudTrailEvents = cfg.CloudTrailEventHistory
+		}
+		if spec == fsx {
+			if _, err := db.Exec(fsxFilesSchema); err != nil {
+				return nil, err
+			}
 		}
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
@@ -1245,7 +1251,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["rds"] || seen["rds-data"] {
-		if _, err := db.Exec(auroraSQLSchema); err != nil {
+		if _, err := db.Exec(auroraSQLSchema + rdsEventSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1482,8 +1488,13 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
-			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		if op.Replaces || op.Reads != nil {
+			if op.Kind != Update || len(op.Fields) == 0 || op.Replaces && op.Handle != nil {
+				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+			}
+			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
+				return nil, fmt.Errorf("catalog %s operation %s edits %s, which its resource does not report", spec.Model, op.Name, member)
+			}
 		}
 		if op.BodyLimit != 0 {
 			payload := ""
@@ -1568,6 +1579,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			}
 		}
 		b.ops[op.Name] = op
+	}
+	for _, res := range spec.Resources {
+		if _, err := b.edit(res); err != nil {
+			return nil, err
+		}
 	}
 	for _, question := range spec.Questions {
 		if b.ops[question.Op] == nil {

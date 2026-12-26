@@ -8,6 +8,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
 | [Amazon Keyspaces](aws-keyspaces.md#cql-clients) | a Region with a keyspace | CQL native protocol (versions 3 and 4) |
+| [Amazon FSx](aws-fsx.md#nfs-clients) | OpenZFS file system | NFS version 3, with MOUNT on the same port |
 | [AWS Storage Gateway](aws-storagegateway.md#nfs-clients) | NFS file share of a running S3 File Gateway | NFS version 3, with MOUNT on the same port |
 | [AWS Transfer Family](aws-transfer-family.md#sftp-clients) | SFTP server with service-managed users and Amazon S3 | SFTP version 3 |
 
@@ -36,7 +37,7 @@ Users of AWS Transfer Family sign in with the private key of an imported SSH pub
 
 ### NFS
 
-NFS has no sign-in, so the rules above do not hold for it. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead: the simulator makes it with the share and stores it, and it stays valid until the share is deleted, also after the credential or the permission that read it ended. For each operation the simulator checks what the role of the share allows, not who the client is. See [Who can connect](aws-storagegateway.md#who-can-connect).
+NFS has no sign-in, so the rules above do not hold for it. The random part of a path admits a client instead: the `Path` of a Storage Gateway file share, which DescribeNFSFileShares returns, or the `VolumePath` of an FSx for OpenZFS volume, which DescribeVolumes returns. The simulator makes it with the share or file system and stores it, and it stays valid until that is deleted, also after the credential or the permission that read it ended. For each operation the simulator checks what the role of the share or the exports of the volume allow, not who the client is. See who can connect to a [file share](aws-storagegateway.md#who-can-connect) and to a [file system](aws-fsx.md#who-can-connect).
 
 ## TLS
 

@@ -57,7 +57,7 @@ Choices of the simulator, because AWS does not document them:
 
 ## Console
 
-The service catalog of the console lists networks, groups, users and bots, and edits networks, groups and bots. Suspend and resume a bot with an SDK: the edit form of a bot always shows `suspend` as off, also for a suspended bot, so it cannot resume one. The form shows the password of a bot (`challenge`) as plain text while you type it.
+The service catalog of the console lists networks, groups, users and bots, and edits networks, groups and bots. The edit form of a bot shows as `suspend` whether the bot is suspended, and suspends or resumes it. The form shows the password of a bot (`challenge`) as plain text while you type it.
 
 ## Authorization
 

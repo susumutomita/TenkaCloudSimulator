@@ -102,7 +102,11 @@ func (f *encodingFormat) UnmarshalJSON(raw []byte) error {
 }
 
 func (a *ecAlgorithm) UnmarshalJSON(raw []byte) error {
-	name, err := rest.Enum(raw, "signatureAlgorithm", []string{"EC_SIGNATURE_ALGORITHM_UNSPECIFIED", "ECDSA_P256", "ECDSA_P384", "EDDSA_25519"})
+	const anyAlgorithm = "EC_SIGNATURE_ALGORITHM_UNSPECIFIED" // the default, which JSON leaves out
+	name, err := rest.Enum(raw, "signatureAlgorithm", []string{anyAlgorithm, "ECDSA_P256", "ECDSA_P384", "EDDSA_25519"})
+	if name == anyAlgorithm {
+		name = ""
+	}
 	*a = ecAlgorithm(name)
 	return err
 }

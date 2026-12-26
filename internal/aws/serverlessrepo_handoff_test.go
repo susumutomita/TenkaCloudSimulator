@@ -80,6 +80,9 @@ func TestServerlessRepoTemplateLinkDeploysAVersion(t *testing.T) {
 	if err := db.QueryRow("SELECT value FROM aws_ssm_parameters WHERE region='ap-northeast-1' AND name='/app/setting'").Scan(&value); created.Code != 200 || err != nil || value != "on" {
 		t.Fatalf("stack %d %s, parameter %q %v", created.Code, created.Body.String(), value, err)
 	}
+	if got := templateOf(t, conditionBoundarySend(g, "GetTemplate", "", "deployer", nil)); got != plain {
+		t.Fatalf("the stack kept another template: %q", got)
+	}
 	if w := validationRequest(g, "", "deployer", url.Values{"TemplateURL": link["TemplateURL"]}); w.Code != 200 || !strings.Contains(w.Body.String(), "<ParameterKey>Value</ParameterKey>") {
 		t.Fatalf("validate %d %s", w.Code, w.Body.String())
 	}

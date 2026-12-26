@@ -334,4 +334,6 @@ func TestTemplateDeploysStorage(t *testing.T) {
 	s.do("PUT", "/blob/third/box/a.txt", "x", 201, "")
 	s.do("POST", deployment+"/whatIf"+api, body, 200, `"changeType":"NoChange"`)
 	s.do("GET", "/blob/third/box/a.txt", "", 200, "x")
+	// The provider refuses a name when it reads the resource. That belongs to the resource.
+	s.do("POST", deployment+"/validate"+api, strings.ReplaceAll(body, "/box\"", "/Box\""), 400, `"code":"InvalidTemplateDeployment"`)
 }

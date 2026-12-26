@@ -56,6 +56,33 @@ rejects external transforms. `CreateStack` and `ValidateTemplate` accept one kin
 local [Serverless Application Repository](aws-serverlessrepo.md#handing-a-version-to-cloudformation)
 returned. Any other location is refused, also one in a local S3 bucket. See the [AWS Query API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html).
 
+## Read the template back, and repeat a deletion
+
+`GetTemplate` takes a stack name or ID and returns the exact text that
+`CreateStack` received, comments included, or the template that its
+`TemplateURL` led to. The simulator refuses transforms, so
+`TemplateStage` `Original` and `Processed` return the same text. The caller needs
+`cloudformation:GetTemplate` on the stack. Exercise participants are refused, as
+they are for stack outputs, because a template can hold an answer. A stack that
+an older version created has no saved text: the call fails and says so. Deleted
+stacks and change sets are not supported.
+
+`DeleteStack` accepts `ClientRequestToken`. Repeating a request with the same
+token succeeds and deletes nothing more, not even a newer stack of the same
+name. Tokens are kept for the latest 100 deletions.
+This also holds while a stack with [custom resources](cloudformation-callbacks.md)
+is being deleted in the background. After `DELETE_FAILED`, the next request
+starts the deletion again, with the same token or another one.
+
+The `aws_cloudformation_stack` resource of Terraform needs both: it reads the
+template after it creates a stack, and it takes the `ValidationError` for a
+refused token as proof that the stack is already gone. `DescribeStacks` still
+omits ordinary parameters and there is no `UpdateStack`, so after `apply` another
+`plan` proposes an update that the simulator cannot make. Create and destroy work.
+
+References: [GetTemplate](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_GetTemplate.html),
+[DeleteStack](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeleteStack.html).
+
 ## Supported resources and boundaries
 
 The existing S3 Bucket, SSM Parameter, IAM Role and inline Python Lambda Function
@@ -194,7 +221,7 @@ its standalone TLA body, constants and finite bounds are unchanged.
 `NoEcho` is accepted only as Boolean metadata, not implemented parameter masking
 or a secret-storage guarantee. Dummy values can persist in the private SQLite
 stack record and resource properties. DescribeStacks does not expose a Parameters
-list or raw template; explicit outputs can contain parameter-derived values and
+list or raw template, and GetTemplate returns the template without parameter values; explicit outputs can contain parameter-derived values and
 are operator-only. AWS NoEcho itself also excludes Outputs from masking; see the
 [official parameter documentation](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/parameters-section-structure.html).
 Legacy participant tokens are host-issued local role-bound credentials, not STS;

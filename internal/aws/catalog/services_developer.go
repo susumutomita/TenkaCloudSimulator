@@ -128,7 +128,7 @@ var ecr = &Service{
 		{Name: "CreateRepository", Kind: Create, Resource: "repository"},
 		{Name: "DescribeRepositories", Kind: List, Resource: "repository", Names: "repositoryNames"},
 		{Name: "PutImageTagMutability", Kind: Update, Resource: "repository", Lookup: "repositoryName", Fields: []string{"imageTagMutability", "imageTagMutabilityExclusionFilters"}},
-		{Name: "PutImageScanningConfiguration", Kind: Update, Resource: "repository", Lookup: "repositoryName", Fields: []string{"imageScanningConfiguration"}},
+		{Name: "PutImageScanningConfiguration", Kind: Update, Resource: "repository", Edit: true, Lookup: "repositoryName", Fields: []string{"imageScanningConfiguration"}},
 		{Name: "DeleteRepository", Kind: Delete, Resource: "repository", Lookup: "repositoryName", Accept: []string{"force"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},

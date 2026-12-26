@@ -167,7 +167,7 @@ func TestStorageGatewayBarcodeRecordIsBoundedPerRegion(t *testing.T) {
 
 func TestAFileShareOperationEndsWithItsTime(t *testing.T) {
 	late := &portClient{ctx: context.Background(), until: time.Now().Add(-time.Second)}
-	op := &sgwTx{sgwSession: &sgwSession{client: late}}
+	op := &sgwTx{nfsTx: &nfsTx{nfsSession: &nfsSession{client: late}}}
 	if _, err := op.find(""); err != nfsTryLater || op.allow("s3:GetObject", "") != nfsTryLater {
 		t.Fatal("an operation goes on after its time", err)
 	}
@@ -200,9 +200,9 @@ func TestACallWithARepeatedIDIsNoResend(t *testing.T) {
 
 func TestSavedDataLeavesTheMemoryOfAnIdleWriter(t *testing.T) {
 	ports := &LocalPorts{}
-	open := &sgwOpenShare{pending: map[int64]sgwPending{}}
-	writer := &sgwSession{client: &portClient{e: &Engine{cfg: Config{Ports: ports}}}, open: open}
-	file := sgwPending{data: make([]byte, 1<<20), by: writer}
+	open := &nfsOpen{pending: map[int64]nfsPending{}}
+	writer := &nfsSession{client: &portClient{e: &Engine{cfg: Config{Ports: ports}}}, open: open}
+	file := nfsPending{data: make([]byte, 1<<20), by: writer}
 	writer.pending = file.cost()
 	open.pending[1] = file
 	if !writer.keep(1<<20) || ports.held < 2<<20-portFreeHeld {
