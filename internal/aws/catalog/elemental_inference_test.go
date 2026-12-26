@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -504,7 +507,7 @@ func TestElementalInferenceDescriptors(t *testing.T) {
 	for _, res := range h.engine.Describe()[0].Resources {
 		kinds[res.Kind] = res.Ops
 	}
-	if len(kinds) != 6 || !kinds["feed"]["update"].Replaces || kinds["function"]["update"].Replaces {
+	if len(kinds) != 8 || !kinds["feed"]["update"].Replaces || kinds["function"]["update"].Replaces {
 		t.Fatalf("%d kinds; UpdateFeed is %+v", len(kinds), kinds["feed"]["update"])
 	}
 	if read, list := kinds["questionSet"]["read"], kinds["questionSetVersion"]["list"]; read.Name != "GetQuestionSet" || list.Name != "ListQuestionSetVersions" || list.Items != "versions" || list.Parent != "id" {
@@ -530,6 +533,9 @@ func TestElementalInferenceAuthorization(t *testing.T) {
 		{"elemental-inference:AssociateFeed " + arn + feed, "POST", feed + "/associate", map[string]any{"associatedResourceName": "a", "outputs": []any{}}}, {"elemental-inference:DisassociateFeed " + arn + feed, "POST", feed + "/disassociate", map[string]any{"associatedResourceName": "a"}},
 		{"elemental-inference:CreateScheduleAction " + arn + feed, "POST", feed + "/schedule-actions", action}, {"elemental-inference:ListScheduleActions " + arn + feed, "GET", feed + "/schedule-actions", nil},
 		{"elemental-inference:DeleteScheduleAction " + arn + feed, "DELETE", feed + "/schedule-actions?actionName=x", nil},
+		{"elemental-inference:PutFeedPolicy " + arn + feed, "PUT", feed + "/policy", eiPolicyText(t, "2012-10-17", eiStatement(func(map[string]any) {}))},
+		{"elemental-inference:GetFeedPolicy " + arn + feed, "GET", feed + "/policy", nil}, {"elemental-inference:DeleteFeedPolicy " + arn + feed, "DELETE", feed + "/policy", nil},
+		{"elemental-inference:SearchFixtures *", "POST", "fixtures", map[string]any{"sport": "soccer", "startDate": "2026-11-06"}}, {"elemental-inference:GetFixture *", "GET", "fixtures/g1", nil},
 	} {
 		h.policy.deny = map[string]bool{c.denied: true}
 		if r := call(c.method, c.path, c.input); r.status != 403 || r.code() != "AccessDeniedException" {
@@ -540,6 +546,157 @@ func TestElementalInferenceAuthorization(t *testing.T) {
 	if kinds := []int{h.eiRows("feed"), h.eiRows("questionSetVersion"), h.eiRows("scheduleAction"), h.eiRows("dictionary")}; !slices.Equal(kinds, []int{1, 1, 0, 0}) {
 		t.Fatalf("a denied request changed something: %v", kinds)
 	}
-	expect(t, call("POST", "fixtures", map[string]any{"sport": "soccer", "startDate": "2026-11-06"}), 501, "UnknownOperationException")
-	expect(t, call("PUT", feed+"/policy", map[string]any{"policy": "{}"}), 501, "UnknownOperationException")
+}
+
+func eiStatement(edit func(map[string]any)) map[string]any {
+	statement := map[string]any{"Sid": "Ads", "Effect": "Allow", "Principal": map[string]any{"Service": "mediatailor.amazonaws.com"},
+		"Action": "elemental-inference:GetMetadata", "Resource": "arn:aws:elemental-inference:us-east-1:000000000000:feed/x"}
+	edit(statement)
+	return statement
+}
+
+func eiPolicyText(t *testing.T, version string, statements ...any) map[string]any {
+	t.Helper()
+	text, err := json.Marshal(map[string]any{"Version": version, "Statement": statements})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"policy": string(text)}
+}
+
+func TestElementalInferenceFeedPolicy(t *testing.T) {
+	h, call := eiHarness(t)
+	id := call.made(t, "feed", eiFeed(eiCrop("a")))
+	path := "feed/" + id + "/policy"
+	same := func(map[string]any) {}
+	set := func(name string, value any) map[string]any {
+		return eiStatement(func(statement map[string]any) { statement[name] = value })
+	}
+	call.refuses(t, "GET", path, 404, "ResourceNotFoundException", nil)
+	call.refuses(t, "DELETE", path, 404, "ResourceNotFoundException", nil)
+	call.refuses(t, "PUT", "feed/"+eiUnknown+"/policy", 404, "ResourceNotFoundException", eiPolicyText(t, "2012-10-17", eiStatement(same)))
+
+	call.refuses(t, "PUT", path, 400, "ValidationException", map[string]any{"policy": "{} {}"}, map[string]any{"policy": "[]"}, map[string]any{"policy": strings.Repeat(" ", 2049)},
+		eiPolicyText(t, "", eiStatement(same)), eiPolicyText(t, "2012-10-17"), eiPolicyText(t, "2012-10-17", eiStatement(same), eiStatement(same)),
+		eiPolicyText(t, "2012-10-17", set("Sid", "")), eiPolicyText(t, "2012-10-17", set("Effect", "Maybe")), eiPolicyText(t, "2012-10-17", set("NotAction", "x")),
+		eiPolicyText(t, "2012-10-17", set("Action", []any{eiPolicyAction, "elemental-inference:GetFeed"})), eiPolicyText(t, "2012-10-17", set("Resource", nil)),
+		eiPolicyText(t, "2012-10-17", set("Condition", "x")), eiPolicyText(t, "2012-10-17", set("Principal", "*")), eiPolicyText(t, "2012-10-17", set("Principal", map[string]any{"AWS": "*"})),
+		eiPolicyText(t, "2012-10-17", set("Principal", map[string]any{"AWS": []any{"111111111111", "arn:aws:iam::111111111111:group/x"}})))
+	if h.eiRows("feedPolicy") != 0 {
+		t.Fatal("a refused policy was stored")
+	}
+	for _, input := range []map[string]any{eiPolicyText(t, "2012-10-17", eiStatement(same)),
+		eiPolicyText(t, "2012-10-17", set("Condition", map[string]any{"StringEquals": map[string]any{"aws:SourceAccount": "111111111111"}}), set("Sid", "Other"))} {
+		expect(t, call("PUT", path, input), 200, "")
+		call.has(t, path, "policy", input["policy"])
+	}
+	expect(t, call("DELETE", path, nil), 204, "")
+	call.refuses(t, "GET", path, 404, "ResourceNotFoundException", nil)
+	expect(t, call("PUT", path, eiPolicyText(t, "2012-10-17", eiStatement(same))), 200, "")
+	expect(t, call("DELETE", "feed/"+id, nil), 202, "")
+	if h.eiRows("feedPolicy") != 0 {
+		t.Fatal("the policy outlived its feed")
+	}
+}
+
+const eiGamesFile = `{"fixtures": [
+ {"fixtureId": "g1", "sport": "soccer", "name": "Blue - Red", "fixtureGroup": "Cup", "scheduledStart": "2026-11-06T23:30:00-01:00", "status": "Scheduled", "competitors": [{"name": "Blue", "isHome": true}, {"name": "Red", "isHome": false}]},
+ {"fixtureId": "g2", "sport": "soccer", "name": "Green - Red", "scheduledStart": "2026-11-13T23:59:59Z", "status": "Scheduled", "competitors": [{"name": "Green"}, {"name": "Red"}]},
+ {"fixtureId": "g3", "sport": "basketball", "name": "Blue - Red", "scheduledStart": "2026-11-07T10:00:00Z", "status": "Completed", "competitors": []}]}`
+
+func TestElementalInferenceGames(t *testing.T) {
+	read := func(text string) (*ElementalInferenceGames, error) {
+		path := filepath.Join(t.TempDir(), "games.json")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadElementalInferenceGames(path)
+	}
+	for _, change := range [][2]string{{`"sport": "basketball"`, `"sport": "chess"`}, {`"sport": "basketball", `, ``}, {`"g3"`, `"g1"`}, {`"name": "Green - Red", `, ``}, {`"status": "Completed"`, `"result": "1:0", "status": "Completed"`},
+		{`"scheduledStart": "2026-11-07T10:00:00Z", `, ``}, {`{"fixtures"`, `{"games"`}, {`"g3"`, `"` + strings.Repeat("g", 129) + `"`}} {
+		if _, err := read(strings.Replace(eiGamesFile, change[0], change[1], 1)); err == nil {
+			t.Errorf("a file with %s is accepted", change[1])
+		}
+	}
+	games, err := read(eiGamesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, call := eiHarness(t)
+	search := func(from, until string, more ...any) map[string]any {
+		in := map[string]any{"sport": "soccer", "startDate": from}
+		if until != "" {
+			in["endDate"] = until
+		}
+		for i := 0; i < len(more); i += 2 {
+			in[more[i].(string)] = more[i+1]
+		}
+		return in
+	}
+	found := func(in map[string]any) string {
+		t.Helper()
+		answer := call("POST", "fixtures", in)
+		expect(t, answer, 200, "")
+		var ids []string
+		for _, game := range answer.body["fixtures"].([]any) {
+			ids = append(ids, str(game.(map[string]any)["fixtureId"]))
+		}
+		return strings.Join(ids, " ")
+	}
+	attached := eiOutput("clips", "ENABLED", "clipping", map[string]any{"dataSourceConfiguration": map[string]any{"fixtureId": "g1"}})
+	// Without the file there is no game.
+	if got := found(search("2026-11-07", "2026-11-13")); got != "" {
+		t.Fatalf("games without a file: %s", got)
+	}
+	call.refuses(t, "GET", "fixtures/g1", 400, "ValidationException", nil)
+	call.refuses(t, "POST", "feed", 400, "ValidationException", eiFeed(attached))
+
+	h.engine.cfg.ElementalInference = games
+	teams := func(names ...any) []any {
+		return []any{map[string]any{"name": "COMPETITOR", "values": names}}
+	}
+	for _, c := range []struct {
+		in   map[string]any
+		want string
+	}{
+		{search("2026-11-07", "2026-11-13"), "g1 g2"}, {search("2026-11-07", ""), "g1"}, {search("2026-11-08", "2026-11-12"), ""}, {search("2026-11-07", "", "sport", "basketball"), "g3"},
+		{search("2026-11-07", "2026-11-13", "filters", teams("blue", "Green")), "g1 g2"}, {search("2026-11-07", "2026-11-13", "filters", append(teams("Red"), teams("Green")...)), "g2"},
+		{search("2026-11-07", "2026-11-13", "filters", teams("Re")), ""},
+	} {
+		if got := found(c.in); got != c.want {
+			t.Errorf("%v finds %q, want %q", c.in, got, c.want)
+		}
+	}
+	page := call("POST", "fixtures", search("2026-11-07", "2026-11-13", "maxResults", 1))
+	if got := found(search("2026-11-07", "2026-11-13", "maxResults", 1, "nextToken", page.body["nextToken"])); got != "g2" {
+		t.Fatalf("second page %s", got)
+	}
+	call.refuses(t, "POST", "fixtures", 400, "ValidationException", search("2026-11-07", "2026-11-14"), search("2026-11-07", "2026-11-06"), search("2026-02-30", ""), search("2026-11-07", "", "sport", "chess"))
+	call.has(t, "fixtures/g1", "fixtureId", "g1", "fixtureGroup", "Cup", "scheduledStart", "2026-11-07T00:30:00.000Z", "sport", nil)
+
+	// A schedule action attaches another game and takes it away again.
+	path := "feed/" + call.made(t, "feed", eiFeed(attached))
+	holds := func(want any) {
+		t.Helper()
+		output := call("GET", path, nil).body["outputs"].([]any)[0].(map[string]any)
+		if got := lookupPath(output, "outputConfig.clipping.dataSourceConfiguration.fixtureId"); got != want {
+			t.Fatalf("the output has the game %v, want %v", got, want)
+		}
+	}
+	start := h.now
+	plan := func(name string, after time.Duration, operation string, more map[string]any) map[string]any {
+		more["outputName"] = "clips"
+		return map[string]any{"actionName": name, "startConfiguration": eiAt(start.Add(after)), "operations": []any{map[string]any{operation: more}}}
+	}
+	other := func(id string) map[string]any {
+		return map[string]any{"dataSourceConfiguration": map[string]any{"fixtureId": id}}
+	}
+	call.refuses(t, "POST", path+"/schedule-actions", 400, "ValidationException", plan("x", 2*time.Hour, "updateClippingDataSourceConfiguration", other("g9")))
+	expect(t, call("POST", path+"/schedule-actions", plan("next", 2*time.Hour, "updateClippingDataSourceConfiguration", other("g2"))), 201, "")
+	expect(t, call("POST", path+"/schedule-actions", plan("end", 3*time.Hour, "removeClippingDataSourceConfiguration", map[string]any{})), 201, "")
+	holds("g1")
+	h.now = start.Add(2 * time.Hour)
+	holds("g2")
+	h.now = start.Add(3 * time.Hour)
+	holds(nil)
 }

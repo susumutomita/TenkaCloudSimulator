@@ -1,5 +1,9 @@
 {
  "client": "elementalinference",
+ "operator_file": {"flag": "--elemental-inference-fixtures-file", "content": {"fixtures": [
+  {"fixtureId": "game-1", "sport": "soccer", "name": "Blue - Red", "fixtureGroup": "Example Cup", "scheduledStart": "2030-06-01T18:00:00Z", "status": "Scheduled", "competitors": [{"name": "Blue", "isHome": true}, {"name": "Red", "isHome": false}]},
+  {"fixtureId": "game-2", "sport": "soccer", "name": "Green - Red", "scheduledStart": "2030-06-07T18:00:00Z", "status": "Scheduled", "competitors": [{"name": "Green"}, {"name": "Red"}]}
+ ]}},
  "steps": [
   {"op": "list_dictionaries", "args": {}, "expect": {"dictionaries#count": 0}},
   {"op": "create_dictionary", "args": {"name": "terms", "language": "eng", "tags": {"team": "a"}}, "error": "AccessDeniedException", "status": 403, "allow": ["elemental-inference:CreateDictionary"]},
@@ -30,7 +34,7 @@
   {"op": "list_functions", "args": {}, "expect": {"functions[0].id": "${function}"}},
   {"op": "create_feed", "args": {"name": "match", "accessRoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "outputs": [{"name": "crop", "status": "ENABLED", "outputConfig": {"cropping": {}}}]}, "error": "AccessDeniedException", "status": 403, "allow": ["elemental-inference:*"]},
   {"op": "create_feed", "args": {"name": "match", "outputs": [{"name": "crop", "status": "ENABLED", "outputConfig": {"cropping": {}}}, {"name": "words", "status": "ENABLED", "outputConfig": {"subtitling": {"language": "eng-us", "dictionary": "${dictionary}"}}}, {"name": "ask", "status": "ENABLED", "outputConfig": {"function": {"functionArn": "${function_arn}", "trigger": {"fixedInterval": {"intervalSeconds": 10}}, "subtitlingSettings": {"outputName": "words"}}}}]}, "error": "ValidationException", "status": 400},
-  {"op": "create_feed", "args": {"name": "match", "accessRoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "outputs": [{"name": "crop", "status": "ENABLED", "outputConfig": {"cropping": {}}}, {"name": "words", "status": "ENABLED", "outputConfig": {"subtitling": {"language": "eng-us", "dictionary": "${dictionary}"}}}, {"name": "shots", "status": "DISABLED", "outputConfig": {"contextualMetadata": {"extendedAnalysis": "DISABLED", "customQuestions": {"shot": {"questionSetId": "${set}", "version": "1"}}}}}, {"name": "ask", "status": "ENABLED", "outputConfig": {"function": {"functionArn": "${function_arn}", "trigger": {"fixedInterval": {"intervalSeconds": 10}}, "subtitlingSettings": {"outputName": "words"}}}}]}, "expect": {"status": "CREATING"}, "save": {"feed": "id", "endpoint": "dataEndpoints[0]"}},
+  {"op": "create_feed", "args": {"name": "match", "accessRoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "outputs": [{"name": "crop", "status": "ENABLED", "outputConfig": {"cropping": {}}}, {"name": "words", "status": "ENABLED", "outputConfig": {"subtitling": {"language": "eng-us", "dictionary": "${dictionary}"}}}, {"name": "shots", "status": "DISABLED", "outputConfig": {"contextualMetadata": {"extendedAnalysis": "DISABLED", "customQuestions": {"shot": {"questionSetId": "${set}", "version": "1"}}}}}, {"name": "ask", "status": "ENABLED", "outputConfig": {"function": {"functionArn": "${function_arn}", "trigger": {"fixedInterval": {"intervalSeconds": 10}}, "subtitlingSettings": {"outputName": "words"}}}}]}, "expect": {"status": "CREATING"}, "save": {"feed": "id", "feed_arn": "arn", "endpoint": "dataEndpoints[0]"}},
   {"op": "get_feed", "args": {"id": "${feed}"}, "expect": {"status": "AVAILABLE", "dataEndpoints": ["https://${feed}.data.elemental-inference.us-east-1.invalid"]}},
   {"op": "delete_dictionary", "args": {"id": "${dictionary}"}, "error": "ConflictException", "status": 409},
   {"op": "delete_question_set_version", "args": {"id": "${set}", "questionSetVersion": "1"}, "error": "ConflictException", "status": 409},
@@ -43,29 +47,45 @@
   {"op": "update_feed", "args": {"id": "${feed}", "name": "match-2", "accessRoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "outputs": [{"name": "crop", "status": "ENABLED", "outputConfig": {"cropping": {}}}, {"name": "words", "status": "ENABLED", "outputConfig": {"subtitling": {"language": "eng-us", "dictionary": "${dictionary}"}}}, {"name": "shots", "status": "DISABLED", "outputConfig": {"contextualMetadata": {"extendedAnalysis": "DISABLED", "customQuestions": {"shot": {"questionSetId": "${set}", "version": "1"}}}}}, {"name": "ask", "status": "ENABLED", "outputConfig": {"function": {"functionArn": "${function_arn}", "trigger": {"fixedInterval": {"intervalSeconds": 10}}, "subtitlingSettings": {"outputName": "words"}}}}, {"name": "clips", "status": "ENABLED", "outputConfig": {"clipping": {"callbackMetadata": "fixture-game"}}, "fromAssociation": true}]}, "expect": {"status": "ACTIVE", "association.associatedResourceName": "fixture-channel"}},
   {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "soon", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${too_soon}"}}, "operations": [{"updateOutputStatus": {"outputName": "crop", "status": "DISABLED"}}]}, "error": "ValidationException", "status": 400},
   {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "game", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${tomorrow}"}}, "operations": [{"updateClippingDataSourceConfiguration": {"outputName": "clips", "dataSourceConfiguration": {"fixtureId": "fixture"}}}]}, "error": "ValidationException", "status": 400},
+  {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "game", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${tomorrow}"}}, "operations": [{"updateClippingDataSourceConfiguration": {"outputName": "clips", "dataSourceConfiguration": {"fixtureId": "game-2"}}}]}, "expect": {"status": "PENDING"}},
   {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "stop", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${tomorrow}"}}, "operations": [{"updateOutputStatus": {"outputName": "crop", "status": "DISABLED"}}]}, "expect": {"status": "PENDING"}},
   {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "stop-2", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${tomorrow}"}}, "operations": [{"updateOutputStatus": {"outputName": "crop", "status": "DISABLED"}}]}},
   {"op": "delete_schedule_action", "args": {"id": "${feed}", "actionName": "stop-2"}, "expect": {"actionName": "stop-2"}},
+  {"op": "delete_schedule_action", "args": {"id": "${feed}", "actionName": "game"}, "expect": {"actionName": "game"}},
   {"op": "list_schedule_actions", "args": {"id": "${feed}"}, "expect": {"scheduleActions#count": 1}},
   {"op": "list_feeds", "args": {}, "expect": {"feeds[0].status": "ACTIVE"}},
-  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2026-12-25"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_fixture", "args": {"fixtureId": "fixture"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{}"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2030-06-01", "endDate": "2030-06-08"}, "error": "ValidationException", "status": 400},
+  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2030-06-01", "endDate": "2030-06-07", "maxResults": 1}, "expect": {"fixtures#count": 1, "fixtures[0].fixtureId": "game-1", "fixtures[0].fixtureGroup": "Example Cup"}, "save": {"games": "nextToken"}},
+  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2030-06-01", "endDate": "2030-06-07", "maxResults": 1, "nextToken": "${games}"}, "expect": {"fixtures#count": 1, "fixtures[0].fixtureId": "game-2"}},
+  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2030-06-01", "endDate": "2030-06-07", "filters": [{"name": "COMPETITOR", "values": ["Green"]}]}, "expect": {"fixtures#count": 1, "fixtures[0].name": "Green - Red"}},
+  {"op": "get_fixture", "args": {"fixtureId": "game-1"}, "expect": {"status": "Scheduled", "competitors#count": 2}},
+  {"op": "get_fixture", "args": {"fixtureId": "game-9"}, "error": "ValidationException", "status": 400},
+  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"Ads\", \"Effect\": \"Allow\", \"Principal\": {\"Service\": \"mediatailor.amazonaws.com\"}, \"Action\": \"elemental-inference:GetFeed\", \"Resource\": \"${feed_arn}\"}]}"}, "error": "ValidationException", "status": 400},
+  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"Ads\", \"Effect\": \"Allow\", \"Principal\": {\"Service\": \"mediatailor.amazonaws.com\"}, \"Action\": \"elemental-inference:GetMetadata\", \"Resource\": \"${feed_arn}\"}]}"}},
+  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "expect": {"policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"Ads\", \"Effect\": \"Allow\", \"Principal\": {\"Service\": \"mediatailor.amazonaws.com\"}, \"Action\": \"elemental-inference:GetMetadata\", \"Resource\": \"${feed_arn}\"}]}"}}
  ],
  "isolation": [
   {"op": "list_feeds", "args": {}, "expect": {"feeds#count": 0}},
   {"op": "get_feed", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_question_set", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "export_dictionary_entries", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "list_schedule_actions", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "list_schedule_actions", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2030-06-01", "endDate": "2030-06-07"}, "expect": {"fixtures#count": 0}},
+  {"op": "get_fixture", "args": {"fixtureId": "game-1"}, "error": "ValidationException", "status": 400},
+  {"op": "get_feed_policy", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
+  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "expect": {"policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"Ads\", \"Effect\": \"Allow\", \"Principal\": {\"Service\": \"mediatailor.amazonaws.com\"}, \"Action\": \"elemental-inference:GetMetadata\", \"Resource\": \"${feed_arn}\"}]}"}},
+  {"op": "get_fixture", "args": {"fixtureId": "game-2"}, "expect": {"name": "Green - Red"}},
   {"op": "get_feed", "args": {"id": "${feed}"}, "expect": {"name": "match-2", "status": "ACTIVE", "outputs#count": 5}},
   {"op": "list_schedule_actions", "args": {"id": "${feed}"}, "expect": {"scheduleActions[0].actionName": "stop", "scheduleActions[0].status": "PENDING"}},
   {"op": "export_dictionary_entries", "args": {"id": "${dictionary}"}, "expect": {"entries": "[{\"content\": \"Kubernetes\", \"sounds_like\": [\"koo-ber-net-eez\"]}]"}},
   {"op": "get_question_set", "args": {"id": "${set}", "questionSetVersion": "1"}, "expect": {"description": "first", "sha256": "${digest}"}}
  ],
  "cleanup": [
+  {"op": "delete_feed_policy", "args": {"id": "${feed}"}},
+  {"op": "delete_feed_policy", "args": {"id": "${feed}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "disassociate_feed", "args": {"id": "${feed}", "associatedResourceName": "other"}, "error": "ValidationException", "status": 400},
   {"op": "disassociate_feed", "args": {"id": "${feed}", "associatedResourceName": "fixture-channel"}},
   {"op": "get_feed", "args": {"id": "${feed}"}, "expect": {"status": "ARCHIVED", "outputs[0].status": "DISABLED"}},

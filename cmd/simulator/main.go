@@ -126,6 +126,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports, their documents and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
 	interconnectFile := flags.String("interconnect-environments-file", "", "Operator-supplied JSON file of synthetic AWS Interconnect environments (not AWS or partner locations; no partner is contacted); without it the simulator has none")
+	inferenceGamesFile := flags.String("elemental-inference-fixtures-file", "", "Operator-supplied JSON file of synthetic sports games for AWS Elemental Inference (not data of a sports provider); without it a search finds no game")
 	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
 	continuumFile := flags.String("continuum-package-file", "", "Operator-supplied JSON file of vulnerabilities, their ratings and affected packages for AWS Continuum package decisions (not data of AWS or CISA); without it no package has any information")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
@@ -373,6 +374,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var inferenceGames *catalog.ElementalInferenceGames
+	if *inferenceGamesFile != "" {
+		if inferenceGames, err = catalog.LoadElementalInferenceGames(*inferenceGamesFile); err != nil {
+			return err
+		}
+	}
 	var inspectorVulnerabilities *catalog.InspectorVulnerabilities
 	if *inspectorFile != "" {
 		if inspectorVulnerabilities, err = catalog.LoadInspectorVulnerabilities(*inspectorFile); err != nil {
@@ -438,6 +445,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	options.InspectorVulnerabilities = inspectorVulnerabilities
 	options.ContinuumPackages = continuumPackages
 	options.Interconnect = interconnectEnvironments
+	options.ElementalInference = inferenceGames
 	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)

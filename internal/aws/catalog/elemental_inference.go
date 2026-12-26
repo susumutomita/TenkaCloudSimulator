@@ -13,7 +13,8 @@ import (
 // AWS Elemental Inference (elementalinference, signed as elemental-inference):
 // dictionaries, question sets with versions, functions, and feeds with their
 // outputs, association and schedule. They are settings. No video is
-// received and no model runs, so a feed never has metadata.
+// received and no model runs, so a feed never has metadata. The games are
+// synthetic records of the operator.
 // docs/aws-elemental-inference.md lists every choice.
 const (
 	eiModel = "elementalinference"
@@ -57,6 +58,13 @@ var elementalInference = &Service{
 		{Kind: "scheduleAction", Shape: "ScheduleAction", Parent: "feed", ID: "name", NameMember: "actionName", Limit: 100, CheckCreate: eiActionNameFree,
 			ARN:      "arn:{partition}:elemental-inference:{region}:{account}:feed/{parent}/schedule-action/{name}",
 			Generate: map[string]any{"status": "PENDING"}},
+		{Kind: "feedPolicy", Shape: "PutFeedPolicyRequest", Parent: "feed", ID: "name", NameMember: "id", Limit: 1,
+			ARN: "arn:{partition}:elemental-inference:{region}:{account}:feed/{parent}/policy"},
+
+		// A game of the operator's file. The service authorization reference has
+		// no resource type for it, and no answer has its ARN.
+		{Kind: "fixture", Shape: "GetFixtureResponse", Summary: "FixtureSummary", ID: "name", IDMember: "fixtureId", NameMember: "name", Supplied: eiSuppliedGames,
+			ARN: "arn:{partition}:elemental-inference:{region}:{account}:fixture/{id}", Missing: "ValidationException"},
 	},
 	Ops: []Op{
 		{Name: "CreateDictionary", Kind: Create, Resource: "dictionary", Check: eiTags, Record: eiKeepEntries},
@@ -97,9 +105,17 @@ var elementalInference = &Service{
 		{Name: "AssociateFeed", Kind: Update, Resource: "feed", Lookup: "id", Handle: eiAssociate},
 		{Name: "DisassociateFeed", Kind: Update, Resource: "feed", Lookup: "id", Handle: eiDisassociate},
 
-		{Name: "CreateScheduleAction", Kind: Create, Resource: "scheduleAction", Parent: "id", AuthorizeParent: true, Check: eiActionRequest, Record: eiPlanAction},
+		{Name: "CreateScheduleAction", Kind: Create, Resource: "scheduleAction", Parent: "id", AuthorizeParent: true, Record: eiPlanAction},
 		{Name: "ListScheduleActions", Kind: List, Resource: "scheduleAction", Parent: "id", AuthorizeParent: true, DefaultPage: 10},
 		{Name: "DeleteScheduleAction", Kind: Delete, Resource: "scheduleAction", Parent: "id", Lookup: "actionName", By: "id", AuthorizeParent: true, CheckDelete: eiActionPending},
+
+		{Name: "PutFeedPolicy", Kind: Put, Resource: "feedPolicy", Parent: "id", Lookup: "id", AuthorizeParent: true, Check: eiPolicy},
+		{Name: "GetFeedPolicy", Kind: Read, Resource: "feedPolicy", Parent: "id", Lookup: "id", AuthorizeParent: true},
+		{Name: "DeleteFeedPolicy", Kind: Delete, Resource: "feedPolicy", Parent: "id", Lookup: "id", AuthorizeParent: true},
+
+		{Name: "SearchFixtures", Kind: List, Resource: "fixture", ListRequiresWildcard: true, Check: eiSearchRequest,
+			Keep: eiGameFound, Accept: []string{"sport", "startDate", "endDate", "filters"}},
+		{Name: "GetFixture", Kind: Read, Resource: "fixture", Lookup: "fixtureId", AuthorizeResource: eiAnyResource},
 
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: eiTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
@@ -108,14 +124,14 @@ var elementalInference = &Service{
 	Bounds: []string{
 		"Dictionaries, question sets, functions and feeds are settings. The simulator receives no video, runs no model, evaluates no question and calls no function, so a feed never has metadata, events or metrics. PutMedia and GetMetadata, which are not in the AWS SDKs, have no entrance here.",
 		"The dataEndpoints of a feed are names below .invalid, which never resolve. They are there because the API requires the member.",
-		"SearchFixtures and GetFixture return UnknownOperationException with HTTP 501: the games belong to a sports data source. dataSourceConfiguration of a clipping output and updateClippingDataSourceConfiguration of a schedule action are refused with ValidationException, because no fixtureId can be found.",
+		"The games that SearchFixtures and GetFixture answer, which the API calls fixtures, belong to a sports data source. The simulator has none of its own: it reads synthetic games from the file that the operator names with --elemental-inference-fixtures-file, and without the file a search finds nothing. A game can be attached to a clipping output, but no output ever reports a play of it. A fixtureId that the file does not have returns ValidationException. A COMPETITOR filter compares the whole name and ignores the case, a simulator choice.",
 		"The entries of a dictionary must be a JSON array of objects with a content and optional sounds_like strings in the script of the language, at most 40,960 characters. An empty string means no entries, a simulator choice. The language cannot change while a feed refers to the dictionary, a simulator choice.",
 		"sha256 of a question set is a digest that the simulator computes from its name and questions. It tells whether two versions are equal, but its value differs from that of AWS. Numbers of deleted versions are not used again.",
 		"The expressions of a function are not evaluated and their JSONata syntax is not checked, except that strings, comments and brackets must end. contextTypes lists the paths media.frames, media.transcript, media.contextual and media.clip that a request expression writes out; a path through a variable or a block is not seen.",
 		"accessRoleArn needs iam:PassRole. The role, its trust policy, the model of a function and the images of a template group are not looked up. Whether the frames of a function output fit one model request is not checked.",
 		"A resource that AssociateFeed names is not looked up. AWS Elemental MediaLive and MediaConvert of the simulator do not associate feeds. A second resource on an ACTIVE feed and any resource on an ARCHIVED feed return ConflictException, a simulator choice.",
 		"A schedule action that is due is applied before the next request about its feed, with all of its operations or none. A failed one has the error INVALID_ACTION_TARGET and changes nothing. AWS applies an action some minutes after its time. A finished action is deleted 48 hours after its time.",
-		"PutFeedPolicy, GetFeedPolicy and DeleteFeedPolicy return UnknownOperationException with HTTP 501. A feed policy can only allow or deny GetMetadata, which has no entrance here, so a stored one would have no effect.",
+		"A feed policy is checked with the documented policy requirements and stored as text. It can only allow or deny GetMetadata, which has no entrance here, so it gives nobody access and is never evaluated. A Resource that is not the ARN of the feed is stored as it is.",
 		"Quotas per Region: 10 dictionaries, 50 question sets, 1,000 feeds and 2 ACTIVE feeds (1 in eu-west-1); per feed 30 outputs, 5 enabled outputs, 2 enabled function outputs and 100 schedule actions; 98 published versions per question set. 100 functions per Region is a simulator limit. One more returns ServiceQuotaExceededException with HTTP 402. So does a feed whose settings take more than 64 KiB as JSON, a simulator limit. Request rates are not limited.",
 		"IAM condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. The service is served in the Regions where AWS has an endpoint for it.",
 	},

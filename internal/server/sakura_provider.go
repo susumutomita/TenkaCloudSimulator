@@ -33,6 +33,8 @@ type ProviderConfig struct {
 	GroundStation *catalog.GroundStationData
 	// Interconnect is the validated operator-supplied synthetic AWS Interconnect environments file; nil means none.
 	Interconnect *catalog.InterconnectEnvironments
+	// ElementalInference is the validated operator-supplied synthetic games file of AWS Elemental Inference; nil means none.
+	ElementalInference *catalog.ElementalInferenceGames
 	// InspectorVulnerabilities is the validated operator-supplied vulnerability file of Amazon Inspector scans; nil means none.
 	InspectorVulnerabilities *catalog.InspectorVulnerabilities
 	// ContinuumPackages is the validated operator-supplied package information file of AWS Continuum; nil means none.
