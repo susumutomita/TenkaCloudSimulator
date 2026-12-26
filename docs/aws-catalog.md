@@ -492,3 +492,16 @@ verified.
    simulator renders `/_simulator/docs/catalog/` from the running engine.
 4. Add native tests and SDK evidence, list the new files in the formal source
    scope and applicability record, and document the bounds here.
+
+## Values that applications pass on to AWS
+
+The simulator makes values that an application reads from one provider and sends
+to an AWS service, such as the address of a synthetic Entra member that becomes
+an Amazon Cognito user. `cmd/simulator/handed_over.go` lists each such value
+with the AWS operation and member that receive it. At every start the values are
+held against the length, pattern and enumeration of the official model, and the
+simulator does not start with a value that AWS would refuse. The models come
+from the operations in `tools/awsmodels/contracts.json`, extracted as above.
+
+A value that is missing from the list is not checked, and neither is a rule that
+AWS documents only in prose.

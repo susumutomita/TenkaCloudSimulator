@@ -10,6 +10,11 @@ internal/aws/catalog/selection.json. A run writes only the models that belong to
 the installed botocore. versions.json names the pinned version
 (scripts/requirements-test.txt) and the models that come from a newer one
 (test/e2e/requirements-newer-models.txt).
+
+contracts.json selects operations that the catalog does not serve, but that
+applications call with values this simulator makes. Their models, under
+internal/aws/catalog/contracts, let the start check hold those values against the
+limits of AWS (internal/aws/catalog/handover.go).
 """
 import gzip
 import hashlib
@@ -23,6 +28,8 @@ import botocore
 ROOT = Path(__file__).resolve().parents[2]
 SELECTION = ROOT / 'internal/aws/catalog/selection.json'
 OUTPUT = ROOT / 'internal/aws/catalog/models'
+CONTRACT_SELECTION = Path(__file__).with_name('contracts.json')
+CONTRACTS = ROOT / 'internal/aws/catalog/contracts'
 # The models under "newer" are those that the pinned version lacks or holds in an
 # older form, with the version each comes from. The others stay: later versions have
 # dropped services that the simulator serves.
@@ -144,20 +151,21 @@ def main():
     installed = botocore.__version__
     if installed not in (PINNED, *NEWER.values()):
         raise SystemExit(f'botocore {" or ".join(sorted({PINNED, *NEWER.values()}))} is required; found {installed}')
-    selection = json.loads(SELECTION.read_text())
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    written, waiting = 0, {}
-    for service, operations in sorted(selection.items()):
-        target, version = OUTPUT / f'{service}.json', NEWER.get(service, PINNED)
-        if version == installed:
-            target.write_text(json.dumps(extract(service, operations), sort_keys=True, separators=(',', ':')) + '\n')
-            written += 1
-        elif not target.exists() or stale(json.loads(target.read_text()), version, operations):
-            waiting.setdefault(version, []).append(service)
-    for model in OUTPUT.glob('*.json'):
-        if model.stem not in selection:
-            model.unlink()
-    print(f'Extracted {written} official service models of botocore {installed} into {OUTPUT.relative_to(ROOT)}')
+    waiting = {}
+    for source, output in ((SELECTION, OUTPUT), (CONTRACT_SELECTION, CONTRACTS)):
+        selection, written = json.loads(source.read_text()), 0
+        output.mkdir(parents=True, exist_ok=True)
+        for service, operations in sorted(selection.items()):
+            target, version = output / f'{service}.json', NEWER.get(service, PINNED)
+            if version == installed:
+                target.write_text(json.dumps(extract(service, operations), sort_keys=True, separators=(',', ':')) + '\n')
+                written += 1
+            elif not target.exists() or stale(json.loads(target.read_text()), version, operations):
+                waiting.setdefault(version, []).append(service)
+        for model in output.glob('*.json'):
+            if model.stem not in selection:
+                model.unlink()
+        print(f'Extracted {written} official service models of botocore {installed} into {output.relative_to(ROOT)}')
     if waiting:
         raise SystemExit('Run again with ' + ' and '.join(f'botocore {v} for {", ".join(names)}' for v, names in sorted(waiting.items())))
 

@@ -12697,6 +12697,7 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
     'cmd/simulator/entra_graph_register.go',
     'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/main.go',
+    'cmd/simulator/handed_over.go',
     'internal/azure/entraclaims/identity.go',
     'internal/azure/entragraph/consent.go',
     'internal/azure/entragraph/consent_test.go',

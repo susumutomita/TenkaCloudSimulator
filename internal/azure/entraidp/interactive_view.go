@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 )
 
 // A public, read-only projection of one enrolled application. The template
@@ -51,6 +53,9 @@ func (f *Fixture) ShowCodeFile(path string) {
 		f.view = &view
 	}
 }
+
+// Domain is the part of every member's address after the @.
+func (v interactiveView) Domain() string { return entraclaims.SyntheticDomain(v.TenantID) }
 
 func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {
 	var nameClaim string

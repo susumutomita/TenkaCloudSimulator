@@ -168,6 +168,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *printServices {
 		return catalog.WriteServiceTable(output)
 	}
+	if err := checkHandedOver(); err != nil {
+		return err
+	}
 	if len(routeFlags) != 0 && (delegationFile != "" || *printDelegation) {
 		return errors.New("--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation")
 	}
