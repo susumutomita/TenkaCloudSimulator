@@ -104,6 +104,10 @@ const mjEmpty = "an empty value"
 // mjOnly refuses the first member of a structure that the simulator does not
 // implement, by its path.
 func mjOnly(shape, at string, value any) (map[string]any, error) {
+	return onlyMembers(mjMembers[shape], "converts PCM WAV audio only", at, value)
+}
+
+func onlyMembers(members map[string][]any, scope, at string, value any) (map[string]any, error) {
 	object, _ := value.(map[string]any)
 	names := make([]string, 0, len(object))
 	for name := range object {
@@ -111,9 +115,9 @@ func mjOnly(shape, at string, value any) (map[string]any, error) {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		accepted, known := mjMembers[shape][name]
+		accepted, known := members[name]
 		if !known {
-			return nil, invalid("%s%s is not implemented by the simulator, which converts PCM WAV audio only.", at, name)
+			return nil, invalid("%s%s is not implemented by the simulator, which %s.", at, name, scope)
 		}
 		if accepted == nil {
 			continue

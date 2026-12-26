@@ -30,6 +30,7 @@ const (
 	mpSegmentBytes     = 16 << 20
 	mpPlaylistBytes    = 256 << 10
 	mpPlaylistSegments = 2000
+	mpPlaylistEntries  = 200 // variants and renditions of a multivariant playlist
 	mpMarkerBytes      = 8 << 10
 	mpMaxTarget        = 60
 	mpPartBytes        = 256 << 10
@@ -723,6 +724,14 @@ func (m *mpMaster) names() []string {
 	return names
 }
 
+// bounded refuses a playlist whose entries would take too long to compare.
+func (m *mpMaster) bounded() error {
+	if len(m.Variants)+len(m.Media) > mpPlaylistEntries {
+		return mpBadPlaylist("the simulator reads at most %d EXT-X-STREAM-INF and EXT-X-MEDIA tags of a playlist.", mpPlaylistEntries)
+	}
+	return nil
+}
+
 func mpBadPlaylist(format string, args ...any) error {
 	return mpFail(http.StatusUnprocessableEntity, "The playlist is refused: "+format, args...)
 }
@@ -907,7 +916,7 @@ func mpParseMaster(body []byte) (*mpMaster, error) {
 			variant.Name = value
 			master.Variants = append(master.Variants, *variant)
 			variant = nil
-			return mpChildName(value)
+			return errors.Join(mpChildName(value), master.bounded())
 		case "#EXT-X-INDEPENDENT-SEGMENTS":
 			master.Independent = true
 		case "#EXT-X-STREAM-INF":
@@ -932,8 +941,9 @@ func mpParseMaster(body []byte) (*mpMaster, error) {
 			}
 			master.Media = append(master.Media, entry)
 			if kind == "AUDIO" {
-				return mpChildName(entry.Name)
+				return errors.Join(mpChildName(entry.Name), master.bounded())
 			}
+			return master.bounded()
 		case "#EXT-X-I-FRAME-STREAM-INF", "#EXT-X-SESSION-KEY", "#EXT-X-SESSION-DATA", "#EXT-X-CONTENT-STEERING", "#EXT-X-DEFINE":
 			return mpBadPlaylist("the simulator does not ingest %s.", tag[1:])
 		case "#EXTINF", "#EXT-X-TARGETDURATION":

@@ -12,13 +12,28 @@ import (
 
 // The schedule of a MediaLive channel: actions are stored in their own table,
 // keyed by the channel record's sequence number, in the order they were
-// created. No channel ever runs in the simulator (StartChannel is not
-// implemented), so no action ever executes, is marked active or is cleaned up.
+// created. A running channel carries out its input switches (medialive_run.go);
+// no action is cleaned up afterwards.
 
 const medialiveScheduleSchema = `CREATE TABLE IF NOT EXISTS aws_medialive_schedule(
  channel_seq INTEGER NOT NULL, ord INTEGER NOT NULL, name TEXT NOT NULL, document TEXT NOT NULL,
+ created_ms INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(channel_seq, name));
 CREATE UNIQUE INDEX IF NOT EXISTS aws_medialive_schedule_order ON aws_medialive_schedule(channel_seq, ord);`
+
+// mediaLivePrepare creates the tables, and adds the time of creation, from
+// which an immediate switch is due, to a schedule of an earlier release.
+func mediaLivePrepare(db *sql.DB) error {
+	if _, err := db.Exec(medialiveScheduleSchema + medialiveRunSchema); err != nil {
+		return err
+	}
+	var present int
+	if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('aws_medialive_schedule') WHERE name='created_ms'").Scan(&present); err != nil || present > 0 {
+		return err
+	}
+	_, err := db.Exec("ALTER TABLE aws_medialive_schedule ADD COLUMN created_ms INTEGER NOT NULL DEFAULT 0")
+	return err
+}
 
 const (
 	// mediaLiveActionLimit is the documented constraint "The schedule can
@@ -34,13 +49,13 @@ const (
 var mediaLiveFixedTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
 
 type mediaLiveAction struct {
-	name     string
-	ord      int64
-	document map[string]any
+	name         string
+	ord, created int64 // created is in milliseconds
+	document     map[string]any
 }
 
 func mediaLiveScheduleActions(tx querier, channel int64) ([]mediaLiveAction, error) {
-	rows, err := tx.Query("SELECT name, ord, document FROM aws_medialive_schedule WHERE channel_seq=? ORDER BY ord", channel)
+	rows, err := tx.Query("SELECT name, ord, created_ms, document FROM aws_medialive_schedule WHERE channel_seq=? ORDER BY ord", channel)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +64,7 @@ func mediaLiveScheduleActions(tx querier, channel int64) ([]mediaLiveAction, err
 	for rows.Next() {
 		var a mediaLiveAction
 		var text string
-		if err := rows.Scan(&a.name, &a.ord, &text); err != nil {
+		if err := rows.Scan(&a.name, &a.ord, &a.created, &text); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(text), &a.document); err != nil || a.document == nil {
@@ -176,9 +191,24 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 			byName[a.name] = a
 			next = a.ord + 1
 		}
+		now, protected := q.now(), map[string]bool{}
+		if !mlIdle(channel) {
+			for i, item := range actions {
+				if err := mlExecutable(item.(map[string]any)); err != nil {
+					return mediaLiveInvalid(fmt.Sprintf("creates.scheduleActions[%d]", i), err.Error())
+				}
+			}
+			// "You can delete input switch actions while the channel is recovering."
+			if channel.Document["State"] != "RECOVERING" {
+				protected = mlProtected(existing, mlTicks(now))
+			}
+		}
 		removed := map[string]bool{}
 		for i, item := range names {
 			name, _ := item.(string)
+			if protected[name] {
+				return mediaLiveInvalid(fmt.Sprintf("deletes.actionNames[%d]", i), "The channel is running: the most recent fixed or immediate input switch and the actions of its follow chain cannot be deleted.")
+			}
 			a, ok := byName[name]
 			if !ok {
 				return mediaLiveInvalid(fmt.Sprintf("deletes.actionNames[%d]", i), "The action "+name+" is not in the schedule.")
@@ -189,6 +219,13 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 		for _, a := range existing {
 			if reference := mediaLiveFollowReference(a.document); !removed[a.name] && removed[reference] {
 				return mediaLiveInvalid("deletes.actionNames", "The action "+a.name+" follows "+reference+"; delete the whole follow chain.")
+			}
+		}
+		// "Branching is not allowed in the chain."
+		followed := map[string]bool{}
+		for _, a := range existing {
+			if mediaLiveSwitchReference(a.document) != "" && !removed[a.name] {
+				followed[mediaLiveFollowReference(a.document)] = true
 			}
 		}
 		attachments := map[string]bool{}
@@ -217,8 +254,16 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 			if reference := mediaLiveFollowReference(action); reference != "" && !present[reference] && !present[reference+"\x00new"] {
 				return mediaLiveInvalid(path+".scheduleActionStartSettings.followModeScheduleActionStartSettings.referenceActionName", "The reference action "+reference+" is not in the schedule.")
 			}
-			if reference := mediaLiveSwitchReference(action); reference != "" && !attachments[reference] {
-				return mediaLiveInvalid(path+".scheduleActionSettings.inputSwitchSettings.inputAttachmentNameReference", "The channel has no input attachment named "+reference+".")
+			if reference := mediaLiveSwitchReference(action); reference != "" {
+				if !attachments[reference] {
+					return mediaLiveInvalid(path+".scheduleActionSettings.inputSwitchSettings.inputAttachmentNameReference", "The channel has no input attachment named "+reference+".")
+				}
+				if previous := mediaLiveFollowReference(action); previous != "" {
+					if followed[previous] {
+						return mediaLiveInvalid(path+".scheduleActionStartSettings.followModeScheduleActionStartSettings.referenceActionName", "Another input switch already follows "+previous+": a follow chain has no branches.")
+					}
+					followed[previous] = true
+				}
 			}
 		}
 		total := len(existing) - len(names) + len(actions)
@@ -236,7 +281,7 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec("INSERT INTO aws_medialive_schedule(channel_seq, ord, name, document) VALUES(?,?,?,?)", channel.Seq, next, action["ActionName"], string(text)); err != nil {
+			if _, err := tx.Exec("INSERT INTO aws_medialive_schedule(channel_seq, ord, name, document, created_ms) VALUES(?,?,?,?,?)", channel.Seq, next, action["ActionName"], string(text), now.UnixMilli()); err != nil {
 				return err
 			}
 			next++
@@ -315,22 +360,37 @@ func mediaLiveDeleteSchedule(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
+		if !mlIdle(channel) && channel.Document["State"] != "RECOVERING" {
+			actions, err := mediaLiveScheduleActions(tx, channel.Seq)
+			if err != nil {
+				return err
+			}
+			if len(mlProtected(actions, mlTicks(q.now()))) > 0 {
+				return mediaLiveBad("The channel is running: the most recent fixed or immediate input switch and the actions of its follow chain cannot be deleted.")
+			}
+		}
 		_, err = tx.Exec("DELETE FROM aws_medialive_schedule WHERE channel_seq=?", channel.Seq)
 		return err
 	})
 	return map[string]any{}, err
 }
 
-// mediaLiveChannelDeletable is the CheckInUse of DeleteChannel: the schedule
-// goes with the channel in the same transaction, and its inputs become
-// DETACHED in it.
+// mediaLiveChannelDeletable is the CheckInUse of DeleteChannel: "you can edit
+// or delete a channel only when it is not running". The schedule and the alerts
+// go with the channel in the same transaction, and its inputs become DETACHED
+// in it.
 func mediaLiveChannelDeletable(_ *request, tx querier, channel row) error {
 	write, ok := tx.(*sql.Tx)
 	if !ok {
 		return errors.New("a MediaLive channel delete needs its write transaction")
 	}
-	if _, err := write.Exec("DELETE FROM aws_medialive_schedule WHERE channel_seq=?", channel.Seq); err != nil {
-		return err
+	if !mlIdle(channel) {
+		return mlConflict("The channel %s is %v; stop it before you delete it.", channel.ID, channel.Document["State"])
+	}
+	for _, table := range []string{"aws_medialive_schedule", "aws_medialive_alerts", "aws_medialive_starts"} {
+		if _, err := write.Exec("DELETE FROM "+table+" WHERE channel_seq=?", channel.Seq); err != nil {
+			return err
+		}
 	}
 	return mediaLiveSync(tx, channel.Region, channel.ID, mediaLiveAttachedIDs(channel), nil)
 }
