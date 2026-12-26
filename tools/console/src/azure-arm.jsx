@@ -19,6 +19,22 @@ const JA_TITLES = {
   'Microsoft.Resources/resourceGroups': 'リソース グループ', [KEY_VAULT]: 'キー コンテナー',
   'Microsoft.Network/virtualNetworks': '仮想ネットワーク', 'Microsoft.Network/virtualNetworks/subnets': 'サブネット',
   [NETWORK_SECURITY_GROUP]: 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
+  'Microsoft.Network/loadBalancers': 'ロード バランサー', 'Microsoft.Network/loadBalancers/frontendIPConfigurations': 'フロントエンド IP 構成',
+  'Microsoft.Network/loadBalancers/backendAddressPools': 'バックエンド プール', 'Microsoft.Network/loadBalancers/loadBalancingRules': '負荷分散規則',
+  'Microsoft.Network/loadBalancers/probes': '正常性プローブ', 'Microsoft.Network/loadBalancers/outboundRules': 'アウトバウンド規則',
+  'Microsoft.Network/loadBalancers/inboundNatRules': 'インバウンド NAT 規則', 'Microsoft.Network/natGateways': 'NAT ゲートウェイ',
+  'Microsoft.Network/applicationGateways': 'アプリケーション ゲートウェイ', 'Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies': 'WAF ポリシー',
+  'Microsoft.Network/azureFirewalls': 'ファイアウォール', 'Microsoft.Network/firewallPolicies': 'ファイアウォール ポリシー',
+  'Microsoft.Network/firewallPolicies/ruleCollectionGroups': '規則コレクション グループ', 'Microsoft.Network/ipGroups': 'IP グループ',
+  'Microsoft.Network/ddosProtectionPlans': 'DDoS 保護プラン', 'Microsoft.Network/privateEndpoints': 'プライベート エンドポイント',
+  'Microsoft.Network/privateEndpoints/privateDnsZoneGroups': 'プライベート DNS ゾーン グループ', 'Microsoft.Network/privateLinkServices': 'プライベート リンク サービス',
+  'Microsoft.Network/privateLinkServices/privateEndpointConnections': 'プライベート エンドポイント接続', 'Microsoft.Network/bastionHosts': 'Bastion',
+  'Microsoft.Network/virtualNetworkGateways': 'VPN ゲートウェイ', 'Microsoft.Network/localNetworkGateways': 'ローカル ネットワーク ゲートウェイ',
+  'Microsoft.Network/connections': 'VPN 接続',
+  'Microsoft.Network/dnsZones': 'DNS ゾーン', 'Microsoft.Network/privateDnsZones': 'プライベート DNS ゾーン',
+  'Microsoft.Network/privateDnsZones/virtualNetworkLinks': '仮想ネットワーク リンク',
+  'Microsoft.Storage/storageAccounts': 'ストレージ アカウント', 'Microsoft.Storage/storageAccounts/blobServices/containers': 'Blob コンテナー',
+  'Microsoft.Storage/storageAccounts/queueServices/queues': 'ストレージ キュー',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
@@ -40,8 +56,10 @@ export function assign(body, dotted, value) {
 export function buildBody(type, form, location) {
   const body = {};
   if (type.location) body.location = location;
+  // A default that is no field of the form is sent as it is.
   for (const [path, value] of Object.entries(type.defaults || {})) {
     if (value === '$location-list') assign(body, path, [{locationName: location, failoverPriority: 0}]);
+    else if (!type.fields.some(field => field.path === path)) assign(body, path, value);
   }
   for (const field of type.fields) {
     const raw = form[field.path];
@@ -71,10 +89,12 @@ export default function AzureARMView({request, catalog}) {
   const [descriptors, setDescriptors] = useState(null);
   // Resource groups lead the menu, as they scope every other resource.
   const providers = [...(descriptors?.providers || [])].sort((a, b) => (b.namespace === 'Microsoft.Resources') - (a.namespace === 'Microsoft.Resources'));
-  const types = providers.flatMap(p => p.types.map(type => ({...type, provider: p})));
+  const types = providers.flatMap(p => p.types.filter(type => !type.single).map(type => ({...type, provider: p})));
   const [typeName, setTypeName] = useState(GROUP_TYPE);
   const type = types.find(x => x.type === typeName);
   const parentType = type?.parent ? types.find(x => x.type === type.parent) : null;
+  // Some types have no list for the whole subscription.
+  const oneGroup = Boolean(parentType || type && !type.operations.listAll);
   const [groups, setGroups] = useState([]), [group, setGroup] = useState(''), [parents, setParents] = useState([]), [parent, setParent] = useState('');
   const [items, setItems] = useState([]), [next, setNext] = useState(''), [selected, setSelected] = useState(null), [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -120,7 +140,7 @@ export default function AzureARMView({request, catalog}) {
       let scope = options.group ?? group;
       if (scope && !g.rows.some(r => r.name === scope)) scope = '';
       if (type.type === GROUP_TYPE) { setItems(g.rows); setNext(g.next); return; }
-      if (parentType && !scope) scope = g.rows[0]?.name || '';
+      if (oneGroup && !scope) scope = g.rows[0]?.name || '';
       setGroup(scope);
       if (parentType) {
         if (!scope) { setParents([]); setItems([]); setNext(''); return; }
@@ -135,6 +155,7 @@ export default function AzureARMView({request, catalog}) {
         if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
         return;
       }
+      if (!scope && oneGroup) { setItems([]); setNext(''); return; }
       const page = scope ? await listAll(type.operations.list, [sub, scope], type.provider) : await listAll(type.operations.listAll, [sub], type.provider);
       if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
     } catch (e) { if (valid(epoch)) { setItems([]); setError(e.message); } }
@@ -205,7 +226,7 @@ export default function AzureARMView({request, catalog}) {
   const vaultMismatch = vaultDetail && detail && !keyVaultMatches(detail, selected, sub, group);
   const cosmosMismatch = cosmosDetail && detail && !cosmosAccountMatches(detail, selected, sub, group);
   const queueMismatch = queueDetail && detail && !serviceBusQueueMatches(detail, selected, sub, group, parent);
-  const canCreate = type && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
+  const canCreate = type?.operations.put && !type.noForm && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
   return <section className="azure-blob-view azure-arm-view" aria-labelledby={ids + 'title'}>
@@ -226,7 +247,7 @@ export default function AzureARMView({request, catalog}) {
             <input type="search" placeholder={t('Search', '検索')} value={menuFilter} onChange={e => setMenuFilter(e.target.value)}/></label>
           {providers.map(p => {
             const listed = visible.filter(x => x.provider === p);
-            return listed.length ? <React.Fragment key={p.namespace}><h2>{p.title}</h2>
+            return listed.length ? <React.Fragment key={p.model}><h2>{p.title}</h2>
               {listed.map(x => <button type="button" key={x.type} aria-current={x.type === typeName ? 'page' : undefined} disabled={busy}
                 className={x.parent ? 'azure-arm-child' : undefined} onClick={() => { setNotice(''); setMenuOpen(false); setTypeName(x.type); }}>{title(x)}</button>)}</React.Fragment> : null;
           })}
@@ -234,13 +255,13 @@ export default function AzureARMView({request, catalog}) {
         </div>
       </aside>
       <div className="azure-work-pane">
-        <p className="azure-local-banner">{t('Independent local simulator. Resources are configuration metadata in this environment; no Azure resource is created.', '独立したローカルシミュレーターです。リソースはこの環境の構成メタデータで、Azure リソースは作成しません。')}</p>
+        <p className="azure-local-banner">{t('Independent local simulator. No Azure resource is created. The API reference says which types also answer requests here and which are only recorded.', '独立したローカルシミュレーターです。Azure リソースは作成しません。ここで要求に答える種類と、設定を記録するだけの種類は、API リファレンスで分かります。')}</p>
         {error && <div className="azure-message azure-error" role="alert"><strong>{t('Operation failed', '操作に失敗しました')}</strong><p>{error}</p></div>}
         {notice && <div className="azure-message" role="status">{notice}</div>}
         {scoped && <div className="azure-arm-scope">
           <label htmlFor={ids + 'group'}>{t('Resource group', 'リソース グループ')}</label>
           <select id={ids + 'group'} value={group} disabled={busy || loading} onChange={e => { setGroup(e.target.value); load({group: e.target.value}); }}>
-            {!parentType && <option value="">{t('All resource groups', 'すべてのリソース グループ')}</option>}
+            {!oneGroup && <option value="">{t('All resource groups', 'すべてのリソース グループ')}</option>}
             {groups.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
           </select>
           {parentType && <><label htmlFor={ids + 'parent'}>{title(parentType)}</label>
@@ -251,7 +272,7 @@ export default function AzureARMView({request, catalog}) {
         <div className="azure-command-bar" aria-label={t('Resource actions', 'リソース操作')}>
           <button type="button" disabled={busy || loading || !canCreate} onClick={() => open('create')}>+ {t('Create', '作成')}</button>
           <button type="button" disabled={busy || loading} onClick={() => { setNotice(''); load(); }}>↻ {t('Refresh', '最新の情報に更新')}</button>
-          <button type="button" disabled={busy || !selected} onClick={() => { setError(''); setNotice(''); setConfirming(true); }}>{t('Delete', '削除')}</button>
+          <button type="button" disabled={busy || !selected || !type?.operations.delete} onClick={() => { setError(''); setNotice(''); setConfirming(true); }}>{t('Delete', '削除')}</button>
           <a className="azure-arm-reference" href="/_simulator/docs/azure-catalog.html" target="_blank" rel="noreferrer">{t('API reference', 'API リファレンス')}</a>
         </div>
         {confirming && selected && <div className="azure-message azure-arm-confirm" role="group" aria-labelledby={ids + 'confirm'}>
@@ -276,7 +297,8 @@ export default function AzureARMView({request, catalog}) {
                 onClick={() => inspect(item)}>{item.name}</button>}</td>
             {scoped && <td>{groupOf(item.id)}</td>}<td>{item.location || '—'}</td></tr>)}</tbody>
         </table></div>
-        {!loading && !items.length && <p className="azure-empty">{parentType && !parent
+        {type?.noForm && <p className="azure-arm-hint">{t('This form cannot create this type: a request needs lists of nested settings. Use an SDK or the API reference.', 'この種類は、入れ子の設定の一覧が要るため、この画面では作成できません。SDK か API リファレンスを使ってください。')}</p>}
+        {!loading && !items.length && <p className="azure-empty">{type?.noForm ? t('No resources on this page.', 'このページにリソースはありません。') : parentType && !parent
           ? t('Create a parent resource first.', '先に親リソースを作成してください。')
           : scoped && !groups.length ? t('Create a resource group first.', '先にリソース グループを作成してください。')
             : t('No resources on this page. Select Create to add one.', 'このページにリソースはありません。作成を選んで追加してください。')}</p>}

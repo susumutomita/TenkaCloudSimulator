@@ -105,9 +105,14 @@ class Extractor:
             out['items'] = {k: raw['items'][k] for k in ('type', 'format', 'enum') if k in raw['items']}
         if raw.get('in') == 'body':
             schema = raw['schema']
-            if '$ref' not in schema:
+            if '$ref' in schema:
+                out['schema'] = self.definition(file, schema['$ref'])
+            elif not schema:
+                # Any JSON value, such as a template to hash.
+                out['schema'] = (file, 'AnyBody')
+                self.reachable[out['schema']] = schema
+            else:
                 raise SystemExit(f'{file}: inline body schemas are not supported')
-            out['schema'] = self.definition(file, schema['$ref'])
         return out
 
     def operations(self):
@@ -282,11 +287,13 @@ def main(argv):
     specs = Specs(checkout)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     wanted = set()
-    for namespace, entry in sorted(SELECTION_DATA['providers'].items()):
+    for name, entry in sorted(SELECTION_DATA['providers'].items()):
+        # A namespace has a second model when its products follow another api-version.
+        namespace = entry.get('namespace', name)
         for file in entry['files']:
             if f'/stable/{entry["apiVersion"]}/' not in file:
                 raise SystemExit(f'{namespace}: {file} is not a stable {entry["apiVersion"]} file')
-        target = OUTPUT / f'{namespace}.json'
+        target = OUTPUT / f'{name}.json'
         target.write_text(json.dumps(extract(specs, namespace, entry), sort_keys=True, separators=(',', ':')) + '\n')
         wanted.add(target.name)
     for stale in OUTPUT.glob('*.json'):

@@ -69,7 +69,7 @@ func TestVisibilityExpiryAndStaleReceipt(t *testing.T) {
 func TestOwnerDenialAndIsolation(t *testing.T) {
 	h, db, _ := fixture(t)
 	request(t, h, "PUT", qp, "", 201)
-	for _, cfg := range []Config{{"otheraccount", "owner", "test", nil}, {"localaccount", "other", "test", nil}, {"localaccount", "owner", "other", nil}} {
+	for _, cfg := range []Config{{Account: "otheraccount", Owner: "owner", Environment: "test"}, {Account: "localaccount", Owner: "other", Environment: "test"}, {Account: "localaccount", Owner: "owner", Environment: "other"}} {
 		if _, err := NewOwnedHandler(db.Database(), cfg, h.actor); err == nil {
 			t.Fatal("binding drift accepted")
 		}

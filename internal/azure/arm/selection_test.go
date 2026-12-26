@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
 
 type selectionEntry struct {
+	Namespace  string   `json:"namespace,omitempty"`
 	APIVersion string   `json:"apiVersion"`
 	Files      []string `json:"files"`
 	Operations []string `json:"operations"`
@@ -34,10 +36,14 @@ func TestSelectionMatchesReviewedSpecifications(t *testing.T) {
 	versions := map[string]string{}
 	for _, p := range Providers() {
 		for _, b := range p.Bindings {
-			want[p.Namespace] = append(want[p.Namespace], b.Operation)
+			want[p.model()] = append(want[p.model()], b.Operation)
 		}
-		sort.Strings(want[p.Namespace])
-		versions[p.Namespace] = p.APIVersion
+		for _, h := range p.Handlers {
+			want[p.model()] = append(want[p.model()], h.Operation)
+		}
+		sort.Strings(want[p.model()])
+		want[p.model()] = slices.Compact(want[p.model()])
+		versions[p.model()] = p.APIVersion
 	}
 	if os.Getenv("CATALOG_WRITE_SELECTION") == "1" {
 		for namespace, operations := range want {

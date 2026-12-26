@@ -239,7 +239,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			storage.ServeHTTP(w, r)
 		}
 	})
-	azure, err := azureblob.NewOwnedHandler(db, azureblob.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment}, func(ctx context.Context) (azureblob.AuthenticatedActor, bool) {
+	azure, err := azureblob.NewOwnedHandler(db, azureblob.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment, Others: true}, func(ctx context.Context) (azureblob.AuthenticatedActor, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
 		return azureblob.AuthenticatedActor{ExerciseIdentity: actor.ExerciseIdentity}, ok
 	})
@@ -247,7 +247,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		_ = appEngine.Close()
 		return nil, nil, nil, nil, nil, err
 	}
-	queue, err := azurequeue.NewOwnedHandler(db, azurequeue.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment}, func(ctx context.Context) (azurequeue.AuthenticatedActor, bool) {
+	queue, err := azurequeue.NewOwnedHandler(db, azurequeue.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment, Others: azureAccounts(cfg).Exists}, func(ctx context.Context) (azurequeue.AuthenticatedActor, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
 		return azurequeue.AuthenticatedActor{ExerciseIdentity: actor.ExerciseIdentity}, ok
 	})
@@ -334,8 +334,8 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 // Keep provider scopes separate from AWS service/action metadata.
 func cloudStorageCapabilities(cfg CloudStorageConfig) map[string]any {
 	return map[string]any{
-		"azure-queue": map[string]any{"service": "Queue Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure-queue/" + cfg.AzureAccount, "apiVersion": "2023-11-03", "operations": []string{"CreateQueue", "DeleteQueue", "PutMessage", "GetMessages", "PeekMessages", "UpdateMessage", "DeleteMessage", "ClearMessages"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "queue metadata", "list queues"}},
+		"azure-queue": map[string]any{"service": "Queue Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure-queue/" + cfg.AzureAccount, "apiVersion": "2023-11-03", "operations": []string{"CreateQueue", "DeleteQueue", "PutMessage", "GetMessages", "PeekMessages", "UpdateMessage", "DeleteMessage", "ClearMessages"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "queue metadata", "list queues"}},
 		"gcp":         map[string]any{"service": "Cloud Storage", "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber, "endpoint": "/_simulator/providers/gcp", "operations": []string{"buckets.insert", "buckets.list", "buckets.get", "buckets.delete", "objects.insert", "objects.list", "objects.get", "objects.patch", "objects.copy", "objects.rewrite", "objects.delete"}, "authorization": "Local configured project owner only; not Google IAM", "unsupported": []string{"Google credentials/OAuth", "ACLs and IAM policies", "changes of buckets", "objects.update, compose and move", "batch requests", "cloud project provisioning"}},
-		"azure":       map[string]any{"service": "Blob Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure/" + cfg.AzureAccount, "apiVersion": azureblob.APIVersion, "operations": []string{"CreateContainer", "ListContainers", "GetContainerProperties", "DeleteContainer", "PutBlob", "GetBlob", "GetBlobProperties", "ListBlobs", "DeleteBlob"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "block staging/commit", "asynchronous container deletion"}},
+		"azure":       map[string]any{"service": "Blob Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure/" + cfg.AzureAccount, "apiVersion": azureblob.APIVersion, "operations": []string{"CreateContainer", "ListContainers", "GetContainerProperties", "DeleteContainer", "PutBlob", "GetBlob", "GetBlobProperties", "ListBlobs", "DeleteBlob"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "block staging/commit", "asynchronous container deletion"}},
 	}
 }

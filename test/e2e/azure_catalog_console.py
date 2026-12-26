@@ -178,7 +178,7 @@ def run():
                 expect(docs.get_by_role('heading', level=1, name=re.compile(r'\(Microsoft\.\w+, simulator catalog\)$'))).to_be_visible(timeout=20000)
                 index = docs.evaluate("fetch('/_simulator/docs/azure-catalog/index.json').then(r=>r.json())")
                 capabilities = team.control('GET', '/_simulator/v1/capabilities')['azureCatalog']
-                assert {s['model'] for s in index} == {p['namespace'] for p in capabilities['providers']}
+                assert {s['model'] for s in index} == {p['model'] for p in capabilities['providers']}
                 assert capabilities['reference'] == '/_simulator/docs/azure-catalog.html'
                 document = docs.evaluate("fetch('/_simulator/docs/azure-catalog/Microsoft.KeyVault.json').then(r=>r.json())")
                 assert document['servers'][0]['url'] == '/_simulator/providers/azure-arm'

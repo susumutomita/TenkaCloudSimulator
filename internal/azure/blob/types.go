@@ -19,6 +19,7 @@ const MaxStoredBytes = 64 << 20
 const MaxContainers = 1000
 const MaxBlobs = 10000
 const MaxMetadataBytes = 8 << 10
+const maxAccounts = 1000
 
 type Actor struct{ Subject, Environment string }
 type actorKey struct{}
@@ -34,7 +35,12 @@ func ActorFromContext(ctx context.Context) (Actor, bool) {
 	return a, ok && validLabel(a.Subject, 256) && validLabel(a.Environment, 128)
 }
 
-type Config struct{ Account, Owner, Environment string }
+type Config struct {
+	Account, Owner, Environment string
+	// Others also serves the accounts of the same owner and environment that
+	// the ARM catalog made with Account.Create.
+	Others bool
+}
 type Operation string
 
 const (
@@ -102,7 +108,11 @@ type failure struct {
 	Code, Message string
 }
 
-func (e *failure) Error() string              { return e.Message }
+func (e *failure) Error() string { return e.Message }
+
+// Refusal is the status, code and message for another API over the same state.
+func (e *failure) Refusal() (int, string, string) { return e.Status, e.Code, e.Message }
+
 func fail(status int, code, msg string) error { return &failure{status, code, msg} }
 
 var errInternal = errors.New("Azure Blob storage operation failed")

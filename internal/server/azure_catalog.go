@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
+	azurestorage "github.com/susumutomita/TenkaCloudSimulator/internal/azure/storage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
@@ -38,7 +39,14 @@ func registerAzureARM(db *sql.DB, registry *provider.Registry, cfg CloudStorageC
 	if err != nil {
 		return nil, err
 	}
+	azureAccounts(cfg).Connect(engine)
 	return engine, registry.Register(AzureARMProvider, engine)
+}
+
+// azureAccounts connects the storage accounts of the catalog with the Blob and
+// Queue services, under the same owner and environment.
+func azureAccounts(cfg CloudStorageConfig) azurestorage.Config {
+	return azurestorage.Config{Owner: cfg.AzureOwner, Environment: cfg.Environment, BlobPath: provider.Prefix + "azure/", QueuePath: provider.Prefix + "azure-queue/"}
 }
 
 // azureCatalogDescriptorsPath serves the full descriptors of every reviewed
@@ -70,15 +78,15 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		for _, t := range d.Types {
 			types = append(types, map[string]any{"type": t.Type, "title": t.Title})
 		}
-		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
+		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "model": d.Model, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
 			"operations": len(d.Operations), "officialOperations": d.Official, "types": types})
 	}
 	return map[string]any{"providers": summaries, "descriptors": azureCatalogDescriptorsPath, "subscription": AzureSubscription, "tenant": AzureTenant, "locations": azureLocations,
 		"endpoint": provider.Prefix + AzureARMProvider, "reference": "/_simulator/docs/azure-catalog.html",
 		"authorization": "Local configured Azure owner only (--cloud-storage-owner); not Azure RBAC or Entra ID",
 		"operations":    "long-running operations complete synchronously with provisioningState Succeeded; lists page with absolute nextLink URLs",
-		"state":         "configuration metadata in provider-owned SQLite; no workload, data plane, network, secret or real Azure call",
-		"requestBytes":  256 << 10, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
+		"state":         "configuration metadata in provider-owned SQLite, except that storage accounts are those of the local Blob and Queue services; the data planes of azureData hold content; no workload, network or real Azure call",
+		"requestBytes":  256 << 10, "templateBytes": 1 << 20, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
 		"unsupported": "official operations of each reviewed api-version not listed in the descriptors return HTTP 501 NotImplemented; unsupported members are refused with InvalidRequestContent",
 		"model":       "documentation-free subsets of github.com/Azure/azure-rest-api-specs (MIT) at the pinned commit in each provider source"}
 }

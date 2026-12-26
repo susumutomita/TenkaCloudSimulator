@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS azure_blob_objects(environment TEXT NOT NULL,account 
 		if err = tx.QueryRow("SELECT count(*) FROM azure_blob_accounts").Scan(&count); err != nil {
 			return nil, err
 		}
-		if count >= 1000 {
+		if count >= maxAccounts {
 			return nil, errors.New("local Azure account fixture limit reached")
 		}
 		key = make([]byte, 32)
@@ -210,7 +210,17 @@ func (s *Service) container(ctx context.Context, op Operation, name string, meta
 		return entity{}, err
 	}
 	defer tx.Rollback()
+	out, err := s.change(tx, op, name, meta)
+	if err != nil {
+		return out, err
+	}
+	return out, tx.Commit()
+}
+
+// change applies a container operation in the transaction of the caller.
+func (s *Service) change(tx *sql.Tx, op Operation, name string, meta map[string]string) (entity, error) {
 	var out entity
+	var err error
 	switch op {
 	case CreateContainer:
 		_, raw, e := metadata(meta)
@@ -273,7 +283,7 @@ func (s *Service) container(ctx context.Context, op Operation, name string, meta
 	default:
 		return out, errInternal
 	}
-	return out, tx.Commit()
+	return out, nil
 }
 func (s *Service) budget(tx *sql.Tx, deltaCount, deltaBytes, oldBytes int64) error {
 	var count, total int64

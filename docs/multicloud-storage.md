@@ -8,7 +8,7 @@ Historical main `fcf8e702` passed the complete 26-case E2E suite, both coverage 
 
 The CLI still binds numeric loopback and requires a private local access token. `NewAccess` places a validated, immutable credential/exercise Actor in the request context. Provider adapters use its exercise identity and the host-configured environment, not arbitrary HTTP headers, the AWS policy table or an operator-role shortcut.
 
-The provider console shows only the configured, read-only project or storage account; AWS region choices belong to the AWS views. Scope selection/provisioning remains unsupported.
+The provider console shows only the configured, read-only project or storage account; AWS region choices belong to the AWS views. Scope selection remains unsupported. Further storage accounts come from the [ARM catalog](azure-catalog.md) and are used through its addresses, not in this view.
 
 Default synthetic scopes are Google project `tenkacloud-local`/number `100000000001`, Azure account `tenkacloudlocal`, environment `local`; their explicit local owner is `simulator-admin`. Other selected identities receive403. A trusted CLI host can select `--cloud-storage-owner=learner` when creating a fresh environment, then issue a participant token bound to `learner`. The flag validates a1–64 character ASCII exercise identity before opening a listener, database or token file. An existing persisted owner cannot be changed by reusing the same database with a different flag. The default owner remains `simulator-admin`.
 
@@ -23,7 +23,7 @@ A trusted Go host can use `server.NewWithCloudStorage(path, cfg)` to bind a part
 
 Both retain actual protocol responses and the same SQLite state as the new console views. Object keys are data: the provider registry preserves paired decoded/escaped paths, without cleaning or second decoding. Encoded provider identifiers are refused. UI controls explicitly refuse keys that a browser would normalize rather than changing the target silently.
 
-Google supports eleven logical bucket/object operations, media/multipart/resumable upload up to1MiB, single-range downloads, checksum validation and generation/metageneration conditions, enough for the [official Python clients](gcp-storage.md#official-clients) with their default settings. ACLs, bucket changes and arbitrary project provisioning are unsupported. Only the current stored generation exists; stale explicitly addressed generations do not return newer bytes. Azure supports nine container/blob operations, BlockBlob uploads up to8MiB, ETag conditions and bounded single-range GET. Staged blocks, suffix/multiple ranges, account provisioning and cloud authorization are unsupported. Local container deletion synchronously cascades; it is not the cloud asynchronous lifecycle.
+Google supports eleven logical bucket/object operations, media/multipart/resumable upload up to1MiB, single-range downloads, checksum validation and generation/metageneration conditions, enough for the [official Python clients](gcp-storage.md#official-clients) with their default settings. ACLs, bucket changes and arbitrary project provisioning are unsupported. Only the current stored generation exists; stale explicitly addressed generations do not return newer bytes. Azure supports nine container/blob operations, BlockBlob uploads up to8MiB, ETag conditions and bounded single-range GET. Staged blocks, suffix/multiple ranges and cloud authorization are unsupported. Local container deletion synchronously cascades; it is not the cloud asynchronous lifecycle.
 
 ## Screens and reference
 
