@@ -491,7 +491,7 @@ func (i *scheduleInvocation) input() string {
 // the custom event bus route like any other.
 func (i *scheduleInvocation) putEvent(ctx context.Context, bus string, allowed func(action, resource string) bool) (string, error) {
 	q := &request{e: i.e, region: i.schedule.Region, ctx: ctx}
-	router := &eventsRouter{q: q, tx: i.tx, at: i.now.Format(time.RFC3339Nano), decide: func(action, resource string) string {
+	router := &eventsRouter{q: q, tx: i.tx, starts: new(int), at: i.now.Format(time.RFC3339Nano), decide: func(action, resource string) string {
 		if allowed(action, resource) {
 			return "allowed"
 		}

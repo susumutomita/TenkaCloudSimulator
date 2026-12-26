@@ -1,6 +1,6 @@
 // Request and response helpers for the Incident Manager panel. They only shape
-// calls to the native API and check what it returned. Nothing is paged,
-// engaged, posted or run by any call built here.
+// calls to the native API and check what it returned. No call built here starts
+// an incident, so none engages a contact.
 export const pageCap = 10;
 
 const impacts = {1: 'Critical', 2: 'High', 3: 'Medium', 4: 'Low', 5: 'No impact'};

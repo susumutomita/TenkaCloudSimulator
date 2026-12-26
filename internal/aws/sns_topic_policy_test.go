@@ -33,12 +33,21 @@ func TestSNSNotificationPolicyGrammar(t *testing.T) {
 	single = strings.ReplaceAll(single, `"SNS:Publish"`, `["sNs:pUbLiSh"]`)
 	single = strings.ReplaceAll(single, fmt.Sprintf("%q", arn), fmt.Sprintf("[%q]", arn))
 	single = strings.Replace(single, `{"Effect"`, `{"Sid":"AWSCodeStarNotifications_publish","Effect"`, 1)
+	// The statement of the Incident Manager user guide limits the account.
+	account := func(statement, operator, id string) string {
+		return strings.Replace(statement, `{"Effect"`, `{"Condition":{"`+operator+`":{"AWS:SourceAccount":"`+id+`"}},"Effect"`, 1)
+	}
+	own, other := strings.Split(arn, ":")[4], "111122223333"
 	bound := snsTestPolicy(allow)
 	bound += strings.Repeat(" ", 8192-len(bound))
 	for policy, want := range map[string]bool{
 		snsTestPolicy(allow): true, snsTestPolicy(deny): false, snsTestPolicy(allow, deny): false,
 		snsTestPolicy(deny, allow): false, `{"Version":"2012-10-17","Statement":` + single + `}`: true,
 		bound: true,
+		snsTestPolicy(account(allow, "StringEqualsIfExists", own)):               true,
+		snsTestPolicy(account(allow, "StringEqualsIfExists", other)):             false,
+		snsTestPolicy(allow, account(deny, "StringEqualsIfExists", own)):         false,
+		snsTestPolicy(allow, account(deny, "StringEqualsIfExists", other)):       true,
 		snsTestPolicy(strings.Split(strings.Repeat(allow+"|", 7)+allow, "|")...): true,
 	} {
 		if got, err := snsPolicyDecision(policy, arn); err != nil || got != want {
@@ -52,6 +61,8 @@ func TestSNSNotificationPolicyGrammar(t *testing.T) {
 		"action":              snsTestPolicy(strings.ReplaceAll(allow, `"SNS:Publish"`, `"SNS:*"`)),
 		"resource":            snsTestPolicy(strings.ReplaceAll(allow, arn, arn+"2")),
 		"condition":           snsTestPolicy(strings.ReplaceAll(allow, `"Effect":`, `"Condition":{},"Effect":`)),
+		"condition operator":  snsTestPolicy(account(allow, "StringNotEquals", own)),
+		"condition key":       strings.ReplaceAll(snsTestPolicy(account(allow, "StringEqualsIfExists", own)), "SourceAccount", "SourceArn"),
 		"duplicate sid":       snsTestPolicy(single, single),
 		"empty id":            strings.ReplaceAll(snsTestPolicy(allow), "__default_policy_ID", ""),
 		"too long unicode id": strings.ReplaceAll(snsTestPolicy(allow), "__default_policy_ID", strings.Repeat("界", 43)),

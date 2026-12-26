@@ -30,7 +30,8 @@ A fixture whose service follows a resource that the operator names at the start
 creates it in its steps and names it in "restart_flags" for the restart.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
-simulator control, which supplies what AWS takes from people or hardware.
+simulator control, which supplies what AWS takes from people or hardware. With
+"method" GET and no "args" it reads what AWS would send to people.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
 local upload URL that an earlier step saved.
 A step with "send" posts its "body" to the local path of a workload, for which
@@ -176,10 +177,10 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         primary.meta.config.inject_host_prefix = False
     for step in steps:
         if 'control' in step:
-            response = team.control('POST', step['control'], substitute(step['args'], saved))
+            response = team.control(step.get('method', 'POST'), step['control'], substitute(step.get('args'), saved))
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
-                assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+                assert measure(response, path) == substitute(expected, saved), (step['control'], response)
             continue
         if 'sign_csr' in step:
             signed = sign_request(substitute(step['sign_csr'], saved))

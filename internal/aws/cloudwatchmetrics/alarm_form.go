@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,11 +14,17 @@ import (
 	"unicode/utf8"
 )
 
+// maxAlarmActions is the limit of the API reference for AlarmActions.
+const maxAlarmActions = 5
+
+var responsePlan = regexp.MustCompile(`^arn:aws:ssm-incidents::000000000000:response-plan/[a-zA-Z0-9_-]{1,200}$`)
+
 type alarmDimension struct{ Name, Value string }
 type alarmConfig struct {
 	AlarmName          string
 	AlarmDescription   string
 	ActionsEnabled     bool
+	AlarmActions       []string `json:",omitempty" xml:"AlarmActions>member"` // an alarm saved by an earlier release has none
 	MetricName         string
 	Namespace          string
 	Statistic          string
@@ -76,8 +83,18 @@ func (f form) alarmConfig() (alarmConfig, error) {
 	}
 	for _, key := range []string{"AlarmActions", "OKActions", "InsufficientDataActions"} {
 		if value, present := f.take(key); present && value != "" {
-			return c, invalid("Alarm actions are unsupported.")
+			return c, invalid(key + " uses numbered members or an empty list.")
 		}
+	}
+	for i := 1; ; i++ {
+		action, present := f.take("AlarmActions.member." + strconv.Itoa(i))
+		if !present {
+			break
+		}
+		if i > maxAlarmActions || !responsePlan.MatchString(action) || slices.Contains(c.AlarmActions, action) {
+			return c, invalid("AlarmActions takes up to 5 different response plans of AWS Systems Manager Incident Manager; other alarm actions are unsupported.")
+		}
+		c.AlarmActions = append(c.AlarmActions, action)
 	}
 	c.Namespace, err = f.namespace()
 	if err != nil {
@@ -210,6 +227,9 @@ func validSavedAlarm(a metricAlarm) bool {
 		prefix := "Dimensions.member." + strconv.Itoa(i+1) + "."
 		f[prefix+"Name"] = []string{d.Name}
 		f[prefix+"Value"] = []string{d.Value}
+	}
+	for i, action := range a.AlarmActions {
+		f["AlarmActions.member."+strconv.Itoa(i+1)] = []string{action}
 	}
 	c, err := f.alarmConfig()
 	if err != nil {

@@ -109,6 +109,12 @@ type Config struct {
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// IncidentPublish does the same for the updates of an Incident Manager
+	// incident on the topics of its chat channel and notification targets.
+	IncidentPublish func(ctx context.Context, tx *sql.Tx, topicARN, message string) (string, error)
+	// EvaluateAlarms evaluates the CloudWatch alarms that start incidents, before
+	// the incidents are listed.
+	EvaluateAlarms func(ctx context.Context) error
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
@@ -2274,9 +2280,10 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	// The IAM Identity Center and Amazon Rekognition API references document
-	// AccessDeniedException as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel:
+	// The IAM Identity Center, Amazon Rekognition and Incident Manager Contacts
+	// API references document AccessDeniedException as HTTP 400 in the Errors
+	// section of every operation.
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel, contactsModel:
 		return true
 	}
 	return false

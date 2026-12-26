@@ -49,13 +49,15 @@ unimplemented operations (HTTP 400), `NotFound` (404),
 
 On an existing Standard topic, send an authenticated SNS Query
 `SetTopicAttributes` with its `TopicArn`, `AttributeName=Policy` and a JSON
-policy string in `AttributeValue`. A policy grants access to the three services
+policy string in `AttributeValue`. A policy grants access to the four services
 that publish on local topics: `codestar-notifications.amazonaws.com`
 ([CodeStar Notifications](aws-codestar-notifications.md)),
 `social-messaging.amazonaws.com`
-([AWS End User Messaging Social](aws-socialmessaging.md#receiving)) and
+([AWS End User Messaging Social](aws-socialmessaging.md#receiving)),
 `sms-voice.amazonaws.com`
-([AWS End User Messaging SMS](aws-end-user-messaging-sms.md#event-destinations)). The AWS
+([AWS End User Messaging SMS](aws-end-user-messaging-sms.md#event-destinations)) and
+`ssm-incidents.amazonaws.com`
+([Incident Manager](aws-incident-manager.md#sns-topics)). The AWS
 notification guide uses this statement for an existing topic:
 
 ```json
@@ -70,13 +72,16 @@ created topic with the same ARN starts without a policy.
 
 The document accepts versions `2008-10-17` and `2012-10-17`. `Statement` can
 be an object or a list of one to eight objects. Each statement applies only
-to the exact local topic ARN, one of the three service principals and the publish
+to the exact local topic ARN, one of the four service principals and the publish
 action shown above. It decides for its own service only.
 The three values accept either a string or a singleton string list. Action
 names are ASCII case-insensitive. Optional document `Id` and statement `Sid`
 contain 1–128 bytes of printable UTF-8. Statement identifiers must be unique.
 An explicit `Deny` overrides any `Allow`. The local size limit is 8192 bytes
-per document. Other principals, actions, resources, conditions and wildcard
+per document. The only accepted `Condition` is
+`{"StringEqualsIfExists":{"AWS:SourceAccount":"<account>"}}`, which the
+[Incident Manager guide](https://docs.aws.amazon.com/incident-manager/latest/userguide/chat.html)
+uses: the statement applies when the account is the one of the topic. Other principals, actions, resources, conditions and wildcard
 values return `InvalidParameter`. The simulator checks ordinary callers and
 SQS queue access through their existing IAM policies.
 
