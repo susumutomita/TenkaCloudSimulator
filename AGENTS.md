@@ -46,3 +46,7 @@ done:
   merge: integration owner verifies independent agent review of exact SHA + required CI, then normal authorized merge per service or agreed scope
   after_merge: verify remote merge and main; repeat impacted checks if tested source changed; only then report done; no service-wide claims from partial coverage
 ```
+
+## Issue と PR
+
+[Issue と PR の書き方](docs/review/issue-pr.md)に従う。Issue は人が問題と範囲を確認してから実装に進め、PR は本文を書式チェックと人の承認に出す。既存の検証を省略しない。

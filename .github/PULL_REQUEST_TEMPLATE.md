@@ -1,23 +1,18 @@
-## Result and acceptance criteria
+<!-- 最初の表示される1〜2文に、だれが何をしようとして何に困るかを書く。件名にはマージ後にできることを。 -->
 
-Describe the observable behavior and the supported scope.
+### 問題
+<!-- 利用者の困り事と元の Issue の完全なリンクを1つ。実装の説明は次へ。 -->
 
-## Compatibility
+### マージすると変わること
+<!-- 利用者が見て分かる変化。画面変更: 変更前と変更後の画像。 -->
 
-Explain protocol, capability, schema, or cross-repository impact. State unsupported behavior and migration/recovery steps.
+### 直し方と理由
+<!-- 選んだ変更と理由。 -->
 
-## Validation
+### ほかへの影響
+<!-- 変わる側・変わらない側、マージ/デプロイ前に必要なこと、復旧方法。関係なければ「なし」と理由。 -->
 
-- [ ] `make before-commit`
-- [ ] The changed operations were run once against the built simulator
-- [ ] `TLA_JAR=... make formal` for modeled transition changes
-- [ ] `make cross-check` for runtime/platform changes
-- [ ] UI loading, empty, error, success, and responsive states checked where relevant
+### 確かめたこと
+<!-- 試した操作と結果。未確認のことも分けて書く。既存のテスト・品質ゲートは省略しない。 -->
 
-Which part of the structure now prevents the same mistake (a type, one shared handler, the check at start, a build that refuses it)? If a new test was needed, say why structure could not hold the rule.
-
-Record executed commands, evidence, and unverified conditions. A compile check is not runtime validation; bounded model checking is not a proof of the entire implementation.
-
-## Remaining risks
-
-List concrete limitations, attribution/license issues, security checks that could not run, and follow-up work. Do not describe unimplemented providers/APIs as supported.
+<!-- 既存の品質条件は docs/review/legacy-pr-checklist.md と AGENTS.md を参照。 -->
