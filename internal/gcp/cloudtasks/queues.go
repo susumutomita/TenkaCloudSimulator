@@ -35,7 +35,7 @@ type retryConfig struct {
 	MaxRetryDuration *rest.Duration `json:"maxRetryDuration,omitempty"`
 	MinBackoff       *rest.Duration `json:"minBackoff,omitempty"`
 	MaxBackoff       *rest.Duration `json:"maxBackoff,omitempty"`
-	MaxDoublings     int            `json:"maxDoublings,omitempty"`
+	MaxDoublings     *int           `json:"maxDoublings,omitempty"` // 0 is linear
 }
 
 const whyQueue = "a queue of the simulator has appEngineRoutingOverride with a service and a version, rateLimits and retryConfig. It has no HTTP target and writes no logs."
@@ -61,9 +61,9 @@ func or[T comparable](value *T, standard T) {
 	}
 }
 
-func duration(value **rest.Duration, standard time.Duration) {
+// standard is or for a member of which the zero value has a meaning.
+func standard[T any](value **T, given T) {
 	if *value == nil {
-		given := rest.Duration(standard)
 		*value = &given
 	}
 }
@@ -76,9 +76,9 @@ func (q *queueSpec) check() error {
 	or(&l.MaxDispatchesPerSecond, maxRate)
 	or(&l.MaxConcurrentDispatches, 1000)
 	or(&r.MaxAttempts, 100)
-	or(&r.MaxDoublings, 16)
-	duration(&r.MinBackoff, 100*time.Millisecond)
-	duration(&r.MaxBackoff, time.Hour)
+	standard(&r.MaxDoublings, 16)
+	standard(&r.MinBackoff, rest.Duration(100*time.Millisecond))
+	standard(&r.MaxBackoff, rest.Duration(time.Hour))
 	if r.MaxRetryDuration != nil && *r.MaxRetryDuration == 0 {
 		r.MaxRetryDuration = nil // no limit
 	}
@@ -89,7 +89,7 @@ func (q *queueSpec) check() error {
 		return rest.Invalid("Queue.rateLimits.maxConcurrentDispatches must be at most %d.", maxConcurrent)
 	case r.MaxAttempts < -1:
 		return rest.Invalid("Queue.retryConfig.maxAttempts must be at least -1.")
-	case r.MaxDoublings < 0:
+	case *r.MaxDoublings < 0:
 		return rest.Invalid("Queue.retryConfig.maxDoublings must not be negative.")
 	case *r.MinBackoff > *r.MaxBackoff:
 		return rest.Invalid("Queue.retryConfig.minBackoff must not be longer than maxBackoff.")

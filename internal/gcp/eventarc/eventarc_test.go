@@ -377,9 +377,11 @@ func TestRetries(t *testing.T) {
 }
 
 // Events that find no room are counted, and the object is stored all the same.
+// The last place goes to one of two triggers for the same change.
 func TestTheQueueIsBounded(t *testing.T) {
 	f := newFixture(t)
 	f.call(200, "POST", base+"triggers?triggerId=made", trigger1(finalized, "uploads"))
+	f.call(200, "POST", base+"triggers?triggerId=second", trigger1(finalized, "uploads"))
 	if _, err := f.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO gcp_eventarc_deliveries(source,type,destination,bucket,object,at)
 		SELECT (SELECT MAX(seq) FROM gcp_eventarc_triggers),'','','','','' FROM n`, maxDeliveries-1); err != nil {
 		t.Fatal(err)
@@ -387,7 +389,9 @@ func TestTheQueueIsBounded(t *testing.T) {
 	for i := range 3 {
 		f.upload(fmt.Sprintf("o%d", i), "x")
 	}
-	if got := fmt.Sprint(f.call(200, "GET", base+"triggers/made", nil)["conditions"]); f.waiting() != maxDeliveries || !strings.Contains(got, "2 events were lost") {
-		t.Error(f.waiting(), got)
+	for id, lost := range map[string]string{"made": "2 events were lost", "second": "3 events were lost"} {
+		if got := fmt.Sprint(f.call(200, "GET", base+"triggers/"+id, nil)["conditions"]); f.waiting() != maxDeliveries || !strings.Contains(got, lost) {
+			t.Error(id, f.waiting(), got)
+		}
 	}
 }

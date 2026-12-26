@@ -22,5 +22,6 @@ test('A list reads all pages, and bytes that are no text stay base64', async () 
   const list = 'GET /_simulator/providers/gcp/cloudtasks/v2/projects/demo/locations/us-central1/queues?pageToken=';
   assert.deepEqual(paths, [list, list + 'x%26y']);
   assert.deepEqual([decode(encode('日本 a')), decode('/w=='), decode()], ['日本 a', '/w==', '']);
+  assert.equal(decode(encode('a'.repeat(300_000))).length, 300_000);
   assert.equal(targetOf({pubsubTarget: {topicName: 'projects/demo/topics/news'}}), 'Pub/Sub: news');
 });

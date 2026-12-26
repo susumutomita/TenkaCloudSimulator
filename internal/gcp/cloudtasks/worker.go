@@ -205,7 +205,7 @@ func (e *Engine) finish(ctx context.Context, q *queue, t *task, outcome appengin
 		}
 		// A run that was asked for meanwhile stays, with its time.
 		_, err = tx.Exec("UPDATE gcp_cloudtasks_tasks SET responses=responses+1, previous=?, last=?, due=CASE WHEN forced=1 THEN due ELSE ? END, forced=(forced=1) WHERE seq=?",
-			outcome.HTTP, string(last), now.Add(retry.Backoff{Min: time.Duration(*r.MinBackoff), Max: time.Duration(*r.MaxBackoff), Doublings: r.MaxDoublings}.After(t.dispatches)).UnixMilli(), t.seq)
+			outcome.HTTP, string(last), now.Add(retry.Backoff{Min: time.Duration(*r.MinBackoff), Max: time.Duration(*r.MaxBackoff), Doublings: *r.MaxDoublings}.After(t.dispatches)).UnixMilli(), t.seq)
 		return err
 	})
 }

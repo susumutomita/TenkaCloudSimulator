@@ -39135,8 +39135,14 @@
       "format": "esm"
     },
     "src/gcp-messaging.mjs": {
-      "bytes": 2914,
-      "imports": [],
+      "bytes": 2937,
+      "imports": [
+        {
+          "path": "src/lambda-source.mjs",
+          "kind": "import-statement",
+          "original": "./lambda-source.mjs"
+        }
+      ],
       "format": "esm"
     },
     "src/gcp-earth-engine.mjs": {
@@ -59421,7 +59427,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207222
+          "bytesInOutput": 207226
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62397,10 +62403,10 @@
           "bytesInOutput": 267
         },
         "src/lambda-source.mjs": {
-          "bytesInOutput": 1902
+          "bytesInOutput": 1900
         },
         "src/lambda.jsx": {
-          "bytesInOutput": 27643
+          "bytesInOutput": 27642
         },
         "node_modules/@cloudscape-design/components/checkbox/index.js": {
           "bytesInOutput": 237
@@ -63225,7 +63231,7 @@
           "bytesInOutput": 1476
         },
         "src/gcp-messaging.mjs": {
-          "bytesInOutput": 1663
+          "bytesInOutput": 1637
         },
         "src/gcp-earth-engine.mjs": {
           "bytesInOutput": 3181
@@ -64707,7 +64713,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5477919
+      "bytes": 5477894
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -1,3 +1,5 @@
+import {base64} from './lambda-source.mjs';
+
 const identifier = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const providers = '/_simulator/providers/gcp/';
 
@@ -21,7 +23,7 @@ export function messagingScope(id, capabilities) {
 export const idOf = name => name.slice(name.lastIndexOf('/') + 1);
 
 // encode and decode are the bytes fields of the APIs. Bytes that are no text stay base64.
-export const encode = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+export const encode = text => base64(new TextEncoder().encode(text));
 export function decode(data = '') {
   try {
     return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(data), char => char.charCodeAt(0)));

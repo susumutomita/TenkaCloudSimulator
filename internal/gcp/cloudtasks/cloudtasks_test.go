@@ -99,6 +99,11 @@ func TestTaskIsSentUntilSuccess(t *testing.T) {
 	if made["state"] != "RUNNING" || made["retryConfig"].(map[string]any)["maxAttempts"] != 100.0 || made["appEngineRoutingOverride"].(map[string]any)["host"] != "demo.uc.r.appspot.com" {
 		t.Fatal(made)
 	}
+	// No doubling is a value of its own, not a member that was left out.
+	linear := c.call(200, "POST", "us-central1/queues", `{"name":"@linear","retryConfig":{"maxDoublings":0}}`)
+	if doublings := linear["retryConfig"].(map[string]any)["maxDoublings"]; doublings != 0.0 {
+		t.Fatal(linear)
+	}
 	const task = `{"task":{"name":"@jobs/tasks/one","scheduleTime":"2026-01-02T03:04:15Z","appEngineHttpRequest":{"relativeUri":"/work?n=1","body":"aGk=","headers":{"x-note":"n"},"appEngineRouting":{"service":"other"}}}}`
 	c.call(200, "POST", jobs+"/tasks", task)
 	c.call(409, "POST", jobs+"/tasks", task)

@@ -36,16 +36,18 @@ const (
 )
 
 // Watch makes the changes of the objects of Cloud Storage events, in the
-// transaction that changes the object and whatever changes it. An event that
-// has no room is counted and does not disturb the change.
+// transaction that changes the object and whatever changes it. An event goes to
+// the oldest triggers first, as far as there is room. Each trigger counts the
+// events that it had no room for, and they do not disturb the change.
 func (e *Engine) Watch() error {
 	push := func(row, verb string) string {
-		where := " WHERE bucket=" + row + ".bucket AND type='" + typePrefix + verb + "' AND (SELECT COUNT(*) FROM gcp_eventarc_deliveries)"
-		return fmt.Sprintf(`UPDATE gcp_eventarc_triggers SET dropped=dropped+1%[2]s>=%[3]d;
+		matching := " FROM gcp_eventarc_triggers WHERE bucket=" + row + ".bucket AND type='" + typePrefix + verb + "'"
+		room := fmt.Sprintf(" ORDER BY seq LIMIT max(0, %d-(SELECT COUNT(*) FROM gcp_eventarc_deliveries))", maxDeliveries)
+		return fmt.Sprintf(`UPDATE gcp_eventarc_triggers SET dropped=dropped+1 WHERE seq IN (SELECT seq%[2]s) AND seq NOT IN (SELECT seq%[2]s%[3]s);
 INSERT INTO gcp_eventarc_deliveries(source,type,destination,bucket,object,at) SELECT seq,type,destination,bucket,json_object('name',%[1]s.name,'contentType',%[1]s.content_type,'metadata',%[1]s.metadata,
  'generation',%[1]s.generation,'metageneration',%[1]s.metageneration,'size',length(%[1]s.data),'crc32c',%[1]s.crc32c,'md5',%[1]s.md5,'created',%[1]s.created,'updated',%[1]s.updated),
- strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ','now') FROM gcp_eventarc_triggers%[2]s<%[3]d;
-`, row, where, maxDeliveries)
+ strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ','now')%[2]s%[3]s;
+`, row, matching, room)
 	}
 	statements := ""
 	for _, t := range []struct{ name, when, body string }{
