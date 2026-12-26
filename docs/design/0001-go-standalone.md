@@ -664,6 +664,8 @@ RDS エンジンの DB インスタンスが返すパラメータグループ名
 
 [Amazon RDS](../aws-rds.md) の DB インスタンスは、SQL エンジンが動かないので `available` にしない。`StopDBInstance` は、止めるものが無いのですぐに `stopped` にし、`StartDBInstance` または 7 日後の自動起動の後は `starting` のままにする。`RebootDBInstance` は `available` が前提なので、ライフサイクルを持つ Aurora・DocumentDB・Neptune のインスタンスだけが 3 秒間 `rebooting` になる。クラスターに属するインスタンスの停止・開始・DB スナップショットは拒否する。手動 DB スナップショットは設定だけを保持し、停止時と削除時のスナップショットは、その停止・削除と同じトランザクションで保存する。復元で作るインスタンスは `creating` のままで、内部の PostgreSQL は起動しない。内部の PostgreSQL が動いているインスタンスは、データを保存できないためスナップショットを拒否する。
 
+`DeletionProtection` は、行を消す唯一の関数 `deleteRow` で調べる。どの経路の削除も同じ所を通るので、最終スナップショットの保存や競合する変更とは同じトランザクションで決まる。CloudFormation は RDS のリソースを作らないので、スタックが持つ RDS のリソースは無い。インスタンスの名前の変更は、識別子・ARN・応答の ARN を1つの更新で書き換える。作成順の番号は変えないので、クラスターでの役割は残る。スナップショットは取得元の名前を保ち、作成時に決めて変わらない `DbiResourceId` で元のインスタンスとつながる。DB パラメーターグループは、利用者が変えた値だけを保存して返す。エンジンごとの既定値の一覧は持たないので、`Source` の `system` と `engine-default` は拒否し、値はどのデータベースにも適用しない。イベントは、操作と同じトランザクションで専用の表に書く。文言とカテゴリーは公式の一覧にあるものだけを使い、無い操作は記録しない。遷移の終わりのイベントは、その時刻を付けて保存し、時計が届くまで見せない。1つの Region に 1,000 件・14 日まで残す。
+
 Linux/amd64 の非 root 運用者は、認証付き数値ループバックで [`--rds-owned-postgres-config`](rds-owned-workload.md) を個別に指定できる。既存の設定検証と、承認済み PostgreSQL バンドル・独立したピン・専用作業ディレクトリ・永続 SQLite を必須とし、Battle との併用は拒否する。起動時は構成を受け入れるだけで、既存の IAM とトポロジー検証を通り、所有権を確定した指定 DB の新規作成だけが内部実行の対象になる。API の応答形式は変えず、接続先・認証情報・稼働の保証やゲスト接続は提供しない。
 
 CloudFormationのIAM判定は要求開始時のpolicy snapshotを使い、Createは生成対象ID（冪等retryは既存ID）、named Describe/Deleteは実際のStack ARNを評価する。DeleteのID解決と認可は同じwrite transaction内。全stackのDescribeにはglobal許可に加え各ARNの明示Denyも評価し、拒否時に部分Outputsを返さない。
