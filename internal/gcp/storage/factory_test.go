@@ -83,7 +83,7 @@ func actualRequest(t *testing.T, server *httptest.Server, method, path, body str
 	_, _ = w.Body.Write(data)
 	return w
 }
-func factorySnapshot(t *testing.T, db *core.Store) string {
+func factorySnapshot(t *testing.T, db database) string {
 	t.Helper()
 	rows, err := db.Database().Query("SELECT environment,project,subject FROM gcp_storage_project_owners ORDER BY environment,project")
 	if err != nil {

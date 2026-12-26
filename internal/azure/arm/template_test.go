@@ -96,7 +96,7 @@ func TestTemplateDeployment(t *testing.T) {
 	}
 	expect(t, h.do("DELETE", rg+v("2025-04-01"), nil), 200, "")
 	var records int
-	if err := h.core.Database().QueryRow("SELECT count(*) FROM azure_arm_records").Scan(&records); err != nil || records != 0 {
+	if err := h.db.DB.QueryRow("SELECT count(*) FROM azure_arm_records").Scan(&records); err != nil || records != 0 {
 		t.Fatalf("records outlive their resource group: %d %v", records, err)
 	}
 }
@@ -137,7 +137,7 @@ func TestFailedDeploymentKeepsWhatItCreated(t *testing.T) {
 		t.Fatalf("validate: %s", refused.raw)
 	}
 	// A deployment that a stopped simulator left running reads as failed.
-	if _, err := h.core.Database().Exec(`UPDATE azure_arm_records SET document=replace(document, '"provisioningState":"Failed"', '"provisioningState":"Running"') WHERE kind='deployment'`); err != nil {
+	if _, err := h.db.DB.Exec(`UPDATE azure_arm_records SET document=replace(document, '"provisioningState":"Failed"', '"provisioningState":"Running"') WHERE kind='deployment'`); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.do("GET", deploymentPath("d")+deploymentAPI, nil); get(got.body, "properties.provisioningState") != "Failed" {
@@ -261,7 +261,7 @@ func TestRehearsalFollowsTheWrites(t *testing.T) {
 func TestRehearsalEnds(t *testing.T) {
 	d := &deployment{ctx: t.Context(), order: []int{0}, resources: []*planned{{}}, until: time.Now().Add(-time.Second), name: "d"}
 	h := newHarness(t)
-	tx, err := h.core.Database().Begin()
+	tx, err := h.db.DB.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestDeploymentHistoryIsBounded(t *testing.T) {
 		t.Fatalf("page: %v", page.body["nextLink"])
 	}
 	saveBig := func(i int) error {
-		tx, err := h.core.Database().Begin()
+		tx, err := h.db.DB.Begin()
 		if err != nil {
 			return err
 		}
@@ -342,7 +342,7 @@ func TestDeploymentHistoryIsBounded(t *testing.T) {
 		}
 	}
 	var total int
-	if err := h.core.Database().QueryRow("SELECT sum(length(document)) FROM azure_arm_records").Scan(&total); err != nil || total > maxHistoryBytes {
+	if err := h.db.DB.QueryRow("SELECT sum(length(document)) FROM azure_arm_records").Scan(&total); err != nil || total > maxHistoryBytes {
 		t.Fatalf("history holds %d bytes: %v", total, err)
 	}
 }
@@ -375,7 +375,7 @@ func TestSecureValuesStayOutOfErrors(t *testing.T) {
 		}
 	}
 	var stored int
-	if err := h.core.Database().QueryRow("SELECT count(*) FROM azure_arm_records WHERE document LIKE '%hunter2%'").Scan(&stored); err != nil || stored != 0 {
+	if err := h.db.DB.QueryRow("SELECT count(*) FROM azure_arm_records WHERE document LIKE '%hunter2%'").Scan(&stored); err != nil || stored != 0 {
 		t.Fatalf("stored secure values: %d %v", stored, err)
 	}
 }

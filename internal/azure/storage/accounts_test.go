@@ -13,7 +13,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/blob"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/queue"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const (
@@ -29,16 +29,13 @@ type subject struct{}
 // site is the simulator's Azure side over one database.
 type site struct {
 	t       *testing.T
-	db      *core.Store
+	db      *storagefault.DB
 	handler http.Handler
 }
 
 func open(t *testing.T, path string) *site {
 	t.Helper()
-	db, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := storagefault.OpenAt(t, path)
 	t.Cleanup(func() { _ = db.Close() })
 	who := func(ctx context.Context) (string, bool) { s, ok := ctx.Value(subject{}).(string); return s, ok }
 	cfg := Config{Owner: "owner", Environment: "local", BlobPath: "/blob/", QueuePath: "/queue/"}
@@ -79,7 +76,7 @@ func (s *site) as(who, method, path, body string, want int, code string) string 
 		r.Header.Set("x-ms-blob-type", "BlockBlob")
 	}
 	w := httptest.NewRecorder()
-	s.handler.ServeHTTP(w, r)
+	s.db.Serve(s.handler, w, r)
 	if w.Code != want || !strings.Contains(w.Body.String(), code) {
 		s.t.Fatalf("%s %s: status %d, want %d %s: %s", method, path, w.Code, want, code, w.Body)
 	}

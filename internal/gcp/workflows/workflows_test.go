@@ -6,12 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const (
@@ -22,18 +21,15 @@ const (
 
 type fixture struct {
 	*testing.T
-	db      *sql.DB
+	db      *storagefault.DB
+	working bool // the engine writes in the background
 	subject string
 	*Engine
 }
 
 func newFixture(t *testing.T) *fixture {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	f := &fixture{T: t, db: store.Database(), subject: "owner"}
+	db := storagefault.Open(t)
+	f := &fixture{T: t, db: db, subject: "owner"}
 	f.restart()
 	return f
 }
@@ -42,7 +38,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) restart() {
 	f.Helper()
 	var err error
-	f.Engine, err = New(f.db, Config{Number: "42", Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
+	f.Engine, err = New(f.db.DB, Config{Number: "42", Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
 		Subject: func(context.Context) (string, bool) { return f.subject, true }})
 	if err != nil {
 		f.Fatal(err)
@@ -58,7 +54,11 @@ func (f *fixture) call(code int, method, path string, body any) map[string]any {
 	r := httptest.NewRequest(method, path, strings.NewReader(text))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	f.Handler(path).ServeHTTP(w, r)
+	if h := f.Handler(path); f.working {
+		h.ServeHTTP(w, r)
+	} else {
+		f.db.Serve(h, w, r)
+	}
 	var reply map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != code {
 		f.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, code)
@@ -106,8 +106,9 @@ func (f *fixture) until(path, state string) dict {
 func (f *fixture) work() (stop func()) {
 	ctx, cancel := context.WithCancel(f.Context())
 	done, e := make(chan struct{}), f.Engine
+	f.working = true
 	go func() { defer close(done); e.Run(ctx) }()
-	return func() { cancel(); <-done }
+	return func() { cancel(); <-done; f.working = false }
 }
 
 // A stop in a wait changes nothing: the next process repeats what the last one

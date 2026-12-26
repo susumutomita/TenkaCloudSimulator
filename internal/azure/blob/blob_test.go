@@ -15,14 +15,12 @@ import (
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
-func fixture(t *testing.T, path string, cfg Config, auth Authorizer) (*core.Store, *Service) {
+func fixture(t *testing.T, path string, cfg Config, auth Authorizer) (*storagefault.DB, *Service) {
 	t.Helper()
-	db, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := storagefault.OpenAt(t, path)
 	t.Cleanup(func() { _ = db.Close() })
 	s, err := New(db.Database(), cfg, auth)
 	if err != nil {
@@ -47,7 +45,7 @@ func request(t *testing.T, s *Service, method, path string, body []byte, headers
 		r = r.WithContext(WithActor(r.Context(), *actor))
 	}
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
+	storagefault.Serve(s.db, s, w, r)
 	if w.Code != code {
 		t.Fatalf("%s %s: got%d want%d %s", method, path, w.Code, code, w.Body.String())
 	}

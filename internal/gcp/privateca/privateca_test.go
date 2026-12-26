@@ -9,10 +9,12 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"database/sql"
 	"encoding/asn1"
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type object = map[string]any
@@ -31,19 +34,29 @@ type object = map[string]any
 type service struct {
 	*testing.T
 	engine *Engine
-	store  *core.Store
+	db     *sql.DB
+	serve  func(http.Handler, http.ResponseWriter, *http.Request)
 	now    time.Time
 }
 
+// start opens the state file, or without a path a new one that serves each
+// request with the storage faults first.
 func start(t *testing.T, path string, now time.Time) *service {
 	t.Helper()
-	store, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
+	s := &service{T: t, now: now}
+	if path == "" {
+		faults := storagefault.Open(t)
+		s.db, s.serve = faults.DB, faults.Serve
+	} else {
+		store, err := core.New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Close() })
+		s.db, s.serve = store.Database(), http.Handler.ServeHTTP
 	}
-	t.Cleanup(func() { store.Close() })
-	s := &service{T: t, store: store, now: now}
-	s.engine, err = New(store.Database(), Config{Project: "p", Owner: "owner", Locations: []string{"us-east1"},
+	var err error
+	s.engine, err = New(s.db, Config{Project: "p", Owner: "owner", Locations: []string{"us-east1"},
 		Subject: func(context.Context) (string, bool) { return "owner", true }, Now: func() time.Time { return s.now }})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +75,7 @@ func (s *service) call(want int, method, path string, body object) object {
 	r := httptest.NewRequest(method, Prefix+parent+path, bytes.NewReader(raw))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, r)
+	s.serve(s.engine, w, r)
 	reply := object{}
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != want {
 		s.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
@@ -318,7 +331,7 @@ func TestIssuancePolicies(t *testing.T) {
 
 	// Labels count in the room for certificates. The other ones that expired make
 	// room, and not the one that changes.
-	if _, err := s.store.Database().Exec(`INSERT INTO gcp_ca_certificates(authority, pool, id, serial, spec, certificate, created, updated, expires)
+	if _, err := s.db.Exec(`INSERT INTO gcp_ca_certificates(authority, pool, id, serial, spec, certificate, created, updated, expires)
 		SELECT authority, pool, 'big', '0', '{}', zeroblob(?-(SELECT sum(length(CAST(spec AS BLOB))+length(certificate)) FROM gcp_ca_certificates)-12), created, updated, expires
 		FROM gcp_ca_certificates WHERE id='one'`, maxIssuedBytes); err != nil {
 		t.Fatal(err)
@@ -388,7 +401,7 @@ func TestRevokeAndDelete(t *testing.T) {
 	s.call(200, "GET", pool+"/certificates/active", nil)
 
 	var material []byte
-	if err := s.store.Database().QueryRow("SELECT data FROM gcp_ca_keys").Scan(&material); err != nil {
+	if err := s.db.QueryRow("SELECT data FROM gcp_ca_keys").Scan(&material); err != nil {
 		t.Fatal(err)
 	}
 	kept := func() bool {

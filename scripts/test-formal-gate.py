@@ -488,7 +488,9 @@ class CloudDNSRegistryControlTests(unittest.TestCase):
 class SakuraServerRegistryControlTests(unittest.TestCase):
     def test_required_scope_invariants_and_controls_fail_closed_on_removal(self):
         model_id = 'SakuraServerMetadata'
-        scopes = {'internal/sakura/iaas/server_http.go', 'internal/sakura/iaas/server_store.go'}
+        scopes = {'internal/sakura/iaas/attachments.go', 'internal/sakura/iaas/find.go', 'internal/sakura/iaas/resource_http.go',
+                  'internal/sakura/iaas/resource_kinds.go', 'internal/sakura/iaas/resource_store.go', 'internal/sakura/iaas/resource_view.go',
+                  'internal/sakura/iaas/server_http.go', 'internal/sakura/iaas/server_store.go'}
         controls = {'AcceptWrongServerRealm', 'ReuseDeletedServerID'}
         properties = {'TypeOK', 'FrozenScope', 'OnlyOwnerRealmLookup', 'ReopenBinding',
                       'FailureFrame', 'PeerFrame', 'ReadAndReopenSnapshot', 'FreshCommittedID',
@@ -1980,7 +1982,7 @@ class FormalGateTests(unittest.TestCase):
         model = next(m for m in json.loads(original)['models'] if m['id'] == 'BedrockRuntimeAdmission')
         expected_properties = {'AuthorizationFirst', 'BackendOnlyAfterAdmission', 'ConcurrencyBound', 'NoCallAfterClose', 'NoFallback', 'NoPersistence', 'SuccessOnlyFromBackend', 'TruthfulFailure', 'TypeOK'}
         expected_controls = {'AdmitAfterClose', 'CallUnsupportedOperation', 'FallbackBackend', 'IgnoreConcurrency', 'LeakSlot', 'MapBeforeAuthorization', 'MisreportMissingModel', 'OmitAuthorization', 'OmitEnablement', 'OmitMapping', 'OmitValidation', 'PersistPrompt', 'ShutdownClaimsBackendFailure', 'SyntheticDisabledSuccess'}
-        expected_scope = {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/inference/apple.go', 'internal/inference/inference.go', 'internal/inference/ollama.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/server/server.go'}
+        expected_scope = {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/aws/claudeplatform_gateway.go', 'internal/aws/claudeplatform_inference.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/inference/apple.go', 'internal/inference/inference.go', 'internal/inference/ollama.go', 'internal/server/bedrock_runtime.go', 'internal/server/claude_platform.go', 'internal/server/sakura_provider.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
         self.assertEqual(set(model['source_scope']), expected_scope)
@@ -2236,7 +2238,9 @@ class FormalGateTests(unittest.TestCase):
         # Independent expectations, not copied from the gate's required maps.
         properties = ['TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched']
         mutants = ['InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel']
-        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go']
+        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go',
+                 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go',
+                 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py', 'internal/aws/apirouting/response.go']
         self.assertEqual(set(entry['properties']), set(properties))
         self.assertEqual({m['id'] for m in entry['mutants']}, set(mutants))
         self.assertEqual(set(entry['source_scope']), set(scope))
