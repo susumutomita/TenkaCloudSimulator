@@ -528,7 +528,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	bytes := make([]byte, 16)
 	_, _ = rand.Read(bytes)
 	id := fmt.Sprintf("arn:aws:cloudformation:%s:000000000000:stack/%s/%s", region, name, hex.EncodeToString(bytes))
-	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}}
+	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}, Template: body}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
 	attrs := map[string]string{}
 	resolver := newStackValues(refs, attrs)
@@ -1680,7 +1680,6 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			})
 		if err == nil {
 			record.Tags, record.ClientToken, record.RequestHash = tags, clientToken, requestHash
-			record.Template = body
 			if err = authorize(record.ID); err == nil {
 				err = g.Stacks.createCheckedContext(r.Context(), record, authorizeAction)
 			}
