@@ -1329,9 +1329,11 @@ REQUIRED_MUTANTS['CFNEventHistory'] = {'AcknowledgeBeforeFinalWrites',
  'SkipRegion',
  'SkipSelectedHistoryACK'}
 REQUIRED_SOURCE_SCOPES['CFNEventHistory'] = {'internal/aws/cloudformation.go',
+ 'internal/aws/cloudformation_delete_token.go',
  'internal/aws/cloudformation_events.go',
  'internal/aws/cloudformation_events_cleanup_order_test.go',
- 'internal/aws/cloudformation_events_test.go'}
+ 'internal/aws/cloudformation_events_test.go',
+ 'internal/aws/cloudformation_template.go'}
 
 
 # WAF ordered evaluation and association authorization are mandatory.

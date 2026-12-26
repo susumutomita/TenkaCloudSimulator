@@ -7747,10 +7747,12 @@
         "PageExact",
         "NextCursorExact"
       ],
-      "limits": "Finite event/history/transaction and snapshot-page correspondence only, not all reachable SQL histories. Assumes coherent read snapshot, unique opaque IDs, FK behavior, resource-handler effects and supplied IAM verdict. No SQL/Go/HTTP/XML/parser/cryptographic/concurrency/crash/restart refinement, event-payload privacy, actual100-row/100-generation quota proof, AWS asynchronous lifecycle or liveness proof. Existing final cleanup models remain unchanged; native ignored-write/late-reinsert/rollback/SDK tests are independent obligations.",
+      "limits": "Finite event/history/transaction and snapshot-page correspondence only, not all reachable SQL histories. Assumes coherent read snapshot, unique opaque IDs, FK behavior, resource-handler effects and supplied IAM verdict. No SQL/Go/HTTP/XML/parser/cryptographic/concurrency/crash/restart refinement, event-payload privacy, actual100-row/100-generation quota proof, AWS asynchronous lifecycle or liveness proof. Existing final cleanup models remain unchanged; native ignored-write/late-reinsert/rollback/SDK tests are independent obligations. The deletion tokens kept with the history, their replay, and the template text that GetTemplate returns are not modeled; Go tests cover them.",
       "source_scope": [
         "internal/aws/cloudformation_events.go",
         "internal/aws/cloudformation.go",
+        "internal/aws/cloudformation_delete_token.go",
+        "internal/aws/cloudformation_template.go",
         "internal/aws/cloudformation_events_test.go",
         "internal/aws/cloudformation_events_cleanup_order_test.go"
       ],
