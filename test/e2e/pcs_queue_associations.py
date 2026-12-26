@@ -170,10 +170,12 @@ def main():
             refused('ConflictException', lambda: pcs.update_cluster(**dict(retry, clusterIdentifier='hpc')), 400)
             assert pcs.get_cluster(clusterIdentifier=cluster)['cluster'] == later
             pcs.delete_queue(clusterIdentifier=cluster, queueIdentifier=queue['id'])
-            replacement = pcs.create_queue(clusterIdentifier=cluster, queueName='main')['queue']
+            replacement = pcs.create_queue(clusterIdentifier=cluster, queueName='main',
+                                           computeNodeGroupConfigurations=[{'computeNodeGroupId': node_group['id']}])['queue']
             assert replacement['id'] != queue['id']
             time.sleep(2.5)
             refused('ConflictException', lambda: pcs.update_queue(**detach), 400)
+            assert pcs.get_queue(clusterIdentifier=cluster, queueIdentifier='main')['queue']['computeNodeGroupConfigurations'] == replacement['computeNodeGroupConfigurations']
             pcs.delete_queue(clusterIdentifier=cluster, queueIdentifier=replacement['id'])
             pcs.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=node_group['id'])
             pcs.delete_cluster(clusterIdentifier=cluster)
