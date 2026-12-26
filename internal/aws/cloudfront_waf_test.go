@@ -239,7 +239,7 @@ func TestADistributionWaitsForASlowBody(t *testing.T) {
 	pier := newPierWAF(t)
 	pier.rules = knownInputs("2", "")
 	front := httptest.NewUnstartedServer(pier.site("PIER1"))
-	front.Config.ReadTimeout, front.Config.WriteTimeout = 100*time.Millisecond, 100*time.Millisecond
+	front.Config.ReadHeaderTimeout, front.Config.ReadTimeout, front.Config.WriteTimeout = 10*time.Second, 100*time.Millisecond, 100*time.Millisecond
 	front.Start()
 	t.Cleanup(front.Close)
 	body, viewer := io.Pipe()
@@ -325,6 +325,12 @@ func TestTheLogNamesTheHostAndTheRequest(t *testing.T) {
 	}
 	routes.provisioner = nil // Then the distribution has only the emulator's address.
 	if got := read("Logs_20140328.FilterLogEvents", `{"logGroupName":"aws-waf-logs-pier"}`); got != answer {
+		t.Error(got)
+	}
+	hide := func(record, host string) string {
+		return strings.Replace(record, `{"name":"host","value":"`+host+`"}`, `{"name":"host","value":"REDACTED"}`, 1)
+	}
+	if got := nameRecord(hide(emulatorRecord, "127.0.0.1:41239")); got != hide(namedRecord, pierName) {
 		t.Error(got)
 	}
 	for _, other := range []string{strings.Replace(emulatorRecord, `"CF"`, `"ALB"`, 1), strings.Replace(emulatorRecord, `"127.0.0.1:41239"`, `"192.0.2.1"`, 1)} {

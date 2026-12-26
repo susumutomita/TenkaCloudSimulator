@@ -1939,7 +1939,8 @@ AWS does not publish its patterns, so AWS can refuse other requests.
 address as `host`, and no `requestId`. `FilterLogEvents` and `GetLogEvents` for a
 log group whose name begins with `aws-waf-logs-` return the name of the distribution and
 the ID that the viewer got as `X-Amz-Cf-Id`. They leave out the match of
-`Host_localhost_HEADER`, which only the emulator's address causes. Every other
+`Host_localhost_HEADER`, which only the emulator's address causes. A redacted `host`
+stays redacted. Every other
 reader gets the record as the emulator wrote it: a filter pattern, CloudWatch Logs
 Insights, a subscription, Amazon S3 and Amazon Data Firehose. So does the session of a
 role with a session policy, tags or MFA.

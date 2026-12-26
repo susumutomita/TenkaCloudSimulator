@@ -200,14 +200,19 @@ func (b *ContainerBuilds) Attach(address string, ca []byte) error {
 	return nil
 }
 
-// ownEndpoint reads the address and the CA of the simulator's HTTPS listener.
+// ownEndpoint reads the address and the CA of the simulator's HTTPS listener. In
+// a container, the listener has the same port, or 20443 if the container needs it
+// for something else. No function URL of the emulator has 20443 (see listenApart).
 func ownEndpoint(address string, ca []byte) (port int, roots *x509.CertPool, err error) {
 	listener, err := netip.ParseAddrPort(address)
 	roots = x509.NewCertPool()
 	if err != nil || listener.Addr() != netip.AddrFrom4([4]byte{127, 0, 0, 1}) || !roots.AppendCertsFromPEM(ca) {
 		return 0, nil, errors.New("containers require the HTTPS endpoint of --aws-sdk-dir")
 	}
-	return int(listener.Port()), roots, nil
+	if port = int(listener.Port()); port == 443 || port == 9001 { // the names of AWS and the Runtime API
+		port = 20443
+	}
+	return port, roots, nil
 }
 
 // dialer opens connections to one address of this machine.

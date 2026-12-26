@@ -386,15 +386,17 @@ func edgeAnswer(resp *http.Response) error {
 var (
 	edgeSource    = regexp.MustCompile(`"httpSourceName":"CF","httpSourceId":"([A-Z0-9]{1,64})"`)
 	edgeHost      = regexp.MustCompile(`\{"name":"host","value":"127\.0\.0\.1(:[0-9]+)?"\}`)
+	edgeNoHost    = `{"name":"host","value":"` + redacted + `"}`
 	edgeRequestID = regexp.MustCompile(`,?\{"name":"x-amz-cf-id","value":"([0-9a-f]{32})"\}`)
 	edgeLocalHost = regexp.MustCompile(`(,?)\{"(?:ruleId|name)":"(?:[^"]*#)?(?:awswaf:managed:aws:known-bad-inputs:)?(?i:Host_localhost_HEADER)"(?:,"action":"COUNT")?\}(,?)`)
 )
 
 // nameRecord gives a log record of the emulator the host name and the ID of the
 // request. The rule for the host localhost counts only the emulator's address.
+// A redacted host stays so.
 func nameRecord(record string) string {
 	source := edgeSource.FindStringSubmatch(record)
-	if source == nil || !edgeHost.MatchString(record) {
+	if source == nil || !edgeHost.MatchString(record) && !strings.Contains(record, edgeNoHost) {
 		return record
 	}
 	record = edgeHost.ReplaceAllLiteralString(record, `{"name":"host","value":"`+distributionName(source[1])+`"}`)
