@@ -38,9 +38,18 @@ const (
 type EBSBin struct{ Entered, Exit int64 }
 
 // DeleteEBS deletes a volume or a snapshot in any state, and the block content
-// only it held. It is the only way to delete one, so no service can delete a
-// locked snapshot, and Recycle Bin retains what any of them deletes.
+// only it held.
 func DeleteEBS(tx *sql.Tx, now time.Time, kind, region, id string) error {
+	rules, err := rbinRulesOf(tx, region)
+	if err != nil {
+		return err
+	}
+	return rules.delete(tx, now, kind, region, id)
+}
+
+// delete is the only way to delete a volume or a snapshot, so no service can
+// delete a locked snapshot, and Recycle Bin retains what any of them deletes.
+func (rules rbinRules) delete(tx *sql.Tx, now time.Time, kind, region, id string) error {
 	stored, err := ebsFind(tx, ebsInUse, kind, region, id)
 	if err != nil {
 		return err
@@ -58,10 +67,7 @@ func DeleteEBS(tx *sql.Tx, now time.Time, kind, region, id string) error {
 	if err := json.Unmarshal([]byte(stored.document), &held); err != nil {
 		return err
 	}
-	days, err := rbinDays(tx, region, kind, held.Tags)
-	if err != nil {
-		return err
-	}
+	days := rules.days(kind, held.Tags)
 	if days == 0 {
 		err = exactlyOne(tx.Exec("DELETE FROM aws_ebs_resources WHERE id=?", id))
 	} else {
@@ -84,10 +90,10 @@ func restoreEBS(tx *sql.Tx, now time.Time, kind, region, id string) error {
 	return exactlyOne(tx.Exec("UPDATE aws_ebs_resources SET document=json_remove(document,'$.Bin') WHERE id=?", id))
 }
 
-// expireEBSSnapshot deletes a snapshot whose retention in a lifecycle policy has
+// expire deletes a snapshot whose retention in a lifecycle policy has
 // ended. As documented, the policy does not manage it any more afterwards: not
 // when it was locked and stays, and not when it comes back from the Recycle Bin.
-func expireEBSSnapshot(tx *sql.Tx, now time.Time, region, id string) (deleted bool, err error) {
+func (rules rbinRules) expire(tx *sql.Tx, now time.Time, region, id string) (deleted bool, err error) {
 	s, err := ebsSnapshot(tx, region, id, now)
 	if err != nil {
 		return false, err
@@ -96,7 +102,7 @@ func expireEBSSnapshot(tx *sql.Tx, now time.Time, region, id string) (deleted bo
 	if err := ebsUpdate(tx, id, s); err != nil || s.locked() {
 		return false, err
 	}
-	return true, DeleteEBS(tx, now, "snapshot", region, id)
+	return true, rules.delete(tx, now, "snapshot", region, id)
 }
 
 // EBSLock is the lock of a snapshot. Days count from Created, or from the
@@ -234,17 +240,23 @@ func unarchiveEBSSnapshot(tx *sql.Tx, now time.Time, region, id string, days int
 
 var ebsAccountID = regexp.MustCompile(`^[0-9]{12}$`)
 
+// ebsShareable checks the names of groups or of accounts in a request. A stored
+// name is one or the other by its form.
+func ebsShareable(groups bool, names ...string) error {
+	for _, name := range names {
+		if groups != (name == ebsEveryone) || !groups && !ebsAccountID.MatchString(name) {
+			return ebsRefuse("InvalidUserID.Malformed", "An account ID has 12 digits, and the only group is all.")
+		}
+	}
+	return nil
+}
+
 // shareEBSSnapshot adds and removes accounts, or everyone, that may create
 // volumes from a snapshot.
 func shareEBSSnapshot(tx *sql.Tx, now time.Time, region, id string, add, remove []string) error {
 	s, err := ebsSnapshot(tx, region, id, now)
 	if err != nil {
 		return err
-	}
-	for _, account := range slices.Concat(add, remove) {
-		if account != ebsEveryone && !ebsAccountID.MatchString(account) {
-			return ebsRefuse("InvalidUserID.Malformed", "An account ID has 12 digits, and the only group is all.")
-		}
 	}
 	if len(add) > 0 && s.StorageTier == ebsArchive {
 		return ebsRefuse("IncorrectState", "The snapshot '%s' is archived and cannot be shared.", id)

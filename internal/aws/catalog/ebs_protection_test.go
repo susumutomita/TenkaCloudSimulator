@@ -184,7 +184,7 @@ func TestLockedSnapshotsCannotBeDeleted(t *testing.T) {
 	kept := func() {
 		t.Helper()
 		l.change(func(tx *sql.Tx) error {
-			if deleted, err := expireEBSSnapshot(tx, l.now, "us-east-1", id); err != nil || deleted {
+			if deleted, err := rbinRules(nil).expire(tx, l.now, "us-east-1", id); err != nil || deleted {
 				t.Fatal("a policy deleted a locked snapshot", err)
 			}
 			if err := DeleteEBS(tx, l.now, "snapshot", "us-east-1", id); err == nil {
@@ -258,7 +258,9 @@ func TestArchivedAndSharedSnapshots(t *testing.T) {
 	l.ec2(200, "ModifySnapshotAttribute", id+"&CreateVolumePermission.Add.1.Group=all&CreateVolumePermission.Add.2.UserId=111122223333")
 	l.ec2(200, "ModifySnapshotAttribute", id+"&OperationType=add&UserId.1=444455556666")
 	l.ec2(200, "ModifySnapshotAttribute", id+"&OperationType=remove&UserId.1=111122223333")
-	l.ec2(400, "ModifySnapshotAttribute", id+"&OperationType=add&UserId.1=12", "InvalidUserID.Malformed")
+	for _, wrong := range []string{"&OperationType=add&UserId.1=12", "&OperationType=add&UserId.1=all", "&OperationType=add&UserGroup.1=111122223333", "&CreateVolumePermission.Add.1.UserId=all"} {
+		l.ec2(400, "ModifySnapshotAttribute", id+wrong, "InvalidUserID.Malformed")
+	}
 	l.ec2(400, "ModifySnapshotAttribute", id+"&CreateVolumePermission.Add.1.UserId=111122223333&CreateVolumePermission.Remove.1.UserId=444455556666", "InvalidParameterCombination")
 	shared("<group>all<", "444455556666", "!111122223333")
 

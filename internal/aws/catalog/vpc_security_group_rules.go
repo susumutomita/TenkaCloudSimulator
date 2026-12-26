@@ -244,7 +244,10 @@ func (q *request) sgChange(group string, change func(tx *sql.Tx, vpc string, hav
 		if have, err = change(tx, found.VPCID, have); err != nil {
 			return err
 		}
-		return sgFits(tx, have, row{})
+		if err := sgFits(tx, have, row{}); err != nil {
+			return err
+		}
+		return withinBudget(tx) // The changes write their rows without this check.
 	})
 }
 
@@ -364,7 +367,10 @@ func (q *request) sgAuthorize() (map[string]any, error) {
 			if err := q.sgRefer(tx, vpc, r); err != nil {
 				return nil, err
 			}
-			if err := insertNewResource(tx, sgRuleResources[0], &r, nil); err != nil {
+			if err := admitNewResource(tx, sgRuleResources[0], &r, nil); err != nil {
+				return nil, err
+			}
+			if err := insertUnchecked(tx, r); err != nil {
 				return nil, err
 			}
 			have, made = append(have, r), append(made, q.sgAnswer(r))
@@ -484,7 +490,7 @@ func (q *request) sgModify() (map[string]any, error) {
 			if err := q.sgRefer(tx, vpc, have[at]); err != nil {
 				return nil, err
 			}
-			if err := updateRow(tx, have[at]); err != nil {
+			if err := updateUnchecked(tx, have[at]); err != nil {
 				return nil, err
 			}
 		}
@@ -527,16 +533,20 @@ func (q *request) sgDescribeRules() (map[string]any, error) {
 			}
 			rules = append(rules, rule)
 		}
+		described := map[int]bool{}
 		for _, rule := range rules {
 			at := sgFind(have, rule)
 			if at < 0 {
 				return nil, sgMissing()
 			}
+			if described[at] {
+				return nil, invalid("The request describes the rule %s twice.", have[at].ID)
+			}
+			described[at] = true
 			rule.write(&have[at], q.e.cfg.Account)
-			if err := updateRow(tx, have[at]); err != nil {
+			if err := updateUnchecked(tx, have[at]); err != nil {
 				return nil, err
 			}
-			have[at].Generation++
 		}
 		return have, nil
 	})

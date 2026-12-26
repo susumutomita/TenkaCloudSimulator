@@ -3,6 +3,7 @@ package catalog
 import (
 	"crypto/rand"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"maps"
@@ -220,10 +221,11 @@ func (q *request) eniSecure(tx *sql.Tx, r *row, groups []string) error {
 type addressPool struct {
 	blocks, reserved []netip.Prefix
 	used             map[netip.Addr]bool
+	next             netip.Addr // the first IPv4 address that lowestIPv4 has not seen
 }
 
 // take gives the wanted addresses, choosing where one is "", and more chosen ones.
-func (p addressPool) take(wanted []string, more int64, choose func() (netip.Addr, bool)) ([]string, error) {
+func (p *addressPool) take(wanted []string, more int64, choose func() (netip.Addr, bool)) ([]string, error) {
 	// The given addresses come first, so that no choice takes one of them.
 	given := make([]netip.Addr, len(wanted)+int(more))
 	for i, text := range wanted {
@@ -256,21 +258,36 @@ func (p addressPool) take(wanted []string, more int64, choose func() (netip.Addr
 	return out, nil
 }
 
-func (p addressPool) free(block netip.Prefix, address netip.Addr) bool {
+func (p *addressPool) free(block netip.Prefix, address netip.Addr) bool {
 	return !p.used[address] && !ec2KeepsAddress(block, address) && !slices.ContainsFunc(p.reserved, func(r netip.Prefix) bool { return r.Contains(address) })
 }
 
-func (p addressPool) lowestIPv4() (netip.Addr, bool) {
+// lowestIPv4 goes on after the address that it gave before, and past a
+// reservation at once: a subnet has up to 65,536 addresses.
+func (p *addressPool) lowestIPv4() (netip.Addr, bool) {
 	block := p.blocks[0]
-	for address := block.Addr(); block.Contains(address); address = address.Next() {
+	if !p.next.IsValid() {
+		p.next = block.Addr()
+	}
+	for block.Contains(p.next) {
+		address := p.next
+		p.next = address.Next()
 		if p.free(block, address) {
 			return address, true
+		}
+		for _, reserved := range p.reserved {
+			if reserved.Contains(address) {
+				raw := reserved.Masked().Addr().As4()
+				binary.BigEndian.PutUint32(raw[:], binary.BigEndian.Uint32(raw[:])|(1<<(32-reserved.Bits())-1))
+				p.next = netip.AddrFrom4(raw).Next()
+				break
+			}
 		}
 	}
 	return netip.Addr{}, false
 }
 
-func (p addressPool) randomIPv6() (netip.Addr, bool) {
+func (p *addressPool) randomIPv6() (netip.Addr, bool) {
 	for _, block := range p.blocks[1:] {
 		for range 64 { // a repetition is rare, unless a reservation takes nearly all
 			raw := block.Addr().As16()

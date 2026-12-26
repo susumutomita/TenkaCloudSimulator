@@ -253,12 +253,25 @@ func ebsChangeSnapshotAttribute(q *request, tx *sql.Tx, id string) (map[string]a
 	for member, operation := range map[string]string{"Add": "add", "Remove": "remove"} {
 		items, _ := lookupPath(q.input, "CreateVolumePermission."+member).([]any)
 		for _, item := range items {
-			for _, account := range item.(map[string]any) { // UserId, Group or both
-				changes[operation] = append(changes[operation], dataText(account))
+			item := item.(map[string]any) // UserId, Group or both
+			for _, member := range []string{"UserId", "Group"} {
+				if name, sent := item[member]; sent {
+					if err := ebsShareable(member == "Group", dataText(name)); err != nil {
+						return nil, err
+					}
+					changes[operation] = append(changes[operation], dataText(name))
+				}
 			}
 		}
 	}
-	named := slices.Concat(crStrings(q.input["UserIds"]), crStrings(q.input["GroupNames"]))
+	users, groups := crStrings(q.input["UserIds"]), crStrings(q.input["GroupNames"])
+	if err := ebsShareable(false, users...); err != nil {
+		return nil, err
+	}
+	if err := ebsShareable(true, groups...); err != nil {
+		return nil, err
+	}
+	named := slices.Concat(users, groups)
 	operation := dataText(q.input["OperationType"])
 	if (operation == "") != (len(named) == 0) {
 		return nil, ebsRefuse("InvalidParameterCombination", "Send OperationType together with UserId or UserGroup.")

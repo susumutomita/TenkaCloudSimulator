@@ -548,10 +548,17 @@ func blockDigest(blocks map[int64][]byte) string {
 // deleted through Amazon EC2, or that is locked there, is no reason to keep the
 // others.
 func deletePoints(tx *sql.Tx, now time.Time, region string, points []recoveryPoint) error {
+	if len(points) == 0 {
+		return nil
+	}
+	rules, err := rbinRulesOf(tx, region)
+	if err != nil {
+		return err
+	}
 	for _, point := range points {
 		for _, disk := range point.Disks {
 			var refused *EBSFailure
-			if err := DeleteEBS(tx, now, "snapshot", region, disk.Snapshot); err != nil && !errors.As(err, &refused) {
+			if err := rules.delete(tx, now, "snapshot", region, disk.Snapshot); err != nil && !errors.As(err, &refused) {
 				return err
 			}
 		}

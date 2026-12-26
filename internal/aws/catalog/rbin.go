@@ -75,22 +75,32 @@ func rbinRead(document map[string]any) (rule rbinRule, err error) {
 	return rule, json.Unmarshal(raw, &rule)
 }
 
-// rbinDays is how long Recycle Bin keeps a resource of an EBS kind that is
-// deleted now, or 0 when no rule matches it.
-func rbinDays(db querier, region, kind string, tags map[string]string) (days int, err error) {
+// rbinRules are the rules of a Region. Who deletes many resources reads them once:
+// there are up to 250 of 64 KiB.
+type rbinRules []rbinRule
+
+func rbinRulesOf(db querier, region string) (rbinRules, error) {
 	stored, err := list(db, rbinModel, region, "rule", "")
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
+	rules := make(rbinRules, len(stored))
+	for i, r := range stored {
+		if rules[i], err = rbinRead(r.Document); err != nil {
+			return nil, err
+		}
+	}
+	return rules, nil
+}
+
+// days is how long Recycle Bin keeps a resource of an EBS kind that is deleted
+// now, or 0 when no rule matches it.
+func (rules rbinRules) days(kind string, tags map[string]string) (days int) {
 	has := func(tag rbinTag) bool {
 		value, set := tags[tag.ResourceTagKey]
 		return set && value == tag.ResourceTagValue
 	}
-	for _, r := range stored {
-		rule, err := rbinRead(r.Document)
-		if err != nil {
-			return 0, err
-		}
+	for _, rule := range rules {
 		matches := slices.ContainsFunc(rule.ResourceTags, has)
 		if len(rule.ResourceTags) == 0 {
 			matches = !slices.ContainsFunc(rule.ExcludeResourceTags, has)
@@ -99,7 +109,7 @@ func rbinDays(db querier, region, kind string, tags map[string]string) (days int
 			days = max(days, rule.RetentionPeriod.RetentionPeriodValue)
 		}
 	}
-	return days, nil
+	return days
 }
 
 func rbinState(message string) error {
