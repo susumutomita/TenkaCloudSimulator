@@ -183,6 +183,11 @@ a local service. This is off by default.
 The AWS Emulator does not run Lambda functions with a container image. With
 [`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
 Tenka runs these images in a local container engine. This is also off by default.
+The names of AWS services in the function's Region lead to the simulator there.
+
+When the emulator gives a function URL or its container registry an address on this
+computer, Tenka [serves that address](docs/aws-service-routing.md#addresses-of-function-urls-and-of-the-registry),
+on the loopback only.
 
 One kind of start turns these choices on by itself: with `--state :memory:`,
 `--aws-emulator-dir`, `--aws-sdk-dir` and the routes `*=aws-emulator` and
