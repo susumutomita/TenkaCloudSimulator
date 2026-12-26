@@ -69,7 +69,7 @@ The simulator keeps at most 64 MiB of file data and 50,000 files and data blocks
 | --- | --- | --- |
 | [CreateFileSystem](https://docs.aws.amazon.com/fsx/latest/APIReference/API_CreateFileSystem.html) | Stores the file system ([States](#states)). An OpenZFS file system gets its root volume in the same transaction. | `fsx:CreateFileSystem` on the file system. AWS also asks for `fsx:TagResource` on a file system that is created with tags; the simulator does not check that yet. |
 | [DescribeFileSystems](https://docs.aws.amazon.com/fsx/latest/APIReference/API_DescribeFileSystems.html) | Lists the file systems of the Region, or the named ones. | `fsx:DescribeFileSystems` on `file-system/*` of the Region; AWS asks for `*` |
-| [UpdateFileSystem](https://docs.aws.amazon.com/fsx/latest/APIReference/API_UpdateFileSystem.html) | Changes the settings of an OpenZFS file system; new hardware values are recorded and wait ([Updates](#updates)). | `fsx:UpdateFileSystem` on the file system |
+| [UpdateFileSystem](https://docs.aws.amazon.com/fsx/latest/APIReference/API_UpdateFileSystem.html) | Changes settings on Lustre and OpenZFS file systems; new hardware values are recorded and wait ([Updates](#updates)). | `fsx:UpdateFileSystem` on the file system |
 | [DeleteFileSystem](https://docs.aws.amazon.com/fsx/latest/APIReference/API_DeleteFileSystem.html) | Takes the final backup, if any, deletes the file system with its volumes, snapshots and files and answers `DELETING`. | `fsx:DeleteFileSystem` on the file system; for a final backup also `fsx:CreateBackup` on the backup and on the file system, and `fsx:TagResource` on the backup for `FinalBackupTags` |
 | [CreateVolume](https://docs.aws.amazon.com/fsx/latest/APIReference/API_CreateVolume.html) | Creates an OpenZFS volume below `ParentVolumeId`, empty or with the files of `OriginSnapshot`. | `fsx:CreateVolume` on the volume and on the snapshot in `OriginSnapshot`; `fsx:TagResource` on the volume if the request has tags |
 | [DescribeVolumes](https://docs.aws.amazon.com/fsx/latest/APIReference/API_DescribeVolumes.html) | Lists the volumes of the Region, or the named ones. The filters are `file-system-id` and `storage-virtual-machine-id`, which matches nothing. | `fsx:DescribeVolumes` on `*` |
@@ -137,7 +137,11 @@ A [snapshot](https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/snapshots-openz
 
 ## Updates
 
-UpdateFileSystem serves OpenZFS file systems. A Lustre file system and the configurations of the other types answer `UnsupportedOperation`.
+### Lustre
+
+[UpdateFileSystemLustreConfiguration](https://docs.aws.amazon.com/fsx/latest/APIReference/API_UpdateFileSystemLustreConfiguration.html) accepts `WeeklyMaintenanceStartTime` (UTC, day 1–7 and HH:MM) and [`DataCompressionType`](https://docs.aws.amazon.com/fsx/latest/LustreGuide/data-compression.html) (`NONE` or `LZ4`). Persistent deployments also accept `DailyAutomaticBackupStartTime` (UTC, HH:MM) and `AutomaticBackupRetentionDays` (0–90). Scratch deployments refuse either backup setting. The simulator stores these settings without scheduling maintenance or backups or compressing files. It does not compare the two windows. An unsupported change rejects the whole request.
+
+### OpenZFS
 
 `AutomaticBackupRetentionDays`, `CopyTagsToBackups`, `CopyTagsToVolumes`, `DailyAutomaticBackupStartTime` and `WeeklyMaintenanceStartTime` change at once. The simulator does not compare the two times with each other.
 
@@ -167,7 +171,7 @@ Versions of the simulator before this one recorded backups as `FAILED`. Those st
 
 - [CreateVolumeFromBackup](https://docs.aws.amazon.com/fsx/latest/APIReference/API_CreateVolumeFromBackup.html), which AWS has for ONTAP volumes only, CopyBackup, CopySnapshotAndUpdateVolume, storage virtual machines, file system aliases and data repository tasks answer HTTP 501 `UnknownOperationException`.
 - `SecurityGroupIds` and more than one subnet ID are refused. The subnet ID is not looked up.
-- Updates of Lustre file systems.
+- Lustre updates to storage, networking, throughput, metadata, read caches, logging, root squash and import policies.
 - Administrative actions of volumes: UpdateVolume changes the record at once and reports none.
 
 ## Verification
