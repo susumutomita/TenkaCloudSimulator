@@ -77,8 +77,13 @@ type Change struct {
 	Resource func(id string) (map[string]any, error)
 	// Referrers returns the other resources of a full type that refer to an ID.
 	Referrers func(id, resourceType string) ([]map[string]any, error)
+	// Users returns the other resources of a full type that refer to a child of
+	// an ID.
+	Users func(id, resourceType string) ([]map[string]any, error)
 	// Used reports whether another resource needs this one, as in Ref.InUse.
 	Used func() (bool, error)
+
+	taken map[any]string // who has each static private address, see addressFree
 }
 
 // ResourceType is one reviewed ARM resource type.
@@ -112,8 +117,12 @@ type ResourceType struct {
 	Check func(*Change) error
 	// Form lists dotted request fields the console create form offers.
 	Form []string
-	// Defaults prefills console form fields ("$tenant" or literals).
+	// Defaults prefills console form fields ("$tenant" or literals). The form
+	// sends those that are no field of it as they are.
 	Defaults map[string]any
+	// NoForm says that a create request needs elements for which a form of single
+	// fields has no place, so the console names the API instead.
+	NoForm bool
 	// Global says that the only location of the type is "global".
 	Global bool
 	// Set names a collection that several types of one parent form, such as

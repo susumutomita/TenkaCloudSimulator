@@ -25,7 +25,7 @@ var (
 )
 
 var gatewayTypes = []*ResourceType{
-	{Name: "applicationGateways", Title: "Application gateways", Limit: 50, NamePattern: networkName,
+	{Name: "applicationGateways", Title: "Application gateways", NoForm: true, Limit: 50, NamePattern: networkName,
 		Generate: map[string]any{"properties.resourceGuid": "$uuid"},
 		Unsupported: map[string]string{
 			"properties.authenticationCertificates":                                             "they belong to the retired v1 SKUs.",
@@ -66,7 +66,7 @@ var gatewayTypes = []*ResourceType{
 		Check: gatewayCheck, Form: []string{}},
 	{Name: "ApplicationGatewayWebApplicationFirewallPolicies", Title: "WAF policies", Limit: 50, NamePattern: wafPolicyName,
 		Derived: map[string]Derive{"properties.applicationGateways": gatewaysWith, "properties.httpListeners": usersOf("httpListeners"), "properties.pathBasedRules": usersOf("pathRules")},
-		Check:   wafPolicyCheck, Form: []string{"properties.managedRules.managedRuleSets"},
+		Check:   wafPolicyCheck, Form: []string{},
 		Defaults: map[string]any{"properties.managedRules.managedRuleSets": []any{map[string]any{"ruleSetType": "OWASP", "ruleSetVersion": "3.2"}}}},
 }
 

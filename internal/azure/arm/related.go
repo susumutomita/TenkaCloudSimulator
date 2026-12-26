@@ -2,7 +2,6 @@ package arm
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -163,44 +162,74 @@ func identifiers(list []map[string]any) []any {
 // a resource: for "ipConfigurations" and the reference
 // "properties.ipConfigurations[].properties.subnet.id" the IP configurations. A
 // reference without such a member is not counted.
-func users(db querier, key string, holders []string) ([]any, error) {
-	result, err := db.Query("SELECT s.document, r.path FROM azure_arm_references r JOIN azure_arm_resources s ON s.key=r.source WHERE r.target=? ORDER BY s.seq, r.path", key)
+func (q *request) users(db querier, key string, holders []string) ([]any, error) {
+	result, err := db.Query("SELECT r.source, r.path FROM azure_arm_references r JOIN azure_arm_resources s ON s.key=r.source WHERE r.target=? ORDER BY s.seq, r.path", key)
 	if err != nil {
 		return nil, err
 	}
 	defer result.Close()
-	var out []any
+	var uses [][2]string
 	for result.Next() {
-		var written, path string
-		if err := result.Scan(&written, &path); err != nil {
+		var source, path string
+		if err := result.Scan(&source, &path); err != nil {
 			return nil, err
 		}
-		member := splitRef(path)
-		at := slices.IndexFunc(member, func(name string) bool { return slices.Contains(holders, name) }) + 1
-		if at == 0 {
-			continue
+		if slices.ContainsFunc(splitRef(path), func(name string) bool { return slices.Contains(holders, name) }) {
+			uses = append(uses, [2]string{source, path})
 		}
-		if member[at] == "[]" {
-			at++
+	}
+	if err := result.Err(); err != nil {
+		return nil, err
+	}
+	var out []any
+	for _, use := range uses {
+		elements, ok := q.holding[use]
+		if !ok {
+			if elements, err = elementsOf(db, use[0], splitRef(use[1]), holders); err != nil {
+				return nil, err
+			}
+			if q.holding == nil {
+				q.holding = map[[2]string]map[string][]any{}
+			}
+			q.holding[use] = elements
 		}
-		var document map[string]any
-		if err := json.Unmarshal([]byte(written), &document); err != nil {
-			return nil, err
-		}
-		for _, element := range objects(document, member[:at]) {
-			if slices.ContainsFunc(collect(element, member[at:]), func(id string) bool { return strings.EqualFold(id, key) }) {
-				out = append(out, map[string]any{"id": element["id"]})
+		out = append(out, elements[key]...)
+	}
+	return out, nil
+}
+
+// elementsOf returns, for each resource that a reference of a document names,
+// the elements that name it. A list needs the same document for each of its
+// items, so the request keeps them.
+func elementsOf(db querier, source string, member, holders []string) (map[string][]any, error) {
+	found, err := find(db, source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil // It was deleted just now.
+	}
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(member, func(name string) bool { return slices.Contains(holders, name) }) + 1
+	if member[at] == "[]" {
+		at++
+	}
+	out := map[string][]any{}
+	for _, element := range objects(found.Document, member[:at]) {
+		named := collect(element, member[at:])
+		for i, id := range named {
+			if key := strings.ToLower(id); !slices.ContainsFunc(named[:i], func(other string) bool { return strings.EqualFold(other, id) }) {
+				out[key] = append(out[key], map[string]any{"id": element["id"]})
 			}
 		}
 	}
-	return out, result.Err()
+	return out, nil
 }
 
 // userOf derives the first element that uses a resource, usersOf all of them. A
 // resource without users has no such member.
 func userOf(holders ...string) Derive {
-	return func(_ *request, db querier, key string) (any, error) {
-		list, err := users(db, key, holders)
+	return func(q *request, db querier, key string) (any, error) {
+		list, err := q.users(db, key, holders)
 		if err != nil || len(list) == 0 {
 			return nil, err
 		}
@@ -209,8 +238,8 @@ func userOf(holders ...string) Derive {
 }
 
 func usersOf(holders ...string) Derive {
-	return func(_ *request, db querier, key string) (any, error) {
-		list, err := users(db, key, holders)
+	return func(q *request, db querier, key string) (any, error) {
+		list, err := q.users(db, key, holders)
 		if err != nil || len(list) == 0 {
 			return nil, err
 		}

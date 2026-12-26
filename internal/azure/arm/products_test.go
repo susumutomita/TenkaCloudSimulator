@@ -77,6 +77,7 @@ func TestNetworkChecks(t *testing.T) {
 		{"no prefixes", "", vnetPath + netAPI, vnet(), 400, "InvalidAddressSpace"},
 		{"bad prefix", "", vnetPath + netAPI, vnet("10.0.0.0/33"), 400, "InvalidAddressPrefixFormat"},
 		{"host bits", "", vnetPath + netAPI, vnet("10.0.0.1/16"), 400, "InvalidAddressPrefixFormat"},
+		{"IPv4 as IPv6", "", vnetPath + netAPI, vnet("10.0.0.0/16", "::ffff:10.0.0.0/112"), 400, "InvalidAddressPrefixFormat"},
 		{"overlap", "", vnetPath + netAPI, vnet("10.0.0.0/16", "10.0.128.0/17"), 400, "NetcfgInvalidAddressSpace"},
 		{"ddos", "", vnetPath + netAPI, withProps(vnet("10.0.0.0/16"), "enableDdosProtection", true), 400, "InvalidRequestFormat"},
 		{"dns", "", vnetPath + netAPI, withProps(vnet("10.0.0.0/16"), "dhcpOptions", map[string]any{"dnsServers": []any{"dns.example"}}), 400, "InvalidRequestContent"},

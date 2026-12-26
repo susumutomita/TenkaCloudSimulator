@@ -261,8 +261,12 @@ func (e *Engine) add(p *Provider, model *Model) error {
 			}
 		}
 		for _, path := range bt.spec.Form {
-			if _, err := e.field(bt, path); err != nil {
+			field, err := e.field(bt, path)
+			if err != nil {
 				return err
+			}
+			if field.Type == "object" || field.Type == "array:object" {
+				return fmt.Errorf("azure ARM type %s form field %s is not a value that can be typed", bt.full, path)
 			}
 		}
 		e.types[bt.key] = bt
@@ -582,6 +586,8 @@ type request struct {
 	token   string
 	body    map[string]any
 	now     time.Time
+	// holding are the results of elementsOf for a source and a path.
+	holding map[[2]string]map[string][]any
 }
 
 // prepare authenticates, validates parameters, authorizes the subscription

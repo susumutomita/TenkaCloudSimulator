@@ -39,6 +39,7 @@ type TypeDescriptor struct {
 	Fields     []FieldDescriptor              `json:"fields"`
 	Defaults   map[string]any                 `json:"defaults,omitempty"`
 	References []string                       `json:"references,omitempty"`
+	NoForm     bool                           `json:"noForm,omitempty"`
 }
 
 // Descriptor is the capability entry of one resource provider.
@@ -67,7 +68,7 @@ func (e *Engine) Describe() []Descriptor {
 		sort.Strings(d.Operations)
 		for _, t := range p.spec.Types {
 			bt := e.types[strings.ToLower(p.spec.Namespace+"/"+t.Name)]
-			td := TypeDescriptor{Type: bt.full, Name: t.Name, Title: t.Title, Limit: t.Limit, GlobalName: t.GlobalName, Operations: map[string]OperationDescriptor{}, Fields: []FieldDescriptor{}}
+			td := TypeDescriptor{Type: bt.full, Name: t.Name, Title: t.Title, Limit: t.Limit, GlobalName: t.GlobalName, NoForm: t.NoForm, Operations: map[string]OperationDescriptor{}, Fields: []FieldDescriptor{}}
 			// A type with one resource of a fixed name is not a choice, so its
 			// children count as those of the type above it.
 			td.Single = bt.single()

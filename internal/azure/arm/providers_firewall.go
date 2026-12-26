@@ -213,10 +213,11 @@ func firewallPolicyCheck(c *Change) error {
 			return unsuitable("'%s' is not an IP address, prefix or range.", address)
 		}
 	}
-	// The policies above this one were all written without a loop, so only this
-	// policy can close one.
+	seen := map[string]bool{strings.ToLower(text(c.Document, "id")): true}
 	for base := text(c.Document, "properties.basePolicy.id"); base != ""; {
-		if strings.EqualFold(base, text(c.Document, "id")) {
+		if key := strings.ToLower(base); !seen[key] {
+			seen[key] = true
+		} else {
 			return unsuitable("The policy '%s' cannot be its own base policy.", c.Name)
 		}
 		above, err := c.Resource(base)

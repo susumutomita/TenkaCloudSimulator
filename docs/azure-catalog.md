@@ -135,7 +135,9 @@ are unique within the environment. These are local limits, not Azure quotas.
 Choose **Azure → Services → Resource Manager**. The Azure-styled view lists
 resource groups and every reviewed type, selects the resource group and parent,
 creates resources from the official form fields, shows the stored JSON, and
-deletes with an inline confirmation. It uses the same native ARM requests and
+deletes with an inline confirmation. Application gateways, private endpoints,
+private link services, Bastion hosts, VPN gateways and VPN connections need lists
+of nested settings, so the view shows and deletes them but does not create them. It uses the same native ARM requests and
 descriptors. At 390 px the type menu collapses behind a disclosure button.
 Complex official members remain available through SDKs and the API reference.
 

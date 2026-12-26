@@ -35,6 +35,7 @@ func TestFirewallPolicies(t *testing.T) {
 		{"policy", "", basePath + netAPI, policy(``), 201, ""},
 		{"child", "", netPath + "firewallPolicies/child" + netAPI, policy(`"basePolicy":{"id":"NET/firewallPolicies/base"},"dnsSettings":{"servers":["10.0.0.4"]},"snat":{"privateRanges":["IANAPrivateRanges","10.0.0.0/8"]}`), 201, ""},
 		{"loop", "", basePath + netAPI, policy(`"basePolicy":{"id":"NET/firewallPolicies/child"}`), 400, "InvalidRequestFormat"},
+		{"loop through another spelling", "", basePath + netAPI, policy(`"basePolicy":{"id":"NET/firewallPolicies/chİld"}`), 400, "InvalidResourceReference"},
 		{"inspection", "", basePath + netAPI, policy(`"intrusionDetection":{"mode":"Alert"}`), 400, "InvalidRequestContent"},
 		{"basic", "", netPath + "firewallPolicies/small" + netAPI, policy(`"sku":{"tier":"Basic"},"threatIntelMode":"Deny"`), 400, "InvalidRequestFormat"},
 		{"rules", "", at, object(ruleGroup), 201, ""},

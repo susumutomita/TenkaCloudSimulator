@@ -189,9 +189,52 @@ func (c *Change) privateAddress(config map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if address, err := netip.ParseAddr(written); err != nil || !assignable(list, address) {
+	address, err := netip.ParseAddr(written)
+	if err != nil || !assignable(list, address) {
 		return fail(400, "PrivateIPAddressNotInSubnet", "The private address '%s' is not an address that can be assigned in the subnet '%s'.", written, id)
 	}
+	return c.addressFree(id, address)
+}
+
+// staticHolders are the members of each type with static private addresses.
+var staticHolders = map[string]string{
+	balancerType:    "properties.frontendIPConfigurations[].properties",
+	gatewayType:     "properties.frontendIPConfigurations[].properties",
+	linkServiceType: "properties.ipConfigurations[].properties",
+}
+
+// addressFree takes a static address of a subnet for one IP configuration.
+func (c *Change) addressFree(subnet string, address netip.Addr) error {
+	type place struct {
+		subnet  string
+		address netip.Addr
+	}
+	if c.taken == nil {
+		c.taken = map[any]string{}
+	}
+	// The subnets of a resource are in one virtual network, so this reads the
+	// others once.
+	if network := strings.ToLower(networkOf(subnet)); c.taken[network] == "" {
+		c.taken[network] = network
+		for _, resourceType := range sortedKeys(staticHolders) {
+			others, err := c.Users(network, resourceType)
+			if err != nil {
+				return err
+			}
+			for _, other := range others {
+				for _, holder := range objects(other, splitRef(staticHolders[resourceType])) {
+					if held, err := netip.ParseAddr(text(holder, "privateIPAddress")); err == nil {
+						c.taken[place{strings.ToLower(text(holder, "subnet.id")), held}] = text(other, "id")
+					}
+				}
+			}
+		}
+	}
+	at := place{strings.ToLower(subnet), address}
+	if owner := c.taken[at]; owner != "" {
+		return fail(400, "PrivateIPAddressIsAllocated", "The private address '%s' of the subnet '%s' is already allocated to '%s'.", address, subnet, owner)
+	}
+	c.taken[at] = c.Name
 	return nil
 }
 

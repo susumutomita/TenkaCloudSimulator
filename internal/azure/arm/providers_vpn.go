@@ -32,7 +32,7 @@ var vpnGenerations = map[string][]string{
 }
 
 var vpnTypes = []*ResourceType{
-	{Name: "virtualNetworkGateways", Title: "VPN gateways", Limit: 50, NamePattern: networkName,
+	{Name: "virtualNetworkGateways", Title: "VPN gateways", NoForm: true, Limit: 50, NamePattern: networkName,
 		Generate: map[string]any{"properties.resourceGuid": "$uuid", "properties.vpnType": initially{"RouteBased"}, "properties.enableBgp": false, "properties.activeActive": false,
 			"properties.bgpSettings.asn": initially{int64(defaultASN)}},
 		Unsupported: map[string]string{
@@ -69,7 +69,7 @@ var vpnTypes = []*ResourceType{
 		},
 		Check: localGatewayCheck, Form: []string{"properties.gatewayIpAddress", "properties.localNetworkAddressSpace.addressPrefixes"},
 		Defaults: map[string]any{"properties.gatewayIpAddress": "192.0.2.1", "properties.localNetworkAddressSpace.addressPrefixes": []any{"192.168.0.0/24"}}},
-	{Name: "connections", Title: "VPN connections", Limit: 50, NamePattern: networkName,
+	{Name: "connections", Title: "VPN connections", NoForm: true, Limit: 50, NamePattern: networkName,
 		Generate: map[string]any{"properties.resourceGuid": "$uuid", "properties.enableBgp": false, "properties.usePolicyBasedTrafficSelectors": false,
 			"properties.connectionMode": "Default"},
 		Unsupported: map[string]string{

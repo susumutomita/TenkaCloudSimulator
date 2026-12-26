@@ -330,6 +330,16 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		change.Referrers = func(id, resourceType string) ([]map[string]any, error) {
 			return referrers(tx, strings.ToLower(id), strings.ToLower(resourceType), q.key())
 		}
+		change.Users = func(id, resourceType string) ([]map[string]any, error) {
+			// The character after the slash is the zero.
+			list, err := rows(tx, "type=? AND key<>? AND key IN (SELECT source FROM azure_arm_references WHERE target>? AND target<?) ORDER BY seq",
+				strings.ToLower(resourceType), q.key(), id+"/", id+"0")
+			documents := make([]map[string]any, len(list))
+			for i, r := range list {
+				documents[i] = r.Document
+			}
+			return documents, err
+		}
 		change.Used = func() (bool, error) {
 			var count int
 			err := tx.QueryRow("SELECT count(*) FROM azure_arm_references WHERE target=? AND source<>? AND in_use<>''", q.key(), q.key()).Scan(&count)
@@ -702,12 +712,17 @@ type target struct {
 // parseID returns the lower-case key and type key of an ARM resource ID in
 // the configured subscription.
 func (q *request) parseID(id string) (string, string, bool) {
-	parts := splitPath(strings.ToLower(id))
-	if len(parts) < 4 || parts[0] != "subscriptions" || parts[1] != q.e.cfg.Subscription || parts[2] != "resourcegroups" || !strings.HasPrefix(id, "/") {
+	key := strings.ToLower(id)
+	parts := splitPath(key)
+	// The checks compare the ID as it was written, so it must be the ID of the
+	// resource: without a last slash, and without letters such as U+0130, whose
+	// lower-case form is a different name.
+	if len(parts) < 4 || parts[0] != "subscriptions" || parts[1] != q.e.cfg.Subscription || parts[2] != "resourcegroups" ||
+		key != "/"+strings.Join(parts, "/") || !strings.EqualFold(id, key) {
 		return "", "", false
 	}
 	if len(parts) == 4 {
-		return "/" + strings.Join(parts, "/"), "microsoft.resources/resourcegroups", true
+		return key, "microsoft.resources/resourcegroups", true
 	}
 	if len(parts) < 8 || parts[4] != "providers" || len(parts)%2 != 0 {
 		return "", "", false
@@ -716,7 +731,7 @@ func (q *request) parseID(id string) (string, string, bool) {
 	for i := 6; i < len(parts); i += 2 {
 		types = append(types, parts[i])
 	}
-	return "/" + strings.Join(parts, "/"), strings.Join(types, "/"), true
+	return key, strings.Join(types, "/"), true
 }
 
 // references resolves every reviewed reference to a live catalog resource

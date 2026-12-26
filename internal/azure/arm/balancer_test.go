@@ -116,6 +116,7 @@ func TestLoadBalancerRules(t *testing.T) {
 	h.vnet(vnetPath, "10.0.0.0/16")
 	h.vnet(vnetPath+"b", "10.1.0.0/16")
 	h.subnet(vnetPath, "app", "10.0.1.0/24")
+	h.subnet(vnetPath, "GatewaySubnet", "10.0.2.0/24")
 	h.address("one", "Standard")
 	// change edits one part of a valid document.
 	change := func(old, with string) map[string]any {
@@ -147,13 +148,19 @@ func TestLoadBalancerRules(t *testing.T) {
 		{"reserved address", "", at, internal(app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.3"`, every), 400, "PrivateIPAddressNotInSubnet"},
 		{"last address", "", at, internal(app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.255"`, every), 400, "PrivateIPAddressNotInSubnet"},
 		{"static without address", "", at, internal(app+`,"privateIPAllocationMethod":"Static"`, every), 400, "InvalidRequestFormat"},
+		{"reserved subnet", "", at, internal(`"subnet":{"id":"VNET/subnets/GatewaySubnet"}`, every), 400, "InvalidRequestFormat"},
+		{"reserved subnet with a slash", "", at, internal(`"subnet":{"id":"VNET/subnets/GatewaySubnet/"}`, every), 400, "InvalidResourceReference"},
+		{"address twice", "", at, internal(app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.4"}},{"name":"second","properties":{`+app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.4"`, every), 400, "PrivateIPAddressIsAllocated"},
 		{"high availability ports", "", at, internal(app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.4"`, every), 201, ""},
+		{"the same address again", "", at, internal(app+`,"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.4"`, every), 200, ""},
+		{"address of another", "", netPath + "loadBalancers/other" + netAPI, object(`{"location":"eastus","properties":{"frontendIPConfigurations":[{"name":"front","properties":{"subnet":{"id":"VNET/subnets/APP"},"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.4"}}]}}`), 400, "PrivateIPAddressIsAllocated"},
+		{"next address", "", netPath + "loadBalancers/other" + netAPI, object(`{"location":"eastus","properties":{"frontendIPConfigurations":[{"name":"front","properties":{"subnet":{"id":"VNET/subnets/APP"},"privateIPAllocationMethod":"Static","privateIPAddress":"10.0.1.5"}}]}}`), 201, ""},
 		{"subnet in use", "DELETE", vnetPath + "/subnets/app" + netAPI, nil, 409, "InUseSubnetCannotBeDeleted"},
 		{"pool in another network", "", lbPath + "/backendAddressPools/pool" + netAPI, object(`{"properties":{"virtualNetwork":{"id":"VNETb"},"loadBalancerBackendAddresses":[{"name":"a","properties":{"ipAddress":"10.1.0.4"}}]}}`), 400, "InvalidRequestFormat"},
 		{"pool", "", lbPath + "/backendAddressPools/pool" + netAPI, object(`{"properties":{"virtualNetwork":{"id":"VNET"},"loadBalancerBackendAddresses":[{"name":"a","properties":{"ipAddress":"10.0.0.4"}}]}}`), 201, ""},
 	})
 	subnet := expect(t, h.do("GET", vnetPath+"/subnets/app"+netAPI, nil), 200, "")
-	if got := ids(subnet.body, "properties.ipConfigurations[].id"); got != "front" {
+	if got := ids(subnet.body, "properties.ipConfigurations[].id"); got != "front front" {
 		t.Fatalf("the subnet names its users: %q", got)
 	}
 }

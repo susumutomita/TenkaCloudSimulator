@@ -41,7 +41,7 @@ var withoutPrivateEndpoints = map[string][]string{
 }
 
 var privateLinkTypes = []*ResourceType{
-	{Name: "privateEndpoints", Title: "Private endpoints", Limit: 50, NamePattern: vnetName,
+	{Name: "privateEndpoints", Title: "Private endpoints", NoForm: true, Limit: 50, NamePattern: vnetName,
 		Unsupported: map[string]string{
 			"extendedLocation":                      "edge zones are not simulated.",
 			"properties.customDnsConfigs":           "no private address is allocated by the simulator.",
@@ -64,7 +64,7 @@ var privateLinkTypes = []*ResourceType{
 		// The group keeps the ID of a zone that is deleted.
 		Refs:  []Ref{{Path: "properties.privateDnsZoneConfigs[].properties.privateDnsZoneId", Type: "Microsoft.Network/privateDnsZones"}},
 		Check: zoneGroupCheck, Form: []string{}},
-	{Name: "privateLinkServices", Title: "Private link services", Limit: 50, NamePattern: vnetName,
+	{Name: "privateLinkServices", Title: "Private link services", NoForm: true, Limit: 50, NamePattern: vnetName,
 		Unsupported: map[string]string{
 			"extendedLocation":                "edge zones are not simulated.",
 			"properties.destinationIPAddress": "Private Link service Direct Connect is not simulated.",

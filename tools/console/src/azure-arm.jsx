@@ -56,8 +56,10 @@ export function assign(body, dotted, value) {
 export function buildBody(type, form, location) {
   const body = {};
   if (type.location) body.location = location;
+  // A default that is no field of the form is sent as it is.
   for (const [path, value] of Object.entries(type.defaults || {})) {
     if (value === '$location-list') assign(body, path, [{locationName: location, failoverPriority: 0}]);
+    else if (!type.fields.some(field => field.path === path)) assign(body, path, value);
   }
   for (const field of type.fields) {
     const raw = form[field.path];
@@ -224,7 +226,7 @@ export default function AzureARMView({request, catalog}) {
   const vaultMismatch = vaultDetail && detail && !keyVaultMatches(detail, selected, sub, group);
   const cosmosMismatch = cosmosDetail && detail && !cosmosAccountMatches(detail, selected, sub, group);
   const queueMismatch = queueDetail && detail && !serviceBusQueueMatches(detail, selected, sub, group, parent);
-  const canCreate = type?.operations.put && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
+  const canCreate = type?.operations.put && !type.noForm && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
   return <section className="azure-blob-view azure-arm-view" aria-labelledby={ids + 'title'}>
@@ -253,7 +255,7 @@ export default function AzureARMView({request, catalog}) {
         </div>
       </aside>
       <div className="azure-work-pane">
-        <p className="azure-local-banner">{t('Independent local simulator. Resources are configuration metadata in this environment; no Azure resource is created.', '独立したローカルシミュレーターです。リソースはこの環境の構成メタデータで、Azure リソースは作成しません。')}</p>
+        <p className="azure-local-banner">{t('Independent local simulator. No Azure resource is created. The API reference says which types also answer requests here and which are only recorded.', '独立したローカルシミュレーターです。Azure リソースは作成しません。ここで要求に答える種類と、設定を記録するだけの種類は、API リファレンスで分かります。')}</p>
         {error && <div className="azure-message azure-error" role="alert"><strong>{t('Operation failed', '操作に失敗しました')}</strong><p>{error}</p></div>}
         {notice && <div className="azure-message" role="status">{notice}</div>}
         {scoped && <div className="azure-arm-scope">
@@ -295,7 +297,8 @@ export default function AzureARMView({request, catalog}) {
                 onClick={() => inspect(item)}>{item.name}</button>}</td>
             {scoped && <td>{groupOf(item.id)}</td>}<td>{item.location || '—'}</td></tr>)}</tbody>
         </table></div>
-        {!loading && !items.length && <p className="azure-empty">{parentType && !parent
+        {type?.noForm && <p className="azure-arm-hint">{t('This form cannot create this type: a request needs lists of nested settings. Use an SDK or the API reference.', 'この種類は、入れ子の設定の一覧が要るため、この画面では作成できません。SDK か API リファレンスを使ってください。')}</p>}
+        {!loading && !items.length && <p className="azure-empty">{type?.noForm ? t('No resources on this page.', 'このページにリソースはありません。') : parentType && !parent
           ? t('Create a parent resource first.', '先に親リソースを作成してください。')
           : scoped && !groups.length ? t('Create a resource group first.', '先にリソース グループを作成してください。')
             : t('No resources on this page. Select Create to add one.', 'このページにリソースはありません。作成を選んで追加してください。')}</p>}

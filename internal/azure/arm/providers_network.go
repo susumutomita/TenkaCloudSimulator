@@ -94,13 +94,23 @@ var network = &Provider{
 func prefixes(c *Change, dotted string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, text := range strings_(c.Document, dotted) {
-		p, err := netip.ParsePrefix(text)
-		if err != nil || p.Masked() != p {
-			return nil, fail(400, "InvalidAddressPrefixFormat", "Address prefix '%s' is not a valid CIDR network prefix.", text)
+		p, err := networkPrefix(text)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// networkPrefix reads the prefix of a network. IPv4 written as IPv6, such as
+// ::ffff:10.0.0.0/112, would not be compared with the same IPv4 addresses.
+func networkPrefix(value string) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(value)
+	if err != nil || p.Masked() != p || p.Addr().Is4In6() {
+		return p, fail(400, "InvalidAddressPrefixFormat", "Address prefix '%s' is not a valid CIDR network prefix.", value)
+	}
+	return p, nil
 }
 
 func overlapping(list []netip.Prefix) (netip.Prefix, netip.Prefix, bool) {
@@ -130,9 +140,9 @@ func subnetPrefixes(document map[string]any) ([]netip.Prefix, error) {
 		return nil, err
 	}
 	if single := text(document, "properties.addressPrefix"); single != "" {
-		p, err := netip.ParsePrefix(single)
-		if err != nil || p.Masked() != p {
-			return nil, fail(400, "InvalidAddressPrefixFormat", "Address prefix '%s' is not a valid CIDR network prefix.", single)
+		p, err := networkPrefix(single)
+		if err != nil {
+			return nil, err
 		}
 		list = append(list, p)
 	}
