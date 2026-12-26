@@ -268,6 +268,9 @@ func (q *request) auroraUpdating(tx *sql.Tx, r row) error {
 // transaction the final snapshot is stored and the local SQL data of the
 // cluster goes with it.
 func auroraClusterDeletable(q *request, tx querier, cluster row) error {
+	if err := rdsUnprotected(cluster); err != nil {
+		return err
+	}
 	if !auroraTracked(cluster.Document) {
 		if _, final := q.input["FinalDBSnapshotIdentifier"]; final {
 			return invalid("The simulator takes a final snapshot only of an Aurora, docdb or neptune cluster created by this release: omit FinalDBSnapshotIdentifier and set SkipFinalSnapshot to true.")

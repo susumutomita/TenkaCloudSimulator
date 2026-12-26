@@ -19,6 +19,7 @@ import {bigQueryScope} from './gcp-bigquery.mjs';
 import {bigtableScope} from './gcp-bigtable.mjs';
 import {mediaCDNScope} from './gcp-media-cdn.mjs';
 import {dataflowScope} from './gcp-dataflow.mjs';
+import {isMessaging, messagingScope} from './gcp-messaging.mjs';
 import {earthEngineScope} from './gcp-earth-engine.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
@@ -70,6 +71,9 @@ export const SERVICES = Object.freeze([
   {id: 'gcp-bigquery', provider: 'gcp', label: 'BigQuery', route: '/gcp-bigquery', keywords: 'google cloud bigquery sql query dataset table analytics data warehouse クエリ データセット テーブル 分析 データウェアハウス'},
   {id: 'gcp-bigtable', provider: 'gcp', label: 'Bigtable', route: '/gcp-bigtable', keywords: 'google cloud bigtable instance cluster table row nosql wide column インスタンス クラスタ テーブル 行 列ファミリー'},
   {id: 'gcp-dataflow', provider: 'gcp', label: 'Dataflow', route: '/gcp-dataflow', keywords: 'google cloud dataflow job pipeline template word count apache beam batch ジョブ パイプライン テンプレート データ処理'},
+  {id: 'gcp-pubsub', provider: 'gcp', label: 'Pub/Sub', route: '/gcp-pubsub', keywords: 'google cloud pubsub pub sub topic subscription message publish pull トピック サブスクリプション メッセージ パブリッシュ'},
+  {id: 'gcp-cloud-tasks', provider: 'gcp', label: 'Cloud Tasks', route: '/gcp-cloud-tasks', keywords: 'google cloud tasks queue task retry app engine キュー タスク 再試行'},
+  {id: 'gcp-cloud-scheduler', provider: 'gcp', label: 'Cloud Scheduler', route: '/gcp-cloud-scheduler', keywords: 'google cloud scheduler cron job schedule ジョブ スケジュール 定期実行'},
   {id: 'gcp-earth-engine', provider: 'gcp', label: 'Earth Engine', route: '/gcp-earth-engine', keywords: 'google cloud earth engine image geotiff raster pixel ndvi satellite remote sensing 衛星画像 ラスター ピクセル リモートセンシング'},
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
   {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
@@ -140,7 +144,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -213,6 +217,7 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-bigtable') return bigtableScope(capabilities.gcpBigtable) !== null;
   if (service.id === 'gcp-media-cdn') return mediaCDNScope(capabilities.gcpMediaCDN) !== null;
   if (service.id === 'gcp-dataflow') return dataflowScope(capabilities.gcpDataflow) !== null;
+  if (isMessaging(service.id)) return messagingScope(service.id, capabilities) !== null;
   if (service.id === 'gcp-earth-engine') return earthEngineScope(capabilities.gcpEarthEngine) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
   if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;

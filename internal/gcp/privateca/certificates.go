@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/jsonwire"
@@ -238,7 +239,8 @@ func (e *Engine) createCertificate(q *rest.Request) (any, error) {
 }
 
 // issuer is the authority that the request names, or the enabled one of the pool
-// that has issued the least.
+// that has issued the least. An expired authority issues nothing, so it is only
+// the choice when all of them expired, and then signing says so.
 func (e *Engine) issuer(tx *sql.Tx, q *rest.Request) (authority, error) {
 	if q.Query.Has("issuingCertificateAuthorityId") {
 		id, err := newID(q, "issuingCertificateAuthorityId")
@@ -251,14 +253,17 @@ func (e *Engine) issuer(tx *sql.Tx, q *rest.Request) (authority, error) {
 		}
 		return a, a.in("issues nothing", enabled, staged)
 	}
-	found, err := e.readAuthorities(tx, "AND d.location=? AND d.id=? AND a.state='ENABLED' ORDER BY a.issued, a.seq LIMIT 1", q.IDs[0], q.IDs[1])
+	found, err := e.readAuthorities(tx, "AND d.location=? AND d.id=? AND a.state='ENABLED' ORDER BY a.issued, a.seq", q.IDs[0], q.IDs[1])
 	if err != nil {
 		return authority{}, err
 	}
 	if len(found) == 0 {
 		return authority{}, rest.FailedPrecondition("The pool %s has no certificate authority in the state ENABLED.", q.IDs[1])
 	}
-	return found[0], nil
+	valid := slices.IndexFunc(found, func(a authority) bool {
+		return !slices.ContainsFunc(a.chain, func(cert *x509.Certificate) bool { return q.Now.After(cert.NotAfter) })
+	})
+	return found[max(valid, 0)], nil
 }
 
 func (e *Engine) freeID(tx *sql.Tx, q *rest.Request, pool int64) (string, error) {

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -26,17 +24,11 @@ import (
 // https://docs.aws.amazon.com/filegateway/latest/files3/file-gateway-concepts.html
 
 const (
-	// Documented: https://docs.aws.amazon.com/filegateway/latest/files3/fgw-quotas.html
-	sgwNameBytes = 255
-	sgwPathBytes = 1024
-	sgwNobody    = 65534 // the user and group that squashed users become
-
 	// Simulator limits. The local S3 store holds at most core.MaxObjects
 	// objects, so no listing reads more keys.
-	sgwShareNames  = 50_000  // rows of aws_storagegateway_files per share
-	sgwListNames   = 1_000   // rows that one listing adds, and removes
-	sgwPendingCost = 1 << 10 // counted for each file with uncommitted data
-	sgwMoveObjects = 200     // of one directory that is renamed
+	sgwShareNames  = 50_000 // rows of aws_storagegateway_files per share
+	sgwListNames   = 1_000  // rows that one listing adds, and removes
+	sgwMoveObjects = 200    // of one directory that is renamed
 	sgwMoveBytes   = 16 << 20
 )
 
@@ -77,9 +69,9 @@ type StorageGatewayWrite struct {
 	Data                                  []byte
 }
 
-// StorageGatewayObjects is the trusted local IAM and S3 bridge of the file
+// StorageGatewayFiles is the trusted local IAM and S3 bridge of the file
 // shares. Every function runs in the transaction of one NFS operation.
-type StorageGatewayObjects struct {
+type StorageGatewayFiles struct {
 	// Open returns what an existing role that trusts
 	// storagegateway.amazonaws.com allows, or one of the errors above.
 	Open func(ctx context.Context, tx *sql.Tx, roleARN, bucket string) (func(action, resource string) bool, error)
@@ -94,125 +86,6 @@ type StorageGatewayObjects struct {
 	Delete func(ctx context.Context, tx *sql.Tx, bucket, key string) error
 	// Free returns how many bytes and objects the store still takes.
 	Free func(ctx context.Context, tx *sql.Tx) (bytes, objects int, err error)
-}
-
-// StorageGatewayFiles serves the file shares of one engine. It holds what
-// their clients wrote and did not commit yet.
-type StorageGatewayFiles struct {
-	StorageGatewayObjects
-	mu      sync.Mutex
-	shares  map[int64]*sgwOpenShare // by sequence number, while clients are connected
-	replies nfsReplies
-}
-
-func NewStorageGatewayFiles(objects StorageGatewayObjects) *StorageGatewayFiles {
-	return &StorageGatewayFiles{StorageGatewayObjects: objects, shares: map[int64]*sgwOpenShare{}}
-}
-
-type sgwOpenShare struct {
-	clients int        // guarded by StorageGatewayFiles.mu
-	mu      sync.Mutex // held during each call
-	pending map[int64]sgwPending
-	// verifier changes when pending data is lost, which tells the clients to
-	// write it again.
-	verifier [8]byte
-}
-
-// sgwPending is a file with uncommitted data. It counts for the connection
-// that wrote to it last, and is lost when that connection ends: a client that
-// did not commit may have been stopped in the middle of the file, which must
-// not become an object. base is the ETag of the object that the data changes:
-// it is never stored over another one. A rename stores the same object again,
-// which has the ETag copied when the first one was uploaded in parts.
-type sgwPending struct {
-	data   []byte
-	base   string
-	copied string
-	at     time.Time
-	by     *sgwSession
-}
-
-func (p sgwPending) cost() int64 { return int64(cap(p.data)) + sgwPendingCost }
-
-// sgwSession is one connection to a file share.
-type sgwSession struct {
-	client *portClient
-	ctx    context.Context
-	share  row
-	secret string
-	open   *sgwOpenShare
-
-	counting sync.Mutex
-	pending  int64 // bytes of its pending files
-	more     int64 // of the call that it makes
-}
-
-// keep declares that the simulator keeps the pending files of the session and
-// some more bytes for it. It is false when all clients keep too much.
-func (s *sgwSession) keep(more int64) bool {
-	s.counting.Lock()
-	defer s.counting.Unlock()
-	kept := s.client.holds(int(s.pending + more))
-	if kept {
-		s.more = more
-	}
-	return kept
-}
-
-// release ends the count of a pending file. Another connection can cause it,
-// while this one is idle or sends its next call.
-func (s *sgwSession) release(bytes int64) {
-	s.counting.Lock()
-	defer s.counting.Unlock()
-	s.pending -= bytes
-	s.client.holds(int(s.pending + s.more))
-}
-
-func sgwJoin(c *portClient, share row) *sgwSession {
-	files := c.e.cfg.StorageGatewayFiles
-	files.mu.Lock()
-	defer files.mu.Unlock()
-	open := files.shares[share.Seq]
-	if open == nil {
-		open = &sgwOpenShare{pending: map[int64]sgwPending{}}
-		_, _ = rand.Read(open.verifier[:]) // never fails
-		files.shares[share.Seq] = open
-	}
-	open.clients++
-	return &sgwSession{client: c, ctx: c.ctx, share: share, secret: sgwShareSecret(share), open: open}
-}
-
-func (s *sgwSession) leave() {
-	files := s.client.e.cfg.StorageGatewayFiles
-	files.mu.Lock()
-	defer files.mu.Unlock()
-	if s.open.clients--; s.open.clients == 0 {
-		delete(files.shares, s.share.Seq)
-		return
-	}
-	s.open.mu.Lock()
-	defer s.open.mu.Unlock()
-	for id, p := range s.open.pending {
-		if p.by == s {
-			s.open.lose(id)
-		}
-	}
-}
-
-// forget ends the uncommitted data of a file and reports whether it had any.
-func (o *sgwOpenShare) forget(id int64) bool {
-	p, held := o.pending[id]
-	if held {
-		p.by.release(p.cost())
-		delete(o.pending, id)
-	}
-	return held
-}
-
-func (o *sgwOpenShare) lose(id int64) {
-	if o.forget(id) {
-		_, _ = rand.Read(o.verifier[:])
-	}
 }
 
 // sgwShareSecret is the part of the Path that only those know who may describe
@@ -245,7 +118,7 @@ func storageGatewayPorts(e *Engine, _ *binding) ([]portTarget, error) {
 	for _, share := range shares {
 		if running[share.Parent] && share.Document["FileShareStatus"] == "AVAILABLE" && sgwShareSecret(share) != "" {
 			targets = append(targets, portTarget{id: share.ARN + "#" + strconv.FormatInt(share.Seq, 10), protocol: "nfs", region: share.Region, resource: share.ARN,
-				action: "storagegateway:DescribeNFSFileShares", serve: func(c *portClient) { serveNFS(c, share) }})
+				action: "storagegateway:DescribeNFSFileShares", serve: func(c *portClient) { serveNFS(c, sgwExport(share)) }})
 		}
 	}
 	return targets, nil
@@ -263,32 +136,48 @@ func sgwAdmits(share row) bool {
 	})
 }
 
-// sgwTx is one NFS operation in a transaction. No other type reaches the
-// objects of a share, and allow stands before each access to one.
+func sgwExport(share row) nfsExport {
+	return nfsExport{path: dataText(share.Document["Path"]), secret: sgwShareSecret(share), run: func(s *nfsSession, user nfsUser, operation func(*nfsTx) error) error {
+		return sgwRun(s, share, user, operation)
+	}}
+}
+
+// sgwObject is what the store of file shares knows more of an nfsFile.
+type sgwObject struct {
+	path      string // below the root of the share, which is ""
+	stored    bool   // an object of its own exists
+	overtaken bool   // S3 replaced the object that the pending data changes
+	etag      string
+	names     map[string]bool // in a directory, true for directories
+	keys      int             // of the objects below a directory
+}
+
+// sgwTx is the nfsStore of a file share. No other type reaches the objects of
+// a share, and allow stands before each access to one.
 type sgwTx struct {
-	*sgwSession
+	*nfsTx
 	*StorageGatewayFiles
-	tx             *sql.Tx
-	now            time.Time
+	share          row
 	user           nfsUser
 	bucket, prefix string
 	allows         func(action, resource string) bool
 
 	settled []int64    // files whose pending data ends with this operation
-	written sgwPending // what becomes the pending data of the file wrote
+	written nfsPending // what becomes the pending data of the file wrote
 	wrote   int64
 	copied  map[string]string // the ETags of objects that a rename copied, and of the copies
 	rows    int               // of aws_storagegateway_files, once counted
 	moved   int64
 }
 
-// run executes one operation after it read the share, its gateway and its role
-// again. Pending data only changes with the transaction: a file whose data
+// sgwRun executes one operation after it read the share, its gateway and its
+// role again. Pending data only changes with the transaction: a file whose data
 // could not be stored loses it, and the verifier tells the clients. The caller
 // holds s.open.mu.
-func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
-	t := &sgwTx{sgwSession: s, StorageGatewayFiles: s.client.e.cfg.StorageGatewayFiles, now: time.Now(), rows: -1, copied: map[string]string{}}
-	err := s.client.owned(s.share, func(tx *sql.Tx, share row) error {
+func sgwRun(s *nfsSession, served row, user nfsUser, operation func(*nfsTx) error) error {
+	t := &sgwTx{nfsTx: &nfsTx{nfsSession: s, now: time.Now(), most: core.MaxObjectBytes}, StorageGatewayFiles: s.client.e.cfg.StorageGatewayFiles, rows: -1, copied: map[string]string{}}
+	t.nfsStore = t
+	err := s.client.owned(served, func(tx *sql.Tx, share row) error {
 		gw, err := findARN(tx, sgwModel, share.Parent)
 		if err != nil {
 			return err
@@ -296,7 +185,7 @@ func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
 		if gw.Document["GatewayState"] != "RUNNING" || !sgwAdmits(share) {
 			return nfsAccess
 		}
-		t.tx, t.share, t.user = tx, share, user.squash(dataText(share.Document["Squash"]))
+		t.tx, t.share, t.user = tx, share, sgwSquash(user, dataText(share.Document["Squash"]))
 		match := sgwBucketARN.FindStringSubmatch(dataText(share.Document["LocationARN"]))
 		if match == nil {
 			return ErrStorageGatewayBucket
@@ -305,7 +194,7 @@ func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
 		if t.allows, err = t.Open(s.ctx, tx, dataText(share.Document["Role"]), t.bucket); err != nil {
 			return err
 		}
-		return operation(t)
+		return operation(t.nfsTx)
 	})
 	for _, id := range t.settled {
 		if err != nil {
@@ -333,14 +222,32 @@ func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
 	return err
 }
 
-// inTime returns an error once the operation has to end, which undoes it: all
-// of the simulator waits for the transaction. It stands before each access to
-// the objects and in each loop over names.
-func (t *sgwTx) inTime() error {
-	if t.client.spent() {
-		return nfsTryLater
+// sgwSquash maps users to nfsnobody. RootSquash is the documented default.
+// https://docs.aws.amazon.com/filegateway/latest/files3/CreatingAnNFSFileShare.html
+func sgwSquash(u nfsUser, setting string) nfsUser {
+	if setting == "AllSquash" || setting != "NoSquash" && u.uid == 0 {
+		return nfsUser{uid: nfsNobody, gid: nfsNobody}
 	}
-	return nil
+	return u
+}
+
+func (t *sgwTx) caller(*nfsFile) nfsUser { return t.user }
+
+func (t *sgwTx) root(path string) (*nfsFile, error) {
+	if path != "" {
+		return nil, nfsAccess
+	}
+	id, err := t.id(0, "")
+	return &nfsFile{id: id}, err
+}
+
+func (t *sgwTx) change(f *nfsFile, remove bool) error {
+	return t.allow(map[bool]string{true: "s3:DeleteObject", false: "s3:PutObject"}[remove], t.key(f.path, f.dir))
+}
+
+func (t *sgwTx) space() (bytes, freeBytes, files, freeFiles int64, err error) {
+	free, objects, err := t.Free(t.ctx, t.tx)
+	return core.MaxStoredBytes, int64(free), core.MaxObjects, int64(objects), err
 }
 
 // allow decides on one access to an object with the settings and the role of
@@ -358,21 +265,6 @@ func (t *sgwTx) allow(action, key string) error {
 	return nil
 }
 
-// sgwFile is a file or directory as it is stored now.
-type sgwFile struct {
-	id, parent          int64
-	path                string // below the root of the share, which is ""
-	dir, stored         bool   // stored: an object of its own exists
-	overtaken           bool   // S3 replaced the object that the pending data changes
-	size                int64
-	etag                string
-	mode, uid, gid      uint32
-	atime, mtime, ctime time.Time
-	names               map[string]bool // in a directory, true for directories
-	folders             int             // of the names
-	keys                int             // of the objects below a directory
-}
-
 func (t *sgwTx) key(path string, dir bool) string {
 	if dir && path != "" {
 		path += "/"
@@ -380,9 +272,10 @@ func (t *sgwTx) key(path string, dir bool) string {
 	return t.prefix + path
 }
 
-// sgwFileName refuses a name that no file can have.
+// sgwFileName refuses a name that no file can have, and those that no object
+// can have in a listing.
 func sgwFileName(name string) error {
-	if len(name) > sgwNameBytes {
+	if len(name) > nfsNameBytes {
 		return nfsNameTooLong
 	}
 	bad := func(c rune) bool { return c < ' ' || c == '/' || c == 0xfffe || c == 0xffff }
@@ -395,7 +288,7 @@ func sgwFileName(name string) error {
 // find reads what is at a path, or nil. A folder hides an object of the same
 // name, as in a gateway:
 // https://docs.aws.amazon.com/filegateway/latest/files3/GettingStartedAccessFileShare.html
-func (t *sgwTx) find(path string) (*sgwFile, error) {
+func (t *sgwTx) find(path string) (*nfsFile, error) {
 	if err := t.inTime(); err != nil {
 		return nil, err
 	}
@@ -407,7 +300,7 @@ func (t *sgwTx) find(path string) (*sgwFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &sgwFile{path: path, dir: path == "" || len(keys) > 0, keys: len(keys), names: map[string]bool{}}
+	f := &nfsFile{dir: path == "" || len(keys) > 0, sgwObject: sgwObject{path: path, keys: len(keys), names: map[string]bool{}}}
 	for _, key := range keys {
 		if key == below {
 			f.keys--
@@ -423,7 +316,7 @@ func (t *sgwTx) find(path string) (*sgwFile, error) {
 
 // stat completes a file or directory with its object, or returns nil when it
 // needs one and has none.
-func (t *sgwTx) stat(f *sgwFile) (*sgwFile, error) {
+func (t *sgwTx) stat(f *nfsFile) (*nfsFile, error) {
 	t.defaults(f)
 	if f.dir && !f.stored {
 		return f, nil
@@ -450,7 +343,7 @@ func (t *sgwTx) stat(f *sgwFile) (*sgwFile, error) {
 }
 
 // defaults gives f the attributes that the share has for objects without any.
-func (t *sgwTx) defaults(f *sgwFile) {
+func (t *sgwTx) defaults(f *nfsFile) {
 	defaults, _ := t.share.Document["NFSFileShareDefaults"].(map[string]any)
 	sgwNumber(dataText(defaults[map[bool]string{true: "DirectoryMode", false: "FileMode"}[f.dir]]), 8, &f.mode)
 	f.uid, f.gid = uint32(sgwInt(defaults["OwnerId"])), uint32(sgwInt(defaults["GroupId"]))
@@ -480,7 +373,7 @@ func sgwFileTime(text string, otherwise time.Time) time.Time {
 }
 
 // metadata is how the attributes of a file are kept with its object.
-func (f *sgwFile) metadata() map[string]string {
+func (f *nfsFile) metadata() map[string]string {
 	kind := map[bool]string{true: "004", false: "010"}[f.dir]
 	stamp := func(at time.Time) string { return strconv.FormatInt(at.UnixNano(), 10) + "ns" }
 	return map[string]string{"file-permissions": fmt.Sprintf("%s%04o", kind, f.mode), "file-owner": strconv.FormatUint(uint64(f.uid), 10),
@@ -490,8 +383,8 @@ func (f *sgwFile) metadata() map[string]string {
 // identify completes f with what S3 does not keep: pending data, and when the
 // names in a directory changed. S3 tells no time for that, so it is the time at
 // which the simulator noticed, also of a change that was made in S3 directly.
-func (t *sgwTx) identify(f *sgwFile, id, parent int64) error {
-	f.id, f.parent = id, parent
+func (t *sgwTx) identify(f *nfsFile, id, parent int64) error {
+	f.id, f.parent, f.fs = id, parent, t.share.Seq
 	p, held := t.open.pending[id]
 	f.overtaken = held && (f.dir || f.etag != p.base && f.etag != p.copied)
 	if !f.dir {
@@ -546,7 +439,7 @@ func (t *sgwTx) id(parent int64, name string) (int64, error) {
 }
 
 // file reads the file with an ID.
-func (t *sgwTx) file(id int64) (*sgwFile, error) {
+func (t *sgwTx) file(id int64) (*nfsFile, error) {
 	var names []string
 	var parent int64
 	for at := id; ; {
@@ -581,16 +474,8 @@ func (t *sgwTx) file(id int64) (*sgwFile, error) {
 	return f, t.identify(f, id, parent)
 }
 
-func (t *sgwTx) directory(id int64) (*sgwFile, error) {
-	f, err := t.file(id)
-	if err == nil && !f.dir {
-		err = nfsNotDirectory
-	}
-	return f, err
-}
-
 // child reads the file with a name in a directory, or nil.
-func (t *sgwTx) child(dir *sgwFile, name string) (*sgwFile, error) {
+func (t *sgwTx) child(dir *nfsFile, name string) (*nfsFile, error) {
 	if err := sgwFileName(name); err != nil {
 		return nil, err
 	}
@@ -600,9 +485,9 @@ func (t *sgwTx) child(dir *sgwFile, name string) (*sgwFile, error) {
 	}
 	read := t.stat
 	if folder {
-		read = func(f *sgwFile) (*sgwFile, error) { return t.find(f.path) }
+		read = func(f *nfsFile) (*nfsFile, error) { return t.find(f.path) }
 	}
-	f, err := read(&sgwFile{path: path.Join(dir.path, name)})
+	f, err := read(&nfsFile{sgwObject: sgwObject{path: path.Join(dir.path, name)}})
 	if err != nil || f == nil {
 		return nil, err
 	}
@@ -613,26 +498,21 @@ func (t *sgwTx) child(dir *sgwFile, name string) (*sgwFile, error) {
 	return f, t.identify(f, id, dir.id)
 }
 
-type sgwEntry struct {
-	id   int64
-	name string
-}
-
 // entries returns the names in a directory in the order of their IDs. That
 // order never changes, so a client that reads a directory in steps, and
 // removes files meanwhile, sees every file that exists throughout. A name
 // without an ID gets the highest one, so the client reaches it later: complete
 // is false while there are more of them than one transaction handles.
-func (t *sgwTx) entries(dir *sgwFile) (entries []sgwEntry, complete bool, err error) {
+func (t *sgwTx) entries(dir *nfsFile) (entries []nfsEntry, complete bool, err error) {
 	rows, err := t.tx.Query("SELECT id,name FROM aws_storagegateway_files WHERE owner=? AND coalesce(parent,0)=?", t.share.Seq, dir.id)
 	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
 	missing := maps.Clone(dir.names)
-	var gone []sgwEntry
+	var gone []nfsEntry
 	for rows.Next() {
-		var entry sgwEntry
+		var entry nfsEntry
 		if err := errors.Join(t.inTime(), rows.Scan(&entry.id, &entry.name)); err != nil {
 			return nil, false, err
 		}
@@ -660,18 +540,18 @@ func (t *sgwTx) entries(dir *sgwFile) (entries []sgwEntry, complete bool, err er
 		if err := errors.Join(err, t.inTime()); err != nil {
 			return nil, false, err
 		}
-		entries = append(entries, sgwEntry{id, name})
+		entries = append(entries, nfsEntry{id, name})
 	}
-	slices.SortFunc(entries, func(a, b sgwEntry) int { return int(a.id - b.id) })
+	slices.SortFunc(entries, func(a, b nfsEntry) int { return int(a.id - b.id) })
 	return entries, len(names) <= sgwListNames, nil
 }
 
 // content returns all data of a file.
-func (t *sgwTx) content(f *sgwFile) ([]byte, error) { return t.read(f, 0, core.MaxObjectBytes) }
+func (t *sgwTx) content(f *nfsFile) ([]byte, error) { return t.read(f, 0, core.MaxObjectBytes) }
 
 // read returns data that is pending, or else stored. A folder object can have
 // data as well.
-func (t *sgwTx) read(f *sgwFile, offset, count int64) ([]byte, error) {
+func (t *sgwTx) read(f *nfsFile, offset, count int64) ([]byte, error) {
 	offset = min(offset, f.size)
 	count = min(count, f.size-offset)
 	if p, held := t.open.pending[f.id]; held && !f.overtaken {
@@ -690,9 +570,9 @@ func (t *sgwTx) read(f *sgwFile, offset, count int64) ([]byte, error) {
 // replace makes way for a change of a file. Pending data of an object that S3
 // replaced fails the change of the client that wrote it. Another client's
 // change ends that data, and the verifier tells the one that wrote it.
-func (t *sgwTx) replace(f *sgwFile) error {
+func (t *sgwTx) replace(f *nfsFile) error {
 	if f.overtaken {
-		if t.open.pending[f.id].by == t.sgwSession {
+		if t.open.pending[f.id].by == t.nfsSession {
 			return nfsIO
 		}
 		t.open.lose(f.id)
@@ -703,9 +583,9 @@ func (t *sgwTx) replace(f *sgwFile) error {
 
 // put stores a file with its attributes as one object, or the folder object of
 // a directory. A new object replaces the former one, as in a gateway.
-func (t *sgwTx) put(f *sgwFile, data []byte) error {
+func (t *sgwTx) put(f *nfsFile, data []byte) error {
 	key := t.key(f.path, f.dir)
-	if len(key) > sgwPathBytes {
+	if len(key) > nfsPathBytes {
 		return nfsNameTooLong
 	}
 	t.settled = append(t.settled, f.id)
@@ -744,7 +624,7 @@ var sgwMediaTypes = map[string]string{
 	".wav": "audio/wav", ".webp": "image/webp", ".xml": "application/xml", ".zip": "application/zip",
 }
 
-func (t *sgwTx) contentType(f *sgwFile) string {
+func (t *sgwTx) contentType(f *nfsFile) string {
 	if f.dir {
 		return "application/x-directory"
 	}
@@ -756,46 +636,39 @@ func (t *sgwTx) contentType(f *sgwFile) string {
 
 // write changes a part of a file. Data that need not be stable is kept in
 // memory until the client commits it.
-func (t *sgwTx) write(f *sgwFile, offset uint64, data []byte, stable bool) error {
-	if f.dir {
-		return nfsIsDirectory
-	}
-	if err := t.allow("s3:PutObject", t.key(f.path, false)); err != nil || len(data) == 0 {
-		return err
+func (t *sgwTx) write(f *nfsFile, offset int64, data []byte, stable bool) (bool, error) {
+	if err := t.change(f, false); err != nil || len(data) == 0 {
+		return stable, err
 	}
 	if err := t.replace(f); err != nil {
-		return err // and so does the COMMIT, which ends the data
-	}
-	end := offset + uint64(len(data))
-	if offset > core.MaxObjectBytes || end > core.MaxObjectBytes {
-		return nfsFileTooLarge
+		return false, err // and so does the COMMIT, which ends the data
 	}
 	content, err := t.content(f)
 	if err != nil {
-		return err
+		return false, err
 	}
-	content = sgwResize(content, max(f.size, int64(end)))
-	more := sgwPending{data: content, base: f.etag, at: t.now, by: t.sgwSession}
+	content = sgwResize(content, max(f.size, offset+int64(len(data))))
+	more := nfsPending{data: content, base: f.etag, at: t.now, by: t.nfsSession}
 	if !stable {
 		kept := more.cost()
-		if former := t.open.pending[f.id]; former.by == t.sgwSession {
+		if former := t.open.pending[f.id]; former.by == t.nfsSession {
 			kept -= former.cost()
 		}
 		if !t.keep(kept) {
-			return nfsNoSpace
+			return false, nfsNoSpace
 		}
 	}
 	copy(content[offset:], data)
 	f.size, f.mtime, f.ctime = int64(len(content)), t.now, t.now
 	if stable {
-		return t.put(f, content)
+		return true, t.put(f, content)
 	}
 	t.wrote, t.written = f.id, more
-	return nil
+	return false, nil
 }
 
 // commit stores the pending data of a file and returns the file.
-func (t *sgwTx) commit(id int64) (*sgwFile, error) {
+func (t *sgwTx) commit(id int64) (*nfsFile, error) {
 	p, held := t.open.pending[id]
 	if held {
 		t.settled = append(t.settled, id)
@@ -810,6 +683,45 @@ func (t *sgwTx) commit(id int64) (*sgwFile, error) {
 	return f, t.put(f, p.data)
 }
 
+func (t *sgwTx) save(f *nfsFile, size *uint64) error {
+	if f.path == "" {
+		return nfsNotPermitted // the root has the defaults of the share
+	}
+	data, err := t.content(f)
+	if err != nil {
+		return err
+	}
+	if size != nil {
+		data = sgwResize(data, int64(*size))
+	}
+	return t.put(f, data)
+}
+
+func (t *sgwTx) blank(dir *nfsFile, name string, kind uint32) (*nfsFile, error) {
+	f := &nfsFile{dir: kind == nfsFolder, sgwObject: sgwObject{path: path.Join(dir.path, name)}}
+	t.defaults(f)
+	return f, nil
+}
+
+func (t *sgwTx) make(dir *nfsFile, name string, f *nfsFile, size uint64, verifier []byte) (*nfsFile, error) {
+	if err := errors.Join(t.put(f, make([]byte, size)), t.vacate(dir.id, name)); err != nil {
+		return nil, err
+	}
+	id, err := t.id(dir.id, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := exactlyOne(t.tx.Exec("UPDATE aws_storagegateway_files SET verifier=? WHERE id=?", verifier, id)); err != nil {
+		return nil, err
+	}
+	return t.file(id)
+}
+
+func (t *sgwTx) verifier(f *nfsFile) (made []byte, err error) {
+	err = t.tx.QueryRow("SELECT verifier FROM aws_storagegateway_files WHERE id=?", f.id).Scan(&made)
+	return made, err
+}
+
 func sgwResize(data []byte, size int64) []byte {
 	if grow := size - int64(len(data)); grow > 0 {
 		return append(data, make([]byte, grow)...)
@@ -817,41 +729,15 @@ func sgwResize(data []byte, size int64) []byte {
 	return data[:size]
 }
 
-// may reports whether the mode of a file gives its user the read (4), write
-// (2) and search (1) bits.
-func (t *sgwTx) may(f *sgwFile, bits uint32) bool {
-	shift := 0
-	switch {
-	case t.user.uid == 0:
-		return bits&1 == 0 || f.dir || f.mode&0o111 != 0
-	case t.user.uid == f.uid:
-		shift = 6
-	case t.user.member(f.gid):
-		shift = 3
+func (t *sgwTx) remove(dir *nfsFile, _ string, f *nfsFile) error {
+	if err := t.unlink(f); err != nil {
+		return err
 	}
-	return f.mode>>shift&bits == bits
+	return t.retain(dir)
 }
 
-// accessible checks that the user may read (4) or write (2) data. As on other NFS servers the owner
-// always can, because a client checks the mode only when it opens a file.
-func (t *sgwTx) accessible(f *sgwFile, bits uint32) error {
-	if t.user.uid != f.uid && !t.may(f, bits) {
-		return nfsAccess
-	}
-	return nil
-}
-
-// renames checks that the user may add or remove a name in a directory. In one
-// with the sticky bit only the owners may remove an existing file.
-func (t *sgwTx) renames(dir, existing *sgwFile) error {
-	if !t.may(dir, 3) || existing != nil && dir.mode&0o1000 != 0 && !slices.Contains([]uint32{0, dir.uid, existing.uid}, t.user.uid) {
-		return nfsAccess
-	}
-	return nil
-}
-
-// remove deletes a file or an empty directory.
-func (t *sgwTx) remove(f *sgwFile) error {
+// unlink deletes a file or an empty directory.
+func (t *sgwTx) unlink(f *nfsFile) error {
 	if f.keys > 0 {
 		return nfsNotEmpty
 	}
@@ -875,7 +761,7 @@ func (t *sgwTx) vacate(dir int64, name string) error {
 
 // retain gives a directory that lost its last object a folder object. Without
 // one it would be gone, as S3 has no directories.
-func (t *sgwTx) retain(dir *sgwFile) error {
+func (t *sgwTx) retain(dir *nfsFile) error {
 	if dir.path == "" || dir.stored {
 		return nil
 	}
@@ -886,35 +772,17 @@ func (t *sgwTx) retain(dir *sgwFile) error {
 	return t.put(dir, nil)
 }
 
+func (t *sgwTx) inside(dir, f *nfsFile) (bool, error) {
+	return strings.HasPrefix(dir.path+"/", f.path+"/"), nil
+}
+
 // rename moves a file or a directory with everything in it: S3 cannot rename,
 // so each object is written again under its new key and then deleted. A client
 // copies a directory by itself when it is told that this is another device.
-func (t *sgwTx) rename(from *sgwFile, name string, to *sgwFile, newName string) error {
-	f, err := t.child(from, name)
-	if err != nil {
-		return err
-	}
-	if f == nil {
-		return nfsNoEntry
-	}
-	old, err := t.child(to, newName)
-	if err != nil {
-		return err
-	}
-	if err := errors.Join(t.renames(from, f), t.renames(to, old)); err != nil {
-		return err
-	}
-	if f.dir && strings.HasPrefix(to.path+"/", f.path+"/") {
-		return nfsInvalid
-	}
+func (t *sgwTx) rename(from *nfsFile, _ string, f, to *nfsFile, newName string, old *nfsFile) error {
+	var err error
 	if old != nil {
-		if old.id == f.id {
-			return nil
-		}
-		if old.dir != f.dir {
-			return nfsExists
-		}
-		if err := t.remove(old); err != nil {
+		if err := t.unlink(old); err != nil {
 			return err
 		}
 	}
@@ -929,7 +797,7 @@ func (t *sgwTx) rename(from *sgwFile, name string, to *sgwFile, newName string) 
 		return nfsOtherDevice
 	}
 	for _, key := range keys {
-		err := t.move(key, target+key[len(source):])
+		err := t.copy(key, target+key[len(source):])
 		if errors.Is(err, nfsTryLater) {
 			return nfsOtherDevice // a second try would take as long
 		}
@@ -946,8 +814,9 @@ func (t *sgwTx) rename(from *sgwFile, name string, to *sgwFile, newName string) 
 	return t.retain(from)
 }
 
-func (t *sgwTx) move(from, to string) error {
-	if len(to) > sgwPathBytes {
+// copy moves one object.
+func (t *sgwTx) copy(from, to string) error {
+	if len(to) > nfsPathBytes {
 		return nfsNameTooLong
 	}
 	if err := errors.Join(t.allow("s3:GetObject", from), t.allow("s3:PutObject", to), t.allow("s3:DeleteObject", from)); err != nil {

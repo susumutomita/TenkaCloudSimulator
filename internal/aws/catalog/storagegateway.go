@@ -24,7 +24,7 @@ import (
 // by ARN. A gateway is the simulator's local appliance: it is activated with
 // a single-use key that the appliance endpoint issues and reports one loopback
 // network interface and two local disks. Only file shares serve a storage
-// protocol, in storagegateway_nfs.go.
+// protocol, in storagegateway_files.go.
 const sgwModel = "storagegateway"
 
 const sgwSchema = `

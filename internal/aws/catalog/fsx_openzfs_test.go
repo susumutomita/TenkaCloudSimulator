@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -42,8 +43,9 @@ func TestFSxRecordsOpenZFSVolumesAndBackups(t *testing.T) {
 	call("DescribeFileSystems", map[string]any{})
 	root := str(created["OpenZFSConfiguration"].(map[string]any)["RootVolumeId"])
 	named := call("DescribeVolumes", map[string]any{"VolumeIds": []any{root}})["Volumes"].([]any)[0].(map[string]any)
+	path := str(lookupPath(named, "OpenZFSConfiguration.VolumePath"))
 	if settings := named["OpenZFSConfiguration"].(map[string]any); created["Lifecycle"] != "CREATING" || named["Name"] != "fsx" || named["Lifecycle"] != "PENDING" ||
-		settings["VolumePath"] != "/fsx" || num(settings["RecordSizeKiB"]) != "128" || len(named["Tags"].([]any)) != 1 {
+		!strings.HasPrefix(path, "/fsx-") || num(settings["RecordSizeKiB"]) != "128" || len(named["Tags"].([]any)) != 1 {
 		t.Fatalf("root volume %v of %v", named, created)
 	}
 
@@ -72,7 +74,7 @@ func TestFSxRecordsOpenZFSVolumesAndBackups(t *testing.T) {
 		t.Fatalf("updated volume %v", updated)
 	}
 	listed := call("DescribeVolumes", map[string]any{"Filters": []any{map[string]any{"Name": "file-system-id", "Values": []any{id}}}})["Volumes"].([]any)
-	if last := listed[2].(map[string]any); len(listed) != 3 || last["VolumeId"] != inner["VolumeId"] || last["OpenZFSConfiguration"].(map[string]any)["VolumePath"] != "/fsx/renamed/inner" {
+	if last := listed[2].(map[string]any); len(listed) != 3 || last["VolumeId"] != inner["VolumeId"] || last["OpenZFSConfiguration"].(map[string]any)["VolumePath"] != path+"/renamed/inner" {
 		t.Fatalf("volumes %v", listed)
 	}
 	// Pages of named volumes lose none, whatever the order of the names.

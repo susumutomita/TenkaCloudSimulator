@@ -129,6 +129,9 @@ func (e *Engine) patchParameter(q *rest.Request) (any, error) {
 		}
 		mask := q.Query.Get("updateMask")
 		if mask == "" { // Then the members that the body has are changed.
+			if in.Format != "" && in.Format != "PARAMETER_FORMAT_UNSPECIFIED" && in.Format != p.spec.Format {
+				return p, rest.Invalid("The format of a parameter cannot be changed.")
+			}
 			mask = "labels"
 			var body struct{ Labels *json.RawMessage }
 			if err := json.Unmarshal(q.Body, &body); err != nil || body.Labels == nil {
@@ -281,6 +284,15 @@ func (e *Engine) patchParameterVersion(q *rest.Request) (any, error) {
 		p, v, err := e.parameterVersion(tx, parameterName(q, q.IDs[1]), q.IDs[2])
 		if err != nil {
 			return err
+		}
+		if mask == "" && in.Payload != nil {
+			data, err := parameterValues.Get(tx, v.seq)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(in.Payload.Data, data) {
+				return rest.Invalid("The payload of a parameter version cannot be changed.")
+			}
 		}
 		if in.Disabled != nil {
 			v.disabled = *in.Disabled

@@ -223,8 +223,9 @@ type Op struct {
 	// decides whether it is required.
 	Token string
 	// Hide lists update members that the published edit form does not offer,
-	// because the operation always refuses them (Check still does) or because
-	// it is an action, such as StartDeliveryStreamEncryption, and no edit.
+	// because the operation always refuses them (Check still does), because
+	// one needs an accepted member that the form cannot set, or because it is
+	// an action, such as StartDeliveryStreamEncryption, and no edit.
 	Hide []string
 	// Edit marks the update that the console sends to change the resource: one
 	// of several that offer members, or one that offers none and that a page of

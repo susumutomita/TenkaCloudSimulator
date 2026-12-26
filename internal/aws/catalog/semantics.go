@@ -1678,6 +1678,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.rdsClusterStored(tx, r); err != nil {
 		return nil, err
 	}
+	if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+		return nil, err
+	}
 	for i := range children {
 		if err := insertNewResource(tx, q.b.spec.resource(children[i].Kind), &children[i], &r); err != nil {
 			return nil, err
@@ -2018,7 +2021,14 @@ func (q *request) rename(tx *sql.Tx, res *Resource, r *row) error {
 		}
 	}
 	r.Name = name
-	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET name=? WHERE service=? AND arn=? AND seq=? AND generation=?", name, r.Service, r.ARN, r.Seq, r.Generation))
+	previous := r.ARN
+	if r.Service == "rds" {
+		// The name of an RDS resource is its identity and part of its ARN. Its
+		// place in the creation order, and so its role in a DB cluster, stays.
+		r.ID, r.ARN = name, q.formatARN(res, name, name, nil)
+		r.Document[res.ARNMember] = r.ARN
+	}
+	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET id=?, name=?, arn=? WHERE service=? AND arn=? AND seq=? AND generation=?", r.ID, name, r.ARN, r.Service, previous, r.Seq, r.Generation))
 }
 
 func (q *request) update() (map[string]any, error) {
@@ -2199,6 +2209,9 @@ func (q *request) update() (map[string]any, error) {
 			if err := q.op.Record(q, tx, &r); err != nil {
 				return err
 			}
+		}
+		if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+			return err
 		}
 		if err := updateRow(tx, r); err != nil {
 			return err
@@ -2414,6 +2427,9 @@ func (q *request) remove() (map[string]any, error) {
 			if err := q.op.Record(q, tx, &r); err != nil {
 				return err
 			}
+		}
+		if err := q.rdsEvents(tx, r, q.op.Name); err != nil {
+			return err
 		}
 		return deleteRow(tx, r)
 	})
@@ -2668,9 +2684,9 @@ func (q *request) list() (map[string]any, error) {
 		}
 		filtered = selected
 	}
-	// EC2 filters narrow the resources that a request names: a named one that
-	// does not match is left out, not reported as missing.
-	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) })
+	// EC2 and RDS filters narrow the resources that a request names: a named one
+	// that does not match is left out, not reported as missing.
+	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) || !q.rdsSelects(r.Document) })
 	// A token is bound to the same filters and parent, not to the page size.
 	clone := map[string]any{}
 	for k, v := range q.input {
@@ -2802,6 +2818,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "elasticache" {
 		q.elastiCacheView(res.Kind, r, doc)
+	}
+	if q.b.spec.Model == "fsx" {
+		q.fsxView(r, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {

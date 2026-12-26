@@ -79,9 +79,9 @@ func (e *Engine) parseHost(tx *sql.Tx, host, location string) (target, bool, err
 	return target{}, false, nil
 }
 
-// choose maps a request to a version of the split: IP hashes the client
+// split maps a request to a version of the split: IP hashes the client
 // address, COOKIE reads the GOOGAPPUID cookie and RANDOM draws a number.
-func choose(s serviceRecord, r *http.Request, address netip.Addr) (string, *http.Cookie) {
+func split(s serviceRecord, r *http.Request, address netip.Addr) (string, *http.Cookie) {
 	var point int
 	var cookie *http.Cookie
 	switch s.ShardBy {
@@ -133,6 +133,9 @@ func forwarded(r *http.Request) ([][2]string, bool) {
 	headers := dataplane.Headers(r)
 	headers.Del("Authorization")
 	for name, values := range headers {
+		if reserved(name) {
+			continue
+		}
 		for _, value := range values {
 			out = append(out, [2]string{name, value})
 			size += len(name) + len(value)
@@ -175,55 +178,7 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request, escaped []string)
 		plain(w, http.StatusForbidden, "Forbidden: the client address is unknown.")
 		return
 	}
-	type selected struct {
-		version version
-		cookie  *http.Cookie
-	}
-	result, err := e.read(r.Context(), func(tx *sql.Tx) (any, error) {
-		a, err := loadApplication(tx, e.cfg.Project)
-		if isNotFound(err) {
-			return nil, &status{"NOT_FOUND", "The requested application does not exist."}
-		} else if err != nil {
-			return nil, err
-		}
-		t, found, err := e.parseHost(tx, host, a.Location)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
-		}
-		if a.ServingStatus != "SERVING" {
-			return nil, &status{"UNAVAILABLE", "The application is disabled."}
-		}
-		rules, err := loadRules(tx, e.cfg.Project)
-		if err != nil {
-			return nil, err
-		}
-		if !allowed(rules, address) {
-			return nil, &status{"PERMISSION_DENIED", "Forbidden: the App Engine firewall denied this client address."}
-		}
-		s, err := loadService(tx, e.cfg.Project, t.service)
-		if isNotFound(err) {
-			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
-		} else if err != nil {
-			return nil, err
-		}
-		var cookie *http.Cookie
-		if !t.explicit {
-			t.version, cookie = choose(s, r, address)
-		}
-		v, err := loadVersion(tx, e.cfg.Project, t.service, t.version)
-		if isNotFound(err) {
-			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
-		} else if err != nil {
-			return nil, err
-		}
-		if v.ServingStatus != "SERVING" {
-			return nil, &status{"UNAVAILABLE", "The version " + v.ID + " of service " + v.Service + " is stopped."}
-		}
-		return selected{v, cookie}, nil
-	})
+	chosen, err := e.choose(r, address, allowed, func(tx *sql.Tx, a application) (target, bool, error) { return e.parseHost(tx, host, a.Location) })
 	if err != nil {
 		var s *status
 		if !errors.As(err, &s) {
@@ -233,7 +188,6 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request, escaped []string)
 		plain(w, httpCodes[s.code], s.message)
 		return
 	}
-	chosen := result.(selected)
 	if chosen.cookie != nil {
 		chosen.cookie.Path = mount + "/"
 		http.SetCookie(w, chosen.cookie)
@@ -248,10 +202,70 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request, escaped []string)
 		plain(w, http.StatusRequestEntityTooLarge, "Request bodies are limited locally to 64 KiB.")
 		return
 	}
-	e.invoke(w, r, chosen.version, mount, path, headers, body, address)
+	e.invoke(w, r, chosen.version, mount, path, headers, body, address, false)
 }
 
-func (e *Engine) invoke(w http.ResponseWriter, r *http.Request, v version, mount, path string, headers [][2]string, body []byte, address netip.Addr) {
+// selected is the version that a request reaches, and the cookie that keeps
+// its client there.
+type selected struct {
+	version version
+	cookie  *http.Cookie
+}
+
+// choose finds the version that serves a request to the target of locate.
+func (e *Engine) choose(r *http.Request, address netip.Addr, pass func([]rule, netip.Addr) bool, locate func(*sql.Tx, application) (target, bool, error)) (selected, error) {
+	result, err := e.read(r.Context(), func(tx *sql.Tx) (any, error) {
+		a, err := loadApplication(tx, e.cfg.Project)
+		if isNotFound(err) {
+			return nil, &status{"NOT_FOUND", "The requested application does not exist."}
+		} else if err != nil {
+			return nil, err
+		}
+		t, found, err := locate(tx, a)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
+		}
+		if a.ServingStatus != "SERVING" {
+			return nil, &status{"UNAVAILABLE", "The application is disabled."}
+		}
+		rules, err := loadRules(tx, e.cfg.Project)
+		if err != nil {
+			return nil, err
+		}
+		if !pass(rules, address) {
+			return nil, &status{"PERMISSION_DENIED", "Forbidden: the App Engine firewall denied this client address."}
+		}
+		s, err := loadService(tx, e.cfg.Project, t.service)
+		if isNotFound(err) {
+			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
+		} else if err != nil {
+			return nil, err
+		}
+		var cookie *http.Cookie
+		if !t.explicit {
+			t.version, cookie = split(s, r, address)
+		}
+		v, err := loadVersion(tx, e.cfg.Project, t.service, t.version)
+		if isNotFound(err) {
+			return nil, &status{"NOT_FOUND", "The requested URL was not found on this server."}
+		} else if err != nil {
+			return nil, err
+		}
+		if v.ServingStatus != "SERVING" {
+			return nil, &status{"UNAVAILABLE", "The version " + v.ID + " of service " + v.Service + " is stopped."}
+		}
+		return selected{v, cookie}, nil
+	})
+	if err != nil {
+		return selected{}, err
+	}
+	return result.(selected), nil
+}
+
+func (e *Engine) invoke(w http.ResponseWriter, r *http.Request, v version, mount, path string, headers [][2]string, body []byte, address netip.Addr, background bool) {
 	code, err := bundle(v.Code)
 	if err != nil {
 		plain(w, http.StatusInternalServerError, "The stored version could not be prepared.")
@@ -282,7 +296,7 @@ func (e *Engine) invoke(w http.ResponseWriter, r *http.Request, v version, mount
 		return
 	}
 	result, err := runner.Run(r.Context(), pythonruntime.Invocation{Code: code, Handler: "_tcsim_appengine.handle", Event: event, Environment: environment,
-		Context: map[string]string{"service": v.Service, "version": v.ID}, Timeout: e.cfg.RequestTimeout})
+		Context: map[string]string{"service": v.Service, "version": v.ID}, Timeout: e.cfg.RequestTimeout, Background: background})
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		plain(w, http.StatusGatewayTimeout, "The request exceeded the local "+e.cfg.RequestTimeout.String()+" deadline.")
