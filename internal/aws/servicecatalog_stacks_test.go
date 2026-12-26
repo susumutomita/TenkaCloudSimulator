@@ -137,7 +137,7 @@ func TestServiceCatalogProvisionsAndTerminatesLocalStacksWithCallerPolicy(t *tes
 		t.Fatalf("the provisioned stack created no bucket: %v", err)
 	}
 	ppID := record["ProvisionedProductId"].(string)
-	if found, err := stackRecords(store.Database(), "us-east-1", "SC-000000000000-"+ppID); err != nil || len(found) != 1 {
+	if found, err := stackRecords(store.Database(), "us-east-1", "SC-000000000000-"+ppID); err != nil || len(found) != 1 || found[0].Template != scBucketTemplate {
 		t.Fatalf("stack %v %v", found, err)
 	}
 	// erin may create the bucket but not the stack: nothing is created.
