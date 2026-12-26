@@ -3118,7 +3118,8 @@
     "StopApplication",
     "TagResource",
     "UntagResource",
-    "UpdateApplication"
+    "UpdateApplication",
+    "UpdateEnvironment"
   ],
   "macie2": [
     "CreateAllowList",
