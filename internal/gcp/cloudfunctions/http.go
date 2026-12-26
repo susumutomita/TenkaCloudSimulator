@@ -150,7 +150,7 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 	r.CreateTime = rest.Stamp(q.Now)
 	r.UpdateTime = r.CreateTime
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
 		if err = e.bind(tx, &r); err == nil {
 			err = e.save(tx, &r, nil)
 		}
@@ -159,6 +159,7 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 		}
 		return err
 	})
+	return reply, err
 }
 
 // configure takes the settings of given without what the service sets itself.
@@ -205,7 +206,7 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 	}
 	r.UpdateTime = rest.Stamp(q.Now)
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
 		if events {
 			err = e.bind(tx, &r)
 		}
@@ -217,12 +218,13 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 		}
 		return err
 	})
+	return reply, err
 }
 
 func (e *Engine) delete(q *rest.Request) (any, error) {
 	location, id := q.IDs[0], q.IDs[1]
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) error {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) error {
 		r, err := e.find(tx, location, id)
 		if err != nil {
 			return err
@@ -236,6 +238,7 @@ func (e *Engine) delete(q *rest.Request) (any, error) {
 		reply, err = e.report(tx, location, "delete", "DELETE_FUNCTION", r.Name, "google.protobuf.Empty", struct{}{})
 		return err
 	})
+	return reply, err
 }
 
 func (e *Engine) get(q *rest.Request) (any, error) {

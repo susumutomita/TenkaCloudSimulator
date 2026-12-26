@@ -110,7 +110,7 @@ type scope struct {
 	outer    *scope
 	assigned map[string]bool
 	parallel bool
-	shared   []string
+	shared   map[string]bool
 }
 
 // variable is a use of a variable. resolve sets how many scopes outside of its
@@ -573,7 +573,7 @@ func (b *builder) write(v *variable) *variable {
 	b.checks = append(b.checks, func() error {
 		s := v.scope
 		for range v.hops {
-			if s.parallel && !slices.Contains(s.shared, v.name) {
+			if s.parallel && !s.shared[v.name] {
 				return &buildError{now, fmt.Sprintf("variable '%s' is assigned in a parallel step and must be in its shared list", v.name)}
 			}
 			s = s.outer
@@ -658,7 +658,7 @@ func (b *builder) choose(s *step, n *yaml.Node, where at) error {
 }
 
 // iterate builds a loop. Its variables live in a scope of their own.
-func (b *builder) iterate(n *yaml.Node, where at, kind string, shared []string) (*loop, error) {
+func (b *builder) iterate(n *yaml.Node, where at, kind string, shared map[string]bool) (*loop, error) {
 	parts, err := b.members(n, "the loop", "value", "index", "in", "range", "steps")
 	if err != nil {
 		return nil, err
@@ -706,7 +706,7 @@ func (b *builder) parallel(s *step, n *yaml.Node, where at) error {
 			return err
 		}
 	}
-	var shared []string
+	shared := map[string]bool{}
 	if list := parts["shared"]; list != nil {
 		if list.Kind != yaml.SequenceNode {
 			return b.refuse("line %d: shared must be a list of variables", list.Line)
@@ -716,7 +716,7 @@ func (b *builder) parallel(s *step, n *yaml.Node, where at) error {
 				return b.refuse("line %d: shared must be a list of variables", list.Line)
 			}
 			b.variable(item.Value, where.scope, "shared")
-			shared = append(shared, item.Value)
+			shared[item.Value] = true
 		}
 	}
 	branches, each := parts["branches"], parts["for"]

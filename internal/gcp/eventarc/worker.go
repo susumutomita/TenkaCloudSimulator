@@ -152,6 +152,10 @@ func (e *Engine) take(tx *sql.Tx, kind string) (*delivery, error) {
 		d.once, d.event.ID = true, strconv.FormatInt(d.seq, 10)
 		return nil, e.settle(tx, d, Outcome{Code: "INTERNAL", Problem: "the simulator cannot read the stored event."})
 	}
+	if e.config.Now().After(d.made.Add(retention)) { // Also one that waited while the simulator was off.
+		d.once = true
+		return nil, e.settle(tx, d, Outcome{Code: "DEADLINE_EXCEEDED", Problem: "it is older than 24 hours."})
+	}
 	_, err = tx.Exec("UPDATE gcp_eventarc_deliveries SET attempts=? WHERE seq=?", d.attempts, d.seq)
 	return d, err
 }

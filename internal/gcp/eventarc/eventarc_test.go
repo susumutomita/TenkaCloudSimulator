@@ -366,6 +366,12 @@ func TestRetries(t *testing.T) {
 	if calls != 5 || f.waiting() != 1 {
 		t.Error(calls, f.waiting())
 	}
+	// One that waited too long while the simulator was off is not delivered.
+	f.now = f.now.Add(25 * time.Hour)
+	f.drain("functions")
+	if got := fmt.Sprint(f.call(200, "GET", name, nil)["conditions"]); calls != 5 || f.waiting() != 0 || !strings.Contains(got, "older than 24 hours") {
+		t.Error(calls, f.waiting(), got)
+	}
 }
 
 // Events that find no room are counted, and the object is stored all the same.

@@ -202,7 +202,7 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 		return nil, rest.Invalid("The name of the trigger does not match its parent and triggerId.")
 	}
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) error {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) error {
 		w, to, err := e.check(tx, given)
 		if err != nil {
 			return err
@@ -218,6 +218,7 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 		reply, err = e.report(tx, location, "create", t)
 		return err
 	})
+	return reply, err
 }
 
 // own finds a trigger that a request can change.
@@ -254,7 +255,7 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 		mask = strings.Join(slices.Sorted(maps.Keys(named)), ",")
 	}
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) error {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) error {
 		before, err := e.own(tx, location, id)
 		if err != nil {
 			return err
@@ -287,12 +288,13 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 		reply, err = e.report(tx, location, "update", t)
 		return err
 	})
+	return reply, err
 }
 
 func (e *Engine) delete(q *rest.Request) (any, error) {
 	location, id := q.IDs[0], q.IDs[1]
 	var reply json.RawMessage
-	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) error {
+	err := e.region.Transact(q.Context, func(tx *sql.Tx) error {
 		t, err := e.own(tx, location, id)
 		if err != nil {
 			return err
@@ -306,6 +308,7 @@ func (e *Engine) delete(q *rest.Request) (any, error) {
 		reply, err = e.report(tx, location, "delete", t)
 		return err
 	})
+	return reply, err
 }
 
 func (e *Engine) get(q *rest.Request) (any, error) {
