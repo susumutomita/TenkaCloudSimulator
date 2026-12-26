@@ -649,7 +649,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   with a lifecycle on the engine clock, validates subnets, security groups and
   instance profiles against the native EC2 and IAM stores, and keeps the
   documented Slurm settings and size limits readable and mergeable with
-  `UpdateCluster`. A cluster with the Slurm REST API turned on takes Python jobs
+  `UpdateCluster`. Retrying a cluster, group or queue update with the same
+  client token and parameters within 24 hours preserves later edits. A cluster with the Slurm REST API turned on takes Python jobs
   through a subset of that API and really runs them, one at a time, in the
   contained interpreter. Slurm itself does not run, shell jobs are refused and
   no instance is launched. [Lifecycle, limits, jobs and references](docs/aws-pcs.md);
