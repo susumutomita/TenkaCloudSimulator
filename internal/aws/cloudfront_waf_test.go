@@ -20,6 +20,7 @@ type pierWAF struct {
 	rules, logging string
 	reached        []string // targets of the requests at the distribution
 	records        []map[string]any
+	unsized        bool // The viewer does not state the length of a body.
 }
 
 func newPierWAF(t *testing.T) *pierWAF {
@@ -68,6 +69,9 @@ func newPierWAF(t *testing.T) *pierWAF {
 func (p *pierWAF) ask(method, target, body string, header ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, target, strings.NewReader(body))
 	r.Host = pierName
+	if p.unsized {
+		r.ContentLength = -1
+	}
 	for i := 0; i < len(header); i += 2 {
 		r.Header.Set(header[i], header[i+1])
 	}
@@ -98,12 +102,13 @@ func TestADistributionRefusesKnownBadInputs(t *testing.T) {
 		"two hidden letters":         {"POST", "/", "${j${k8s:k5:-ND}i:ldap://example.test}", nil, "Log4JRCE_BODY"},
 		"a header":                   {"GET", "/", "", []string{"X-Berth", "${jndi:dns://example.test}"}, "Log4JRCE_HEADER"},
 		"a body":                     {"POST", "/", "berth=${JNDI:ldap://example.test}", nil, "Log4JRCE_BODY"},
+		"a body without a length":    {"POST", "/", "berth=${jndi:ldap://example.test}", nil, "Log4JRCE_BODY"},
 		"a path":                     {"GET", "/" + jndi, "", nil, "Log4JRCE_URIPATH"},
 		"Java in a body":             {"POST", "/", `(java.lang.Runtime).getRuntime().exec("whoami")`, nil, "JavaDeserializationRCE_BODY"},
 		"a class loader in a query":  {"GET", "/?class.module.classLoader.x=1", "", nil, "JavaDeserializationRCE_QUERYSTRING"},
 		"an exploitable path":        {"GET", "/WEB-INF/web.xml", "", nil, "ExploitablePaths_URIPATH"},
 	} {
-		pier.records, pier.reached = nil, nil
+		pier.records, pier.reached, pier.unsized = nil, nil, strings.Contains(name, "without a length")
 		w := pier.ask(test.method, test.target, test.body, test.header...)
 		id := w.Header().Get("X-Amz-Cf-Id")
 		if w.Code != http.StatusForbidden || len(id) != 32 || !strings.Contains(w.Body.String(), id) || len(pier.reached) != 0 || len(pier.records) != 1 {
@@ -178,6 +183,7 @@ func TestTheRecordOfARefusalHidesWhatTheOwnerProtects(t *testing.T) {
 
 // Whatever Tenka does not evaluate stays with the emulator, so an application
 // that works in AWS gets no refusal here.
+// The query matches first, and the path matches a later rule of the group.
 func TestTheWebACLDecidesAboutKnownBadInputs(t *testing.T) {
 	const override = `,"RuleActionOverrides":[{"Name":"Log4JRCE_QUERYSTRING","ActionToUse":`
 	rate := func(priority, action string) string {
@@ -190,8 +196,9 @@ func TestTheWebACLDecidesAboutKnownBadInputs(t *testing.T) {
 		"no rules":                        {"", 200},
 		"another group":                   {strings.Replace(knownInputs("2", ""), "KnownBadInputs", "Common", 1), 200},
 		"a group of another vendor":       {strings.Replace(knownInputs("2", ""), `"VendorName":"AWS"`, `"VendorName":"harbor"`, 1), 200},
-		"the rule counts":                 {knownInputs("2", override+`{"Count":{}}}]`), 200},
-		"the rule is excluded":            {knownInputs("2", `,"ExcludedRules":[{"Name":"Log4JRCE_QUERYSTRING"}]`), 200},
+		"the rule counts":                 {knownInputs("2", override+`{"Count":{}}}]`), 403},
+		"both rules count":                {knownInputs("2", override+`{"Count":{}}},{"Name":"Log4JRCE_URIPATH","ActionToUse":{"Count":{}}}]`), 200},
+		"both rules are excluded":         {knownInputs("2", `,"ExcludedRules":[{"Name":"Log4JRCE_QUERYSTRING"},{"Name":"Log4JRCE_URIPATH"}]`), 200},
 		"the group counts":                {strings.Replace(knownInputs("2", ""), "None", "Count", 1), 200},
 		"only a part of the requests":     {knownInputs("2", `,"ScopeDownStatement":{"GeoMatchStatement":{}}`), 200},
 		"an answer of the owner":          {knownInputs("2", override+`{"Block":{"CustomResponse":{"ResponseCode":418}}}}]`), 200},
@@ -206,7 +213,7 @@ func TestTheWebACLDecidesAboutKnownBadInputs(t *testing.T) {
 	} {
 		pier := newPierWAF(t)
 		pier.rules = test.rules
-		if w := pier.ask("GET", "/?q="+jndi, ""); w.Code != test.want || len(pier.reached) != (http.StatusForbidden-test.want)/203 {
+		if w := pier.ask("GET", "/"+jndi+"?q="+jndi, ""); w.Code != test.want || len(pier.reached) != (http.StatusForbidden-test.want)/203 {
 			t.Errorf("%s: %d %v", name, w.Code, pier.reached)
 		}
 	}
@@ -216,8 +223,15 @@ func TestADistributionGetsTheWholeBody(t *testing.T) {
 	pier := newPierWAF(t)
 	pier.rules = knownInputs("2", "")
 	long := strings.Repeat("berth ", edgeInspectedBody/6+10)
-	if w := pier.ask("POST", "/deck", long+"${jndi:ldap://example.test}"); w.Code != http.StatusOK || len(pier.reached) != 1 || pier.reached[0] != distributionRoot+"PIER1/deck "+long+"${jndi:ldap://example.test}" {
-		t.Error(w.Code, len(pier.reached))
+	for _, unsized := range []bool{false, true} {
+		pier.reached, pier.unsized = nil, unsized
+		if w := pier.ask("POST", "/deck", long+"${jndi:ldap://example.test}"); w.Code != http.StatusOK || len(pier.reached) != 1 || pier.reached[0] != distributionRoot+"PIER1/deck "+long+"${jndi:ldap://example.test}" {
+			t.Error(unsized, w.Code, len(pier.reached))
+		}
+		pier.reached = nil
+		if w := pier.ask("POST", "/deck", "short"); w.Code != http.StatusOK || len(pier.reached) != 1 || pier.reached[0] != distributionRoot+"PIER1/deck short" {
+			t.Error(unsized, w.Code, pier.reached)
+		}
 	}
 }
 

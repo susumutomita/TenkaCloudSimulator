@@ -142,6 +142,9 @@ func (acl edgeACL) blocks(matches []edgeMatch) (string, edgeMatch, bool) {
 				if !stated || action.only("Block") {
 					return rule.Name, match, true
 				}
+				if !action.counts() { // This action ends the evaluation.
+					return "", edgeMatch{}, false
+				}
 			}
 		}
 		for _, action := range actions {
@@ -335,10 +338,9 @@ func (e *localEmulator) site(id string) http.Handler {
 		request := hex.EncodeToString(random)
 		r.Header.Del(edgeRequestHeader) // CloudFront sets it.
 		var body []byte
-		if r.ContentLength > 0 {
-			body = make([]byte, min(r.ContentLength, edgeInspectedBody))
-			n, err := io.ReadFull(r.Body, body)
-			if body = body[:n]; err != nil {
+		if r.ContentLength != 0 { // It is -1 without a stated length.
+			var err error
+			if body, err = io.ReadAll(io.LimitReader(r.Body, edgeInspectedBody)); err != nil {
 				http.Error(w, "Invalid viewer request", http.StatusBadRequest)
 				return
 			}

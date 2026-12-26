@@ -1917,7 +1917,7 @@ These follow the examples that
 AWS does not publish its patterns, so AWS can refuse other requests.
 
 - Tenka reads the value as it is, decoded once and decoded twice. It reads the first
-  16 KB of a body with a `Content-Length`, and no other body.
+  16 KB of a body, also without a `Content-Length`.
 - The viewer gets the 403 page of CloudFront. The [custom error
   responses](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/GeneratingCustomErrorResponses.html)
   and the response headers policy of the distribution do not change it.
@@ -1925,7 +1925,8 @@ AWS does not publish its patterns, so AWS can refuse other requests.
   the rule, and excluded rules. The emulator alone decides if the group has a scope-down
   statement, if the rule has an action other than a plain `Block`, or if an earlier
   rule could let the request pass. Such an earlier rule allows requests, asks for a
-  CAPTCHA or a challenge, or refers to a rule group of the account.
+  CAPTCHA or a challenge, or refers to a rule group of the account. Inside the group,
+  Tenka compares only the rules of the table.
 - An earlier rule of the emulator can match the same request. The log then still
   names the rule of Tenka.
 - Tenka writes the record to the log group of the logging configuration, with its
