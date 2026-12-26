@@ -112,7 +112,7 @@ From the [service authorization reference](https://servicereference.us-east-1.am
 | Channels that run at a time, per team | 5 (`TooManyRequestsException`) | Simulator choice |
 | Outputs, and audio descriptions, of a channel that runs | 20 | Simulator choice |
 | Segments that a channel writes in a minute (outputs × pipelines × 60 / `SegmentLength`) | 240, which 20 outputs of two pipelines reach with the default `SegmentLength`. The rounds of a looped input add at most 240; each input switch of the schedule and each segment of 8 MiB adds one for each output that it ends early | Simulator choice |
-| Shortest looped input | outputs × pipelines ÷ 4 seconds, at least 1 | Simulator choice |
+| Shortest looped input | outputs × pipelines ÷ 4 seconds, at least 1. An HLS source must have that much audio in its first 16 MiB | Simulator choice |
 | Source file or segment, also of an origin endpoint | 8 MiB; 65,536 audio frames in what the outputs use (every AC-3 file of 8 MiB has fewer; a stream that different selectors choose counts for each of them); 16 bytes for each sample (6.144 Mbit/s at 48 kHz) | Simulator choice |
 | Audio of an HLS source that a pipeline reads before it is due | 15 seconds or 16 MiB, whichever is less, and the segment that reaches it | Simulator choice |
 | Source playlist | 256 KiB, 200 variants and renditions, 2,000 segments | Simulator choice |

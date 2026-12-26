@@ -180,6 +180,10 @@ func (w *mlWorker) read(ctx context.Context, plan *mlPlan, leg *mlLeg, pipeline 
 		}
 		err = &mlProblem{mlNoAudio, fmt.Sprintf("the selected audio has %.2f seconds of frames that can be read, and the simulator needs at least %.2f: a second, and for an input that is repeated a quarter of a second for each output of each pipeline",
 			float64(leg.length)/mlSecond, float64(least)/mlSecond)}
+		if !leg.complete {
+			err = &mlProblem{mlNoAudio, fmt.Sprintf("the first %.2f seconds of the selected audio have more than %d MiB, the most that the simulator reads before it plays an input, and the input needs at least %.2f seconds",
+				float64(leg.length)/mlSecond, mlMaxHeld>>20, float64(least)/mlSecond)}
+		}
 	}
 	var problem *mlProblem
 	if errors.As(err, &problem) {
