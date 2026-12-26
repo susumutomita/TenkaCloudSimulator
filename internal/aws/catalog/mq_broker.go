@@ -2,31 +2,62 @@ package catalog
 
 import (
 	"database/sql"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// mqVersionAtLeast compares the leading major.minor of an engine version.
-func mqVersionAtLeast(version string, major, minor int) bool {
-	parts := strings.SplitN(version, ".", 3)
-	if len(parts) < 2 {
-		return false
+// Amazon MQ accepts a major.minor series or a major.minor.patch release.
+// The simulator checks ordering, not whether a release is offered in AWS.
+func mqVersion(version string) []uint64 {
+	parts := strings.Split(version, ".")
+	if len(parts) != 2 && len(parts) != 3 {
+		return nil
 	}
-	a, err1 := strconv.Atoi(parts[0])
-	b, err2 := strconv.Atoi(parts[1])
-	return err1 == nil && err2 == nil && (a > major || a == major && b >= minor)
+	numbers := make([]uint64, len(parts))
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 64)
+		if err != nil || len(part) > 1 && part[0] == '0' {
+			return nil
+		}
+		numbers[i] = n
+	}
+	return numbers
 }
 
-// mqUpgradeRule is the documented rule that automatic minor version upgrades
-// must stay enabled from ActiveMQ 5.18 and RabbitMQ 3.13.
-func mqUpgradeRule(engine, version string, auto bool) error {
-	if !auto && version == "" {
+func mqUpgradeRule(b mqBroker) error {
+	current := mqVersion(b.EngineVersion)
+	// A broker saved before syntax validation may need a valid replacement.
+	if b.EngineVersion != "" && current == nil && b.PendingEngineVersion == "" {
+		return invalid("EngineVersion must be major.minor or major.minor.patch.")
+	}
+	versions := [][]uint64{current}
+	if b.PendingEngineVersion != "" {
+		next := mqVersion(b.PendingEngineVersion)
+		if next == nil {
+			return invalid("EngineVersion must be major.minor or major.minor.patch.")
+		}
+		// A series does not identify a patch. Compare only the specified parts.
+		n := min(len(current), len(next))
+		if slices.Compare(next[:n], current[:n]) < 0 {
+			return invalid("EngineVersion cannot be lower than the current broker version.")
+		}
+		versions = append(versions, next)
+	}
+	if b.AutoMinorVersionUpgrade {
+		return nil
+	}
+	// The switch takes effect immediately, before a pending upgrade is applied.
+	if current == nil {
 		return invalid("EngineVersion is required when AutoMinorVersionUpgrade is false: the simulator does not know the default latest version, which may require the upgrade.")
 	}
-	if !auto && (engine == "ACTIVEMQ" && mqVersionAtLeast(version, 5, 18) || engine == "RABBITMQ" && mqVersionAtLeast(version, 3, 13)) {
-		return invalid("AutoMinorVersionUpgrade must be true for ActiveMQ 5.18 and above and RabbitMQ 3.13 and above.")
+	for _, version := range versions {
+		if b.EngineType == "ACTIVEMQ" && slices.Compare(version[:2], []uint64{5, 18}) >= 0 ||
+			b.EngineType == "RABBITMQ" && slices.Compare(version[:2], []uint64{3, 13}) >= 0 {
+			return invalid("AutoMinorVersionUpgrade must be true for ActiveMQ 5.18 and above and RabbitMQ 3.13 and above.")
+		}
 	}
 	return nil
 }
@@ -217,7 +248,12 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 	b.EngineType, _ = q.input["EngineType"].(string)
 	b.DeploymentMode, _ = q.input["DeploymentMode"].(string)
 	b.HostInstanceType, _ = q.input["HostInstanceType"].(string)
-	b.EngineVersion, _ = q.input["EngineVersion"].(string)
+	if version, ok := q.input["EngineVersion"].(string); ok {
+		if version == "" {
+			return nil, invalid("EngineVersion is empty.")
+		}
+		b.EngineVersion = version
+	}
 	b.StorageType, _ = q.input["StorageType"].(string)
 	b.CreatorRequestId, _ = q.input["CreatorRequestId"].(string)
 	if b.HostInstanceType == "" || len(b.HostInstanceType) > 64 || len(b.EngineVersion) > 32 || len(b.CreatorRequestId) > 64 {
@@ -226,7 +262,7 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 	if v, ok := q.input["AutoMinorVersionUpgrade"].(bool); ok {
 		b.AutoMinorVersionUpgrade = v
 	}
-	if err := mqUpgradeRule(b.EngineType, b.EngineVersion, b.AutoMinorVersionUpgrade); err != nil {
+	if err := mqUpgradeRule(b); err != nil {
 		return nil, err
 	}
 	if b.StorageType == "EFS" && b.EngineType == "RABBITMQ" {
@@ -514,11 +550,7 @@ func mqUpdateBroker(q *request) (map[string]any, error) {
 		b.AutoMinorVersionUpgrade = v
 		out["AutoMinorVersionUpgrade"] = v
 	}
-	version := b.EngineVersion
-	if b.PendingEngineVersion != "" {
-		version = b.PendingEngineVersion
-	}
-	if err := mqUpgradeRule(b.EngineType, version, b.AutoMinorVersionUpgrade); err != nil {
+	if err := mqUpgradeRule(b); err != nil {
 		return nil, err
 	}
 	if m, ok := q.input["MaintenanceWindowStartTime"]; ok {
@@ -556,6 +588,9 @@ func mqRebootBroker(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	if b.PendingEngineVersion != "" {
+		if err := mqUpgradeRule(b); err != nil {
+			return nil, err
+		}
 		b.EngineVersion, b.PendingEngineVersion = b.PendingEngineVersion, ""
 	}
 	if b.PendingHostInstanceType != "" {
