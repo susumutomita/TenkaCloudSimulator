@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -87,6 +89,11 @@ func TestOpenZFSVolumesServeNFSClients(t *testing.T) {
 	// The root directory belongs to root, who is not squashed here.
 	root := c.mount(export)
 	c.want(13, 8, root, "x", 0, 0, 0, 0, 0, 0, 0)
+	// The path is enough to sign the ID of any file; the root volume is mounted in no other.
+	number := binary.BigEndian.AppendUint64(nil, binary.BigEndian.Uint64([]byte(root))&^0xffffffff|2)
+	mac := hmac.New(sha256.New, []byte(strings.TrimPrefix(export, "/fsx-")))
+	mac.Write(number)
+	c.want(70, 1, string(mac.Sum(number)))
 	c.uid = 0
 	c.chmod(root, 0o777, 0)
 	c.uid = 1000
