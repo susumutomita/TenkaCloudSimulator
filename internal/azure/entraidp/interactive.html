@@ -163,7 +163,7 @@ dl{grid-template-columns:1fr;gap:2px}dt{font-weight:600;margin-top:7px}dd{margin
 <div class="identity">{{template "lock"}}合成 Entra ID</div>
 {{if eq .Page "login"}}
 <h1>{{if eq .Step "passwd"}}パスワードの入力{{else if eq .Step "otc"}}コードの入力{{else}}サインイン{{end}}</h1>
-<div class="account">{{template "user"}}<div><b>テスト ユーザー</b><small><code>{{if .Step}}{{.Account}}{{else}}tenant-{{.TenantID}}.entra.invalid{{end}}</code></small></div></div>
+<div class="account">{{template "user"}}<div><b>テスト ユーザー</b><small><code>{{if .Step}}{{.Account}}{{else}}{{.Domain}}{{end}}</code></small></div></div>
 {{if .Name}}<p class="note">アプリ　<code data-setting="name">{{.Name}}</code></p>{{else if .Application}}<p class="note">接続先　<code>{{.Application}}</code></p>{{end}}
 {{if eq .Wrong "code"}}<p role="alert">コードが違います。サインインのたびにコードは変わります。ファイルを読み直してください。</p>
 {{else if eq .Wrong "loginfmt"}}<p role="alert">このメールアドレスのユーザーはいません。</p>

@@ -146,7 +146,7 @@ with `tenkacloud-simulator/`. The engine keeps them until you remove them.
 
 - Two images serve the CodeBuild images whose names start with `aws/codebuild/`. The
   one for `aws/codebuild/amazonlinux` is based on Amazon Linux 2023 and has `yum` and
-  `dnf`, the one for all others is based on Debian and has `apt-get`. Both have
+  `dnf`, the one for all others is based on Ubuntu 24.04 and has `apt-get`. Both have
   Node.js 24, Python 3, the AWS CLI, Docker with Buildx, Git, `jq`, `zip` and `unzip`.
   They are not the CodeBuild images: a buildspec that needs another tool, or a
   certain version of one, needs `--build-image`.

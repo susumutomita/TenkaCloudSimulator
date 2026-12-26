@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 )
 
 // https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0
@@ -32,7 +34,7 @@ func TestListUsersConsentAndProjection(t *testing.T) {
 	if len(roles) != 2 || roles[1].(map[string]any)["appRoleId"] != permission {
 		t.Fatal("grant not visible")
 	}
-	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
+	address := "user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID)
 	rows := c.call(token, "GET", "/v1.0/users?$select=mail,id,userPrincipalName", nil, 200)["value"].([]any)
 	if len(rows) != 1 {
 		t.Fatal("expected one member")
@@ -103,7 +105,7 @@ func TestUsersCanBeFoundByProxyAddress(t *testing.T) {
 		t.Helper()
 		return get("?$filter="+url.QueryEscape(filter)+options, 200)["value"].([]any)
 	}
-	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
+	address := "user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID)
 	proxy := func(value string) string { return "proxyAddresses/any(p:p eq '" + value + "')" }
 	same := func(got, want any) {
 		t.Helper()
@@ -125,7 +127,7 @@ func TestUsersCanBeFoundByProxyAddress(t *testing.T) {
 		same(list("mail eq 'elsewhere@example.invalid' or "+proxy(value), "&$top=1&"+identity), []any{person})
 	}
 	other, _ := New()
-	for _, value := range []string{address, "smtp:" + strings.TrimSuffix(address, "d"), "smtp:" + strings.Replace(address, d.TenantID, other.TenantID, 1), "smtp:" + strings.Replace(address, d.user, other.user, 1)} {
+	for _, value := range []string{address, "smtp:" + strings.TrimSuffix(address, "d"), "smtp:" + strings.Replace(address, entraclaims.SyntheticDomain(d.TenantID), entraclaims.SyntheticDomain(other.TenantID), 1), "smtp:" + strings.Replace(address, d.user, other.user, 1)} {
 		same(list(proxy(value), "&$top=1&"+identity), []any{})
 	}
 	same(list("otherMails/any(m:m eq 'SMTP:"+address+"')", ""), []any{})

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 )
 
 const invitePermission = "09850681-111b-4a89-9bed-3f2cae46d706"
@@ -66,7 +68,7 @@ func TestGraphInviteWithoutItsPermissionOrAValidTokenIsRefused(t *testing.T) {
 	d.now = func() time.Time { return now }
 	c := operator{t, d, admin}
 	sp, issue := c.newClient(readApplications)
-	body := invitationBody("user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid")
+	body := invitationBody("user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID))
 	const path = "/v1.0/invitations"
 	old := issue()
 	c.call("", "POST", path, body, 401)
@@ -131,7 +133,7 @@ func TestGraphInvitePermissionAndTheOtherPermissionsDoNotReplaceEachOther(t *tes
 		c.call(token, "GET", path, nil, 403)
 	}
 	c.call(token, "POST", instantiatePath, map[string]string{"displayName": "Door"}, 403)
-	body := invitationBody("user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid")
+	body := invitationBody("user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID))
 	for _, other := range []string{UserReadAll, OrganizationReadAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
 		principal, issue := c.newClient(readApplications)
 		c.consent(principal, other, 201)
@@ -153,8 +155,8 @@ func TestGraphInviteRefusesEveryAddressInGraphFormAndChangesNothing(t *testing.T
 	c := operator{t, d, admin}
 	sp, issue := inviter(c)
 	token := issue()
-	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
-	domain := "tenant-" + d.TenantID + ".entra.invalid"
+	address := "user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID)
+	domain := entraclaims.SyntheticDomain(d.TenantID)
 	reader, read := c.newClient(readApplications)
 	c.consent(reader, UserReadAll, 201)
 	watch := read()
@@ -197,7 +199,7 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	c := operator{t, d, admin}
 	_, issue := inviter(c)
 	token := issue()
-	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
+	address := "user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID)
 	const path = "/v1.0/invitations"
 	with := func(name string, value any) map[string]any {
 		body := invitationBody(address)
@@ -229,7 +231,7 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	// Graph does not permit these characters anywhere in the name.
 	for _, barred := range "~!#$%^&*()+=[]{}\\/|;:\"<>?, @" {
 		for _, name := range []string{"%sa", "a%sa", "a%s"} {
-			refused(invitationBody(fmt.Sprintf(name, string(barred))+"@tenant-"+d.TenantID+".entra.invalid"), "invitedUserEmailAddress")
+			refused(invitationBody(fmt.Sprintf(name, string(barred))+"@"+entraclaims.SyntheticDomain(d.TenantID)), "invitedUserEmailAddress")
 		}
 	}
 	for name, values := range map[string][]any{
@@ -284,7 +286,7 @@ func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
 	c := operator{t, d, admin}
 	_, issue := inviter(c)
 	token := issue()
-	member, _ := json.Marshal(invitationBody("user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"))
+	member, _ := json.Marshal(invitationBody("user-" + d.user + "@" + entraclaims.SyntheticDomain(d.TenantID)))
 	unknown := "grant_type=client_credentials&client_secret=x&client_id=" + id() + "&scope=" + graphScope
 	send := func(path, token, body string, media []string) (int, string) {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))

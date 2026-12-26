@@ -1116,7 +1116,7 @@ func TestTenantPagesPermitOnlyTheirForm(t *testing.T) {
 		return page
 	}
 	page := check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, signIn, 2)
-	for _, text := range []string{"<title>Entra サインイン · Bakery · ", "tenant-" + tenantTestID, `data-setting="name">Bakery<`, "最長 5 分間"} {
+	for _, text := range []string{"<title>Entra サインイン · Bakery · ", entraclaims.SyntheticDomain(tenantTestID), `data-setting="name">Bakery<`, "最長 5 分間"} {
 		if !strings.Contains(page, text) || strings.Contains(page, retry) {
 			t.Fatal(text, page)
 		}
