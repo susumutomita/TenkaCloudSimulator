@@ -271,8 +271,8 @@
     "environmentId": "${env}",
     "hostName": "lab-esx1"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "error": "ValidationException",
+   "status": 400
   },
   {
    "op": "associate_eip_to_vlan",
@@ -320,13 +320,154 @@
    "expect": {
     "tags.team": "vmware"
    }
+  },
+  {
+   "op": "create_vpc",
+   "client": "ec2",
+   "args": {
+    "CidrBlock": "10.70.0.0/16"
+   },
+   "save": {
+    "vpc": "Vpc.VpcId"
+   }
+  },
+  {
+   "op": "create_subnet",
+   "client": "ec2",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.70.100.0/24"
+   },
+   "save": {
+    "subnet": "Subnet.SubnetId",
+    "zone": "Subnet.AvailabilityZone"
+   }
+  },
+  {
+   "op": "create_environment",
+   "args": {
+    "environmentName": "self",
+    "vpcId": "${vpc}",
+    "serviceAccessSubnetId": "${subnet}",
+    "vcfVersion": "SELF_DEPLOYED",
+    "termsAccepted": true,
+    "initialVlans": {
+     "vmkManagement": {
+      "cidr": "10.70.0.0/24"
+     },
+     "vmManagement": {
+      "cidr": "10.70.1.0/24"
+     },
+     "vMotion": {
+      "cidr": "10.70.2.0/24"
+     },
+     "vSan": {
+      "cidr": "10.70.3.0/24"
+     },
+     "vTep": {
+      "cidr": "10.70.4.0/24"
+     },
+     "edgeVTep": {
+      "cidr": "10.70.5.0/24"
+     },
+     "nsxUplink": {
+      "cidr": "10.70.6.0/24"
+     },
+     "hcx": {
+      "cidr": "10.70.7.0/24"
+     },
+     "expansionVlan1": {
+      "cidr": "10.70.8.0/24"
+     },
+     "expansionVlan2": {
+      "cidr": "10.70.9.0/24"
+     }
+    }
+   },
+   "save": {
+    "self": "environment.environmentId"
+   },
+   "expect": {
+    "environment.environmentState": "CREATING"
+   }
+  },
+  {
+   "op": "get_environment",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "expect": {
+    "environment.environmentState": "CREATED",
+    "environment.environmentStatus": "UNKNOWN"
+   }
+  },
+  {
+   "op": "list_environment_vlans",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "save": {
+    "vlan": "environmentVlans[0].subnetId"
+   },
+   "expect": {
+    "environmentVlans#count": 10,
+    "environmentVlans[0].functionName": "vmkManagement",
+    "environmentVlans[0].vlanState": "CREATED",
+    "environmentVlans[0].availabilityZone": "${zone}"
+   }
+  },
+  {
+   "op": "delete_subnet",
+   "client": "ec2",
+   "args": {
+    "SubnetId": "${vlan}"
+   },
+   "error": "DependencyViolation",
+   "status": 400
+  },
+  {
+   "op": "create_environment_host",
+   "args": {
+    "environmentId": "${self}",
+    "host": {
+     "hostName": "self-esx1",
+     "keyName": "ops-key",
+     "instanceType": "i4i.metal"
+    }
+   },
+   "expect": {
+    "host.hostState": "CREATE_FAILED"
+   }
+  },
+  {
+   "op": "list_environment_hosts",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "expect": {
+    "environmentHosts#count": 1,
+    "environmentHosts[0].hostName": "self-esx1"
+   }
+  },
+  {
+   "op": "delete_environment",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "delete_environment_host",
+   "args": {
+    "environmentId": "${self}",
+    "hostName": "self-esx1"
+   },
+   "expect": {
+    "host.hostState": "DELETED"
+   }
   }
  ],
- "not_exercised": {
-  "ListEnvironmentHosts": "An environment never leaves CREATING, and the API reference documents ValidationException for a list on an environment that is still initializing.",
-  "ListEnvironmentVlans": "An environment never leaves CREATING, and the API reference documents ValidationException for a list on an environment that is still initializing.",
-  "CreateEnvironmentHost": "A host can only be added after the environment is deployed, and the simulator never deploys VMware Cloud Foundation."
- },
  "isolation": [
   {
    "op": "list_environments",
@@ -346,9 +487,42 @@
     "environment.environmentState": "CREATING",
     "environment.createdAt": "${created}"
    }
+  },
+  {
+   "op": "list_environment_vlans",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "expect": {
+    "environmentVlans#count": 10,
+    "environmentVlans[0].subnetId": "${vlan}"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_environment",
+   "args": {
+    "environmentId": "${self}"
+   },
+   "expect": {
+    "environment.environmentState": "DELETED"
+   }
+  },
+  {
+   "op": "delete_subnet",
+   "client": "ec2",
+   "args": {
+    "SubnetId": "${subnet}"
+   }
+  },
+  {
+   "op": "delete_vpc",
+   "client": "ec2",
+   "args": {
+    "VpcId": "${vpc}"
+   }
+  },
   {
    "op": "delete_environment",
    "args": {

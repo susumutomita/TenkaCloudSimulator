@@ -280,6 +280,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.LoadBalancerHealth = aws.LocalLoadBalancerHealth
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
+	catalogConfig.StageFirewalls = aws.StageFirewalls{}
 	catalogConfig.ZonalShiftResources = aws.LocalZonalShiftResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
@@ -289,6 +290,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.M2Network = aws.M2Network
 	catalogConfig.MainframeS3 = aws.LocalMainframeS3
+	catalogConfig.EVSNetwork = aws.EVSNetwork{}
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -677,6 +679,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}()
 	lakeDone := make(chan struct{})
 	go func() { defer close(lakeDone); catalogEngine.RunSecurityLake(healthContext) }()
+	networkSecurityDone := make(chan struct{})
+	go func() { defer close(networkSecurityDone); catalogEngine.RunNetworkSecurityManager(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	batchDone := make(chan struct{})
@@ -718,6 +722,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-mediaConvertDone
 		<-pipesDone
 		<-lakeDone
+		<-networkSecurityDone
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone

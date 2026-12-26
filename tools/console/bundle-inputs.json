@@ -49554,12 +49554,12 @@
       "format": "esm"
     },
     "src/evs-environments.mjs": {
-      "bytes": 6005,
+      "bytes": 6284,
       "imports": [],
       "format": "esm"
     },
     "src/evs-environments.jsx": {
-      "bytes": 6428,
+      "bytes": 8627,
       "imports": [
         {
           "path": "../../../sim-a/tools/console/node_modules/react/index.js",
@@ -50092,6 +50092,72 @@
           "path": "src/quicksight-panel.mjs",
           "kind": "import-statement",
           "original": "./quicksight-panel.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/network-security-manager.mjs": {
+      "bytes": 3304,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/network-security-manager.jsx": {
+      "bytes": 5793,
+      "imports": [
+        {
+          "path": "../../../sim-a/tools/console/node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/column-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/column-layout"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "../../../sim-a/tools/console/node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/network-security-manager.mjs",
+          "kind": "import-statement",
+          "original": "./network-security-manager.mjs"
         }
       ],
       "format": "esm"
@@ -55361,7 +55427,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 131900,
+      "bytes": 132131,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -56342,6 +56408,16 @@
           "path": "src/quicksight-panel.mjs",
           "kind": "import-statement",
           "original": "./quicksight-panel.mjs"
+        },
+        {
+          "path": "src/network-security-manager.jsx",
+          "kind": "import-statement",
+          "original": "./network-security-manager.jsx"
+        },
+        {
+          "path": "src/network-security-manager.mjs",
+          "kind": "import-statement",
+          "original": "./network-security-manager.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -59315,7 +59391,7 @@
           "bytesInOutput": 56
         },
         "../../../sim-a/tools/console/node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207218
+          "bytesInOutput": 207226
         },
         "../../../sim-a/tools/console/node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -63164,7 +63240,7 @@
           "bytesInOutput": 1212
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81517
+          "bytesInOutput": 81587
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -63950,10 +64026,10 @@
           "bytesInOutput": 7531
         },
         "src/evs-environments.jsx": {
-          "bytesInOutput": 4293
+          "bytesInOutput": 6242
         },
         "src/evs-environments.mjs": {
-          "bytesInOutput": 2675
+          "bytesInOutput": 2848
         },
         "src/mgn.jsx": {
           "bytesInOutput": 8555
@@ -63996,6 +64072,12 @@
         },
         "src/quicksight-panel.mjs": {
           "bytesInOutput": 2946
+        },
+        "src/network-security-manager.jsx": {
+          "bytesInOutput": 4382
+        },
+        "src/network-security-manager.mjs": {
+          "bytesInOutput": 1734
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12370
@@ -64598,7 +64680,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5460492
+      "bytes": 5468808
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -3121,6 +3121,8 @@ class FormalGateTests(unittest.TestCase):
             'ThinClientEnvironments',
             'ChimeSDKSessions',
             'GCPServiceOperations',
+            'NetworkSecurityManager',
+            'EVSSelfDeployed',
         })
 
         for model in registry['models']:

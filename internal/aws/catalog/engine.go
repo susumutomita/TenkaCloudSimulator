@@ -227,6 +227,9 @@ type Config struct {
 	// Region, or of the native CloudFront distributions, that a Firewall
 	// Manager policy of that resource type covers.
 	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
+	// StageFirewalls gives Network Security Manager the API Gateway stages and
+	// their web ACLs. Without it nothing is in the scope of a deployment.
+	StageFirewalls StageFirewalls
 	// ZonalShiftResources lists, in Seq order, the native load balancers of a
 	// Region that have Availability Zones. Without it no resource is managed
 	// for zonal shifts.
@@ -256,6 +259,8 @@ type Config struct {
 	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
 	// MainframeS3 reads batch sources and data sets, and writes exported ones.
 	MainframeS3 MainframeObjects
+	// EVSNetwork makes the VLAN subnets of an Amazon EVS environment.
+	EVSNetwork EVSNetwork
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -1174,6 +1179,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		if spec.Model == configModel {
 			if _, err := db.Exec(configSchema); err != nil {
 				return nil, err
+			}
+		}
+		if spec.Model == nsmModel {
+			if _, err := db.Exec(nsmSchema); err != nil {
+				return nil, err
+			}
+			if cfg.StageFirewalls != nil {
+				if _, err := db.Exec(cfg.StageFirewalls.Schema()); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if spec.Model == "securitylake" {

@@ -119,7 +119,7 @@ func ec2EndpointRefer(ctx context.Context, tx *sql.Tx, owner, region string, bal
 }
 
 // ec2EndpointFree refuses deleting a subnet or security group that an endpoint
-// or a network interface uses.
+// or a network interface uses, or an Amazon EVS environment.
 func ec2EndpointFree(ctx context.Context, tx *sql.Tx, region, id string) error {
 	var owner string
 	err := tx.QueryRowContext(ctx, "SELECT owner FROM aws_ec2_endpoint_refs WHERE region=? AND resource_id=? LIMIT 1", region, id).Scan(&owner)

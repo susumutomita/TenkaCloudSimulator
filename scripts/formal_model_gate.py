@@ -16396,3 +16396,80 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/servicecatalog_stacks.go',
     'internal/server/server.go',
 }
+BASE_MODELS.add('NetworkSecurityManager')
+BASE_INVARIANTS['NetworkSecurityManager'] = {
+    'TypeOK',
+    'HighestPriorityWins',
+    'UnprotectedIsProtected',
+    'OverrideReplaces',
+    'RetrofitApplies',
+    'DraftWithoutEffect',
+    'NothingLeft',
+    'CustomerACLKept',
+}
+REQUIRED_MUTANTS['NetworkSecurityManager'] = {
+    'LastPriorityWins',
+    'KeepStaleConfiguration',
+    'LeaveStageOpen',
+    'IgnoreOverride',
+    'SkipRetrofit',
+    'ApplyDraft',
+    'KeepUnusedACL',
+    'KeepACLOfRemovedPolicy',
+    'RemediateAnyway',
+    'FirstPolicyDisablesAll',
+    'RetrofitWithoutConsent',
+}
+REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
+    'internal/aws/catalog/nsm.go',
+    'internal/aws/catalog/nsm_enforce.go',
+    'internal/aws/catalog/services_nsm.go',
+    'internal/aws/catalog/nsm_test.go',
+    'internal/aws/nsm_firewalls.go',
+    'internal/aws/nsm_firewalls_test.go',
+    'internal/aws/wafv2_store.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/network-security-manager.json',
+    'internal/server/server.go',
+    'test/e2e/network_security_manager.py',
+    'formal/NetworkSecurityManager.tla',
+    'formal/NetworkSecurityManager.cfg',
+}
+
+BASE_MODELS.add('EVSSelfDeployed')
+BASE_INVARIANTS['EVSSelfDeployed'] = {
+    'TypeOK',
+    'SubnetsLiveWithEnvironment',
+    'NoDanglingRoute',
+    'HostsNeverCreated',
+    'UniqueHostNames',
+    'CreatedHasSubnets',
+}
+REQUIRED_MUTANTS['EVSSelfDeployed'] = {
+    'StoreWithoutSubnets',
+    'KeepSubnetsOnDelete',
+    'EC2DeletesUsedSubnet',
+    'KeepRouteAssociation',
+    'DeleteWithHosts',
+    'PretendHostWorks',
+    'ShareHostName',
+    'PromoteStoredRequest',
+}
+REQUIRED_SOURCE_SCOPES['EVSSelfDeployed'] = {
+    'internal/aws/catalog/evs.go',
+    'internal/aws/catalog/evs_selfdeployed.go',
+    'internal/aws/catalog/evs_test.go',
+    'internal/aws/evs_network.go',
+    'internal/aws/evs_network_test.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_route_association_native_store.go',
+    'internal/aws/ec2_endpoint_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/evs.json',
+    'internal/server/server.go',
+    'test/e2e/evs_environment.py',
+    'formal/EVSSelfDeployed.tla',
+    'formal/EVSSelfDeployed.cfg',
+}
