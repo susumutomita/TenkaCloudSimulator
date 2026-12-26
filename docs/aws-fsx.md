@@ -139,6 +139,8 @@ A [snapshot](https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/snapshots-openz
 
 ### Lustre
 
+In the console, open a Lustre file system and edit **Lustre settings**. Use **Save Lustre settings** to send only the fields you changed. The panel checks the current settings before sending the change and reads the same file system again to confirm the result. If the values changed or the request could not be confirmed, use **Reload Lustre settings** to discard the draft and check the saved values. A concurrent writer can still change the settings between requests.
+
 [UpdateFileSystemLustreConfiguration](https://docs.aws.amazon.com/fsx/latest/APIReference/API_UpdateFileSystemLustreConfiguration.html) accepts `WeeklyMaintenanceStartTime` (UTC, day 1–7 and HH:MM) and [`DataCompressionType`](https://docs.aws.amazon.com/fsx/latest/LustreGuide/data-compression.html) (`NONE` or `LZ4`). Persistent deployments also accept `DailyAutomaticBackupStartTime` (UTC, HH:MM) and `AutomaticBackupRetentionDays` (0–90). Scratch deployments refuse either backup setting. The simulator stores these settings without scheduling maintenance or backups or compressing files. It does not compare the two windows. An unsupported change rejects the whole request.
 
 ### OpenZFS

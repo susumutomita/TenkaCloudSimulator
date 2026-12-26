@@ -331,7 +331,8 @@ export default function EC2RouteTableConsole({
           onConfirmed={() => mutation({kind: 'tags', id: tagTarget.id, confirmed: true})}/>}/>
       {canShowEditor && <VPCNativeRouteTables vpc={owner} request={request} region={region} acquireWrite={acquireWrite}
         focusedTableId={detail.id} actionView={tab} onMutation={mutation}
-        associations={associations} replacement={replacement} routeLimit={routeLimit}/>}
+        associations={associations} replacement={replacement} routeLimit={routeLimit}
+          replaceRoute={Array.isArray(operations)&&operations.includes('ReplaceRoute')}/>}
       {owner?.managedBy === 'cloudformation' && <Box color="text-body-secondary">
         {t('Manage changes through the owning CloudFormation stack.', '変更は所有元の CloudFormation スタックで管理してください。')}
       </Box>}

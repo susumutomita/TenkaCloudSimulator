@@ -4,7 +4,7 @@ import {loadEC2RouteTablePages} from '../src/ec2-route-table-pages.mjs';
 import {loadVpcRouteTables} from '../src/ec2-route-tables.mjs';
 import {associateVpcRouteSubnet,changeVpcNativeIPv4Route,createVpcNativeRouteTable,deleteVpcNativeRouteTable,
   disassociateVpcRouteSubnet,loadVpcNativeRouteFallback,loadVpcNativeRouteTables,loadVpcRouteAssociationTargets,
-  replaceVpcRouteSubnet} from '../src/ec2-native-route-tables.mjs';
+  replaceVpcNativeIPv4Route,replaceVpcRouteSubnet} from '../src/ec2-native-route-tables.mjs';
 
 const ns='http://ec2.amazonaws.com/doc/2016-11-15/',region='us-east-1',cidr='10.1.0.0/16';
 const id=(kind,n)=>kind+'-'+n.toString(16).padStart(17,'0');
@@ -206,4 +206,32 @@ test('explicit attach and move remain scoped with a main; refreshed fallback rem
     {Action:'AssociateRouteTable',Version:'2016-11-15',RouteTableId:custom,SubnetId:id('subnet',1)},
     {Action:'ReplaceRouteTableAssociation',Version:'2016-11-15',AssociationId:explicitID,RouteTableId:main},
     {Action:'DisassociateRouteTable',Version:'2016-11-15',AssociationId:movedId}]);
+});
+
+test('ReplaceRoute checks the observed target before writing and confirms the entire table after switching gateway type',async()=>{
+  const prefix='0.0.0.0/0',gateway=id('igw',3),vpn=id('vgw',4),transit=id('tgw',5),endpoint=id('vpce',6);
+  const sibling=route('192.0.2.0/24',gateway,'CreateRoute');
+  const routes=(target,other=[sibling])=>page([table(main,{routeSet:[
+    target===transit?record({destinationCidrBlock:prefix,transitGatewayId:target,origin:'CreateRoute',state:'active'}):
+      route(prefix,target,'CreateRoute'),route(),...other]})]);
+  const ack=doc('ReplaceRoute',{return:'true'}),exact={Action:'DescribeRouteTables',Version:'2016-11-15','RouteTableId.1':main};
+  for (const [before,after,field] of [[gateway,vpn,'GatewayId'],[vpn,transit,'TransitGatewayId'],[transit,endpoint,'VpcEndpointId'],[endpoint,gateway,'GatewayId']]) {
+    const f=fixture(routes(before),routes(before),ack,routes(after)),options={...cfg(f),replaceRoute:true};
+    const [row]=await loadVpcNativeRouteTables(f.request,region,vpc,options);
+    const selected=row.gatewayRoutes?.[0]??row.routes[0];
+    const replace=(target,id)=>replaceVpcNativeIPv4Route(f.request,region,vpc,row,target,id,options);
+    for (const [target,id] of [[{...selected},after],[row.localRoute,after],[selected,before],[selected,after+'\n']])
+      await assert.rejects(replace(target,id),invalid);
+    const saved=await replace(selected,after);
+    assert.equal((saved.gatewayRoutes?.[0]??saved.routes[0]).gateway,after);
+    await assert.rejects(replace(selected,after),invalid);
+    assert.deepEqual(f.calls,[describe,exact,{Action:'ReplaceRoute',Version:'2016-11-15',RouteTableId:main,
+      DestinationCidrBlock:prefix,[field]:after},exact]);
+  }
+  for (const [pre,post,writes] of [[routes(vpn),routes(vpn),0],[routes(gateway),routes(vpn,[]),1],[routes(gateway),routes(gateway),1]]) {
+    const f=fixture(routes(gateway),pre,ack,post),options={...cfg(f),replaceRoute:true};
+    const [row]=await loadVpcNativeRouteTables(f.request,region,vpc,options);
+    await assert.rejects(replaceVpcNativeIPv4Route(f.request,region,vpc,row,row.routes[0],vpn,options),invalid);
+    assert.equal(f.calls.filter(call=>call.Action==='ReplaceRoute').length,writes);
+  }
 });

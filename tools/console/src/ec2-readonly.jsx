@@ -264,7 +264,8 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
           {!instance&&vpcNetworkACLs&&<VPCNetworkACLs key={'nacl|'+region+'|'+detail.id} vpc={detail} region={region} request={request}
             writeBlocked={siblingBusy('acl')} onSaving={lease.acl}/>}
           {!instance&&nativeRoutePane&&<VPCNativeRouteTables key={'rtb-native|'+region+'|'+detail.id} vpc={detail} region={region} request={request}
-            writeBlocked={siblingBusy('rtb')} acquireWrite={()=>acquireNetworkWrite('rtb')} associations={vpcNativeRouteAssociations} replacement={vpcNativeRouteReplacement} routeLimit={vpcNativeIPv4RouteLimit}/>}
+            writeBlocked={siblingBusy('rtb')} acquireWrite={()=>acquireNetworkWrite('rtb')} associations={vpcNativeRouteAssociations} replacement={vpcNativeRouteReplacement} routeLimit={vpcNativeIPv4RouteLimit}
+          replaceRoute={Array.isArray(vpcDetailsCapabilities?.services?.ec2?.operations)&&vpcDetailsCapabilities?.services?.ec2?.operations.includes('ReplaceRoute')}/>}
           {!instance&&vpcRouteTables&&!nativeRoutePane&&<VPCRouteTables key={'rtb|'+region+'|'+detail.id} vpc={detail} region={region} request={request}/>}
         </SpaceBetween>
       </VPCDetailsTabs>
