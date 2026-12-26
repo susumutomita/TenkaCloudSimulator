@@ -1293,7 +1293,9 @@ The container has what Lambda gives an image:
   such as `iam.amazonaws.com`. They lead to the simulator, also for a program that
   ignores or removes `AWS_ENDPOINT_URL`. The program must trust the CA file in
   `SSL_CERT_FILE`, as most do. Tenka serves only requests that a role has signed for
-  the service and the Region of the name. Other names lead to AWS if the function has
+  the service and the Region of the name. These names also serve HTTP/2, which the AWS
+  SDK for JavaScript uses for the models of Amazon Bedrock. The address in
+  `AWS_ENDPOINT_URL` serves only HTTP/1.1. Other names lead to AWS if the function has
   a network: those of Amazon S3, of other Regions, of dual-stack and FIPS endpoints,
   and with the name of a resource in them.
 - A user without privileges, a read-only file system, and `/tmp` with the size

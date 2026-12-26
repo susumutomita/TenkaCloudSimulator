@@ -19,9 +19,11 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 	const pools = "cognito-idp.us-east-1.amazonaws.com"
 	s := repeatStage(t, onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), nil)
 	asked := make(chan string, 1)
+	var last *http.Request // at the emulator
 	serve := s.more
 	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 		if operation == "ListUserPools" {
+			last = r
 			asked <- r.Host
 			_, _ = io.WriteString(w, `{"UserPools":[]}`)
 			return true
@@ -66,9 +68,13 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 	}
 	server, target := pipeServer(s.routes.named(hosts), secure)
 	defer server.Close()
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots},
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return target(ctx) }}}
-	defer client.CloseIdleConnections()
+	over := func(http2 bool) *http.Client {
+		client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: http2,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return target(ctx) }}}
+		t.Cleanup(client.CloseIdleConnections)
+		return client
+	}
+	client := over(false)
 	present := signer{"ASIACALLER01", rolesSecret, rolesToken}
 	sig, err := parseScopedSignature(roleRequest(t.Context(), present, "cognito-idp", "ListUserPools", "", time.Now()), s.routes, true)
 	if err != nil {
@@ -106,6 +112,45 @@ func TestARoleFindsTheServicesByTheirNamesInAWS(t *testing.T) {
 		if tc.status == http.StatusOK {
 			if host := <-asked; host != tc.host || !strings.Contains(string(text), "UserPools") {
 				t.Errorf("%s: the emulator got %s and answered %s", name, host, text)
+			}
+		}
+	}
+	// Over HTTP/2, some SDKs sign the name in :authority. The emulator gets a
+	// signature that it can verify.
+	client = over(true)
+	sig.headers = ":authority;content-length;" + strings.Replace(sig.headers, "host;", "", 1)
+	const page = `{"MaxResults":1}`
+	for name, tc := range map[string]struct {
+		as     signer
+		change func(*http.Request)
+		status int
+	}{
+		"a request over HTTP/2":        {present, func(*http.Request) {}, http.StatusOK},
+		"another secret":               {signer{present.key, "other", present.token}, func(*http.Request) {}, http.StatusForbidden},
+		"another session":              {signer{present.key, present.secret, "other"}, func(*http.Request) {}, http.StatusForbidden},
+		"a header without a signature": {present, func(r *http.Request) { r.Header.Set("X-Amz-Extra", "1") }, http.StatusForbidden},
+		"another body":                 {present, func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader(`{"MaxResults":2}`)) }, http.StatusForbidden},
+	} {
+		r := roleRequest(t.Context(), tc.as, "cognito-idp", "ListUserPools", page, time.Now())
+		r.RequestURI, r.URL, r.Host = "", &url.URL{Scheme: "https", Host: pools, Path: "/"}, pools
+		signLikeSDK(r, tc.as, sig, []byte(page))
+		tc.change(r)
+		answer, err := client.Do(r)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		text, _ := io.ReadAll(answer.Body)
+		_ = answer.Body.Close()
+		if answer.StatusCode != tc.status || answer.ProtoMajor != 2 {
+			t.Errorf("%s: HTTP/%d %d %s", name, answer.ProtoMajor, answer.StatusCode, text)
+		}
+		if answer.StatusCode == http.StatusOK {
+			if host := <-asked; host != pools {
+				t.Errorf("%s: the emulator got %s", name, host)
+			}
+			seen, err := parseScopedSignature(last, s.routes, true)
+			if err != nil || strings.Contains(seen.headers, ":") || !signsItsHeaders(last, seen) || !present.verify(last, seen, []byte(page), time.Now()) {
+				t.Errorf("%s: the emulator refuses %v: %v", name, last.Header, err)
 			}
 		}
 	}

@@ -1,7 +1,10 @@
 package aws
 
 import (
+	"bytes"
 	"crypto/tls"
+	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -180,8 +183,38 @@ func (r *ServiceRoutes) named(hosts map[string][]serviceScope) http.Handler {
 			http.Error(w, "unknown service", http.StatusMisdirectedRequest)
 			return
 		}
-		if !r.forwardRole(w, request, scopes) {
+		if !r.signForHTTP1(request) || !r.forwardRole(w, request, scopes) {
 			cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
 		}
 	})
+}
+
+// signForHTTP1 signs a request again if a role has signed it in the form for
+// HTTP/2. The AWS Emulator speaks only HTTP/1.1. It reports whether the request
+// can go on.
+func (r *ServiceRoutes) signForHTTP1(request *http.Request) bool {
+	sig, _ := parseScopedSignature(request, r, true) // forwardRole looks at the error.
+	names := strings.Split(sig.headers, ";")
+	place := slices.Index(names, hostOverHTTP2)
+	if place < 0 || request.ProtoMajor != 2 {
+		return true
+	}
+	names[place] = "host"
+	slices.Sort(names)
+	again := sig
+	again.headers = strings.Join(names, ";")
+	grant, live := r.roles.find(sig.key, request.Header.Get("X-Amz-Security-Token"), time.Now())
+	if !live || !signsItsHeaders(request, again) {
+		return false
+	}
+	limit := relayedLimit(sig.service)
+	body, err := io.ReadAll(io.LimitReader(request.Body, limit+1))
+	if err != nil || int64(len(body)) > limit || !grant.verify(request, sig, body, time.Now()) {
+		return false
+	}
+	request.Body = io.NopCloser(bytes.NewReader(body))
+	path, query, _ := canonicalTarget(sig.service, request.URL)
+	mac := signatureMAC(again, grant.secret, request.Header.Get("X-Amz-Date"), request.Method, path, query, signedHeaderBlock(request, names), payloadHash(body))
+	request.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", sig.key, again.scope, again.headers, mac))
+	return true
 }
