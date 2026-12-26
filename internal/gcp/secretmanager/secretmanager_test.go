@@ -181,6 +181,18 @@ func TestVersionsOfASecret(t *testing.T) {
 	}
 	soon = s.call(200, "PATCH", "secrets/soon?updateMask=labels", soon)
 	s.refused("INVALID_ARGUMENT", "PATCH", "secrets/soon?updateMask=version_aliases", soon)
+	// A version that is destroyed at once does not keep the time it waited for.
+	s.call(200, "POST", "secrets?secretId=late", with(object{"versionDestroyTtl": "86400s"}))
+	s.add("secrets/late", "x")
+	if v := s.call(200, "POST", "secrets/late/versions/1:destroy", nil); v["state"] != "DISABLED" || v["scheduledDestroyTime"] == nil {
+		t.Fatal(v)
+	}
+	s.call(200, "PATCH", "secrets/late?updateMask=versionDestroyTtl", object{})
+	gone := s.call(200, "POST", "secrets/late/versions/1:destroy", nil)
+	s.now = s.now.Add(48 * time.Hour)
+	if v := s.call(200, "GET", "secrets/late/versions/1", nil); v["state"] != "DESTROYED" || v["scheduledDestroyTime"] != nil || v["destroyTime"] != gone["destroyTime"] || v["etag"] != gone["etag"] {
+		t.Fatal(gone, v)
+	}
 	s.caller = "guest"
 	s.refused("PERMISSION_DENIED", "GET", "secrets/a/versions/1:access", nil)
 }
@@ -310,6 +322,11 @@ func TestParametersRenderSecrets(t *testing.T) {
 	if p := s.call(200, "PATCH", base+"/yaml", object{"labels": object{}}); p["labels"] != nil {
 		t.Fatal(p)
 	}
+	// What cannot change is refused, unless the caller sends back what is there.
+	s.refused("INVALID_ARGUMENT", "PATCH", base+"/yaml", object{"format": "JSON"})
+	s.call(200, "PATCH", base+"/yaml", object{"format": "YAML"})
+	s.refused("INVALID_ARGUMENT", "PATCH", yaml+"/v1", object{"payload": object{"data": "eA=="}})
+	s.call(200, "PATCH", yaml+"/v1", s.call(200, "GET", yaml+"/v1", nil))
 	s.refused("INVALID_ARGUMENT", "POST", base+"?parameterId=q", object{"format": "XML"})
 	s.refused("INVALID_ARGUMENT", "POST", base+"?parameterId=Latest", nil)
 }

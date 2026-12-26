@@ -484,5 +484,6 @@ func (e *Engine) destroyVersion(q *rest.Request) (any, error) {
 			return
 		}
 		v.state, v.destroyed = "DESTROYED", sql.NullInt64{Int64: q.Now.UnixMicro(), Valid: true}
+		v.destroyAt = sql.NullInt64{} // One that waited is over.
 	})
 }

@@ -189,6 +189,21 @@ func TestIssueUnderAuthorities(t *testing.T) {
 	s.refused("FAILED_PRECONDITION", "DISABLED", "PATCH", sub+"?updateMask=labels", object{"labels": object{"team": "red"}})
 	s.call(200, "POST", sub+":enable", nil)
 
+	// An authority that expired does not keep a pool from issuing under the next.
+	s.call(200, "POST", "caPools?caPoolId=turn", object{"tier": "ENTERPRISE", "issuancePolicy": object{"allowedKeyTypes": []object{{"ellipticCurve": object{"signatureAlgorithm": "EC_SIGNATURE_ALGORITHM_UNSPECIFIED"}}}}})
+	for id, lifetime := range map[string]string{"old": "3600s", "new": "864000s"} {
+		s.call(200, "POST", "caPools/turn/certificateAuthorities?certificateAuthorityId="+id, object{"type": "SELF_SIGNED", "keySpec": object{"algorithm": "EC_P256_SHA256"}, "lifetime": lifetime,
+			"config": object{"subjectConfig": object{"subject": object{"commonName": id}}, "x509Config": object{"caOptions": object{"isCa": true}, "keyUsage": object{"baseKeyUsage": object{"certSign": true, "crlSign": true}}}}})
+		s.call(200, "POST", "caPools/turn/certificateAuthorities/"+id+":enable", nil)
+	}
+	s.now = begin.Add(2 * time.Hour)
+	for range 3 {
+		if by := s.call(200, "POST", "caPools/turn/certificates", host)["issuerCertificateAuthority"]; by != parent+"caPools/turn/certificateAuthorities/new" {
+			t.Fatal(by)
+		}
+	}
+	s.now = begin
+
 	// The path below the second authority has no room for a third.
 	host["config"].(object)["x509Config"] = object{"caOptions": object{"isCa": true}}
 	s.refused("INVALID_ARGUMENT", "maxIssuerPathLength", "POST", "caPools/sub/certificates?certificateId=third", host)
