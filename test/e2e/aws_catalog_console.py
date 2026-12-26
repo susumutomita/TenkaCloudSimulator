@@ -655,8 +655,9 @@ def expect_record(page, record):
         table = table.filter(has=page.get_by_role('columnheader', name=column, exact=True))
     row = table.locator('tbody tr').filter(has=page.get_by_text(next(iter(record.values())), exact=True))
     expect(row).to_have_count(1)
-    # One call, so that a table which loads again in between cannot show an empty header.
-    columns = row.evaluate("row => Array.from(row.closest('table').tHead.querySelectorAll('th'), th => th.innerText.trim())")
+    columns = []
+    while not columns:  # A row that the table replaced meanwhile has no table. The next call waits for the new one.
+        columns = row.evaluate("row => Array.from(row.closest('table')?.tHead.querySelectorAll('th') ?? [], th => th.innerText.trim())")
     for column, value in record.items():
         expect(row.locator(':scope > td, :scope > th').nth(columns.index(column))).to_have_text(value)
 

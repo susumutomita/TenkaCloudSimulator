@@ -3,12 +3,14 @@ package dns
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 func leafFixture(t *testing.T) (factoryDNS, *core.Store) {
@@ -20,8 +22,18 @@ func leafFixture(t *testing.T) (factoryDNS, *core.Store) {
 	t.Cleanup(func() { db.Close() })
 	return factoryEngine(t, db.Database(), "project-one"), db
 }
+
+// sweptFixture serves each request with the storage faults first.
+func sweptFixture(t *testing.T) factoryDNS {
+	db := storagefault.Open(t)
+	f := factoryEngine(t, db.DB, "project-one")
+	h := f.h
+	f.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { db.Serve(h, w, r) })
+	return f
+}
+
 func TestDNSAdmissionAndFiniteRecordSyntax(t *testing.T) {
-	f, _ := leafFixture(t)
+	f := sweptFixture(t)
 	f.create("zone-one")
 	base := f.root() + "/zone-one"
 	before := f.snapshot("zone-one")
