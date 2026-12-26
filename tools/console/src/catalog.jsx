@@ -239,6 +239,7 @@ import MwaaCapacity from './mwaa-environment.jsx';
 import GrafanaWorkspace from './grafana-workspace.jsx';
 import {grafanaWorkspace} from './grafana-workspace.mjs';
 import {mwaaEnvironment} from './mwaa-environment.mjs';
+import MwaaDags from './mwaa-dags.jsx';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
@@ -1160,6 +1161,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}
       onEnvironment={latest=>setDetail(current=>current?.Arn===latest.Arn?latest:current)}/>}
+    {!loading&&page==='detail'&&mwaaEnvironment(service,resource,detail,region)&&service.operations.includes('InvokeRestApi')&&<MwaaDags key={region+'|dags|'+detail.Arn}
+      environment={mwaaEnvironment(service,resource,detail,region)} region={region} request={request} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&service.model==='security-ir'&&resource.kind==='case'&&detail?.caseArn&&caseOperations.every(op=>service.operations.includes(op))&&
       <SecurityIRCaseActions key={region+'-'+detail.caseArn} current={detail} request={request} region={region} t={t} busy={busy}
         onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}

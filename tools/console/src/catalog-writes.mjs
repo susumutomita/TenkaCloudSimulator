@@ -33,6 +33,8 @@ export function changesState(path, options = {}) {
   const parts = new URL(path, 'http://127.0.0.1').pathname.split('/').filter(Boolean);
   if (parts[0] === 'amazonclouddirectory' || parts[0] === 'workflow-definitions') return false;
   if (readWhole.test(parts.join('/'))) return false;
+  // InvokeRestApi of Amazon MWAA names the method that Airflow gets in its body.
+  if (parts[0] === 'restapi' && parts.length === 2) return JSON.parse(options.body ?? '{}').Method !== 'GET';
   const before = parts.at(-2);
   return !readPath.test(parts.at(-1) ?? '') ||
     !(before === undefined || /^v\d+$/.test(before) || readAfter.has(before) || readUnder.has(parts[0]));
