@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -89,6 +88,9 @@ func (q *request) display() string {
 }
 
 func (q *request) execute() (int, any, error) {
+	if q.b.handler != nil {
+		return q.b.handler.Serve(q)
+	}
 	t := q.rt()
 	switch {
 	case q.b.through != nil:
@@ -96,13 +98,13 @@ func (q *request) execute() (int, any, error) {
 	case t.spec.Within != "":
 		return q.element()
 	case t.spec.DataPlane && t.data == nil:
-		return q.kept()
+		return q.commit(q.keptIn)
 	}
 	switch q.b.binding.Kind {
 	case Available:
 		return q.available()
 	case Put:
-		return q.put()
+		return q.commit(q.putIn)
 	case Get:
 		r, err := q.read(q.e.store.db)
 		if err != nil {
@@ -231,26 +233,92 @@ func (q *request) admitted(body map[string]any) error {
 	return nil
 }
 
-func (q *request) put() (int, any, error) {
+// commit runs an operation in a transaction of its own.
+func (q *request) commit(operation func(*sql.Tx) (int, any, error)) (int, any, error) {
+	tx, err := q.e.store.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+	status, out, err := operation(tx)
+	if err != nil {
+		return 0, nil, err
+	}
+	return status, out, tx.Commit()
+}
+
+// place creates or replaces the addressed resource inside tx, wherever the
+// resources of its type are kept.
+func (q *request) place(tx *sql.Tx) (int, any, error) {
+	switch t := q.rt(); {
+	case t.spec.Within != "":
+		return q.writeElement(tx)
+	case t.spec.DataPlane && t.data == nil:
+		return q.keptIn(tx)
+	}
+	return q.putIn(tx)
+}
+
+// current reads the addressed resource with its derived members, wherever it is
+// kept. It returns sql.ErrNoRows if there is none.
+func (q *request) current(tx *sql.Tx) (row, error) {
+	r, t := row{Key: q.key(), Type: q.rt().key}, q.rt()
+	switch {
+	case t.spec.Within != "":
+		stored, err := find(tx, q.outer().key())
+		if err != nil {
+			return row{}, err
+		}
+		items := q.elements(stored.Document)
+		at := q.elementAt(items)
+		if at < 0 {
+			return row{}, sql.ErrNoRows
+		}
+		r.Document = items[at].(map[string]any)
+	case t.spec.DataPlane && t.data == nil:
+		if t.rows == nil {
+			return row{}, q.unattached()
+		}
+		above, err := find(tx, q.parentKey())
+		if err != nil {
+			return row{}, err
+		}
+		stored, err := t.rows.Get(tx, strings.ToLower(q.names[0]), q.names[len(q.names)-1])
+		if err != nil {
+			return row{}, refusal(err)
+		} else if stored == nil {
+			return row{}, sql.ErrNoRows
+		}
+		r.Document, _ = q.shown(stored, text(above.Document, "id")+"/"+lastSegment(t.spec.Name)+"/", &Schema{Ref: t.response}).(map[string]any)
+	default:
+		stored, err := find(tx, r.Key)
+		if err != nil {
+			return row{}, err
+		}
+		stored.Document, err = q.observed(tx, stored.Document)
+		return stored, err
+	}
+	data, err := json.Marshal(r.Document)
+	r.ID, r.Size = text(r.Document, "id"), len(data)
+	return r, err
+}
+
+// putIn creates or replaces the addressed resource of the store inside tx.
+func (q *request) putIn(tx *sql.Tx) (int, any, error) {
 	if err := q.identityFields(q.body); err != nil {
 		return 0, nil, err
 	}
 	if err := q.admitted(q.body); err != nil {
 		return 0, nil, err
 	}
-	tx, err := q.e.store.db.Begin()
-	if err != nil {
-		return 0, nil, err
-	}
-	defer tx.Rollback()
 	existing, err := find(tx, q.key())
 	creating := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !creating {
 		return 0, nil, err
 	}
 	if creating {
-		if p := q.rt().spec.NamePattern; p != nil && !p.MatchString(q.names[len(q.names)-1]) {
-			return 0, nil, fail(400, "InvalidResourceName", "Resource name '%s' is invalid. It must match %s.", q.names[len(q.names)-1], p.String())
+		if err := q.rt().spec.admits(q.names[len(q.names)-1]); err != nil {
+			return 0, nil, err
 		}
 	}
 	var previous map[string]any
@@ -267,7 +335,7 @@ func (q *request) put() (int, any, error) {
 	if out, err = q.observed(tx, out); err != nil {
 		return 0, nil, err
 	}
-	return status, out, tx.Commit()
+	return status, out, nil
 }
 
 // write builds, checks and stores the next document inside tx. previous is
@@ -409,7 +477,7 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			break
 		}
 		child := q.e.types[strings.ToLower(t.provider.spec.Namespace+"/"+first.Type)]
-		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: append(append([]string{}, q.names...), first.Name)}
+		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, rehearsal: q.rehearsal, names: append(append([]string{}, q.names...), first.Name)}
 		if _, _, err := inner.write(tx, first.Body(), nil, row{}); err != nil {
 			return 0, nil, err
 		}
@@ -419,10 +487,10 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			return 0, nil, err
 		}
 	}
-	if err := withinBudget(tx); err != nil {
-		return 0, nil, err
+	if q.rehearsal {
+		return status, document, nil // The rehearsal checks all its writes at once.
 	}
-	return status, document, nil
+	return status, document, withinBudget(tx)
 }
 
 // capacity enforces the per-parent, global-name and whole-catalog limits.
@@ -507,7 +575,7 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 			}
 			canonical, ok := q.e.locations[normalizeLocation(text)]
 			if !ok {
-				return nil, fail(400, "LocationNotAvailableForResourceType", "The provided location '%s' is not available for resource type '%s'. List of available regions for the resource type is '%s'.", text, t.full, strings.Join(q.e.cfg.Locations, ","))
+				return nil, fail(400, "LocationNotAvailableForResourceType", "The provided location is not available for resource type '%s'. List of available regions for the resource type is '%s'.", t.full, strings.Join(q.e.cfg.Locations, ","))
 			}
 			document["location"] = canonical
 			if previous != nil && t.group && !strings.EqualFold(fmt.Sprint(previous["location"]), canonical) {
@@ -934,6 +1002,9 @@ func (q *request) remove() (int, any, error) {
 	if err := exactlyOne(tx.Exec("DELETE FROM azure_arm_resources WHERE key=?", key)); err != nil {
 		return 0, nil, err
 	}
+	if _, err := tx.Exec(`DELETE FROM azure_arm_records WHERE scope=? OR scope LIKE ? ESCAPE '\'`, key, below); err != nil {
+		return 0, nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, nil, err
 	}
@@ -979,14 +1050,9 @@ func (q *request) list() (int, any, error) {
 		}
 		size = min(top, maxPageSize)
 	}
-	after := int64(0)
-	if q.token != "" {
-		raw, err := base64.RawURLEncoding.DecodeString(q.token)
-		var token pageToken
-		if err != nil || json.Unmarshal(raw, &token) != nil || token.Scope != column+":"+scope || token.Type != t.key {
-			return 0, nil, fail(400, "InvalidSkipToken", "The $skiptoken is invalid for this list operation.")
-		}
-		after = token.After
+	after, err := q.position(column+":"+scope, t.key)
+	if err != nil {
+		return 0, nil, err
 	}
 	list, err := rows(db, where, append(append([]any{scope}, anys(kinds)...), after)...)
 	if err != nil {
@@ -1022,14 +1088,15 @@ func (q *request) list() (int, any, error) {
 
 // nextLink is the absolute URL of the following page, as ARM returns it.
 func (q *request) nextLink(token string) string {
-	query := url.Values{"api-version": {q.b.provider.spec.APIVersion}, "$skiptoken": {token}}
-	if top, ok := q.params["$top"].(int64); ok {
-		query.Set("$top", strconv.FormatInt(top, 10))
-	}
-	for _, name := range []string{recordSuffix, pageSizeParameter, prefixParameter} {
-		if value, ok := q.params[name].(string); ok {
-			query.Set(name, value)
+	query := q.r.URL.Query()
+	for name := range query {
+		// The token already stands after the skipped entries.
+		if equalsAny(name, "api-version", "$skiptoken", "$skip") {
+			delete(query, name)
 		}
 	}
-	return q.origin() + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
+	query.Set("api-version", q.b.provider.spec.APIVersion)
+	query.Set("$skiptoken", token)
+	address, _, _ := strings.Cut(q.external("/"+strings.Join(splitPath(q.r.URL.Path), "/"), ""), "?")
+	return address + "?" + query.Encode()
 }

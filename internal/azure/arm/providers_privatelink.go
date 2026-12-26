@@ -60,7 +60,7 @@ var privateLinkTypes = []*ResourceType{
 		Derived: map[string]Derive{"properties.privateLinkServiceConnections": connectionStates("privateLinkServiceConnections"),
 			"properties.manualPrivateLinkServiceConnections": connectionStates("manualPrivateLinkServiceConnections")},
 		Created: requestConnection, Check: endpointCheck, Form: []string{}},
-	{Name: "privateEndpoints/privateDnsZoneGroups", Title: "Private DNS zone groups", Limit: 2, NamePattern: networkName,
+	{Name: "privateEndpoints/privateDnsZoneGroups", NoForm: true, Title: "Private DNS zone groups", Limit: 2, NamePattern: networkName,
 		// The group keeps the ID of a zone that is deleted.
 		Refs:  []Ref{{Path: "properties.privateDnsZoneConfigs[].properties.privateDnsZoneId", Type: "Microsoft.Network/privateDnsZones"}},
 		Check: zoneGroupCheck, Form: []string{}},

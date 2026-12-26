@@ -7,7 +7,7 @@ import (
 
 // Providers returns every reviewed bounded resource provider specification.
 func Providers() []*Provider {
-	return []*Provider{resources, keyVault, network, dns, privateDNSProvider, managedIdentity, operationalInsights, appConfiguration, containerRegistry, eventHub, serviceBus, documentDB, web, storageAccounts}
+	return []*Provider{resources, deployments, keyVault, network, dns, privateDNSProvider, managedIdentity, operationalInsights, appConfiguration, containerRegistry, eventHub, serviceBus, documentDB, web, storageAccounts}
 }
 
 // catalogIssue is the official product catalog plan index (#316).

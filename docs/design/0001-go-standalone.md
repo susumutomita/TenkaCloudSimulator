@@ -652,6 +652,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 [Azure Cosmos DB アカウントのリージョン設定](../azure-catalog.md#console-and-api-reference)の画面は、選択中のアカウントに対する既存の `DatabaseAccounts_Get` から、保存済みのリージョン名・フェールオーバー優先順位・ゾーン冗長設定だけを表示する。未設定の値を推定せず、実効リージョンの判定、フェールオーバー、データベース操作は行わない。
 [Service Bus キューの配信設定](../azure-catalog.md#console-and-api-reference)の画面は、選択中のリソースグループ・名前空間・キューに対する既存の `Queues_Get` から、保存済みの7項目だけを表示する。未設定・無効・空文字は区別し、配信、転送、セッションやデータプレーンは再現しない。
 
+[ARM テンプレートのデプロイ](../azure-catalog.md#arm-template-deployments)は、リソースグループへの増分デプロイだけを受け、テンプレートの各資源を直接の作成と同じ操作・所有者の判定・検査で書く。書く前の式・検査・名前探しは1つの予算（手数・文字・時間）で行い、超えたテンプレートは何も書かずに断る。`reference()` を使う本文と出力は別の予算で後から評価し、評価の間は SQLite の接続を持たない。validate と what-if は書き込みを試して巻き戻す。途中で失敗した時は、先に書いた資源を残す。secure の型で宣言したパラメーターと出力の値は、エラー文にも履歴にも残さない。資源の名前や普通の出力に使った値は、Azure と同じく残る。Azure RBAC、入れ子・リンクされたテンプレート、Complete モード、Key Vault 参照は無い。
+
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 
 CloudFormation の EC2 インスタンスは、同じスタックで宣言・所有する一つの VPC のサブネットとセキュリティグループにだけ配置できる。作成トランザクションの確定前に宣言、保存行、所有権を照合し、不整合はスタックもイベントも残さず拒否する。実際の VM の起動・準備完了の確認は従来どおりコミット後に行う。

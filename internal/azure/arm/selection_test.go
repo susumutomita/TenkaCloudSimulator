@@ -38,6 +38,9 @@ func TestSelectionMatchesReviewedSpecifications(t *testing.T) {
 		for _, b := range p.Bindings {
 			want[p.model()] = append(want[p.model()], b.Operation)
 		}
+		for _, h := range p.Handlers {
+			want[p.model()] = append(want[p.model()], h.Operation)
+		}
 		sort.Strings(want[p.model()])
 		want[p.model()] = slices.Compact(want[p.model()])
 		versions[p.model()] = p.APIVersion

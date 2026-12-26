@@ -17,13 +17,11 @@ const maxElements = 50
 
 // element serves an operation of a type that is Within its parent.
 func (q *request) element() (int, any, error) {
-	parents := len(q.chain()) - 1
-	outer := &request{e: q.e, b: q.rt().parent.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: q.names[:parents]}
-	kind := q.b.binding.Kind
+	outer, kind := q.outer(), q.b.binding.Kind
 	if kind == Put || kind == Delete {
-		return q.writeElement(outer)
+		return q.commit(q.writeElement)
 	}
-	if err := q.scopeExists(q.e.store.db, parents); err != nil {
+	if err := q.scopeExists(q.e.store.db, len(outer.names)); err != nil {
 		return 0, nil, err
 	}
 	stored, err := outer.read(q.e.store.db)
@@ -34,10 +32,15 @@ func (q *request) element() (int, any, error) {
 	if kind == List {
 		return 200, map[string]any{q.b.op.Pageable.ItemName: items}, nil
 	}
-	if at := q.position(items); at >= 0 {
+	if at := q.elementAt(items); at >= 0 {
 		return 200, items[at], nil
 	}
 	return 0, nil, q.notFound()
+}
+
+// outer is the request for the resource that holds the addressed element.
+func (q *request) outer() *request {
+	return &request{e: q.e, b: q.rt().parent.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, rehearsal: q.rehearsal, names: q.names[:len(q.chain())-1]}
 }
 
 // holder returns the key of the stored resource that a key names: the resource
@@ -124,8 +127,8 @@ func (q *request) elements(document map[string]any) []any {
 	return append([]any{}, items...)
 }
 
-// position finds the addressed element, -1 if there is none.
-func (q *request) position(items []any) int {
+// elementAt finds the addressed element, -1 if there is none.
+func (q *request) elementAt(items []any) int {
 	for i, item := range items {
 		if element, _ := item.(map[string]any); strings.EqualFold(text(element, "name"), q.names[len(q.names)-1]) {
 			return i
@@ -136,17 +139,13 @@ func (q *request) position(items []any) int {
 
 // writeElement replaces, adds or removes one element and writes the parent
 // with it, so that every rule of the parent applies.
-func (q *request) writeElement(outer *request) (int, any, error) {
+func (q *request) writeElement(tx *sql.Tx) (int, any, error) {
+	outer := q.outer()
 	if q.b.binding.Kind == Put {
 		if err := q.identityFields(q.body); err != nil {
 			return 0, nil, err
 		}
 	}
-	tx, err := q.e.store.db.Begin()
-	if err != nil {
-		return 0, nil, err
-	}
-	defer tx.Rollback()
 	if err := q.scopeExists(tx, len(outer.names)); err != nil {
 		return 0, nil, err
 	}
@@ -160,7 +159,7 @@ func (q *request) writeElement(outer *request) (int, any, error) {
 		return 0, nil, err
 	}
 	items := q.elements(next.Document)
-	at := q.position(items)
+	at := q.elementAt(items)
 	status := 200
 	switch {
 	case q.b.binding.Kind == Delete && at < 0:
@@ -191,10 +190,10 @@ func (q *request) writeElement(outer *request) (int, any, error) {
 		return 0, nil, err
 	}
 	if q.b.binding.Kind == Delete {
-		return 200, nil, tx.Commit()
+		return 200, nil, nil
 	}
 	items = q.elements(out)
-	return status, items[q.position(items)], tx.Commit()
+	return status, items[q.elementAt(items)], nil
 }
 
 // parts collects the named elements of one document while Check runs.

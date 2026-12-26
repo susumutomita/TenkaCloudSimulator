@@ -43,6 +43,7 @@ CLIENTS = {
     'dns': 'azure.mgmt.dns:DnsManagementClient',
     'privatedns': 'azure.mgmt.privatedns:PrivateDnsManagementClient',
     'storage': 'azure.mgmt.storage:StorageManagementClient',
+    'deployments': 'azure.mgmt.resource.deployments:DeploymentsMgmtClient',
 }
 
 

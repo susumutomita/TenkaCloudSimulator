@@ -311,3 +311,27 @@ func TestAccountAndDataChangeTogether(t *testing.T) {
 	}
 	s.do("DELETE", account+version, "", 200, "")
 }
+
+// A template makes an account and a container, and reads the addresses of the
+// services. A validation leaves neither.
+func TestTemplateDeploysStorage(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "state.db"))
+	s.group("one")
+	const deployment = groups + "one/providers/Microsoft.Resources/deployments/d"
+	body := `{"properties":{"mode":"Incremental","template":{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#","contentVersion":"1.0.0.0","resources":[
+ {"type":"Microsoft.Storage/storageAccounts","apiVersion":"2026-09-01","name":"third","location":"eastus","kind":"StorageV2","sku":{"name":"Standard_LRS"}},
+ {"type":"Microsoft.Storage/storageAccounts/blobServices/containers","apiVersion":"2026-09-01","name":"third/Default/box","dependsOn":["third"],"properties":{"metadata":{"a":"b"}}}],
+ "outputs":{"blob":{"type":"string","value":"[reference('third').primaryEndpoints.blob]"},"box":{"type":"object","value":"[reference(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', 'third', 'default', 'box'), '2026-09-01')]"}}}}}`
+	const api = "?api-version=2026-06-01"
+	s.do("POST", deployment+"/validate"+api, body, 200, "")
+	s.do("GET", "/blob/third/box?restype=container", "", 404, "")
+	made := s.do("PUT", deployment+api, body, 201, `"provisioningState":"Succeeded"`)
+	for _, part := range []string{`"value":"http://example.com/blob/third/"`, `"metadata":{"a":"b"}`} {
+		if !strings.Contains(made, part) {
+			t.Fatalf("no %s in %s", part, made)
+		}
+	}
+	s.do("PUT", "/blob/third/box/a.txt", "x", 201, "")
+	s.do("POST", deployment+"/whatIf"+api, body, 200, `"changeType":"NoChange"`)
+	s.do("GET", "/blob/third/box/a.txt", "", 200, "x")
+}

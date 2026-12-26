@@ -118,17 +118,12 @@ func (q *request) available() (int, any, error) {
 	return 200, map[string]any{"nameAvailable": true}, nil
 }
 
-// kept serves an operation on resources that a data plane keeps.
-func (q *request) kept() (int, any, error) {
+// keptIn serves an operation on resources that a data plane keeps.
+func (q *request) keptIn(tx *sql.Tx) (int, any, error) {
 	kind, own := q.b.binding.Kind, q.rt().rows
 	if own == nil {
 		return 0, nil, q.unattached()
 	}
-	tx, err := q.e.store.db.Begin()
-	if err != nil {
-		return 0, nil, err
-	}
-	defer tx.Rollback()
 	parents := len(q.chain()) - 1
 	if err := q.scopeExists(tx, parents); err != nil {
 		return 0, nil, err
@@ -158,7 +153,7 @@ func (q *request) kept() (int, any, error) {
 		if _, ok := q.b.op.Responses["200"]; !ok || stored == nil {
 			status = 204
 		}
-		return status, nil, tx.Commit()
+		return status, nil, nil
 	case stored == nil && kind != Put:
 		return 0, nil, q.notFound()
 	case kind == Put || kind == Patch:
@@ -179,7 +174,7 @@ func (q *request) kept() (int, any, error) {
 			return 0, nil, refusal(err)
 		}
 	}
-	return status, q.shown(stored, scope, &Schema{Ref: q.rt().response}), tx.Commit()
+	return status, q.shown(stored, scope, &Schema{Ref: q.rt().response}), nil
 }
 
 // shown completes a document of a data plane as the definition declares.

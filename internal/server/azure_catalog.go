@@ -86,7 +86,7 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		"authorization": "Local configured Azure owner only (--cloud-storage-owner); not Azure RBAC or Entra ID",
 		"operations":    "long-running operations complete synchronously with provisioningState Succeeded; lists page with absolute nextLink URLs",
 		"state":         "configuration metadata in provider-owned SQLite, except that storage accounts are those of the local Blob and Queue services; no workload, network, secret or real Azure call",
-		"requestBytes":  256 << 10, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
+		"requestBytes":  256 << 10, "templateBytes": 1 << 20, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
 		"unsupported": "official operations of each reviewed api-version not listed in the descriptors return HTTP 501 NotImplemented; unsupported members are refused with InvalidRequestContent",
 		"model":       "documentation-free subsets of github.com/Azure/azure-rest-api-specs (MIT) at the pinned commit in each provider source"}
 }
