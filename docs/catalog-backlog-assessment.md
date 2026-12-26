@@ -106,6 +106,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 
 ### #91 Amazon Connect Decisions — D
 - No botocore model exists (`connectdecisions`, no `decision` service in the 1.41.6 list). Add to the "no public API" table.
+- Update, 2026-12-25: the official documentation uses the API of AWS Supply Chain, which the pinned release has as `supplychain` (signing `scn`). It is [served](aws-supplychain.md). It has no operation for decisions.
 
 ### #100 Amazon WorkMail — A (organization-scoped configuration)
 - workmail / json / target `WorkMailService`, signing `workmail` (workmailmessageflow is a data plane).

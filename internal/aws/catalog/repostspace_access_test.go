@@ -183,7 +183,7 @@ func TestRePostAccessRefusalsChangeNothing(t *testing.T) {
 	_ = other
 }
 
-func TestRePostAccessIsAuthorizedPerSpaceAndChannelBeforeDisclosure(t *testing.T) {
+func TestRePostAccessIsAuthorizedPerSpaceBeforeDisclosure(t *testing.T) {
 	h := businessHarness(t, rePostPrivate)
 	space, channel := rpSpace(t, h, "us-east-1", "team")
 	other, _ := rpSpace(t, h, "us-east-1", "other")
@@ -193,7 +193,7 @@ func TestRePostAccessIsAuthorizedPerSpaceAndChannelBeforeDisclosure(t *testing.T
 	// Denied on this space only: the other space is still administrable.
 	h.policy.deny["repostspace:RegisterAdmin "+arn(space)] = true
 	h.policy.deny["repostspace:BatchAddRole "+arn(space)] = true
-	h.policy.deny["repostspace:BatchRemoveChannelRoleFromAccessors "+arn(space)+"/channel/"+channel] = true
+	h.policy.deny["repostspace:BatchRemoveChannelRoleFromAccessors "+arn(space)] = true
 	expect(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/admins/a", nil), 403, "AccessDeniedException")
 	expect(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", roles), 403, "AccessDeniedException")
 	expect(t, rpCall(h, "us-east-1", "PATCH", "/spaces/"+space+"/channels/"+channel+"/roles", map[string]any{"accessorIds": []any{"u1"}, "channelRole": "ASKER"}), 403, "AccessDeniedException")
@@ -207,6 +207,25 @@ func TestRePostAccessIsAuthorizedPerSpaceAndChannelBeforeDisclosure(t *testing.T
 	}
 	if croles := rpRolesOf(t, h, "us-east-1", "/spaces/"+space+"/channels/"+channel, "channelRoles"); croles["u1"] == nil {
 		t.Fatalf("denied removal changed channel roles %v", croles)
+	}
+	// The space is the only resource AWS defines, so it decides about every channel operation.
+	grant := map[string]any{"accessorIds": []any{"u2"}, "channelRole": "ASKER"}
+	for _, c := range []struct {
+		op, method, path string
+		body             any
+	}{
+		{"CreateChannel", "POST", "/channels", map[string]any{"channelName": "second"}},
+		{"ListChannels", "GET", "/channels", nil},
+		{"GetChannel", "GET", "/channels/" + channel, nil},
+		{"UpdateChannel", "PUT", "/channels/" + channel, map[string]any{"channelName": "renamed"}},
+		{"BatchAddChannelRoleToAccessors", "POST", "/channels/" + channel + "/roles", grant},
+		{"BatchRemoveChannelRoleFromAccessors", "PATCH", "/channels/" + channel + "/roles", grant},
+	} {
+		denied := "repostspace:" + c.op + " " + arn(space)
+		h.policy.deny[denied] = true
+		expect(t, rpCall(h, "us-east-1", c.method, "/spaces/"+space+c.path, c.body), 403, "AccessDeniedException")
+		delete(h.policy.deny, denied)
+		okay(t, rpCall(h, "us-east-1", c.method, "/spaces/"+space+c.path, c.body))
 	}
 	// Denial answers before existence: a denied caller cannot tell a missing space from a present one.
 	h.policy.deny["repostspace:DeregisterAdmin"] = true
@@ -242,6 +261,56 @@ func TestRePostAccessIsRegionIsolatedAndDeletedWithTheSpace(t *testing.T) {
 	}
 }
 
+func TestRePostSpaceNeedsTheRightToPassItsRoleAndToTagIt(t *testing.T) {
+	h := businessHarness(t, rePostPrivate)
+	const role = "arn:aws:iam::000000000000:role/support"
+	create := map[string]any{"name": "ops", "subdomain": "ops", "tier": "BASIC", "roleArn": role, "tags": map[string]any{"team": "a"}}
+	for _, denied := range []string{"iam:PassRole " + role, "repostspace:TagResource"} {
+		h.policy.deny[denied] = true
+		expect(t, rpCall(h, "us-east-1", "POST", "/spaces", create), 403, "AccessDeniedException")
+		delete(h.policy.deny, denied)
+	}
+	created := rpCall(h, "us-east-1", "POST", "/spaces", create)
+	okay(t, created)
+	path := "/spaces/" + str(created.body["spaceId"])
+	h.policy.deny["iam:PassRole"] = true
+	expect(t, rpCall(h, "us-east-1", "PUT", path, map[string]any{"roleArn": role}), 403, "AccessDeniedException")
+	okay(t, rpCall(h, "us-east-1", "PUT", path, map[string]any{"description": "no role"}))
+}
+
+// The model requires members beside the message on these exceptions.
+func TestRePostErrorsNameTheirResource(t *testing.T) {
+	h := businessHarness(t, rePostPrivate)
+	space, channel := rpSpace(t, h, "us-east-1", "team")
+	rpSpace(t, h, "us-east-1", "second")
+	rpSpace(t, h, "us-east-1", "third")
+	gone := strings.Repeat("x", 24) // the length that the model gives a channel ID
+	create := func(name string) map[string]any {
+		return map[string]any{"name": name, "subdomain": name, "tier": "BASIC"}
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+		status       int
+		kind, id     string
+	}{
+		{"GET", "/spaces/missing", nil, 404, "space", "missing"},
+		{"GET", "/spaces/missing/channels/" + channel, nil, 404, "space", "missing"},
+		{"GET", "/spaces/" + space + "/channels/" + gone, nil, 404, "channel", gone},
+		{"POST", "/spaces/" + space + "/channels", map[string]any{"channelName": "general"}, 409, "channel", "general"},
+		{"POST", "/spaces", create("fourth"), 402, "space", "fourth"},
+	} {
+		got := rpCall(h, "us-east-1", c.method, c.path, c.body)
+		if got.status != c.status || got.body["resourceType"] != c.kind || got.body["resourceId"] != c.id {
+			t.Errorf("%s %s: %d %s", c.method, c.path, got.status, got.raw)
+		}
+	}
+	// A browser could not send the path that removes such an administrator.
+	if got := rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/admins/%2E%2E", nil); got.status != 400 || got.body["reason"] == nil {
+		t.Errorf("dot segment: %d %s", got.status, got.raw)
+	}
+}
+
 func TestRePostAccessLimitsAreEnforced(t *testing.T) {
 	h := businessHarness(t, rePostPrivate)
 	space, channel := rpSpace(t, h, "us-east-1", "team")
@@ -262,6 +331,14 @@ func TestRePostAccessLimitsAreEnforced(t *testing.T) {
 	if over.status != 400 || over.code() != "ValidationException" || !strings.Contains(over.raw, "1000") {
 		t.Fatalf("limit not enforced: %d %s", over.status, over.raw)
 	}
+	// Longer identifiers reach the size of the record first.
+	other, _ := rpSpace(t, h, "us-east-1", "other")
+	long := map[string]any{"accessorIds": batch(strings.Repeat("x", 44), 1000), "role": "SUPPORTREQUESTOR"}
+	if got := rpCall(h, "us-east-1", "POST", "/spaces/"+other+"/roles", long); got.status != 400 || !strings.Contains(got.raw, "64 KiB") || got.body["reason"] != "other" {
+		t.Fatalf("record size not enforced: %d %s", got.status, got.raw)
+	}
+	long["accessorIds"] = long["accessorIds"].([]any)[:900]
+	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+other+"/roles", long))
 	// An accessor already in the map can still receive another role.
 	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", map[string]any{"accessorIds": []any{"r0"}, "role": "MODERATOR"}))
 	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/channels/"+channel+"/roles", map[string]any{"accessorIds": batch("c", rePostAccessorsPerMap), "channelRole": "ASKER"}))

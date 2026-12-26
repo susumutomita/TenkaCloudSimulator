@@ -217,7 +217,7 @@ import BeanstalkEnvironments, {BeanstalkTemplates} from './beanstalk-environment
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import KendraDocuments from './kendra-documents.jsx';
 import RePostAccess from './repostspace-access.jsx';
-import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import {rePostTarget} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
 import TransferPrincipals from './transfer-principals.jsx';
 import {transferServer} from './transfer-principals.mjs';
@@ -275,7 +275,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire,unlistedParents} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -672,7 +672,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
   const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
-  const rows=listRows(list,page);setParents(rows);
+  const rows=[...unlistedParents(parentOwner.service,parentResource),...listRows(list,page)];setParents(rows);
   const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
   return {owner:keep,ancestor,moved};
@@ -1053,7 +1053,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   </ContentLayout>;
  }
  if(page==='detail'||page==='edit'){
-  const entries=Object.entries(detail||{});
+  const access=rePostTarget(service,resource,detail);
+  const entries=Object.entries(detail||{}).filter(([k])=>!access?.shown.includes(k));
   const scalars=entries.filter(([,v])=>isScalar(v)||Array.isArray(v)&&v.every(x=>isScalar(x)));
   const complex=entries.filter(([k,v])=>!scalars.some(([s])=>s===k)&&k!==resource.tagsWire);
   const section=(k,v)=>{
@@ -1121,8 +1122,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
       <KendraDocuments key={region+'-'+detail.Id} indexId={detail.Id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
-    {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
-      <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&access&&<RePostAccess key={region+'|'+access.key}
+      target={access} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&latticeTarget(service,resource,detail,region)&&<LatticeAccess key={region+'|'+detail.arn}
       target={latticeTarget(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&transferServer(service,resource,detail,region)&&<TransferPrincipals key={region+'|'+detail.ServerId}

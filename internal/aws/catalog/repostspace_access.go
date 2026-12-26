@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"cmp"
 	"database/sql"
+	"errors"
 	"slices"
 	"unicode"
 	"unicode/utf8"
@@ -29,6 +31,10 @@ var (
 // text is checked.
 func rePostAccessorID(label string, value any) (string, error) {
 	text, _ := value.(string)
+	if text == "." || text == ".." {
+		// A browser removes these segments from the path of DeregisterAdmin.
+		return "", invalid("%s must not be a dot segment of a path.", label)
+	}
 	if text == "" || utf8.RuneCountInString(text) > rePostAccessorMax {
 		return "", invalid("%s must be 1 to %d characters.", label, rePostAccessorMax)
 	}
@@ -208,4 +214,19 @@ func rePostBatchRole(q *request) (map[string]any, error) {
 		name = "addedAccessorIds"
 	}
 	return map[string]any{name: reported, "errors": []any{}}, nil
+}
+
+// rePostErrorFields adds the resource that ResourceNotFoundException,
+// ConflictException and ServiceQuotaExceededException require. A name that is
+// taken stands for the resource that a create did not make. The simulator
+// knows no quota codes, so quotaCode is left out.
+func (q *request) rePostErrorFields(err error) error {
+	var f *fault
+	if !errors.As(err, &f) || f.fields != nil {
+		return err
+	}
+	id := cmp.Or(q.identifier(), dataText(q.input["channelName"]), dataText(q.input["name"]))
+	described := *f
+	described.fields = map[string]any{"resourceId": id, "resourceType": cmp.Or(q.op.Resource, "space"), "serviceCode": "repostspace"}
+	return &described
 }
