@@ -1,0 +1,835 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Telecom Network Automation",
+  "version": "v1",
+  "description": "Review local blueprint files in the lab workspace. Approval records an immutable revision. No cluster is provisioned and no deployment runs."
+ },
+ "servers": [
+  {
+   "url": "/_simulator/providers/gcp/telcoautomation"
+  }
+ ],
+ "paths": {
+  "/v1/projects/{project}/locations/{location}/publicBlueprints": {
+   "get": {
+    "operationId": "ListPublicBlueprints",
+    "summary": "List public blueprints",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/pageSize"
+     },
+     {
+      "$ref": "#/components/parameters/pageToken"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Library"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/publicBlueprints/{publicBlueprint}": {
+   "get": {
+    "operationId": "GetPublicBlueprint",
+    "summary": "Get public blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/publicBlueprint"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublicBlueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints": {
+   "get": {
+    "operationId": "ListBlueprints",
+    "summary": "List blueprints",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/pageSize"
+     },
+     {
+      "$ref": "#/components/parameters/pageToken"
+     },
+     {
+      "$ref": "#/components/parameters/filter"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprints"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "CreateBlueprint",
+    "summary": "Create blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprintId"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Create"
+       },
+       "example": {
+        "sourceBlueprint": "local-example"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints/{blueprint}": {
+   "get": {
+    "operationId": "GetBlueprint",
+    "summary": "Get blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     },
+     {
+      "$ref": "#/components/parameters/view"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "operationId": "UpdateBlueprint",
+    "summary": "Update blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     },
+     {
+      "$ref": "#/components/parameters/updateMask"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Update"
+       },
+       "example": {
+        "files": [
+         {
+          "path": "config.yaml",
+          "content": "kind: ConfigMap\nmetadata:\n  name: workshop\n"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "DeleteBlueprint",
+    "summary": "Delete blueprint and its revisions",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Empty"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints/{blueprint}:propose": {
+   "post": {
+    "operationId": "ProposeBlueprint",
+    "summary": "Propose blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Empty"
+       },
+       "example": {}
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints/{blueprint}:reject": {
+   "post": {
+    "operationId": "RejectBlueprint",
+    "summary": "Reject blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Empty"
+       },
+       "example": {}
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints/{blueprint}:approve": {
+   "post": {
+    "operationId": "ApproveBlueprint",
+    "summary": "Approve blueprint",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprint"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Empty"
+       },
+       "example": {}
+      }
+     }
+    }
+   }
+  },
+  "/v1/projects/{project}/locations/{location}/orchestrationClusters/{cluster}/blueprints/{blueprint}:listRevisions": {
+   "get": {
+    "operationId": "ListBlueprintRevisions",
+    "summary": "List blueprint revisions",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/location"
+     },
+     {
+      "$ref": "#/components/parameters/cluster"
+     },
+     {
+      "$ref": "#/components/parameters/blueprint"
+     },
+     {
+      "$ref": "#/components/parameters/pageSize"
+     },
+     {
+      "$ref": "#/components/parameters/pageToken"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blueprints"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Google API error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "parameters": {
+   "project": {
+    "in": "path",
+    "name": "project",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "location": {
+    "in": "path",
+    "name": "location",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "cluster": {
+    "in": "path",
+    "name": "cluster",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "blueprint": {
+    "in": "path",
+    "name": "blueprint",
+    "required": true,
+    "schema": {
+     "type": "string"
+    },
+    "description": "Blueprint ID. Get blueprint also accepts an approved revision such as training@1."
+   },
+   "publicBlueprint": {
+    "in": "path",
+    "name": "publicBlueprint",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "blueprintId": {
+    "in": "query",
+    "name": "blueprintId",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "pageSize": {
+    "in": "query",
+    "name": "pageSize",
+    "required": false,
+    "schema": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100
+    }
+   },
+   "pageToken": {
+    "in": "query",
+    "name": "pageToken",
+    "required": false,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "filter": {
+    "in": "query",
+    "name": "filter",
+    "required": false,
+    "schema": {
+     "type": "string"
+    },
+    "description": "For example, state = DRAFT OR state = PROPOSED"
+   },
+   "view": {
+    "in": "query",
+    "name": "view",
+    "required": false,
+    "schema": {
+     "type": "string",
+     "enum": [
+      "BLUEPRINT_VIEW_BASIC",
+      "BLUEPRINT_VIEW_FULL"
+     ]
+    }
+   },
+   "updateMask": {
+    "in": "query",
+    "name": "updateMask",
+    "required": true,
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "schemas": {
+   "File": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     },
+     "editable": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Blueprint": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "sourceBlueprint": {
+      "type": "string"
+     },
+     "sourceProvider": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/File"
+      }
+     },
+     "approvalState": {
+      "type": "string",
+      "enum": [
+       "DRAFT",
+       "PROPOSED",
+       "APPROVED"
+      ]
+     },
+     "revisionId": {
+      "type": "string"
+     },
+     "revisionCreateTime": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "createTime": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updateTime": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "PublicBlueprint": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "sourceProvider": {
+      "type": "string"
+     }
+    }
+   },
+   "Blueprints": {
+    "type": "object",
+    "properties": {
+     "blueprints": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Blueprint"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "Library": {
+    "type": "object",
+    "properties": {
+     "publicBlueprints": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PublicBlueprint"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "Create": {
+    "type": "object",
+    "properties": {
+     "sourceBlueprint": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/File"
+      }
+     }
+    },
+    "required": [
+     "sourceBlueprint"
+    ],
+    "additionalProperties": false
+   },
+   "Update": {
+    "type": "object",
+    "properties": {
+     "displayName": {
+      "type": "string"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/File"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Empty": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "integer"
+       },
+       "status": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

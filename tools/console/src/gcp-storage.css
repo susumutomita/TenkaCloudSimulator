@@ -84,3 +84,6 @@
 /* Catalog resource descriptions stay readable without overflowing the view. */
 .gcp-catalog-json { margin: 0 0 12px; max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; }
 @media(max-width:760px){.gcp-storage table.gcp-catalog-table{min-width:0}}
+.gcp-telco .gcp-storage-form textarea{display:block;width:100%;max-width:100%;min-width:0;padding:12px;border:1px solid #747775;border-radius:4px;font:14px/1.5 monospace;resize:vertical;color:var(--gcp-ink)}
+.gcp-telco textarea:focus-visible{outline:3px solid var(--gcp-blue);outline-offset:3px}
+.gcp-telco .gcp-storage-summary select{font:inherit;padding:8px;border-radius:4px;background:white;color:var(--gcp-ink)}

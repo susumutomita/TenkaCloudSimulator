@@ -157,6 +157,15 @@ func (c *customStacks) event(key string) map[string]any {
 	return event
 }
 
+// A marker from outside the invocation keeps removal observable even when
+// the functions have correctly marked all their own versions for removal.
+func (c *customStacks) foreignMarker() string {
+	c.Helper()
+	v, err := c.g.S3.Delete("custom-data", "outside", "")
+	c.check(err)
+	return v.ID
+}
+
 func (c *customStacks) empty(bucket string) {
 	c.Helper()
 	db := c.g.Store.Database()
@@ -198,7 +207,7 @@ func TestCustomResourceStackLifecycle(t *testing.T) {
 	if from := c.event("After-Create")["ResourceProperties"].(map[string]any)["From"]; from != "seed-Create/plain/3/true/custom-data" {
 		t.Fatal("chained value", from)
 	}
-	// The functions delete their object, which leaves versions behind.
+	foreign := c.foreignMarker()
 	c.check(c.g.Stacks.Delete("us-east-1", "good"))
 	if saved = c.settled(good.ID); saved.Status != "DELETE_FAILED" || !strings.Contains(saved.StatusReason, "delete markers") {
 		t.Fatal(saved.Status, saved.StatusReason)
@@ -206,7 +215,13 @@ func TestCustomResourceStackLifecycle(t *testing.T) {
 	if id := c.event("Seed-Delete")["PhysicalResourceId"]; id != "seed-Create" {
 		t.Fatal("Delete must name the created ID", id)
 	}
-	c.empty("custom-data")
+	versions, err := c.g.S3.Versions("custom-data")
+	c.check(err)
+	if len(versions) != 7 { // two Create puts, two Delete puts and three markers
+		t.Fatal("lost history after failed removal", len(versions))
+	}
+	_, err = c.g.S3.Delete("custom-data", "outside", foreign)
+	c.check(err)
 	c.check(c.g.Stacks.Delete("us-east-1", "good"))
 	if saved = c.settled(good.ID); saved.ID != "" {
 		t.Fatal(saved.Status, saved.StatusReason)
@@ -220,8 +235,11 @@ func TestCustomResourceStackLifecycle(t *testing.T) {
 		if mode == "slow" {
 			timeout = "1"
 		}
+		c.halt()
 		bad := c.create("bad-"+mode, mode, timeout)
-		if saved = c.settled(bad.ID); saved.Status != "ROLLBACK_FAILED" { // The Delete request wrote and deleted an object.
+		c.foreignMarker()
+		c.run()
+		if saved = c.settled(bad.ID); saved.Status != "ROLLBACK_FAILED" { // Foreign history blocks rollback.
 			t.Fatal(mode, saved.Status, saved.StatusReason)
 		}
 		c.empty("custom-data")
@@ -397,6 +415,7 @@ func TestCustomResourceStackRestart(t *testing.T) {
 	if err != nil || call == nil {
 		t.Fatal(call, err)
 	}
+	c.foreignMarker()
 	c.run()
 	if saved := c.settled(stopped.ID); saved.Status != "ROLLBACK_FAILED" || !strings.Contains(strings.Join(c.statuses(stopped.ID, "Seed"), ","), "CREATE_FAILED The simulator stopped") {
 		t.Fatal(saved.Status, saved.StatusReason, c.statuses(stopped.ID, "Seed"))
@@ -517,8 +536,9 @@ func TestDeleteStackTokensOfABackgroundDeletion(t *testing.T) {
 	if saved := c.settled(second.ID); saved.Status != "CREATE_COMPLETE" {
 		t.Fatal("an old token deleted the next stack")
 	}
+	c.foreignMarker()
 	remove("token-3")
-	if saved := c.settled(second.ID); saved.Status != "DELETE_FAILED" { // Its functions left delete markers.
+	if saved := c.settled(second.ID); saved.Status != "DELETE_FAILED" {
 		t.Fatal(saved.Status, saved.StatusReason)
 	}
 	c.empty("custom-data")

@@ -36,6 +36,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveSupport(w, r)
 		return
 	}
+	if isCodeCatalyst(r) {
+		g.serveCodeCatalyst(w, r)
+		return
+	}
 	if isClaudePlatform(r) {
 		g.serveClaudePlatform(w, r)
 		return

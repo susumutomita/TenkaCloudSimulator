@@ -44,7 +44,7 @@ simulator serves it.
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
 | #177 | Amazon Monitron | No botocore model. |
-| #164 | Claude Platform on AWS | No botocore model; it serves the Claude API, so the catalog has no configuration to serve. The simulator separately serves its workspaces, its files and, with an opt-in local model, text messages. [Local workflow](aws-claude-platform.md) |
+| #164 | Claude Platform on AWS | No botocore model; it serves the Claude API, so the catalog has no configuration to serve. The console, Anthropic AWS SDK and API reference share workspaces and list mapped models. The API also serves files and, with an opt-in local model, text messages. [Local workflow](aws-claude-platform.md) |
 | #289 | Amazon PartyRock | No botocore model; it is a consumer web application. |
 | #299 | AWS DeepRacer | No botocore model. |
 | #87 | AWS App Studio | No botocore model. |
@@ -54,7 +54,7 @@ simulator serves it.
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. The simulator separately serves its SDDC configuration through VMware's own API, without vSphere. [Details](#vmware-cloud-on-aws) |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
 | #393 | Data Studio Pro | No discovery document. |
-| #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
+| #370 | Telecom Network Automation | The pinned package lacks a `telcoautomation` discovery document. The [blueprint provider](gcp-telco-automation.md) implements the v1 HTTP bindings used by Google’s Python client. |
 | #380 | Assured Open Source Software | No discovery document. |
 | #387 | Google Device Cloud | No discovery document. |
 

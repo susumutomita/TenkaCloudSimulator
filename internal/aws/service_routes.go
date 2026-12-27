@@ -75,7 +75,9 @@ type routedSignatureKey struct{}
 
 var routeTargets = map[string]string{
 	"application-autoscaling": "AnyScaleFrontendService.",
+	"codeconnections":         "com.amazonaws.codeconnections.CodeConnections_20231201.",
 	"codepipeline":            "CodePipeline_20150709.",
+	"codestar-connections":    "com.amazonaws.codestar.connections.CodeStar_connections_20191201.",
 	"codebuild":               "CodeBuild_20161006.",
 	"cognito-idp":             "AWSCognitoIdentityProviderService.",
 	"dynamodb":                "DynamoDB_20120810.",
@@ -434,13 +436,18 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 	if prefix := routeTargets[service]; prefix != "" {
 		op, ok := strings.CutPrefix(target, prefix)
+		if !ok {
+			// The SDKs for JavaScript and Go leave out the namespace of a prefix.
+			op, ok = strings.CutPrefix(target, prefix[strings.LastIndexByte(strings.TrimSuffix(prefix, "."), '.')+1:])
+		}
 		return "", ok && routeAction.MatchString(op) && media == "application/x-amz-json-"+awsJSONVersion(service)
 	}
 	return "", routeVersions[service] != "" && target == "" && media == "application/x-www-form-urlencoded"
 }
 
 func awsJSONVersion(service string) string {
-	if service == "dynamodb" || service == "sqs" || service == "states" {
+	switch service {
+	case "codeconnections", "codestar-connections", "dynamodb", "sqs", "states":
 		return "1.0"
 	}
 	return "1.1"

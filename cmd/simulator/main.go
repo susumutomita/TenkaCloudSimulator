@@ -20,6 +20,8 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/coderepo"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/datastudio"
@@ -102,6 +104,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return nil
 	})
 	buildOptions := registerBuildFlags(flags)
+	var codeConnections []string
+	flags.Func("code-connection", "Complete the handshake of the AWS CodeConnections connections to GitHub with one name (name=https://<host>[,<file with an access token>], repeatable; http for a loopback address only); pipelines and builds then read the repositories below this address with the git command", func(v string) error {
+		codeConnections = append(codeConnections, v)
+		return nil
+	})
 	functionOptions := registerFunctionFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
@@ -124,6 +131,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	launchWizardFile := flags.String("launchwizard-workloads-file", "", "Operator-supplied JSON file of local Launch Wizard workload definitions (not AWS content); without it the simulator has no workloads")
 	controlCatalogFile := flags.String("controlcatalog-controls-file", "", "Operator-supplied JSON file of synthetic AWS Control Catalog controls (not AWS control definitions); without it the simulator has no controls")
 	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
+	codeCatalystFile := flags.String("codecatalyst-fixture", "", "Import existing CodeCatalyst spaces, projects and workflow metadata once per team database from local JSON")
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports, their documents and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
 	interconnectFile := flags.String("interconnect-environments-file", "", "Operator-supplied JSON file of synthetic AWS Interconnect environments (not AWS or partner locations; no partner is contacted); without it the simulator has none")
@@ -143,6 +151,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
+	telcoEnable := flags.Bool("enable-telco-automation", false, "Enable local Google Cloud Telco Automation blueprint review for the configured project")
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
@@ -219,6 +228,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProject = *gcpProject
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
+	cloudConfig.EnableTelcoAutomation = *telcoEnable
 	cloudConfig.LicenseProducts = lmProducts
 	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	if *dataStudioFile != "" {
@@ -364,6 +374,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var codeCatalyst *codecatalyst.Fixture
+	if *codeCatalystFile != "" {
+		if codeCatalyst, err = aws.LoadCodeCatalystFixture(*codeCatalystFile); err != nil {
+			return err
+		}
+	}
 	var artifactDocuments *catalog.ArtifactCatalog
 	if *artifactFile != "" {
 		if artifactDocuments, err = catalog.LoadArtifactCatalog(*artifactFile); err != nil {
@@ -446,7 +462,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, AppFabric: appFabric, Artifact: artifactDocuments, GroundStation: groundStation, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, AppFabric: appFabric, CodeCatalyst: codeCatalyst, Artifact: artifactDocuments, GroundStation: groundStation, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
@@ -479,6 +495,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return errors.New("--build-engine requires --aws-sdk-dir and replaces --codebuild-worker-fd")
 	}
 	options.ContainerBuilds = containers
+	if options.CodeRepositories, err = coderepo.New(codeConnections); err != nil {
+		return err
+	}
 	functions, err := aws.NewFunctionContainers(*functionOptions, routes)
 	if err != nil {
 		return err

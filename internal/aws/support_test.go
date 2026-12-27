@@ -1568,17 +1568,16 @@ esac
 			t.Errorf("the Dockerfile has no target %s", target)
 		}
 	}
-	stages := map[string]bool{}
+	stages := map[string]bool{} // an earlier stage has an image that cannot change
 	for line := range strings.Lines(string(supportImages)) {
-		from, ok := strings.CutPrefix(line, "FROM ")
-		if !ok {
+		words := strings.Fields(line)
+		if len(words) < 2 || words[0] != "FROM" {
 			continue
 		}
-		image, stage, _ := strings.Cut(strings.TrimSpace(from), " AS ")
-		if !strings.Contains(image, "@sha256:") && !stages[image] {
+		if !strings.Contains(words[1], "@sha256:") && !stages[words[1]] {
 			t.Errorf("the image can change: %s", line)
 		}
-		stages[stage] = true
+		stages[words[len(words)-1]] = true
 	}
 }
 

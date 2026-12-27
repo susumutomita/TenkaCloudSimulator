@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/coderepo"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/apprun"
@@ -18,7 +20,10 @@ type ProviderConfig struct {
 	SSMKey      []byte
 	BuildWorker *aws.BuildWorker
 	// ContainerBuilds runs every CodeBuild build in a local container; nil means none.
-	ContainerBuilds      *aws.ContainerBuilds
+	ContainerBuilds *aws.ContainerBuilds
+	// CodeRepositories reads the repositories of connections to a Git provider;
+	// nil means none.
+	CodeRepositories     *coderepo.Repositories
 	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
@@ -27,6 +32,8 @@ type ProviderConfig struct {
 
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
+	// CodeCatalyst imports existing spaces and workflow metadata once.
+	CodeCatalyst *codecatalyst.Fixture
 	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
 	Artifact *catalog.ArtifactCatalog
 	// GroundStation is the validated operator-supplied synthetic satellites and ground stations file; nil means none.

@@ -24,6 +24,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/telcoautomation"
 	gcptrace "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/trace"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/universalledger"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
@@ -37,6 +38,7 @@ type CloudStorageConfig struct {
 	GCPProject            string
 	GCPProjectNumber      string
 	EnableLicenseManager  bool
+	EnableTelcoAutomation bool
 	LicenseProducts       []string
 	EnableFirebaseStorage bool
 	DataStudioAssets      *datastudio.AssetsFile // synthetic assets of the operator; nil without a file
@@ -171,6 +173,14 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		return nil, nil, nil, nil, nil, err
 	}
 	licenseHandler := &licensemanager.Handler{Engine: licenses}
+	telco, err := telcoautomation.New(db, telcoautomation.Config{Project: cfg.GCPProject, Number: cfg.GCPProjectNumber, Owner: cfg.GCPOwner, Enable: cfg.EnableTelcoAutomation, Subject: func(ctx context.Context) (string, bool) {
+		actor, ok := provider.ActorFromContext(ctx)
+		return actor.ExerciseIdentity, ok
+	}})
+	if err != nil {
+		_ = appEngine.Close()
+		return nil, nil, nil, nil, nil, err
+	}
 	// Firebase links hang on the bucket rows of the Cloud Storage provider above.
 	firebase, err := firebasestorage.New(db, firebasestorage.Config{Environment: cfg.Environment, Project: cfg.GCPProject, Number: cfg.GCPProjectNumber, Owner: cfg.GCPOwner, Enable: cfg.EnableFirebaseStorage, Subject: func(ctx context.Context) (string, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
@@ -198,6 +208,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		// the leaf to validate. Lookalike names/versions retain existing routing.
 		case strings.HasPrefix(r.URL.EscapedPath(), "/licensemanager/"):
 			licenseHandler.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/telcoautomation/"):
+			telco.ServeHTTP(w, r)
 		case firebasestorage.Owns(r):
 			firebase.ServeHTTP(w, r)
 		case r.URL.EscapedPath() == "/dns/v1" || strings.HasPrefix(r.URL.EscapedPath(), "/dns/v1/"):

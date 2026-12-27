@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"maps"
 	"testing"
 )
 
@@ -255,8 +256,18 @@ func TestPrivateRESTStageRoutingUsesFrozenSpecificResourceBeforeMethod(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	name, err := store.CreateResource(ctx, "us-east-1", api.ID, literal.ID, "{name}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest, err := store.CreateResource(ctx, "us-east-1", api.ID, name.ID, "{rest+}")
+	if err != nil {
+		t.Fatal(err)
+	}
 	uri := "arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:000000000000:function:handler/invocations"
-	for _, item := range []struct{ id, method string }{{api.RootResourceID, "GET"}, {proxy.ID, "ANY"}, {literal.ID, "GET"}} {
+	for _, item := range []struct{ id, method string }{
+		{api.RootResourceID, "GET"}, {proxy.ID, "ANY"}, {literal.ID, "GET"}, {name.ID, "GET"}, {rest.ID, "GET"},
+	} {
 		if _, err = store.PutMethod(ctx, "us-east-1", api.ID, item.id, item.method, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -271,10 +282,21 @@ func TestPrivateRESTStageRoutingUsesFrozenSpecificResourceBeforeMethod(t *testin
 	if _, err = store.CreateStage(ctx, "us-east-1", api.ID, "prod", deployment.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range []struct{ path, method, id, capture string }{{"/", "GET", api.RootResourceID, ""}, {"/settings", "GET", literal.ID, ""}, {"/wp-json/batch/v1", "POST", proxy.ID, "wp-json/batch/v1"}} {
+	for _, item := range []struct {
+		path, method, id string
+		params           map[string]string
+	}{
+		{"/", "GET", api.RootResourceID, nil},
+		{"/settings", "GET", literal.ID, nil},
+		{"/settings/", "GET", literal.ID, nil},
+		{"/settings/alice///", "GET", name.ID, map[string]string{"name": "alice"}},
+		{"/settings/alice/a//b///", "GET", rest.ID, map[string]string{"name": "alice", "rest": "a//b///"}},
+		{"/wp-json/batch/v1", "POST", proxy.ID, map[string]string{"proxy": "wp-json/batch/v1"}},
+		{"/items/", "POST", proxy.ID, map[string]string{"proxy": "items/"}},
+	} {
 		route, e := store.ResolveStage(ctx, "us-east-1", api.ID, "prod", item.path, item.method)
-		if e != nil || route.Resource.ID != item.id || route.PathParameters["proxy"] != item.capture {
-			t.Fatal(route, e)
+		if e != nil || route.Resource.ID != item.id || !maps.Equal(route.PathParameters, item.params) {
+			t.Errorf("%s %s: got %q %q (%v), want %q %q", item.method, item.path, route.Resource.ID, route.PathParameters, e, item.id, item.params)
 		}
 	}
 	if _, err = store.ResolveStage(ctx, "us-east-1", api.ID, "prod", "/settings", "POST"); iamCode(err) != "MissingAuthenticationTokenException" {

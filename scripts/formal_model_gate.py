@@ -726,6 +726,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                             'TemplateAsActualPath'},
  'RESTRouteMatching': {'AllowEmptyGreedy',
                        'BadRejectedScore',
+                       'DropGreedySuffix',
                        'FirstDuplicateCaptureWins',
                        'IgnoreLiteral',
                        'LoseSpecificity',
@@ -7833,6 +7834,59 @@ REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
     'test/console/ec2_vpc_delete_browser.cjs',
 }
 
+BASE_MODELS.add('TelcoBlueprints')
+BASE_INVARIANTS['TelcoBlueprints'] = {
+    'TypeOK',
+    'Admission',
+    'Refusal',
+    'PeerFrame',
+    'Reopened',
+    'Deleted',
+    'Transition',
+    'History',
+    'Readback',
+}
+REQUIRED_MUTANTS['TelcoBlueprints'] = {
+    'IgnoreEnablement',
+    'DifferentActor',
+    'DifferentTeam',
+    'DifferentProject',
+    'DifferentCluster',
+    'ImportUnknownSource',
+    'AdmitMalformedFile',
+    'ExceedRegionalQuota',
+    'EditDuringReview',
+    'ApproveWithoutProposal',
+    'ExceedRevisionLimit',
+    'IgnoreFailedCommit',
+    'LeakRejectedRead',
+    'DeleteInPeerRegion',
+    'ForgetOnRestart',
+    'KeepHistoryOnDelete',
+    'RejectKeepsProposal',
+    'OverwriteOlderRevisions',
+    'CurrentFileForRevision',
+    'ReadPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['TelcoBlueprints'] = {
+    'internal/gcp/telcoautomation/model.go',
+    'internal/gcp/telcoautomation/store.go',
+    'internal/gcp/telcoautomation/http.go',
+    'internal/gcp/telcoautomation/engine_test.go',
+    'internal/server/cloud_storage.go',
+    'internal/server/gcp_telcoautomation.go',
+    'internal/server/server.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/gcp-telco-automation.jsx',
+    'tools/console/src/gcp-telco-automation.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'internal/server/apidocs/gcp-telco-automation-init.js',
+    'internal/server/apidocs/gcp-telco-automation/telcoautomation.v1.json',
+    'test/e2e/gcp_telco_automation.py',
+}
+
+
 def validate_registry_inventory(models):
     """Reject missing controls before opening any individual model files."""
     ids = set()
@@ -11546,6 +11600,26 @@ REQUIRED_SOURCE_SCOPES['CodePipelineExecutions'] = {
     'internal/aws/catalog/codepipeline.go',
     'internal/aws/catalog/codepipeline_exec.go',
     'internal/aws/catalog/codepipeline_run.go',
+    'internal/aws/catalog/codepipeline_events.go',
+    'internal/aws/catalog/codepipeline_events_test.go',
+    'internal/aws/catalog/codepipeline_retry_test.go',
+    'internal/aws/catalog/codepipeline_source.go',
+    'internal/aws/catalog/codepipeline_source_test.go',
+    'internal/aws/catalog/codebuild_clone.go',
+    'internal/aws/catalog/codeconnections.go',
+    'internal/aws/coderepo/coderepo.go',
+    'internal/aws/coderepo/coderepo_test.go',
+    'internal/aws/object_parts.go',
+    'internal/aws/object_parts_test.go',
+    'internal/aws/pipeline_events.go',
+    'internal/aws/pipeline_events_test.go',
+    'internal/aws/pipeline_notices.go',
+    'internal/aws/provision_pipeline.go',
+    'internal/aws/provision_pipeline_test.go',
+    'internal/aws/service_grants.go',
+    'internal/aws/provision/pipeline.go',
+    'internal/aws/provision/build_project.go',
+    'internal/aws/provision/build_project_test.go',
     'internal/aws/catalog/codepipeline_build.go',
     'internal/aws/catalog/codepipeline_build_test.go',
     'internal/aws/codepipeline_delegated.go',
@@ -16434,12 +16508,14 @@ BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'TypeOK', 'CreateRunsOnce', 'FailureEndsCreation', 'CompleteIsWhole',
     'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
     'AcceptedAnswerIsUsed',
+    'OnlyConfirmedHistory', 'RemovalIsAtomic', 'NoHistoryLeft',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
     'AcceptFailedDelete', 'DeleteInAnyOrder', 'DropAnswerAfterStop',
     'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
     'UnstartedCreateGoesOn',
+    'LetOneMarkerCoverBothOwners', 'ClearHistoryBeforeCommit', 'IgnoreForeignHistory',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',
@@ -16452,6 +16528,10 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/s3_cloudformation.go',
     'internal/aws/servicecatalog_stacks.go',
     'internal/server/server.go',
+    'internal/aws/cloudformation_custom_s3.go',
+    'internal/aws/cloudformation_custom_s3_test.go',
+    'internal/aws/s3_versions.go',
+    'internal/aws/lambda_bridge.go',
 }
 BASE_MODELS.add('NetworkSecurityManager')
 BASE_INVARIANTS['NetworkSecurityManager'] = {
@@ -16529,4 +16609,52 @@ REQUIRED_SOURCE_SCOPES['EVSSelfDeployed'] = {
     'test/e2e/evs_environment.py',
     'formal/EVSSelfDeployed.tla',
     'formal/EVSSelfDeployed.cfg',
+}
+
+BASE_MODELS.add('CodeCatalystProjects')
+BASE_INVARIANTS['CodeCatalystProjects'] = {
+    'TypeOK',
+    'ImportOnce',
+    'Authority',
+    'Admission',
+    'AtomicFailure',
+    'SpaceState',
+    'ProjectState',
+    'WorkflowLifetime',
+    'Readback',
+}
+REQUIRED_MUTANTS['CodeCatalystProjects'] = {
+    'ReplayOnRestart',
+    'PartialImport',
+    'OtherTeam',
+    'IgnoreCredential',
+    'IgnoreSelection',
+    'AcceptInvalidInput',
+    'AllowDuplicateProject',
+    'DeleteOccupiedSpace',
+    'SimulateRun',
+    'CommitAfterRollback',
+    'DiscloseDeniedRead',
+    'DiscardSpaceEdit',
+    'EditSibling',
+    'KeepDeletedWorkflow',
+    'RecreateWithWorkflow',
+    'ExposeSiblingWorkflow',
+}
+REQUIRED_SOURCE_SCOPES['CodeCatalystProjects'] = {
+    'internal/aws/codecatalyst/store.go',
+    'internal/aws/codecatalyst/fixture.go',
+    'internal/aws/codecatalyst/projects.go',
+    'internal/aws/codecatalyst_gateway.go',
+    'internal/aws/ssm.go',
+    'internal/aws/s3.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/codecatalyst.jsx',
+    'tools/console/src/codecatalyst.mjs',
+    'internal/server/apidocs/codecatalyst.html',
+    'internal/server/apidocs/codecatalyst.json',
+    'internal/server/apidocs/codecatalyst-init.js',
+    'test/e2e/codecatalyst.py',
 }

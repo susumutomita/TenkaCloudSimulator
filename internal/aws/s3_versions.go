@@ -261,7 +261,14 @@ func (s *S3Store) PutObjectContext(ctx context.Context, bucket, key string, writ
 		return S3Version{}, err
 	}
 	defer tx.Rollback()
+	writer, err := stackS3Writer(tx, bucket, key, "", false)
+	if err != nil {
+		return S3Version{}, err
+	}
 	v, err := s3WriteTx(tx, bucket, key, write)
+	if err == nil {
+		err = claimStackS3Version(tx, writer, bucket, key, v)
+	}
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -384,7 +391,14 @@ func (s *S3Store) DeleteContext(ctx context.Context, bucket, key, id string) (S3
 	if err != nil {
 		return S3Version{}, err
 	}
+	writer, err := stackS3Writer(tx, bucket, key, id, true)
+	if err != nil {
+		return S3Version{}, err
+	}
 	v, err := s3DeleteTx(tx, bucket, state, key, id, &s3Rows{})
+	if err == nil && id == "" && v.Marker {
+		err = claimStackS3Version(tx, writer, bucket, key, v)
+	}
 	if err != nil {
 		return v, err
 	}

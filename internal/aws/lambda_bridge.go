@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cfncallback"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -63,10 +64,36 @@ type executionRoleContext struct{ context.Context }
 
 func (executionRoleContext) Value(any) any { return nil }
 
+// A custom resource can own only the S3 mutations of its own invocation.
+// Capture the host's request outside the guest frame and scope it to the SDK
+// branch. A function behind a nested API Gateway request gets its own exchange.
+func (g *Gateway) stackFunctionExchange(f LambdaFunction, request cfncallback.Request) pythonruntime.Exchange {
+	return g.lambdaHTTP(f.Name != "", g.lambdaSDKWithStack(f, f.Region, &request))
+}
+
+type stackS3RequestKey struct{}
+
+func stackS3Request(ctx context.Context) (cfncallback.Request, bool) {
+	request, ok := ctx.Value(stackS3RequestKey{}).(cfncallback.Request)
+	return request, ok
+}
+
+func lambdaSDKContext(ctx context.Context, service, operation string, stack *cfncallback.Request) context.Context {
+	role := executionRoleContext{ctx}
+	if stack != nil && service == "s3" && (operation == "PutObject" || operation == "DeleteObject") {
+		return context.WithValue(role, stackS3RequestKey{}, *stack)
+	}
+	return role
+}
+
+func (g *Gateway) lambdaSDKExchange(f LambdaFunction, region string) pythonruntime.Exchange {
+	return g.lambdaSDKWithStack(f, region, nil)
+}
+
 // No socket or HTTP client is used here. Each call traverses the native gateway
 // using only the saved function role and invocation region. Guest transport,
 // credentials, identity headers and arbitrary destinations are never accepted.
-func (g *Gateway) lambdaSDKExchange(f LambdaFunction, region string) pythonruntime.Exchange {
+func (g *Gateway) lambdaSDKWithStack(f LambdaFunction, region string, stack *cfncallback.Request) pythonruntime.Exchange {
 	principal := strings.TrimPrefix(f.Role, "arn:aws:iam::000000000000:role/")
 	return func(ctx context.Context, body json.RawMessage) (json.RawMessage, error) {
 		if !localRole.MatchString(f.Role) || principal == core.Administrator || f.Region != region {
@@ -140,7 +167,8 @@ func (g *Gateway) lambdaSDKExchange(f LambdaFunction, region string) pythonrunti
 		} else {
 			return bridgeFailure("NotImplementedException", "Only declared SSM/S3 execution-role operations are supported.", 501), nil
 		}
-		r, err := http.NewRequestWithContext(executionRoleContext{ctx}, method, "http://simulator.invalid"+path, bytes.NewReader(data))
+		scope := lambdaSDKContext(ctx, request.Service, request.Operation, stack)
+		r, err := http.NewRequestWithContext(scope, method, "http://simulator.invalid"+path, bytes.NewReader(data))
 		if err != nil {
 			return bridgeFailure("InvalidRequest", "Invalid local request path.", 400), nil
 		}

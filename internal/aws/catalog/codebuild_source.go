@@ -24,6 +24,14 @@ const (
 	cbMaxFiles          = 8192
 )
 
+// cbSourceLimits bounds a ZIP archive and what it holds.
+type cbSourceLimits struct {
+	archive, expanded int64
+	files             int
+}
+
+var cbWorkerLimits = cbSourceLimits{MaxBuildSourceBytes, cbMaxExpanded, cbMaxFiles}
+
 var (
 	errBuildRuntime = errors.New("runtime-versions requires a build runtime the simulator does not provide")
 	cbLocation      = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[a-zA-Z0-9._/-]+$`)
@@ -38,23 +46,32 @@ func cbSourceLocation(location string) bool {
 
 type cbSourceFiles map[string]int64
 
+// cbSpecFile is the file of the source that a buildspec setting names, or "" if
+// the setting is the buildspec itself.
+func cbSpecFile(spec string) string {
+	if spec == "" {
+		return "buildspec.yml"
+	}
+	if !strings.ContainsAny(spec, "\n\r") && fs.ValidPath(spec) && (strings.HasSuffix(spec, ".yml") || strings.HasSuffix(spec, ".yaml")) {
+		return spec
+	}
+	return ""
+}
+
 // The archive never touches the host file system. Drain every member to check
 // CRC and size, but retain only sizes and a single buildspec of at most
 // maxSpec bytes.
-func cbUnpack(data []byte, spec string, maxSpec uint64) (cbSourceFiles, string, error) {
+func cbUnpack(data []byte, spec string, maxSpec uint64, limits cbSourceLimits) (cbSourceFiles, string, error) {
 	bad := errors.New("source must be a bounded ZIP of unambiguous regular files")
-	if len(data) > MaxBuildSourceBytes {
+	if int64(len(data)) > limits.archive {
 		return nil, "", bad
 	}
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(z.File) == 0 || len(z.File) > cbMaxFiles {
+	if err != nil || len(z.File) == 0 || len(z.File) > limits.files {
 		return nil, "", bad
 	}
-	specFile := ""
-	if spec == "" {
-		specFile = "buildspec.yml"
-	} else if !strings.ContainsAny(spec, "\n\r") && fs.ValidPath(spec) && (strings.HasSuffix(spec, ".yml") || strings.HasSuffix(spec, ".yaml")) {
-		specFile = spec
+	specFile := cbSpecFile(spec)
+	if specFile != "" {
 		spec = ""
 	}
 	files := cbSourceFiles{}
@@ -63,7 +80,7 @@ func cbUnpack(data []byte, spec string, maxSpec uint64) (cbSourceFiles, string, 
 	var total int64
 	for _, f := range z.File {
 		name := strings.TrimSuffix(f.Name, "/")
-		if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\:\x00") || len(name) > 1024 || f.Flags&1 != 0 || f.NonUTF8 || f.UncompressedSize64 > uint64(cbMaxExpanded-total) {
+		if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\:\x00") || len(name) > 1024 || f.Flags&1 != 0 || f.NonUTF8 || f.UncompressedSize64 > uint64(limits.expanded-total) {
 			return nil, "", bad
 		}
 		if seen[name] || strings.Count(name, "/") > 64 {
@@ -135,7 +152,7 @@ func (q *request) cbDownload(tx *sql.Tx, settings *cbSettings) error {
 		settings.plan[0].SourceError = "S3 source could not be read under the project service role"
 		return nil
 	}
-	files, spec, err := cbUnpack(data, dataText(source["buildspec"]), cbMaxBuildspec)
+	files, spec, err := cbUnpack(data, dataText(source["buildspec"]), cbMaxBuildspec, cbWorkerLimits)
 	if err != nil {
 		settings.plan[0].SourceError = err.Error()
 		return nil

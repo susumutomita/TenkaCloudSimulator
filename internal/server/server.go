@@ -17,6 +17,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/claudeplatform"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/organizations"
@@ -185,6 +186,12 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
+	codeCatalyst, err := codecatalyst.New(store.Database(), options.CodeCatalyst)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
 	claudePlatform, err := claudeplatform.New(store.Database())
 	if err != nil {
 		_ = lambdas.Close()
@@ -226,6 +233,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	options.AWSRoutes.ConfigureBuilds(&catalogConfig, options.BuildWorker, cloudWatchLogs)
 	options.ContainerBuilds.Configure(&catalogConfig)
+	if options.CodeRepositories != nil {
+		catalogConfig.Repositories = options.CodeRepositories
+	}
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
 	if err != nil {
@@ -237,6 +247,12 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	catalogConfig.CodePipelineS3 = options.AWSRoutes.CodePipelineS3()
+	catalogConfig.PipelineEvents, err = options.AWSRoutes.ConfigurePipelineEvents(store.Database())
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
 	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
 	catalogConfig.MedicalImagingS3 = aws.LocalMedicalImagingS3
@@ -396,6 +412,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	gateway = &aws.Gateway{Notifications: notifications, CognitoUserPools: cognitoUserPools, CognitoResourceAccount: localCognitoAccount, SimpleDB: simpleDB, SimpleDBScope: simpledb.Scope{Account: "000000000000", Region: "us-east-1"}, AutoScalingPlans: autoScalingPlans, BedrockRuntime: options.BedrockRuntime, ELB: elb, CloudFront: cloudFront, Route53: route53, WAF: waf, SNS: snsTopics, CloudWatchLogs: cloudWatchLogs, CloudWatchMetrics: metrics, Secrets: secrets, DynamoDB: dynamodb, KMS: keys, APIGateway: apiGateway, LambdaPermissions: lambdaPermissions, Store: store, S3: s3, Identities: identities, Parameters: parameters, Queues: queues, Stacks: stacks, Lambdas: lambdas, Roles: roles, Documents: documents}
 	gateway.Support = support
+	gateway.CodeCatalyst = codeCatalyst
 	gateway.ClaudePlatform = claudePlatform
 	if options.commandAPI != nil {
 		gateway.Commands = options.commandAPI()
@@ -567,15 +584,21 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPFlowCapabilities(r, capabilities, cloudConfig, flow)
 		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
+		addTelcoCapability(r, capabilities, cloudConfig)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
-		_, trustedSupportActor := provider.ActorFromContext(r.Context())
-		showSupportConsole := trustedSupportActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
+		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
+		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
 		capabilities["services"].(map[string]any)["support"] = map[string]any{
 			"operations": aws.SupportOperations(), "protocol": "AWS JSON 1.1", "region": "us-east-1",
-			"scope": "team", "console": showSupportConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
+			"scope": "team", "console": showTeamConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
 		}
-		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime)
+		actor, _ := provider.ActorFromContext(r.Context())
+		capabilities["services"].(map[string]any)[codecatalyst.Service] = map[string]any{
+			"operations": aws.CodeCatalystOperations(), "protocol": "REST-JSON", "scope": "team", "console": showTeamConsole && actor.CredentialRole == provider.CredentialOperator,
+			"reference": "/_simulator/docs/codecatalyst.html", "workflowExecution": false, "authorization": "local operator",
+		}
+		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime, showTeamConsole)
 		addRoute53ConsoleCapability(w, r, capabilities)
 		addEmulatorResourcesCapability(w, r, capabilities, options.AWSRoutes)
 		if notifications != nil {
@@ -664,6 +687,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(stacksDone); gateway.RunCustomResources(healthContext) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
+	pipelineSourcesDone := make(chan struct{})
+	go func() { defer close(pipelineSourcesDone); catalogEngine.RunPipelineSources(healthContext) }()
 	iotRulesDone := make(chan struct{})
 	go func() { defer close(iotRulesDone); catalogEngine.RunIoTRules(healthContext) }()
 	smsEventsDone := make(chan struct{})
@@ -737,6 +762,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-stacksDone
 		<-schedulesDone
 		<-iotRulesDone
+		<-pipelineSourcesDone
 		<-smsEventsDone
 		<-awsBatchDone
 		<-mainframeDone
