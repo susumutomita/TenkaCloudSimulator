@@ -67,12 +67,15 @@ Resources:
               if 'RequestType' in event:
                   return custom(event, context)
               if 'httpMethod' in event:
+                  route = event['path'], event['pathParameters']['proxy']
+                  if route != ('/seed/', 'seed/'):
+                      return {'statusCode': 404, 'body': json.dumps(route)}
                   allowed = event['headers'].get('authorization', event['headers'].get('Authorization')) == 'Bearer app'
                   key = event['path'].strip('/')
                   body = s3.get_object(Bucket=os.environ['BUCKET'], Key=key)['Body'].read().decode() if allowed else 'denied'
                   return {'statusCode': 200 if allowed else 401, 'body': body}
-              api = os.environ['API']
-              return [ask(api + '/seed', {'Authorization': 'Bearer app'}), ask(api + '/seed')] + [ask(url) for url in event['urls']]
+              target = os.environ['API'] + '/seed/'
+              return [ask(target, {'Authorization': 'Bearer app'}), ask(target)] + [ask(url) for url in event['urls']]
   Seed:
     Type: Custom::Evidence
     Properties: {ServiceToken: !GetAtt App.Arn, Mode: !Ref Mode}
