@@ -34,6 +34,10 @@ type Subject struct {
 	// Further are the operations whose requests are also about a resource that the
 	// template does not show.
 	Further []string `json:",omitempty"`
+	// Path is where the ARN of a WAF resource starts to differ from that of another
+	// one, up to the ID that only WAF knows, for example global/webacl/gate/. It is
+	// empty for any other resource, and if the template does not show the name.
+	Path string `json:",omitempty"`
 }
 
 // UnknownService stands for a service that Tenka cannot name.
@@ -90,6 +94,13 @@ var owners = map[string]struct{ property, kind string }{
 	"AWS::SecretsManager::ResourcePolicy":         {"SecretId", "AWS::SecretsManager::Secret"},
 }
 
+// webResources are the types of AWS WAF with their part of an ARN, and webScopes
+// the scopes with theirs.
+var (
+	webResources = map[string]string{webACLType: "webacl", wafTypes[0]: "ipset", wafTypes[1]: "regexpatternset", wafTypes[2]: "rulegroup"}
+	webScopes    = map[string]string{"CLOUDFRONT": "global", "REGIONAL": "regional"}
+)
+
 // roleTakers are the services that a type passes a role to.
 var roleTakers = map[string]string{
 	"AWS::ApiGateway::Account":         "apigateway.amazonaws.com",
@@ -130,6 +141,13 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties), Asks: asks(kind, properties), Elsewhere: values.elsewhere(properties, false)}
 		if kind == "AWS::Logs::SubscriptionFilter" && values.logDestination(properties["DestinationArn"]) {
 			subject.Further = []string{"PutSubscriptionFilter"}
+		}
+		if set := webResources[kind]; set != "" {
+			name, named := values.text(properties["Name"])
+			scope, _ := values.text(properties["Scope"])
+			if place := webScopes[scope]; named && place != "" {
+				subject.Path = place + "/" + set + "/" + name + "/"
+			}
 		}
 		if name := tagProperties[kind]; name != "" {
 			subject.Tags = values.tags(properties[name])

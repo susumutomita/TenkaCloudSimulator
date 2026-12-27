@@ -1934,6 +1934,13 @@ Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
 some pools applies to the parts of every pool. If a `Deny` stops the permissions for
 Amazon Cognito as above, Tenka repeats nothing.
 
+New resources of AWS WAF are a similar case. AWS checks the creation of a web ACL on
+`arn:aws:wafv2:<region>:<account>:<scope>/webacl/<name>/<ID>`. The AWS Emulator uses
+`arn:aws:wafv2:<region>:<account>:web-acl/<name>`. So a role that may only create web
+ACLs with certain names gets `AccessDenied`. If a statement covers the ARN whatever
+the ID is, Tenka repeats it for the emulator's name. It does the same for IP sets,
+regex pattern sets and rule groups. The template must state the name.
+
 Three differences remain while a stack changes:
 
 - Events of the stack and CloudTrail show the name of the other role.
