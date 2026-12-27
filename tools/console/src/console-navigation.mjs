@@ -22,6 +22,7 @@ import {mediaCDNScope} from './gcp-media-cdn.mjs';
 import {dataflowScope} from './gcp-dataflow.mjs';
 import {isMessaging, messagingScope} from './gcp-messaging.mjs';
 import {earthEngineScope} from './gcp-earth-engine.mjs';
+import {telcoScope} from './gcp-telco-automation.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
@@ -82,6 +83,7 @@ export const SERVICES = Object.freeze([
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
   {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
   {id: 'gcp-media-cdn', provider: 'gcp', label: 'Media CDN', route: '/gcp-media-cdn', keywords: 'google cloud media cdn edge cache service origin keyset signed url 配信 キャッシュ オリジン キーセット 署名付き'},
+  {id: 'gcp-telco-automation', provider: 'gcp', label: 'Telecom Network Automation', route: '/gcp-telco-automation', keywords: 'telcoautomation blueprints テレコム ブループリント'},
   {id: 'gcp-license-manager', provider: 'gcp', label: 'License Manager', route: '/gcp-license-manager', keywords: 'google cloud regional license configuration ライセンス マネージャー'},
   {id: 'gcp-error-reporting', provider: 'gcp', label: 'Error Reporting', route: '/gcp-error-reporting', keywords: 'google cloud operations errors groups reporting エラー グループ'},
   {id: 'gcp-profiler', provider: 'gcp', label: 'Profiler', route: '/gcp-profiler', keywords: 'google cloud profiler profiles pprof cpu heap wall observability プロファイラ プロファイル 観測'},
@@ -226,6 +228,7 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-dataflow') return dataflowScope(capabilities.gcpDataflow) !== null;
   if (isMessaging(service.id)) return messagingScope(service.id, capabilities) !== null;
   if (service.id === 'gcp-earth-engine') return earthEngineScope(capabilities.gcpEarthEngine) !== null;
+  if (service.id === 'gcp-telco-automation') return telcoScope(capabilities.gcpTelcoAutomation) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
   if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;
   if (service.id === 'gcp-error-reporting') return errorReportingScope(capabilities.gcpErrorReporting) !== null;

@@ -567,6 +567,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPFlowCapabilities(r, capabilities, cloudConfig, flow)
 		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
+		addTelcoCapability(r, capabilities, cloudConfig)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
 		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil

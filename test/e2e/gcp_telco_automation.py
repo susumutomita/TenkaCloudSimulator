@@ -199,6 +199,13 @@ def run(team, peer):
                                      update_mask=FieldMask(paths=['files']), retry=None)
         assert draft.approval_state == STATE.DRAFT and content(sdk, NAME) == changed
         assert content(sdk, NAME + '@1') == FILE
+        assert sdk.propose_blueprint(name=NAME, retry=None).approval_state == STATE.PROPOSED
+        assert sdk.reject_blueprint(name=NAME, retry=None).approval_state == STATE.DRAFT
+        sdk.propose_blueprint(name=NAME, retry=None)
+        assert sdk.approve_blueprint(name=NAME, retry=None).revision_id == '2'
+        history = sdk.list_blueprint_revisions(request={'name': NAME, 'page_size': 1}, retry=None)
+        assert [v.revision_id for v in history] == ['1', '2']
+        assert content(sdk, NAME + '@1') == FILE and content(sdk, NAME + '@2') == changed
         sdk.delete_blueprint(name=NAME, retry=None)
         assert not list(sdk.list_blueprints(parent=PARENT, retry=None))
         with refused(exceptions.NotFound):

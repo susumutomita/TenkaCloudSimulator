@@ -49,6 +49,7 @@ SPECIAL = {
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',
+    'gcp_telco_automation': 'the google-cloud-telcoautomation package',
     'gcp_universal_ledger': 'the google-cloud-universalledger package, which needs a newer google-api-core than the pinned one',
     'fsx_nfs': 'the tools and the library of libnfs',
     'keyspaces_cql': 'the cassandra-driver and cassandra-sigv4 packages',
