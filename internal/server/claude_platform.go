@@ -7,12 +7,12 @@ import (
 
 // claudePlatformCapabilities reports what the Claude Platform on AWS endpoint
 // serves and its local limits.
-func claudePlatformCapabilities(runtime *aws.BedrockRuntime) map[string]any {
+func claudePlatformCapabilities(runtime *aws.BedrockRuntime, showConsole bool) map[string]any {
 	models := runtime.ClaudeModelIDs()
 	return map[string]any{
 		"protocol":   "REST/JSON /v1, SigV4 service name " + claudeplatform.Service,
 		"operations": aws.ClaudePlatformOperations(),
-		"console":    false,
+		"console":    showConsole,
 		"reference":  "/_simulator/docs/claude-platform.html",
 		"inference": map[string]any{"enabled": len(models) > 0, "models": models, "streaming": false, "content": "text only",
 			"answeredBy": "a local model that the operator selected, not Claude", "persistence": "none: prompts and answers are not stored or logged"},

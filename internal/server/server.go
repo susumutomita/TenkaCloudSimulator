@@ -568,14 +568,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
-		_, trustedSupportActor := provider.ActorFromContext(r.Context())
-		showSupportConsole := trustedSupportActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
+		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
+		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
 		capabilities["services"].(map[string]any)["support"] = map[string]any{
 			"operations": aws.SupportOperations(), "protocol": "AWS JSON 1.1", "region": "us-east-1",
-			"scope": "team", "console": showSupportConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
+			"scope": "team", "console": showTeamConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
 		}
-		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime)
+		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime, showTeamConsole)
 		addRoute53ConsoleCapability(w, r, capabilities)
 		addEmulatorResourcesCapability(w, r, capabilities, options.AWSRoutes)
 		if notifications != nil {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {serviceAvailable, serviceFromHash} from '../src/console-navigation.mjs';
 import {claudeAdvertised, claudeClient, claudeOperations} from '../src/claude-client.mjs';
 
 const service = 'aws-external-anthropic';
@@ -14,11 +15,14 @@ const page = (data, has_more = false) => ({data, has_more, first_id: data[0]?.id
 
 test('Claude workspace controls need all native operations in an ordinary console', () => {
   const capabilities = {services: {[service]: {console: true, operations: claudeOperations}}};
+  assert.equal(serviceFromHash('#/claude-platform'), 'claude-platform');
+  assert.equal(serviceAvailable('claude-platform', capabilities), true);
+  assert.equal(serviceAvailable('claude-platform', {...capabilities, consoleScope: {}}), false);
   assert.equal(claudeAdvertised(capabilities), true);
   assert.equal(claudeAdvertised({...capabilities, consoleScope: {instanceId: 'i-123'}}), false);
   for (const scope of [undefined, {}, {console: false, operations: claudeOperations},
     ...claudeOperations.map(missing => ({console: true, operations: claudeOperations.filter(op => op !== missing)}))]) {
-    assert.equal(claudeAdvertised({services: {[service]: scope}}), false);
+    assert.equal(serviceAvailable('claude-platform', {services: {[service]: scope}}), false);
   }
 });
 

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect
 
 from aws_catalog import Team
-from claude_platform import connect
+from claude_platform import MODEL, connect
 from reflow import assert_reflow
 from scalar_reference import Reference
 
@@ -60,12 +60,16 @@ def button(parent, name):
     return parent.get_by_role('button', name=name, exact=True)
 
 
-def submit(page, action, name, save, path, status=200):
+def submit(page, action, name, save, path, status=200, tag=None):
     button(page, action).click()
     title = 'Edit workspace' if action == 'Edit' else save
     dialog = page.get_by_role('dialog', name=title, exact=True)
     if name:
         dialog.get_by_label('Workspace name', exact=True).fill(name)
+    if tag:
+        button(dialog, 'Add tag').click()
+        dialog.get_by_role('textbox', name='Key 1', exact=True).fill(tag[0])
+        dialog.get_by_role('textbox', name='Value 1', exact=True).fill(tag[1])
     assert_reflow(page)
     with page.expect_response(lambda r: urlsplit(r.url).path == path and r.request.method == 'POST') as saved:
         button(dialog, save).click()
@@ -83,14 +87,24 @@ def main():
                 api = sdk.organization.workspaces
                 seed = api.create(name='From SDK', tags={'Owner': 'test'})
                 with signed_in(team, ref.browser, team.token, 1440) as page:
+                    page.get_by_text('Include default workspace', exact=True).click()
+                    button(page, 'Default').click()
+                    expect(button(page, 'Edit')).to_be_visible()
+                    expect(button(page, 'Archive')).to_have_count(0)
+                    button(page, 'Edit').click()
+                    dialog = page.get_by_role('dialog', name='Edit workspace', exact=True)
+                    expect(dialog.get_by_label('Workspace name', exact=True)).to_be_disabled()
+                    button(dialog, 'Cancel').click()
+                    page.get_by_text('Include default workspace', exact=True).click()
                     button(page, seed.name).click()
                     expect(page.get_by_text('No models configured', exact=True)).to_be_visible()
                     submit(page, 'Edit', 'Renamed', 'Save changes', WORKSPACES + '/' + seed.id)
                     changed = api.retrieve(seed.id)
                     assert changed.name == 'Renamed' and changed.tags == seed.tags
-                    submit(page, 'Create workspace', 'From console', 'Create workspace', WORKSPACES)
+                    submit(page, 'Create workspace', 'From console', 'Create workspace', WORKSPACES, tag=('Stage', 'test'))
                     expect(button(page, 'From console')).to_be_visible()
                     ids = {w.name: w.id for w in api.list()}
+                    assert api.retrieve(ids['From console']).tags == {'Stage': 'test'}
                     assert from_reference(team, page) == {seed.id: 'Renamed', ids['From console']: 'From console'}
 
                 team.control('PUT', '/_simulator/v1/iam/principals/reader/policy', {'Version': '2012-10-17', 'Statement': [
@@ -104,11 +118,14 @@ def main():
                     assert {w.name: w.id for w in api.list()} == ids
 
             team.stop()
-            team.start()
+            # A mapping advertises the local ID even if the model server is offline.
+            team.start(['--bedrock-runtime-backend', 'ollama', '--bedrock-ollama-url', 'http://127.0.0.1:11434',
+                        '--claude-platform-model', MODEL + '=synthetic:latest'])
             with connect(team, 'wrkspc_unused', region='us-east-1') as sdk, Reference(team) as ref:
                 with signed_in(team, ref.browser, team.token, 390) as page:
                     for name, identity in ids.items():
                         button(page, name).click()
+                        expect(page.get_by_text(re.compile(re.escape(MODEL)))).to_be_visible()
                         submit(page, 'Archive', None, 'Archive workspace', f'{WORKSPACES}/{identity}/archive')
                         expect(button(page, name)).to_have_count(0)
                         assert sdk.organization.workspaces.retrieve(identity).archived_at
