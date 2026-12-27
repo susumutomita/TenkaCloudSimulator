@@ -7,6 +7,8 @@
     "elementalinference": "1.45.8",
     "evs": "1.45.8",
     "interconnect": "1.45.8",
+    "marketplace-agreement": "1.45.8",
+    "marketplace-entitlement": "1.45.8",
     "network-security-manager": "1.45.8",
     "nova-act": "1.45.8",
     "securityagent": "1.45.8",

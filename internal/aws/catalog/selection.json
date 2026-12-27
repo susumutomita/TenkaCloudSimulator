@@ -3176,6 +3176,17 @@
     "UpdateNode",
     "VoteOnProposal"
   ],
+  "marketplace-agreement": [
+    "AcceptAgreementRequest",
+    "CancelAgreement",
+    "CreateAgreementRequest",
+    "DescribeAgreement",
+    "GetAgreementEntitlements",
+    "GetAgreementRequest",
+    "GetAgreementRequestTerms",
+    "GetAgreementTerms",
+    "SearchAgreements"
+  ],
   "marketplace-catalog": [
     "BatchDescribeEntities",
     "CancelChangeSet",
@@ -3187,6 +3198,9 @@
     "StartChangeSet",
     "TagResource",
     "UntagResource"
+  ],
+  "marketplace-entitlement": [
+    "GetEntitlements"
   ],
   "mediaconnect": [
     "AddFlowOutputs",
