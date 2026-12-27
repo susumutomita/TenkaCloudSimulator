@@ -10,6 +10,18 @@ import "strings"
 // SplitPath ignores outer separators only. In particular, it neither cleans dot
 // segments nor decodes escapes, and repeated interior separators remain visible.
 func SplitPath(path string) []string {
+	return ParseRequestPath(path).segments
+}
+
+// RequestPath keeps the suffix separate so it cannot add a segment, change
+// route precedence or make an empty greedy capture match.
+type RequestPath struct {
+	segments []string
+	trailing string
+}
+
+// ParseRequestPath prepares a request once for all candidate resources.
+func ParseRequestPath(path string) RequestPath {
 	begin, end := 0, len(path)
 	for begin < end && path[begin] == '/' {
 		begin++
@@ -18,7 +30,7 @@ func SplitPath(path string) []string {
 		end--
 	}
 	if begin == end {
-		return nil
+		return RequestPath{}
 	}
 	var parts []string
 	for cursor := begin; cursor <= end; cursor++ {
@@ -27,7 +39,7 @@ func SplitPath(path string) []string {
 			begin = cursor + 1
 		}
 	}
-	return parts
+	return RequestPath{segments: parts, trailing: path[end:]}
 }
 
 type routeLiteral struct {
@@ -76,7 +88,8 @@ func compileRoute(template string) (routeProgram, bool) {
 
 // MatchPath returns captures and the literal count used by the provider's route
 // precedence rules. Method/ANY selection remains the provider's responsibility.
-func MatchPath(template string, request []string) (map[string]string, int, bool) {
+func MatchPath(template string, path RequestPath) (map[string]string, int, bool) {
+	request := path.segments
 	program, valid := compileRoute(template)
 	if !valid || program.rest == nil && len(request) != program.width || program.rest != nil && len(request) <= program.width {
 		return nil, -1, false
@@ -91,7 +104,7 @@ func MatchPath(template string, request []string) (map[string]string, int, bool)
 		values[slot.name] = request[slot.position]
 	}
 	if slot := program.rest; slot != nil {
-		values[slot.name] = strings.Join(request[slot.position:], "/")
+		values[slot.name] = strings.Join(request[slot.position:], "/") + path.trailing
 	}
 	return values, len(program.literals), true
 }

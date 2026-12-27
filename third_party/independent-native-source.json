@@ -27,7 +27,7 @@
     },
     {
       "path": "internal/aws/apirouting/path.go",
-      "sha256": "5d7a1d732b89dde297081518758f2d7769420f6701fcb6ae8282eb15cc530f8e",
+      "sha256": "441af1bf1035da223f7cd60e2f58ffa66505f49e86581791f3a66ec7ba05b8d7",
       "status": "accepted",
       "historicalManifest": "third_party/kumo-apigateway.json",
       "publicReferences": [
