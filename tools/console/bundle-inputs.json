@@ -59002,7 +59002,7 @@
       "format": "esm"
     },
     "src/codecatalyst.jsx": {
-      "bytes": 16550,
+      "bytes": 16761,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -65545,7 +65545,7 @@
           "bytesInOutput": 4394
         },
         "src/codecatalyst.jsx": {
-          "bytesInOutput": 14447
+          "bytesInOutput": 14752
         },
         "src/claude-workspaces.jsx": {
           "bytesInOutput": 13021
@@ -65575,7 +65575,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5613096
+      "bytes": 5613401
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

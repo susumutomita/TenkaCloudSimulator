@@ -270,8 +270,11 @@ export function CodeCatalystProjects({request, onSaving}) {
     {t('Projects','プロジェクト')}
   </Header>}>
     {!data ? <ReadState error={error}/> : !data.length ? <Alert header={t('No spaces','スペースがありません')}>
-      {t('Ask the operator to import an existing space at startup with ', '起動時に既存のスペースを取り込むよう運営者に依頼してください。起動オプションは ')}
-      <code>--codecatalyst-fixture</code>{t('.', ' です。')}
+      {t('The operator can import spaces once per database at startup with ',
+        '運営者は起動時にデータベースごとに一度だけスペースを取り込めます。起動オプションは ')}
+      <code>--codecatalyst-fixture</code>
+      {t('. If all spaces were deleted, use a new database for another import.',
+        ' です。すべてのスペースを削除した後に取り込むには、新しいデータベースが必要です。')}
     </Alert> : <SpacePicker api={api} spaces={data} selected={selected} onSelect={select} onSaving={onSaving}/>}
   </ContentLayout>;
 }
