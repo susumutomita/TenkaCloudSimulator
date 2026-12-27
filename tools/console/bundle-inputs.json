@@ -38526,6 +38526,107 @@
       ],
       "format": "esm"
     },
+    "src/rosa.mjs": {
+      "bytes": 4737,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/rosa.jsx": {
+      "bytes": 12770,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/rosa.mjs",
+          "kind": "import-statement",
+          "original": "./rosa.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/vmware-cloud.mjs": {
       "bytes": 2446,
       "imports": [],
@@ -39287,7 +39388,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 39720,
+      "bytes": 40086,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39465,6 +39566,11 @@
           "original": "./gcp-trace.mjs"
         },
         {
+          "path": "src/rosa.mjs",
+          "kind": "import-statement",
+          "original": "./rosa.mjs"
+        },
+        {
           "path": "src/vmware-cloud.mjs",
           "kind": "import-statement",
           "original": "./vmware-cloud.mjs"
@@ -39530,7 +39636,7 @@
       "format": "esm"
     },
     "src/global-navigation.jsx": {
-      "bytes": 16621,
+      "bytes": 16739,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -60096,7 +60202,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 96601,
+      "bytes": 96913,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -60537,6 +60643,11 @@
           "path": "src/azure-arm.jsx",
           "kind": "import-statement",
           "original": "./azure-arm.jsx"
+        },
+        {
+          "path": "src/rosa.jsx",
+          "kind": "import-statement",
+          "original": "./rosa.jsx"
         },
         {
           "path": "src/vmware-cloud.jsx",
@@ -62545,7 +62656,7 @@
           "bytesInOutput": 6999
         },
         "src/cloudtrail-trails.jsx": {
-          "bytesInOutput": 5611
+          "bytesInOutput": 5612
         },
         "src/cloudtrail-events.jsx": {
           "bytesInOutput": 7501
@@ -62554,13 +62665,13 @@
           "bytesInOutput": 4441
         },
         "src/cloudtrail-trails.mjs": {
-          "bytesInOutput": 5413
+          "bytesInOutput": 5417
         },
         "src/appconfig-applications.jsx": {
-          "bytesInOutput": 6345
+          "bytesInOutput": 6348
         },
         "src/appconfig-applications.mjs": {
-          "bytesInOutput": 6098
+          "bytesInOutput": 6115
         },
         "src/timestream-catalog-route.mjs": {
           "bytesInOutput": 5439
@@ -62593,7 +62704,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 71624
+          "bytesInOutput": 71852
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -64506,6 +64617,12 @@
         "src/azure-arm.css": {
           "bytesInOutput": 0
         },
+        "src/rosa.jsx": {
+          "bytesInOutput": 11302
+        },
+        "src/rosa.mjs": {
+          "bytesInOutput": 2700
+        },
         "src/vmware-cloud.jsx": {
           "bytesInOutput": 8795
         },
@@ -64537,7 +64654,7 @@
           "bytesInOutput": 2015
         },
         "src/global-navigation.jsx": {
-          "bytesInOutput": 14767
+          "bytesInOutput": 14855
         },
         "node_modules/@cloudscape-design/components/top-navigation/index.js": {
           "bytesInOutput": 212
@@ -64657,7 +64774,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 28396
+          "bytesInOutput": 28691
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -66187,7 +66304,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5701614
+      "bytes": 5716252
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

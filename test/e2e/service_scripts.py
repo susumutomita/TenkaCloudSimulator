@@ -72,6 +72,7 @@ SPECIAL = {
     'transfer_sftp': 'the paramiko package',
     'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
     'wickr_networks': NEWER,
+    'rosa': 'the official OpenShift Cluster Manager client, built from test/sdk/rosa',
     'vmware_cloud': 'the official Go client, built from test/sdk/vmware-cloud',
 }
 # Without these a script leaves its console or its SDK out.

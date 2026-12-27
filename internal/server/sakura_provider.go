@@ -82,6 +82,7 @@ type ProviderConfig struct {
 	commandAPI         func() *aws.SSMCommandAPI
 	CloudStorage       CloudStorageConfig
 	SakuraDisks        *sakura.Config
+	ROSAOwner          string // Explicit owner of local ROSA settings. Empty disables the provider.
 	// VMwareCloudOwner is the exercise identity that owns the organization of
 	// VMware Cloud on AWS; empty leaves the provider out.
 	VMwareCloudOwner string
