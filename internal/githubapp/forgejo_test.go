@@ -92,6 +92,11 @@ func TestForgejoGitReads(t *testing.T) {
 	const media = "application/x-git-upload-pack-"
 	repo := repository{Owner: account{"reader", 1, "User"}, Name: "books", FullName: "reader/books", ID: 42}
 	f := testForgejo(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/repos/reader/books" {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":42,"name":"books","full_name":"reader/books","private":false,"owner":{"login":"reader","id":1,"visibility":"public"}}`)
+			return
+		}
 		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("Git-Protocol") != "version=2" {
 			t.Error("unexpected credentials or protocol")
 		}

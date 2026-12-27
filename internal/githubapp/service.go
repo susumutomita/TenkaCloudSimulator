@@ -235,7 +235,12 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var g *grant
 	digest := sha256.Sum256([]byte(raw))
-	if s.user != nil && strings.HasPrefix(raw, "ghu_local_") && subtle.ConstantTimeCompare(digest[:], s.userDigest[:]) == 1 {
+	asUser := s.user != nil && strings.HasPrefix(raw, "ghu_local_") && subtle.ConstantTimeCompare(digest[:], s.userDigest[:]) == 1
+	if part[0] == "user" && !asUser || part[0] == "installation" && asUser {
+		fail(w, 401)
+		return
+	}
+	if asUser {
 		in := s.user
 		a, err := s.forge.user(r.Context(), in.Account.Login)
 		if err != nil || a.ID != in.Account.ID {

@@ -69,8 +69,10 @@ def check_guests(emulator_dir, engine, image, endpoint, ca, token, owner, repo, 
             [str(BINARY), '--listen', '127.0.0.1:0', '--state', ':memory:', '--token-file', str(operator),
              '--aws-sdk-dir', str(sdk), '--aws-emulator-dir', str(emulator_dir),
              '--aws-delegation-policy', str(policy), '--aws-lambda-host', 'api.github.com=' + endpoint,
-             '--aws-lambda-host-ca', str(ca), '--build-engine', str(engine), '--build-image', IMAGE + '=' + image,
-             '--build-host', f'github.com={endpoint},{ca}'], cwd=root, stdout=subprocess.PIPE, text=True,
+             '--aws-lambda-host', 'github.com=' + endpoint, '--aws-lambda-host-ca', str(ca),
+             '--build-engine', str(engine), '--build-image', IMAGE + '=' + image,
+             '--build-host', f'github.com={endpoint},{ca}', '--build-host', f'api.github.com={endpoint},{ca}'],
+            cwd=root, stdout=subprocess.PIPE, text=True,
             env={'HOME': temp, 'PATH': '/nonexistent'}))
         cleanup.callback(process.terminate)
         for line in process.stdout:

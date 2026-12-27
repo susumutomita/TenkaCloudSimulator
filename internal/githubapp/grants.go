@@ -212,9 +212,9 @@ func (s *service) appJWT(raw string) bool {
 func (s *service) live(ctx context.Context, repos []repository) ([]repository, error) {
 	out := make([]repository, 0, len(repos))
 	for _, pin := range repos {
-		r, err := s.forge.repo(ctx, pin.Owner.Login, pin.Name)
-		if err != nil || r.ID != pin.ID || r.Owner.ID != pin.Owner.ID {
-			return nil, errors.New("repository is no longer available")
+		r, err := s.forge.refresh(ctx, pin)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, r)
 	}

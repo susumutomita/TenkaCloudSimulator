@@ -154,6 +154,11 @@ A request of a container build to a [sign-in domain](docs/aws-codebuild.md) has 
 most 64 KiB. It waits up to 25 seconds while a SAML sign-in changes the user pool
 (then HTTP 503), and the emulator has another 25 seconds to answer (then HTTP 502).
 
+Run [a synthetic GitHub App](docs/github-app.md) with `github-app serve`
+to let a Lambda function list selected repositories on a local Forgejo
+and a container build clone one with a short-lived installation token.
+Only the guests map the GitHub host names to the loopback service.
+
 [Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
 For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
 in this process and delegates the other supported signing services to a

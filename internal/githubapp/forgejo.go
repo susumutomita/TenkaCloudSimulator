@@ -159,6 +159,16 @@ func (r repository) public() bool {
 	return !r.Private && r.ID > 0 && r.Owner.ID > 0 && validName(r.Owner.Login) && validName(r.Name) && r.FullName == r.Owner.Login+"/"+r.Name
 }
 
+// Forgejo resolves names independently on each request. Check the pin
+// again after buffering a branch list or Git response, before releasing it.
+func (f *forgejo) refresh(ctx context.Context, pin repository) (repository, error) {
+	r, err := f.repo(ctx, pin.Owner.Login, pin.Name)
+	if err != nil || r.ID != pin.ID || r.Owner.ID != pin.Owner.ID {
+		return repository{}, errForgejo
+	}
+	return r, nil
+}
+
 func (f *forgejo) branches(ctx context.Context, repo repository, page, perPage int) ([]branch, error) {
 	if !repo.public() || page < 1 || perPage < 1 || perPage > 100 {
 		return nil, errForgejo
@@ -179,7 +189,8 @@ func (f *forgejo) branches(ctx context.Context, repo repository, page, perPage i
 		}
 		out[i].Name, out[i].Commit.SHA, out[i].Protected = row.Name, row.Commit.ID, row.Protected
 	}
-	return out, nil
+	_, err := f.refresh(ctx, repo)
+	return out, err
 }
 
 // git serves the two read operations of Git smart HTTP. The caller has
@@ -229,6 +240,9 @@ func (f *forgejo) git(w http.ResponseWriter, r *http.Request, repo repository) {
 		req.Header.Set("Git-Protocol", versions[0])
 	}
 	data, err := f.read(req, want, 64<<20)
+	if err == nil {
+		_, err = f.refresh(r.Context(), repo)
+	}
 	if err != nil {
 		http.Error(w, "Cannot read from Forgejo", http.StatusBadGateway)
 		return
