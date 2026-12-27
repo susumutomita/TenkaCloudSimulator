@@ -31,10 +31,23 @@ These are all operations of the definition. Only the configured owner is admitte
 
 Lists take `page_num`, `page_size` (1 to 100, default 50), `sort_order` and `sort_field`. The definition does not list the fields; the simulator takes `created_at` and `name`, which the manual names.
 
+## Local console
+
+With the provider enabled, select **Sakura Cloud → AppRun** or open `/_simulator/console/#/sakura-apprun`. The configured owner uses the same database as the control API. AppRun requests do not specify a zone. The [host configuration](sakura.md#explicit-startup) still binds the database to one environment, project, zone and owner. The screen follows the [shared AppRun quickstart](https://manual.sakura.ad.jp/cloud/apprun/getting_started.html) and [API 1.5.0](https://manual.sakura.ad.jp/api/cloud/portal/openapis/apprun-shared-api.json). We have not compared it with a signed-in Sakura account.
+
+1. Choose **Enable AppRun** to register the local user if needed. Simply opening the page makes no changes.
+2. Choose **Create application**. Enter the name, a component name and a public image name, for example `registry.invalid/web:1`. Choose a vCPU and memory pair and set the port, timeout, minimum and maximum instance counts and target concurrency. No image is fetched.
+3. Open an application to see its saved settings, versions and traffic shares. **Edit settings** sends only the numeric fields you changed. Other fields, including settings added through the API, stay as they are. Concurrent writes to the same field take effect in the order the server applies them.
+4. Choose **Delete application** and enter the exact name to delete the configuration, including all its versions. For a name containing control characters use the API.
+
+An unsuccessful read or write leaves the form closed. **Refresh** reads the server again without repeating the write. If a change was acknowledged and only the next read failed, the screen reports both outcomes. The version and traffic lists use separate reads. If the configuration changes between requests, refresh to see the latest state.
+
+Component changes, environment variables, registry accounts, probes, version deletion, traffic changes and packet filters are available through the API only.
+
 ## Not implemented
 
-Running containers, scaling, probes, logs, metrics, AppRun専有型, a console view, and Terraform checks.
+Running containers, scaling, probes, logs, metrics, AppRun専有型 and Terraform checks.
 
 ## Verification
 
-`go test ./internal/sakura/apprun` covers the decisions, `test/e2e/sakura_object_storage.py` one application of the built binary.
+`go test ./internal/sakura/apprun` covers the decisions, `test/e2e/sakura_object_storage.py` one application of the built binary. The client tests in `tools/console/test/sakura-apprun.test.mjs` check projection and request shape. Run `python3 test/e2e/sakura_apprun_console.py` after building the simulator to check the console and native API together in Chromium. The finite model `formal/SakuraAppRunConsole.tla` checks operation selection, stale replies and recovery after a write for two view contexts with at most two further reads in each. It abstracts the browser and the API.

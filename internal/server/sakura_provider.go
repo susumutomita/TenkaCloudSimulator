@@ -165,7 +165,7 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"endpoint":      "/_simulator/providers/sakura" + apprun.Path,
 		"authorization": "The configured owner; not Sakura IAM",
 		"storage":       "SQLite configuration only; no container runs and no public URL answers",
-		"console":       false,
+		"console":       true,
 	}
 	return base
 }

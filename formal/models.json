@@ -81467,6 +81467,211 @@
           "expect_invariant": "Available"
         }
       ]
+    },
+    {
+      "id": "SakuraAppRunConsole",
+      "model": "formal/SakuraAppRunConsole.tla",
+      "config": "formal/SakuraAppRunConsole.cfg",
+      "bounds": "Two mounts with Boolean capability and fixed endpoint checks, up to three reads per mount, a list and one selected application. The configured user may be missing and the list may be full. Replies may arrive after cancellation or after another mount. Four submit operations have symbolic inputs and acknowledgements.",
+      "properties": [
+        "TypeOK",
+        "Capability",
+        "CurrentRead",
+        "Projection",
+        "OneAtATime",
+        "Operation",
+        "CurrentWrite",
+        "ReadAgain"
+      ],
+      "limits": "Finite model of the AppRun console only. The context abstracts the request binding, principal and navigation. A read represents the whole projection including version and traffic checks. A single bit stands for a numeric patch or an exact delete confirmation. Reload denotes the interval before readback. This does not verify React, network ordering within a read, response parsing, identity enforcement, persistence, actual quotas, runtime execution or eventual completion.",
+      "source_scope": [
+        "internal/server/sakura_provider.go",
+        "test/e2e/sakura_apprun_console.py",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/sakura-apprun.jsx",
+        "tools/console/src/sakura-apprun.mjs",
+        "tools/console/src/sakura-console.jsx",
+        "tools/console/test/sakura-apprun.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "admitted == enabled /\\ valid",
+              "new": "admitted == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Capability"
+        },
+        {
+          "id": "AdmitForeignEndpoint",
+          "edits": [
+            {
+              "old": "admitted == enabled /\\ valid",
+              "new": "admitted == enabled",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Capability"
+        },
+        {
+          "id": "PriorContext",
+          "edits": [
+            {
+              "old": "current == r.ctx = context /\\ r.rev = revision",
+              "new": "current == r.rev = revision",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "EarlierRead",
+          "edits": [
+            {
+              "old": "current == r.ctx = context /\\ r.rev = revision",
+              "new": "current == r.ctx = context",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "TreatReadFailureAsMissing",
+          "edits": [
+            {
+              "old": "answer = \"error\" -> \"failed\"",
+              "new": "answer = \"error\" -> \"missing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "WrongApplication",
+          "edits": [
+            {
+              "old": "answer = \"wrongID\" -> \"failed\"",
+              "new": "answer = \"wrongID\" -> \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "AcceptRuntimeClaim",
+          "edits": [
+            {
+              "old": "answer = \"runtime\" -> \"failed\"",
+              "new": "answer = \"runtime\" -> \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "RepeatSubmit",
+          "edits": [
+            {
+              "old": "Submit ==\n    /\\ Outstanding = {}",
+              "new": "Submit ==\n    /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneAtATime"
+        },
+        {
+          "id": "RegisterAfterDenial",
+          "edits": [
+            {
+              "old": " op = \"register\" -> page = \"missing\"",
+              "new": " op = \"register\" -> page \\in {\"missing\",\"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Operation"
+        },
+        {
+          "id": "AllowOverLimit",
+          "edits": [
+            {
+              "old": " op = \"create\" -> page = \"list\"",
+              "new": " op = \"create\" -> page \\in {\"list\",\"full\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Operation"
+        },
+        {
+          "id": "PatchComponents",
+          "edits": [
+            {
+              "old": "op = \"patch\" -> page = \"detail\" /\\ valid",
+              "new": "op = \"patch\" -> page = \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Operation"
+        },
+        {
+          "id": "SkipNameCheck",
+          "edits": [
+            {
+              "old": "op = \"delete\" -> page = \"detail\" /\\ valid",
+              "new": "op = \"delete\" -> page = \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Operation"
+        },
+        {
+          "id": "RetiredWrite",
+          "edits": [
+            {
+              "old": "IF r.ctx # context THEN page",
+              "new": "IF FALSE THEN page",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentWrite"
+        },
+        {
+          "id": "KeepFormOnFailure",
+          "edits": [
+            {
+              "old": "IF ok THEN \"reload\" ELSE \"failed\"",
+              "new": "IF ok THEN \"reload\" ELSE page",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgain"
+        },
+        {
+          "id": "ReuseSavedView",
+          "edits": [
+            {
+              "old": "IF ok THEN \"reload\" ELSE \"failed\"",
+              "new": "IF ok THEN page ELSE \"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgain"
+        },
+        {
+          "id": "LoseCreatedApplication",
+          "edits": [
+            {
+              "old": "destination == IF r.kind \\in {\"create\",\"patch\"}",
+              "new": "destination == IF r.kind = \"patch\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgain"
+        }
+      ]
     }
   ]
 }

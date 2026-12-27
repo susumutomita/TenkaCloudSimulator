@@ -38562,11 +38562,11 @@
       "format": "esm"
     },
     "src/sakura-console.css": {
-      "bytes": 6270,
+      "bytes": 7826,
       "imports": []
     },
     "src/sakura-console.jsx": {
-      "bytes": 3425,
+      "bytes": 3752,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38582,6 +38582,37 @@
           "path": "src/sakura-console.css",
           "kind": "import-statement",
           "original": "./sakura-console.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/sakura-apprun.mjs": {
+      "bytes": 5733,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/sakura-apprun.jsx": {
+      "bytes": 15675,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/sakura-console.jsx",
+          "kind": "import-statement",
+          "original": "./sakura-console.jsx"
+        },
+        {
+          "path": "src/sakura-apprun.mjs",
+          "kind": "import-statement",
+          "original": "./sakura-apprun.mjs"
         }
       ],
       "format": "esm"
@@ -39256,7 +39287,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 39387,
+      "bytes": 39720,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39312,6 +39343,11 @@
           "path": "src/autoscaling-plans.mjs",
           "kind": "import-statement",
           "original": "./autoscaling-plans.mjs"
+        },
+        {
+          "path": "src/sakura-apprun.mjs",
+          "kind": "import-statement",
+          "original": "./sakura-apprun.mjs"
         },
         {
           "path": "src/sakura-server-read.mjs",
@@ -60060,7 +60096,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 96355,
+      "bytes": 96601,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -60506,6 +60542,11 @@
           "path": "src/vmware-cloud.jsx",
           "kind": "import-statement",
           "original": "./vmware-cloud.jsx"
+        },
+        {
+          "path": "src/sakura-apprun.jsx",
+          "kind": "import-statement",
+          "original": "./sakura-apprun.jsx"
         },
         {
           "path": "src/sakura-console.jsx",
@@ -62522,7 +62563,7 @@
           "bytesInOutput": 6098
         },
         "src/timestream-catalog-route.mjs": {
-          "bytesInOutput": 5427
+          "bytesInOutput": 5439
         },
         "src/ssm-terminal.jsx": {
           "bytesInOutput": 3476
@@ -62552,7 +62593,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 71472
+          "bytesInOutput": 71624
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -64474,11 +64515,17 @@
         "src/vmware-cloud.css": {
           "bytesInOutput": 0
         },
+        "src/sakura-apprun.jsx": {
+          "bytesInOutput": 17587
+        },
         "src/sakura-console.jsx": {
-          "bytesInOutput": 3440
+          "bytesInOutput": 3749
         },
         "src/sakura-console.css": {
           "bytesInOutput": 0
+        },
+        "src/sakura-apprun.mjs": {
+          "bytesInOutput": 3356
         },
         "src/sakura-disks.jsx": {
           "bytesInOutput": 15666
@@ -64610,7 +64657,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 28114
+          "bytesInOutput": 28396
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -66140,7 +66187,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5679916
+      "bytes": 5701614
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -66715,7 +66762,7 @@
           "bytesInOutput": 2530
         },
         "src/sakura-console.css": {
-          "bytesInOutput": 6165
+          "bytesInOutput": 7663
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/styles.scoped.css": {
           "bytesInOutput": 3236
@@ -66796,7 +66843,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1410842
+      "bytes": 1412340
     }
   }
 }

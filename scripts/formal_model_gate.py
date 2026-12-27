@@ -17030,3 +17030,43 @@ REQUIRED_SOURCE_SCOPES['GitHubAppGrants'] = {
     'internal/githubapp/grants.go',
     'internal/githubapp/service.go',
 }
+
+BASE_MODELS.add('SakuraAppRunConsole')
+BASE_INVARIANTS['SakuraAppRunConsole'] = {
+    'TypeOK',
+    'Capability',
+    'CurrentRead',
+    'Projection',
+    'OneAtATime',
+    'Operation',
+    'CurrentWrite',
+    'ReadAgain',
+}
+REQUIRED_MUTANTS['SakuraAppRunConsole'] = {
+    'IgnoreOptIn',
+    'AdmitForeignEndpoint',
+    'PriorContext',
+    'EarlierRead',
+    'TreatReadFailureAsMissing',
+    'WrongApplication',
+    'AcceptRuntimeClaim',
+    'RepeatSubmit',
+    'RegisterAfterDenial',
+    'AllowOverLimit',
+    'PatchComponents',
+    'SkipNameCheck',
+    'RetiredWrite',
+    'KeepFormOnFailure',
+    'ReuseSavedView',
+    'LoseCreatedApplication',
+}
+REQUIRED_SOURCE_SCOPES['SakuraAppRunConsole'] = {
+    'internal/server/sakura_provider.go',
+    'test/e2e/sakura_apprun_console.py',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/sakura-apprun.jsx',
+    'tools/console/src/sakura-apprun.mjs',
+    'tools/console/src/sakura-console.jsx',
+    'tools/console/test/sakura-apprun.test.mjs',
+}

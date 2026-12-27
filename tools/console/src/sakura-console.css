@@ -12,3 +12,26 @@
 .sakura-console :is(button,input,textarea,select):focus-visible{outline:3px solid #0b67b2;outline-offset:3px}.sakura-console h1:focus{outline:2px solid #0b67b2;outline-offset:4px}.sakura-toolbar,.sakura-actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.sakura-notice,.sakura-error{padding:14px 18px;border:1px solid #94ae9e;border-left:4px solid #367447;border-radius:4px;background:#f0f8f2;overflow-wrap:anywhere}.sakura-error{border-color:#cb9292;border-left-color:#a22222;background:#fff3f3}.sakura-error p{margin:0 0 12px}.sakura-table-wrap{overflow-x:auto;background:white;border:1px solid var(--sakura-line);border-radius:5px}.sakura-table-wrap table{width:100%;border-collapse:collapse}.sakura-table-wrap caption{text-align:left;font-weight:650;padding:16px}.sakura-table-wrap th,.sakura-table-wrap td{padding:13px 16px;border-top:1px solid var(--sakura-line);text-align:left;vertical-align:top;overflow-wrap:anywhere}.sakura-table-wrap th{background:#edf2f5;font-size:13px}:is(.sakura-disks,.sakura-rail) button.sakura-name{padding:0;min-height:30px;border:0;color:#075e9c;background:transparent;text-align:left;text-decoration:underline}.sakura-table-wrap input[type=checkbox]{width:20px;height:20px;cursor:pointer}.sakura-properties{display:grid;grid-template-columns:minmax(130px,200px) minmax(0,1fr);background:white;border:1px solid var(--sakura-line);border-radius:5px;margin:18px 0}.sakura-properties dt,.sakura-properties dd{padding:14px 20px;margin:0;border-bottom:1px solid var(--sakura-line);overflow-wrap:anywhere}.sakura-properties dt{font-weight:650;background:#edf2f5}.sakura-properties :is(dt,dd):nth-last-child(-n+2){border-bottom:0}
 .sakura-form{max-width:780px;padding:24px;background:white;border:1px solid var(--sakura-line);border-radius:5px}.sakura-form fieldset{border:0;margin:0;padding:0;min-width:0}.sakura-form legend{font-size:19px;font-weight:650;margin-bottom:20px}.sakura-form label{display:block;font-weight:600;margin:16px 0 6px}.sakura-form input:not([type=checkbox]),.sakura-form textarea{font:inherit;color:var(--sakura-ink);width:100%;border:1px solid #8194a3;border-radius:3px;padding:9px;min-height:42px;resize:vertical;background:white}.sakura-form p{color:var(--sakura-muted)}
 @media(max-width:760px){.sakura-header{align-items:flex-start;flex-direction:column;padding:14px 16px;gap:14px}.sakura-controls{width:100%;gap:6px}.sakura-scope{padding:10px 16px}.sakura-workspace{display:block}.sakura-rail{padding:10px 16px;border-right:0;border-bottom:1px solid var(--sakura-line)}.sakura-rail-title{padding:0}.sakura-menu-toggle{display:block!important}.sakura-resource-nav{display:none;margin-top:12px}.sakura-resource-nav.is-expanded{display:flex}.sakura-content{padding:22px 14px 32px}.sakura-title{align-items:flex-start;flex-wrap:wrap;gap:0}.sakura-title h1{font-size:25px}.sakura-local-badge{margin:0 0 14px}.sakura-table-wrap th,.sakura-table-wrap td{padding:10px 8px;font-size:13px}.sakura-table-wrap th:nth-child(3),.sakura-table-wrap td:nth-child(3){max-width:80px;word-break:break-all}.sakura-properties{grid-template-columns:110px minmax(0,1fr)}.sakura-properties dt,.sakura-properties dd{padding:10px 12px}.sakura-form{padding:18px}.sakura-actions{justify-content:flex-end}.sakura-toolbar button{flex:1 1 auto}}
+
+.sakura-apprun {overflow-wrap:anywhere}
+.sakura-apprun bdi {white-space:break-spaces}
+.sakura-apprun .sakura-toolbar {align-items:center}
+.sakura-apprun .sakura-toolbar span {color:var(--sakura-muted);font-variant-numeric:tabular-nums}
+.sakura-apprun .sakura-title > div {min-width:0}
+.sakura-apprun h2 {font-size:21px;margin:28px 0 8px}
+.sakura-apprun .sakura-form fieldset + fieldset {margin-top:24px;border-top:1px solid var(--sakura-line)}
+.sakura-apprun .sakura-form legend {margin:0;padding:0 12px 0 0}
+.sakura-apprun .sakura-form label :is(input,select) {display:block;margin-top:5px;font-weight:400}
+.sakura-apprun select {font:inherit;color:inherit;width:100%;background:white;border:1px solid #8194a3;min-height:42px;border-radius:3px;padding:8px}
+.apprun-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:0 20px}
+.apprun-fields small {color:var(--sakura-muted);font-weight:400}
+.sakura-apprun .sakura-table-wrap table {table-layout:fixed}
+.sakura-apprun .sakura-table-wrap th[scope=row] {background:white;font-weight:400}
+.sakura-apprun .sakura-table-wrap th:first-child {width:48%}
+.sakura-apprun .sakura-properties dd,.sakura-apprun .sakura-table-wrap td {font-variant-numeric:tabular-nums}
+@media(max-width:760px) {
+  .sakura-apprun .sakura-table-wrap th:first-child {width:38%}
+  .sakura-apprun .sakura-table-wrap :is(th,td):nth-child(3) {word-break:normal}
+  .sakura-apprun .sakura-toolbar button {flex-basis:auto}
+  .sakura-apprun .sakura-properties {grid-template-columns:135px minmax(0,1fr)}
+}
