@@ -49,6 +49,16 @@
               }
             }
           },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Local operator required",
             "content": {
@@ -61,6 +71,16 @@
           },
           "404": {
             "description": "Missing instance, dataset, insight or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
             "content": {
               "application/json": {
                 "schema": {
@@ -118,6 +138,16 @@
               }
             }
           },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Local operator required",
             "content": {
@@ -140,6 +170,16 @@
           },
           "409": {
             "description": "Invalid dataset, stale revision or unavailable action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
             "content": {
               "application/json": {
                 "schema": {
@@ -206,6 +246,16 @@
               }
             }
           },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Local operator required",
             "content": {
@@ -228,6 +278,16 @@
           },
           "409": {
             "description": "Invalid dataset, stale revision or unavailable action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
             "content": {
               "application/json": {
                 "schema": {

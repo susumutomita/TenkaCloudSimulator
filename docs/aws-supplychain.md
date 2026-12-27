@@ -70,8 +70,12 @@ receive(2)
 4. Call `sdk.delete_instance(instanceId=instance)` to remove the entire
    example, including its records and decisions.
 
-A flow can also load this schema from local S3. Use the same three column
-names and primary key and keep each SKU unique. The decision view accepts
+A flow can also load the initial inventory from local S3. Use the same three
+column names and primary key and keep each SKU unique. Each subsequent run
+deletes the rows that flow loaded previously and resets their decisions.
+Use event UPSERTs to preserve ongoing work across inventory updates.
+
+The decision view accepts
 up to 100 rows without partitions. Each SKU is 1–64 ASCII letters, digits,
 underscores or hyphens. Stock is an integer from 0 to 1,000,000. Targets
 range from 1 to 1,000,000. The data lake can store a wider range of inputs.
