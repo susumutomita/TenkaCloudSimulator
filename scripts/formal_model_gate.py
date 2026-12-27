@@ -16934,3 +16934,53 @@ REQUIRED_SOURCE_SCOPES['MarketplaceAgreements'] = {
     'tools/console/test/marketplace-agreements.test.mjs',
     'test/e2e/marketplace_agreements.py',
 }
+
+BASE_MODELS.add('GatewayMethods')
+BASE_INVARIANTS['GatewayMethods'] = {
+    'TypeOK',
+    'Ownership',
+    'NoDuplicate',
+    'CompleteWrite',
+    'NoEarlyHandoff',
+    'Failure',
+    'Publication',
+    'Cleanup',
+}
+REQUIRED_MUTANTS['GatewayMethods'] = {
+    'UnsupportedSettings',
+    'MissingSeal',
+    'LateCallback',
+    'OtherStack',
+    'NoPermission',
+    'IgnoreDrift',
+    'AdoptMethod',
+    'IgnorePolicy',
+    'AlwaysCreate',
+    'RepeatedResponse',
+    'RewriteOnRepeat',
+    'MissingCreate',
+    'SkipResponse',
+    'DropMappings',
+    'EarlyReplacement',
+    'IncompleteCleanup',
+    'FalseSuccess',
+    'RetireWrongKey',
+    'LoseReplacement',
+    'DeleteCurrent',
+    'ForgetRetired',
+    'KeepDeleted',
+    'PublishBeforeReadback',
+}
+REQUIRED_SOURCE_SCOPES['GatewayMethods'] = {
+    'internal/aws/provision/api_method.go',
+    'internal/aws/provision/api_method_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/provision/template_test.go',
+    'internal/aws/provision/api_resource.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/provision_stacks.go',
+    'internal/aws/provision_api_method.go',
+    'internal/aws/provision_api_method_test.go',
+    'internal/aws/provision_paths_test.go',
+    'test/e2e/apigateway_methods.py',
+}
