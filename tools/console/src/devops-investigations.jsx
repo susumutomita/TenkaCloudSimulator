@@ -31,7 +31,7 @@ function Results({result, t}) {
           'この 1 分間に該当するサンプルがなく、しきい値を判定できませんでした。')
         : t('Saved at investigation time. Later alarm changes do not update these results.',
           '調査時に保存した結果です。以降のアラームの変更は反映されません。')}>{label}</Header>
-      <KeyValuePairs columns={3} items={[
+      <KeyValuePairs columns={3} minColumnWidth={200} items={[
         {label:t('Finding','判定'), value:<StatusIndicator type={empty ? 'info' : finding.state === 'ALARM' ? 'warning' : 'success'}>
           {finding.state}
         </StatusIndicator>},
@@ -44,7 +44,7 @@ function Results({result, t}) {
         item(t('Metric','メトリクス'), evidence.metricName),
         item(t('Alarm ARN','アラーム ARN'), evidence.alarmArn),
       ]}/>
-      <KeyValuePairs columns={2} items={[
+      <KeyValuePairs columns={2} minColumnWidth={270} items={[
         item(t('Start (UTC)','開始 (UTC)'), evidence.start),
         item(t('End (UTC, exclusive)','終了 (UTC、終了時刻を除く)'), evidence.end),
         item(t('Task ID','タスク ID'), task.taskId),

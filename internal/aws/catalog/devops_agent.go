@@ -10,13 +10,9 @@ import (
 	"time"
 )
 
-// AWS DevOps Agent (devops-agent, now called AWS Ops Agent): the configuration
-// of an agent space. An agent space, its assets, its triggers and its backlog
-// tasks are records. No agent runs here: nothing is investigated or evaluated,
-// no trigger fires and no task starts. What only an agent could produce
-// (executions, journal records, goals and recommendations) is an empty list,
-// and the operations that would need an agent or a connected service answer
-// UnknownOperationException with HTTP 501.
+// AWS DevOps Agent (now AWS Ops Agent) keeps the space configuration
+// and supports an explicit local metric alarm investigation per backlog task.
+// Triggers, instructions and uploaded assets do not run.
 // docs/aws-devops-agent.md lists the rules and where they come from.
 const daModel = "devops-agent"
 
@@ -33,7 +29,7 @@ const (
 	daTaskKind    = "backlogTask"
 
 	daSpaceARN = "arn:{partition}:aidevops:{region}:{account}:agentspace/"
-	// A new task waits for an agent, and there is none.
+	// Only a request for a local alarm investigation can finish here.
 	daWaiting  = "PENDING_START"
 	daCanceled = "CANCELED"
 	// No trigger fires, so none has the status Active.
@@ -48,7 +44,8 @@ var daRegions = map[string]bool{"us-east-1": true, "us-east-2": true, "us-west-2
 var daCustomAgent = regexp.MustCompile(`^custom:([a-zA-Z0-9_.-]{1,128})$`)
 
 var devopsAgent = &Service{
-	Model: daModel, Title: "AWS DevOps Agent", IAMPrefix: "aidevops", Issues: []int{197},
+	Preflight: daPreflight,
+	Model:     daModel, Title: "AWS DevOps Agent", IAMPrefix: "aidevops", Issues: []int{197},
 	Resources: []*Resource{
 		{Kind: daSpaceKind, Shape: "AgentSpace", ARN: daSpaceARN + "{id}", ID: "uuid", IDMember: "agentSpaceId", NameMember: "name", IdentityOnly: true, Limit: daSpaceLimit, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now"}},
@@ -93,23 +90,23 @@ var devopsAgent = &Service{
 			Accept: []string{"clientToken"}, Replay: true, Touch: []string{"updatedAt"}, Check: daCheckStatus},
 		{Name: "DeleteTrigger", Kind: Delete, Resource: daTriggerKind, Parent: "agentSpaceId", Lookup: "triggerId", AuthorizeParent: true},
 
-		{Name: "CreateBacklogTask", Kind: Create, Resource: daTaskKind, Parent: "agentSpaceId", AuthorizeParent: true, Check: daCheckTask, Record: daRoomForTask},
+		{Name: "CreateBacklogTask", Kind: Create, Resource: daTaskKind, Parent: "agentSpaceId", AuthorizeParent: true, Check: daCheckTask, Record: daRecordTask},
 		{Name: "GetBacklogTask", Kind: Read, Resource: daTaskKind, Parent: "agentSpaceId", Lookup: "taskId", AuthorizeParent: true},
 		{Name: "ListBacklogTasks", Kind: List, Resource: daTaskKind, Parent: "agentSpaceId", Described: true, Check: daCheckTaskList, Handle: daReads(daListTasks)},
 		{Name: "UpdateBacklogTask", Kind: Update, Resource: daTaskKind, Parent: "agentSpaceId", Lookup: "taskId", AuthorizeParent: true, Fields: []string{"taskStatus"},
-			Accept: []string{"clientToken"}, Replay: true, Touch: []string{"updatedAt"}, Check: daCheckCancel},
+			Accept: []string{"clientToken"}, Replay: true, Touch: []string{"updatedAt"}, Check: daCheckCancel, CheckUpdate: daCancelable},
 
-		{Name: "ListExecutions", Kind: Native, Handle: daReads(daNoExecutions)},
-		{Name: "ListJournalRecords", Kind: Native, Handle: daReads(daMissingExecution)},
+		{Name: "ListExecutions", Kind: Native, Handle: daReads(daExecutions)},
+		{Name: "ListJournalRecords", Kind: Native, Handle: (*request).daJournal},
 		{Name: "ListGoals", Kind: Native, Handle: daReads(daNothing("goals"))},
 		{Name: "ListRecommendations", Kind: Native, Handle: daReads(daNothing("recommendations"))},
 		{Name: "ListAssociations", Kind: Native, Handle: daReads(daNothing("associations"))},
 		{Name: "GetAccountUsage", Kind: Native, Handle: (*request).daAccountUsage},
 	},
 	Bounds: []string{
-		"Agent spaces, assets, triggers and backlog tasks are records. No agent runs: nothing is investigated, evaluated or tested, and no setting, skill, instruction or memory has an effect. ListGoals, ListRecommendations, ListExecutions and ListAssociations are empty, ListJournalRecords finds no execution, and GetAccountUsage reports 0 hours without a limit for the current calendar month in UTC.",
+		"Use an INVESTIGATION task with description Investigate followed by a space and a local CloudWatch alarm ARN. The simulator compares the last completed minute of samples with the alarm threshold. ListExecutions and ListJournalRecords show the run, evidence and finding. The caller needs cloudwatch:DescribeAlarms on the alarm for creation and journal reads. No model, remote agent, action or remediation runs. ListGoals, ListRecommendations and ListAssociations remain empty. GetAccountUsage reports zero hours.",
 		"A trigger never fires, so its status is always Inactive, also if a create leaves it out; Active is refused. Only type TIME_BASED with the action create:task for a custom agent of the same space is taken; a prompt is refused, because its member is not documented. The schedule expression is checked and, for a spec, derived.",
-		"A backlog task stays PENDING_START. UpdateBacklogTask takes only CANCELED: every other status would say that an agent has worked. taskType RELEASE_TESTING and a reference are refused, the first as in AWS and the second because it needs an association.",
+		"Local alarm investigations finish synchronously as COMPLETED and cannot be canceled. Other tasks stay PENDING_START until canceled. The prefix Investigate arn: is reserved. RELEASE_TESTING and references are refused.",
 		"Not served: chats and messages, services and associations, private connections, webhooks, the operator app, approval actions, and changes to goals and recommendations.",
 		"Refused: kmsKeyArn (nothing is encrypted with a customer key) and content.sourceUrl (the simulator fetches nothing). elevatedActionsEnabled and awsSourceMode are recorded only. includedData changes nothing.",
 		"An uploaded file or zip archive is checked and kept, never run or written to a disk path. An asset holds at most 6291456 bytes after expansion (a text 1572864 bytes) and a skill at most 100 files; an archive has at most 200 entries with its folders; every other type holds exactly one file. A path has no empty segment, . or .., and an archive with a link, an encrypted entry, the same path twice or a scripts/ directory is refused.",
@@ -252,7 +249,7 @@ func daRoomForTask(q *request, tx *sql.Tx, r *row) error {
 
 func daCheckCancel(input map[string]any) error {
 	if input["taskStatus"] != daCanceled {
-		return invalid("taskStatus must be CANCELED: no agent works on a task in the simulator, so it reaches no other status.")
+		return invalid("Only cancellation is supported.")
 	}
 	return nil
 }
@@ -310,23 +307,12 @@ func daBetween(at, after, before any) bool {
 	return (!bounded || !moment.Before(from)) && (!limited || moment.Before(until))
 }
 
-// ----- what an agent would produce -----
+// ----- services without a local execution backend -----
 
 func daNothing(member string) agentStep {
 	return func(q *request, _ *sql.Tx, _ row) (map[string]any, error) {
 		return agentPage(q, member, []any{}, func(any) int64 { return 0 }, false, func(item any) any { return item })
 	}
-}
-
-func daNoExecutions(q *request, tx *sql.Tx, space row) (map[string]any, error) {
-	if _, err := q.agentFind(tx, daTaskKind, space.ID, dataText(q.input["taskId"])); err != nil {
-		return nil, err
-	}
-	return daNothing("executions")(q, tx, space)
-}
-
-func daMissingExecution(q *request, _ *sql.Tx, _ row) (map[string]any, error) {
-	return nil, agentMissing("execution", dataText(q.input["executionId"]))
 }
 
 // daAccountUsage reports what is true here: no agent has worked in this month,
