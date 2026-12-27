@@ -134,6 +134,8 @@ func cbContainerSpec(text string) (*cbBuildspec, error) {
 			err, phases = spec.readPhases(field.value), true
 		case "artifacts":
 			err = spec.readArtifacts(field.value)
+		case "cache":
+			err = checkCache(field.value)
 		default:
 			err = errors.New("the buildspec key " + strconv.Quote(field.key) + " is not supported by a container build")
 		}
@@ -151,6 +153,29 @@ func cbContainerSpec(text string) (*cbBuildspec, error) {
 		}
 	}
 	return spec, nil
+}
+
+// checkCache accepts the documented keys. The project decides if there is a
+// cache, and its notice says that no build has one here.
+// https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html
+func checkCache(node *yaml.Node) error {
+	fields, err := cbSpecFields(node, "cache")
+	if err != nil {
+		return err
+	}
+	for _, field := range fields {
+		what := "cache/" + field.key
+		switch field.key {
+		case "key", "fallback-keys", "action", "paths":
+			_, err = cbSpecLines(field.value, what)
+		default:
+			err = errors.New(what + " is not a key of the buildspec reference")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (spec *cbBuildspec) readEnv(node *yaml.Node) error {

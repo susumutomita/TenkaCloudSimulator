@@ -411,11 +411,21 @@ type cbContainerJob struct {
 	variables  []cbVariable
 	artifacts  map[string]any
 	notices    []string
+	pipeline   *cbPipeline // of a build that is an action of a pipeline
+}
+
+// cbPipeline is what an action of a pipeline sets for its build. Its artifacts
+// replace the source and the artifacts of the project.
+type cbPipeline struct {
+	name        string
+	bucket, key string // of the input artifact
+	output      string // the key of the output artifact in the bucket, or empty
+	revision    string // of the source in the input artifact, or empty
 }
 
 // cbContainerBuild checks that a container can run a build of the project and
 // returns its settings. A member that would have no effect is refused.
-func cbContainerBuild(project, input map[string]any, containers *BuildContainers) (*cbSettings, error) {
+func cbContainerBuild(project, input map[string]any, pipeline *cbPipeline, containers *BuildContainers) (*cbSettings, error) {
 	refuse := func(member, reason string) (*cbSettings, error) {
 		return nil, cbInvalid("The simulator cannot run a build of this project: %s %s.", member, reason)
 	}
@@ -431,8 +441,12 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 			return refuse("environment."+member, "is set, and a container build does not support it")
 		}
 	}
-	job := &cbContainerJob{image: dataText(environment["image"])}
+	job := &cbContainerJob{image: dataText(environment["image"]), pipeline: pipeline}
 	job.privileged = environment["privilegedMode"] == true && containers.Privileged
+	// A build must work without its cache, as the first one of a project does.
+	if cache, _ := project["cache"].(map[string]any); cache != nil && dataText(cache["type"]) != "NO_CACHE" {
+		job.notices = append(job.notices, "cache has no effect: the simulator restores and saves nothing, so every build starts without a cache")
+	}
 	if environment["privilegedMode"] == true && !job.privileged {
 		job.notices = append(job.notices, "privilegedMode has no effect: the simulator was started without --build-privileged")
 	}
@@ -451,6 +465,11 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 		}
 	}
 	source, _ := project["source"].(map[string]any)
+	artifacts, _ := project["artifacts"].(map[string]any)
+	if pipeline != nil {
+		source = map[string]any{"type": "CODEPIPELINE", "buildspec": dataText(source["buildspec"])}
+		artifacts = map[string]any{"type": "CODEPIPELINE"}
+	}
 	for _, member := range slices.Sorted(maps.Keys(source)) {
 		if !slices.Contains([]string{"type", "location", "buildspec"}, member) && cbFilled(source[member]) && source[member] != false {
 			return refuse("source."+member, "is not supported by a container build")
@@ -471,10 +490,14 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 			return refuse("source.location", "must name a supported bucket/object key")
 		}
 		job.bucket, job.key, _ = strings.Cut(dataText(source["location"]), "/")
+	case "CODEPIPELINE":
+		if pipeline == nil {
+			return refuse("source.type", "is CODEPIPELINE, so only an action of a pipeline can start the build")
+		}
+		job.bucket, job.key = pipeline.bucket, pipeline.key
 	default:
-		return refuse("source.type", "must be NO_SOURCE or S3")
+		return refuse("source.type", "must be NO_SOURCE or S3, or CODEPIPELINE for an action of a pipeline")
 	}
-	artifacts, _ := project["artifacts"].(map[string]any)
 	switch dataText(artifacts["type"]) {
 	case "NO_ARTIFACTS":
 	case "S3":
@@ -482,8 +505,12 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 			return refuse("artifacts.location", "must name a bucket")
 		}
 		job.artifacts = artifacts
+	case "CODEPIPELINE":
+		if pipeline == nil {
+			return refuse("artifacts.type", "is CODEPIPELINE, so only an action of a pipeline can start the build")
+		}
 	default:
-		return refuse("artifacts.type", "must be NO_ARTIFACTS or S3")
+		return refuse("artifacts.type", "must be NO_ARTIFACTS or S3, or CODEPIPELINE for an action of a pipeline")
 	}
 	logs, _ := project["logsConfig"].(map[string]any)
 	if override, sent := input["logsConfigOverride"].(map[string]any); sent {
@@ -504,6 +531,12 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 	settings.snapshot = map[string]any{"source": built, "environment": environment}
 	if logs != nil {
 		settings.snapshot["logs"] = logs
+	}
+	if pipeline != nil {
+		settings.snapshot["initiator"] = pipeline.initiator()
+		if pipeline.revision != "" {
+			settings.snapshot["resolvedSourceVersion"] = pipeline.revision
+		}
 	}
 	settings.keep(project)
 	return settings, nil
@@ -534,7 +567,11 @@ func cbContainerLogs(logs map[string]any, name, uuid string) map[string]any {
 	return out
 }
 
-func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {
+func (p *cbPipeline) initiator() string { return "codepipeline/" + p.name }
+
+// cbLaunch runs the container build of a committed admission.
+func (q *request) cbLaunch(admission *cbAdmission) {
+	b, job := admission.build, admission.container
 	logs, _ := b.snapshot["logs"].(map[string]any)
 	containers := q.e.cfg.BuildContainers
 	// The caller still reads the phases of b while the build goes on.
@@ -543,5 +580,10 @@ func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {
 		host: containers.host(BuildOrder{Region: q.region, Role: dataText(b.snapshot["serviceRole"]), Project: b.project, ID: b.id, ARN: q.cbBuildARN(b.id),
 			Image: job.image, LogGroup: dataText(logs["groupName"]), LogStream: dataText(logs["streamName"]), Privileged: job.privileged}),
 		start: b.start, timeout: b.timeout * 60000, encryptionKey: dataText(b.snapshot["encryptionKey"]), logStream: dataText(logs["streamName"])}
-	containers.launch(b.id, run.main)
+	containers.launch(b.id, func(ctx context.Context, turn <-chan struct{}) {
+		run.main(ctx, turn)
+		if admission.done != nil {
+			admission.done()
+		}
+	})
 }

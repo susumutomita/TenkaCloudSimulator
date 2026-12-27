@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -82,7 +83,7 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 	if cpSet(doc["variables"]) || cpSet(doc["triggers"]) {
 		return refuse("pipeline variables and triggers are not simulated.")
 	}
-	produced := map[string]bool{}
+	produced, namespaces := map[string]bool{}, map[string]bool{}
 	for _, item := range cpList(doc["stages"]) {
 		declared := cpObject(item)
 		stage := cpStage{name: cpText(declared["name"])}
@@ -109,9 +110,6 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 			}
 			for key, value := range cpObject(action["configuration"]) {
 				a.config[key] = cpText(value)
-				if strings.Contains(a.config[key], "#{") {
-					return refuse("action %s references a variable in %s.", a.name, key)
-				}
 			}
 			for _, artifact := range cpList(action["outputArtifacts"]) {
 				if cpSet(cpObject(artifact)["files"]) {
@@ -121,8 +119,8 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 			a.inputs, a.outputs = cpNames(action["inputArtifacts"]), cpNames(action["outputArtifacts"])
 			timeout, timed := cpInt(action["timeoutInMinutes"])
 			kind := a.category + "/" + a.provider
-			if cpText(typeID["version"]) != "1" || kind != "Source/S3" && kind != "Deploy/S3" && kind != "Approval/Manual" {
-				return refuse("action %s uses %s version %s; only the Amazon S3 source, Amazon S3 deploy and manual approval actions of version 1 have a local backend.", a.name, kind, cpText(typeID["version"]))
+			if cpText(typeID["version"]) != "1" || !slices.Contains([]string{"Source/S3", "Build/CodeBuild", "Test/CodeBuild", "Deploy/S3", "Approval/Manual"}, kind) {
+				return refuse("action %s uses %s version %s; only the Amazon S3 source, AWS CodeBuild, Amazon S3 deploy and manual approval actions of version 1 have a local backend.", a.name, kind, cpText(typeID["version"]))
 			}
 			if timed && kind != "Approval/Manual" {
 				return refuse("timeoutInMinutes of action %s applies to manual approvals only.", a.name)
@@ -149,6 +147,12 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 				if !cpObjectKey(a.config["ObjectKey"]) {
 					return refuse("ObjectKey of action %s is not printable UTF-8 of at most 1024 bytes.", a.name)
 				}
+			case "Build/CodeBuild", "Test/CodeBuild":
+				inputs, outputs = 1, min(len(a.outputs), 1)
+				unknown = cpOnlyKeys(a.config, "ProjectName", "PrimarySource", "BatchEnabled", "CombineArtifacts", "BuildspecOverride", "EnvironmentVariables")
+				if reason := cpBuildRefusal(a); reason != "" {
+					return refuse("in action %s, %s.", a.name, reason)
+				}
 			default:
 				a.timeout, unknown = cpApprovalDefaultMin, cpOnlyKeys(a.config, "CustomData", "ExternalEntityLink")
 				if timed {
@@ -165,14 +169,23 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 		}
 		sort.SliceStable(stage.actions, func(i, j int) bool { return stage.actions[i].runOrder < stage.actions[j].runOrder })
 		for i, a := range stage.actions {
+			if err := cpReferences(a, namespaces); err != nil {
+				return nil, err
+			}
 			for _, name := range a.inputs {
 				if !produced[name] {
 					return refuse("input artifact %s of action %s is not the output of an earlier action.", name, a.name)
 				}
 			}
-			// Outputs become inputs only for a later runOrder or stage.
+			// Outputs and variables reach only a later runOrder or stage.
 			if last := i+1 == len(stage.actions); last || stage.actions[i+1].runOrder != a.runOrder {
 				for j := i; j >= 0 && stage.actions[j].runOrder == a.runOrder; j-- {
+					if space := stage.actions[j].namespace; space != "" {
+						if namespaces[space] || space == "codepipeline" || space == "variables" {
+							return refuse("the namespace %s of action %s is reserved or declared twice.", space, stage.actions[j].name)
+						}
+						namespaces[space] = true
+					}
 					for _, name := range stage.actions[j].outputs {
 						if produced[name] {
 							return refuse("output artifact %s is declared twice.", name)
@@ -239,11 +252,14 @@ func (q *request) cpPruneHistory(tx *sql.Tx, arn string) error {
 	return nil
 }
 
-// cpAdvance fails expired approvals, moves the executions to rest under
+// cpAdvance fails expired approvals, ends the actions of ended builds, moves the executions to rest under
 // their stage locks and trims history in the same transaction.
 func (q *request) cpAdvance(tx *sql.Tx, r row) error {
 	now := q.now().UnixMilli()
 	if err := q.cpExpire(tx, r.ARN, now); err != nil {
+		return err
+	}
+	if err := q.cpEndBuilds(tx, r.ARN, now); err != nil {
 		return err
 	}
 	plan, planErr := cpPlanOf(r.Document, q.region)
@@ -484,15 +500,24 @@ func (q *request) cpArtifacts(tx *sql.Tx, execution int64) (map[string]map[strin
 }
 
 // cpRunAction starts one action. S3 actions complete inside the transaction;
-// a manual approval stays in progress with a token and a deadline.
+// a manual approval stays in progress with a token and a deadline, and a build
+// until it ends.
 func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string, a cpAction, now int64) error {
 	id := newID("uuid", "")
 	if q.e.cfg.CodePipelineS3 == nil {
 		return errors.New("the CodePipeline local S3 bridge is not configured")
 	}
-	configuration := map[string]any{}
+	configuration, resolved := map[string]any{}, map[string]any{}
 	for key, value := range a.config {
 		configuration[key] = value
+	}
+	config, missing, err := q.cpResolve(tx, e, a.config)
+	if err != nil {
+		return err
+	}
+	a.config = config
+	for key, value := range config {
+		resolved[key] = value
 	}
 	stored, err := q.cpArtifacts(tx, e.seq)
 	if err != nil {
@@ -505,7 +530,7 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 	}
 	input := map[string]any{
 		"actionTypeId":  map[string]any{"category": a.category, "owner": "AWS", "provider": a.provider, "version": "1"},
-		"configuration": configuration, "resolvedConfiguration": configuration, "region": q.region, "inputArtifacts": inputs,
+		"configuration": configuration, "resolvedConfiguration": resolved, "region": q.region, "inputArtifacts": inputs,
 	}
 	if a.namespace != "" {
 		input["namespace"] = a.namespace
@@ -513,19 +538,36 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 	detail := map[string]any{"input": input, "output": map[string]any{}}
 	status := "InProgress"
 	var token, deadline any
-	if a.category == "Approval" {
-		approval := newID("uuid", "")
-		token, deadline = approval, now+a.timeout*60_000
-	} else {
-		var result cpResult
-		if a.category == "Source" {
-			result, err = q.cpSource(tx, plan, a)
-		} else {
-			result, err = q.cpDeploy(tx, plan, a, cpObject(cpObject(inputs[0])["s3location"]))
-		}
+	var result *cpResult // of an action that has ended
+	switch {
+	case missing != "":
+		failed := cpFailed("ConfigurationError", "The variable %s was not produced by an earlier action.", missing)
+		result = &failed
+	case a.category == "Approval":
+		token, deadline = newID("uuid", ""), now+a.timeout*60_000
+	case a.category == "Source":
+		ended, err := q.cpSource(tx, plan, a)
 		if err != nil {
 			return err
 		}
+		result = &ended
+	case a.category == "Deploy":
+		ended, err := q.cpDeploy(tx, plan, a, cpObject(cpObject(inputs[0])["s3location"]))
+		if err != nil {
+			return err
+		}
+		result = &ended
+	default:
+		build, artifacts, failed, err := q.cpBuild(tx, plan, e, a, cpObject(inputs[0]))
+		if err != nil {
+			return err
+		}
+		if result = failed; failed == nil {
+			detail["artifacts"] = artifacts
+			detail["output"] = map[string]any{"executionResult": map[string]any{"externalExecutionId": build}}
+		}
+	}
+	if result != nil {
 		status = "Succeeded"
 		output := map[string]any{}
 		if result.code != "" {
@@ -554,16 +596,22 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 	return err
 }
 
-// cpRole returns the policy evaluator of the pipeline role, or the failure
+// cpDecide returns the policy evaluator of the pipeline role, or the failure
 // of an action that cannot assume it.
-func (q *request) cpRole(tx *sql.Tx, plan *cpPlan) (func(action, bucket, key string) bool, *cpResult, error) {
+func (q *request) cpDecide(tx *sql.Tx, plan *cpPlan) (func(action, resource string) string, *cpResult, error) {
 	decide, err := q.e.cfg.CodePipelineS3.Role(q.ctx, tx, plan.role)
 	if errors.Is(err, ErrCodePipelineRole) {
 		failed := cpFailed("PermissionError", "The pipeline role %s does not exist in the local IAM store or does not trust %s.", plan.role, cpServicePrincipalName)
 		return nil, &failed, nil
 	}
-	if err != nil {
-		return nil, nil, err
+	return decide, nil, err
+}
+
+// cpRole is cpDecide for the objects of Amazon S3.
+func (q *request) cpRole(tx *sql.Tx, plan *cpPlan) (func(action, bucket, key string) bool, *cpResult, error) {
+	decide, refused, err := q.cpDecide(tx, plan)
+	if err != nil || refused != nil {
+		return nil, refused, err
 	}
 	return func(action, bucket, key string) bool { return decide(action, cpS3ARN(bucket, key)) == "allowed" }, nil, nil
 }
@@ -633,8 +681,7 @@ func (q *request) cpSource(tx *sql.Tx, plan *cpPlan, a cpAction) (cpResult, erro
 	if err != nil {
 		return cpResult{}, err
 	}
-	suffix := newID("hex:32", "")
-	artifact := cpPrefix(plan.name) + "/" + cpPrefix(a.outputs[0]) + "/" + suffix
+	artifact := cpArtifactKey(plan, a.outputs[0])
 	if !allowed("s3:PutObject", plan.bucket, artifact) {
 		return cpDenied(plan, "s3:PutObject", plan.bucket, artifact), nil
 	}
@@ -681,6 +728,10 @@ func cpValue(result *cpResult) cpResult {
 		return cpResult{}
 	}
 	return *result
+}
+
+func cpArtifactKey(plan *cpPlan, name string) string {
+	return cpPrefix(plan.name) + "/" + cpPrefix(name) + "/" + newID("hex:32", "")
 }
 
 // cpPrefix shortens a name for an artifact key. S3Location.key holds at most

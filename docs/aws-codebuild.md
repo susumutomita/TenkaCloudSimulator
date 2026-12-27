@@ -389,25 +389,26 @@ image. The simulator does not compare it with the environment type of the projec
 
 | Part | Rule |
 | --- | --- |
-| Source | `NO_SOURCE` with an inline buildspec, or a ZIP in `S3`. `buildspec` can be the text or a path in the ZIP. The [limits of an S3 source](#optional-s3-input) apply. |
+| Source | `NO_SOURCE` with an inline buildspec, a ZIP in `S3`, or the input artifact of [a pipeline](aws-codepipeline.md#builds). `buildspec` can be the text or a path in the ZIP. The [limits of an S3 source](#optional-s3-input) apply. |
 | Buildspec | Version 0.2 in YAML or JSON, at most 256 KiB. `phases` with `commands`, `finally` and `on-failure` (`ABORT` or `CONTINUE`). `commands` is a list or one string. `env` with `shell` (`bash` or `/bin/sh`), `variables`, `parameter-store`, `secrets-manager` and `exported-variables`. `artifacts` with `files`, `exclude-paths`, `base-directory`, `discard-paths` and `name`. |
 | Shell | One shell runs all commands. Variables, functions, options and the working directory stay. If a command ends the shell, for example with `exit`, the next one gets a new shell with the same exported variables, options and working directory. An `EXIT` trap runs when its shell ends, at the latest before `UPLOAD_ARTIFACTS`. If one command both sets an `EXIT` trap and calls `exit`, the next one gets none of its changes to variables, options and the working directory. The simulator uses the file descriptors 8 to 11 of the shell, so open files on others. A buildspec that names no shell gets `/bin/sh`. |
 | Phases | `SUBMITTED`, `QUEUED`, `PROVISIONING`, `DOWNLOAD_SOURCE`, `INSTALL`, `PRE_BUILD`, `BUILD`, `POST_BUILD`, `UPLOAD_ARTIFACTS`, `FINALIZING`, `COMPLETED`. A failed `INSTALL` or `PRE_BUILD` ends the commands. A failed `BUILD` still runs `POST_BUILD`. The `finally` commands of a phase run after its commands, also after a failure. |
 | Variables | The request overrides the project, and the project overrides the buildspec. The `CODEBUILD_*` variables that describe the build are set. `PARAMETER_STORE` and `SECRETS_MANAGER` values are read as the service role. They do not appear in the log and cannot be exported. |
 | Result | `BatchGetBuilds` reports `exportedEnvironmentVariables`, the phases with their contexts, and the `artifacts` location. |
-| Artifacts | `NO_ARTIFACTS` or `S3`, as single objects or one ZIP. One object has at most 16 MiB, and one build at most 256 MiB. |
+| Artifacts | `NO_ARTIFACTS` or `S3`, as single objects or one ZIP, or the output artifact of a pipeline. One object has at most 16 MiB, and one build at most 256 MiB. |
 | Logs | Standard output and standard error go to CloudWatch Logs as the service role. The default group is `/aws/codebuild/<project>`, and the default stream is the part of the build ID after the colon. `logsConfig` can name others or disable the log. |
 | Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. [Builds can wait for their turn](#more-builds-than-can-run-at-once). |
 
 These settings are accepted without an effect: `git-credential-helper`,
-`runtime-versions` and `computeType`. The log of the build says so for the first
-two. The image decides which runtimes exist. `privilegedMode` has an effect only
+`runtime-versions`, `computeType` and the [cache](https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html)
+of the project and the buildspec. The log of the build says so for all but
+`computeType`. Nothing is written to the cache location, and every build runs as
+the first one of a project does. The image decides which runtimes exist. `privilegedMode` has an effect only
 with `--build-privileged`, given by you or [chosen by the simulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
 Otherwise the container runs without extra privileges, and the log says so.
 
 `StartBuild` refuses everything else with `InvalidInputException` and names the
-member: other sources, secondary sources and artifacts, a VPC, file systems, a
-cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
+member: other sources, secondary sources and artifacts, a VPC, file systems, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
 `on-failure` with a retry, and unknown keys of a buildspec. For an S3 source the
 buildspec is known only after the download. An unsupported one then fails
 `DOWNLOAD_SOURCE`.

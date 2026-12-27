@@ -291,7 +291,7 @@ With `--aws-emulator-dir` and neither `--aws-route` nor
 contains the policy for the AWS Emulator that it was checked with, and the policy names
 that revision. An emulator does not tell its version, so the simulator
 cannot check it. The default policy leaves everything to the AWS Emulator except
-builds, the types in [Fill gaps in emulator
+builds, CodePipeline, the types in [Fill gaps in emulator
 stacks](#fill-gaps-in-emulator-stacks) and the [conditions of a role's
 policies](#conditions-of-a-roles-policies). With `--aws-sdk-dir` and `--state
 :memory:`, it also opens the routes for browsers. Print the owners without

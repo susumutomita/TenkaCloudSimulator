@@ -281,6 +281,12 @@ func (r *cbContainerRun) variables(ctx context.Context) (map[string]string, erro
 	if env == nil {
 		env = map[string]string{}
 	}
+	if pipeline := r.job.pipeline; pipeline != nil {
+		env["CODEBUILD_INITIATOR"] = pipeline.initiator()
+		if pipeline.revision != "" {
+			env["CODEBUILD_RESOLVED_SOURCE_VERSION"] = pipeline.revision
+		}
+	}
 	secret := map[string]bool{}
 	// A value that another one overrides is not read, so it cannot fail.
 	for _, name := range slices.Sorted(maps.Keys(effective)) {
@@ -430,9 +436,12 @@ func (r *cbContainerRun) export(ctx context.Context) error {
 
 // upload stores the artifacts that the buildspec names in Amazon S3.
 func (r *cbContainerRun) upload(ctx context.Context) error {
-	target, spec := r.job.artifacts, r.job.spec.artifacts
-	if target == nil {
+	target, spec, pipeline := r.job.artifacts, r.job.spec.artifacts, r.job.pipeline
+	if target == nil && (pipeline == nil || pipeline.output == "") {
 		return nil
+	}
+	if spec == nil && pipeline != nil {
+		return &BuildFailure{"CLIENT_ERROR", "the action has an output artifact, and the buildspec names no artifacts"}
 	}
 	if spec == nil {
 		return &BuildFailure{"CLIENT_ERROR", "the project stores artifacts, and the buildspec names none"}
@@ -454,6 +463,9 @@ func (r *cbContainerRun) upload(ctx context.Context) error {
 	if len(files) == 0 {
 		return &BuildFailure{"CLIENT_ERROR", "no matching artifact paths found"}
 	}
+	if pipeline != nil {
+		return r.pack(ctx, files, pipeline.bucket, pipeline.output)
+	}
 	var place []string
 	_, uuid, _ := strings.Cut(r.id, ":")
 	if dataText(target["namespaceType"]) != "BUILD_ID" {
@@ -465,9 +477,9 @@ func (r *cbContainerRun) upload(ctx context.Context) error {
 		}
 	}
 	key, bucket := strings.Join(place, "/"), dataText(target["location"])
-	metadata := map[string]string{"codebuild-buildarn": r.arn}
-	r.state.Artifacts = map[string]any{"location": "arn:aws:s3:::" + bucket + "/" + key}
 	if dataText(target["packaging"]) != "ZIP" {
+		r.state.Artifacts = map[string]any{"location": "arn:aws:s3:::" + bucket + "/" + key}
+		metadata := map[string]string{"codebuild-buildarn": r.arn}
 		for _, file := range files {
 			if err := r.host.Store(ctx, bucket, strings.TrimPrefix(key+"/"+file.Path, "/"), file.Data, metadata); err != nil {
 				return err
@@ -475,6 +487,13 @@ func (r *cbContainerRun) upload(ctx context.Context) error {
 		}
 		return nil
 	}
+	return r.pack(ctx, files, bucket, key)
+}
+
+// pack stores the artifacts as one ZIP archive.
+func (r *cbContainerRun) pack(ctx context.Context, files []BuildFile, bucket, key string) error {
+	r.state.Artifacts = map[string]any{"location": "arn:aws:s3:::" + bucket + "/" + key}
+	metadata := map[string]string{"codebuild-buildarn": r.arn}
 	archive, err := cbArchive(files)
 	if err != nil {
 		return err

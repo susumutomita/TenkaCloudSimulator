@@ -30,7 +30,9 @@ type request struct {
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
-	committed        func() // runs after the change of the request is stored
+	committed        func()         // runs after the change of the request is stored
+	cbPipeline       *cbPipeline    // set while an action of a pipeline starts its build
+	cpBuilds         []*cbAdmission // of the pipeline actions that the transaction starts
 	curDelivery      *CURDelivery
 	budgetPolicy     func(string, string) string
 	budgetOwner      row

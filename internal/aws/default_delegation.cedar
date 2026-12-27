@@ -30,6 +30,10 @@ permit (
 forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codebuild");
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
 
+// The AWS Emulator has no CodePipeline.
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codepipeline");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codepipeline");
+
 // Requests with the credentials of a role reach the AWS Emulator, and Tenka
 // evaluates the conditions in policies that the emulator cannot.
 permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"sts.assumed-roles");

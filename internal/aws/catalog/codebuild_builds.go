@@ -421,9 +421,6 @@ func cbUnservedMember(project map[string]any) string {
 	if retries, _ := Number(project["autoRetryLimit"]); retries != 0 {
 		return "autoRetryLimit"
 	}
-	if cache, set := project["cache"].(map[string]any); set && dataText(cache["type"]) != "NO_CACHE" {
-		return "cache.type"
-	}
 	return ""
 }
 
@@ -544,13 +541,140 @@ func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSett
 // builds or for none, so the same project never runs in two ways.
 func (q *request) cbSettle(project map[string]any) (*cbSettings, error) {
 	if containers := q.e.cfg.BuildContainers; containers != nil {
-		return cbContainerBuild(project, q.input, containers)
+		return cbContainerBuild(project, q.input, q.cbPipeline, containers)
 	}
 	if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
 		return nil, cbInvalid("environmentVariablesOverride is not supported without a configured worker.")
 	}
 	workerLogs := q.e.cfg.BuildRunner != nil && q.e.cfg.CodeBuildLogs != nil
 	return cbFixture(project, q.input, q.e.cfg.CodeBuildSource != nil, workerLogs)
+}
+
+// cbAdmission is a build that a transaction admits. Once the transaction has
+// committed, cbLaunch runs a container build. If it did not, cbForget gives the
+// reserved place back.
+type cbAdmission struct {
+	build     *cbBuild
+	job       *cbNodeJob
+	container *cbContainerJob
+	reserved  string
+	startLog  func(context.Context)
+	// done runs after the end of a container build was stored.
+	done func()
+}
+
+func (q *request) cbForget(admission *cbAdmission) {
+	if admission.reserved != "" {
+		q.e.cfg.BuildContainers.release(admission.reserved)
+	}
+}
+
+// cbAdmit checks a new build of a project and stores it.
+func (q *request) cbAdmit(tx *sql.Tx, admission *cbAdmission, name, token, sum string, now int64) error {
+	project, err := q.cbLookupProject(tx, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return cbNotFound("The project %s does not exist.", name)
+	}
+	if err != nil {
+		return err
+	}
+	settings, err := q.cbSettle(project.Document)
+	if err != nil {
+		return err
+	}
+	// A native project can be retired from its authoritative local row.
+	// An empty history says nothing about a delegated project's lifetime.
+	if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM aws_codebuild_numbers WHERE region=? AND project_seq>0 AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project')",
+		q.region, codeBuildModel, q.region); err != nil {
+		return err
+	}
+	if project.Seq < 0 {
+		var others int
+		if err := tx.QueryRow("SELECT count(*) FROM aws_codebuild_numbers WHERE region=? AND project_seq<0 AND project_seq<>?", q.region, project.Seq).Scan(&others); err != nil {
+			return err
+		}
+		if others >= cbMaxDelegatedGenerations {
+			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator retains counters for at most 1000 delegated project generations per Region."}
+		}
+	}
+	var kept, running int64
+	if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > max(start_ms, ?)), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
+		return err
+	}
+	if settings.limit > 0 && running >= settings.limit {
+		return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The project already runs as many builds as its concurrentBuildLimit allows."}
+	}
+	if kept >= cbMaxBuilds {
+		return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator stores at most 1000 builds per Region; delete builds with BatchDeleteBuilds."}
+	}
+	container := settings.container
+	if container == nil {
+		if err := q.cbDownload(tx, settings); err != nil {
+			return err
+		}
+	}
+	job := settings.guest
+	if _, override := q.input["environmentVariablesOverride"]; override && container == nil && job == nil && settings.plan[0].SourceError == "" {
+		return cbInvalid("environmentVariablesOverride is not supported for this buildspec.")
+	}
+	uuid := newID("uuid", "")
+	build := &cbBuild{id: name + ":" + uuid, project: name, projectSeq: project.Seq, start: now, timeout: settings.timeout,
+		plan: settings.plan, snapshot: settings.snapshot, token: token, fingerprint: sum}
+	build.end = cbNaturalEnd(now, build.plan, build.timeout)
+	admission.build, admission.job, admission.container = build, job, container
+	logs, _ := build.snapshot["logs"].(map[string]any)
+	if container != nil {
+		waits, err := q.e.cfg.BuildContainers.reserve(q.ctx, build.id)
+		if err != nil {
+			return err
+		}
+		admission.reserved = build.id
+		build.snapshot["logs"] = cbContainerLogs(logs, name, uuid)
+		build.end = now + build.timeout*60000
+		build.run = &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED", Start: now, End: now}, {Kind: "QUEUED", Status: "SUCCEEDED", Start: now, End: now}}}
+		if waits {
+			build.end = now + settings.queued*60000
+			build.run.Phases[1] = cbRunPhase{Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}
+		}
+	} else if logs == nil {
+		if job == nil && settings.plan[0].SourceError == "" {
+			return cbInvalid("Default build logs require an isolated worker build.")
+		}
+		delete(build.snapshot, "logs")
+		if job != nil {
+			build.snapshot["logs"] = map[string]any{
+				"groupName": "/aws/codebuild/" + name, "streamName": uuid,
+				"cloudWatchLogs": map[string]any{"status": "ENABLED"},
+			}
+			admission.startLog, err = q.cbPrepareLog(q.ctx, tx, build, "IN_PROGRESS")
+			if err != nil {
+				return err
+			}
+			if admission.startLog == nil {
+				return cbInvalid("The service role cannot deliver the default build log to local CloudWatch Logs.")
+			}
+		}
+	}
+	if err := tx.QueryRow("INSERT INTO aws_codebuild_numbers(region, project_seq, next) VALUES(?,?,2) ON CONFLICT(region, project_seq) DO UPDATE SET next=next+1 RETURNING next-1", q.region, project.Seq).Scan(&build.number); err != nil {
+		return err
+	}
+	plan, err := json.Marshal(build.plan)
+	if build.run != nil {
+		plan, err = json.Marshal(build.run)
+	}
+	if err != nil {
+		return err
+	}
+	snapshot, err := json.Marshal(stored(build.snapshot))
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("INSERT INTO aws_codebuild_builds("+cbColumns+", region) VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?,?)",
+		build.id, build.project, build.projectSeq, build.number, build.start, build.end, build.timeout, string(plan), string(snapshot), build.token, build.fingerprint, q.region)
+	return err
 }
 
 func cbStartBuild(q *request) (map[string]any, error) {
@@ -561,11 +685,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	now := q.now().UnixMilli()
 	token := dataText(q.input["idempotencyToken"])
 	sum := fingerprint(q.input, "idempotencyToken")
-	var build *cbBuild
-	var job *cbNodeJob
-	var container *cbContainerJob
-	reserved := ""
-	var startLog func(context.Context)
+	var admission cbAdmission
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		if token != "" {
 			replayed, err := cbScan(tx.QueryRow("SELECT "+cbColumns+" FROM aws_codebuild_builds WHERE region=? AND token=? AND start_ms > ? ORDER BY start_ms DESC, id LIMIT 1", q.region, token, now-cbToken.Milliseconds()))
@@ -573,7 +693,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 				if replayed.fingerprint != sum {
 					return cbInvalid("The idempotencyToken was used within the last 5 minutes with different parameters.")
 				}
-				build = replayed
+				admission.build = replayed
 				return nil
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
@@ -603,127 +723,24 @@ func cbStartBuild(q *request) (map[string]any, error) {
 				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator allows up to 1000 active idempotency tokens per Region."}
 			}
 		}
-		project, err := q.cbLookupProject(tx, name)
-		if errors.Is(err, sql.ErrNoRows) {
-			return cbNotFound("The project %s does not exist.", name)
-		}
-		if err != nil {
-			return err
-		}
-		settings, err := q.cbSettle(project.Document)
-		if err != nil {
-			return err
-		}
-		// A native project can be retired from its authoritative local row.
-		// An empty history says nothing about a delegated project's lifetime.
-		if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
-			return err
-		}
-		if _, err := tx.Exec("DELETE FROM aws_codebuild_numbers WHERE region=? AND project_seq>0 AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project')",
-			q.region, codeBuildModel, q.region); err != nil {
-			return err
-		}
-		if project.Seq < 0 {
-			var others int
-			if err := tx.QueryRow("SELECT count(*) FROM aws_codebuild_numbers WHERE region=? AND project_seq<0 AND project_seq<>?", q.region, project.Seq).Scan(&others); err != nil {
-				return err
-			}
-			if others >= cbMaxDelegatedGenerations {
-				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator retains counters for at most 1000 delegated project generations per Region."}
-			}
-		}
-		var kept, running int64
-		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > max(start_ms, ?)), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
-			return err
-		}
-		if settings.limit > 0 && running >= settings.limit {
-			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The project already runs as many builds as its concurrentBuildLimit allows."}
-		}
-		if kept >= cbMaxBuilds {
-			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator stores at most 1000 builds per Region; delete builds with BatchDeleteBuilds."}
-		}
-		container = settings.container
-		if container == nil {
-			if err := q.cbDownload(tx, settings); err != nil {
-				return err
-			}
-		}
-		job = settings.guest
-		if _, override := q.input["environmentVariablesOverride"]; override && container == nil && job == nil && settings.plan[0].SourceError == "" {
-			return cbInvalid("environmentVariablesOverride is not supported for this buildspec.")
-		}
-		uuid := newID("uuid", "")
-		build = &cbBuild{id: name + ":" + uuid, project: name, projectSeq: project.Seq, start: now, timeout: settings.timeout,
-			plan: settings.plan, snapshot: settings.snapshot, token: token, fingerprint: sum}
-		build.end = cbNaturalEnd(now, build.plan, build.timeout)
-		logs, _ := build.snapshot["logs"].(map[string]any)
-		if container != nil {
-			waits, err := q.e.cfg.BuildContainers.reserve(q.ctx, build.id)
-			if err != nil {
-				return err
-			}
-			reserved = build.id
-			build.snapshot["logs"] = cbContainerLogs(logs, name, uuid)
-			build.end = now + build.timeout*60000
-			build.run = &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED", Start: now, End: now}, {Kind: "QUEUED", Status: "SUCCEEDED", Start: now, End: now}}}
-			if waits {
-				build.end = now + settings.queued*60000
-				build.run.Phases[1] = cbRunPhase{Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}
-			}
-		} else if logs == nil {
-			if job == nil && settings.plan[0].SourceError == "" {
-				return cbInvalid("Default build logs require an isolated worker build.")
-			}
-			delete(build.snapshot, "logs")
-			if job != nil {
-				build.snapshot["logs"] = map[string]any{
-					"groupName": "/aws/codebuild/" + name, "streamName": uuid,
-					"cloudWatchLogs": map[string]any{"status": "ENABLED"},
-				}
-				startLog, err = q.cbPrepareLog(q.ctx, tx, build, "IN_PROGRESS")
-				if err != nil {
-					return err
-				}
-				if startLog == nil {
-					return cbInvalid("The service role cannot deliver the default build log to local CloudWatch Logs.")
-				}
-			}
-		}
-		if err := tx.QueryRow("INSERT INTO aws_codebuild_numbers(region, project_seq, next) VALUES(?,?,2) ON CONFLICT(region, project_seq) DO UPDATE SET next=next+1 RETURNING next-1", q.region, project.Seq).Scan(&build.number); err != nil {
-			return err
-		}
-		plan, err := json.Marshal(build.plan)
-		if build.run != nil {
-			plan, err = json.Marshal(build.run)
-		}
-		if err != nil {
-			return err
-		}
-		snapshot, err := json.Marshal(stored(build.snapshot))
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec("INSERT INTO aws_codebuild_builds("+cbColumns+", region) VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?,?)",
-			build.id, build.project, build.projectSeq, build.number, build.start, build.end, build.timeout, string(plan), string(snapshot), build.token, build.fingerprint, q.region)
-		return err
+		return q.cbAdmit(tx, &admission, name, token, sum, now)
 	})
 	if err != nil {
-		if reserved != "" {
-			q.e.cfg.BuildContainers.release(reserved)
-		}
+		q.cbForget(&admission)
 		return nil, err
 	}
-	if container != nil {
+	build := admission.build
+	if admission.container != nil {
 		// The build goes on without this request.
-		q.cbLaunch(build, container)
+		q.cbLaunch(&admission)
 	}
-	if job != nil {
+	if job := admission.job; job != nil {
 		// Persist admission and release the SQLite transaction before guest work.
 		// Only the creating request has a job. Replays only see the stored row.
 		workerCtx, cancel := context.WithTimeout(context.WithoutCancel(q.ctx), 16*time.Second)
 		defer cancel()
-		if startLog != nil {
-			startLog(workerCtx)
+		if admission.startLog != nil {
+			admission.startLog(workerCtx)
 		}
 		if err := q.cbExecute(workerCtx, build, job); err != nil {
 			return nil, err

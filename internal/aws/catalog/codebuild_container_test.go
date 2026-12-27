@@ -958,7 +958,7 @@ func TestContainerBuildKeepsItsPhasesToItself(t *testing.T) {
 	now := q.now.UnixMilli()
 	build := &cbBuild{id: id, project: "wait", start: now, end: now + 60000, timeout: 5, snapshot: map[string]any{},
 		run: &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED"}, {Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}}}}
-	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(build, &cbContainerJob{})
+	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(&cbAdmission{build: build, container: &cbContainerJob{}})
 	q.containers.work.Wait()
 	if got := build.run.Phases; len(got) != 2 || got[1].Status != "IN_PROGRESS" {
 		t.Errorf("the build changed the answer: %+v", got)
@@ -1071,8 +1071,8 @@ func TestContainerBuildAdmission(t *testing.T) {
 		"image":   {"--build-image other:1=", func(p map[string]any) { p["environment"].(map[string]any)["image"] = "other:1" }},
 		"windows": {"environment.type", func(p map[string]any) { p["environment"].(map[string]any)["type"] = "WINDOWS_CONTAINER" }},
 		"vpc":     {"vpcConfig", func(p map[string]any) { p["vpcConfig"] = map[string]any{"vpcId": "vpc-1"} }},
-		"cache": {"cache.type", func(p map[string]any) {
-			p["cache"] = map[string]any{"type": "LOCAL", "modes": []any{"LOCAL_SOURCE_CACHE"}}
+		"cache": {"cache/region", func(p map[string]any) {
+			p["source"].(map[string]any)["buildspec"] = good + "cache: {region: x}\n"
 		}},
 		"source": {"source.type", func(p map[string]any) {
 			p["source"] = map[string]any{"type": "GITHUB", "location": "https://example.test/a.git"}
@@ -1122,6 +1122,13 @@ func TestContainerBuildAdmission(t *testing.T) {
 	}
 	if !h.said("privilegedMode has no effect") || h.order.Privileged {
 		t.Error("the log hides that the container is not privileged")
+	}
+	h.lines = nil
+	expect(t, c.call("CreateProject", cbProject("cached", good+"cache: {key: deps, fallback-keys: [d], action: restore, paths: ['deps/**/*']}\n", func(p map[string]any) {
+		p["cache"] = map[string]any{"type": "S3", "location": "caches/deps"}
+	})), 200, "")
+	if build := c.run("cached", nil); build["buildStatus"] != "SUCCEEDED" || !h.said("cache has no effect") {
+		t.Errorf("a build with a cache: %v", build["buildStatus"])
 	}
 	c.engine.cfg.BuildContainers.Privileged = true
 	h.lines = nil
