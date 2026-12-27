@@ -24,7 +24,7 @@ export default function SakuraConsole({children, controls, configuration, servic
         <div className="sakura-brand"><strong>Sakura Cloud</strong><span>{t('Independent local simulator', '独立したローカルシミュレーター')}</span></div>
         <div className="sakura-controls">{controls}</div>
       </header>
-      <div className="sakura-scope">{service === 'sakura-apprun' ? <span>{t('AppRun settings apply across zones.', 'AppRun の設定はゾーン共通です。')}</span> : <span>{t('Configured zone', '設定済みゾーン')}: <strong>{configuration?.zone || '—'}</strong></span>}<span>{t('Scope is fixed by the host; this view cannot change it.', 'スコープはホスト側の固定設定です。この画面では変更できません。')}</span></div>
+      <div className="sakura-scope">{service === 'sakura-apprun' ? <span>{t('AppRun requests do not select a zone.', 'AppRun ではゾーンを指定しません。')}</span> : <span>{t('Configured zone', '設定済みゾーン')}: <strong>{configuration?.zone || '—'}</strong></span>}<span>{t('Scope is fixed by the host; this view cannot change it.', 'スコープはホスト側の固定設定です。この画面では変更できません。')}</span></div>
       <div className="sakura-workspace">
         <aside className="sakura-rail" aria-label={t('Sakura resource navigation', 'Sakura リソースナビゲーション')}>
           <div className="sakura-rail-title"><strong>{canOpenAppRun ? t('Services', 'サービス') : canOpenServers ? 'IaaS' : t('Storage', 'ストレージ')}</strong><button type="button" className="sakura-menu-toggle" aria-expanded={expanded} aria-controls="sakura-disk-navigation" onClick={() => setExpanded(v => !v)}>{t('Navigation', 'ナビゲーション')}</button></div>

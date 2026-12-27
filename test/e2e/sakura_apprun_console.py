@@ -61,9 +61,13 @@ def exercise(browser, cli):
         assert not writes
         button(page, 'Enable AppRun').press('Enter')
         button(page, 'Create application').click()
-        name, image = 'local-日本語', 'registry.invalid/web:1'
+        name, image = 'local  日本語', 'registry.invalid/web:1'
         page.get_by_label('Application name', exact=True).fill(name)
         page.get_by_label('Container image', exact=True).fill(image)
+        page.get_by_role('combobox', name='Language', exact=True).select_option('ja')
+        expect(page.get_by_label('アプリケーション名', exact=True)).to_have_value(name)
+        expect(page.get_by_label('コンテナイメージ', exact=True)).to_have_value(image)
+        page.get_by_role('combobox', name='言語', exact=True).select_option('en')
         port = page.get_by_role('spinbutton', name='Port', exact=True)
         port.fill('8012')
         button(page, 'Create').press('Enter')
@@ -130,7 +134,8 @@ def exercise(browser, cli):
         page.screenshot(path=REPORTS / 'sakura-apprun-mobile.png', full_page=True)
         button(page, 'Delete application').click()
         confirm = page.get_by_label('Confirm application name', exact=True)
-        confirm.fill('different')
+        expect(page.locator('.sakura-form strong bdi')).to_have_css('white-space', 'break-spaces')
+        confirm.fill(' '.join(name.split()))
         expect(button(page, 'Delete')).to_be_disabled()
         confirm.fill(name)
         button(page, 'Delete').click()

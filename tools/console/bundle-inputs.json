@@ -38562,11 +38562,11 @@
       "format": "esm"
     },
     "src/sakura-console.css": {
-      "bytes": 7780,
+      "bytes": 7826,
       "imports": []
     },
     "src/sakura-console.jsx": {
-      "bytes": 3747,
+      "bytes": 3752,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64519,7 +64519,7 @@
           "bytesInOutput": 17587
         },
         "src/sakura-console.jsx": {
-          "bytesInOutput": 3741
+          "bytesInOutput": 3749
         },
         "src/sakura-console.css": {
           "bytesInOutput": 0
@@ -66187,7 +66187,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5701606
+      "bytes": 5701614
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -66762,7 +66762,7 @@
           "bytesInOutput": 2530
         },
         "src/sakura-console.css": {
-          "bytesInOutput": 7619
+          "bytesInOutput": 7663
         },
         "node_modules/@cloudscape-design/components/internal/components/menu-dropdown/styles.scoped.css": {
           "bytesInOutput": 3236
@@ -66843,7 +66843,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1412296
+      "bytes": 1412340
     }
   }
 }

@@ -33,7 +33,7 @@ Lists take `page_num`, `page_size` (1 to 100, default 50), `sort_order` and `sor
 
 ## Local console
 
-With the provider enabled, select **Sakura Cloud → AppRun** or open `/_simulator/console/#/sakura-apprun`. The configured owner uses the same database as the control API. These settings are shared across zones. The screen follows the [shared AppRun quickstart](https://manual.sakura.ad.jp/cloud/apprun/getting_started.html) and [API 1.5.0](https://manual.sakura.ad.jp/api/cloud/portal/openapis/apprun-shared-api.json). We have not compared it with a signed-in Sakura account.
+With the provider enabled, select **Sakura Cloud → AppRun** or open `/_simulator/console/#/sakura-apprun`. The configured owner uses the same database as the control API. AppRun requests do not specify a zone. The [host configuration](sakura.md#explicit-startup) still binds the database to one environment, project, zone and owner. The screen follows the [shared AppRun quickstart](https://manual.sakura.ad.jp/cloud/apprun/getting_started.html) and [API 1.5.0](https://manual.sakura.ad.jp/api/cloud/portal/openapis/apprun-shared-api.json). We have not compared it with a signed-in Sakura account.
 
 1. Choose **Enable AppRun** to register the local user if needed. Simply opening the page makes no changes.
 2. Choose **Create application**. Enter the name, a component name and a public image name, for example `registry.invalid/web:1`. Choose a vCPU and memory pair and set the port, timeout, minimum and maximum instance counts and target concurrency. No image is fetched.
