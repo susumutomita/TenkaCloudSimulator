@@ -16590,3 +16590,51 @@ REQUIRED_SOURCE_SCOPES['EVSSelfDeployed'] = {
     'formal/EVSSelfDeployed.tla',
     'formal/EVSSelfDeployed.cfg',
 }
+
+BASE_MODELS.add('CodeCatalystProjects')
+BASE_INVARIANTS['CodeCatalystProjects'] = {
+    'TypeOK',
+    'ImportOnce',
+    'Authority',
+    'Admission',
+    'AtomicFailure',
+    'SpaceState',
+    'ProjectState',
+    'WorkflowLifetime',
+    'Readback',
+}
+REQUIRED_MUTANTS['CodeCatalystProjects'] = {
+    'ReplayOnRestart',
+    'PartialImport',
+    'OtherTeam',
+    'IgnoreCredential',
+    'IgnoreSelection',
+    'AcceptInvalidInput',
+    'AllowDuplicateProject',
+    'DeleteOccupiedSpace',
+    'SimulateRun',
+    'CommitAfterRollback',
+    'DiscloseDeniedRead',
+    'DiscardSpaceEdit',
+    'EditSibling',
+    'KeepDeletedWorkflow',
+    'RecreateWithWorkflow',
+    'ExposeSiblingWorkflow',
+}
+REQUIRED_SOURCE_SCOPES['CodeCatalystProjects'] = {
+    'internal/aws/codecatalyst/store.go',
+    'internal/aws/codecatalyst/fixture.go',
+    'internal/aws/codecatalyst/projects.go',
+    'internal/aws/codecatalyst_gateway.go',
+    'internal/aws/ssm.go',
+    'internal/aws/s3.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/codecatalyst.jsx',
+    'tools/console/src/codecatalyst.mjs',
+    'internal/server/apidocs/codecatalyst.html',
+    'internal/server/apidocs/codecatalyst.json',
+    'internal/server/apidocs/codecatalyst-init.js',
+    'test/e2e/codecatalyst.py',
+}

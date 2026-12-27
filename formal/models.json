@@ -79067,6 +79067,219 @@
           "expect_invariant": "Readback"
         }
       ]
+    },
+    {
+      "id": "CodeCatalystProjects",
+      "model": "formal/CodeCatalystProjects.tla",
+      "config": "formal/CodeCatalystProjects.cfg",
+      "bounds": "One team database, one space, two project names, two descriptions and a workflow imported with one project. Each request encounters at most one fault. Restarts may supply the same fixture, omit it, fail validation or roll back.",
+      "properties": [
+        "TypeOK",
+        "ImportOnce",
+        "Authority",
+        "Admission",
+        "AtomicFailure",
+        "SpaceState",
+        "ProjectState",
+        "WorkflowLifetime",
+        "Readback"
+      ],
+      "limits": "Atomic requests and restarts. The model abstracts team, credential and principal checks, description values and workflow contents. It does not cover quotas, paging, parsing, HTTP, UI behavior, external identity, execution, SQL concurrency or Go refinement.",
+      "source_scope": [
+        "internal/aws/codecatalyst/store.go",
+        "internal/aws/codecatalyst/fixture.go",
+        "internal/aws/codecatalyst/projects.go",
+        "internal/aws/codecatalyst_gateway.go",
+        "internal/aws/ssm.go",
+        "internal/aws/s3.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/codecatalyst.jsx",
+        "tools/console/src/codecatalyst.mjs",
+        "internal/server/apidocs/codecatalyst.html",
+        "internal/server/apidocs/codecatalyst.json",
+        "internal/server/apidocs/codecatalyst-init.js",
+        "test/e2e/codecatalyst.py"
+      ],
+      "mutants": [
+        {
+          "id": "ReplayOnRestart",
+          "edits": [
+            {
+              "old": "mode = \"fixture\" /\\ ~db.loaded",
+              "new": "mode = \"fixture\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportOnce"
+        },
+        {
+          "id": "PartialImport",
+          "edits": [
+            {
+              "old": "THEN Fixture ELSE db",
+              "new": "THEN Fixture ELSE IF mode = \"rollback\" THEN [db EXCEPT !.loaded = TRUE] ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportOnce"
+        },
+        {
+          "id": "OtherTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreCredential",
+          "edits": [
+            {
+              "old": "f # \"credential\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreSelection",
+          "edits": [
+            {
+              "old": "f # \"selection\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AcceptInvalidInput",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AllowDuplicateProject",
+          "edits": [
+            {
+              "old": "op = \"create\" -> db.projects[p] = 0",
+              "new": "op = \"create\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DeleteOccupiedSpace",
+          "edits": [
+            {
+              "old": "\\A q \\in Names : db.projects[q] = 0",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SimulateRun",
+          "edits": [
+            {
+              "old": "op = \"startRun\" -> FALSE",
+              "new": "op = \"startRun\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CommitAfterRollback",
+          "edits": [
+            {
+              "old": "IF ok THEN Apply(op, p)",
+              "new": "IF ok \\/ (f = \"commit\" /\\ op = \"delete\") THEN Apply(op, p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DiscloseDeniedRead",
+          "edits": [
+            {
+              "old": "IF ok /\\ op \\in",
+              "new": "IF op \\in",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DiscardSpaceEdit",
+          "edits": [
+            {
+              "old": "op = \"editSpace\" -> [db EXCEPT !.space = 2]",
+              "new": "op = \"editSpace\" -> db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SpaceState"
+        },
+        {
+          "id": "EditSibling",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.projects[p] = 2]",
+              "new": "[db EXCEPT !.projects = [q \\in Names |-> 2]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProjectState"
+        },
+        {
+          "id": "KeepDeletedWorkflow",
+          "edits": [
+            {
+              "old": "!.workflows = @ \\ {p}",
+              "new": "!.workflows = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkflowLifetime"
+        },
+        {
+          "id": "RecreateWithWorkflow",
+          "edits": [
+            {
+              "old": "!.projects[p] = 1]",
+              "new": "!.projects[p] = 1, !.workflows = @ \\cup {p}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkflowLifetime"
+        },
+        {
+          "id": "ExposeSiblingWorkflow",
+          "edits": [
+            {
+              "old": "db.workflows \\cap {p}",
+              "new": "db.workflows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }
