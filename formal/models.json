@@ -80571,6 +80571,326 @@
           "expect_invariant": "Readback"
         }
       ]
+    },
+    {
+      "id": "MarketplaceAgreements",
+      "model": "formal/MarketplaceAgreements.tla",
+      "config": "formal/MarketplaceAgreements.cfg",
+      "bounds": "One team and buyer, one settled SaaS product, two client tokens and up to two request IDs. The first draft can reach its one-day deadline and be replaced once. An accepted trial advances to days six and seven. One users grant, quantity one.",
+      "properties": [
+        "TypeOK",
+        "Authority",
+        "AtomicFailure",
+        "Admission",
+        "Lifecycle",
+        "Immutable",
+        "Readback"
+      ],
+      "limits": "Each call and its potential commit are one atomic step. Team, region, IAM, validation, proposal resolution, replay mismatch, old IDs and seller filter mismatch are abstract inputs. The model covers request and agreement state, response replay, search visibility, cancellation, expiry and buyer and seller grants. It omits multi-product joins, pagination, wall-clock conversion, payloads, Go and SQL refinement, transport and UI.",
+      "source_scope": [
+        "internal/aws/catalog/marketplace_catalog.go",
+        "internal/aws/catalog/marketplace_agreements.go",
+        "internal/aws/catalog/marketplace_agreements_test.go",
+        "internal/aws/catalog/models/marketplace-agreement.json",
+        "internal/aws/catalog/models/marketplace-entitlement.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "tools/awsmodels/versions.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/marketplace-agreements.jsx",
+        "tools/console/src/marketplace-agreements.mjs",
+        "tools/console/test/marketplace-agreements.test.mjs",
+        "test/e2e/marketplace_agreements.py"
+      ],
+      "mutants": [
+        {
+          "id": "AllowDeniedAction",
+          "edits": [
+            {
+              "old": "f # \"action\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreRegion",
+          "edits": [
+            {
+              "old": "f # \"region\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "UnknownProposal",
+          "edits": [
+            {
+              "old": "f # \"proposal\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DifferentProposalReplay",
+          "edits": [
+            {
+              "old": "f # \"mismatch\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "AllowStaleId",
+          "edits": [
+            {
+              "old": "f # \"oldId\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "CommitOnAbort",
+          "edits": [
+            {
+              "old": "IF ok THEN Apply(op) ELSE db",
+              "new": "IF ok \\/ f = \"abort\" THEN Apply(op) ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "LeakDeniedView",
+          "edits": [
+            {
+              "old": "IF ok THEN Reply(op,row,days) ELSE <<>>",
+              "new": "Reply(op,row,days)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "OverwritePending",
+          "edits": [
+            {
+              "old": "~Current \\/ db.token = Token(op)",
+              "new": "~db.accepted \\/ db.token = Token(op)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SecondTrial",
+          "edits": [
+            {
+              "old": "~Current \\/ db.token = Token(op)",
+              "new": "~Current \\/ db.cancelled \\/ db.token = Token(op)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AcceptTwice",
+          "edits": [
+            {
+              "old": "Current /\\ ~db.accepted",
+              "new": "Current",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "RetainExpiredDraft",
+          "edits": [
+            {
+              "old": "op = \"request\" -> Current",
+              "new": "op = \"request\" -> db.id > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CancelExpired",
+          "edits": [
+            {
+              "old": "Status(db,age) = \"ACTIVE\"",
+              "new": "Status(db,age) \\in {\"ACTIVE\",\"EXPIRED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CancelTwice",
+          "edits": [
+            {
+              "old": "Status(db,age) = \"ACTIVE\"",
+              "new": "Status(db,age) \\in {\"ACTIVE\",\"CANCELLED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ReuseDraftId",
+          "edits": [
+            {
+              "old": "Row(db.id+1,Token(op))",
+              "new": "Row(1,Token(op))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifecycle"
+        },
+        {
+          "id": "ForgetCancellation",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.cancelled = TRUE]",
+              "new": "db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifecycle"
+        },
+        {
+          "id": "ForgetOnRestart",
+          "edits": [
+            {
+              "old": "db' = db /\\ age' = age",
+              "new": "db' = Empty /\\ age' = age",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Immutable"
+        },
+        {
+          "id": "ResetAgeOnReplay",
+          "edits": [
+            {
+              "old": "IF row.id # db.id THEN 0 ELSE age",
+              "new": "IF row.id # db.id \\/ (ok /\\ op \\in Creates) THEN 0 ELSE age",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Immutable"
+        },
+        {
+          "id": "ReplayAcceptedInsteadOfDraft",
+          "edits": [
+            {
+              "old": "<<d.id,\"DRAFT\">>",
+              "new": "<<d.id,IF d.accepted THEN \"ACCEPTED\" ELSE \"DRAFT\">>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ListPending",
+          "edits": [
+            {
+              "old": "IF d.accepted THEN <<d.id,s>> ELSE <<>>",
+              "new": "<<d.id,s>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "GrantBuyerAfterExpiry",
+          "edits": [
+            {
+              "old": "IF s = \"ACTIVE\" THEN \"PROVISIONED\"",
+              "new": "IF s # \"CANCELLED\" THEN \"PROVISIONED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "GrantSellerAfterCancellation",
+          "edits": [
+            {
+              "old": "op = \"seller\" /\\ s = \"ACTIVE\"",
+              "new": "op = \"seller\" /\\ s \\in {\"ACTIVE\",\"CANCELLED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "IgnoreFilter",
+          "edits": [
+            {
+              "old": "op = \"seller\" /\\ s = \"ACTIVE\"",
+              "new": "op \\in {\"seller\",\"filtered\"} /\\ s = \"ACTIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ExtendTrial",
+          "edits": [
+            {
+              "old": "s == Status(d,t)",
+              "new": "s == Status(d,IF t = 7 THEN 6 ELSE t)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "AllowInvalidBody",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "RetryExpiredTrial",
+          "edits": [
+            {
+              "old": "~Current \\/ db.token = Token(op)",
+              "new": "~Current \\/ age = 7 \\/ db.token = Token(op)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        }
+      ]
     }
   ]
 }
