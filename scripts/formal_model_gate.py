@@ -16434,12 +16434,14 @@ BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'TypeOK', 'CreateRunsOnce', 'FailureEndsCreation', 'CompleteIsWhole',
     'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
     'AcceptedAnswerIsUsed',
+    'OnlyConfirmedHistory', 'RemovalIsAtomic', 'NoHistoryLeft',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
     'AcceptFailedDelete', 'DeleteInAnyOrder', 'DropAnswerAfterStop',
     'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
     'UnstartedCreateGoesOn',
+    'LetOneMarkerCoverBothOwners', 'ClearHistoryBeforeCommit', 'IgnoreForeignHistory',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',
@@ -16452,6 +16454,10 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/s3_cloudformation.go',
     'internal/aws/servicecatalog_stacks.go',
     'internal/server/server.go',
+    'internal/aws/cloudformation_custom_s3.go',
+    'internal/aws/cloudformation_custom_s3_test.go',
+    'internal/aws/s3_versions.go',
+    'internal/aws/lambda_bridge.go',
 }
 BASE_MODELS.add('NetworkSecurityManager')
 BASE_INVARIANTS['NetworkSecurityManager'] = {
