@@ -856,7 +856,7 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	if _, _, err := c.asks(ctx, region, request); err != nil {
 		return "", about("TagResource", "Target", err)
 	}
-	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {
+	if err := c.owns(ctx, region, request, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {
 		return "", about("TagResource", "Target", err)
 	}
 	arn, err := c.targetARN(ctx, region, wanted.Target)

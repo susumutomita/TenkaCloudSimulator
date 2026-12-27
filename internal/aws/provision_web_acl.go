@@ -256,7 +256,7 @@ func (c *provisionChannel) webACLSettings(ctx context.Context, region string, re
 		return provision.NewFault(changesACL, changedACL, "it is not the ARN of a web ACL in this Region")
 	}
 	scope, name, id := wafScopes[arn[2]], arn[3], arn[4]
-	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.WebACLSettingsSuffix), stackWebACL, name+"|"+id+"|"+scope); err != nil {
+	if err := c.owns(ctx, region, request, strings.TrimSuffix(request.LogicalResourceId, provision.WebACLSettingsSuffix), stackWebACL, name+"|"+id+"|"+scope); err != nil {
 		return about(changesACL, changedACL, err)
 	}
 	read := func() (settings map[string]any, token string, err error) {
