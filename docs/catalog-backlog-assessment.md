@@ -154,12 +154,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 - Classic: hapg and Luna client (Create/Describe/Modify/Delete/List, ARN-based tags) are configuration only, but classic CloudHSM is a retired product; I could not confirm its lifecycle from the pinned model. Classic CreateHsm provisions an appliance and stays unbound.
 
 ### #121 AWS re:Post Private — A
-- repostspace / rest-json / signing `repostspace`.
-- space (CreateSpace returns only spaceId; Get/List/Update/Delete + tags by ARN; status CREATE_SUCCEEDED stored; no vanity domain or site), channel (Parent spaceId; Create/Get/List/Update; no delete op, removed by cascade with the space).
-- Unbound: RegisterAdmin/DeregisterAdmin (register naming), BatchAddRole/BatchRemoveRole and channel-role batches (accessor assignments), SendInvites (sends email).
-
-
-General notes: REST-JSON services sharing a signing name are supported (bySigning holds a slice), so ivs/ivs-realtime and personalize/personalize-runtime/-events are not collisions. Query services cannot share a signing name (none here). Where "A" lists a resource that needs a stored "generated" AWS-owned value (endpoint URL, ingest credential, stream key, token), the plan is to omit it (output members are optional) rather than invent it.
+- [repostspace REST JSON control plane](aws-repostspace.md) supports 18 of 19 operations, including space, channel, administrator and role management. The simulator keeps the space status at CREATING and does not provision a hosted site.
+- Local participant bindings connect the current roles to a private question board. SendInvites remains unsupported because it would send email.
 
 ### #126 Amazon Keyspaces — A
 - keyspaces / JSON 1.0 / signing `cassandra`, target `KeyspacesService`.

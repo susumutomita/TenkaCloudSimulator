@@ -109,6 +109,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('ecs', 'Amazon Elastic Container Service', 'containers', model('ecs', 'ListClusters')),
   product('eks', 'Amazon Elastic Kubernetes Service', 'containers', model('eks', 'ListClusters')),
 
+  // https://docs.aws.amazon.com/repostprivate/latest/userguide/ask-question.html
+  product('repostspace-member', 'AWS re:Post Private', 'customer-enablement', route('repostspace-member')),
   product('support', 'AWS Support', 'customer-enablement', route('support')),
 
   product('dynamodb', 'Amazon DynamoDB', 'database', route('dynamodb')),

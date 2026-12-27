@@ -16658,3 +16658,52 @@ REQUIRED_SOURCE_SCOPES['CodeCatalystProjects'] = {
     'internal/server/apidocs/codecatalyst-init.js',
     'test/e2e/codecatalyst.py',
 }
+
+BASE_MODELS.add('RePostMemberQuestions')
+BASE_INVARIANTS['RePostMemberQuestions'] = {
+    'TypeOK',
+    'Lifetime',
+    'Authority',
+    'CurrentGrants',
+    'AtomicRefusal',
+    'QuestionState',
+    'Visibility',
+}
+REQUIRED_MUTANTS['RePostMemberQuestions'] = {
+    'OperatorImpersonates',
+    'AcceptSelection',
+    'SkipMapping',
+    'OtherTeam',
+    'OtherChannel',
+    'AcceptInvalid',
+    'ReportCommitFailureAsSuccess',
+    'IgnoreSpaceRevocation',
+    'IgnoreChannelRevocation',
+    'AskWithoutAsker',
+    'DeleteOtherAuthorsPost',
+    'DeleteAfterRevocation',
+    'HideRegisteredAdmin',
+    'ListPrivateChannel',
+    'DiscloseRefusedRead',
+    'PublishRolledBackPost',
+    'LoseAuthorship',
+    'KeepDeletedPost',
+    'LoseOnRestart',
+    'OrphanOnDrop',
+    'EraseWhenRevoked',
+}
+REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
+    'internal/aws/catalog/repostspace_member.go',
+    'internal/aws/catalog/repostspace_access.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/server/repostspace_member.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/repostspace-member.jsx',
+    'tools/console/src/repostspace-member.mjs',
+    'internal/server/apidocs/repostspace-member.html',
+    'internal/server/apidocs/repostspace-member.json',
+    'internal/server/apidocs/repostspace-member-init.js',
+    'test/e2e/repostspace_member.py',
+}

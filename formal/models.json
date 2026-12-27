@@ -79300,6 +79300,270 @@
           "expect_invariant": "Readback"
         }
       ]
+    },
+    {
+      "id": "RePostMemberQuestions",
+      "model": "formal/RePostMemberQuestions.tla",
+      "config": "formal/RePostMemberQuestions.cfg",
+      "bounds": "One local team, one space and channel, two mapped participants and one question represented by its author. A space role, registered administrator or neither, and a channel reader, ASKER or neither, can change independently. Each member request encounters at most one fault.",
+      "properties": [
+        "TypeOK",
+        "Lifetime",
+        "Authority",
+        "CurrentGrants",
+        "AtomicRefusal",
+        "QuestionState",
+        "Visibility"
+      ],
+      "limits": "Committed grant changes and member requests are atomic. The model checks current space and channel access, filtered discovery, authorship and question lifetime. Credential checks, mapping, scope and validation are abstract inputs. Visibility covers membership and question lists. IAM management calls, write response fields, transport, content parsing, UI, database concurrency and Go refinement are outside the model.",
+      "source_scope": [
+        "internal/aws/catalog/repostspace_member.go",
+        "internal/aws/catalog/repostspace_access.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/server/repostspace_member.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/repostspace-member.jsx",
+        "tools/console/src/repostspace-member.mjs",
+        "internal/server/apidocs/repostspace-member.html",
+        "internal/server/apidocs/repostspace-member.json",
+        "internal/server/apidocs/repostspace-member-init.js",
+        "test/e2e/repostspace_member.py"
+      ],
+      "mutants": [
+        {
+          "id": "OperatorImpersonates",
+          "edits": [
+            {
+              "old": "f # \"operator\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AcceptSelection",
+          "edits": [
+            {
+              "old": "f # \"selection\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "SkipMapping",
+          "edits": [
+            {
+              "old": "f # \"unmapped\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "OtherTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "OtherChannel",
+          "edits": [
+            {
+              "old": "f # \"scope\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AcceptInvalid",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "ReportCommitFailureAsSuccess",
+          "edits": [
+            {
+              "old": "f # \"commit\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreSpaceRevocation",
+          "edits": [
+            {
+              "old": "op = \"questions\" -> Reader(u)",
+              "new": "op = \"questions\" -> db.channel[u] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentGrants"
+        },
+        {
+          "id": "IgnoreChannelRevocation",
+          "edits": [
+            {
+              "old": "op = \"questions\" -> Reader(u)",
+              "new": "op = \"questions\" -> Member(u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentGrants"
+        },
+        {
+          "id": "AskWithoutAsker",
+          "edits": [
+            {
+              "old": "op = \"ask\" -> Asker(u)",
+              "new": "op = \"ask\" -> Reader(u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentGrants"
+        },
+        {
+          "id": "DeleteOtherAuthorsPost",
+          "edits": [
+            {
+              "old": "OTHER -> Author(u)",
+              "new": "OTHER -> Reader(u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentGrants"
+        },
+        {
+          "id": "DeleteAfterRevocation",
+          "edits": [
+            {
+              "old": "OTHER -> Author(u)",
+              "new": "OTHER -> db.owner = u",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentGrants"
+        },
+        {
+          "id": "HideRegisteredAdmin",
+          "edits": [
+            {
+              "old": "db.space[u] # \"none\"",
+              "new": "db.space[u] = \"role\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Visibility"
+        },
+        {
+          "id": "ListPrivateChannel",
+          "edits": [
+            {
+              "old": "/\\ Reader(u) THEN {\"channel\"}",
+              "new": "/\\ Member(u) THEN {\"channel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Visibility"
+        },
+        {
+          "id": "DiscloseRefusedRead",
+          "edits": [
+            {
+              "old": "THEN View(op,u) ELSE {}",
+              "new": "THEN View(op,u) ELSE IF op = \"questions\" /\\ db.owner # \"none\" THEN {\"content\"} ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicRefusal"
+        },
+        {
+          "id": "PublishRolledBackPost",
+          "edits": [
+            {
+              "old": "IF ok THEN changed",
+              "new": "IF ok \\/ (f = \"commit\" /\\ Permit(op,u)) THEN changed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicRefusal"
+        },
+        {
+          "id": "LoseAuthorship",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.owner = u]",
+              "new": "[db EXCEPT !.owner = \"bob\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuestionState"
+        },
+        {
+          "id": "KeepDeletedPost",
+          "edits": [
+            {
+              "old": "op = \"delete\" -> [db EXCEPT !.owner = \"none\"]",
+              "new": "op = \"delete\" -> db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuestionState"
+        },
+        {
+          "id": "LoseOnRestart",
+          "edits": [
+            {
+              "old": "op = \"restart\" -> db",
+              "new": "op = \"restart\" -> [db EXCEPT !.owner = \"none\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "OrphanOnDrop",
+          "edits": [
+            {
+              "old": "op = \"drop\" -> Gone",
+              "new": "op = \"drop\" -> [Gone EXCEPT !.owner = db.owner]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "EraseWhenRevoked",
+          "edits": [
+            {
+              "old": "!.channel[u] = level]",
+              "new": "!.channel[u] = level, !.owner = IF level = \"none\" THEN \"none\" ELSE db.owner]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        }
+      ]
     }
   ]
 }

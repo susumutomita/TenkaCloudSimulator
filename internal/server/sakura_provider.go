@@ -26,6 +26,8 @@ type ProviderConfig struct {
 	CodeRepositories     *coderepo.Repositories
 	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
+	// RePostMembers enables the local participant question board only for mapped users.
+	RePostMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
 	CostExplorerMicrosPerByteDay int64
