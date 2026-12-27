@@ -41,6 +41,8 @@ def client(team, token=None):
     transport = TelcoAutomationRestTransport(host=team.endpoint + PREFIX, credentials=Local())
     transport._session.trust_env = False
     transport._session.max_redirects = 0
+    # Team tokens have no refresh flow. Surface a refused token as HTTP 401.
+    transport._session._max_refresh_attempts = 0
     return telco.TelcoAutomationClient(transport=transport)
 
 
