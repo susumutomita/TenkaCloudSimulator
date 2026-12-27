@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType, recordType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -542,6 +542,7 @@ func (t *Template) constant(value any) (string, bool) {
 //     emulator denies its canonical user when the policy also has a Deny.
 //   - A permission for API Gateway accepts any value of a path parameter. The
 //     emulator compares it with the path of the request, not of the route.
+//   - A record set gets a spelling of its name that no other one has.
 func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	changed := false
 	text := func(value any) any {
@@ -584,6 +585,8 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 			if source := properties["SourceArn"]; source != nil && properties["Principal"] == "apigateway.amazonaws.com" {
 				properties["SourceArn"] = results(source, func(value any) any { return anyParameter(value, &changed) })
 			}
+		case recordType:
+			changed = spellRecord(properties) || changed
 		}
 		return nil
 	})

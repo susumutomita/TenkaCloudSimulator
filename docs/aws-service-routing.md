@@ -470,6 +470,7 @@ needs. If a template names a hosted zone that the account has in AWS,
 | `AWS::CodePipeline::Pipeline` | A pipeline of [Tenka's CodePipeline](aws-codepipeline.md) |
 | `AWS::CodeStarNotifications::NotificationRule` | [Notifications of a pipeline](aws-codepipeline.md#events-and-notifications), because the emulator has no such service |
 | `AWS::CodeBuild::Project` | Numbers and booleans in place of text, for example from a parameter, which the emulator refuses |
+| `AWS::Route53::RecordSet` | [Another spelling of the name](#records-with-the-same-name) for an `AAAA` record next to an `A` record, and for every other pair with the same name |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -844,6 +845,21 @@ request with it works, too. Policies that you write without CloudFormation, and 
 that a function sends to the emulator, must name the emulator's ID.
 Tenka creates no records in the zone apart from those that Route 53 itself makes. The
 name does not resolve outside the simulator.
+
+### Records with the same name
+
+The emulator's CloudFormation takes the name of a record set for its whole identity. A
+stack with an `A` and an `AAAA` record of the same name therefore fails with `already
+exists in stack`. Amazon Route 53 does not distinguish upper and lower case, so Tenka
+changes the case of some letters, for example `Portal.example.com`. Which ones depends
+only on `Type` and `SetIdentifier`. An `A` or `CNAME` record without `SetIdentifier`
+keeps its spelling.
+
+Route 53 stores and returns the name in lower case. `GetTemplate` returns the original
+text. The physical ID of the resource and its `Ref` have the changed spelling. The
+emulator still refuses two records of one stack that have the same name, type and
+`SetIdentifier` in different hosted zones, and records whose name comes only from a
+parameter or another resource.
 
 ### Token endpoints of user pool domains
 

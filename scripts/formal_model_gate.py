@@ -13175,6 +13175,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/python_pkgutil.py',
     'internal/aws/provision/python_runtime.py',
     'internal/aws/provision/python_test.go',
+    'internal/aws/provision/record_name.go',
+    'internal/aws/provision/record_name_test.go',
     'internal/aws/provision/senders.go',
     'internal/aws/provision/state_machine.go',
     'internal/aws/provision/state_machine_test.go',
