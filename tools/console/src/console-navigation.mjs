@@ -105,7 +105,7 @@ export const SERVICES = Object.freeze([
   {id: 'azure-queue', provider: 'azure', label: 'Queue Storage', route: '/azure-queue', keywords: 'azure storage queue message キュー ストレージ メッセージ'},
   {id: 'azure-blob', provider: 'azure', label: 'Blob Storage', route: '/azure-blob', keywords: 'container blob コンテナー コンテナ ブロブ ストレージ ブロブストレージ'},
   {id: 'azure-arm', provider: 'azure', label: 'Resource Manager', route: '/azure-arm', keywords: 'arm resource group subscription リソース グループ リソースグループ サブスクリプション リソースマネージャー'},
-  {id: 'sakura-network', provider: 'sakura', label: 'Network', route: '/sakura-network', keywords: 'sakura cloud switch interface NIC bridge packet filter さくらのクラウド ネットワーク スイッチ ブリッジ パケットフィルタ インターフェース'},
+  {id: 'sakura-network', provider: 'sakura', label: 'Network', route: '/sakura-network', keywords: 'sakura cloud switch interface NIC bridge packet filter さくらのクラウド ネットワーク スイッチ ブリッジ パケットフィルター インターフェース'},
   {id: 'sakura-object-storage', provider: 'sakura', label: 'Object Storage', route: '/sakura-object-storage', keywords: 'sakura cloud accounts buckets permissions usage さくらのクラウド オブジェクトストレージ バケット パーミッション 使用量'},
   {id: 'sakura-apprun', provider: 'sakura', label: 'AppRun', route: '/sakura-apprun', keywords: 'sakura cloud applications shared さくらのクラウド 共用型 アプリケーション'},
   {id: 'sakura-servers', provider: 'sakura', label: 'Servers', route: '/sakura-servers', keywords: 'sakura cloud server metadata さくらのクラウド サーバ メタデータ'},

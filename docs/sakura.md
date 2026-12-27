@@ -115,8 +115,10 @@ console uses the same fixed zone and SQLite records as the native API.
 
 **API reference** opens `/_simulator/docs/sakura-network.html`. It documents the
 console fields for 20 list, create, get, update and delete operations, plus
-seven connection operations. **Test Request → Send Request** uses your local
-session and adds the public Basic marker. Writes affect the same exercise state.
+seven connection operations. Sign in directly as the owner. The reference
+uses the browser session and cannot inherit a different identity chosen in
+the console's account menu. **Test Request → Send Request** adds the public
+Basic marker. Writes affect the same exercise state.
 The network view excludes notes, icons, SSH keys and advanced switch settings.
 The native API supports additional fields and paths listed below.
 

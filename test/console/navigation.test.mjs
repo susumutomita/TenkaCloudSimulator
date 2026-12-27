@@ -115,7 +115,7 @@ test('Sakura network routes follow the current owner and configured zone',()=>{
   const session={providers:['sakura'],sakuraNetwork:scope};
   assert.equal(serviceFromHash('#/'+id),id);
   assert.equal(providerForService(id),'sakura');
-  for(const query of ['パケットフィルタ','switch','NIC','ブリッジ'])
+  for(const query of ['パケットフィルタ','パケットフィルター','switch','NIC','ブリッジ'])
     assert.deepEqual(servicesForProvider('sakura',session,query).map(s=>s.id),[id]);
   assert.equal(serviceAvailable(id,{...session,sakuraNetwork:{...scope,zone:'is1a'}}),false);
   const current={epoch:2,principal:'learner',sakuraNetwork:scope};

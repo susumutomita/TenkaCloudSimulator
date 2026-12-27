@@ -39468,7 +39468,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 41081,
+      "bytes": 41084,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -64892,7 +64892,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 29634
+          "bytesInOutput": 29640
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -66422,7 +66422,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5774013
+      "bytes": 5774019
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
