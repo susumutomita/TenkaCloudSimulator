@@ -580,8 +580,43 @@ exist. Then the test stops a build, and stops the simulator during a build.
 
 A stand-in for the AWS Emulator decides about these requests with its own copy of the
 two policies, by the session that it issued for the role. It does not check signatures.
-The denial by a bucket policy was not run against the AWS Emulator itself. A state
-machine that waits for a build has a test of its own, without a real container.
+
+For the end-to-end check, use a disposable AWS Emulator with its normal
+authorization checks enabled. Build the simulator and provide a local image
+with Node.js, AWS CLI v2, a POSIX shell, `cat`, `touch` and `sha256sum`.
+For example, this Dockerfile works with the two base images already present.
+
+```dockerfile
+FROM amazon/aws-cli:2.27.41 AS cli
+FROM node:22-bookworm-slim
+COPY --from=cli /usr/local/aws-cli/ /usr/local/aws-cli/
+ENV PATH="/usr/local/aws-cli/v2/current/bin:${PATH}"
+RUN aws --version && node --version && command -v sha256sum && command -v bash
+```
+
+```sh
+docker build --network=none --pull=false -t transfer-check:1 /path/to/dockerfile-directory
+python3 -B test/e2e/codebuild_s3_download.py "$EMULATOR_DIR" /usr/local/bin/docker transfer-check:1
+```
+
+The script uses boto3, the loopback HTTPS endpoint and the local Docker socket.
+It runs the CLI inside containers with networking disabled. Three projects
+read the same binary object. Two roles allow the read, and the third lacks
+`s3:GetObject`. A bucket policy denies just one of the first two roles.
+[Step Functions](https://docs.aws.amazon.com/step-functions/latest/dg/connect-codebuild.html)
+waits for each of those two builds with `codebuild:startBuild.sync`. The script
+matches the build IDs and exported values in the execution output or failure
+cause to [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html).
+The same project can read the object before the policy is added and after
+it is removed.
+
+Each build reports its role session and either the downloaded file's SHA-256
+digest or the absence of a file. The check also covers a missing key, an unknown
+[CLI option](https://docs.aws.amazon.com/cli/latest/reference/s3/cp.html) and
+a regular file in place of the destination directory. It deletes the test
+stacks, projects, roles and bucket. Use a fresh emulator because build history
+and the Step Functions activity can outlive the stacks. This test ends at the
+download. It does not deploy an application.
 
 These parts were not compared with AWS: the text of the phase contexts, the exact
 lines of the log, and the names of artifacts with unusual characters.
