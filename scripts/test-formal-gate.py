@@ -3132,6 +3132,7 @@ class FormalGateTests(unittest.TestCase):
             'RePostMemberQuestions',
             'ConnectDecisions',
             'HealthAppointments',
+            'DevOpsInvestigations',
         })
 
         for model in registry['models']:
