@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS aws_devops_agent_files_asset ON aws_devops_agent_file
 CREATE TABLE IF NOT EXISTS aws_devops_agent_bodies(
  asset TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  digest TEXT NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL,
- PRIMARY KEY(asset, digest));`
+ PRIMARY KEY(asset, digest));` + daInvestigationSchema
 
 const (
 	// The user guide: "up to 1.5 MB of UTF-8 text", "up to 6 MB of

@@ -80186,6 +80186,391 @@
           "expect_invariant": "Readback"
         }
       ]
+    },
+    {
+      "id": "DevOpsInvestigations",
+      "model": "formal/DevOpsInvestigations.tla",
+      "config": "formal/DevOpsInvestigations.cfg",
+      "bounds": "One team, one agent space, one task and one token within its lifetime. One local alarm can change or disappear. A fixed Sum threshold of one, four comparisons, and zero, one or two matching samples in a completed minute give missing, below, equal and above cases. Other points are outside the window or from another metric.",
+      "properties": [
+        "TypeOK",
+        "Authority",
+        "AtomicFailure",
+        "Admission",
+        "Evidence",
+        "Finding",
+        "TaskState",
+        "Immutable",
+        "Readback"
+      ],
+      "limits": "The model checks the status, version, execution, evidence and finding at atomic commit. It checks ascending and descending records, type filters and two single-record pages. Scope, IAM decisions per request, body and cursor validation, source updates and commit faults are abstract inputs. Resource identifiers, timestamp conversion, other statistics, floating point, task eviction, token expiry, SQL scheduling, transport, UI and Go refinement are outside the model.",
+      "source_scope": [
+        "internal/aws/catalog/devops_agent.go",
+        "internal/aws/catalog/devops_agent_assets.go",
+        "internal/aws/catalog/devops_agent_investigations.go",
+        "internal/aws/catalog/devops_agent_test.go",
+        "internal/aws/catalog/devops_agent_investigations_test.go",
+        "internal/aws/cloudwatchmetrics/alarm_store.go",
+        "internal/aws/cloudwatchmetrics/alarm_observation_test.go",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/devops-investigations.jsx",
+        "tools/console/src/devops-investigations.mjs",
+        "test/e2e/devops_investigations.py"
+      ],
+      "mutants": [
+        {
+          "id": "AllowDeniedAction",
+          "edits": [
+            {
+              "old": "f # \"action\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AllowForeignTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreRegion",
+          "edits": [
+            {
+              "old": "f # \"region\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreSpace",
+          "edits": [
+            {
+              "old": "f # \"space\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "SkipAlarmCheckOnCreate",
+          "edits": [
+            {
+              "old": "op \\notin Protected",
+              "new": "op \\notin Protected \\/ op = \"investigate\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "SkipAlarmCheckOnReplay",
+          "edits": [
+            {
+              "old": "op \\notin Protected",
+              "new": "op \\notin Protected \\/ op = \"replay\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "SkipAlarmCheckAfterDeletion",
+          "edits": [
+            {
+              "old": "op \\notin Protected",
+              "new": "op \\notin Protected \\/ (op \\in Journal /\\ alarm = Missing)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "ReuseDifferentRequest",
+          "edits": [
+            {
+              "old": "f # \"mismatch\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "ReuseDifferentFilter",
+          "edits": [
+            {
+              "old": "f # \"cursor\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DiscloseRejectedCall",
+          "edits": [
+            {
+              "old": "IF ok THEN Reply(op,result) ELSE <<>>",
+              "new": "Reply(op,result)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "CommitAbortedTask",
+          "edits": [
+            {
+              "old": "IF ok THEN Apply(op) ELSE db",
+              "new": "IF ok \\/ f = \"abort\" THEN Apply(op) ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "AllowMissingAlarm",
+          "edits": [
+            {
+              "old": "db.task = \"none\" /\\ alarm # Missing",
+              "new": "db.task = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CancelCompleted",
+          "edits": [
+            {
+              "old": "op = \"cancel\" -> db.task = \"PENDING_START\"",
+              "new": "op = \"cancel\" -> db.task # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "MixMetrics",
+          "edits": [
+            {
+              "old": "p.matches /\\ p.at",
+              "new": "p.at",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Evidence"
+        },
+        {
+          "id": "SkipMinuteStart",
+          "edits": [
+            {
+              "old": "p.at >= 1",
+              "new": "p.at > 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Evidence"
+        },
+        {
+          "id": "IncludeCurrentMinute",
+          "edits": [
+            {
+              "old": "p.at < 3",
+              "new": "p.at <= 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Evidence"
+        },
+        {
+          "id": "MeasureMissingAsZero",
+          "edits": [
+            {
+              "old": "IF n = 0 THEN <<>> ELSE <<value>>",
+              "new": "<<value>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Evidence"
+        },
+        {
+          "id": "NoSamplePasses",
+          "edits": [
+            {
+              "old": "n = 0 THEN \"INSUFFICIENT_DATA\"",
+              "new": "n = 0 THEN \"OK\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Finding"
+        },
+        {
+          "id": "InclusiveGreater",
+          "edits": [
+            {
+              "old": "v > 1",
+              "new": "v >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Finding"
+        },
+        {
+          "id": "StrictGreater",
+          "edits": [
+            {
+              "old": "v >= 1",
+              "new": "v > 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Finding"
+        },
+        {
+          "id": "InclusiveLess",
+          "edits": [
+            {
+              "old": "v < 1",
+              "new": "v <= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Finding"
+        },
+        {
+          "id": "StrictLess",
+          "edits": [
+            {
+              "old": "v <= 1",
+              "new": "v < 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Finding"
+        },
+        {
+          "id": "ExecutionStillActive",
+          "edits": [
+            {
+              "old": "!.execution = \"STOPPED\"",
+              "new": "!.execution = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TaskState"
+        },
+        {
+          "id": "CompleteOrdinaryTask",
+          "edits": [
+            {
+              "old": "op = \"regular\" -> [db EXCEPT !.task = \"PENDING_START\", !.version = 1]",
+              "new": "op = \"regular\" -> Complete(alarm)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TaskState"
+        },
+        {
+          "id": "OrphanOnDelete",
+          "edits": [
+            {
+              "old": "op = \"delete\" -> Gone",
+              "new": "op = \"delete\" -> [db EXCEPT !.live = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TaskState"
+        },
+        {
+          "id": "ChangeAlarm",
+          "edits": [
+            {
+              "old": "alarm' = alarm",
+              "new": "alarm' = Missing",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Immutable"
+        },
+        {
+          "id": "ReevaluateOnReplay",
+          "edits": [
+            {
+              "old": "[] OTHER -> db\nReply",
+              "new": "[] op = \"replay\" -> Complete(alarm)\n      [] OTHER -> db\nReply",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Immutable"
+        },
+        {
+          "id": "ForgetOnRestart",
+          "edits": [
+            {
+              "old": "UNCHANGED <<db,alarm>>\n       /\\ last'",
+              "new": "db' = Blank /\\ UNCHANGED alarm\n       /\\ last'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Immutable"
+        },
+        {
+          "id": "JournalUsesLiveData",
+          "edits": [
+            {
+              "old": "op = \"asc\" -> <<d.evidence,d.finding>>",
+              "new": "op = \"asc\" -> <<Complete(alarm).evidence,Complete(alarm).finding>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ReverseDefaultOrder",
+          "edits": [
+            {
+              "old": "op = \"desc\" -> <<d.finding,d.evidence>>",
+              "new": "op = \"desc\" -> <<d.evidence,d.finding>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "RepeatFirstPage",
+          "edits": [
+            {
+              "old": "op \\in {\"finding\",\"second\"} -> <<d.finding>>",
+              "new": "op \\in {\"finding\",\"second\"} -> <<d.evidence>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "TaskLeaksEvidence",
+          "edits": [
+            {
+              "old": "OTHER -> <<d.task,d.version>>",
+              "new": "OTHER -> <<d.task,d.version,d.evidence>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }

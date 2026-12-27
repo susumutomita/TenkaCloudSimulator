@@ -137,32 +137,50 @@ func (s *Store) saveAlarm(ctx context.Context, region string, c alarmConfig, now
 	return tx.Commit()
 }
 
-// evaluateAlarm brings an alarm to its state now and performs its actions in the
-// same transaction when it goes into ALARM. performed counts the actions of the
-// transaction, which Incident Manager limits.
-func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time, performed *int) (metricAlarm, error) {
+// AlarmObservation contains only the values used in one threshold comparison.
+// A nil Value means no matching sample in the completed minute.
+type AlarmObservation struct {
+	Namespace, MetricName, Unit, Statistic string
+	Start, End                             time.Time
+	SampleCount                            int
+	Value                                  *float64
+	ComparisonOperator, State              string
+	Threshold                              float64
+}
+
+// ObserveAlarm reads the named alarm and samples in the authorized caller's
+// transaction. It cannot update the alarm, dispatch actions or start incidents.
+func ObserveAlarm(ctx context.Context, tx *sql.Tx, region, name string, now time.Time) (AlarmObservation, error) {
+	a, err := readAlarm(ctx, tx, region, name)
+	if err != nil {
+		return AlarmObservation{}, err
+	}
+	return measureAlarm(ctx, tx, region, a, now.UTC())
+}
+
+func measureAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time) (AlarmObservation, error) {
 	end := now.Truncate(time.Minute)
 	start := end.Add(-time.Minute)
 	rows, err := tx.QueryContext(ctx, `SELECT value FROM aws_cloudwatch_samples WHERE region=? AND namespace=? AND metric=? AND dimensions=? AND unit=? AND at_ns>=? AND at_ns<? ORDER BY at_ns,id`, region, a.Namespace, a.MetricName, a.DimensionsJSON, a.Unit, start.UnixNano(), end.UnixNano())
 	if err != nil {
-		return a, err
+		return AlarmObservation{}, err
 	}
 	var aggregate aggregate
 	for rows.Next() {
 		var value float64
 		if err = rows.Scan(&value); err != nil {
 			rows.Close()
-			return a, err
+			return AlarmObservation{}, err
 		}
 		aggregate.add(value)
 	}
 	err = rows.Err()
 	closeErr := rows.Close()
 	if err != nil {
-		return a, err
+		return AlarmObservation{}, err
 	}
 	if closeErr != nil {
-		return a, closeErr
+		return AlarmObservation{}, closeErr
 	}
 	state := "INSUFFICIENT_DATA"
 	value := 0.0
@@ -180,7 +198,7 @@ func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a 
 		case "Maximum":
 			value = aggregate.max
 		default:
-			return a, errors.New("unsupported saved alarm statistic")
+			return AlarmObservation{}, errors.New("unsupported saved alarm statistic")
 		}
 		breach := false
 		switch a.ComparisonOperator {
@@ -193,25 +211,40 @@ func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a 
 		case "LessThanOrEqualToThreshold":
 			breach = value <= a.Threshold
 		default:
-			return a, errors.New("unsupported saved alarm comparison")
+			return AlarmObservation{}, errors.New("unsupported saved alarm comparison")
 		}
 		state = "OK"
 		if breach {
 			state = "ALARM"
 		}
 	}
-	reason := "Local completed-minute evaluation: no eligible observations; no statistic was measured."
-	var measured *float64
+	observation := AlarmObservation{Namespace: a.Namespace, MetricName: a.MetricName, Unit: a.Unit, Statistic: a.Statistic,
+		Start: start, End: end, SampleCount: aggregate.count, ComparisonOperator: a.ComparisonOperator, State: state, Threshold: a.Threshold}
 	if aggregate.count > 0 {
-		measured = &value
-		reason = fmt.Sprintf("Local completed-minute evaluation: %d samples, %s=%g, %s %g.", aggregate.count, a.Statistic, value, a.ComparisonOperator, a.Threshold)
+		observation.Value = &value
+	}
+	return observation, nil
+}
+
+// evaluateAlarm brings an alarm to its state now and performs its actions in the
+// same transaction when it goes into ALARM. performed counts the actions of the
+// transaction, which Incident Manager limits.
+func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time, performed *int) (metricAlarm, error) {
+	observation, err := measureAlarm(ctx, tx, region, a, now)
+	if err != nil {
+		return a, err
+	}
+	state := observation.State
+	reason := "Local completed-minute evaluation: no eligible observations; no statistic was measured."
+	if observation.Value != nil {
+		reason = fmt.Sprintf("Local completed-minute evaluation: %d samples, %s=%g, %s %g.", observation.SampleCount, a.Statistic, *observation.Value, a.ComparisonOperator, a.Threshold)
 	}
 	data, err := json.Marshal(struct {
 		Version, Start, End, Statistic string
 		SampleCount                    int
 		Value                          *float64
 		Threshold                      float64
-	}{"1.0", start.Format(time.RFC3339), end.Format(time.RFC3339), a.Statistic, aggregate.count, measured, a.Threshold})
+	}{"1.0", observation.Start.Format(time.RFC3339), observation.End.Format(time.RFC3339), a.Statistic, observation.SampleCount, observation.Value, a.Threshold})
 	if err != nil {
 		return a, err
 	}
