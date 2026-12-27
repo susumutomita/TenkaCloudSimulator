@@ -480,6 +480,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	if err != nil {
 		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
 	}
+	rosaClusters, err := registerROSA(store.Database(), registry, options.ROSAOwner)
+	if err != nil {
+		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
+	}
 	vmwareCloud, err := registerVMwareCloud(store.Database(), registry, options.VMwareCloudOwner)
 	if err != nil {
 		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
@@ -550,7 +554,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	docs, _ := fs.Sub(assets, "apidocs")
 	reference := newReferenceFiles(docs, map[string]map[string]func() any{
 		"catalog": catalogEngine.Reference(), "gcp-catalog": gcpCatalog.Reference(), "azure-catalog": azureCatalog.Reference(),
-		"azure-data": azureDataReference(azureData), "vmware-cloud": vmwareCloudReference(),
+		"azure-data": azureDataReference(azureData), "vmware-cloud": vmwareCloudReference(), "rosa": rosaReference(),
 	})
 	mux.Handle("/_simulator/docs/", http.StripPrefix("/_simulator/docs/", http.FileServer(http.FS(reference))))
 	registerAzureQueueReference(mux, cloudConfig)
@@ -654,6 +658,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		addAzureQueueConsoleCapability(r, capabilities, cloudConfig)
 		addAzureDataCapability(r, capabilities, cloudConfig, azureData)
+		addROSACapability(r, capabilities, rosaClusters)
 		addVMwareCloudCapability(r, capabilities, options.VMwareCloudOwner, vmwareCloud)
 		if ecrSettings != nil && ecrSettings.admitted(r) {
 			capabilities["services"].(map[string]any)["catalog"].(map[string]any)["ecrTagMutabilityProfile"] = ecrTagMutabilityProfile

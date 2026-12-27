@@ -81672,6 +81672,251 @@
           "expect_invariant": "ReadAgain"
         }
       ]
+    },
+    {
+      "id": "ROSAClusters",
+      "model": "formal/ROSAClusters.tla",
+      "config": "formal/ROSAClusters.cfg",
+      "bounds": "Two teams with independent stores. The home team has two slots, one occupied throughout. Two fresh IDs, a reserved name and two reusable names. A queued creation may race another write. Seven representative worker counts span single and multiple Availability Zones. The caller can be the owner, a different user or from another team. Disabled access, dry runs and cancellation before commit are included.",
+      "properties": [
+        "TypeOK",
+        "Isolation",
+        "OwnerOnly",
+        "Atomic",
+        "Capacity",
+        "PendingOnly",
+        "Workers",
+        "ReadScope",
+        "Identity",
+        "Admission"
+      ],
+      "limits": "A step models one serialized OpenShift Cluster Manager transaction. The peer has one fixed cluster. ID freshness, database isolation and mapping from local authentication to a caller are abstract inputs. List means the complete set before pagination. This finite model does not validate wire parsing, credential checks, SDK behavior, persistence, the real quota, the database scheduler or any actual provisioning.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/rosa/provider.go",
+        "internal/rosa/provider_test.go",
+        "internal/rosa/reference.go",
+        "internal/rosa/store.go",
+        "internal/server/rosa.go",
+        "internal/server/server.go",
+        "test/e2e/rosa.py",
+        "test/e2e/rosa_console.py",
+        "test/sdk/rosa/main.go",
+        "tools/console/src/rosa.jsx",
+        "tools/console/src/rosa.mjs",
+        "tools/console/test/rosa.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "{\"disabled\", \"otherOwner\", \"foreignTeam\"}\n        rows",
+              "new": "{\"otherOwner\", \"foreignTeam\"}\n        rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerOnly"
+        },
+        {
+          "id": "AllowWrongOwner",
+          "edits": [
+            {
+              "old": "{\"disabled\", \"otherOwner\", \"foreignTeam\"}\n        rows",
+              "new": "{\"disabled\", \"foreignTeam\"}\n        rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerOnly"
+        },
+        {
+          "id": "AcceptForeignActor",
+          "edits": [
+            {
+              "old": "{\"disabled\", \"otherOwner\", \"foreignTeam\"}\n        rows",
+              "new": "{\"disabled\", \"otherOwner\"}\n        rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerOnly"
+        },
+        {
+          "id": "DiscloseOnRefusal",
+          "edits": [
+            {
+              "old": "IF ok THEN visible ELSE {}",
+              "new": "IF ok THEN visible ELSE IF ~own THEN rows ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerOnly"
+        },
+        {
+          "id": "ReadPeer",
+          "edits": [
+            {
+              "old": "THEN rows ELSE IF q.op = \"get\"",
+              "new": "THEN db.peer ELSE IF q.op = \"get\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadScope"
+        },
+        {
+          "id": "ChangePeer",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.home = after]",
+              "new": "[db EXCEPT !.home = after, !.peer = after]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Isolation"
+        },
+        {
+          "id": "CommitPreview",
+          "edits": [
+            {
+              "old": "ok /\\ mode # \"preview\"",
+              "new": "ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Atomic"
+        },
+        {
+          "id": "IgnoreCancellation",
+          "edits": [
+            {
+              "old": "valid /\\ mode # \"canceled\"",
+              "new": "valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Atomic"
+        },
+        {
+          "id": "ReuseName",
+          "edits": [
+            {
+              "old": "q.name \\notin Names(rows)",
+              "new": "q.name # \"missing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Capacity"
+        },
+        {
+          "id": "SkipCommitLimit",
+          "edits": [
+            {
+              "old": "Cardinality(rows) < 2",
+              "new": "(delayed \\/ Cardinality(rows) < 2)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Capacity"
+        },
+        {
+          "id": "BelowMinimum",
+          "edits": [
+            {
+              "old": "2 <= n /\\ n <= 12",
+              "new": "1 <= n /\\ n <= 12",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Workers"
+        },
+        {
+          "id": "AboveMaximum",
+          "edits": [
+            {
+              "old": "2 <= n /\\ n <= 12",
+              "new": "2 <= n /\\ n <= 13",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Workers"
+        },
+        {
+          "id": "IgnoreZones",
+          "edits": [
+            {
+              "old": "(~m \\/ n % 3 = 0)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Workers"
+        },
+        {
+          "id": "DenyValidWorkers",
+          "edits": [
+            {
+              "old": "2 <= n /\\ n <= 12",
+              "new": "2 <= n /\\ n < 12",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ReportReady",
+          "edits": [
+            {
+              "old": "state |-> \"pending\"",
+              "new": "state |-> \"ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingOnly"
+        },
+        {
+          "id": "ReuseID",
+          "edits": [
+            {
+              "old": "Row(issued + 1, q.name",
+              "new": "Row(1, q.name",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Identity"
+        },
+        {
+          "id": "PatchIdentity",
+          "edits": [
+            {
+              "old": "[r EXCEPT !.workers = q.n]",
+              "new": "[r EXCEPT !.workers = q.n, !.name = \"web\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Identity"
+        },
+        {
+          "id": "DeleteRecreated",
+          "edits": [
+            {
+              "old": "hit == Find(rows, q.id)\n        valid",
+              "new": "hit == IF q.op = \"delete\" /\\ q.id = 1 THEN rows \\ {Reserved} ELSE Find(rows, q.id)\n        valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Identity"
+        },
+        {
+          "id": "KeepDeleted",
+          "edits": [
+            {
+              "old": "q.op = \"delete\" -> rows \\ hit",
+              "new": "q.op = \"delete\" -> rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Identity"
+        }
+      ]
     }
   ]
 }

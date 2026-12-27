@@ -3137,6 +3137,7 @@ class FormalGateTests(unittest.TestCase):
             'GatewayMethods',
             'GitHubAppGrants',
             'SakuraAppRunConsole',
+            'ROSAClusters',
         })
 
         for model in registry['models']:

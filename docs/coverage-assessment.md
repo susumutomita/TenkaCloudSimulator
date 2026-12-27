@@ -38,7 +38,7 @@ simulator serves it.
 | Issue | Product | Finding |
 | --- | --- | --- |
 | #134 | AWS CloudShell | No botocore model. |
-| #114 | Red Hat OpenShift Service on AWS | No botocore model. |
+| #114 | Red Hat OpenShift Service on AWS | No botocore model. An optional provider serves [local cluster settings through the OpenShift Cluster Manager API](rosa.md). |
 | #93 | Amazon Connect Talent | No botocore model. |
 | #227 | AWS Data Transfer Terminal | No botocore model. |
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |

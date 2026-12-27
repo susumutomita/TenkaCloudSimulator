@@ -17070,3 +17070,53 @@ REQUIRED_SOURCE_SCOPES['SakuraAppRunConsole'] = {
     'tools/console/src/sakura-console.jsx',
     'tools/console/test/sakura-apprun.test.mjs',
 }
+
+BASE_MODELS.add('ROSAClusters')
+BASE_INVARIANTS['ROSAClusters'] = {
+    'TypeOK',
+    'Isolation',
+    'OwnerOnly',
+    'Atomic',
+    'Capacity',
+    'PendingOnly',
+    'Workers',
+    'ReadScope',
+    'Identity',
+    'Admission',
+}
+REQUIRED_MUTANTS['ROSAClusters'] = {
+    'IgnoreOptIn',
+    'AllowWrongOwner',
+    'AcceptForeignActor',
+    'DiscloseOnRefusal',
+    'ReadPeer',
+    'ChangePeer',
+    'CommitPreview',
+    'IgnoreCancellation',
+    'ReuseName',
+    'SkipCommitLimit',
+    'BelowMinimum',
+    'AboveMaximum',
+    'IgnoreZones',
+    'DenyValidWorkers',
+    'ReportReady',
+    'ReuseID',
+    'PatchIdentity',
+    'DeleteRecreated',
+    'KeepDeleted',
+}
+REQUIRED_SOURCE_SCOPES['ROSAClusters'] = {
+    'cmd/simulator/main.go',
+    'internal/rosa/provider.go',
+    'internal/rosa/provider_test.go',
+    'internal/rosa/reference.go',
+    'internal/rosa/store.go',
+    'internal/server/rosa.go',
+    'internal/server/server.go',
+    'test/e2e/rosa.py',
+    'test/e2e/rosa_console.py',
+    'test/sdk/rosa/main.go',
+    'tools/console/src/rosa.jsx',
+    'tools/console/src/rosa.mjs',
+    'tools/console/test/rosa.test.mjs',
+}

@@ -127,7 +127,7 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
       {aws&&favorites.length>0&&<nav className="aws-service-shortcuts" aria-label={t('Favorites bar','お気に入りバー')}>{favorites.map(item=><button type="button" key={item.id} disabled={saving} onClick={()=>choose(targetFor(item))} aria-current={current(item)?'page':undefined}><ServiceIcon id={item.id}/>{item.label}</button>)}</nav>}
       <div className={'cloud-global-nav'+(aws?' cloud-global-nav--aws':'')}>
       <nav className="cloud-provider-choices" aria-label={t('Cloud provider','クラウドプロバイダー')}>
-        {PROVIDERS.map(item => <button type="button" key={item.id} aria-pressed={provider===item.id}
+        {PROVIDERS.filter(item => item.id!=='rosa'||capabilities?.rosa?.console===true).map(item => <button type="button" key={item.id} aria-pressed={provider===item.id}
           disabled={saving || !servicesForProvider(item.id, capabilities).length}
           onClick={() => { if (provider!==item.id || item.id==='aws') choose(item.defaultService, true); }}>{item.label}</button>)}
       </nav>
@@ -139,7 +139,7 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
           {identitySelection&&<button type="button" disabled={saving} onClick={event=>{event.currentTarget.closest('details').open=false;onIdentity();}}>{t('Choose identity','演習IDを選択')}</button>}
           <button type="button" disabled={saving||!authenticationRequired} onClick={event=>{event.currentTarget.closest('details').open=false;onSignOut();}}>{t('Sign out','サインアウト')}</button>
         </div></details>}
-      {!aws&&<a className="cloud-api-reference" href="/_simulator/docs/">{t('API reference','APIリファレンス')}</a>}
+      {!aws&&<a className="cloud-api-reference" href={provider==='rosa'?'/_simulator/docs/rosa.html':'/_simulator/docs/'}>{t('API reference','APIリファレンス')}</a>}
       </div>
     </div>
     {!favoritesSaved&&<div className="cloud-favorites-notice" role="status">{t('Browser storage is unavailable. Favorites will last only for this page.','ブラウザーに保存できないため、お気に入りはこのページを開いている間だけ保持されます。')}</div>}

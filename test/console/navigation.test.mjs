@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PROVIDERS, SERVICES, serviceAvailable, servicesForProvider, serviceFromHash, hashForService, providerForService, sakuraConfiguration} from '../../tools/console/src/console-navigation.mjs';
 const capabilities={services:{s3:{},ssm:{},iam:{},lambda:{},apigateway:{},cloudformation:{},kms:{},sqs:{},logs:{},secretsmanager:{},dynamodb:{}},cloudStorage:{gcp:{project:'dummy-project'},azure:{account:'dummyaccount'}}};
 test('each provider is the same catalog level and contains only real console routes',()=>{
-  assert.deepEqual(PROVIDERS.map(p=>p.id),['aws','gcp','azure','sakura','vmware']);
+  assert.deepEqual(PROVIDERS.map(p=>p.id),['aws','gcp','azure','sakura','vmware','rosa']);
   assert.equal(servicesForProvider('aws',capabilities).length,11);
   assert.deepEqual(servicesForProvider('gcp',capabilities).map(s=>s.id),['gcp-storage']);
   assert.deepEqual(servicesForProvider('azure',capabilities).map(s=>s.id),['azure-blob']);

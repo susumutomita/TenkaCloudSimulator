@@ -1,8 +1,8 @@
 "use strict";
 // One OpenAPI document per catalog service, generated from the embedded
-// official botocore, Google discovery or Azure REST API specification subsets. The page names its catalog directory from a fixed
+// official botocore, Google discovery or Azure REST API specification subsets and local service operations. The page names its catalog directory from a fixed
 // allowlist; requests stay on this simulator origin.
-const catalogDirectory = ["gcp-catalog", "gcp-appengine", "azure-catalog", "azure-data", "vmware-cloud"].includes(
+const catalogDirectory = ["gcp-catalog", "gcp-appengine", "azure-catalog", "azure-data", "vmware-cloud", "rosa"].includes(
   document.getElementById("reference").dataset.catalog,
 )
   ? document.getElementById("reference").dataset.catalog

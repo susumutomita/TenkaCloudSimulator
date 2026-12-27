@@ -33,6 +33,7 @@ import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
 import {firebaseStorageScope} from './gcp-firebase-storage.mjs';
 import {traceConfiguration} from './gcp-trace.mjs';
+import {rosaScope} from './rosa.mjs';
 import {vmwareCloudScope} from './vmware-cloud.mjs';
 
 // Console discovery only: this catalog never grants API or exercise authority.
@@ -42,6 +43,7 @@ export const PROVIDERS = Object.freeze([
   {id: 'azure', label: 'Azure', defaultService: 'azure-blob'},
   {id: 'sakura', label: 'Sakura Cloud', defaultService: 'sakura-disks'},
   {id: 'vmware', label: 'VMware Cloud', defaultService: 'vmware-cloud'},
+  {id: 'rosa', label: 'ROSA', defaultService: 'rosa-clusters'},
 ]);
 export const SERVICES = Object.freeze([
   {id: 'ec2', provider: 'aws', label: 'EC2', capability: 'ec2', route: '/ec2', keywords: 'instance compute インスタンス コンピューティング'},
@@ -104,6 +106,7 @@ export const SERVICES = Object.freeze([
   {id: 'sakura-apprun', provider: 'sakura', label: 'AppRun', route: '/sakura-apprun', keywords: 'sakura cloud applications shared さくらのクラウド 共用型 アプリケーション'},
   {id: 'sakura-servers', provider: 'sakura', label: 'Servers', route: '/sakura-servers', keywords: 'sakura cloud server metadata さくらのクラウド サーバ メタデータ'},
   {id: 'sakura-disks', provider: 'sakura', label: 'Disks', route: '/sakura-disks', keywords: 'sakura cloud disk configuration storage さくらのクラウド さくら ディスク 構成 ストレージ'},
+  {id: 'rosa-clusters', provider: 'rosa', label: 'ROSA clusters', route: '/rosa-clusters', keywords: 'Red Hat OpenShift Service on AWS ワーカー クラスター'},
   {id: 'vmware-cloud', provider: 'vmware', label: 'VMware Cloud on AWS', route: '/vmware-cloud', keywords: 'vmware vmc sddc cluster esxi vcenter クラスター ホスト'},
 ]);
 const timestreamProduct = Object.freeze({id: TIMESTREAM_PRODUCT_ID, provider: 'aws',
@@ -161,7 +164,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler, vmwareCloud: current?.vmwareCloud};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler, vmwareCloud: current?.vmwareCloud, rosa: current?.rosa};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -231,6 +234,7 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'sakura-apprun') return sakuraAppRunEndpoint(capabilities) !== null;
   if (id === 'sakura-servers') return sakuraServerConfiguration(capabilities) !== null;
   if (service.provider === 'sakura') return sakuraConfiguration(capabilities) !== null;
+  if (service.provider === 'rosa') return rosaScope(capabilities) !== null;
   if (service.provider === 'vmware') return vmwareCloudScope(capabilities) !== null;
   if (service.id === 'gcp-appengine') return typeof capabilities.gcpAppEngine?.endpoint === 'string' && typeof capabilities.gcpAppEngine.project === 'string'
     && capabilities.gcpAppEngine.project.length > 0 && typeof capabilities.gcpAppEngine.dataPlane === 'string';

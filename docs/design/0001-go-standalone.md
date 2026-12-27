@@ -981,6 +981,12 @@ AppRun（共用型）の画面は設定された所有者が使う。利用登�
 
 AppRun は設定の保存だけで、コンテナを動かさず、イメージも取得しない。状態は常に `UnHealthy`、`public_url` は常に空とする。レジストリのパスワードと secret の値は、形を確かめたあと保存しない。どちらも新しい待ち受けポートを開かず、外へ通信しない。[オブジェクトストレージの仕様](../sakura-object-storage.md)、[AppRun の仕様](../sakura-apprun.md)
 
+### Red Hat OpenShift Service on AWS
+
+`--rosa-owner` を指定した場合に限り、OpenShift Cluster Manager のクラスター設定 API を `/_simulator/providers/rosa` で提供する。チームの SQLite に所有者を固定し、認証済みの演習 ID が一致する場合にだけ操作を許可する。公式 Go SDK、管理画面、Scalar が同じ API を使う。名前の一意性、件数の上限、ワーカー数の検査と書き込みは同じトランザクションで扱う。
+
+保存するのは希望する構成だけで、クラスターの状態は `pending` にとどまる。インストーラーのロール ARN は架空のアカウントの設定値であり、権限を与えない。AWS への接続、OpenShift の起動、ワークロードの実行は行わない。[操作と制限](../rosa.md)
+
 ### VMware Cloud on AWS
 
 `--vmware-cloud-owner` で所有者を指定したときだけ、独立したプロバイダー `vmware-cloud` が VMware 自身の API を提供する。組織、接続済みの AWS アカウント、互換サブネット、SDDC、クラスター、ホスト、タスクを構成として SQLite に保存する。ESXi、vCenter Server、NSX は動かさない。そのため SDDC は常に `FAILED` とし、作成のタスクも理由付きの `FAILED` で終える。vCenter の URL は返さない。名前の変更や削除のように構成だけで済む操作は `FINISHED` とする。互換サブネットは、同じトランザクションの中で EC2 の既存サブネットを読む関数 1 つから得る。AWS の権限や状態は引き継がない。

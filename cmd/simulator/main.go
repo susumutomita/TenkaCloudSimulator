@@ -26,6 +26,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/datastudio"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/universalledger"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/rosa"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/vmwarecloud"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
@@ -164,6 +165,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	dataStudioFile := flags.String("data-studio-assets-file", "", "Operator-supplied JSON file of one Data Studio user and synthetic reports and data sources (not real assets); assets that the database does not have yet are added, and without a file it keeps those it has")
 	ledgerKeyFile := flags.String("universal-ledger-operator-key-file", "", "PEM file with the public P-256 key of the first platform operator; creates the local Universal Ledger of this database (no network of Google), which later starts keep without the flag")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
+	rosaOwner := flags.String("rosa-owner", "", "Local owner of ROSA cluster settings. No OpenShift provisioning. Disabled when empty.")
 	vmwareOwner := flags.String("vmware-cloud-owner", "", "Exercise identity that owns the local VMware Cloud on AWS organization (configuration only: no vSphere runs); empty leaves the provider out")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -225,6 +227,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(*cloudOwner) {
 		return fmt.Errorf("--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens")
+	}
+	if *rosaOwner != "" && (*unsafe || !rosa.ValidOwner(*rosaOwner)) {
+		return errors.New("--rosa-owner requires authentication and 1–64 ASCII letters, digits, underscores or hyphens")
 	}
 	if *vmwareOwner != "" && (*unsafe || !vmwarecloud.ValidOwner(*vmwareOwner)) {
 		return errors.New("--vmware-cloud-owner must contain 1–64 ASCII letters, digits, underscores or hyphens, and needs authentication")
@@ -475,6 +480,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	options.ContinuumPackages = continuumPackages
 	options.Interconnect = interconnectEnvironments
 	options.ElementalInference = inferenceGames
+	options.ROSAOwner = *rosaOwner
 	options.VMwareCloudOwner = *vmwareOwner
 	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
