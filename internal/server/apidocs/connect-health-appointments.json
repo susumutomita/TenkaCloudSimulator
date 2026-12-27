@@ -1,0 +1,823 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Amazon Connect Health appointment practice",
+    "version": "1.0",
+    "description": "Sign in as the simulator operator. Create a domain with the native connecthealth SDK. Each local practice day has two synthetic visitors and three slots. Use only the listed values. No real appointments, staff notifications or clinical processing."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This simulator"
+    }
+  ],
+  "paths": {
+    "/_simulator/v1/connect-health-appointments/{region}/domains": {
+      "get": {
+        "operationId": "ListDomains",
+        "summary": "ListDomains",
+        "description": "List the team's native domains in the selected region and whether each has an active practice day.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-east-1",
+                "us-west-2"
+              ],
+              "default": "us-east-1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domains"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local operator required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing domain, practice or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_simulator/v1/connect-health-appointments/{region}/domains/{domainId}/practice": {
+      "get": {
+        "operationId": "GetPractice",
+        "summary": "GetPractice",
+        "description": "Read current bookings and the newest 20 interactions in reverse chronological order. Copy revision before making a request.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-east-1",
+                "us-west-2"
+              ],
+              "default": "us-east-1"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dom-[a-z0-9]{17}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local operator required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing domain, practice or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "StartPractice",
+        "summary": "StartPractice",
+        "description": "Open an empty synthetic day. Only one day may be open per domain.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-east-1",
+                "us-west-2"
+              ],
+              "default": "us-east-1"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dom-[a-z0-9]{17}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local operator required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing domain, practice or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Practice already active, stale revision or unavailable action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              },
+              "example": {
+                "fixture": "TrainingDay"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_simulator/v1/connect-health-appointments/{region}/domains/{domainId}/practice/interactions": {
+      "post": {
+        "operationId": "RecordInteraction",
+        "summary": "RecordInteraction",
+        "description": "Copy the current revision. Book and Reschedule require a free time. For Lookup, Cancel or RequestInterpreter use none. Interpreter requests record NeedsStaff and leave bookings unchanged. Every accepted interaction changes revision.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-east-1",
+                "us-west-2"
+              ],
+              "default": "us-east-1"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dom-[a-z0-9]{17}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local operator required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing domain, practice or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Practice already active, stale revision or unavailable action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              },
+              "example": {
+                "visitor": "Visitor1",
+                "action": "Book",
+                "slot": "09:00",
+                "revision": "replace_with_current_revision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_simulator/v1/connect-health-appointments/{region}/domains/{domainId}/practice/end": {
+      "post": {
+        "operationId": "EndPractice",
+        "summary": "EndPractice",
+        "description": "Erase the practice day and its history. The domain remains available.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-east-1",
+                "us-west-2"
+              ],
+              "default": "us-east-1"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dom-[a-z0-9]{17}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Practice ended"
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired team session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local operator required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing domain, practice or route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Practice already active, stale revision or unavailable action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or transaction failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/End"
+              },
+              "example": {
+                "revision": "replace_with_current_revision"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Domain": {
+        "type": "object",
+        "properties": {
+          "domainId": {
+            "type": "string",
+            "pattern": "^dom-[a-z0-9]{17}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "A practice day is open in this domain."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "domainId",
+          "name",
+          "enabled"
+        ]
+      },
+      "Domains": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            },
+            "maxItems": 10
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "domains"
+        ]
+      },
+      "Appointment": {
+        "type": "object",
+        "properties": {
+          "visitor": {
+            "type": "string",
+            "enum": [
+              "Visitor1",
+              "Visitor2"
+            ]
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "09:00",
+              "10:00",
+              "11:00"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "visitor",
+          "slot"
+        ]
+      },
+      "Interaction": {
+        "type": "object",
+        "properties": {
+          "visitor": {
+            "type": "string",
+            "enum": [
+              "Visitor1",
+              "Visitor2"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "Lookup",
+              "Book",
+              "Reschedule",
+              "Cancel",
+              "RequestInterpreter"
+            ]
+          },
+          "previousSlot": {
+            "type": "string",
+            "enum": [
+              "09:00",
+              "10:00",
+              "11:00",
+              "none"
+            ]
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "09:00",
+              "10:00",
+              "11:00",
+              "none"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "Found",
+              "NotBooked",
+              "Booked",
+              "Rescheduled",
+              "Cancelled",
+              "NeedsStaff"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "visitor",
+          "action",
+          "previousSlot",
+          "slot",
+          "outcome"
+        ]
+      },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+          },
+          "appointments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Appointment"
+            },
+            "maxItems": 2
+          },
+          "interactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Interaction"
+            },
+            "maxItems": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "appointments",
+          "interactions"
+        ]
+      },
+      "Start": {
+        "type": "object",
+        "properties": {
+          "fixture": {
+            "type": "string",
+            "enum": [
+              "TrainingDay"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "fixture"
+        ]
+      },
+      "Request": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+          },
+          "visitor": {
+            "type": "string",
+            "enum": [
+              "Visitor1",
+              "Visitor2"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "Lookup",
+              "Book",
+              "Reschedule",
+              "Cancel",
+              "RequestInterpreter"
+            ]
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "09:00",
+              "10:00",
+              "11:00",
+              "none"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "visitor",
+          "action",
+          "slot"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "Book",
+                  "Reschedule"
+                ]
+              },
+              "slot": {
+                "type": "string",
+                "enum": [
+                  "09:00",
+                  "10:00",
+                  "11:00"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "Lookup",
+                  "Cancel",
+                  "RequestInterpreter"
+                ]
+              },
+              "slot": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "End": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "revision"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "AuthenticationError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

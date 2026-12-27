@@ -20,6 +20,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/healthappointments"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/organizations"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/simpledb"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/supportcases"
@@ -493,6 +494,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 	}
 	rePostBoard, err := catalogEngine.OpenRePostMembers(options.RePostMembers)
+	var appointments *healthappointments.Store
+	if err == nil {
+		appointments, err = healthappointments.Open(store.Database())
+	}
 	if err != nil {
 		// Workers have not yet started. Honor the same storage ownership fence as on shutdown.
 		idle := make(chan struct{})
@@ -516,6 +521,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		mux.Handle("/_simulator/v1/terminal-readiness", options.terminalSessions)
 	}
 	memberQuestions := rePostMemberAPI(rePostBoard)
+	healthPractice := healthAppointmentsAPI(appointments)
 	decisions := connectDecisionsAPI(catalogEngine)
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
 	mux.Handle(chatbotSinkPrefix, chatbotSinkInspection(catalogEngine))
@@ -597,6 +603,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
 		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
+		if showTeamConsole && healthappointments.Operator(r.Context()) {
+			capabilities["services"].(map[string]any)["connect-health-appointments"] = map[string]any{
+				"scope": "operator", "console": true, "reference": "/_simulator/docs/connect-health-appointments.html",
+				"operations": []string{"ListDomains", "StartPractice", "GetPractice", "RecordInteraction", "EndPractice"},
+				"protocol":   "Local JSON",
+			}
+		}
 		if showTeamConsole && catalog.DecisionOperator(r.Context()) {
 			capabilities["services"].(map[string]any)["connect-decisions"] = map[string]any{
 				"scope": "operator", "console": true, "reference": "/_simulator/docs/connect-decisions.html",
@@ -671,6 +684,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
 			http.Error(w, "Cross-site requests are not allowed", 403)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, healthAppointmentPrefix) {
+			healthPractice.ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, decisionPrefix) {

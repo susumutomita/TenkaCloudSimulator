@@ -39144,6 +39144,11 @@
       "imports": [],
       "format": "esm"
     },
+    "src/connect-health-appointments.mjs": {
+      "bytes": 5774,
+      "imports": [],
+      "format": "esm"
+    },
     "src/connect-decisions.mjs": {
       "bytes": 4116,
       "imports": [],
@@ -39251,7 +39256,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 38984,
+      "bytes": 39387,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39317,6 +39322,11 @@
           "path": "src/cognito-password.mjs",
           "kind": "import-statement",
           "original": "./cognito-password.mjs"
+        },
+        {
+          "path": "src/connect-health-appointments.mjs",
+          "kind": "import-statement",
+          "original": "./connect-health-appointments.mjs"
         },
         {
           "path": "src/connect-decisions.mjs",
@@ -59021,6 +59031,128 @@
       ],
       "format": "esm"
     },
+    "node_modules/@cloudscape-design/components/toggle-button/index.js": {
+      "bytes": 1753,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/apply-display-name.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/apply-display-name"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/toggle-button/internal.js",
+          "kind": "import-statement",
+          "original": "./internal"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/connect-health-appointments.jsx": {
+      "bytes": 14506,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/column-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/column-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/toggle-button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/toggle-button"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/connect-health-appointments.mjs",
+          "kind": "import-statement",
+          "original": "./connect-health-appointments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/connect-decisions.jsx": {
       "bytes": 11464,
       "imports": [
@@ -59750,7 +59882,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 95893,
+      "bytes": 96355,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -60353,6 +60485,11 @@
           "original": "./ssm-inventory.jsx"
         },
         {
+          "path": "src/connect-health-appointments.jsx",
+          "kind": "import-statement",
+          "original": "./connect-health-appointments.jsx"
+        },
+        {
           "path": "src/connect-decisions.jsx",
           "kind": "import-statement",
           "original": "./connect-decisions.jsx"
@@ -60434,13 +60571,13 @@
           "bytesInOutput": 64173
         },
         "node_modules/scheduler/cjs/scheduler.production.js": {
-          "bytesInOutput": 3692
+          "bytesInOutput": 3708
         },
         "node_modules/scheduler/index.js": {
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207482
+          "bytesInOutput": 207498
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62237,7 +62374,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 71130
+          "bytesInOutput": 71468
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62975,10 +63112,10 @@
           "bytesInOutput": 1097
         },
         "node_modules/@cloudscape-design/components/button-group/icon-toggle-button-item.js": {
-          "bytesInOutput": 1334
+          "bytesInOutput": 1333
         },
         "node_modules/@cloudscape-design/components/toggle-button/internal.js": {
-          "bytesInOutput": 588
+          "bytesInOutput": 587
         },
         "node_modules/@cloudscape-design/components/toggle-button/util.js": {
           "bytesInOutput": 35
@@ -64231,6 +64368,9 @@
         "src/cognito-password.mjs": {
           "bytesInOutput": 3065
         },
+        "src/connect-health-appointments.mjs": {
+          "bytesInOutput": 3243
+        },
         "src/connect-decisions.mjs": {
           "bytesInOutput": 2437
         },
@@ -64292,7 +64432,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 27833
+          "bytesInOutput": 28113
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -65767,6 +65907,12 @@
         "src/ssm-inventory.jsx": {
           "bytesInOutput": 4394
         },
+        "src/connect-health-appointments.jsx": {
+          "bytesInOutput": 12046
+        },
+        "node_modules/@cloudscape-design/components/toggle-button/index.js": {
+          "bytesInOutput": 851
+        },
         "src/connect-decisions.jsx": {
           "bytesInOutput": 10103
         },
@@ -65804,7 +65950,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5638338
+      "bytes": 5655126
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
