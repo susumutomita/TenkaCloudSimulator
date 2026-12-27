@@ -80891,6 +80891,291 @@
           "expect_invariant": "Admission"
         }
       ]
+    },
+    {
+      "id": "GatewayMethods",
+      "model": "formal/GatewayMethods.tla",
+      "config": "formal/GatewayMethods.cfg",
+      "bounds": "One logical API Gateway method, two physical path addresses in one REST API, two MOCK integration settings, HTTP 200 alone or with 400, and at most one replacement awaiting cleanup. Serialized callbacks can recur.",
+      "properties": [
+        "TypeOK",
+        "Ownership",
+        "NoDuplicate",
+        "CompleteWrite",
+        "NoEarlyHandoff",
+        "Failure",
+        "Publication",
+        "Cleanup"
+      ],
+      "limits": "Models Tenka opt-in and refusal, response changes, integration response loss and reinstallation, identity handoff, old-key deletion and failed compensation. IAM, request seals, stack membership, collisions, drift and readback are abstract outcomes. An unresolved error stops exploration. No concurrent callbacks, complete wire shapes, real provider execution, eventual recovery or Go refinement.",
+      "source_scope": [
+        "internal/aws/provision/api_method.go",
+        "internal/aws/provision/api_method_test.go",
+        "internal/aws/provision/template.go",
+        "internal/aws/provision/template_test.go",
+        "internal/aws/provision/api_resource.go",
+        "internal/aws/provision_channel.go",
+        "internal/aws/provision_stacks.go",
+        "internal/aws/provision_api_method.go",
+        "internal/aws/provision_api_method_test.go",
+        "internal/aws/provision_paths_test.go",
+        "test/e2e/apigateway_methods.py"
+      ],
+      "mutants": [
+        {
+          "id": "UnsupportedSettings",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "MissingSeal",
+          "edits": [
+            {
+              "old": "f # \"seal\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "LateCallback",
+          "edits": [
+            {
+              "old": "f # \"inactive\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "OtherStack",
+          "edits": [
+            {
+              "old": "f # \"foreign\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "NoPermission",
+          "edits": [
+            {
+              "old": "f # \"denied\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "IgnoreDrift",
+          "edits": [
+            {
+              "old": "f # \"drift\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "AdoptMethod",
+          "edits": [
+            {
+              "old": "f # \"occupied\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "IgnorePolicy",
+          "edits": [
+            {
+              "old": "f = \"emulator\"",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Ownership"
+        },
+        {
+          "id": "AlwaysCreate",
+          "edits": [
+            {
+              "old": "putMethod' = (Prior = Empty)",
+              "new": "putMethod' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDuplicate"
+        },
+        {
+          "id": "RepeatedResponse",
+          "edits": [
+            {
+              "old": "Wanted.responses \\ Prior.responses",
+              "new": "Wanted.responses",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDuplicate"
+        },
+        {
+          "id": "RewriteOnRepeat",
+          "edits": [
+            {
+              "old": "/\\ Prior # Wanted",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDuplicate"
+        },
+        {
+          "id": "MissingCreate",
+          "edits": [
+            {
+              "old": "putMethod' = (Prior = Empty)",
+              "new": "putMethod' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteWrite"
+        },
+        {
+          "id": "SkipResponse",
+          "edits": [
+            {
+              "old": "Wanted.responses \\ Prior.responses",
+              "new": "{}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteWrite"
+        },
+        {
+          "id": "DropMappings",
+          "edits": [
+            {
+              "old": "!.methods[Key].replies = Wanted.replies",
+              "new": "!.methods[Key].replies = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteWrite"
+        },
+        {
+          "id": "EarlyReplacement",
+          "edits": [
+            {
+              "old": "[stack EXCEPT !.methods[Key] = [Wanted EXCEPT",
+              "new": "[stack EXCEPT !.current = Key, !.methods[Key] = [Wanted EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEarlyHandoff"
+        },
+        {
+          "id": "IncompleteCleanup",
+          "edits": [
+            {
+              "old": "stack' = Old /\\ phase' = \"restored\"",
+              "new": "stack' = stack /\\ phase' = \"restored\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Failure"
+        },
+        {
+          "id": "FalseSuccess",
+          "edits": [
+            {
+              "old": "phase' = \"unresolved\"",
+              "new": "phase' = \"success\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Failure"
+        },
+        {
+          "id": "RetireWrongKey",
+          "edits": [
+            {
+              "old": "THEN Old.current ELSE 0",
+              "new": "THEN Key ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "LoseReplacement",
+          "edits": [
+            {
+              "old": "!.current = Key,",
+              "new": "!.current = Old.current,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "DeleteCurrent",
+          "edits": [
+            {
+              "old": "!.retired = 0, !.methods[Key] = Empty",
+              "new": "!.retired = 0, !.methods[Old.current] = Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        },
+        {
+          "id": "ForgetRetired",
+          "edits": [
+            {
+              "old": "!.retired = 0, !.methods[Key] = Empty",
+              "new": "!.retired = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        },
+        {
+          "id": "KeepDeleted",
+          "edits": [
+            {
+              "old": "!.current = 0, !.methods[Key] = Empty",
+              "new": "!.current = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        },
+        {
+          "id": "PublishBeforeReadback",
+          "edits": [
+            {
+              "old": "phase = \"installed\" /\\ stack.methods[Key] = Wanted",
+              "new": "phase \\in {\"installed\",\"integrated\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        }
+      ]
     }
   ]
 }
