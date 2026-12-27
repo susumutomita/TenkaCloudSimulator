@@ -411,7 +411,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
-  [custom resources](docs/cloudformation-callbacks.md),
+  [custom resources](docs/cloudformation-callbacks.md) and [cleanup of their S3 versions after a successful delete callback](docs/cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
   [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),

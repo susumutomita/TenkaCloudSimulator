@@ -35,9 +35,42 @@ A function whose `Delete` can never succeed blocks its stack. In
 resources. Native resources cannot be retained this way. `DeletionPolicy: Retain`
 on a custom resource skips its `Delete` from the start.
 
-An S3 bucket that still holds objects, versions or delete markers is never
-emptied for you: the stack stays in `DELETE_FAILED` or `ROLLBACK_FAILED` and says
-so. In a versioned bucket a function that deletes its object leaves a marker.
+### S3 versions written by a custom resource
+
+In a versioned bucket, [DeleteObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObject.html)
+without a version ID adds a delete marker. The previous version still exists.
+The simulator can remove this hidden history when deleting or rolling back a
+stack, under the following conditions.
+
+- The stack created the bucket and recorded its generation. Recreating a bucket
+  with the same name does not give the stack ownership of the replacement.
+- The function wrote the object directly through its saved execution role.
+  The host records the stack, logical resource and request against the exact
+  version in the same transaction as each write. A direct Lambda invocation or
+  another function called through an API does not inherit this ownership.
+- For every key and logical resource, the last remaining write is a delete
+  marker created by a successful `Delete` request. Retaining the resource,
+  returning success without deleting the object, or adding a marker in a
+  failed attempt leaves the corresponding history protected.
+- No other writer's versions or delete markers, live objects or unfinished
+  multipart uploads remain. The stack checks the full bucket before committing.
+  If any native resource cannot be removed, the transaction restores all
+  bucket history to its state after the functions ran.
+
+The cleanup is a simulator rule for stack removal. It gives the function no
+extra IAM permissions. An explicit version deletion still needs
+`s3:DeleteObjectVersion`. In a bucket bound to the stack, a function cannot
+remove another writer's version or replace a null version written outside
+the stack. In an unversioned bucket, successive functions of the same stack
+can still update the same object with an authorized PUT.
+Buckets outside the stack and stacks created before this tracking was added
+do not qualify for automatic history cleanup.
+
+If unrelated data remains, the stack reports `DELETE_FAILED` or
+`ROLLBACK_FAILED`. Use [ListObjectVersions](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectVersions.html)
+to review the remaining versions and markers. After the owner has resolved
+the conflict, retry `DeleteStack`. A function whose `Delete` already succeeded
+does not run again.
 
 `DeleteStack` during creation cancels the request in flight and stops its
 function. A later answer to it is refused.
@@ -161,7 +194,7 @@ removal of its native resources itself.
 ## Verification
 
 `test/e2e/cloudformation_custom_resources.py` runs the lifecycle, a restart and
-the HTTP of a function against the real binary with boto3. No check of a pull
+the HTTP of a function against the real binary with boto3. It also checks that an unrelated version or marker survives a refused deletion and that retry succeeds after its owner removes it. No check of a pull
 request starts it: run it by hand, or with `test/e2e/service_scripts.py`, which a
 full CI run starts. Go tests cover the refusals and the queue. The states are modeled in
 [CFNCustomResourceStack](../formal/CFNCustomResourceStack.tla) and
