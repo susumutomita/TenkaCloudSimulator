@@ -62,8 +62,28 @@ func TestStackS3HistoryRequiresTheOriginalWriterAndBucket(t *testing.T) {
 		t.Fatal("a Create marker is not a successful Delete", err)
 	}
 
+	// A suspended bucket can have an unrelated null row hidden under a
+	// newer, owned version. Neither a PUT nor a delete may discard it.
+	status := func(state string) {
+		_, err := db.Exec("UPDATE aws_s3_config SET status=? WHERE bucket=?", state, bucket)
+		c.check(err)
+	}
+	status("Suspended")
+	_, err = put(t.Context())
+	c.check(err)
+	status("Enabled")
+	newer, err := put(ctx)
+	c.check(err)
+	status("Suspended")
+	if _, err = put(ctx); core.Code(err) != "AccessDenied" {
+		t.Fatal("overwrote the unrelated null row", err)
+	}
+	if _, err = s3.DeleteContext(ctx, bucket, key, ""); core.Code(err) != "AccessDenied" {
+		t.Fatal("deleted the unrelated null row", err)
+	}
+
 	// A later bucket with this name must not be adopted, even when empty.
-	for _, id := range []string{owned.ID, marker.ID} {
+	for _, id := range []string{owned.ID, marker.ID, newer.ID, "null"} {
 		_, err = s3.Delete(bucket, key, id)
 		c.check(err)
 	}

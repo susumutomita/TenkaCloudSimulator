@@ -60,7 +60,9 @@ stack, under the following conditions.
 The cleanup is a simulator rule for stack removal. It gives the function no
 extra IAM permissions. An explicit version deletion still needs
 `s3:DeleteObjectVersion`. In a bucket bound to the stack, a function cannot
-remove another writer's version or replace an unrelated null version.
+remove another writer's version or replace a null version written outside
+the stack. In an unversioned bucket, successive functions of the same stack
+can still update the same object with an authorized PUT.
 Buckets outside the stack and stacks created before this tracking was added
 do not qualify for automatic history cleanup.
 

@@ -79,19 +79,33 @@ func stackS3Writer(tx *s3RequestTx, bucket, key, version string, deleting bool) 
 	if err != nil || !bound {
 		return nil, err
 	}
+	state, err := s3State(tx, bucket)
+	if err != nil {
+		return nil, err
+	}
+	if !deleting && state == "Enabled" {
+		return &request, nil // A new immutable version cannot replace an old one.
+	}
 	if err = s3Import(tx, bucket, key); err != nil {
 		return nil, err
 	}
-	// When versioning is suspended a delete without VersionId replaces the
-	// null row even if that row is not the current version.
+	// A suspended bucket can have both a current version and an older null
+	// version. An unqualified delete affects both. An explicit delete only
+	// affects the named version.
+	latest := deleting && version == ""
+	if version == "" && state != "Enabled" {
+		version = "null"
+	}
+	// In an unversioned bucket a stack can pass an object from one resource
+	// to the next through ordinary PUTs. The replacement gets its own claim.
+	allowStackPut := !deleting && state == ""
 	var foreign bool
 	err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM aws_s3_versions v
 		LEFT JOIN aws_cfn_custom_versions c ON c.seq=v.seq
-		WHERE v.bucket=? AND v.key=? AND (c.stack_id IS NULL OR c.stack_id<>? OR c.logical_id<>?)
-		AND ((?<>'' AND v.version=?) OR (?='' AND (
-			(? AND v.seq=(SELECT max(seq) FROM aws_s3_versions WHERE bucket=v.bucket AND key=v.key))
-			OR (v.version='null' AND NOT EXISTS(SELECT 1 FROM aws_s3_config WHERE bucket=v.bucket AND status='Enabled'))
-		))))`, bucket, key, request.StackID, request.LogicalID, version, version, version, deleting).Scan(&foreign)
+		WHERE v.bucket=? AND v.key=?
+		AND (v.version=? OR (? AND v.seq=(SELECT max(seq) FROM aws_s3_versions WHERE bucket=v.bucket AND key=v.key)))
+		AND (c.stack_id IS NULL OR c.stack_id<>? OR (NOT ? AND c.logical_id<>?)))`,
+		bucket, key, version, latest, request.StackID, allowStackPut, request.LogicalID).Scan(&foreign)
 	if err != nil {
 		return nil, err
 	}
