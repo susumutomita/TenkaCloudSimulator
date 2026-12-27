@@ -472,7 +472,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Azure Key Vault secrets and software keys with versions, soft delete, signatures and encryption](docs/azure-key-vault.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
-  [opt-in Sakura Object Storage with its S3-compatible data API](docs/sakura-object-storage.md),
+  [opt-in Sakura Object Storage management console and S3-compatible data API](docs/sakura-object-storage.md),
   [opt-in Sakura AppRun configuration API and console (no container runs)](docs/sakura-apprun.md),
   [opt-in Red Hat OpenShift Service on AWS (ROSA) cluster settings through OpenShift Cluster Manager, without provisioning](docs/rosa.md),
   [opt-in VMware Cloud on AWS configuration: SDDCs, clusters, hosts and tasks, without vSphere](docs/vmware-cloud-on-aws.md).

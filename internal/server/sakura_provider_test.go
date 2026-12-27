@@ -363,12 +363,12 @@ func TestSakuraServerConsoleConditionalVisibility(t *testing.T) {
 			test, peer, principal  string
 			wrapped, authenticated bool
 			status                 int
-			visible                bool
+			localOwner             bool
 		}{
-			{"typed local owner", "127.0.0.1:41123", scope.Owner, true, true, 200, enabled},
+			{"typed local owner", "127.0.0.1:41123", scope.Owner, true, true, 200, true},
 			{"typed wrong owner", "127.0.0.1:41123", "different", true, true, 200, false},
 			{"typed remote owner", "192.0.2.10:41123", scope.Owner, true, true, 200, false},
-			{"ipv6 local owner", "[::1]:41123", scope.Owner, true, true, 200, enabled},
+			{"ipv6 local owner", "[::1]:41123", scope.Owner, true, true, 200, true},
 			{"header-only owner", "127.0.0.1:41123", scope.Owner, false, false, 200, false},
 			{"no credential", "127.0.0.1:41123", scope.Owner, true, false, 401, false},
 		} {
@@ -395,8 +395,12 @@ func TestSakuraServerConsoleConditionalVisibility(t *testing.T) {
 				if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 					t.Fatal(err)
 				}
+				storage, ok := out["sakuraObjectStorage"].(map[string]any)
+				if !ok || storage["console"] != tc.localOwner || storage["endpoint"] != "/_simulator/providers/sakura/cloud/zone/is1a/api/objectstorage/1.0/" {
+					t.Fatalf("unexpected Object Storage capability: %v", storage)
+				}
 				cap, ok := out["sakuraServer"].(map[string]any)
-				if !ok || cap["console"] != tc.visible || cap["availabilityReported"] != false || cap["sdkVerified"] != false ||
+				if !ok || cap["console"] != (enabled && tc.localOwner) || cap["availabilityReported"] != false || cap["sdkVerified"] != false ||
 					!reflect.DeepEqual(cap["operations"], []any{"GET /server", "GET /server/{id}"}) {
 					t.Fatalf("unexpected server capability: %v", cap)
 				}

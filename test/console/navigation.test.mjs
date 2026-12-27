@@ -107,6 +107,19 @@ test('Sakura discovery requires explicit provider console capability and fixed n
   assert.equal(JSON.stringify(enabled),before);
 });
 
+test('Sakura Object Storage navigation requires its own management endpoint',()=>{
+  const id='sakura-object-storage';
+  const scope={service:'Object Storage',console:true,
+    endpoint:'/_simulator/providers/sakura/cloud/zone/is1a/api/objectstorage/1.0/'};
+  const enabled={providers:['sakura'],sakuraObjectStorage:scope};
+  assert.equal(serviceFromHash('#/'+id),id);
+  assert.equal(providerForService(id),'sakura');
+  for(const query of ['Object Storage','バケット','パーミッション'])
+    assert.deepEqual(servicesForProvider('sakura',enabled,query).map(s=>s.id),[id]);
+  assert.equal(serviceAvailable(id,{...enabled,sakuraObjectStorage:{...scope,console:false}}),false);
+  assert.equal(serviceAvailable(id,{...enabled,sakuraObjectStorage:{...scope,endpoint:scope.endpoint.replace('is1a','tk1a')}}),false);
+});
+
 test('DynamoDB is a capability-gated AWS console with English/Japanese table navigation',()=>{
   const before=JSON.stringify(capabilities);
   assert.equal(serviceAvailable('dynamodb',{services:{}}),false);

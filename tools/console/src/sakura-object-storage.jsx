@@ -64,14 +64,15 @@ function Overview({data, open, createAccount, usage}) {
 }
 
 function Usage({name, data}) {
-  const {t} = useLocale();
+  const {t, locale} = useLocale();
   const bytes = Math.round(data.amount_gib_per_bucket * 2 ** 30);
+  const size = bytes.toLocaleString(locale);
   return <>
     <dl className="sakura-properties">
       <dt>{t('Bucket name', 'バケット名')}</dt><dd>{name}</dd>
       <dt>{t('Objects', 'オブジェクト数')}</dt><dd>{data.num_objects_per_bucket}</dd>
       <dt>{t('Storage used', '使用量')}</dt><dd>
-        <span>{t(`${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`, `${bytes} バイト`)}</span> ({data.amount_gib_per_bucket} GiB)
+        {t(`${size} ${bytes === 1 ? 'byte' : 'bytes'}`, `${size} バイト`)}
       </dd>
     </dl>
     <p>{t('The count includes versions and delete markers. Storage includes versions and uploaded parts.', 'オブジェクト数にはバージョンと削除マーカーを含みます。使用量にはバージョンとアップロード済みのパートを含みます。')}</p>

@@ -117,7 +117,7 @@ func validatedSakuraScope(scope *sakura.Config) (*sakura.Config, error) {
 	}
 	return &copy, nil
 }
-func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverConsole bool) map[string]any {
+func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverConsole, ownerConsole bool) map[string]any {
 	if scope == nil {
 		return base
 	}
@@ -142,7 +142,7 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"authorization":        "Explicit local configured owner through authenticated typed context; fixed local Basic marker is not authentication",
 		"storage":              "SQLite configuration metadata only; no VM",
 		"availabilityReported": false,
-		"console":              serverConsole,
+		"console":              serverConsole && ownerConsole,
 		"sdkVerified":          false,
 	}
 	base["sakuraNetwork"] = map[string]any{
@@ -159,7 +159,7 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"dataEndpoints": objectstorage.DataPaths("/_simulator/providers/sakura"),
 		"authorization": "The configured owner, and an access key of the simulator for the data API; not Sakura IAM",
 		"storage":       "SQLite rows of at most 64 MiB in all; no real storage site",
-		"console":       false,
+		"console":       ownerConsole,
 	}
 	base["sakuraAppRun"] = map[string]any{
 		"service":       "AppRun (shared) configuration",
@@ -171,10 +171,10 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 	return base
 }
 
-// sakuraServerConsoleVisible never authenticates, routes or authorizes data.
+// sakuraOwnerConsoleVisible never authenticates, routes or authorizes data.
 // Require the ordinary authenticated typed Actor; HTTP headers are not proof.
-func sakuraServerConsoleVisible(r *http.Request, scope *sakura.Config, enabled bool) bool {
-	if !enabled || scope == nil || consoleScopeFromRequest(r) != nil {
+func sakuraOwnerConsoleVisible(r *http.Request, scope *sakura.Config) bool {
+	if scope == nil || consoleScopeFromRequest(r) != nil {
 		return false
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
