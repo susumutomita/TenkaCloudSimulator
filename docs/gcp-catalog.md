@@ -1,6 +1,6 @@
 # Google Cloud service catalog
 
-The Google API catalog serves bounded configuration metadata for 41 Google
+The Google API catalog serves bounded configuration metadata for 42 Google
 Cloud APIs through each API's own REST paths, from one engine and one
 provider-owned SQLite store. Contracts come from documentation-free subsets
 of the discovery documents pinned by google-api-python-client 2.199.0
@@ -29,6 +29,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | API | Issue | Implemented methods | Bounds |
 | --- | --- | --- | --- |
 | AlloyDB for PostgreSQL (`alloydb.v1`) | #336 | `projects.locations.clusters.{create,get,list,patch,delete}`, `clusters.instances.{create,get,list,patch,delete}`, `clusters.users.{create,get,list,patch,delete}`, `operations.{get,list}` | Clusters, instances and users are configuration metadata. No PostgreSQL engine, endpoint, storage or backup exists, and instances report `READY` immediately. User passwords are refused and never stored. Deleting a cluster with children requires `force=true` |
+| API Gateway (`apigateway.v1`) | #317 | `projects.locations.{apis,apis.configs,gateways}.{create,get,list,patch,delete}`, `operations.{get,list}` | [Configuration and references](#api-gateway) only. |
 | Artifact Registry (`artifactregistry.v1`) | #379 | `projects.locations.repositories.{create,get,list,patch,delete}`, `operations.get` | Repositories are configuration metadata. No package, image, file or version is stored, no registry endpoint is served and `sizeBytes` stays 0. Remote and virtual repositories never contact an upstream; upstream credentials must be Secret Manager version names. Cleanup policies and scanning never run. Mode, format, KMS key, remote and virtual configuration cannot be updated |
 | Cloud Build (`cloudbuild.v1`) | #381 | `projects.locations.triggers.{create,get,list,patch,delete}`, `workerPools.{create,get,list,patch,delete}`, `operations.get` | Triggers and private worker pools are configuration metadata. No build runs, no event is received and no worker VM is provisioned; worker pools report `RUNNING` immediately. A trigger's ID equals its name. Inline KMS-encrypted secrets are refused and Secret Manager references are never resolved. `allowMissing` deletes are refused. Cloud Build v2 is not served |
 | Cloud Deploy (`clouddeploy.v1`) | #382 | `projects.locations.{deliveryPipelines,targets,customTargetTypes,deployPolicies}.{create,get,list,patch,delete}`, `operations.{get,list}` | Pipelines, targets, custom target types and deploy policies are configuration metadata. No release, rollout, render, job or automation runs and no runtime target is contacted. Pipeline conditions are not computed. `allowMissing` is refused |
@@ -225,6 +226,46 @@ the request body.
   `INVALID_ARGUMENT`, and deleting a resource that another one still uses is
   `FAILED_PRECONDITION` 400, as Compute Engine's
   `resourceInUseByAnotherResource`.
+
+## API Gateway
+
+Choose **Google Cloud → Services → Service catalog → API Gateway**. The console,
+the [official discovery client](https://docs.cloud.google.com/api-gateway/docs/reference/rest)
+and the local reference use the same SQLite records. The base path is
+`/_simulator/providers/gcp/apigateway/v1`. Use the configured project and owner.
+
+1. Create an API in `projects/{project}/locations/global` with an `apiId`.
+2. With the SDK or the API reference, create a config under that API. Supply
+   `apiConfigId` and one `openapiDocuments` entry. Its `document` must have a
+   `path` label (up to 1,024 bytes) and base64 `contents`. Use a Swagger 2.0
+   JSON object with `info.title`, `info.version` and a `paths` object.
+   The simulator checks this envelope and stores the file as supplied.
+   It never opens the path, follows references or compiles the definition.
+   The whole stored record must fit the catalog's 64 KiB limit.
+3. Choose a region for the gateway, for example `asia-northeast1`. Supply a
+   `gatewayId` and the config's full `apiConfig` name, such as
+   `projects/tenkacloud-local/locations/global/apis/shop/configs/v1`.
+   Resource IDs accept up to 63 lowercase letters, digits or dashes and
+   must start with a letter or digit.
+4. Read the config with `view=FULL` to retrieve the file. Default reads,
+   `view=BASIC`, lists and operations omit it. Use synthetic definitions
+   without credentials. The console can inspect and delete configs.
+5. Patch `displayName` or `labels` with the SDK or reference. To replace the
+   document, create a new config and patch the gateway's `apiConfig`.
+   A missing target leaves the existing reference in place. Delete the
+   gateway before its current config and all configs before the API.
+   An in-use deletion returns HTTP 400 `FAILED_PRECONDITION`.
+
+The operation's `done` flag acknowledges a local metadata change. The simulator
+does not provision a hostname, run a proxy or grant access to backends. It
+rejects managed services, service accounts and gRPC definitions. The AWS API
+Gateway implementation has separate routes and state.
+
+The [Google API creation guide](https://docs.cloud.google.com/api-gateway/docs/creating-api),
+[config guide](https://docs.cloud.google.com/api-gateway/docs/creating-api-config)
+and [deployment model](https://docs.cloud.google.com/api-gateway/docs/deployment-model)
+describe the hosted service. For a complete local example see the
+[official client fixture](../test/e2e/gcp_catalog_fixtures/apigateway.v1.json).
 
 ## Private Service Connect
 
@@ -512,7 +553,7 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
   reference in a real browser at 1440 px and 390 px with axe, for AlloyDB
   parents and children, Cloud Logging sinks (body IDs and short names) and
   buckets (a location in a project-scope path), Cloud IDS endpoints (zones),
-  Compute Engine networks, and the read-only notes for Firestore indexes and
+  Compute Engine networks, API Gateway configuration and the read-only notes for Firestore indexes and
   Spanner instances, and confirms that the discovery client sees the same
   state.
 - `test/e2e/gcp_services_browser.py` is a [check with a browser and two teams](gcp-console.md#check-eleven-services-in-two-teams)

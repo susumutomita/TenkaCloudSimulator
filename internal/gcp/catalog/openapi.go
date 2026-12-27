@@ -66,7 +66,11 @@ func (b *binding) openAPI() map[string]any {
 			if kind == "" {
 				kind = "string"
 			}
-			parameters = append(parameters, map[string]any{"name": name, "in": "query", "required": p.Required, "schema": map[string]any{"type": kind}})
+			schema := map[string]any{"type": kind}
+			if c := b.api.collection(b.bindings[id].Collection); name == "view" && c != nil && len(c.FullViewFields) > 0 {
+				schema["enum"] = p.Enum
+			}
+			parameters = append(parameters, map[string]any{"name": name, "in": "query", "required": p.Required, "schema": schema})
 		}
 		op := map[string]any{"operationId": b.model.Name + "." + id, "tags": []any{b.api.Title}, "summary": id, "parameters": parameters,
 			"responses": map[string]any{"200": map[string]any{"description": "Stored resource, list or long-running operation."},
@@ -102,7 +106,16 @@ func (b *binding) schema(name string, schemas map[string]any) map[string]any {
 		return ref
 	}
 	schemas[name] = map[string]any{}
-	schemas[name] = b.property(b.model.Schemas[name], schemas)
+	schema := b.property(b.model.Schemas[name], schemas)
+	for _, c := range b.api.Collections {
+		if c.Schema == name && len(c.Unsupported) > 0 {
+			props, _ := schema["properties"].(map[string]any)
+			for _, field := range c.Unsupported {
+				delete(props, field)
+			}
+		}
+	}
+	schemas[name] = schema
 	return ref
 }
 

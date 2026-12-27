@@ -18,7 +18,7 @@ from googleapiclient.errors import HttpError
 from playwright.sync_api import sync_playwright, expect
 from reflow import assert_reflow
 from aws_catalog import Team
-from gcp_catalog_fixtures import client
+from gcp_catalog_fixtures import FIXTURES, client
 
 REPORTS = Path(os.environ.get('SIMULATOR_REPORTS', 'reports')).resolve()
 PROJECT = 'projects/tenkacloud-local/locations/us-central1'
@@ -28,6 +28,59 @@ SINK_DESTINATION = 'logging.googleapis.com/projects/tenkacloud-local/locations/g
 
 def descriptors_of(team):
     return team.control('GET', team.control('GET', '/_simulator/v1/capabilities')['gcpCatalog']['descriptors'])['apis']
+
+
+def api_gateway(page, team, audit):
+    service = client(team, {'api': 'apigateway.v1'}).projects().locations()
+    parent = 'projects/tenkacloud-local/locations/global'
+    api = parent + '/apis/ui-api'
+    page.get_by_label('API', exact=True).select_option('apigateway')
+    kind = page.get_by_label('Resource type', exact=True)
+    kind.select_option('apis')
+    expect(page.get_by_label('Location', exact=True).locator('option')).to_have_text(['global'])
+    page.get_by_label('apiId', exact=True).fill('ui-api')
+    page.get_by_label(re.compile('^displayName')).fill('Console API')
+    create = page.get_by_role('button', name='Create', exact=True)
+    create.click()
+    expect(page.get_by_role('button', name='ui-api', exact=True)).to_be_visible()
+    assert service.apis().get(name=api).execute(num_retries=0)['displayName'] == 'Console API'
+
+    # The console cannot upload a document. Use the SDK fixture's OpenAPI input.
+    fixture = json.loads((FIXTURES / 'apigateway.v1.json').read_text())
+    body = next(s['body'] for s in fixture['steps']
+                if s['call'] == 'projects.locations.apis.configs.create' and 'error' not in s)
+    config = service.apis().configs().create(parent=api, apiConfigId='sdk-config', body=body).execute(num_retries=0)
+    name = config['response']['name']
+    kind.select_option('configs')
+    expect(page.get_by_label('apis', exact=True)).to_have_value(api)
+    expect(page.get_by_role('button', name='sdk-config', exact=True)).to_be_visible()
+    expect(create).to_have_count(0)
+    expect(page.get_by_text(re.compile('needs openapiDocuments'))).to_be_visible()
+
+    kind.select_option('gateways')
+    region = page.get_by_role('combobox', name='Region', exact=True)
+    regional = 'projects/tenkacloud-local/locations/asia-northeast1'
+    with page.expect_response(team.endpoint + '/_simulator/providers/gcp/apigateway/v1/' + regional + '/gateways'):
+        region.select_option('asia-northeast1')
+    assert 'global' not in region.locator('option').all_text_contents()
+    expect(page.locator('.gcp-catalog-table')).to_have_attribute('aria-busy', 'false')
+    page.get_by_label('gatewayId', exact=True).fill('ui-gateway')
+    page.get_by_label('apiConfig', exact=True).fill(name)
+    create.click()
+    page.get_by_role('button', name='ui-gateway', exact=True).click()
+    gateway = regional + '/gateways/ui-gateway'
+    expect(page.get_by_role('region', name='Resource JSON')).to_contain_text(gateway)
+    assert service.gateways().get(name=gateway).execute(num_retries=0)['apiConfig'] == name
+    audit('api-gateway')
+    page.get_by_role('button', name='Back to list').click()
+    for collection, key in [('gateways', 'ui-gateway'), ('configs', 'sdk-config'), ('apis', 'ui-api')]:
+        kind.select_option(collection)
+        page.get_by_role('button', name='Delete ' + key, exact=True).click()
+        page.get_by_role('button', name='Confirm delete ' + key, exact=True).click()
+        expect(page.get_by_role('status')).to_have_text('Resource deleted.')
+        expect(page.get_by_role('button', name=key, exact=True)).to_have_count(0)
+    assert not service.gateways().list(parent=regional).execute(num_retries=0).get('gateways')
+    assert not service.apis().list(parent=parent).execute(num_retries=0).get('apis')
 
 
 def run():
@@ -222,6 +275,7 @@ def run():
                 expect(page.get_by_text(re.compile('needs instance, which the form cannot collect'))).to_be_visible()
                 expect(page.get_by_role('button', name='Create', exact=True)).to_have_count(0)
                 audit('spanner-read-only')
+                api_gateway(page, team, audit)
                 page.get_by_label('API', exact=True).select_option(label='AlloyDB for PostgreSQL')
                 expect(page.get_by_role('button', name='sdk-cluster', exact=True)).to_be_visible()
                 # Japanese presentation keeps identifiers and native state.
@@ -241,6 +295,14 @@ def run():
                 document = docs.evaluate("fetch('/_simulator/docs/gcp-catalog/alloydb.v1.json').then(r=>r.json())")
                 assert document['servers'][0]['url'] == '/_simulator/providers/gcp/alloydb'
                 assert any(path.endswith('/clusters') for path in document['paths'])
+                gateway = docs.evaluate("fetch('/_simulator/docs/gcp-catalog/apigateway.v1.json').then(r=>r.json())")
+                assert gateway['servers'][0]['url'] == '/_simulator/providers/gcp/apigateway'
+                methods_in_spec = {op['operationId'] for path in gateway['paths'].values() for op in path.values()}
+                reviewed = next(d['methods'] for d in descriptors if d['name'] == 'apigateway')
+                assert methods_in_spec == {'apigateway.' + method for method in reviewed}
+                schemas = gateway['components']['schemas']
+                assert 'managedService' not in schemas['ApigatewayApi']['properties']
+                assert 'gatewayServiceAccount' not in schemas['ApigatewayApiConfig']['properties']
                 browser.close()
             alloydb.clusters().delete(name=PROJECT + '/clusters/sdk-cluster').execute(num_retries=0)
             try:
