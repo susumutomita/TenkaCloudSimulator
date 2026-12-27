@@ -46,6 +46,7 @@ type application struct {
 	settings
 	assignmentGrant, userGrant            string
 	organizationGrant, inviteGrant        string
+	groupGrant                            string
 	policyGrant, policyPermission, policy string
 	principal                             string
 	permission                            string
@@ -59,6 +60,7 @@ type grant struct {
 	assign, users bool
 	organization  bool
 	invite        bool
+	groups        bool
 	client        string
 	permission    string
 	expires       time.Time
@@ -139,7 +141,7 @@ func (d *Directory) issue(w http.ResponseWriter, data []byte) {
 		return
 	}
 	token, hash := credential()
-	d.grants[hash] = grant{users: app.userGrant != "", organization: app.organizationGrant != "", invite: app.inviteGrant != "", policy: app.policyPermission, assign: app.assignmentGrant != "", client: app.ID, permission: app.permission, expires: now.Add(tokenLifetime)}
+	d.grants[hash] = grant{users: app.userGrant != "", organization: app.organizationGrant != "", invite: app.inviteGrant != "", groups: app.groupGrant != "", policy: app.policyPermission, assign: app.assignmentGrant != "", client: app.ID, permission: app.permission, expires: now.Add(tokenLifetime)}
 	respond(w, 200, map[string]any{"token_type": "Bearer", "expires_in": int(tokenLifetime.Seconds()), "access_token": token})
 }
 

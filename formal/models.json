@@ -61195,7 +61195,7 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, invitations, and operations on groups model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
       "source_scope": [
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_invitation_test.go",
@@ -61208,6 +61208,8 @@
         "internal/azure/entragraph/consent_test.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
+        "internal/azure/entragraph/groups.go",
+        "internal/azure/entragraph/groups_test.go",
         "internal/azure/entragraph/invitations.go",
         "internal/azure/entragraph/invitations_test.go",
         "internal/azure/entragraph/organization.go",

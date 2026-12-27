@@ -559,6 +559,7 @@ func TestDirectorySignInOptions(t *testing.T) {
 	register := []string{"register-application", "--directory", dir, "--display-name", "x", "--permission", "Application.Read.All", "--output", dir + ".json"}
 	for want, args := range map[string][]string{
 		"unsupported organization permission": {"--tenant-id", "11111111-2222-4333-8444-555555555555", "--organization-permission", "Organization.ReadWrite.All"},
+		"unsupported group permission":        {"--tenant-id", "11111111-2222-4333-8444-555555555555", "--group-permission", "Group.Read.All"},
 		"matching directory tenant ID":        {"--organization-permission", "Organization.Read.All"},
 	} {
 		if err := runEntraGraph(t.Context(), append(register[:len(register):len(register)], args...), io.Discard); err == nil || !strings.Contains(err.Error(), want) {

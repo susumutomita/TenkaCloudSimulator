@@ -12703,6 +12703,8 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
     'internal/azure/entragraph/consent_test.go',
     'internal/azure/entragraph/directory.go',
     'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/groups.go',
+    'internal/azure/entragraph/groups_test.go',
     'internal/azure/entragraph/invitations.go',
     'internal/azure/entragraph/invitations_test.go',
     'internal/azure/entragraph/organization.go',
