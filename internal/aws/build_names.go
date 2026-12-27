@@ -170,7 +170,7 @@ func (s *siteNames) follow(ctx context.Context, routes *ServiceRoutes, learn fun
 			if present, err := routes.emulator.viewerInventory(ctx, routes.naming()); err == nil {
 				sites = map[string]http.Handler{}
 				for name, id := range present {
-					sites[name] = routes.emulator.site(id)
+					sites[name] = routes.emulator.site(name, id)
 				}
 			}
 		}

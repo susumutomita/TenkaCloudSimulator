@@ -76,7 +76,7 @@ func (p *pierWAF) ask(method, target, body string, header ...string) *httptest.R
 		r.Header.Set(header[i], header[i+1])
 	}
 	w := httptest.NewRecorder()
-	p.site("PIER1").ServeHTTP(w, r)
+	p.site(pierName, "PIER1").ServeHTTP(w, r)
 	return w
 }
 
@@ -238,7 +238,7 @@ func TestADistributionGetsTheWholeBody(t *testing.T) {
 func TestADistributionWaitsForASlowBody(t *testing.T) {
 	pier := newPierWAF(t)
 	pier.rules = knownInputs("2", "")
-	front := httptest.NewUnstartedServer(pier.site("PIER1"))
+	front := httptest.NewUnstartedServer(pier.site(pierName, "PIER1"))
 	front.Config.ReadHeaderTimeout, front.Config.ReadTimeout, front.Config.WriteTimeout = 10*time.Second, 100*time.Millisecond, 100*time.Millisecond
 	front.Start()
 	t.Cleanup(front.Close)
@@ -356,7 +356,7 @@ func TestAnAnswerHasTheIDOfItsRecord(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("X-Amz-Cf-Id", "viewer")
-		emulator.site("PIER1").ServeHTTP(w, r)
+		emulator.site(pierName, "PIER1").ServeHTTP(w, r)
 		want := page // The application wrote it.
 		if status == http.StatusForbidden {
 			want = strings.Replace(page, emulatorID, sent, 1)

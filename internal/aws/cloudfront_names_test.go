@@ -152,7 +152,7 @@ func TestADistributionServesViewersFromOtherSites(t *testing.T) {
 			r.Header["Origin"] = test.origins
 		}
 		w := httptest.NewRecorder()
-		emulator.site("PIER1").ServeHTTP(w, r)
+		emulator.site(pierName, "PIER1").ServeHTTP(w, r)
 		if w.Code != http.StatusOK || w.Body.String() != test.want {
 			t.Errorf("%s: %d %q", name, w.Code, w.Body)
 		}

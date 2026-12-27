@@ -41,7 +41,11 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 		default:
 			body, _ := io.ReadAll(r.Body)
 			w.WriteHeader(http.StatusEarlyHints)
-			_, _ = fmt.Fprintf(w, "%s %s %s %s%s", r.Method, r.RequestURI, r.Header.Get("Authorization"), body, r.Header.Get("Origin"))
+			target := r.RequestURI
+			if r.Host == console { // The emulator then takes the whole path for the viewer's.
+				target = "/_aws/cloudfront/QUAY2" + target
+			}
+			_, _ = fmt.Fprintf(w, "%s %s %s %s%s", r.Method, target, r.Header.Get("Authorization"), body, r.Header.Get("Origin"))
 		}
 	}))
 	defer server.Close()
