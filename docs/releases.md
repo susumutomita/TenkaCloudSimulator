@@ -6,10 +6,22 @@ artifacts, then publishes them to a GitHub Release. Prerelease suffixes produce
 prereleases. The separate publication job alone has `contents: write`. Publication also
 requires the reusable immutable-head Formal validation workflow, including its
 exact applicability and negative-control gates.
-Manual workflow runs build reviewable candidates without publishing. Existing
+Manual workflow runs build reviewable candidates without publishing, unless
+`publish` is selected. Then the run creates the tag itself after every check has
+passed, and publishes, so nobody has to push a tag or use the release page:
+
+```sh
+gh api -X POST repos/susumutomita/TenkaCloudSimulator/actions/workflows/release.yml/dispatches \
+  -f ref=<branch> -f 'inputs[version]=vX.Y.Z' -F 'inputs[publish]=true'
+```
+
+The run takes the commit that the branch has at that moment. Compare the run's
+`head_sha` with the approved commit and cancel the run if they differ. A run
+that fails a check leaves no tag. The rerun rules below also apply to these runs;
+a repeated `publish` keeps the tag that it made. Existing
 releases are never overwritten; a retry after publication must be reviewed.
 The initial proposed stable version is `v0.1.0`; it is not a published release.
-Do not push a release tag without explicit authorization for that version/source.
+Do not push a release tag or select `publish` without explicit authorization for that version/source.
 
 ## Asset contract
 
