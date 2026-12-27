@@ -10,6 +10,7 @@ test('workspace edits distinguish the regional default, unchanged tags, removals
   const builtin = {...original, created_at:'1970-01-01T00:00:00Z'};
   assert.equal(isDefault(builtin), true);
   assert.deepEqual(workspaceChanges(builtin, 'new', Object.entries(original.tags)).body, {});
+  assert.deepEqual(workspaceChanges({name:' '}, ' ', [['Team','one']]).body, {tags:{Team:'one'}});
   const special = workspaceChanges(null, 'Default', [['__proto__','value']]).body;
   assert.equal(Object.hasOwn(special.tags, '__proto__'), true);
   assert.equal(special.tags.__proto__, 'value');

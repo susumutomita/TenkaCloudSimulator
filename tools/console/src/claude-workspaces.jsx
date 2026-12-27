@@ -18,6 +18,11 @@ import {useLocale} from './i18n.jsx';
 import {claudeClient} from './claude-client.mjs';
 import {isDefault, workspaceChanges} from './claude-workspace-form.mjs';
 
+// The SDK accepts whitespace-only names. Keep the detail link accessible.
+function displayName(item) {
+  return item.name.trim() ? item.name : item.id;
+}
+
 function useRead(load) {
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -69,7 +74,7 @@ function Details({api, id, open}) {
     {error && <Failure error={error}/>}
     {data && <SpaceBetween size="m">
       <KeyValuePairs columns={2} items={[
-        {label:t('Workspace name','ワークスペース名'), value:data.name},
+        {label:t('Workspace name','ワークスペース名'), value:displayName(data)},
         {label:t('Workspace ID','ワークスペース ID'), value:data.id},
         {label:t('Display color','表示色'), value:data.display_color},
         {label:t('Tags','タグ'), value:Object.keys(data.tags).length
@@ -140,7 +145,7 @@ function WorkspaceDialog({api, action, item, onSaving, close}) {
       {error && (uncertain ? <Alert type="warning">{t('The result is unknown. Refresh the list before trying again.',
         '結果を確認できませんでした。再試行する前に一覧を更新してください。')}</Alert> : <Failure error={error}/>)}
       {archive ? <>
-        <Box variant="strong">{item.name}</Box><Box>{item.id}</Box>
+        {item.name.trim() && <Box variant="strong">{item.name}</Box>}<Box>{item.id}</Box>
         <Alert type="warning">{t('Archiving permanently deletes all files in this workspace. You cannot undo this action.',
           'アーカイブすると、このワークスペース内の全ファイルが完全に削除されます。この操作は取り消せません。')}</Alert>
       </> : <>
@@ -192,7 +197,7 @@ export default function ClaudeWorkspaces({request, region, onSaving}) {
   function close({refresh, saved}) {
     setDialog(null);
     if (refresh) navigate();
-    if (saved) setNotice({action:dialog.action, name:saved.name});
+    if (saved) setNotice({action:dialog.action, name:displayName(saved)});
   }
   const success = {
     create:t('Created workspace', 'ワークスペースを作成しました'),
@@ -226,7 +231,7 @@ export default function ClaudeWorkspaces({request, region, onSaving}) {
         </SpaceBetween>}
         columnDefinitions={[
           {id:'name', header:t('Workspace name','ワークスペース名'), cell:row =>
-            <Button variant="inline-link" onClick={() => setId(row.id)}>{row.name}</Button>},
+            <Button variant="inline-link" onClick={() => setId(row.id)}>{displayName(row)}</Button>},
           {id:'state', minWidth:126, header:t('Status','ステータス'), cell:row => row.archived_at
             ? <StatusIndicator type="stopped">{t('Archived','アーカイブ済み')}</StatusIndicator>
             : <StatusIndicator type="success">{isDefault(row) ? t('Default','デフォルト') : t('Active','アクティブ')}</StatusIndicator>},

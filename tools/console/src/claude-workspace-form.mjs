@@ -4,7 +4,7 @@ export const isDefault = item => Date.parse(item?.created_at) === 0;
 
 // Send a patch. Replaying unchanged tags would overwrite concurrent SDK edits.
 export function workspaceChanges(original, name, tags) {
-  if (!name.trim() || [...name].length > 255) return {error: 'name'};
+  if (name !== original?.name && (!name.trim() || [...name].length > 255)) return {error: 'name'};
   const folded = new Set();
   let bytes = 0;
   for (const [index, [key, value]] of tags.entries()) {

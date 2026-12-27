@@ -85,7 +85,7 @@ def main():
             team.start()
             with connect(team, 'wrkspc_unused', region='us-east-1') as sdk, Reference(team) as ref:
                 api = sdk.organization.workspaces
-                seed = api.create(name='From SDK', tags={'Owner': 'test'})
+                seed = api.create(name='   ', tags={'Owner': 'test'})
                 with signed_in(team, ref.browser, team.token, 1440) as page:
                     page.get_by_text('Include default workspace', exact=True).click()
                     button(page, 'Default').click()
@@ -96,7 +96,8 @@ def main():
                     expect(dialog.get_by_label('Workspace name', exact=True)).to_be_disabled()
                     button(dialog, 'Cancel').click()
                     page.get_by_text('Include default workspace', exact=True).click()
-                    button(page, seed.name).click()
+                    # Names containing only spaces use their ID as the link text.
+                    button(page, seed.id).click()
                     expect(page.get_by_text('No models configured', exact=True)).to_be_visible()
                     submit(page, 'Edit', 'Renamed', 'Save changes', WORKSPACES + '/' + seed.id)
                     changed = api.retrieve(seed.id)

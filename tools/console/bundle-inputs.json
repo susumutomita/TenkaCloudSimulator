@@ -58982,12 +58982,12 @@
       "format": "esm"
     },
     "src/claude-workspace-form.mjs": {
-      "bytes": 1402,
+      "bytes": 1431,
       "imports": [],
       "format": "esm"
     },
     "src/claude-workspaces.jsx": {
-      "bytes": 14894,
+      "bytes": 15096,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -65369,13 +65369,13 @@
           "bytesInOutput": 4394
         },
         "src/claude-workspaces.jsx": {
-          "bytesInOutput": 12957
+          "bytesInOutput": 13021
         },
         "node_modules/@cloudscape-design/components/attribute-editor/index.js": {
           "bytesInOutput": 581
         },
         "src/claude-workspace-form.mjs": {
-          "bytesInOutput": 750
+          "bytesInOutput": 765
         },
         "src/support-console.jsx": {
           "bytesInOutput": 14847
@@ -65396,7 +65396,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5577573
+      "bytes": 5577652
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
