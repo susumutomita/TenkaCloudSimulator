@@ -33,7 +33,7 @@ func TestOriginalRouteProgramCardinalityAndRawSegments(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.template, func(t *testing.T) {
 			before := append([]string(nil), tc.segments...)
-			got, score, ok := MatchPath(tc.template, tc.segments)
+			got, score, ok := MatchPath(tc.template, RequestPath{segments: tc.segments})
 			if ok != tc.ok || score != tc.score || !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("capture/cardinality mismatch: got %v/%d/%v want %v/%d/%v", got, score, ok, tc.want, tc.score, tc.ok)
 			}

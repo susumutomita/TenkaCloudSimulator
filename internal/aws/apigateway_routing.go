@@ -35,11 +35,11 @@ func (s *APIGatewayStore) ResolveStage(ctx context.Context, region, api, stage, 
 	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#\x00") || len(path) > 1024 {
 		return result, apiFailure("BadRequestException", "Invalid local REST invocation path.")
 	}
-	segments := apirouting.SplitPath(path)
+	request := apirouting.ParseRequestPath(path)
 	rank := ""
 	found := false
 	for _, resource := range snapshot {
-		params, _, matches := apirouting.MatchPath(resource.Path, segments)
+		params, _, matches := apirouting.MatchPath(resource.Path, request)
 		if !matches {
 			continue
 		}
