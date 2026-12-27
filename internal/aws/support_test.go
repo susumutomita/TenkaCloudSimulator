@@ -1568,10 +1568,17 @@ esac
 			t.Errorf("the Dockerfile has no target %s", target)
 		}
 	}
+	stages := map[string]bool{}
 	for line := range strings.Lines(string(supportImages)) {
-		if strings.HasPrefix(line, "FROM ") && !strings.Contains(line, "@sha256:") {
+		from, ok := strings.CutPrefix(line, "FROM ")
+		if !ok {
+			continue
+		}
+		image, stage, _ := strings.Cut(strings.TrimSpace(from), " AS ")
+		if !strings.Contains(image, "@sha256:") && !stages[image] {
 			t.Errorf("the image can change: %s", line)
 		}
+		stages[stage] = true
 	}
 }
 
