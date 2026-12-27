@@ -17,6 +17,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/claudeplatform"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/organizations"
@@ -180,6 +181,12 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	support, err := supportcases.New(store.Database())
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	codeCatalyst, err := codecatalyst.New(store.Database(), options.CodeCatalyst)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -396,6 +403,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	gateway = &aws.Gateway{Notifications: notifications, CognitoUserPools: cognitoUserPools, CognitoResourceAccount: localCognitoAccount, SimpleDB: simpleDB, SimpleDBScope: simpledb.Scope{Account: "000000000000", Region: "us-east-1"}, AutoScalingPlans: autoScalingPlans, BedrockRuntime: options.BedrockRuntime, ELB: elb, CloudFront: cloudFront, Route53: route53, WAF: waf, SNS: snsTopics, CloudWatchLogs: cloudWatchLogs, CloudWatchMetrics: metrics, Secrets: secrets, DynamoDB: dynamodb, KMS: keys, APIGateway: apiGateway, LambdaPermissions: lambdaPermissions, Store: store, S3: s3, Identities: identities, Parameters: parameters, Queues: queues, Stacks: stacks, Lambdas: lambdas, Roles: roles, Documents: documents}
 	gateway.Support = support
+	gateway.CodeCatalyst = codeCatalyst
 	gateway.ClaudePlatform = claudePlatform
 	if options.commandAPI != nil {
 		gateway.Commands = options.commandAPI()
@@ -575,6 +583,11 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			"operations": aws.SupportOperations(), "protocol": "AWS JSON 1.1", "region": "us-east-1",
 			"scope": "team", "console": showTeamConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
+		}
+		actor, _ := provider.ActorFromContext(r.Context())
+		capabilities["services"].(map[string]any)[codecatalyst.Service] = map[string]any{
+			"operations": aws.CodeCatalystOperations(), "protocol": "REST-JSON", "scope": "team", "console": showTeamConsole && actor.CredentialRole == provider.CredentialOperator,
+			"reference": "/_simulator/docs/codecatalyst.html", "workflowExecution": false, "authorization": "local operator",
 		}
 		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime, showTeamConsole)
 		addRoute53ConsoleCapability(w, r, capabilities)

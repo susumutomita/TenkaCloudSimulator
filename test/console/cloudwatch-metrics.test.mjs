@@ -106,6 +106,7 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
   // Normalize only the exact expressions for the reviewed named views
   // before checking the original unrelated navigation fingerprint.
   const unchanged = [
+    ["service==='codecatalyst'?[{type:'link',text:t('Projects','プロジェクト'),href:'#/codecatalyst'}]:", ""],
     ["service==='claude-platform'?[{type:'link',text:t('Workspaces','ワークスペース'),href:'#/claude-platform'}]:", ""],
     ["href:amplifyHref||kinesisHref", "href:kinesisHref"],
     ["activeHref={amplifyPage?amplifyHref:", "activeHref={"],

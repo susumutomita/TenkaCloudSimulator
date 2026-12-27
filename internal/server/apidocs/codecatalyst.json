@@ -1,0 +1,1276 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Amazon CodeCatalyst",
+    "version": "2022-09-28",
+    "description": "Manage projects in existing spaces and inspect imported workflow metadata. Send uses the local operator session. Never enter a personal access token. Space and project examples refer to demo and sample. Use ListSpaces to find the names available in this database. No account connections or workflow execution."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This simulator"
+    }
+  ],
+  "paths": {
+    "/v1/spaces": {
+      "post": {
+        "operationId": "ListSpaces",
+        "summary": "ListSpaces",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_ListSpaces.html"
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListSpacesRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSpacesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    },
+    "/v1/spaces/{name}": {
+      "get": {
+        "operationId": "GetSpace",
+        "summary": "GetSpace",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_GetSpace.html"
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetSpaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "UpdateSpace",
+        "summary": "UpdateSpace",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_UpdateSpace.html"
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSpaceRequest"
+              },
+              "example": {
+                "description": "Updated"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSpaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DeleteSpace",
+        "summary": "DeleteSpace",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_DeleteSpace.html"
+        },
+        "description": "Only empty spaces may be deleted. Restarting with the original fixture will not restore a deleted space.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSpaceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictException"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    },
+    "/v1/spaces/{spaceName}/projects": {
+      "post": {
+        "operationId": "ListProjects",
+        "summary": "ListProjects",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_ListProjects.html"
+        },
+        "description": "Sorted by name. Filters are unsupported.",
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListProjectsRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      },
+      "put": {
+        "operationId": "CreateProject",
+        "summary": "CreateProject",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_CreateProject.html"
+        },
+        "description": "The local project name is the lowercased display name with spaces replaced by hyphens.",
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectRequest"
+              },
+              "example": {
+                "displayName": "Team Site",
+                "description": "Local project"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateProjectResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictException"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "402": {
+            "$ref": "#/components/responses/ServiceQuotaExceededException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    },
+    "/v1/spaces/{spaceName}/projects/{name}": {
+      "get": {
+        "operationId": "GetProject",
+        "summary": "GetProject",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_GetProject.html"
+        },
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "sample"
+            },
+            "example": "sample"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetProjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "UpdateProject",
+        "summary": "UpdateProject",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_UpdateProject.html"
+        },
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "sample"
+            },
+            "example": "sample"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectRequest"
+              },
+              "example": {
+                "description": "Updated"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateProjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DeleteProject",
+        "summary": "DeleteProject",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_DeleteProject.html"
+        },
+        "description": "Also deletes all imported workflow metadata for this project.",
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "sample"
+            },
+            "example": "sample"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteProjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    },
+    "/v1/spaces/{spaceName}/projects/{projectName}/workflows": {
+      "post": {
+        "operationId": "ListWorkflows",
+        "summary": "ListWorkflows",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_ListWorkflows.html"
+        },
+        "description": "Sorted by ID. Custom sort order is unsupported.",
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          },
+          {
+            "name": "projectName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "sample"
+            },
+            "example": "sample"
+          },
+          {
+            "name": "nextToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListWorkflowsRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListWorkflowsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    },
+    "/v1/spaces/{spaceName}/projects/{projectName}/workflows/{id}": {
+      "get": {
+        "operationId": "GetWorkflow",
+        "summary": "GetWorkflow",
+        "externalDocs": {
+          "url": "https://docs.aws.amazon.com/codecatalyst/latest/APIReference/API_GetWorkflow.html"
+        },
+        "parameters": [
+          {
+            "name": "spaceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "demo"
+            },
+            "example": "demo"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "default": "ea19b496-a377-4501-9f34-946fe5eae154"
+            },
+            "example": "ea19b496-a377-4501-9f34-946fe5eae154"
+          },
+          {
+            "name": "projectName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$",
+              "default": "sample"
+            },
+            "example": "sample"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetWorkflowResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFoundException"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDeniedException"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ListSpacesRequest": {
+        "type": "object",
+        "properties": {
+          "nextToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          }
+        },
+        "additionalProperties": false
+      },
+      "SpaceSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "regionName": {
+            "type": "string",
+            "enum": [
+              "us-west-2",
+              "eu-west-1"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "regionName"
+        ]
+      },
+      "ListSpacesResponse": {
+        "type": "object",
+        "properties": {
+          "nextToken": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpaceSummary"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ValidationException": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "AccessDeniedException": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "GetSpaceResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "regionName": {
+            "type": "string",
+            "enum": [
+              "us-west-2",
+              "eu-west-1"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "regionName"
+        ]
+      },
+      "ResourceNotFoundException": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "UpdateSpaceRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 200,
+            "pattern": "^([a-zA-Z0-9][-a-zA-Z0-9_.,;:/+=?&$% ]*)?$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "description"
+        ]
+      },
+      "UpdateSpaceResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeleteSpaceResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "ConflictException": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "ListProjectsRequest": {
+        "type": "object",
+        "properties": {
+          "nextToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "maxResults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "ListProjectsResponse": {
+        "type": "object",
+        "properties": {
+          "nextToken": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectSummary"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateProjectRequest": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\. ][a-zA-Z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 200,
+            "pattern": "^([a-zA-Z0-9][-a-zA-Z0-9_.,;:/+=?&$% ]*)?$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "displayName"
+        ]
+      },
+      "CreateProjectResponse": {
+        "type": "object",
+        "properties": {
+          "spaceName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "ServiceQuotaExceededException": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ]
+      },
+      "GetProjectResponse": {
+        "type": "object",
+        "properties": {
+          "spaceName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateProjectRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 200,
+            "pattern": "^([a-zA-Z0-9][-a-zA-Z0-9_.,;:/+=?&$% ]*)?$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "description"
+        ]
+      },
+      "UpdateProjectResponse": {
+        "type": "object",
+        "properties": {
+          "spaceName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeleteProjectResponse": {
+        "type": "object",
+        "properties": {
+          "spaceName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "spaceName",
+          "name"
+        ]
+      },
+      "ListWorkflowsRequest": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "WorkflowDefinitionSummary": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      },
+      "WorkflowSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceRepositoryName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "sourceBranchName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "definition": {
+            "$ref": "#/components/schemas/WorkflowDefinitionSummary"
+          },
+          "createdTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUpdatedTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runMode": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "PARALLEL",
+              "SUPERSEDED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INVALID",
+              "ACTIVE"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "sourceRepositoryName",
+          "sourceBranchName",
+          "definition",
+          "createdTime",
+          "lastUpdatedTime",
+          "runMode",
+          "status"
+        ]
+      },
+      "ListWorkflowsResponse": {
+        "type": "object",
+        "properties": {
+          "nextToken": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowSummary"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkflowDefinition": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      },
+      "GetWorkflowResponse": {
+        "type": "object",
+        "properties": {
+          "spaceName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "projectName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-zA-Z0-9]+(?:[-_\\.][a-zA-Z0-9]+)*$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceRepositoryName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "sourceBranchName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "definition": {
+            "$ref": "#/components/schemas/WorkflowDefinition"
+          },
+          "createdTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUpdatedTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runMode": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "PARALLEL",
+              "SUPERSEDED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INVALID",
+              "ACTIVE"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "spaceName",
+          "projectName",
+          "id",
+          "name",
+          "definition",
+          "createdTime",
+          "lastUpdatedTime",
+          "runMode",
+          "status"
+        ]
+      }
+    },
+    "responses": {
+      "ValidationException": {
+        "description": "ValidationException",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationException"
+            }
+          }
+        }
+      },
+      "AccessDeniedException": {
+        "description": "AccessDeniedException",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AccessDeniedException"
+            }
+          }
+        }
+      },
+      "ResourceNotFoundException": {
+        "description": "ResourceNotFoundException",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResourceNotFoundException"
+            }
+          }
+        }
+      },
+      "ConflictException": {
+        "description": "ConflictException",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ConflictException"
+            }
+          }
+        }
+      },
+      "ServiceQuotaExceededException": {
+        "description": "ServiceQuotaExceededException",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ServiceQuotaExceededException"
+            }
+          }
+        }
+      }
+    }
+  }
+}

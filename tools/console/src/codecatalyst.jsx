@@ -9,6 +9,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Link from '@cloudscape-design/components/link';
 import Modal from '@cloudscape-design/components/modal';
 import Pagination from '@cloudscape-design/components/pagination';
 import Select from '@cloudscape-design/components/select';
@@ -262,7 +263,10 @@ export function CodeCatalystProjects({request, onSaving}) {
   return <ContentLayout header={<Header variant="h1"
     description={t('Manage projects in an existing CodeCatalyst space and inspect workflow metadata.',
       '既存の CodeCatalyst スペースでプロジェクトを管理し、ワークフロー情報を確認できます。')}
-    actions={<Button iconName="refresh" ariaLabel={t('Refresh','更新')} loading={!!loading} onClick={() => reload(value => value + 1)}/>}>
+    actions={<SpaceBetween direction="horizontal" size="s" alignItems="center">
+      {data && <Link href="/_simulator/docs/codecatalyst.html">{t('CodeCatalyst API reference','CodeCatalyst API リファレンス')}</Link>}
+      <Button iconName="refresh" ariaLabel={t('Refresh','更新')} loading={!!loading} onClick={() => reload(value => value + 1)}/>
+    </SpaceBetween>}>
     {t('Projects','プロジェクト')}
   </Header>}>
     {!data ? <ReadState error={error}/> : !data.length ? <Alert header={t('No spaces','スペースがありません')}>

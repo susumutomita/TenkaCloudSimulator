@@ -110,7 +110,8 @@ def surfaces(team, sdk):
                 page.screenshot(path=Path(os.environ['SIMULATOR_REPORTS']) / f'codecatalyst-{width}.png', full_page=True)
 
         page.set_viewport_size({'width': 1440, 'height': 900})
-        page.goto(team.endpoint + '/_simulator/docs/codecatalyst.html')
+        page.get_by_role('link', name='CodeCatalyst API reference', exact=True).click()
+        page.wait_for_url(team.endpoint + '/_simulator/docs/codecatalyst.html')
         page.get_by_text('ListProjects', exact=True).first.click()
         button('Test Request (post /v1/spaces/{spaceName}/projects)').click()
         with page.expect_response(lambda r: r.request.method == 'POST' and r.url == target) as sent:
