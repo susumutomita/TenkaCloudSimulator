@@ -9,6 +9,7 @@ import {notificationRulesAvailable} from './codestar-notifications.mjs';
 import {cloudFrontAvailable} from './cloudfront-local.mjs';
 import {elbAvailable} from './elb.mjs';
 import {scalingPlansAvailable} from './autoscaling-plans.mjs';
+import {sakuraAppRunEndpoint} from './sakura-apprun.mjs';
 import {sakuraServerEndpoint} from './sakura-server-read.mjs';
 import {cognitoPasswordAvailable} from './cognito-password.mjs';
 import {healthAppointmentsAdvertised} from './connect-health-appointments.mjs';
@@ -100,6 +101,7 @@ export const SERVICES = Object.freeze([
   {id: 'azure-queue', provider: 'azure', label: 'Queue Storage', route: '/azure-queue', keywords: 'azure storage queue message キュー ストレージ メッセージ'},
   {id: 'azure-blob', provider: 'azure', label: 'Blob Storage', route: '/azure-blob', keywords: 'container blob コンテナー コンテナ ブロブ ストレージ ブロブストレージ'},
   {id: 'azure-arm', provider: 'azure', label: 'Resource Manager', route: '/azure-arm', keywords: 'arm resource group subscription リソース グループ リソースグループ サブスクリプション リソースマネージャー'},
+  {id: 'sakura-apprun', provider: 'sakura', label: 'AppRun', route: '/sakura-apprun', keywords: 'sakura cloud applications shared さくらのクラウド 共用型 アプリケーション'},
   {id: 'sakura-servers', provider: 'sakura', label: 'Servers', route: '/sakura-servers', keywords: 'sakura cloud server metadata さくらのクラウド サーバ メタデータ'},
   {id: 'sakura-disks', provider: 'sakura', label: 'Disks', route: '/sakura-disks', keywords: 'sakura cloud disk configuration storage さくらのクラウド さくら ディスク 構成 ストレージ'},
   {id: 'vmware-cloud', provider: 'vmware', label: 'VMware Cloud on AWS', route: '/vmware-cloud', keywords: 'vmware vmc sddc cluster esxi vcenter クラスター ホスト'},
@@ -226,6 +228,7 @@ export function serviceAvailable(id, capabilities) {
       && ['ListDocuments', 'ListDocumentVersions', 'GetDocument'].every(op => documents.operations.includes(op));
   }
   if (service.provider === 'aws') return !!capabilities.services?.[service.capability];
+  if (id === 'sakura-apprun') return sakuraAppRunEndpoint(capabilities) !== null;
   if (id === 'sakura-servers') return sakuraServerConfiguration(capabilities) !== null;
   if (service.provider === 'sakura') return sakuraConfiguration(capabilities) !== null;
   if (service.provider === 'vmware') return vmwareCloudScope(capabilities) !== null;

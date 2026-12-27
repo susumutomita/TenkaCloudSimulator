@@ -9,7 +9,7 @@ Disk operations and `GET /server`. The original local configuration console uses
 Disk operations and configured owner. Neither the console nor this reference claims
 authenticated real Sakura console fidelity.
 The same opt-in enables [Object Storage](sakura-object-storage.md) with its
-S3-compatible API and the configuration API of [AppRun](sakura-apprun.md). AWS
+S3-compatible API and the configuration API and [console for AppRun](sakura-apprun.md#local-console). AWS
 CreateBucket is not Sakura Object Storage.
 
 ## Explicit startup

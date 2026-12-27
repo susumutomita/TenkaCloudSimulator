@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {appRunClient, sakuraAppRunEndpoint} from '../src/sakura-apprun.mjs';
+import {serviceAvailable, serviceFromHash} from '../src/console-navigation.mjs';
 import {requestFailure} from '../src/request-failure.mjs';
 
 const endpoint = '/_simulator/providers/sakura/cloud/api/apprun/1.0/apprun/api/';
@@ -21,6 +22,11 @@ const failure = status => requestFailure({status, text: '{"error":{"message":"Na
 
 test('AppRun requires the exact local capability and only accepts literal application IDs', async () => {
   const capabilities = {providers: ['sakura'], sakuraAppRun: capability};
+  const route = serviceFromHash('#/sakura-apprun');
+  assert.equal(route, 'sakura-apprun');
+  assert.equal(serviceAvailable(route, capabilities), true);
+  assert.equal(serviceAvailable(route, {...capabilities, consoleScope: {instanceId: 'i-local'}}), false);
+  assert.equal(serviceAvailable(route, {providers: ['sakura'], sakura: capability}), false);
   assert.equal(sakuraAppRunEndpoint(capabilities), endpoint);
   assert.equal(sakuraAppRunEndpoint({...capabilities, providers: ['aws']}), null);
   for (const change of [{console: false}, {service: 'IaaS Disk configuration'}, {endpoint: 'https://other.invalid' + endpoint},
