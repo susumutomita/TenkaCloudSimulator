@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PROVIDERS, SERVICES, serviceAvailable, servicesForProvider, serviceFromHash, hashForService, providerForService, sakuraConfiguration} from '../../tools/console/src/console-navigation.mjs';
+import {PROVIDERS, SERVICES, serviceAvailable, servicesForProvider, serviceFromHash, hashForService, providerForService, sakuraConfiguration, traceCapabilitiesForPrincipal} from '../../tools/console/src/console-navigation.mjs';
 const capabilities={services:{s3:{},ssm:{},iam:{},lambda:{},apigateway:{},cloudformation:{},kms:{},sqs:{},logs:{},secretsmanager:{},dynamodb:{}},cloudStorage:{gcp:{project:'dummy-project'},azure:{account:'dummyaccount'}}};
 test('each provider is the same catalog level and contains only real console routes',()=>{
   assert.deepEqual(PROVIDERS.map(p=>p.id),['aws','gcp','azure','sakura','vmware','rosa']);
@@ -105,6 +105,24 @@ test('Sakura discovery requires explicit provider console capability and fixed n
   assert.equal(serviceAvailable('sakura-disks',{...enabled,providers:['aws']}),false);
   assert.equal(serviceAvailable('sakura-disks',capabilities),false);
   assert.equal(JSON.stringify(enabled),before);
+});
+
+test('Sakura Object Storage navigation requires its own management endpoint',()=>{
+  const id='sakura-object-storage';
+  const scope={service:'Object Storage',console:true,
+    endpoint:'/_simulator/providers/sakura/cloud/zone/is1a/api/objectstorage/1.0/'};
+  const enabled={providers:['sakura'],sakuraObjectStorage:scope};
+  assert.equal(serviceFromHash('#/'+id),id);
+  assert.equal(providerForService(id),'sakura');
+  for(const query of ['Object Storage','バケット','パーミッション'])
+    assert.deepEqual(servicesForProvider('sakura',enabled,query).map(s=>s.id),[id]);
+  const changed={epoch:2,principal:'learner',sakuraObjectStorage:scope};
+  assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal(enabled,1,'other',null)),false);
+  assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal(enabled,2,'other',changed)),false);
+  assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal(enabled,3,'learner',changed)),false);
+  assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal({providers:['sakura']},2,'learner',changed)),true);
+  assert.equal(serviceAvailable(id,{...enabled,sakuraObjectStorage:{...scope,console:false}}),false);
+  assert.equal(serviceAvailable(id,{...enabled,sakuraObjectStorage:{...scope,endpoint:scope.endpoint.replace('is1a','tk1a')}}),false);
 });
 
 test('DynamoDB is a capability-gated AWS console with English/Japanese table navigation',()=>{

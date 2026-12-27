@@ -15,6 +15,18 @@ sakura -X POST $API/isk01/v2/account/keys            # answers the secret once
 sakura -X PUT  $API/fed/v1/buckets/photos -d '{"cluster_id":"isk01"}'
 ```
 
+## Local console
+
+Sign in on loopback as the configured owner and choose **Sakura Cloud → Object Storage**. Select Ishikari (`isk01`) or Tokyo (`tky01`). The site is independent of the IaaS zone. Create the site account first, then create a bucket. A bucket name must be unique across both sites.
+
+Use **View usage** to check the object count and stored bytes reported by the management API. The count includes versions and delete markers. The byte total includes uploaded parts. Create a permission to specify which buckets a client may read or write. Access keys and object transfers remain API operations. The browser never requests a key or signs S3 requests.
+
+Editing a permission replaces all its bucket settings. Before saving, the console reads the permission again and asks you to refresh if it has changed. The management API offers no conditional update. Another client can still write between that read and the update.
+
+Delete all versions, delete markers and incomplete uploads through the data API before deleting a bucket. A deleted name remains reserved through the end of the month in Japan. Deleting a permission also deletes its keys. Deleting a site account removes its permissions and keys and requires an empty bucket list. The console asks for the bucket name, permission ID or account ID before deletion. If a write succeeds but refreshing fails, refresh the list to check the saved state before trying again.
+
+The [public control panel guide](https://manual.sakura.ad.jp/cloud/objectstorage/basic.html) describes the corresponding operations. This is a local view of the supported subset. No authenticated comparison with the hosted control panel was performed.
+
 ## Management API
 
 Prefix `/cloud/zone/is1a/api/objectstorage/1.0/`. The zone in it is a fixed part of the official URL and does not follow `--sakura-zone`. A result is `{"data": …}`, a refusal `{"error": {"code", "message", "trace_id", "errors": […]}}`.
@@ -96,8 +108,8 @@ The `quota` operations answer the simulator's values. The count and size limits 
 
 ## Not implemented
 
-The archive site and plan changes, replication, encryption with a KMS key, metering and charges, virtual-hosted addresses, access logs, a console view, and Terraform checks.
+The archive site and plan changes, replication, encryption with a KMS key, metering and charges, virtual-hosted addresses, access logs, a browser for object contents, and Terraform checks.
 
 ## Verification
 
-`go test ./internal/sakura/objectstorage` covers the decisions. `test/e2e/sakura_object_storage.py` runs the built binary with boto3, restarts it, and checks that another process holds nothing.
+`go test ./internal/sakura/objectstorage` covers the decisions. `test/e2e/sakura_object_storage.py` runs the built binary with boto3, restarts it, and checks that another process holds nothing. `test/e2e/sakura_object_storage_console.py` exercises the management console in Chromium and checks the same bucket with boto3 and the management API.

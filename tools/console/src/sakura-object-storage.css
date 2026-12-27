@@ -1,0 +1,25 @@
+.sakura-object-storage {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sakura-object-storage bdi {white-space:break-spaces}
+.sakura-object-storage .sakura-toolbar {align-items:center}
+.sakura-object-storage .sakura-toolbar h2 {font-size:21px;margin:0 auto 0 0}
+.sakura-object-storage .sakura-toolbar label {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;font-weight:600}
+.sakura-object-storage select {font:inherit;font-weight:400;color:inherit;max-width:100%;min-width:0;background:white;border:1px solid #8194a3;min-height:42px;border-radius:3px;padding:8px}
+.sakura-object-storage .sakura-table-wrap table {table-layout:fixed}
+.sakura-object-storage .sakura-table-wrap th[scope=row] {background:white;font-weight:400;font-size:inherit}
+.sakura-object-storage .sakura-table-wrap th:first-child {width:30%}
+.sakura-object-storage .sakura-table-wrap th:last-child {width:36%}
+.sakura-object-storage .storage-actions {display:flex;flex-wrap:wrap;gap:8px}
+.sakura-object-storage button:is(.sakura-primary,.sakura-danger):disabled {color:#596671;background:#edf0f2;border-color:#c3cbd1}
+.sakura-object-storage button.sakura-danger:hover:enabled {background:#831a1a}
+.sakura-object-storage .sakura-form label input:not([type=checkbox]) {display:block;margin-top:5px;font-weight:400}
+.sakura-object-storage .sakura-form legend {margin:20px 0 0}
+.sakura-object-storage .storage-grants {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid var(--sakura-line)}
+.sakura-object-storage .storage-grants strong {flex:1 1 160px}
+.sakura-object-storage .storage-grants label {display:flex;align-items:center;gap:6px;min-height:40px;margin:0;font-weight:400;cursor:pointer}
+.sakura-object-storage .storage-grants input {width:20px;height:20px;margin:0;accent-color:var(--sakura-accent);cursor:pointer}
+@media(max-width:760px) {
+  .sakura-object-storage .sakura-toolbar label,.sakura-object-storage .storage-grants strong {flex-basis:100%}
+  .sakura-object-storage .sakura-table-wrap :is(th,td):nth-child(3) {max-width:none;word-break:normal}
+  .sakura-object-storage .sakura-table-wrap button {width:100%;padding:6px}
+  .sakura-object-storage .storage-grants {column-gap:10px}
+}

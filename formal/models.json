@@ -81917,6 +81917,287 @@
           "expect_invariant": "Identity"
         }
       ]
+    },
+    {
+      "id": "SakuraObjectStorageConsole",
+      "model": "formal/SakuraObjectStorageConsole.tla",
+      "config": "formal/SakuraObjectStorageConsole.cfg",
+      "bounds": "Two mounts with symbolic opt-in, local endpoint and owner checks. Each can refresh or switch between isk01 and tky01 once. One active task and one delayed reply. Account presence and the presence of a bucket and a permission determine the available actions. Seven management writes and one usage read have symbolic inputs and results.",
+      "properties": [
+        "TypeOK",
+        "Discovery",
+        "CurrentRead",
+        "Projection",
+        "ManagementOnly",
+        "SelectedSite",
+        "SingleAction",
+        "Selection",
+        "CheckedInput",
+        "SameTarget",
+        "CurrentWrite",
+        "Readback"
+      ],
+      "limits": "This model covers console selection, submission and readback. A mount represents the principal and request binding. An overview combines account, quota, bucket and permission reads. One bit represents input validation or an exact delete confirmation. Another represents a matching resource on recheck. Races after that check, HTTP parsing, React, provider authorization, SQLite, quota arithmetic and eventual delivery are outside the model.",
+      "source_scope": [
+        "internal/sakura/control/control.go",
+        "internal/sakura/objectstorage/manage.go",
+        "internal/sakura/objectstorage/store.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/sakura_provider_test.go",
+        "internal/server/server.go",
+        "test/console/navigation.test.mjs",
+        "test/e2e/sakura_object_storage_console.py",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/sakura-console.jsx",
+        "tools/console/src/sakura-object-storage.jsx",
+        "tools/console/src/sakura-object-storage.mjs",
+        "tools/console/test/sakura-object-storage.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "Disabled",
+          "edits": [
+            {
+              "old": "admitted == enabled /\\ local /\\ owner",
+              "new": "admitted == local /\\ owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "ForeignEndpoint",
+          "edits": [
+            {
+              "old": "admitted == enabled /\\ local /\\ owner",
+              "new": "admitted == enabled /\\ owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "NonOwner",
+          "edits": [
+            {
+              "old": "admitted == enabled /\\ local /\\ owner",
+              "new": "admitted == enabled /\\ local",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "PriorIdentity",
+          "edits": [
+            {
+              "old": "current == r.ctx = mount /\\ r.seq = rev",
+              "new": "current == r.seq = rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "PriorSite",
+          "edits": [
+            {
+              "old": "current == r.ctx = mount /\\ r.seq = rev",
+              "new": "current == r.ctx = mount",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "EnrollAfterDenial",
+          "edits": [
+            {
+              "old": "IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "new": "IF a = \"denied\" THEN \"missing\" ELSE IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "DanglingControl",
+          "edits": [
+            {
+              "old": "IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "new": "IF a = \"unknownBucket\" THEN \"both\" ELSE IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "InvalidUsage",
+          "edits": [
+            {
+              "old": "IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "new": "IF a = \"invalidUsage\" THEN \"usage\" ELSE IF a \\in {\"denied\",\"unknownBucket\",\"invalidUsage\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "ForgetSave",
+          "edits": [
+            {
+              "old": "IF k = \"reload\" THEN \"savedFailed\" ELSE \"failed\"",
+              "new": "\"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "ShowKeys",
+          "edits": [
+            {
+              "old": "[] OTHER -> FALSE",
+              "new": "[] OTHER -> op = \"keys\" /\\ page \\in Account",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementOnly"
+        },
+        {
+          "id": "CallDataAPI",
+          "edits": [
+            {
+              "old": "[] OTHER -> FALSE",
+              "new": "[] OTHER -> op = \"data\" /\\ page \\in HasBucket",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementOnly"
+        },
+        {
+          "id": "FixedClusterID",
+          "edits": [
+            {
+              "old": "destination == site",
+              "new": "destination == IF op = \"drop\" THEN \"isk01\" ELSE site",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SelectedSite"
+        },
+        {
+          "id": "Replay",
+          "edits": [
+            {
+              "old": "Submit ==\n    /\\ Active = {}",
+              "new": "Submit ==\n    /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAction"
+        },
+        {
+          "id": "CloseWithBuckets",
+          "edits": [
+            {
+              "old": "\"close\" -> page \\in (Account \\ HasBucket)",
+              "new": "\"close\" -> page \\in Account",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Selection"
+        },
+        {
+          "id": "EditMissingPermission",
+          "edits": [
+            {
+              "old": "\"revoke\"} -> page \\in HasGrant",
+              "new": "\"revoke\"} -> page \\in Account",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Selection"
+        },
+        {
+          "id": "SkipConfirmation",
+          "edits": [
+            {
+              "old": "IF op \\in Deletes THEN valid",
+              "new": "IF op \\in Deletes THEN TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CheckedInput"
+        },
+        {
+          "id": "AllowBadControls",
+          "edits": [
+            {
+              "old": "(op \\in {\"register\",\"usage\"} \\/ valid)",
+              "new": "(op \\in {\"register\",\"usage\",\"edit\"} \\/ valid)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CheckedInput"
+        },
+        {
+          "id": "DeleteReplacement",
+          "edits": [
+            {
+              "old": "(op \\in Deletes \\/ op = \"edit\") => fresh",
+              "new": "op = \"edit\" => fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameTarget"
+        },
+        {
+          "id": "OverwritePermission",
+          "edits": [
+            {
+              "old": "(op \\in Deletes \\/ op = \"edit\") => fresh",
+              "new": "op \\in Deletes => fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameTarget"
+        },
+        {
+          "id": "StaleAcknowledgement",
+          "edits": [
+            {
+              "old": "current == r.ctx = mount\n            rest",
+              "new": "current == TRUE\n            rest",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentWrite"
+        },
+        {
+          "id": "RepeatPost",
+          "edits": [
+            {
+              "old": "rest \\cup {Task(mount,rev,site,\"reload\")}",
+              "new": "rest \\cup {Task(mount,rev,site,\"write\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "FalseSuccess",
+          "edits": [
+            {
+              "old": "IF ok THEN \"saved\" ELSE \"failed\"",
+              "new": "\"saved\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }
