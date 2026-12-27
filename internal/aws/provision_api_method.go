@@ -140,12 +140,6 @@ func gatewayWrites(before, after *gatewayState) []gatewayCall {
 	return calls
 }
 
-// A response code in the provider's description can become a path segment
-// during recovery. Reject malformed maps before deriving any writes.
-func validGatewayCode(key, value string) bool {
-	return len(key) == 3 && key == value && key[0] >= '1' && key[0] <= '5' && key[1] >= '0' && key[1] <= '9' && key[2] >= '0' && key[2] <= '9'
-}
-
 type gatewayTarget struct {
 	emulator *localEmulator
 	region   string
@@ -166,16 +160,16 @@ func (g gatewayTarget) read(ctx context.Context) (*gatewayState, error) {
 	var state gatewayState
 	bad := provision.NewFault("GetMethod", "HttpMethod", "the method or its responses do not match the supported configuration")
 	if json.Unmarshal(data, &state) != nil || state.HTTPMethod != g.method.HttpMethod || state.AuthorizationType != "NONE" ||
-		state.MethodIntegration.Type != "" && state.MethodIntegration.Type != "MOCK" || len(state.MethodResponses) > 16 || len(state.MethodIntegration.IntegrationResponses) > 16 {
+		state.MethodIntegration.Type != "" && state.MethodIntegration.Type != "MOCK" || len(state.MethodResponses) > provision.MethodResponseLimit || len(state.MethodIntegration.IntegrationResponses) > provision.MethodResponseLimit {
 		return nil, bad
 	}
 	for key, response := range state.MethodResponses {
-		if !validGatewayCode(key, response.StatusCode) {
+		if key != response.StatusCode || !provision.IsMethodStatus(key) {
 			return nil, bad
 		}
 	}
 	for key, response := range state.MethodIntegration.IntegrationResponses {
-		if !validGatewayCode(key, response.StatusCode) {
+		if key != response.StatusCode || !provision.IsMethodStatus(key) {
 			return nil, bad
 		}
 	}

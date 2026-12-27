@@ -166,6 +166,11 @@ You can also keep the owners in a Cedar policy file with
 which replaces the default policy. To move a service between the two emulators,
 edit the file. `--print-aws-delegation` lists the resolved owners without starting.
 
+For CloudFormation stacks with REST API mock integrations, a policy can assign
+[API Gateway methods](docs/aws-service-routing.md#update-api-gateway-methods)
+to Tenka. This lets a stack update a path, change response codes and replace
+request templates through the local emulator's API Gateway operations.
+
 Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See
 [the limits of a delegated request](docs/aws-service-routing.md#dispatch-rules).

@@ -462,6 +462,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
+| `AWS::ApiGateway::Method` | [REST API methods with mock integrations](#update-api-gateway-methods), by explicit policy only |
 | `AWS::ApiGateway::Resource` | An update of a stack with [more than three parts in an API path](#update-stacks-with-long-api-paths) |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 | `AWS::CodePipeline::Pipeline` | A pipeline of [Tenka's CodePipeline](aws-codepipeline.md) |
@@ -1005,6 +1006,70 @@ A template that is sent again without a change stays without a change. The first
 update after the creation can contain only the new form of these references if
 it states the value of a parameter, or if the template has characters outside
 ASCII. It changes no resource.
+
+### Update API Gateway methods
+
+The AWS Emulator 1.0.1358 rolls back a stack update that adds a method response.
+After replacing a path, it can also roll back the next update, even a change to
+an unrelated topic. For a REST API with mock integrations, give Tenka the
+[methods](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-method.html)
+in the policy selected by `--aws-delegation-policy`. The following two rules
+extend a policy that otherwise permits the AWS Emulator to provision resources.
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"provision",
+        resource == ResourceType::"AWS::ApiGateway::Method");
+permit (principal == Emulator::"tenka", action == Action::"provision",
+        resource == ResourceType::"AWS::ApiGateway::Method");
+```
+
+Keep the stack, the API and its resources in the AWS Emulator. For deep paths
+use the `AWS::ApiGateway::Resource` rules above as well. Create the stack with
+the selected policy. To return method handling to the AWS Emulator, delete the
+managed stack, remove the two rules and restart with the updated policy before
+creating a new stack. Switching an existing method between owners is unsupported.
+
+Tenka replaces each method in the submitted template with a sealed
+`Custom::TenkaApiGatewayMethod` resource. `GetTemplate` returns the original
+template. The callback checks the stack, then uses the emulator's API Gateway
+REST API. The physical ID is the method ARN,
+`arn:aws:apigateway:REGION::/restapis/API/resources/RESOURCE/methods/VERB`.
+A change of address creates a method at the new address. At the same address,
+Tenka compares [GetMethod](https://docs.aws.amazon.com/apigateway/latest/api/API_GetMethod.html)
+with the previous settings. It avoids adding responses that are already present.
+[PutIntegration](https://docs.aws.amazon.com/apigateway/latest/api/API_PutIntegration.html)
+resets the integration responses on this emulator. Tenka writes the desired
+responses again, then reads the method back before reporting success.
+
+The stack role or caller needs `apigateway:GET` on the method and the corresponding
+`apigateway:PUT`, `apigateway:PATCH` and `apigateway:DELETE` permissions for the
+changes and their cleanup. These include the affected method responses
+(`/responses/CODE`), integration (`/integration`) and integration responses
+(`/integration/responses/CODE`). A partial update attempts to restore the
+previous settings. Separate REST calls can become visible during an update and
+an unavailable emulator can prevent recovery.
+
+The supported properties are bounded as follows.
+
+* `RestApiId` and `ResourceId` must directly reference the REST API and a non-root
+  resource in that same stack. The HTTP method must be a literal GET, POST,
+  PUT, DELETE, PATCH, HEAD, OPTIONS or ANY. Set `AuthorizationType` to `NONE`.
+  `ApiKeyRequired` is optional.
+* Use an [integration](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-apigateway-method-integration.html)
+  of type `MOCK`. Supported settings are `RequestTemplates`, `PassthroughBehavior`
+  and `IntegrationResponses`. A response may have `SelectionPattern`,
+  `ResponseParameters` and `ResponseTemplates`. A method response can declare
+  `ResponseModels` and `ResponseParameters`.
+* Each response list holds up to 16 unique status strings from 100 through 599.
+  Each integration response must have a method response with that status.
+  Maps have up to 64 entries and method properties must fit in 64 KiB.
+  Settings other than the two references must be literal. Unsupported properties
+  fail validation. This option covers stack configuration only.
+
+Run `python3 test/e2e/apigateway_methods.py /absolute/path/to/emulator/port`
+against a disposable local emulator with telemetry off. The test uses two
+policies, reads the methods through the SDK and deletes the stacks.
+`formal/GatewayMethods.tla` checks a finite example with two paths.
 
 ### Builds that a state machine starts
 
