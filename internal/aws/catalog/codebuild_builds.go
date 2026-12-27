@@ -421,9 +421,6 @@ func cbUnservedMember(project map[string]any) string {
 	if retries, _ := Number(project["autoRetryLimit"]); retries != 0 {
 		return "autoRetryLimit"
 	}
-	if cache, set := project["cache"].(map[string]any); set && dataText(cache["type"]) != "NO_CACHE" {
-		return "cache.type"
-	}
 	return ""
 }
 

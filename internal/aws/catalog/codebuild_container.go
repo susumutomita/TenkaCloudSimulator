@@ -433,6 +433,10 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 	}
 	job := &cbContainerJob{image: dataText(environment["image"])}
 	job.privileged = environment["privilegedMode"] == true && containers.Privileged
+	// A build must work without its cache, as the first one of a project does.
+	if cache, _ := project["cache"].(map[string]any); cache != nil && dataText(cache["type"]) != "NO_CACHE" {
+		job.notices = append(job.notices, "cache has no effect: the simulator restores and saves nothing, so every build starts without a cache")
+	}
 	if environment["privilegedMode"] == true && !job.privileged {
 		job.notices = append(job.notices, "privilegedMode has no effect: the simulator was started without --build-privileged")
 	}
