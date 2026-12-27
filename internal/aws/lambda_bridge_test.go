@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cfncallback"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -248,5 +249,39 @@ func TestLambdaCapabilityIgnoresCallerSessionContext(t *testing.T) {
 	}
 	if when, ok := scoped.Deadline(); !ok || when.IsZero() {
 		t.Fatal("execution-role context lost the invocation deadline")
+	}
+}
+
+func TestStackS3RequestIsScopedToDirectLambdaWrites(t *testing.T) {
+	ctx := context.WithValue(t.Context(), sdkIdentityContextKey{}, SDKIdentity{Principal: "caller"})
+	ctx = context.WithValue(ctx, stackS3RequestKey{}, cfncallback.Request{LogicalID: "Parent"})
+	request := cfncallback.Request{
+		Ref:  cfncallback.Ref{StackID: "stack", RequestID: "request", InvocationID: "invocation"},
+		Type: "Create", LogicalID: "Seed",
+	}
+	f := LambdaFunction{Name: "seed", Role: "arn:aws:iam::000000000000:role/executor", Region: "us-east-1"}
+	exchange := (&Gateway{}).stackFunctionExchange(f, request)
+	forged := json.RawMessage(`{"service":"s3","operation":"DeleteObject","parameters":{"Bucket":"versions-test","Key":"object"},"LogicalResourceId":"Other"}`)
+	if reply, err := exchange(ctx, forged); err != nil || !strings.Contains(string(reply), `"code":"InvalidRequest"`) {
+		t.Fatal("guest ownership field was not refused", string(reply), err)
+	}
+	for _, op := range []string{"PutObject", "DeleteObject"} {
+		write := lambdaSDKContext(ctx, "s3", op, &request)
+		if got, ok := stackS3Request(write); !ok || got != request || write.Done() != ctx.Done() {
+			t.Fatalf("%s lost its stack request or cancellation", op)
+		}
+		if _, ok := SDKIdentityFromContext(write); ok {
+			t.Fatal("custom resource kept caller identity")
+		}
+		for _, other := range []context.Context{
+			lambdaSDKContext(write, "s3", op, nil),
+			lambdaSDKContext(ctx, "s3", "GetObject", &request),
+			lambdaSDKContext(ctx, "ssm", "GetParameter", &request),
+			executionRoleContext{write},
+		} {
+			if _, ok := stackS3Request(other); ok {
+				t.Fatal("unrelated request inherited custom resource ownership")
+			}
+		}
 	}
 }
