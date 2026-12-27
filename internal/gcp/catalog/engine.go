@@ -125,6 +125,19 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		if c.Global && (c.Zonal || api.Scope == "zonal") {
 			return nil, fmt.Errorf("GCP catalog %s collection %s is global and zonal, or global in a flat API, whose paths name global", api.Key, c.ID)
 		}
+		if c.Regional && (c.Global || c.Zonal || api.Scope != "location") {
+			return nil, fmt.Errorf("GCP catalog %s collection %s requires a regional location", api.Key, c.ID)
+		}
+		for _, field := range c.Unsupported {
+			if p := model.Schemas[c.Schema].Properties[field]; p == nil || p.ReadOnly || slices.Contains(c.Mutable, field) {
+				return nil, fmt.Errorf("GCP catalog %s collection %s cannot exclude field %s", api.Key, c.ID, field)
+			}
+		}
+		for _, field := range c.FullViewFields {
+			if model.Schemas[c.Schema].Properties[field] == nil {
+				return nil, fmt.Errorf("GCP catalog %s collection %s projects unknown field %s", api.Key, c.ID, field)
+			}
+		}
 		for _, field := range strings.Split(strings.Join(c.Needs, "|"), "|") {
 			if p := model.Schemas[c.Schema].Properties[field]; len(c.Needs) > 0 && (p == nil || p.ReadOnly) {
 				return nil, fmt.Errorf("GCP catalog %s collection %s needs unknown field %s", api.Key, c.ID, field)
@@ -484,6 +497,13 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *binding, rt 
 			return nil, err
 		}
 		q.body = decodedBody.(map[string]any)
+		if c := q.collection(); c != nil {
+			for _, field := range c.Unsupported {
+				if _, set := q.body[field]; set {
+					return nil, invalid("Field %q is not supported by the simulator.", field)
+				}
+			}
+		}
 	} else if len(bytes.TrimSpace(data)) > 0 {
 		return nil, invalid("This method does not accept a request body.")
 	}
@@ -510,6 +530,9 @@ func (e *Engine) authorize(q *request) error {
 	if q.location != "" {
 		if q.bound.Collection != "" && q.collection().Global && q.location != "global" {
 			return invalid("Location %q is not supported: %s exist only in location global.", q.location, q.collection().ID)
+		}
+		if q.bound.Collection != "" && q.collection().Regional && q.location == "global" {
+			return invalid("The %s collection requires a region.", q.collection().ID)
 		}
 		// A flat path says whether it names a zone. An AIP location is a
 		// zone for zonal collections and a region (or global) otherwise,

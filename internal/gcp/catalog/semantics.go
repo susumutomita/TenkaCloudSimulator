@@ -282,6 +282,7 @@ func mustJSON(v any) string {
 // respond wraps a result in a long-running operation when the official method
 // returns one. It is completed unless the collection awaits something.
 func (q *request) respond(result map[string]any, typeName string, tx *sql.Tx) (any, error) {
+	q.projectView(result)
 	if q.flatOperation() {
 		return q.completed(result, tx)
 	}
@@ -567,10 +568,21 @@ func (q *request) settle(tx *sql.Tx, c *Collection, name string, document map[st
 	return c.Settle(q, tx, name, document)
 }
 
+// projectView runs on fresh read results or after a write has been encoded.
+func (q *request) projectView(document map[string]any) {
+	if q.bound.Kind == Get && q.params["view"] == "FULL" {
+		return
+	}
+	for _, field := range q.collection().FullViewFields {
+		delete(document, field)
+	}
+}
+
 // derive runs the collection's Derive hook on every resource about to be returned.
 func (q *request) derive(rows []row) error {
-	if fill := q.collection().Derive; fill != nil {
-		for _, r := range rows {
+	for _, r := range rows {
+		q.projectView(r.Document)
+		if fill := q.collection().Derive; fill != nil {
 			if err := fill(q, q.e.store.db, r); err != nil {
 				return err
 			}

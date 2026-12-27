@@ -57838,7 +57838,7 @@
       "format": "esm"
     },
     "src/gcp-catalog.jsx": {
-      "bytes": 26224,
+      "bytes": 26293,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -66201,7 +66201,7 @@
           "bytesInOutput": 2600
         },
         "src/gcp-catalog.jsx": {
-          "bytesInOutput": 18393
+          "bytesInOutput": 18434
         },
         "src/gcp-compute-operations.jsx": {
           "bytesInOutput": 7152
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5743640
+      "bytes": 5743681
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

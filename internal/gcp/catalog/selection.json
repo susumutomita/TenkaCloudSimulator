@@ -18,6 +18,25 @@
     "projects.locations.operations.get",
     "projects.locations.operations.list"
   ],
+  "apigateway.v1": [
+    "projects.locations.apis.configs.create",
+    "projects.locations.apis.configs.delete",
+    "projects.locations.apis.configs.get",
+    "projects.locations.apis.configs.list",
+    "projects.locations.apis.configs.patch",
+    "projects.locations.apis.create",
+    "projects.locations.apis.delete",
+    "projects.locations.apis.get",
+    "projects.locations.apis.list",
+    "projects.locations.apis.patch",
+    "projects.locations.gateways.create",
+    "projects.locations.gateways.delete",
+    "projects.locations.gateways.get",
+    "projects.locations.gateways.list",
+    "projects.locations.gateways.patch",
+    "projects.locations.operations.get",
+    "projects.locations.operations.list"
+  ],
   "artifactregistry.v1": [
     "projects.locations.operations.get",
     "projects.locations.repositories.create",

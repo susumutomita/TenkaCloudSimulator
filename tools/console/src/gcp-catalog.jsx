@@ -63,6 +63,7 @@ export function rootTemplate(collection) {
   }
   if (place === 'location' && collection.zonal) place = 'zone';
   if (place === 'location' && collection.global) place = 'global';
+  if (place === 'location' && collection.regional) place = 'region';
   return {place, build: (project, value) => parts.map((p, i) => !p.startsWith('{') ? p : i === 1 ? project : value).join('/')};
 }
 

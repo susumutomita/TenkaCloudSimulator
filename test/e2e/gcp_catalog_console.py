@@ -30,7 +30,7 @@ def descriptors_of(team):
     return team.control('GET', team.control('GET', '/_simulator/v1/capabilities')['gcpCatalog']['descriptors'])['apis']
 
 
-def api_gateway(page, team):
+def api_gateway(page, team, audit):
     service = client(team, {'api': 'apigateway.v1'}).projects().locations()
     parent = 'projects/tenkacloud-local/locations/global'
     api = parent + '/apis/ui-api'
@@ -71,6 +71,7 @@ def api_gateway(page, team):
     gateway = regional + '/gateways/ui-gateway'
     expect(page.get_by_role('region', name='Resource JSON')).to_contain_text(gateway)
     assert service.gateways().get(name=gateway).execute(num_retries=0)['apiConfig'] == name
+    audit('api-gateway')
     page.get_by_role('button', name='Back to list').click()
     for collection, key in [('gateways', 'ui-gateway'), ('configs', 'sdk-config'), ('apis', 'ui-api')]:
         kind.select_option(collection)
@@ -274,7 +275,7 @@ def run():
                 expect(page.get_by_text(re.compile('needs instance, which the form cannot collect'))).to_be_visible()
                 expect(page.get_by_role('button', name='Create', exact=True)).to_have_count(0)
                 audit('spanner-read-only')
-                api_gateway(page, team)
+                api_gateway(page, team, audit)
                 page.get_by_label('API', exact=True).select_option(label='AlloyDB for PostgreSQL')
                 expect(page.get_by_role('button', name='sdk-cluster', exact=True)).to_be_visible()
                 # Japanese presentation keeps identifiers and native state.
@@ -299,6 +300,9 @@ def run():
                 methods_in_spec = {op['operationId'] for path in gateway['paths'].values() for op in path.values()}
                 reviewed = next(d['methods'] for d in descriptors if d['name'] == 'apigateway')
                 assert methods_in_spec == {'apigateway.' + method for method in reviewed}
+                schemas = gateway['components']['schemas']
+                assert 'managedService' not in schemas['ApigatewayApi']['properties']
+                assert 'gatewayServiceAccount' not in schemas['ApigatewayApiConfig']['properties']
                 browser.close()
             alloydb.clusters().delete(name=PROJECT + '/clusters/sdk-cluster').execute(num_retries=0)
             try:
