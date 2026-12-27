@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const (
@@ -26,7 +25,7 @@ type dict = map[string]any
 
 type fixture struct {
 	*testing.T
-	db      *sql.DB
+	db      *storagefault.DB
 	subject string
 	now     time.Time
 	objects http.Handler
@@ -37,13 +36,10 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	f := &fixture{T: t, db: store.Database(), subject: "owner", now: time.Now()}
-	f.objects, err = storage.NewProjectHandler(f.db, storage.FactoryConfig{Environment: "test", ExtractSubject: func(context.Context) (string, bool) { return "owner", true },
+	db := storagefault.Open(t)
+	f := &fixture{T: t, db: db, subject: "owner", now: time.Now()}
+	var err error
+	f.objects, err = storage.NewProjectHandler(f.db.DB, storage.FactoryConfig{Environment: "test", ExtractSubject: func(context.Context) (string, bool) { return "owner", true },
 		Projects: []storage.ProjectBinding{{Project: storage.Project{ID: "demo-shop", Number: "100000000001"}, OwnerSubject: "owner"},
 			{Project: storage.Project{ID: "demo-other", Number: "100000000002"}, OwnerSubject: "owner"}}})
 	if err != nil {
@@ -60,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) restart() {
 	f.Helper()
 	var err error
-	f.Engine, err = New(f.db, Config{Environment: "test", Started: func() {},
+	f.Engine, err = New(f.db.DB, Config{Environment: "test", Started: func() {},
 		Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Now: func() time.Time { return f.now },
 		Subject: func(context.Context) (string, bool) { return f.subject, true },
 		Exists:  func(_ *sql.Tx, location, id string) (bool, error) { return location+id == "us-central1greet", nil },
@@ -84,7 +80,7 @@ func (f *fixture) send(code int, to http.Handler, method, path, body string) str
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	to.ServeHTTP(w, r)
+	f.db.Serve(to, w, r)
 	if w.Code != code {
 		f.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, code)
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,7 @@ func (h *harness) send(actor, method, path string, body string, want int) map[st
 	r.Header.Set("Content-Type", "application/json")
 	r = r.WithContext(context.WithValue(r.Context(), actorKey{}, actor))
 	w := httptest.NewRecorder()
-	h.h.ServeHTTP(w, r)
+	storagefault.Serve(h.db, h.h, w, r)
 	if w.Code != want {
 		h.t.Errorf("%s %s returned %d, expected %d: %s", method, path, w.Code, want, w.Body.String())
 		return nil
@@ -62,10 +63,7 @@ func form(scope, product string, count int) string {
 	return string(b)
 }
 func TestRegionalLicenseConfigurationLifecycle(t *testing.T) {
-	store, err := core.New(filepath.Join(t.TempDir(), "license.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := storagefault.Open(t)
 	defer store.Close()
 	db := store.Database()
 	now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)

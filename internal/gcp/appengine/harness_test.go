@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type subjectKey struct{}
@@ -47,10 +47,7 @@ func newHarness(t *testing.T, opts ...options) *harness {
 	if o.path == "" {
 		o.path = filepath.Join(t.TempDir(), "state.db")
 	}
-	store, err := core.New(o.path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := storagefault.OpenAt(t, o.path)
 	t.Cleanup(func() { _ = store.Close() })
 	h := &harness{t: t, db: store.Database(), path: o.path, objects: map[string][]byte{}, now: time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC), runner: o.runner}
 	engine, err := New(store.Database(), h.config())
@@ -108,7 +105,7 @@ func (h *harness) call(subject, method, path string, body any) reply {
 		req = req.WithContext(context.WithValue(req.Context(), subjectKey{}, subject))
 	}
 	recorder := httptest.NewRecorder()
-	h.engine.ServeHTTP(recorder, req)
+	storagefault.Serve(h.db, h.engine, recorder, req)
 	out := reply{status: recorder.Code, raw: recorder.Body.String(), header: recorder.Header()}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out.body)
 	return out
