@@ -245,6 +245,8 @@ Repeat the option with `User.Invite.All` to test how an application handles a
 succeeds, and none creates a guest or sends mail.
 `--tenant-id UUID --organization-permission Organization.Read.All` allows
 reading the verified domain.
+`--tenant-id UUID --group-permission Group.ReadWrite.All` allows searching
+[groups](docs/azure-entra-graph.md#search-groups). The directory has none.
 Readers can list registered service principals and inspect their outgoing
 Graph role assignments. A directory-bound SAML IdP uses the explicitly
 selected Graph signing certificate. The in-process directory supports storing a

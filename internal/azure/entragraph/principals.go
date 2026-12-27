@@ -194,6 +194,9 @@ func (d *Directory) readPrincipals(w http.ResponseWriter, parts []string, raw st
 				if a.organizationGrant != "" {
 					rows = append(rows, d.organizationScope(a))
 				}
+				if a.groupGrant != "" {
+					rows = append(rows, d.groupScope(a))
+				}
 				if a.policyGrant != "" {
 					rows = append(rows, d.policyScope(a))
 				}

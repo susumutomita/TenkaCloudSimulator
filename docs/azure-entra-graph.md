@@ -56,8 +56,8 @@ not UTF-8 have the Graph form there too. A request that the listener itself
 refuses, for example because of its `Host`, gets a 403 without JSON.
 
 Separate Graph and SAML processes do not share state. Registration
-alone establishes no browser session. Groups, group membership, guest users
-and deleting the user are not supported. [Invitations](#invite-a-user) are
+alone establishes no browser session. Creating a [group](#search-groups), group
+membership, guest users and deleting the user are not supported. [Invitations](#invite-a-user) are
 refused. Programs with the fixed
 addresses of Microsoft need a [forwarder](#use-the-public-host-names).
 
@@ -156,6 +156,21 @@ registration command to
 `GET /v1.0/organization?$select=verifiedDomains` returns one tenant with one
 domain. It is the initial and default domain, and the synthetic user's address
 ends with it.
+
+## Search groups
+
+Add `--tenant-id UUID --group-permission Group.ReadWrite.All` to the registration
+command to [search groups](https://learn.microsoft.com/graph/api/group-list?view=graph-rest-1.0)
+and [delete a group](https://learn.microsoft.com/graph/api/group-delete?view=graph-rest-1.0).
+The directory has no groups and cannot create one. A program that looks for
+groups it left behind therefore gets the answer of a tenant without any:
+
+- `GET /v1.0/groups` returns an empty list. It accepts a `$select` list and one
+  equality filter on `displayName`.
+- `GET` and `DELETE` on `/v1.0/groups/{id}` return 404.
+
+Creating a group gets a 403 even with the permission, where a real tenant
+creates it.
 
 ## Instantiate a non-gallery application
 

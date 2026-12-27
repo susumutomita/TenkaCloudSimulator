@@ -24,6 +24,7 @@ var furtherPermissions = []struct {
 	{"User.Read.All", func(g *grant) { g.users = true }, func(a *application) { a.userGrant = id() }},
 	{"User.Invite.All", func(g *grant) { g.invite = true }, func(a *application) { a.inviteGrant = id() }},
 	{"Organization.Read.All", func(g *grant) { g.organization = true }, func(a *application) { a.organizationGrant = id() }},
+	{"Group.ReadWrite.All", func(g *grant) { g.groups = true }, func(a *application) { a.groupGrant = id() }},
 	{"Policy.ReadWrite.ApplicationConfiguration", func(g *grant) { g.policy = PolicyReadWriteApplicationConfiguration }, func(a *application) {
 		a.policyGrant, a.policyPermission = id(), PolicyReadWriteApplicationConfiguration
 	}},

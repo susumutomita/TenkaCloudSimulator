@@ -206,7 +206,7 @@ func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) 
 
 // operate serves one operation for a caller that is known.
 func (d *Directory) operate(w http.ResponseWriter, r *http.Request, path, media string, body []byte, grant grant, admin bool) {
-	if d.policyOperation(w, r, path, media, body, grant, admin) {
+	if d.policyOperation(w, r, path, media, body, grant, admin) || d.groupOperation(w, r, path, body, grant, admin) {
 		return
 	}
 	if r.Method == "GET" {
@@ -413,7 +413,7 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 		if parts[0] == "servicePrincipals" && parts[2] == "appRoleAssignments" {
 			values, ok := object(body, "principalId", "resourceId", "appRoleId")
 			permission := field(values["appRoleId"])
-			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || (!supportedRole(permission) && permission != AppRoleAssignmentReadWriteAll && !policyPermission(permission) && permission != UserReadAll && permission != UserInviteAll && permission != OrganizationReadAll) {
+			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || (!supportedRole(permission) && permission != AppRoleAssignmentReadWriteAll && !policyPermission(permission) && permission != UserReadAll && permission != UserInviteAll && permission != OrganizationReadAll && permission != GroupReadWriteAll) {
 				refuse(w, 400)
 				return
 			}
@@ -446,6 +446,15 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 					}
 					a.organizationGrant = id()
 					respond(w, 201, d.organizationScope(a))
+					return
+				}
+				if permission == GroupReadWriteAll {
+					if a.assignmentID == "" || a.groupGrant != "" {
+						refuse(w, 409)
+						return
+					}
+					a.groupGrant = id()
+					respond(w, 201, d.groupScope(a))
 					return
 				}
 				if policyPermission(permission) {
