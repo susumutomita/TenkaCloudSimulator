@@ -726,6 +726,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                             'TemplateAsActualPath'},
  'RESTRouteMatching': {'AllowEmptyGreedy',
                        'BadRejectedScore',
+                       'DropGreedySuffix',
                        'FirstDuplicateCaptureWins',
                        'IgnoreLiteral',
                        'LoseSpecificity',

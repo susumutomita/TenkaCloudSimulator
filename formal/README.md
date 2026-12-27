@@ -453,12 +453,14 @@ concrete native/browser obligations.
 
 ## Independent REST route and proxy-event boundaries
 
-RESTRouteMatching checks nine pre-tokenized template cases and eleven request
-segment carriers in one evaluation step: literal constraints, exact or nonempty
-greedy cardinality, literal score, actual captures (including final duplicate
-name wins), and rejected-result shape. Its independent accepted-pair/value oracle
-covers root, interior empty/dot/escaped data, invalid unnamed captures and
-nonterminal greedy templates. It does not parse raw template/path bytes or prove
+RESTRouteMatching checks nine pre-tokenized templates against eleven request
+paths, each with zero, one or two trailing slashes. The slashes affect only
+the value of a nonempty greedy capture. They leave the route choice, literal
+score and single-segment captures unchanged. The independent oracle checks
+which pairs match, their capture values (including the last value for a
+repeated name) and the shape of a rejected result. Cases include the root,
+interior empty, dot and escaped segments, unnamed captures and nonterminal
+greedy templates. The model does not parse raw template/path bytes or prove
 SplitPath, URL decoding, method/ANY selection, global best-route tie rules,
 provider dispatch, deployment routing or Go refinement.
 
@@ -472,22 +474,11 @@ case-fold/sorting, all prefix strings, host token authentication, snapshots of
 mutable native inputs or implementation refinement. Native tests independently
 cover those concrete contracts. The model emits no guest event on refusal.
 
-Both exact source scopes are protected: path.go for route matching and event.go
-for event projection. Generic RESTDeploymentSnapshot and ProviderPath properties
-are not substituted for these contracts. All fourteen properties and sixteen
-literal sensitivity IDs are mandatory. Each scoped negative actually exited12
-with its exact named semantic invariant and a transition trace; both baselines
-completed (100 and145 distinct states). These scoped results and unchanged
-model/CFG relocation bytes do not certify later rewritten Go files or the new
-full230-case/current-HEAD integration. CHECK_DEADLOCK FALSE permits the deliberate
-one-evaluation horizon; there are no liveness claims.
-
-The CFGs were normalized mechanically from the independently checked named-list
-continuation into canonical INVARIANT lines. Ordered properties, constants and
-behavior declarations remain identical; both TLA files remain byte-identical.
-The two baselines and all16 controls were rerun after this CFG-byte change and
-passed. The original strict CFG parser is unchanged; no named-continuation,
-view/constraint/substitution exception was added.
+The gate protects the exact source bindings for `path.go` (route matching) and
+`event.go` (event projection). Together these models require fourteen properties
+and seventeen mutation controls. In particular, dropping the trailing slashes
+from a greedy capture must violate `CaptureFidelity`. Both models use
+`CHECK_DEADLOCK FALSE` for a single evaluation and make no liveness claims.
 
 ## Explicit native wire-object projection
 

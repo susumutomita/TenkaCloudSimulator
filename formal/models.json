@@ -3280,7 +3280,7 @@
         "RejectedShape",
         "InvalidTemplateRejected"
       ],
-      "limits": "Nine pre-tokenized templates and eleven request segment carriers only. No raw template lexer/SplitPath byte parsing, URL percent decoding, method/ANY precedence, provider-prefix dispatch, deployment selection, Go refinement or unbounded languages. Greedy values represented as sequences before slash joining; duplicate capture names final-slot wins. This helper does not choose globally highest score.",
+      "limits": "Nine pre-tokenized templates and eleven request segment carriers, each with zero, one or two trailing slashes. No raw template lexer/SplitPath byte parsing, URL percent decoding, method/ANY precedence, provider-prefix dispatch, deployment selection, Go refinement or unbounded languages. Greedy values represented as sequences before slash joining. Duplicate capture names use the final slot. This helper does not choose globally highest score.",
       "model": "formal/RESTRouteMatching.tla",
       "config": "formal/RESTRouteMatching.cfg",
       "source_scope": [
@@ -3324,8 +3324,19 @@
           "id": "TruncateGreedy",
           "edits": [
             {
-              "old": "THEN SubSeq(ps,i,Len(ps)) ELSE",
-              "new": "THEN <<ps[i]>> ELSE",
+              "old": "THEN SubSeq(ps,i,Len(ps))",
+              "new": "THEN <<ps[i]>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureFidelity"
+        },
+        {
+          "id": "DropGreedySuffix",
+          "edits": [
+            {
+              "old": "SubSeq(ps,i,Len(ps)) \\o suffix",
+              "new": "SubSeq(ps,i,Len(ps))",
               "count": 1
             }
           ],
