@@ -4,10 +4,10 @@ Sakura is **disabled by default**. This optional provider implements local IaaS
 API 1.1 configuration records: disks, servers, and the
 [network and shared resources](#network-and-shared-resources) beside them. It does
 not allocate storage, create VMs, boot an OS, move packets, provide SSH/block I/O,
-or report physical `Availability`. The local Scalar reference documents the five
-Disk operations and `GET /server`. The original local configuration console uses the
-Disk operations and configured owner. Neither the console nor this reference claims
-authenticated real Sakura console fidelity.
+or report physical `Availability`. The Disk reference covers five Disk operations and
+`GET /server`. The [network console](#network-console) has a separate Scalar
+reference. The local views follow public documentation. We have not compared
+them with an authenticated Sakura console.
 The same opt-in enables [Object Storage](sakura-object-storage.md) with its
 [management console](sakura-object-storage.md#local-console) and S3-compatible API and the configuration API and [console for AppRun](sakura-apprun.md#local-console). AWS
 CreateBucket is not Sakura Object Storage.
@@ -91,6 +91,39 @@ fields, Availability, and an update example containing Description null. This
 local slice requires Plan4/SizeMB20480 for empty metadata creation, rejects null
 descriptions, and omits physical/readiness fields. No live-cloud differential
 comparison is implied by using the same endpoint names.
+
+## Network console
+
+Sign in as the configured owner and choose **Sakura Cloud → Network**. The
+console uses the same fixed zone and SQLite records as the native API.
+
+1. Choose **Bridge** under **Resource type** and create a bridge. Create a
+   **Switch** and select the bridge on the switch's detail page.
+2. Create a **Packet filter**. Add rules in evaluation order. The simulator
+   stores the order without applying any rules to traffic. If another editor
+   changed the rules, use **Refresh** to review their changes before editing.
+3. Choose **Interface** and enter an existing local server ID. To obtain one,
+   send `POST /server` to the local IaaS API with
+   `{"Server":{"Name":"web","ServerPlan":{"CPU":2,"MemoryMB":4096}}}`
+   and use `Server.ID` from the response. The optional read-only server
+   console can stay disabled. **User IP address** is a note.
+   Connect the interface to the switch and the packet filter. Only the first
+   interface on a server can use the shared segment instead of a switch.
+4. Disconnect the interface and the bridge before deleting the switch.
+   Confirm each deletion by entering the resource ID. Refresh reads the
+   current configuration without repeating a write.
+
+**API reference** opens `/_simulator/docs/sakura-network.html`. It documents the
+console fields for 20 list, create, get, update and delete operations, plus
+seven connection operations. **Test Request → Send Request** uses your local
+session and adds the public Basic marker. Writes affect the same exercise state.
+The network view excludes notes, icons, SSH keys and advanced switch settings.
+The native API supports additional fields and paths listed below.
+
+See Sakura's [switch](https://manual.sakura.ad.jp/cloud/network/switch/router-switch.html),
+[NIC](https://manual.sakura.ad.jp/cloud/server/nic.html) and
+[packet filter](https://manual.sakura.ad.jp/cloud/network/packet-filter-instruction.html)
+instructions and the [Interface API](https://manual.sakura.ad.jp/cloud-api/1.1/interface/).
 
 ## Network and shared resources
 
