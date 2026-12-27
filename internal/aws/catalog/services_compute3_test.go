@@ -489,6 +489,9 @@ func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
 	// Documented rule: every group and queue must be ACTIVE first.
 	group := pcsGroupInput("merge", "busy")
 	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 200, "")
+	// A retry of the update above only answers with the cluster as it is now.
+	expect(t, h.json1("pcs", "UpdateCluster", update), 200, "")
+	update["clientToken"] = "update-token-2"
 	expect(t, h.json1("pcs", "UpdateCluster", update), 400, "ConflictException")
 }
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entragraph"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -137,7 +138,7 @@ func TestHostedAssignedDirectorySAML(t *testing.T) {
 	check := func(denied bool, before func()) {
 		t.Helper()
 		claims, email := hostedDirectorySignIn(t, "Entra", "openid email", map[string]string{"email": entraidp.EmailClaimURI}, 200, nil, directoryLogin{access: access, beforeSubmit: before, denied: denied, pin: pin})
-		if !strings.Contains(email, tenant) || !strings.Contains(email, user) || (!denied && claims["email"] != email) || (denied && claims != nil) {
+		if !strings.HasSuffix(email, "@"+entraclaims.SyntheticDomain(tenant)) || !strings.Contains(email, user) || (!denied && claims["email"] != email) || (denied && claims != nil) {
 			t.Fatal("directory identity mismatch")
 		}
 	}
