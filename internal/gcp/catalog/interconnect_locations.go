@@ -54,9 +54,9 @@ func (q *request) locationDocument(row interconnectLocation) map[string]any {
 // A cursor belongs to this running team authority and to the exact read query.
 // The data set is finite; checking the possible continuation offsets also
 // rejects a well-formed token for any other path, page size or principal.
-func (q *request) locationCursor(next int, size int64, order string) string {
-	mac := hmac.New(sha256.New, q.e.interconnectPageKey)
-	fmt.Fprintf(mac, "%s\x00%s\x00%s\x00%d\x00%s\x00%d", q.subject, q.project, q.bound.Collection, size, order, next)
+func (q *request) locationCursor(next int, size int64, selector string) string {
+	mac := hmac.New(sha256.New, q.e.directoryPageKey)
+	fmt.Fprintf(mac, "%s\x00%s\x00%s\x00%s\x00%d\x00%s\x00%d", q.subject, q.project, q.b.api.Key, q.path, size, selector, next)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
@@ -88,11 +88,27 @@ func (q *request) readInterconnectLocation() (any, error) {
 	if order != "" && order != "name" {
 		return nil, invalid("Only name ordering is supported for this directory.")
 	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, q.locationDocument(row))
+	}
+	out, err := q.directoryPage(items, "items", size, order)
+	if err != nil {
+		return nil, err
+	}
+	out["selfLink"] = q.link(q.path)
+	defaults(q.b.model.Schemas[q.method.Response], out)
+	return out, nil
+}
+
+// directoryPage is for small immutable directories. The selector includes
+// the order or filter that determines which rows belong to this result.
+func (q *request) directoryPage(rows []map[string]any, field string, size int64, selector string) (map[string]any, error) {
 	start := 0
 	if raw, present := q.params["pageToken"]; present {
 		token, _ := raw.(string)
 		for i := 1; i < len(rows); i++ {
-			if hmac.Equal([]byte(token), []byte(q.locationCursor(i, size, order))) {
+			if hmac.Equal([]byte(token), []byte(q.locationCursor(i, size, selector))) {
 				start = i
 				break
 			}
@@ -102,14 +118,9 @@ func (q *request) readInterconnectLocation() (any, error) {
 		}
 	}
 	end := min(start+int(size), len(rows))
-	items := make([]any, 0, end-start)
-	for _, row := range rows[start:end] {
-		items = append(items, q.locationDocument(row))
-	}
-	out := map[string]any{"items": items, "selfLink": q.link(q.path)}
-	defaults(q.b.model.Schemas[q.method.Response], out)
+	out := map[string]any{field: rows[start:end]}
 	if end < len(rows) {
-		out["nextPageToken"] = q.locationCursor(end, size, order)
+		out["nextPageToken"] = q.locationCursor(end, size, selector)
 	}
 	return out, nil
 }
