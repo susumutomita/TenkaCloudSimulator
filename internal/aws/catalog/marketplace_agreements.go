@@ -49,9 +49,11 @@ var marketplaceEntitlements = &Service{
 // Each non-deletable product holds at most one record. Both views of access
 // derive from this row, including at expiry, so no job or second write can
 // leave the seller granting access after the agreement has ended.
+// Index valid documents only. A damaged draft must not prevent startup or
+// make unrelated products unavailable. Catalog still reports the damaged row.
 const marketplaceAgreementSchema = `
 CREATE UNIQUE INDEX IF NOT EXISTS aws_mpc_product_code
- ON aws_mpc_entities(region, json_extract(details,'$.Description.ProductCode'));
+ ON aws_mpc_entities(region, json_extract(details,'$.Description.ProductCode')) WHERE json_valid(details);
 CREATE TABLE IF NOT EXISTS aws_mp_trials(
  product TEXT PRIMARY KEY NOT NULL REFERENCES aws_mpc_entities(id),
  code TEXT NOT NULL UNIQUE,
@@ -163,7 +165,8 @@ func (q *request) mpaCreate(tx *sql.Tx, now int64) (map[string]any, error) {
 	}
 	var used bool
 	err := tx.QueryRowContext(q.ctx, `SELECT id, EXISTS(SELECT 1 FROM aws_mp_trials WHERE product=e.id)
-        FROM aws_mpc_entities e WHERE region=? AND type=? AND json_extract(details,'$.Description.ProductCode')=?
+        FROM aws_mpc_entities e WHERE region=? AND type=? AND json_valid(details)
+        AND json_extract(details,'$.Description.ProductCode')=?
         AND json_extract(details,'$.Description.Visibility')='Draft'`, q.region, mpcType, code).Scan(&a.product, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &fault{kind: "notfound", message: "The local trial proposal does not exist."}
