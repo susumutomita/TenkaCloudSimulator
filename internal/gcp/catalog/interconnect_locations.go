@@ -117,7 +117,7 @@ func (q *request) directoryPage(rows []map[string]any, field string, size int64,
 			return nil, invalid("Invalid or stale location page token.")
 		}
 	}
-	end := min(start+int(size), len(rows))
+	end := start + int(min(size, int64(len(rows)-start)))
 	out := map[string]any{field: rows[start:end]}
 	if end < len(rows) {
 		out["nextPageToken"] = q.locationCursor(end, size, selector)

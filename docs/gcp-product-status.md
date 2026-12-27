@@ -161,8 +161,8 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves the products marked "Implemented in part" and none of the
-others.
+The simulator serves the operations listed for products marked "Implemented in
+part" or "Configuration records only".
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,8 +72,8 @@ func (q *request) readCloudLocation() (any, error) {
 		return nil, &status{"NOT_FOUND", "Cloud location not found in the local directory."}
 	}
 	size, _ := q.params["pageSize"].(int64)
-	if size < 0 {
-		return nil, invalid("pageSize must not be negative.")
+	if size < 0 || size > math.MaxInt32 {
+		return nil, invalid("pageSize must be between 0 and %d.", math.MaxInt32)
 	}
 	if size == 0 {
 		size = defaultPageSize

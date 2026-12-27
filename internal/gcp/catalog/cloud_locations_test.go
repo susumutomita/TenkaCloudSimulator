@@ -38,7 +38,12 @@ func TestCloudLocationDirectory(t *testing.T) {
 	if rows := h.ok("GET", root+"?filter=cloud_provider=CLOUD_PROVIDER_AWS", nil)["cloudLocations"].([]any); len(rows) != 0 {
 		t.Fatal(rows)
 	}
-	expect(t, h.call("owner", "GET", root+"?pageSize=-1", nil), 400, "INVALID_ARGUMENT")
+	for _, size := range []string{"-1", "2147483648"} {
+		expect(t, h.call("owner", "GET", root+"?pageSize="+size, nil), 400, "INVALID_ARGUMENT")
+	}
+	if rows := h.ok("GET", root+"?pageSize=2147483647", nil)["cloudLocations"].([]any); len(rows) != 9 {
+		t.Fatal(rows)
+	}
 	expect(t, h.call("owner", "GET", root+"/gcp-europe-west1", nil), 404, "NOT_FOUND")
 	expect(t, h.call("owner", "GET", root+":search", nil), 501, "UNIMPLEMENTED")
 }
