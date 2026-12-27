@@ -11,6 +11,7 @@ import {elbAvailable} from './elb.mjs';
 import {scalingPlansAvailable} from './autoscaling-plans.mjs';
 import {sakuraServerEndpoint} from './sakura-server-read.mjs';
 import {cognitoPasswordAvailable} from './cognito-password.mjs';
+import {codeCatalystAdvertised} from './codecatalyst.mjs';
 import {claudeAdvertised} from './claude-client.mjs';
 import {supportAdvertised} from './support-client.mjs';
 import {route53ConsoleAdvertised} from './route53-console.mjs';
@@ -59,6 +60,7 @@ export const SERVICES = Object.freeze([
   {id: 'autoscaling-plans', provider: 'aws', label: 'AWS Auto Scaling Plans', capability: 'autoscaling-plans', route: '/autoscaling-plans', keywords: 'scaling plans capacity dynamodb スケーリングプラン テーブル 容量'},
   {id: 'route53', provider: 'aws', label: 'Route 53', capability: 'route53', route: '/route53', keywords: 'dns hosted zones records ptr reverse lookup 公開ホストゾーン 逆引き レコード'},
   {id: 'cognito-idp', provider: 'aws', label: 'Amazon Cognito', capability: 'cognito-idp', route: '/cognito-idp', keywords: 'user pool application password sign in register ユーザープール 利用者 登録 サインイン'},
+  {id: 'codecatalyst', provider: 'aws', label: 'Amazon CodeCatalyst', capability: 'codecatalyst', route: '/codecatalyst', keywords: 'spaces projects workflows スペース プロジェクト ワークフロー'},
   {id: 'claude-platform', provider: 'aws', label: 'Claude Platform on AWS', capability: 'aws-external-anthropic', route: '/claude-platform', keywords: 'anthropic workspaces local inference クロード ワークスペース ローカル推論'},
   {id: 'support', provider: 'aws', label: 'AWS Support', capability: 'support', route: '/support', keywords: 'support cases communication attachments サポート ケース メッセージ 添付ファイル'},
   {id: 'simpledb', provider: 'aws', label: 'SimpleDB', capability: 'simpledb', route: '/simpledb', keywords: 'database domain item attributes conditional データベース ドメイン 項目 属性'},
@@ -189,6 +191,7 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'autoscaling-plans') return scalingPlansAvailable(capabilities);
   if (id === 'route53') return route53ConsoleAdvertised(capabilities);
   if (id === 'cognito-idp') return cognitoPasswordAvailable(capabilities) || capabilities.emulatorResources?.[id] === 'all';
+  if (id === 'codecatalyst') return codeCatalystAdvertised(capabilities);
   if (id === 'claude-platform') return claudeAdvertised(capabilities);
   if (id === 'support') return supportAdvertised(capabilities);
   if (id === 'cloudwatch') {
