@@ -52,9 +52,9 @@
           "401": {
             "description": "Invalid or expired team session",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthenticationError"
                 }
               }
             }
@@ -141,9 +141,9 @@
           "401": {
             "description": "Invalid or expired team session",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthenticationError"
                 }
               }
             }
@@ -249,9 +249,9 @@
           "401": {
             "description": "Invalid or expired team session",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthenticationError"
                 }
               }
             }
@@ -446,6 +446,18 @@
         "additionalProperties": false,
         "required": [
           "message"
+        ]
+      },
+      "AuthenticationError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       }
     }

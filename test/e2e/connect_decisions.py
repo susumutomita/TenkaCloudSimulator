@@ -48,6 +48,9 @@ def local(team, path=INSTANCES, body=None, status=200, token=None, principal=Non
             return json.loads(data)
         if status in (401, 403):
             assert SKU.encode() not in data and b'revision' not in data
+            if status == 401:
+                assert response.headers.get_content_type() == 'application/json'
+                assert json.loads(data) == {'error': 'A valid simulator access token is required'}
         elif status == 409:
             assert json.loads(data)['message']
 
