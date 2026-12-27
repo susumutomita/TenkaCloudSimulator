@@ -1,0 +1,38 @@
+{
+ "api": "apigateway.v1",
+ "steps": [
+  {"call": "projects.locations.apis.create", "args": {"parent": "projects/tenkacloud-local/locations/global", "apiId": "catalog"}, "body": {"displayName": "Catalog"}, "save": {"api": "response.name", "op": "name"}, "expect": {"done": true, "response.name": "projects/tenkacloud-local/locations/global/apis/catalog"}},
+  {"call": "projects.locations.operations.get", "args": {"name": "${op}"}, "expect": {"done": true, "response.name": "${api}"}},
+  {"call": "projects.locations.operations.list", "args": {"name": "projects/tenkacloud-local/locations/global"}, "expect": {"operations#count": 1, "operations[0].name": "${op}"}},
+  {"call": "projects.locations.apis.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"apis#count": 1, "apis[0].name": "${api}"}},
+  {"call": "projects.locations.apis.patch", "args": {"name": "${api}", "updateMask": "displayName"}, "body": {"displayName": "Item catalog"}, "expect": {"done": true, "response.name": "${api}"}},
+  {"call": "projects.locations.apis.configs.create", "args": {"parent": "${api}", "apiConfigId": "items-v1"}, "body": {"openapiDocuments": [{"document": {"path": "api.json", "contents": "eyJzd2FnZ2VyIjoiMi4wIiwiaW5mbyI6eyJ0aXRsZSI6IkNhdGFsb2ciLCJ2ZXJzaW9uIjoiMSJ9LCJwYXRocyI6eyIvaXRlbXMiOnsiZ2V0Ijp7Im9wZXJhdGlvbklkIjoibGlzdEl0ZW1zIiwicmVzcG9uc2VzIjp7IjIwMCI6eyJkZXNjcmlwdGlvbiI6Ikl0ZW1zIn19fX19fQ=="}}]}, "save": {"config": "response.name"}, "expect": {"done": true, "response.name": "${api}/configs/items-v1"}},
+  {"call": "projects.locations.apis.configs.list", "args": {"parent": "${api}"}, "expect": {"apiConfigs#count": 1, "apiConfigs[0].name": "${config}"}},
+  {"call": "projects.locations.apis.configs.patch", "args": {"name": "${config}", "updateMask": "displayName"}, "body": {"displayName": "Items v1"}, "expect": {"done": true, "response.name": "${config}"}},
+  {"call": "projects.locations.gateways.create", "args": {"parent": "projects/tenkacloud-local/locations/us-central1", "gatewayId": "storefront"}, "body": {"apiConfig": "${config}"}, "save": {"gateway": "response.name"}, "expect": {"done": true, "response.name": "projects/tenkacloud-local/locations/us-central1/gateways/storefront"}},
+  {"call": "projects.locations.gateways.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1"}, "expect": {"gateways#count": 1, "gateways[0].apiConfig": "${config}"}},
+  {"call": "projects.locations.gateways.patch", "args": {"name": "${gateway}", "updateMask": "displayName"}, "body": {"displayName": "Storefront"}, "expect": {"done": true, "response.name": "${gateway}"}},
+  {"call": "projects.locations.apis.configs.delete", "args": {"name": "${config}"}, "error": "FAILED_PRECONDITION", "status": 400},
+  {"call": "projects.locations.apis.delete", "args": {"name": "${api}"}, "error": "FAILED_PRECONDITION", "status": 400},
+  {"call": "projects.locations.apis.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.gateways.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.gateways.list", "args": {"parent": "projects/other-project/locations/us-central1"}, "error": "PERMISSION_DENIED", "status": 403}
+ ],
+ "isolation": [
+  {"call": "projects.locations.apis.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"apis#count": 0}},
+  {"call": "projects.locations.gateways.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1"}, "expect": {"gateways#count": 0}}
+ ],
+ "after_restart": [
+  {"call": "projects.locations.apis.get", "args": {"name": "${api}"}, "expect": {"displayName": "Item catalog"}},
+  {"call": "projects.locations.apis.configs.get", "args": {"name": "${config}", "view": "FULL"}, "expect": {"displayName": "Items v1", "openapiDocuments#count": 1, "openapiDocuments[0].document.path": "api.json", "openapiDocuments[0].document.contents": "eyJzd2FnZ2VyIjoiMi4wIiwiaW5mbyI6eyJ0aXRsZSI6IkNhdGFsb2ciLCJ2ZXJzaW9uIjoiMSJ9LCJwYXRocyI6eyIvaXRlbXMiOnsiZ2V0Ijp7Im9wZXJhdGlvbklkIjoibGlzdEl0ZW1zIiwicmVzcG9uc2VzIjp7IjIwMCI6eyJkZXNjcmlwdGlvbiI6Ikl0ZW1zIn19fX19fQ=="}},
+  {"call": "projects.locations.gateways.get", "args": {"name": "${gateway}"}, "expect": {"displayName": "Storefront", "apiConfig": "${config}"}}
+ ],
+ "cleanup": [
+  {"call": "projects.locations.gateways.delete", "args": {"name": "${gateway}"}, "expect": {"done": true}},
+  {"call": "projects.locations.gateways.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1"}, "expect": {"gateways#count": 0}},
+  {"call": "projects.locations.apis.configs.delete", "args": {"name": "${config}"}, "expect": {"done": true}},
+  {"call": "projects.locations.apis.configs.list", "args": {"parent": "${api}"}, "expect": {"apiConfigs#count": 0}},
+  {"call": "projects.locations.apis.delete", "args": {"name": "${api}"}, "expect": {"done": true}},
+  {"call": "projects.locations.apis.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"apis#count": 0}}
+ ]
+}

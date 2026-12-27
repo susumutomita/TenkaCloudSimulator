@@ -170,6 +170,13 @@ type Collection struct {
 	// Global leaves location global as the only one of the collection, where
 	// the service documents it although the official path takes any location.
 	Global bool
+	// Regional limits a locations/{location} collection to configured regions.
+	Regional bool
+	// FullViewFields are returned only by get with view=FULL. An operation
+	// records the basic response so it does not retain a second copy.
+	FullViewFields []string
+	// Unsupported names request fields excluded from both writes and the form.
+	Unsupported []string
 }
 
 // Reference is a field path that names other resources of the same API.

@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803);
-  the rows of #323, #352, #370 and #392 include subsequent changes.
+  the rows of #323, #352, #370, #392 and API Gateway include subsequent changes.
 - Product names come from the issues linked from #317 and from the Google Cloud
   section of the
   [Google Cloud services summary](https://cloud.google.com/terms/services), last
@@ -53,8 +53,8 @@ involve. It is not a plan.
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
 | Implemented in part | 18 | 9 | 27 |
-| Configuration records only | 60 | 0 | 60 |
-| Not started | 3 | 72 | 75 |
+| Configuration records only | 60 | 1 | 61 |
+| Not started | 3 | 71 | 74 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -214,7 +214,7 @@ others.
 | AI/ML | Firebase AI Logic | Not started | Relay and settings for Gemini in applications | [firebasevertexai v1beta](https://firebasevertexai.googleapis.com/$discovery/rest?version=v1beta) (outside the pinned package) |
 | API Management | Apigee | Not started | API products, developers, keys and a gateway | [apigee v1](https://apigee.googleapis.com/$discovery/rest?version=v1) |
 | API Management | Apigee Edge | Not started | A separate, older management API. [Documentation](https://docs.apigee.com/api-platform/get-started/what-apigee-edge) | — |
-| API Management | API Gateway | Not started | Gateway configuration | [apigateway v1](https://apigateway.googleapis.com/$discovery/rest?version=v1) |
+| API Management | API Gateway | Configuration records only | Global APIs, API configs and regional gateways. [Operations and limits](gcp-catalog.md#api-gateway) | [apigateway v1](https://apigateway.googleapis.com/$discovery/rest?version=v1) |
 | API Management | Application Integration | Not started | Integration definitions and runs | [integrations v1](https://integrations.googleapis.com/$discovery/rest?version=v1) |
 | API Management | Cloud Endpoints | Part of another product | Service Management configuration and a proxy that the user runs | — |
 | API Management | Integration Connectors | Not started | Connects to external systems | [connectors v1](https://connectors.googleapis.com/$discovery/rest?version=v1) |

@@ -39,6 +39,7 @@ type CollectionDescriptor struct {
 	Mutable    []string                    `json:"mutable,omitempty"`
 	Zonal      bool                        `json:"zonal,omitempty"`
 	Global     bool                        `json:"global,omitempty"`
+	Regional   bool                        `json:"regional,omitempty"`
 	Permission string                      `json:"permission"`
 	Methods    map[string]MethodDescriptor `json:"methods"`
 	Fields     []FieldDescriptor           `json:"fields,omitempty"`
@@ -75,7 +76,7 @@ func (e *Engine) Describe() []Descriptor {
 		}
 		sort.Strings(d.Methods)
 		for _, c := range b.api.Collections {
-			cd := CollectionDescriptor{ID: c.ID, Schema: c.Schema, Parent: c.Parent, Implicit: c.Implicit, IDParam: c.IDParam, IDField: c.IDField, FullName: c.FullName, ShortName: c.ShortName, Limit: c.Limit, Mutable: c.Mutable, Zonal: c.Zonal, Global: c.Global, Permission: c.Permission, Methods: map[string]MethodDescriptor{}}
+			cd := CollectionDescriptor{ID: c.ID, Schema: c.Schema, Parent: c.Parent, Implicit: c.Implicit, IDParam: c.IDParam, IDField: c.IDField, FullName: c.FullName, ShortName: c.ShortName, Limit: c.Limit, Mutable: c.Mutable, Zonal: c.Zonal, Global: c.Global, Regional: c.Regional, Permission: c.Permission, Methods: map[string]MethodDescriptor{}}
 			if cd.Limit == 0 {
 				cd.Limit = defaultLimit
 			}
@@ -131,7 +132,7 @@ func (b *binding) fields(m *Method, c *Collection) ([]FieldDescriptor, []string)
 	out, unformed := []FieldDescriptor{}, []string(nil)
 	for _, name := range names {
 		p := b.model.resolve(s.Properties[name])
-		if s.Properties[name].ReadOnly || name == "name" || name == c.IDField || p == nil {
+		if s.Properties[name].ReadOnly || slices.Contains(c.Unsupported, name) || name == "name" || name == c.IDField || p == nil {
 			continue
 		}
 		required := b.requiredFor(s.Properties[name], m.ID) && !relaxed[name]

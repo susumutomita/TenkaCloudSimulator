@@ -647,6 +647,8 @@ Google Cloud Batch は構成済みプロジェクトの owner を確認し、ジ
 
 Google Cloud SQL は構成済みプロジェクトの owner を確認し、MySQL と PostgreSQL のインスタンス設定、要求されたデータベース、ユーザー、バックアップを SQLite に保存する。データベースサーバーを持たないため、インスタンスは PENDING_CREATE のまま、サーバーが必要なオペレーションは PENDING のままとし、RUNNABLE を返さない。状態の列は持たない。設定の変更と削除は実際に行い、削除した対象を待つオペレーションはエラーで終了する。パスワードはデコード時に検査して破棄し、保存も返却もしない。[対応 API と制限](../gcp-cloudsql.md)
 
+[Google Cloud API Gateway v1](../gcp-catalog.md#api-gateway) は、グローバルな API とその子である API 構成をカタログに保存する。リージョンごとのゲートウェイは同じプロジェクトの構成を参照する。参照先の確認と変更は書き込みと同じトランザクションで行い、利用中の構成や子が残る API の削除を拒否する。構成に保存した Swagger 2.0 の JSON は、取得時に `view=FULL` を指定した場合だけ返す。一覧と操作履歴には含めない。操作の完了は設定の保存を示す。ホスト名の割り当て、公開、通信の転送は行わない。
+
 Google Cloud Managed Lustre は汎用の Google Cloud カタログで提供し、公開されている Discovery 文書から取り出したモデルを使う。ファイルシステムを持たないため、インスタンスは理由を付けて CREATING のままとし、マウントポイントを返さない。作成のオペレーションは完了させず、待っている対象を別の表に記録する。対象を削除すると、同じトランザクションでエラーとして終了する。完了していないオペレーションは、履歴の上限を超えても消さない。ファイルシステムが必要な操作は理由を付けて拒否する。[対応 API と制限](../gcp-catalog.md#managed-lustre)
 
 Google Cloud の Cloud Network Insights は、汎用の Google Cloud カタログの Network Management API v1 で提供する。1 プロジェクトに 1 つの network monitoring provider を、場所 `global` だけに保存する。計測に使う AppNeta のインスタンスを持たないため、provider は理由を付けて ACTIVATING のままとし、monitoring point と経路の一覧は空を返す。計測値は作らない。アクセストークンと、監視点の設定・導入用ファイルを渡す操作は、理由を付けて 501 で拒否する。[対応 API と制限](../gcp-catalog.md#cloud-network-insights)
