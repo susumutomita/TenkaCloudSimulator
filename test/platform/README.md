@@ -82,9 +82,12 @@ even when all later steps pass. As of the reviewed versions, missing are:
 | The local host offers the problem and scores multi-flag cloud problems | TenkaCloud |
 | A template Description within the CloudFormation quota of 1,024 bytes (it has 1,105) | TenkaCloudChallenge |
 | A value for the template parameter `FlagSeed` in `cfnParameters` of `metadata.json` | TenkaCloudChallenge |
-| The trailing `/` of a request path in `pathParameters` of a `{proxy+}` route | undecided: the AWS documentation does not specify it |
 
-To find the rest, the runner goes on after the first three with a named replacement
+The [REST proxy](../../docs/apigateway.md#rest-proxy-paths) preserves the final slash of
+`/wp-json/` in `pathParameters.proxy`. The uptime check still requires the original
+grader to verify the index, the normal feed and an authenticated request.
+
+To find the rest, the runner goes on after these three gaps with a named replacement
 in memory: a shortened Description and a random value for that parameter. Everything
 else, including the function code and the grader, is the original, pinned by SHA-256
 and not copied into this repository. The platform must be at the commit above

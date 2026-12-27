@@ -404,6 +404,8 @@ Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned S
 
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。AWS、Google Cloud、Azureの各カタログのOpenAPI文書は生成ファイルとして持たず、動作中のエンジンから最初の読み取り時に作る。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
+API Gateway REST の外部入口と Lambda 内の HTTP 呼び出しは、同じデプロイ済みルートを選ぶ。末尾の `/` は選択時のセグメント数に含めず、`{proxy+}` のように残りのパスを受け取る変数にだけ、元の個数のまま渡す。`/files/{id}` に対する `/files/42/` の `id` は `42`、`/files/{rest+}` に対する `/files/a/b/` の `rest` は `a/b/` になる。[REST イベントの仕様](../apigateway.md#rest-proxy-paths)。
+
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 
 [AWS Auto Scaling Plans のコンソール](../autoscaling-plans.md)は選択リージョンの共有 JSON API でプランを作成し、既存の DynamoDB テーブルに対する読み込みまたは書き込みの容量範囲を更新する。プラン状態は Scaling Plans から、実際の両方の容量は DynamoDB DescribeTable から読み戻す。プランの削除後もテーブルと容量は維持される。
