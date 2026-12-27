@@ -126,9 +126,9 @@ external identity service, purchasing system, S3 bucket or KMS key is
 required for the event example. File-based ingestion optionally uses the
 S3 permissions below. The exercise adds no CloudFormation or Lambda binding.
 
-| SDK operation | Required inputs for this workflow | IAM resource for the corresponding `scn:` action |
+| SDK operation | Required inputs for this workflow | Resource checked locally for the corresponding `scn:` action |
 | --- | --- | --- |
-| [CreateInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_CreateInstance.html) | No required request members. Use a name for the selector. | `*` |
+| [CreateInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_CreateInstance.html) | No required request members. Use a name for the selector. | Generated instance ARN, for example grant `arn:aws:scn:us-east-1:000000000000:instance/*` |
 | [GetInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_GetInstance.html), [DeleteInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_DeleteInstance.html) | `instanceId` | Instance |
 | [CreateDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_CreateDataLakeDataset.html) | `instanceId`, `namespace`, `name`, custom `schema` | Instance |
 | [GetDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_GetDataLakeDataset.html), [DeleteDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_DeleteDataLakeDataset.html) | `instanceId`, `namespace`, `name` | Dataset |
