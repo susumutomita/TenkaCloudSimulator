@@ -189,7 +189,7 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 		return end
 	}
 	run := g.savedInvocation(call.function, call.event, time.Duration(call.function.Timeout)*time.Second)
-	run.Exchange = call.sink.Exchange(run.Exchange)
+	run.Exchange = call.sink.Exchange(g.stackFunctionExchange(call.function, call.request))
 	run.Context["aws_request_id"] = call.request.InvocationID
 	// Handlers put this name in their answer. No such log stream exists here.
 	run.Context["log_group_name"] = "/aws/lambda/" + call.function.Name
@@ -394,6 +394,9 @@ func (step *stackStep) settle(r *StackResource, last stackRun) error {
 	if saved.Type == "Delete" {
 		switch {
 		case saved.State == cfncallback.Succeeded:
+			if err := confirmStackS3Delete(step.tx, saved.Request); err != nil {
+				return err
+			}
 			custom.State = customGone
 			return step.event(r, "DELETE_COMPLETE", "")
 		case last.interrupted && saved.Response == nil:

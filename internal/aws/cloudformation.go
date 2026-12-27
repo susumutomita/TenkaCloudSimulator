@@ -111,6 +111,9 @@ func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, er
 	}
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cfn_stacks(region TEXT NOT NULL,name TEXT NOT NULL,id TEXT NOT NULL UNIQUE,document TEXT NOT NULL,PRIMARY KEY(region,name)); CREATE TABLE IF NOT EXISTS aws_cfn_ownership(namespace TEXT NOT NULL,kind TEXT NOT NULL,physical_id TEXT NOT NULL,stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id) ON DELETE RESTRICT,PRIMARY KEY(namespace,kind,physical_id));`)
 	if err == nil {
+		err = initStackS3History(db)
+	}
+	if err == nil {
 		err = initStackWAF(db)
 	}
 	if err == nil {
@@ -1027,6 +1030,9 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 		} else if r.Type == "AWS::S3::Bucket" {
 			err = createStackBucket(tx, record.Region, r)
+			if err == nil && custom {
+				err = bindStackBucket(ctx, tx, record, r.PhysicalID)
+			}
 		} else if r.Type == "AWS::IAM::Role" {
 			_, err = tx.Exec("INSERT INTO identity_policies VALUES(?,?)", r.PhysicalID, stringValue(r.Properties["SimulatorPolicy"]))
 		} else {
@@ -1311,7 +1317,7 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 		} else if r.Type == "AWS::Lambda::Function" {
 			_, err = tx.Exec("DELETE FROM aws_lambda_functions WHERE region=? AND name=?", record.Region, r.PhysicalID)
 		} else if r.Type == "AWS::S3::Bucket" {
-			err = s3DeleteBucket(tx, r.PhysicalID)
+			err = removeStackBucket(tx, record.ID, r.PhysicalID)
 			if core.Code(err) == "NoSuchBucket" {
 				err = nil
 			} else if core.Code(err) == "BucketNotEmpty" {

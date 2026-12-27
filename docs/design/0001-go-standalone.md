@@ -732,6 +732,8 @@ SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtime�
 
 CloudFormation のホストは、スタックと個別の Lambda 呼び出しに結び付けた応答先をチームの SQLite に保存できる。ゲストの `cfnresponse.send` は WASI の固定交換経路で応答し、状態・期限・nonce を照合した書き込みが一度だけ成功する。ホストはゲスト呼び出しの前に transaction を閉じ、再起動後も確定した応答を読み出せる。応答の消費と記録の廃棄は、スタック側のチェックポイントと同一 transaction にできる。[コールバック仕様](../cloudformation-callbacks.md)
 
+[カスタムリソースが書いた S3 の履歴](../cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource)は、スタック作成時のバケットの世代と、S3 の各バージョンに対応する行の連番で追跡する。関数の実行ロールによる書き込みと、スタック ID、論理 ID、要求 ID の記録は同じ SQLite トランザクションで行う。キーと論理 ID の組ごとに最後の書き込みが成功した Delete 要求の削除マーカーであり、無関係な履歴がない場合に限り、ネイティブ資源の削除と同時に履歴を整理する。他の資源の削除が失敗した場合も履歴は残る。追跡を始める前の既存スタックにはこの処理を適用しない。
+
 カスタムリソースのあるスタックは、ネイティブ資源を1つのトランザクションで作った後、裏のドライバーが関数を依存順に1つずつ呼ぶ。要求は関数を動かす前に保存する。再起動後は、届いた答えを使い、答えの無い Create は再送せずにロールバックし、Delete は新しい要求 ID で再送する。Create を受け取っていない関数には Delete を送らない。スタックの値は、解決しながら JSON のバイト数を合計で数え、4 MiB を超えたら作成を断るか巻き戻す([上限](../cloudformation-callbacks.md#limits-and-choices-of-the-simulator))。関数の HTTP は、同じプロセスに実在する REST API のステージだけに socket なしで届く。呼ばれた関数は、専用の3つ目の sandbox(128 MiB)で、自身の実行ロールで動き、HTTP は使えない。
 
 CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetParameters権限を検査後、同一read transactionで同region/nameのString値を取得する。入力keyとresolved valueを別に保存し、Ref/条件には値を渡す。native create前にread transactionを閉じ、以降のsource更新・削除で保存snapshotを更新しない。matching ClientRequestToken再送は既存Stack認可後、sourceを再取得しない。[対応範囲](../cloudformation-ssm-parameters.md)。
