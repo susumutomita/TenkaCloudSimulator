@@ -16984,3 +16984,49 @@ REQUIRED_SOURCE_SCOPES['GatewayMethods'] = {
     'internal/aws/provision_paths_test.go',
     'test/e2e/apigateway_methods.py',
 }
+
+BASE_MODELS.add('GitHubAppGrants')
+BASE_INVARIANTS['GitHubAppGrants'] = {
+    'TypeOK',
+    'Admission',
+    'ExactGrant',
+    'Installations',
+    'Lifetime',
+    'Authority',
+    'LocalOnly',
+    'PinnedIdentity',
+    'Available',
+}
+REQUIRED_MUTANTS['GitHubAppGrants'] = {
+    'ForeignApp',
+    'UnknownInstallation',
+    'OverCapacity',
+    'AllowWrite',
+    'StaleAtIssue',
+    'ForeignRepository',
+    'IgnoreNarrowing',
+    'CrossInstallation',
+    'ExpandPermissions',
+    'AllUserInstallations',
+    'WrongAppCredential',
+    'ExpiredList',
+    'RevokedList',
+    'ExpiredClone',
+    'RevokedClone',
+    'ReadOutsideGrant',
+    'MetadataReadsContent',
+    'UserClone',
+    'OtherUserRepository',
+    'OffsiteLookup',
+    'AdoptChangedID',
+    'AdoptDifferentOwner',
+    'ReturnHidden',
+    'RejectValidClone',
+}
+REQUIRED_SOURCE_SCOPES['GitHubAppGrants'] = {
+    'cmd/simulator/github_app.go',
+    'cmd/simulator/main.go',
+    'internal/githubapp/forgejo.go',
+    'internal/githubapp/grants.go',
+    'internal/githubapp/service.go',
+}

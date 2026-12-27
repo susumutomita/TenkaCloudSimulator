@@ -81176,6 +81176,297 @@
           "expect_invariant": "Publication"
         }
       ]
+    },
+    {
+      "id": "GitHubAppGrants",
+      "model": "formal/GitHubAppGrants.tla",
+      "config": "formal/GitHubAppGrants.cfg",
+      "bounds": "One local app, two installations, one optional user identity bound to the first installation, three selected repositories and one unselected sibling. One issuance tracks a grant in a two-slot table. Repeated reads and revocation can interleave with ticks before, at and after expiry.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "ExactGrant",
+        "Installations",
+        "Lifetime",
+        "Authority",
+        "LocalOnly",
+        "PinnedIdentity",
+        "Available"
+      ],
+      "limits": "Checks grant issuance and narrowing, user and installation visibility, use-time expiry and revocation, read permissions, loopback selection and pinned public identity. Each list read considers one candidate. Other live grants enter as an occupancy count. Authentication, scope resolution, routing and backend observations are abstract inputs. Excludes wire protocols, JWT validation details, TLS, actual network isolation, concurrency within a request, clocks and Go refinement.",
+      "source_scope": [
+        "cmd/simulator/github_app.go",
+        "cmd/simulator/main.go",
+        "internal/githubapp/forgejo.go",
+        "internal/githubapp/grants.go",
+        "internal/githubapp/service.go"
+      ],
+      "mutants": [
+        {
+          "id": "ForeignApp",
+          "edits": [
+            {
+              "old": "fault # \"badJWT\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "UnknownInstallation",
+          "edits": [
+            {
+              "old": "i \\in Installs",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "OverCapacity",
+          "edits": [
+            {
+              "old": "occupied < 2",
+              "new": "occupied <= 2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AllowWrite",
+          "edits": [
+            {
+              "old": "fault # \"write\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "StaleAtIssue",
+          "edits": [
+            {
+              "old": "fault # \"stale\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ForeignRepository",
+          "edits": [
+            {
+              "old": "scope \\subseteq Pins(i)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreNarrowing",
+          "edits": [
+            {
+              "old": "THEN Grant(i,scope,read)",
+              "new": "THEN Grant(i,Pins(i),read)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactGrant"
+        },
+        {
+          "id": "CrossInstallation",
+          "edits": [
+            {
+              "old": "THEN Grant(i,scope,read)",
+              "new": "THEN Grant(3-i,scope,read)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactGrant"
+        },
+        {
+          "id": "ExpandPermissions",
+          "edits": [
+            {
+              "old": "THEN Grant(i,scope,read)",
+              "new": "THEN Grant(i,scope,TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactGrant"
+        },
+        {
+          "id": "AllUserInstallations",
+          "edits": [
+            {
+              "old": "who = \"user\" -> {1}",
+              "new": "who = \"user\" -> Installs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Installations"
+        },
+        {
+          "id": "WrongAppCredential",
+          "edits": [
+            {
+              "old": "who = \"app\" -> Installs",
+              "new": "TRUE -> Installs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Installations"
+        },
+        {
+          "id": "ExpiredList",
+          "edits": [
+            {
+              "old": "grant # None /\\ now < 1 /\\ ~revoked",
+              "new": "grant # None /\\ (now < 1 \\/ op = \"list\") /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "RevokedList",
+          "edits": [
+            {
+              "old": "grant # None /\\ now < 1 /\\ ~revoked",
+              "new": "grant # None /\\ now < 1 /\\ (~revoked \\/ op = \"list\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "ExpiredClone",
+          "edits": [
+            {
+              "old": "grant # None /\\ now < 1 /\\ ~revoked",
+              "new": "grant # None /\\ (now < 1 \\/ op = \"uploadPack\") /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "RevokedClone",
+          "edits": [
+            {
+              "old": "grant # None /\\ now < 1 /\\ ~revoked",
+              "new": "grant # None /\\ now < 1 /\\ (~revoked \\/ op = \"uploadPack\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "ReadOutsideGrant",
+          "edits": [
+            {
+              "old": "THEN grant.ids",
+              "new": "THEN Pins(grant.installation)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "MetadataReadsContent",
+          "edits": [
+            {
+              "old": "grant.contents \\/ op",
+              "new": "TRUE \\/ op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "UserClone",
+          "edits": [
+            {
+              "old": "op \\in {\"metadata\",\"branches\"}",
+              "new": "op \\in ({\"metadata\",\"branches\"} \\cup Git)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "OtherUserRepository",
+          "edits": [
+            {
+              "old": "THEN Pins(1) ELSE {}",
+              "new": "THEN Pins(1) \\cup Pins(2) ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "OffsiteLookup",
+          "edits": [
+            {
+              "old": "fresh # \"external\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalOnly"
+        },
+        {
+          "id": "AdoptChangedID",
+          "edits": [
+            {
+              "old": "actual = repo",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedIdentity"
+        },
+        {
+          "id": "AdoptDifferentOwner",
+          "edits": [
+            {
+              "old": "fresh # \"owner\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedIdentity"
+        },
+        {
+          "id": "ReturnHidden",
+          "edits": [
+            {
+              "old": "fresh # \"hidden\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedIdentity"
+        },
+        {
+          "id": "RejectValidClone",
+          "edits": [
+            {
+              "old": "served == sent",
+              "new": "served == op # \"uploadPack\" /\\ sent",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Available"
+        }
+      ]
     }
   ]
 }

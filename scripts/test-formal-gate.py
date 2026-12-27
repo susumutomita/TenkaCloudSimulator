@@ -3135,6 +3135,7 @@ class FormalGateTests(unittest.TestCase):
             'DevOpsInvestigations',
             'MarketplaceAgreements',
             'GatewayMethods',
+            'GitHubAppGrants',
         })
 
         for model in registry['models']:
