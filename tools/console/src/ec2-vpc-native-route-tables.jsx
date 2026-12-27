@@ -14,7 +14,7 @@ import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {associateVpcRouteSubnet,createVpcNativeRouteTable,deleteVpcNativeRouteTable,disassociateVpcRouteSubnet,
   replaceVpcRouteSubnet,loadVpcNativeRouteTables,loadVpcNativeRouteFallback,loadVpcRouteAssociationTargets,nativeRouteTableFailure,nativeRouteTableTarget,
-  validNativeRouteTableName,changeVpcNativeIPv4Route,loadVpcNativeRouteGateway} from './ec2-native-route-tables.mjs';
+  validNativeRouteTableName,changeVpcNativeIPv4Route,loadVpcNativeRouteGateway,replaceVpcNativeIPv4Route,savedIPv4Routes,replacementParameter} from './ec2-native-route-tables.mjs';
 
 import {ipv4DefaultRoute,nativeIPv4RouteDestination} from './ec2-ipv4-route-prefix.mjs';
 
@@ -22,14 +22,14 @@ const pageSize=20;
 const identifier=value=><span className="resource-identifier">{value}</span>;
 const newToken=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 
-export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,writeBlocked=false,associations=false,replacement=false,routeLimit=0,
+export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,writeBlocked=false,associations=false,replacement=false,routeLimit=0,replaceRoute=false,
   focusedTableId='',actionView='overview',onMutation}) {
   const {t}=useLocale();
   const {id,managedBy,cidr,blocks}=vpc??{};
-  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr,blocks},associations,replacement,routeLimit,focusedTableId}),
-    [request,region,id,managedBy,cidr,blocks,associations,replacement,routeLimit,focusedTableId]);
+  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr,blocks},associations,replacement,routeLimit,replaceRoute,focusedTableId}),
+    [request,region,id,managedBy,cidr,blocks,associations,replacement,routeLimit,replaceRoute,focusedTableId]);
   const validScope=nativeRouteTableTarget(scope.vpc);
-  const options=signal=>({signal,associations:scope.associations,replacement:scope.replacement,routeLimit:scope.routeLimit});
+  const options=signal=>({signal,associations:scope.associations,replacement:scope.replacement,routeLimit:scope.routeLimit,replaceRoute:scope.replaceRoute});
   const active=useRef(null);
   const [result,setResult]=useState(null),[modal,setModal]=useState(null),[notice,setNotice]=useState(null),[page,setPage]=useState(1);
   const [fallback,setFallback]=useState(null);
@@ -113,11 +113,12 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
   },[routeDraft,scope]);
 
   const addingRoute=dialog?.kind==='add-route', removingRoute=dialog?.kind==='remove-route';
-  const savedRoutes=removingRoute?dialog.row.routes:[];
-  const selectedRoute=removingRoute?(savedRoutes.length===1?savedRoutes[0]:savedRoutes.find(route=>route.cidr===dialog.routeSelected)):null;
+  const changingRoute=dialog?.kind==='change-route';
+  const savedRoutes=changingRoute||removingRoute?savedIPv4Routes(dialog.row):[];
+  const selectedRoute=changingRoute||removingRoute?(savedRoutes.length===1?savedRoutes[0]:savedRoutes.find(route=>route.cidr===dialog.routeSelected)):null;
   const routeTarget=addingRoute?dialog.gateway:selectedRoute;
   const destination=addingRoute?nativeIPv4RouteDestination(dialog.destination,scope.vpc.cidr):selectedRoute?.cidr;
-  const duplicateRoute=addingRoute&&dialog.row.routes.some(route=>route.cidr===destination);
+  const duplicateRoute=addingRoute&&savedIPv4Routes(dialog.row).some(route=>route.cidr===destination);
   const attaching=dialog?.kind==='associate',detaching=dialog?.kind==='disassociate',replacing=dialog?.kind==='replace';
   const selections=attaching ? dialog.choices : detaching||replacing ? dialog.row.associations : null;
   const target=selections?.find(choice=>choice.id===dialog.selected);
@@ -128,9 +129,10 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
     currentRow&&(attaching ? scope.associations&&target :
       detaching ? scope.associations&&target&&dialog.confirm===target.id :
       replacing ? scope.replacement&&target&&replacementTarget :
-      addingRoute ? scope.routeLimit>dialog.row.routes.length&&!!destination&&!duplicateRoute&&!!routeTarget :
+      addingRoute ? scope.routeLimit>savedIPv4Routes(dialog.row).length&&!!destination&&!duplicateRoute&&!!routeTarget :
+      changingRoute ? scope.routeLimit&&scope.replaceRoute&&selectedRoute&&replacementParameter(dialog.newTarget)&&selectedRoute.gateway!==dialog.newTarget :
       removingRoute ? scope.routeLimit&&!!routeTarget&&dialog.confirm===dialog.row.id :
-      dialog?.kind==='delete'&&!dialog.row.mainAssociation&&!dialog.row.associations?.length&&!dialog.row.routes?.length&&dialog.confirm===dialog.row.id);
+      dialog?.kind==='delete'&&!dialog.row.mainAssociation&&!dialog.row.associations?.length&&!dialog.row.routes?.length&&!dialog.row.gatewayRoutes?.length&&!dialog.row.gatewayAssociations?.length&&dialog.confirm===dialog.row.id);
   async function submit(event) {
     event.preventDefault();
     if (!validScope || !ready || !canWrite || !valid) return;
@@ -140,8 +142,10 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
     try {
       const args=[scope.request,scope.region,scope.vpc];
       const callOptions=options(operation.controller.signal);
-      if (addingRoute||removingRoute) {
-        const updated=await changeVpcNativeIPv4Route(...args,dialog.row,routeTarget,destination,addingRoute,callOptions);
+      if (addingRoute||removingRoute||changingRoute) {
+        const updated=changingRoute
+          ? await replaceVpcNativeIPv4Route(...args,dialog.row,selectedRoute,dialog.newTarget,callOptions)
+          : await changeVpcNativeIPv4Route(...args,dialog.row,routeTarget,destination,addingRoute,callOptions);
         if (!finish(operation)) return;
         setResult({scope,status:'ready',rows:current.rows.map(row=>row===dialog.row?updated:row)});
         setModal(null);setNotice({scope,kind:dialog.kind,id:updated.id});
@@ -163,7 +167,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
       if (!finish(operation)) return;
       // The write may have happened without a reliable reply or readback.
       // Hide stale rows and require fresh state rather than replaying it.
-      const failure=nativeRouteTableFailure(error);
+      const failure=nativeRouteTableFailure(error,dialog.kind);
       setResult({scope,status:failure,refreshBeforeWrite:true});setModal(null);
       onMutation?.({kind:dialog.kind,confirmed:false,error:failure});
     }
@@ -174,6 +178,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
     denied:t('The selected identity cannot complete this route table request. Check its EC2 permissions.','現在の ID ではルートテーブルを操作できません。EC2 の権限を確認してください。'),
     'not-found':t('The selected VPC, route table, subnet or association is no longer available.','選択した VPC、ルートテーブル、サブネット、または関連付けは利用できなくなりました。'),
     'route-exists':t('This destination already has a saved route. No route was replaced.','この宛先には保存済みのルートがあります。ルートの置き換えは行っていません。'),
+    'invalid-target':t('Check that the target ID is valid for this VPC and destination.','この VPC と宛先で使用できるターゲット ID か確認してください。'),
     'invalid-route':t('A non-default destination must be outside the VPC and reserved IPv4 service range.','デフォルト以外の宛先は、VPC と予約済み IPv4 サービス範囲の外にしてください。'),
     'no-gateway':t('The internet gateway is not attached to this VPC. No route was added.','インターネットゲートウェイはこの VPC に接続されていません。ルートは追加していません。'),
     associated:t('This subnet already has an explicit association. No association was replaced.','このサブネットには既に明示的な関連付けがあります。関連付けの置き換えは行っていません。'),
@@ -202,9 +207,10 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
   const disassociateLabel=t('Disassociate subnet','サブネットの関連付けを解除する');
   const replaceLabel=t('Change subnet route table','サブネットのルートテーブルを変更');
   const addRouteLabel=t('Add IPv4 route','IPv4 ルートを追加');
+  const changeRouteLabel=t('Change IPv4 route target','IPv4 ルートのターゲットを変更');
   const removeRouteLabel=t('Remove IPv4 route','IPv4 ルートを削除');
   const modalTitle={create:createLabel,delete:deleteLabel,associate:associateLabel,disassociate:disassociateLabel,replace:replaceLabel,
-    'add-route':addRouteLabel,'remove-route':removeRouteLabel}[dialog?.kind];
+    'add-route':addRouteLabel,'change-route':changeRouteLabel,'remove-route':removeRouteLabel}[dialog?.kind];
   const notices={
     create:t('Saved route table: ','ルートテーブルを保存しました: '),
     delete:t('Deleted route table: ','ルートテーブルを削除しました: '),
@@ -212,6 +218,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
     disassociate:t('Removed explicit subnet association: ','明示的なサブネットの関連付けを解除しました: '),
     replace:t('Changed the saved subnet association: ','サブネットの関連付けを変更しました: '),
     'add-route':t('Saved IPv4 route in: ','IPv4 ルートを保存しました: '),
+    'change-route':t('Changed IPv4 route target in: ','IPv4 ルートのターゲットを変更しました: '),
     'remove-route':t('Removed IPv4 route from: ','IPv4 ルートを削除しました: '),
   };
   const associationOptions=(selections??[]).map(choice=>({value:choice.id,label:attaching?choice.id:choice.subnet,
@@ -231,16 +238,18 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
                 onClick={()=>setModal({scope,kind:'replace',row:item,selected:'',replacementID:''})}>{replaceLabel}</Button>}
           </>}
           {!!scope.routeLimit&&(!focusedTableId||actionView==='routes')&&<>
-            <Button disabled={!ready||!canWrite||item.routes.length>=scope.routeLimit} ariaLabel={addRouteLabel+': '+item.id}
-              disabledReason={item.routes.length>=scope.routeLimit?t('The saved route limit was reached.','保存できるルート数の上限に達しました。'):undefined}
+            <Button disabled={!ready||!canWrite||savedIPv4Routes(item).length>=scope.routeLimit} ariaLabel={addRouteLabel+': '+item.id}
+              disabledReason={savedIPv4Routes(item).length>=scope.routeLimit?t('The saved route limit was reached.','保存できるルート数の上限に達しました。'):undefined}
               onClick={()=>setModal({scope,kind:'add-route',row:item,draft:{row:item},
-                destination:item.routes.some(route=>route.cidr===ipv4DefaultRoute)?'':ipv4DefaultRoute})}>{addRouteLabel}</Button>
-            <Button disabled={!ready||!canWrite||!item.routes.length} ariaLabel={removeRouteLabel+': '+item.id}
-              disabledReason={!item.routes.length&&item.localRoute?t('The local route is read-only.','ローカルルートは読み取り専用です。'):undefined}
+                destination:savedIPv4Routes(item).some(route=>route.cidr===ipv4DefaultRoute)?'':ipv4DefaultRoute})}>{addRouteLabel}</Button>
+            {scope.replaceRoute&&<Button disabled={!ready||!canWrite||!savedIPv4Routes(item).length} ariaLabel={changeRouteLabel+': '+item.id}
+              onClick={()=>setModal({scope,kind:'change-route',row:item,routeSelected:'',newTarget:''})}>{changeRouteLabel}</Button>}
+            <Button disabled={!ready||!canWrite||!savedIPv4Routes(item).length} ariaLabel={removeRouteLabel+': '+item.id}
+              disabledReason={!savedIPv4Routes(item).length&&item.localRoute?t('The local route is read-only.','ローカルルートは読み取り専用です。'):undefined}
               onClick={()=>setModal({scope,kind:'remove-route',row:item,routeSelected:'',confirm:''})}>{removeRouteLabel}</Button>
           </>}
-          {(!focusedTableId||actionView==='overview')&&<Button disabled={!ready||!canWrite||!!item.mainAssociation||!!item.associations?.length||!!item.routes?.length} ariaLabel={deleteLabel+': '+item.id}
-            disabledReason={item.mainAssociation?t('The main route table cannot be deleted.','メインルートテーブルは削除できません。'):item.routes?.length?t('Remove the saved IPv4 routes before deleting this table.','テーブルを削除するには保存済みの IPv4 ルートを先に削除してください。'):item.associations?.length?t('Remove the explicit associations before deleting this table.','このテーブルを削除するには明示的な関連付けを先に解除してください。'):undefined}
+          {(!focusedTableId||actionView==='overview')&&<Button disabled={!ready||!canWrite||!!item.mainAssociation||!!item.associations?.length||!!item.routes?.length||!!item.gatewayRoutes?.length||!!item.gatewayAssociations?.length} ariaLabel={deleteLabel+': '+item.id}
+            disabledReason={item.mainAssociation?t('The main route table cannot be deleted.','メインルートテーブルは削除できません。'):item.routes?.length||item.gatewayRoutes?.length?t('Remove the saved IPv4 routes before deleting this table.','テーブルを削除するには保存済みの IPv4 ルートを先に削除してください。'):item.associations?.length||item.gatewayAssociations?.length?t('Remove the explicit associations before deleting this table.','このテーブルを削除するには明示的な関連付けを先に解除してください。'):undefined}
             onClick={()=>setModal({scope,kind:'delete',row:item,confirm:''})}>{deleteLabel}</Button>}
         </SpaceBetween>;
   }
@@ -301,7 +310,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
             errorText={!valid?t('Use valid text of at most 256 UTF-8 bytes.','UTF-8 で 256 バイト以内の有効な文字を入力してください。'):undefined}>
             <Input value={dialog.name} disabled={pending} onChange={({detail})=>change('name',detail.value)}/>
           </FormField>
-        </>:addingRoute||removingRoute?<>
+        </>:addingRoute||removingRoute||changingRoute?<>
           <Box>{t('Selected route table: ','選択済みルートテーブル: ')}{identifier(dialog.row.id)}</Box>
           {addingRoute ? scope.routeLimit===1
             ? <Box>{t('Destination: ','送信先: ')}{identifier(ipv4DefaultRoute)}</Box>
@@ -313,18 +322,25 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
                 {destination&&destination!==dialog.destination&&<Box>{t('Saved as: ','保存する CIDR: ')}{identifier(destination)}</Box>}
               </FormField>
             : savedRoutes.length===1?<Box>{t('Destination: ','送信先: ')}{identifier(selectedRoute.cidr)}</Box>
-              :<FormField label={t('Saved destination to remove','削除する保存済みの宛先')}>
+              :<FormField label={changingRoute?t('Saved destination','保存済みの宛先'):t('Saved destination to remove','削除する保存済みの宛先')}>
                 <Select options={savedRoutes.map(route=>({value:route.cidr,label:route.cidr}))}
                   selectedOption={selectedRoute?{value:selectedRoute.cidr,label:selectedRoute.cidr}:null}
                   placeholder={t('Choose a saved CIDR','保存済み CIDR を選択')} disabled={pending}
-                  onChange={({detail})=>setModal(old=>old===dialog?{...old,routeSelected:detail.selectedOption.value,confirm:''}:old)}/>
+                  onChange={({detail})=>setModal(old=>old===dialog?{...old,routeSelected:detail.selectedOption.value,confirm:'',newTarget:''}:old)}/>
               </FormField>}
-          {routeTarget?<Box>{t('Target internet gateway: ','ターゲットのインターネットゲートウェイ: ')}{identifier(addingRoute?routeTarget.id:routeTarget.gateway)}</Box>
+          {routeTarget?<Box>{!addingRoute&&(changingRoute||!routeTarget.gateway.startsWith('igw-'))?t('Current target: ','現在のターゲット: '):t('Target internet gateway: ','ターゲットのインターネットゲートウェイ: ')}{identifier(addingRoute?routeTarget.id:routeTarget.gateway)}</Box>
             : !addingRoute?null:dialog.gatewayError?<Alert type="error">{dialog.gatewayError==='denied'
               ?t('The selected identity needs ec2:DescribeInternetGateways to verify a target.','ターゲットの確認には現在の ID に ec2:DescribeInternetGateways 権限が必要です。')
               :t('Could not confirm an attached gateway. No route request was sent.','接続済みのゲートウェイを確認できません。ルートのリクエストは送信していません。')}</Alert>
             : dialog.gateway===null?<Alert type="info">{t('Attach a native internet gateway to this VPC first.','先にネイティブのインターネットゲートウェイをこの VPC に接続してください。')}</Alert>
             : <Box>{t('Reading attached internet gateway','接続済みのインターネットゲートウェイを読み込み中')}</Box>}
+          {changingRoute&&selectedRoute&&<FormField label={t('New target ID','新しいターゲット ID')}
+            constraintText={t('Enter an internet gateway (igw-), virtual private gateway (vgw-), transit gateway (tgw-) or firewall endpoint (vpce-) ID.',
+              'インターネットゲートウェイ (igw-)、仮想プライベートゲートウェイ (vgw-)、トランジットゲートウェイ (tgw-)、ファイアウォールエンドポイント (vpce-) の ID を入力します。')}
+            errorText={dialog.newTarget===selectedRoute.gateway?t('Choose a different target.','別のターゲットを指定してください。'):
+              dialog.newTarget&&!replacementParameter(dialog.newTarget)?t('Enter a complete target ID.','ターゲット ID を最後まで入力してください。'):undefined}>
+            <Input value={dialog.newTarget} disabled={pending} onChange={({detail})=>change('newTarget',detail.value)}/>
+          </FormField>}
           {removingRoute&&selectedRoute&&<FormField label={t('Enter the route table ID to confirm route removal','ルートの削除を確認するにはルートテーブル ID を入力')}>
             <Input value={dialog.confirm} disabled={pending} onChange={({detail})=>change('confirm',detail.value)}/>
           </FormField>}

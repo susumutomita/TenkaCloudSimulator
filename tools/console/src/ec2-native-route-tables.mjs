@@ -3,7 +3,7 @@ import {loadVpcSubnets} from './ec2-native-subnets.mjs';
 import {parseEC2RouteTableWireRow,routeTableOfBlock} from './ec2-response.mjs';
 import {vpcRouteTablesAvailable} from './ec2-route-tables.mjs';
 import {describeInternetGateways,internetGatewaysAvailable} from './ec2-internet-gateways.mjs';
-import {compareIPv4RoutePrefixes,ec2IPv4Prefix,ipv4DefaultRoute,nativeIPv4RouteDestination,nativeIPv4RouteLimit} from './ec2-ipv4-route-prefix.mjs';
+import {ipv4DefaultRoute,nativeIPv4RouteDestination,nativeIPv4RouteLimit} from './ec2-ipv4-route-prefix.mjs';
 
 const ns='http://ec2.amazonaws.com/doc/2016-11-15/';
 const actions=['DescribeRouteTables','CreateRouteTable','DeleteRouteTable'];
@@ -105,7 +105,7 @@ async function snapshot(request,region,vpc,options) {
   if (![0,1,nativeIPv4RouteLimit].includes(routeLimit)) invalid();
   const binding={request,region,vpc:vpc.id,cidr:vpc.cidr,associations,routeLimit,regionalSubnets,
     main:saved.find(item=>item.mainAssociation),tableIDs:new Set(saved.map(item=>item.id)),
-    replacement:associations&&options.replacement===true,complete:!options.exactID&&!options.selectedSubnet};
+    replaceRoute:options.replaceRoute===true,replacement:associations&&options.replacement===true,complete:!options.exactID&&!options.selectedSubnet};
   const rows=saved.map(item=>{
     if (item.localRoute&&item.localRoute.cidr!==vpc.cidr||
         item.routes.length>routeLimit||item.routes.some(route=>!nativeIPv4RouteDestination(route.cidr,vpc.cidr)||
@@ -116,7 +116,8 @@ async function snapshot(request,region,vpc,options) {
       ...(item.localRoute?{localRoute:Object.freeze(item.localRoute)}:{}),
       ...(item.addedLocal?{addedLocal:Object.freeze(item.addedLocal)}:{}),
       ...(associations?{associations:Object.freeze(item.associations.map(Object.freeze))}:{}),
-      ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes)}:{}),
+      ...(item.gatewayAssociations?{gatewayAssociations:Object.freeze(item.gatewayAssociations.map(Object.freeze))}:{}),
+      ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes.map(Object.freeze))}:{}),
       ...(routeLimit?{routes:Object.freeze(item.routes.map(Object.freeze))}:{})});
     rowScopes.set(row,binding);
     return row;
@@ -191,7 +192,7 @@ export async function createVpcNativeRouteTable(request,region,vpc,name,clientTo
 export async function deleteVpcNativeRouteTable(request,region,vpc,table,options={}) {
   const binding=scopedTable(request,region,vpc,table,options);
   requireComplete(binding,options);
-  if (table.mainAssociation||table.associations?.length||table.routes?.length) invalid();
+  if (table.mainAssociation||table.associations?.length||table.routes?.length||table.gatewayRoutes?.length||table.gatewayAssociations?.length) invalid();
   const doc=await send(request,region,vpc,'DeleteRouteTable',{RouteTableId:table.id},options);
   if (leaf(envelope(doc,'DeleteRouteTable',['return']).get('return'))!=='true') invalid();
   const {rows,regionalIDs}=await snapshot(request,region,vpc,options);
@@ -291,8 +292,7 @@ export async function loadVpcNativeRouteGateway(request,region,vpc,table,options
 export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,destination,create,options={}) {
   const binding=scopedTable(request,region,vpc,table,options);
   if(!binding.routeLimit)invalid();
-  // A route to a virtual private or transit gateway is only deleted here. Its
-  // destination may contain the VPC, which a route to an internet gateway may not.
+  // A gateway route being deleted may contain the VPC, unlike a new internet route.
   const held=create?undefined:table.gatewayRoutes?.find(route=>route===target);
   const cidr=held?held.cidr:nativeIPv4RouteDestination(destination,vpc.cidr);
   if(!cidr||!held&&binding.routeLimit===1&&cidr!==ipv4DefaultRoute)invalid();
@@ -301,31 +301,65 @@ export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,d
     !current||current!==target||destination!==cidr) invalid();
   const action=create?'CreateRoute':'DeleteRoute';
   const params={RouteTableId:table.id,DestinationCidrBlock:cidr,...(create?{GatewayId:target.id}:{})};
+  const expected=savedIPv4Routes(table).filter(route=>route!==target);
+  if (create) expected.push({cidr,gateway:target.id});
+  return writeRoute(request,region,vpc,table,binding,action,params,expected,options);
+}
+
+export function savedIPv4Routes(table) {
+  return [...table.routes,...table.gatewayRoutes??[]];
+}
+
+export function replacementParameter(id) {
+  if (!shape(id,/^(?:igw|vgw|vpce|tgw)-[0-9a-f]{17}$/)) return null;
+  if (id.startsWith('tgw-')) return 'TransitGatewayId';
+  if (id.startsWith('vpce-')) return 'VpcEndpointId';
+  return 'GatewayId';
+}
+
+export async function replaceVpcNativeIPv4Route(request,region,vpc,table,route,id,options={}) {
+  const binding=scopedTable(request,region,vpc,table,options);
+  const routes=savedIPv4Routes(table), parameter=replacementParameter(id);
+  if (!binding.routeLimit||!binding.replaceRoute||options.replaceRoute!==true||!parameter||
+      !routes.includes(route)||route.gateway===id) invalid();
+  // ReplaceRoute has no conditional target parameter. Catch a stale selection
+  // before sending the change, and never replay an ambiguous write.
+  await confirmRoutes(request,region,vpc,table,routes,options);
+  const params={RouteTableId:table.id,DestinationCidrBlock:route.cidr,[parameter]:id};
+  const expected=routes.map(item=>item===route?{cidr:route.cidr,gateway:id}:item);
+  return writeRoute(request,region,vpc,table,binding,'ReplaceRoute',params,expected,options);
+}
+
+async function confirmRoutes(request,region,vpc,table,expected,options) {
+  const {rows:[next]}=await snapshot(request,region,vpc,{...options,exactID:table.id});
+  const actual=new Map(savedIPv4Routes(next).map(route=>[route.cidr,route]));
+  if (next.id!==table.id||!sameSystemRow(next,table)||next.name!==table.name||
+      JSON.stringify(next.associations)!==JSON.stringify(table.associations)||
+      JSON.stringify(next.gatewayAssociations)!==JSON.stringify(table.gatewayAssociations)||
+      JSON.stringify(next.addedLocal)!==JSON.stringify(table.addedLocal)||actual.size!==expected.length||
+      expected.some(({cidr,gateway,state='active'})=>{
+        const saved=actual.get(cidr);
+        return saved?.gateway!==gateway||(saved.state??'active')!==state;
+      })) invalid();
+  return next;
+}
+
+async function writeRoute(request,region,vpc,table,binding,action,params,expected,options) {
   const doc=await send(request,region,vpc,action,params,options);
   if (leaf(envelope(doc,action,['return']).get('return'))!=='true') invalid();
-  const {rows,saved}=await snapshot(request,region,vpc,{...options,exactID:table.id});
-  const next=rows[0];
-  const expected=create ? [...table.routes,{cidr,gateway:target.id}] : table.routes.filter(route=>route!==target);
-  expected.sort((a,b)=>compareIPv4RoutePrefixes(ec2IPv4Prefix(a.cidr),ec2IPv4Prefix(b.cidr)));
-  // On deletion, confirm absence of just that prefix in the very same table
-  // AND preservation of sibling routes. A stale or partial set cannot become
-  // success merely because the selected CIDR is missing.
-  const others=rows=>JSON.stringify((rows??[]).filter(route=>route!==target).map(route=>[route.cidr,route.gateway]));
-  if (others(next.gatewayRoutes)!==others(table.gatewayRoutes)||
-      next.routes.length!==expected.length||next.routes.some((r,i)=>r.cidr!==expected[i].cidr||r.gateway!==expected[i].gateway)||
-      !sameSystemRow(next,table)||next.name!==table.name||JSON.stringify(next.associations)!==JSON.stringify(table.associations)||
-      saved[0].id!==table.id) invalid();
+  const next=await confirmRoutes(request,region,vpc,table,expected,options);
   options.signal?.throwIfAborted();
   rowScopes.set(next,binding);
   rowScopes.delete(table);
   return next;
 }
 
-export function nativeRouteTableFailure(error) {
+export function nativeRouteTableFailure(error,operation) {
   const message=error?.message??'';
   if (/^(401|403|UnauthorizedOperation|AccessDenied(?:Exception)?)(?=:|$)/.test(message) || message==='Sign in to continue.') return 'denied';
   if (/^Invalid(?:Route|RouteTableID|SubnetID|AssociationID|VpcID)\.NotFound(?=:|$)/.test(message)) return 'not-found';
   if (/^RouteAlreadyExists(?=:|$)/.test(message)) return 'route-exists';
+  if (operation==='change-route'&&/^(InvalidParameterValue|Gateway\.NotAttached|Invalid(?:GatewayID|InternetGatewayID|TransitGatewayID|VpcEndpointId)\.NotFound)(?=:|$)/.test(message)) return 'invalid-target';
   if (/^InvalidParameterValue(?=:|$)/.test(message)) return 'invalid-route';
   if (/^(Gateway\.NotAttached|InvalidInternetGatewayID\.NotFound)(?=:|$)/.test(message)) return 'no-gateway';
   if (/^DependencyViolation(?=:|$)/.test(message)) return 'dependency';

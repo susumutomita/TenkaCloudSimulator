@@ -25,7 +25,9 @@ function fakeService(handler) {
 const flush = () => new Promise(r => setTimeout(r, 0));
 
 test('the panel names the operations it needs', () => {
-  assert.deepEqual(OPERATIONS, ['ListApplications', 'ListApplicationVersions', 'GetApplicationVersion']);
+  assert.deepEqual(OPERATIONS, ['ListApplications', 'ListApplicationVersions', 'GetApplicationVersion',
+  'GetApplication', 'ListEnvironments', 'ListDeployments', 'CreateDeployment', 'StartApplication', 'StopApplication',
+  'ListBatchJobDefinitions', 'StartBatchJob', 'ListBatchJobExecutions', 'CancelBatchJobExecution']);
   assert.equal(PAGE_SIZE, 10);
 });
 

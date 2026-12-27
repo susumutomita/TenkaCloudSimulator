@@ -184,12 +184,19 @@ Applications stored by the earlier catalog release keep loading. Their versions 
 
 ## Wire and console
 
-Unsigned first-party requests to `/applications` and `/environments` are not routed without `X-Simulator-Service: m2`, so the API reference marks the header required. The console lists applications and environments through the catalog pages and adds an "Application versions" panel that pages through versions and shows each version's definition. Deployments, batch jobs and data sets have no console page; use the SDK, the AWS CLI or the API reference.
+Unsigned first-party requests to `/applications` and `/environments` are not routed without `X-Simulator-Service: m2`, so the API reference marks the header required. The console lists applications and environments through the catalog pages and adds an "Application versions" panel that pages through versions and shows each version's definition. For a Micro Focus application, the same panel shows deployment and job history. The console uses the selected Region and caller for each request.
+
+1. Select a version with batch settings, choose a Micro Focus environment and choose **Deploy version**. Deployment requires permission on the application and the environment.
+2. Choose **Start application**. Select a JCL file from the deployed version and optionally enter job parameters as a JSON object with string values. Choose **Start batch job**.
+3. Follow **Batch job executions** for status and return code. A page with unfinished jobs refreshes automatically. To cancel one, choose **Cancel job** and confirm.
+4. Choose **Stop application** after all jobs finish. A different version can now be deployed to the same environment. Use **Refresh status** to see changes made outside the console. Before deploying, starting or stopping the application, or submitting a job, the console checks the current status, environment and deployed version. A change between this check and the request is still possible.
+
+Use the SDK, the AWS CLI or the API reference for data sets, removing the application from an environment and forced stops.
 
 ## Verification
 
 - Go tests: `internal/aws/mainframe`, `internal/aws/catalog/m2_test.go`, `internal/aws/catalog/m2_batch_test.go`, `internal/aws/catalog/services_migration_test.go`, `internal/aws/m2_references_test.go`. `FuzzCompileAndRun` looks for programs and jobs that hang or break the interpreter.
 - SDK fixture: `test/e2e/catalog_fixtures/m2.json`, run by `test/e2e/aws_catalog_fixtures.py`.
 - `test/e2e/m2_environments.py` drives two teams, native EC2 networking, environments, versions, Region isolation, identity allow and deny, refused deployments, a restart and cleanup with boto3. `test/e2e/m2_batch.py` deploys an application and runs, cancels and interrupts its batch jobs. Both run by hand with `SIMULATOR_BINARY` set, and in the CI job that is started by hand (`test/e2e/service_scripts.py`), not for a pull request.
-- Console unit test: `tools/console/test/m2-versions.test.mjs`.
+- Console unit tests: `tools/console/test/m2-versions.test.mjs` and `tools/console/test/m2-batch.test.mjs`.
 - Finite model: `formal/M2ApplicationVersions.tla`. Bounded model checking is not a proof of the implementation.

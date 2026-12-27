@@ -134,6 +134,8 @@ import DSQLCluster from './dsql-cluster.jsx';
 import DeadlineJobs from './deadline-jobs.jsx';
 import {deadlineJobOperations} from './deadline-jobs.mjs';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
+import LustreSettings from './fsx-lustre.jsx';
+import {lustreSettings} from './fsx-lustre.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
@@ -1085,6 +1087,12 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     ?ecrTagMutabilityRepository(detail,region):null;
   const ecrEpoch=revision.current;
   const matchesECRDetail=verified=>verified?.repositoryArn===ecrRepository?.repositoryArn&&verified?.createdAt===ecrRepository?.createdAt;
+  const detailRevision=revision.current;
+  function projectLustre(file){
+   if(!valid(detailRevision)||file.FileSystemId!==detail?.FileSystemId)return;
+   const update=row=>row?.FileSystemId===file.FileSystemId?file:row;
+   setDetail(update);setSelected(update);setItems(rows=>rows.map(update));
+  }
   const projectVerifiedECR=verified=>{
    if(!ecrRepository||!valid(ecrEpoch)||!matchesECRDetail(verified))return;
    const update=row=>matchesECRDetail(row)?{...row,imageTagMutability:verified.mode}:row;
@@ -1187,6 +1195,10 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     {!loading&&page==='detail'&&service.model==='acm'&&resource.kind==='certificate'&&detail?.CertificateArn&&acmCertificateOperations.every(op=>service.operations.includes(op))&&
       <AcmCertificate key={region+'-'+detail.CertificateArn} request={request} service={service} region={region} detail={detail} t={t}
         onCertificate={latest=>setDetail(current=>current?.CertificateArn===latest.CertificateArn?latest:current)}/>}
+    {!loading&&page==='detail'&&service.model==='fsx'&&resource.kind==='fileSystem'&&lustreSettings(detail)&&
+      ['DescribeFileSystems','UpdateFileSystem'].every(op=>service.operations.includes(op))&&
+      <LustreSettings key={region+'|'+principal+'|'+detail.FileSystemId} request={request} region={region} file={detail} t={t}
+        busy={busy} write={lockCustomReview} onVerified={projectLustre}/>}
     {!loading&&page==='detail'&&service.model==='pcs'&&resource.kind==='cluster'&&detail?.id&&pcsPanelOperations.every(op=>service.operations.includes(op))&&
       <PCSCluster key={region+'|'+detail.id} identifier={detail.id} request={request} region={region} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -1273,7 +1285,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {service.model==='greengrassv2' && greengrassOperations.every(op=>service.operations.includes(op)) && <GreengrassV2 key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {mgnPanel(service) && <MGNServers key={region} region={region} request={request} t={t} onPending={onPanelPending}/>}
-   {service.model==='m2' && m2VersionOperations.every(op=>service.operations.includes(op)) && <M2ApplicationVersions key={region} region={region} request={request}/>}
+   {service.model==='m2' && m2VersionOperations.every(op=>service.operations.includes(op)) && <M2ApplicationVersions key={region} region={region} request={request} busy={busy} write={lockCustomReview}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
    {quickSightPanel(service) && <QuickSightPanel key={region} region={region} request={request} account={service.account} t={t}/>}

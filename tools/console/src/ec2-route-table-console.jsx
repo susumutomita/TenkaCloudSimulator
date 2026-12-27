@@ -282,6 +282,7 @@ export default function EC2RouteTableConsole({
       dismissAriaLabel={t('Dismiss', '閉じる')} onDismiss={() => setNotice(null)}>
       {activeNotice.confirmed ? <>{t('Saved route table change verified: ', 'ルートテーブルの保存済み変更を確認しました: ')}{identifier(activeNotice.id)}</> :
         activeNotice.error === 'denied' ? t('The selected identity cannot complete this route table action.', '現在の ID ではルートテーブルを操作できません。') :
+        activeNotice.error === 'invalid-target' ? t('Check that the target ID is valid for this VPC and destination.', 'この VPC と宛先で使用できるターゲット ID か確認してください。') :
         t('The change was not confirmed. Verify the refreshed inventory before trying again.', '変更を確認できませんでした。再試行する前に更新後の設定を確認してください。')}
     </Alert>}
     {current?.status === 'denied' && <Alert type="error">{t('Route table access denied: ec2:DescribeRouteTables is required.',
@@ -331,7 +332,8 @@ export default function EC2RouteTableConsole({
           onConfirmed={() => mutation({kind: 'tags', id: tagTarget.id, confirmed: true})}/>}/>
       {canShowEditor && <VPCNativeRouteTables vpc={owner} request={request} region={region} acquireWrite={acquireWrite}
         focusedTableId={detail.id} actionView={tab} onMutation={mutation}
-        associations={associations} replacement={replacement} routeLimit={routeLimit}/>}
+        associations={associations} replacement={replacement} routeLimit={routeLimit}
+          replaceRoute={Array.isArray(operations)&&operations.includes('ReplaceRoute')}/>}
       {owner?.managedBy === 'cloudformation' && <Box color="text-body-secondary">
         {t('Manage changes through the owning CloudFormation stack.', '変更は所有元の CloudFormation スタックで管理してください。')}
       </Box>}

@@ -10,11 +10,12 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
+import M2Batch from './m2-batch.jsx';
 import {Controller, initialState, isoTime, prettyDefinition} from './m2-versions.mjs';
 
 // M2ApplicationVersions lists the stored versions of an AWS Mainframe
 // Modernization application and shows each version's definition.
-export default function M2ApplicationVersions({region, request}) {
+export default function M2ApplicationVersions({region, request, busy, write}) {
   const {t} = useLocale();
   const [state, setState] = useState(initialState);
   const controller = useRef(null);
@@ -31,12 +32,12 @@ export default function M2ApplicationVersions({region, request}) {
     <SpaceBetween size="l">
       <SpaceBetween size="s">
         <FormField label={t('Application', 'アプリケーション')} errorText={state.apps.error}>
-          <Select statusType={state.apps.loading ? 'loading' : 'finished'} placeholder={t('Choose an application', 'アプリケーションを選択')}
+          <Select disabled={busy} statusType={state.apps.loading ? 'loading' : 'finished'} placeholder={t('Choose an application', 'アプリケーションを選択')}
             selectedOption={selected ? {value: selected.applicationId, label: selected.name} : null}
             options={state.apps.items.map(a => ({value: a.applicationId, label: a.name, description: a.applicationId}))}
             onChange={({detail}) => c.selectApp(detail.selectedOption.value)}/>
         </FormField>
-        <Button onClick={() => c.loadApps()}>{t('Refresh applications', 'アプリケーションを再読み込み')}</Button>
+        <Button disabled={busy} onClick={() => c.loadApps()}>{t('Refresh applications', 'アプリケーションを再読み込み')}</Button>
       </SpaceBetween>
       {state.appId && <SelectableTable label={t('Versions', 'バージョン')} rowName={v => String(v.applicationVersion)}
         header={<Header variant="h3" counter={'(' + state.versions.items.length + ')'}>{t('Versions', 'バージョン')}</Header>}
@@ -67,6 +68,10 @@ export default function M2ApplicationVersions({region, request}) {
           <Box variant="code"><pre style={{margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{prettyDefinition(detail.definitionContent)}</pre></Box>
         </FormField>
       </SpaceBetween>}
+      {selected && (selected.engineType === 'microfocus'
+        ? <M2Batch key={state.appId} request={request} region={region} applicationId={state.appId} busy={busy} write={write}
+            version={state.versions.items.find(item => item.applicationVersion === state.version)?.applicationVersion}/>
+        : <Alert type="info">{t('Only Micro Focus applications support batch jobs here.', 'ここでバッチジョブを実行できるのは Micro Focus アプリケーションのみです。')}</Alert>)}
     </SpaceBetween>
   </Container>;
 }

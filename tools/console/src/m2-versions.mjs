@@ -3,7 +3,9 @@
 // selection never lands under a later one.
 
 export const PAGE_SIZE = 10;
-export const OPERATIONS = ['ListApplications', 'ListApplicationVersions', 'GetApplicationVersion'];
+export const OPERATIONS = ['ListApplications', 'ListApplicationVersions', 'GetApplicationVersion',
+  'GetApplication', 'ListEnvironments', 'ListDeployments', 'CreateDeployment', 'StartApplication', 'StopApplication',
+  'ListBatchJobDefinitions', 'StartBatchJob', 'ListBatchJobExecutions', 'CancelBatchJobExecution'];
 
 export function parseBody(text) {
   return text && text.trim() ? JSON.parse(text) : {};
@@ -11,11 +13,16 @@ export function parseBody(text) {
 
 // call sends one rest-json request and returns the decoded body, or throws
 // the service message. An empty body (for example 204) is an empty object.
-export async function call(request, region, method, path, signal) {
-  const response = await request(path, {method, signal, headers: {'X-Simulator-Service': 'm2', 'X-Simulator-Region': region}});
+export async function call(request, region, method, path, signal, body) {
+  const options = {method, signal, headers: {'X-Simulator-Service': 'm2', 'X-Simulator-Region': region}};
+  if (body !== undefined) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  const response = await request(path, options);
   const text = await response.text();
   let result;
-  try { result = parseBody(text); } catch { result = {}; }
+  try { result = parseBody(text); } catch (error) { if (response.ok) throw error; result = {}; }
   if (!response.ok) throw new Error(result.message || result.Message || 'HTTP ' + response.status);
   return result;
 }
