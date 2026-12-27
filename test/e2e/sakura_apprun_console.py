@@ -102,9 +102,14 @@ def exercise(browser, cli):
             {'version_name': first['name'], 'percent': 40}, {'is_latest_version': True, 'percent': 60},
         ])
         page.get_by_role('spinbutton', name='Timeout (seconds)', exact=True).fill('90')
+        # Interrupt only the read after the real PATCH. Refresh must not repeat the write.
+        page.route(cli.origin + path + '/versions', lambda route: route.abort(), times=1)
         with page.expect_response(lambda r: r.url == cli.origin + path and r.request.method == 'PATCH') as updated:
             button(page, 'Save changes').click()
         assert updated.value.status == 200
+        expect(page.get_by_role('main').get_by_role('alert')).to_be_visible()
+        expect(page.get_by_text('Changes saved.', exact=True)).to_be_visible()
+        button(page, 'Refresh').click()
         expect(page.get_by_role('heading', name='Versions', exact=True)).to_be_visible()
         saved = cli.call('GET', path)
         assert saved['timeout_seconds'] == 90 and saved['port'] == 8181
