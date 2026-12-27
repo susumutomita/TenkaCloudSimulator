@@ -427,6 +427,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md)
   ([edit and verify a saved traffic split in the console](docs/gcp-appengine.md#console)),
   [Cloud DNS (bounded zone and record changes; Console SRV editor)](docs/acceptance/gcp-cloud-dns.md),
+  [Telecom Network Automation blueprint drafts, review and revisions (`--enable-telco-automation`)](docs/gcp-telco-automation.md),
   [Google Cloud License Manager regional configurations and operation receipts](docs/gcp-license-manager.md),
   [Cloud Storage for Firebase bucket links (`--enable-firebase-storage`)](docs/gcp-firebase-storage.md),
   [Error Reporting groups, event triage and source log readback](docs/gcp-error-reporting.md),

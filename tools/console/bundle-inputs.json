@@ -38145,7 +38145,7 @@
       "format": "esm"
     },
     "src/gcp-storage.css": {
-      "bytes": 8970,
+      "bytes": 9387,
       "imports": []
     },
     "src/gcp-console-shell.jsx": {
@@ -39205,6 +39205,11 @@
       "imports": [],
       "format": "esm"
     },
+    "src/gcp-telco-automation.mjs": {
+      "bytes": 5863,
+      "imports": [],
+      "format": "esm"
+    },
     "src/gcp-license-manager.mjs": {
       "bytes": 897,
       "imports": [],
@@ -39231,7 +39236,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 37540,
+      "bytes": 37894,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39352,6 +39357,11 @@
           "path": "src/gcp-earth-engine.mjs",
           "kind": "import-statement",
           "original": "./gcp-earth-engine.mjs"
+        },
+        {
+          "path": "src/gcp-telco-automation.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-telco-automation.mjs"
         },
         {
           "path": "src/gcp-license-manager.mjs",
@@ -57662,6 +57672,32 @@
       ],
       "format": "esm"
     },
+    "src/gcp-telco-automation.jsx": {
+      "bytes": 13467,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-telco-automation.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-telco-automation.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/gcp-license-manager.jsx": {
       "bytes": 9592,
       "imports": [
@@ -59391,7 +59427,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 93990,
+      "bytes": 94697,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -59889,6 +59925,16 @@
           "original": "./gcp-dns.jsx"
         },
         {
+          "path": "src/gcp-telco-automation.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-telco-automation.jsx"
+        },
+        {
+          "path": "src/gcp-telco-automation.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-telco-automation.mjs"
+        },
+        {
           "path": "src/gcp-license-manager.jsx",
           "kind": "import-statement",
           "original": "./gcp-license-manager.jsx"
@@ -60056,7 +60102,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207398
+          "bytesInOutput": 207410
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -61853,7 +61899,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 69780
+          "bytesInOutput": 70227
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -63880,6 +63926,9 @@
         "src/gcp-earth-engine.mjs": {
           "bytesInOutput": 3181
         },
+        "src/gcp-telco-automation.mjs": {
+          "bytesInOutput": 3350
+        },
         "src/gcp-license-manager.mjs": {
           "bytesInOutput": 538
         },
@@ -63896,7 +63945,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 26709
+          "bytesInOutput": 26996
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -65305,6 +65354,9 @@
         "src/gcp-dns-history.mjs": {
           "bytesInOutput": 2027
         },
+        "src/gcp-telco-automation.jsx": {
+          "bytesInOutput": 13372
+        },
         "src/gcp-license-manager.jsx": {
           "bytesInOutput": 9505
         },
@@ -65396,7 +65448,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5577652
+      "bytes": 5595120
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -65953,7 +66005,7 @@
           "bytesInOutput": 2526
         },
         "src/gcp-storage.css": {
-          "bytesInOutput": 8543
+          "bytesInOutput": 8956
         },
         "src/azure-queue.css": {
           "bytesInOutput": 2749
@@ -66052,7 +66104,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1410429
+      "bytes": 1410842
     }
   }
 }

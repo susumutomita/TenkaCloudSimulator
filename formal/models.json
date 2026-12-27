@@ -78810,6 +78810,263 @@
           "expect_invariant": "CreatedHasSubnets"
         }
       ]
+    },
+    {
+      "id": "TelcoBlueprints",
+      "model": "formal/TelcoBlueprints.tla",
+      "config": "formal/TelcoBlueprints.cfg",
+      "bounds": "One lab blueprint, two file contents, two revisions, a fixed same-name peer in another region and one independent refusal condition per operation. A restart can change project enablement.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "Refusal",
+        "PeerFrame",
+        "Reopened",
+        "Deleted",
+        "Transition",
+        "History",
+        "Readback"
+      ],
+      "limits": "One atomic request at a time. The model abstracts file bytes, quotas, cluster and source identity, team credentials, project binding, transaction failure and revision lists. It does not model pagination, HTTP, SDK or browser behavior, prove SQLite durability or Go refinement, or simulate deployment.",
+      "source_scope": [
+        "internal/gcp/telcoautomation/model.go",
+        "internal/gcp/telcoautomation/store.go",
+        "internal/gcp/telcoautomation/http.go",
+        "internal/gcp/telcoautomation/engine_test.go",
+        "internal/server/cloud_storage.go",
+        "internal/server/gcp_telcoautomation.go",
+        "internal/server/server.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/gcp-telco-automation.jsx",
+        "tools/console/src/gcp-telco-automation.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/console-navigation.mjs",
+        "internal/server/apidocs/gcp-telco-automation-init.js",
+        "internal/server/apidocs/gcp-telco-automation/telcoautomation.v1.json",
+        "test/e2e/gcp_telco_automation.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreEnablement",
+          "edits": [
+            {
+              "old": "enabled /\\ f # \"actor\"",
+              "new": "f # \"actor\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentActor",
+          "edits": [
+            {
+              "old": "f # \"actor\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentProject",
+          "edits": [
+            {
+              "old": "f # \"project\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentCluster",
+          "edits": [
+            {
+              "old": "f # \"cluster\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ImportUnknownSource",
+          "edits": [
+            {
+              "old": "f # \"source\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitMalformedFile",
+          "edits": [
+            {
+              "old": "f # \"badInput\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ExceedRegionalQuota",
+          "edits": [
+            {
+              "old": "f # \"full\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "EditDuringReview",
+          "edits": [
+            {
+              "old": "{\"DRAFT\", \"APPROVED\"}",
+              "new": "{\"DRAFT\", \"APPROVED\", \"PROPOSED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ApproveWithoutProposal",
+          "edits": [
+            {
+              "old": "item.state = \"PROPOSED\" /\\ Len(item.history) < Limit",
+              "new": "item.state = \"DRAFT\" /\\ Len(item.history) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ExceedRevisionLimit",
+          "edits": [
+            {
+              "old": "Len(item.history) < Limit",
+              "new": "Len(item.history) <= Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreFailedCommit",
+          "edits": [
+            {
+              "old": "item' = IF ok THEN Apply(op)",
+              "new": "item' = IF ok \\/ (f = \"commit\" /\\ op = \"create\") THEN Apply(op)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Refusal"
+        },
+        {
+          "id": "LeakRejectedRead",
+          "edits": [
+            {
+              "old": "shown |-> IF ok THEN Read(op) ELSE <<>>",
+              "new": "shown |-> IF ok THEN Read(op) ELSE IF op = \"get\" THEN <<item.file>> ELSE <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Refusal"
+        },
+        {
+          "id": "DeleteInPeerRegion",
+          "edits": [
+            {
+              "old": "peer' = peer",
+              "new": "peer' = IF ok /\\ op = \"delete\" THEN Empty ELSE peer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ForgetOnRestart",
+          "edits": [
+            {
+              "old": "item' = item",
+              "new": "item' = Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reopened"
+        },
+        {
+          "id": "KeepHistoryOnDelete",
+          "edits": [
+            {
+              "old": "op = \"delete\" -> Empty",
+              "new": "op = \"delete\" -> [Empty EXCEPT !.history = item.history]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Deleted"
+        },
+        {
+          "id": "RejectKeepsProposal",
+          "edits": [
+            {
+              "old": "op = \"reject\" -> [item EXCEPT !.state = \"DRAFT\"]",
+              "new": "op = \"reject\" -> item",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Transition"
+        },
+        {
+          "id": "OverwriteOlderRevisions",
+          "edits": [
+            {
+              "old": "Append(@, item.file)",
+              "new": "<<item.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "History"
+        },
+        {
+          "id": "CurrentFileForRevision",
+          "edits": [
+            {
+              "old": "<<item.history[1]>>",
+              "new": "<<item.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ReadPeerRegion",
+          "edits": [
+            {
+              "old": "op = \"get\" -> <<item.file>>",
+              "new": "op = \"get\" -> <<peer.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }

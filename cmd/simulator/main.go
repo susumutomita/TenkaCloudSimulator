@@ -143,6 +143,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
+	telcoEnable := flags.Bool("enable-telco-automation", false, "Enable local Google Cloud Telco Automation blueprint review for the configured project")
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
@@ -219,6 +220,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProject = *gcpProject
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
+	cloudConfig.EnableTelcoAutomation = *telcoEnable
 	cloudConfig.LicenseProducts = lmProducts
 	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	if *dataStudioFile != "" {
