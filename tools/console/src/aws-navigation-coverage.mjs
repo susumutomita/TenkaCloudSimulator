@@ -82,7 +82,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('connect-decisions', 'Amazon Connect Decisions', 'business-applications', route('connect-decisions')),
   // https://docs.aws.amazon.com/connecthealth/latest/userguide/what-is-service.html
-  product('connect-health', 'Amazon Connect Health', 'business-applications', model('connecthealth', 'ListDomains')),
+  product('connect-health', 'Amazon Connect Health', 'business-applications', model('connecthealth', 'ListDomains'), route('connect-health-appointments')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
   product('supply-chain', 'AWS Supply Chain', 'business-applications', model('supplychain', 'ListInstances')),
   product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),

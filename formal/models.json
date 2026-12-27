@@ -79853,6 +79853,339 @@
           "expect_invariant": "Readback"
         }
       ]
+    },
+    {
+      "id": "HealthAppointments",
+      "model": "formal/HealthAppointments.tla",
+      "config": "formal/HealthAppointments.cfg",
+      "bounds": "One team, one domain, one operator retaining a read revision, two synthetic visitors, two of the three slots and at most twenty retained interactions. Three revision names distinguish the current, retained and next values. All five interactions can recur across restarts, practice resets and domain replacement.",
+      "properties": [
+        "TypeOK",
+        "OperatorOnly",
+        "AtomicFailure",
+        "CurrentRevision",
+        "ExclusiveSlot",
+        "Admission",
+        "SlotEffect",
+        "Journal",
+        "Lifetime",
+        "Readback"
+      ],
+      "limits": "Requests commit atomically. The observer checks slot ownership, the newly appended record and retained count. It omits older record ordering, revision generation, the third slot and simultaneous transactions. Credential and scope checks, malformed inputs, commit failures and native domain lifecycle are abstract inputs. No transport, UI or implementation refinement is asserted.",
+      "source_scope": [
+        "internal/aws/healthappointments/appointments.go",
+        "internal/aws/healthappointments/appointments_test.go",
+        "internal/aws/catalog/connect_health.go",
+        "internal/server/health_appointments.go",
+        "internal/server/health_appointments_test.go",
+        "internal/server/local_fields.go",
+        "internal/server/server.go",
+        "tools/console/src/connect-health-appointments.jsx",
+        "tools/console/src/connect-health-appointments.mjs",
+        "internal/server/apidocs/connect-health-appointments.html",
+        "internal/server/apidocs/connect-health-appointments.json",
+        "internal/server/apidocs/connect-health-appointments-init.js",
+        "test/e2e/connect_health_appointments.py"
+      ],
+      "mutants": [
+        {
+          "id": "ParticipantAllowed",
+          "edits": [
+            {
+              "old": "f # \"participant\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorOnly"
+        },
+        {
+          "id": "SelectedIdentityAllowed",
+          "edits": [
+            {
+              "old": "f # \"selected\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorOnly"
+        },
+        {
+          "id": "ForeignTeamAllowed",
+          "edits": [
+            {
+              "old": "f # \"foreign\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorOnly"
+        },
+        {
+          "id": "ConsoleHandoffAllowed",
+          "edits": [
+            {
+              "old": "f # \"handoff\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorOnly"
+        },
+        {
+          "id": "InvalidFieldsAccepted",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "PublishAbortedChanges",
+          "edits": [
+            {
+              "old": "result == IF ok THEN",
+              "new": "result == IF ok \\/ f = \"abort\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "ExposeRefusedRead",
+          "edits": [
+            {
+              "old": "IF ok THEN View(op, result) ELSE {}",
+              "new": "View(op, result)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "StaleInteraction",
+          "edits": [
+            {
+              "old": "revision # db.rev -> FALSE",
+              "new": "revision # db.rev /\\ op = \"end\" -> FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRevision"
+        },
+        {
+          "id": "StaleEnd",
+          "edits": [
+            {
+              "old": "revision # db.rev -> FALSE",
+              "new": "revision # db.rev -> op = \"end\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRevision"
+        },
+        {
+          "id": "ReuseOldRevision",
+          "edits": [
+            {
+              "old": "r # db.rev /\\ r # held",
+              "new": "r # db.rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRevision"
+        },
+        {
+          "id": "KeepLookupRevision",
+          "edits": [
+            {
+              "old": "!.rev = Fresh",
+              "new": "!.rev = IF op = \"Lookup\" THEN db.rev ELSE Fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRevision"
+        },
+        {
+          "id": "CompetingBooking",
+          "edits": [
+            {
+              "old": "db.slots[v] = 0 /\\ Free(s)",
+              "new": "db.slots[v] = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExclusiveSlot"
+        },
+        {
+          "id": "BookTwice",
+          "edits": [
+            {
+              "old": "db.slots[v] = 0 /\\ Free(s)",
+              "new": "Free(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "MoveUnbooked",
+          "edits": [
+            {
+              "old": "db.slots[v] # 0 /\\ Free(s)",
+              "new": "Free(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "RescheduleToSameSlot",
+          "edits": [
+            {
+              "old": "db.slots[v] # 0 /\\ Free(s)",
+              "new": "db.slots[v] # 0 /\\ db.slots[3-v] # s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CancelMissing",
+          "edits": [
+            {
+              "old": "op = \"Cancel\" -> db.slots[v] # 0",
+              "new": "op = \"Cancel\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DropPeer",
+          "edits": [
+            {
+              "old": "!.slots[v] = After(op,v,s),",
+              "new": "!.slots[v] = After(op,v,s), !.slots[3-v] = 0,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SlotEffect"
+        },
+        {
+          "id": "LookupMovesVisitor",
+          "edits": [
+            {
+              "old": "OTHER -> db.slots[v]",
+              "new": "OTHER -> IF op = \"Lookup\" THEN 0 ELSE db.slots[v]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SlotEffect"
+        },
+        {
+          "id": "InterpreterMovesVisitor",
+          "edits": [
+            {
+              "old": "OTHER -> db.slots[v]",
+              "new": "OTHER -> IF op = \"RequestInterpreter\" THEN 0 ELSE db.slots[v]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SlotEffect"
+        },
+        {
+          "id": "LostEntry",
+          "edits": [
+            {
+              "old": "IF @ < 20 THEN @ + 1 ELSE 20",
+              "new": "@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Journal"
+        },
+        {
+          "id": "WrongPreviousSlot",
+          "edits": [
+            {
+              "old": "<<v,op,db.slots[v],result.slots[v],",
+              "new": "<<v,op,result.slots[v],result.slots[v],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Journal"
+        },
+        {
+          "id": "FalseInterpreterBooking",
+          "edits": [
+            {
+              "old": "OTHER -> \"NeedsStaff\"",
+              "new": "OTHER -> \"Booked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Journal"
+        },
+        {
+          "id": "DuplicateStart",
+          "edits": [
+            {
+              "old": "op = \"start\" -> db.mode = \"ready\"",
+              "new": "op = \"start\" -> db.mode # \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "RetainAfterEnd",
+          "edits": [
+            {
+              "old": "op = \"end\" -> Ready",
+              "new": "op = \"end\" -> db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "OrphanAfterDomainDeletion",
+          "edits": [
+            {
+              "old": "Native(\"drop\", Gone)",
+              "new": "Native(\"drop\", [db EXCEPT !.mode = \"absent\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "LoseOnRestart",
+          "edits": [
+            {
+              "old": "Native(\"restart\", db)",
+              "new": "Native(\"restart\", Gone)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "ShowPriorSchedule",
+          "edits": [
+            {
+              "old": "THEN View(op, result) ELSE",
+              "new": "THEN View(op, db) ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }

@@ -11,6 +11,7 @@ import {elbAvailable} from './elb.mjs';
 import {scalingPlansAvailable} from './autoscaling-plans.mjs';
 import {sakuraServerEndpoint} from './sakura-server-read.mjs';
 import {cognitoPasswordAvailable} from './cognito-password.mjs';
+import {healthAppointmentsAdvertised} from './connect-health-appointments.mjs';
 import {connectDecisionsAdvertised} from './connect-decisions.mjs';
 import {rePostMemberAdvertised} from './repostspace-member.mjs';
 import {codeCatalystAdvertised} from './codecatalyst.mjs';
@@ -62,6 +63,7 @@ export const SERVICES = Object.freeze([
   {id: 'autoscaling-plans', provider: 'aws', label: 'AWS Auto Scaling Plans', capability: 'autoscaling-plans', route: '/autoscaling-plans', keywords: 'scaling plans capacity dynamodb スケーリングプラン テーブル 容量'},
   {id: 'route53', provider: 'aws', label: 'Route 53', capability: 'route53', route: '/route53', keywords: 'dns hosted zones records ptr reverse lookup 公開ホストゾーン 逆引き レコード'},
   {id: 'cognito-idp', provider: 'aws', label: 'Amazon Cognito', capability: 'cognito-idp', route: '/cognito-idp', keywords: 'user pool application password sign in register ユーザープール 利用者 登録 サインイン'},
+  {id: 'connect-health-appointments', provider: 'aws', label: 'Amazon Connect Health', capability: 'connect-health-appointments', route: '/connect-health-appointments', keywords: 'appointment practice booking 予約の練習'},
   {id: 'connect-decisions', provider: 'aws', label: 'Amazon Connect Decisions', capability: 'connect-decisions', route: '/connect-decisions', keywords: 'inventory stock insights shortages supply chain 在庫 不足 推奨'},
   {id: 'repostspace-member', provider: 'aws', label: 'AWS re:Post Private', capability: 'repostspace-member', route: '/repostspace-member', keywords: 'repost channels questions member スペース チャンネル 質問'},
   {id: 'codecatalyst', provider: 'aws', label: 'Amazon CodeCatalyst', capability: 'codecatalyst', route: '/codecatalyst', keywords: 'spaces projects workflows スペース プロジェクト ワークフロー'},
@@ -195,6 +197,7 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'autoscaling-plans') return scalingPlansAvailable(capabilities);
   if (id === 'route53') return route53ConsoleAdvertised(capabilities);
   if (id === 'cognito-idp') return cognitoPasswordAvailable(capabilities) || capabilities.emulatorResources?.[id] === 'all';
+  if (id === 'connect-health-appointments') return healthAppointmentsAdvertised(capabilities);
   if (id === 'connect-decisions') return connectDecisionsAdvertised(capabilities);
   if (id === 'repostspace-member') return rePostMemberAdvertised(capabilities);
   if (id === 'codecatalyst') return codeCatalystAdvertised(capabilities);
