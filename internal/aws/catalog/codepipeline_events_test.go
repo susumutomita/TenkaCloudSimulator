@@ -91,6 +91,10 @@ func TestAnActionStartsBeforeItEnds(t *testing.T) {
 		p["stages"] = []any{cpStageOf("Source", cpSourceAction()), cpStageOf("Release", cpDeclared("Ask", "Approval", "Manual", nil))}
 	}))
 	e.start("p")
+	// An execution can leave the history before its events are sent.
+	if _, err := db.Exec("DELETE FROM aws_codepipeline_executions"); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := db.Query("SELECT status FROM aws_codepipeline_events WHERE kind='Action' ORDER BY seq")
 	if err != nil {
 		t.Fatal(err)

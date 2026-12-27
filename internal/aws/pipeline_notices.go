@@ -64,9 +64,9 @@ type pipelineNotice struct {
 
 func newPipelineNotices(db *sql.DB) (*PipelineNotices, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_pipeline_notices(
- seq INTEGER PRIMARY KEY AUTOINCREMENT, arn TEXT NOT NULL UNIQUE, name TEXT NOT NULL UNIQUE,
+ seq INTEGER PRIMARY KEY AUTOINCREMENT, arn TEXT NOT NULL UNIQUE, region TEXT NOT NULL, name TEXT NOT NULL,
  pipeline TEXT NOT NULL, stack TEXT NOT NULL, resource TEXT NOT NULL, rule TEXT NOT NULL,
- UNIQUE(stack,resource,pipeline))`)
+ UNIQUE(region,name), UNIQUE(stack,resource,pipeline))`)
 	return &PipelineNotices{db}, err
 }
 
@@ -95,8 +95,8 @@ func (n *PipelineNotices) save(ctx context.Context, one pipelineNotice) error {
 	if err != nil {
 		return err
 	}
-	_, err = n.db.ExecContext(ctx, `INSERT INTO aws_pipeline_notices(arn,name,pipeline,stack,resource,rule) VALUES(?,?,?,?,?,?)
- ON CONFLICT(arn) DO UPDATE SET name=excluded.name,rule=excluded.rule`, one.ARN, one.Name, one.Pipeline, one.Stack, one.Resource, string(rule))
+	_, err = n.db.ExecContext(ctx, `INSERT INTO aws_pipeline_notices(arn,region,name,pipeline,stack,resource,rule) VALUES(?,?,?,?,?,?,?)
+ ON CONFLICT(arn) DO UPDATE SET name=excluded.name,rule=excluded.rule`, one.ARN, strings.Split(one.ARN, ":")[3], one.Name, one.Pipeline, one.Stack, one.Resource, string(rule))
 	return err
 }
 
@@ -197,7 +197,7 @@ func (c *provisionChannel) notificationRule(ctx context.Context, region string, 
 	if present.same(wanted) {
 		return wanted.ARN, answer, nil
 	}
-	taken, err := c.notices.of(ctx, "name=? AND arn<>?", wanted.Name, wanted.ARN)
+	taken, err := c.notices.of(ctx, "region=? AND name=? AND arn<>?", region, wanted.Name, wanted.ARN)
 	if err != nil {
 		return "", nil, err
 	}

@@ -246,3 +246,20 @@ func TestANotificationRuleFollowsItsStack(t *testing.T) {
 		t.Errorf("%+v, %d rules", got, left())
 	}
 }
+
+func TestNotificationRulesHaveRegionalNames(t *testing.T) {
+	state, _ := s3TestState(t)
+	notices, err := newPipelineNotices(state.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		region, id string
+		want       bool
+	}{{"us-east-1", "a", true}, {"eu-west-1", "b", true}, {"eu-west-1", "c", false}} {
+		one := pipelineNotice{ARN: "arn:aws:codestar-notifications:" + test.region + ":000000000000:notificationrule/" + test.id, Name: "tide", Stack: test.id}
+		if err := notices.save(t.Context(), one); (err == nil) != test.want {
+			t.Errorf("%+v: %v", test, err)
+		}
+	}
+}

@@ -18,6 +18,7 @@ type cpRepository struct {
 	mu   sync.Mutex
 	refs map[string]string
 	wait chan struct{} // when set, holds a read of a commit
+	read func()        // when set, runs once at the end of a read of the refs
 }
 
 func (r *cpRepository) Connected(connection, provider string) bool {
@@ -33,6 +34,10 @@ func (r *cpRepository) Refs(_ context.Context, connection, repository string) (m
 	refs := map[string]string{}
 	for ref, commit := range r.refs {
 		refs[ref] = cpCommitID(commit)
+	}
+	if read := r.read; read != nil {
+		r.read = nil
+		read()
 	}
 	return refs, nil
 }
@@ -375,5 +380,26 @@ func TestCodePipelineAddsItsColumnsToAnEarlierDatabase(t *testing.T) {
 	e.create(cpDirect("site"))
 	if id := e.start("site"); e.status("site", id) != "Succeeded" {
 		t.Error("the pipeline does not run")
+	}
+}
+
+func TestCodePipelineForgetsWhatItReadOfAnEarlierSource(t *testing.T) {
+	e, repository, arn := newCPSourceEnv(t)
+	e.create(cpConnected("site", arn, cpDeployAction(), nil, nil))
+	e.watch()
+	repository.push("refs/heads/main", "2")
+	repository.read = func() {
+		e.ok(e.cp("UpdatePipeline", map[string]any{"pipeline": cpConnected("site", arn, cpDeployAction(), map[string]any{"FullRepositoryId": "tide/other"}, nil)}))
+	}
+	e.watch()
+	if got := e.executions("site"); got != "CreatePipeline 1 Succeeded, " {
+		t.Error(got)
+	}
+	r, err := findARN(e.h.engine.store.db, "codepipeline", "arn:aws:codepipeline:us-east-1:000000000000:site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM aws_codepipeline_sources WHERE source=?", cpSourceKey(r.Document, "Fetch")) != 0 {
+		t.Error("the refs of one repository count for another one")
 	}
 }

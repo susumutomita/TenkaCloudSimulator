@@ -32,10 +32,11 @@ const (
 )
 
 // The database notes each change of a status in the transaction that makes it. So
-// no event is lost, and an event tells of nothing that did not happen.
+// no event is lost, and an event tells of nothing that did not happen. It does not
+// depend on the execution, which can leave the history before the delivery.
 const cpEventSchema = `CREATE TABLE IF NOT EXISTS aws_codepipeline_events(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL,
- execution INTEGER NOT NULL REFERENCES aws_codepipeline_executions(seq) ON DELETE CASCADE,
+ execution TEXT NOT NULL, pipeline TEXT NOT NULL, version INTEGER NOT NULL, trigger_type TEXT NOT NULL, trigger_detail TEXT NOT NULL,
  kind TEXT NOT NULL CHECK(kind IN ('Pipeline','Stage','Action')), status TEXT NOT NULL,
  stage TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '{}',
  start_ms INTEGER, at_ms INTEGER NOT NULL)`
@@ -44,22 +45,22 @@ const cpEventSchema = `CREATE TABLE IF NOT EXISTS aws_codepipeline_events(
 // that end it if nobody reads them.
 func cpEventTriggers(wanted bool) []string {
 	statements := []string{cpEventSchema}
-	for _, one := range []struct{ kind, table, columns, values string }{
-		{"Pipeline", "aws_codepipeline_executions", "execution,start_ms", "new.seq,new.start_ms"},
-		{"Stage", "aws_codepipeline_stage_runs", "execution,stage", "new.execution,new.stage"},
-		{"Action", "aws_codepipeline_actions", "execution,stage,action,detail,start_ms", "new.execution,new.stage,new.action,new.detail,new.start_ms"},
+	for _, one := range []struct{ kind, table, execution, columns, values string }{
+		{"Pipeline", "aws_codepipeline_executions", "new.seq", "start_ms", "new.start_ms"},
+		{"Stage", "aws_codepipeline_stage_runs", "new.execution", "stage", "new.stage"},
+		{"Action", "aws_codepipeline_actions", "new.execution", "stage,action,detail,start_ms", "new.stage,new.action,new.detail,new.start_ms"},
 	} {
-		note := func(status string) string {
-			return "INSERT INTO aws_codepipeline_events(id,kind,status,at_ms," + one.columns +
-				") SELECT lower(hex(randomblob(16))),'" + one.kind + "'," + status + ",CAST(unixepoch('subsec')*1000 AS INTEGER)," + one.values
+		note := func(status, only string) string {
+			return "INSERT INTO aws_codepipeline_events(execution,pipeline,version,trigger_type,trigger_detail,id,kind,status,at_ms," + one.columns +
+				") SELECT x.id,x.pipeline,x.version,x.trigger_type,x.trigger_detail,lower(hex(randomblob(16))),'" + one.kind + "'," + status + ",CAST(unixepoch('subsec')*1000 AS INTEGER)," + one.values + " FROM aws_codepipeline_executions x WHERE x.seq=" + one.execution + only
 		}
 		statements = append(statements, "DROP TRIGGER IF EXISTS "+one.table+"_started", "DROP TRIGGER IF EXISTS "+one.table+"_changed")
 		if wanted {
 			// An action can end in the statement that stores it. SQLite states no order
 			// for two triggers, so one of them notes both changes.
 			statements = append(statements,
-				"CREATE TRIGGER "+one.table+"_started AFTER INSERT ON "+one.table+" BEGIN "+note("'InProgress'")+"; "+note("new.status")+" WHERE new.status<>'InProgress'; END",
-				"CREATE TRIGGER "+one.table+"_changed AFTER UPDATE OF status ON "+one.table+" WHEN new.status<>old.status BEGIN "+note("new.status")+"; END")
+				"CREATE TRIGGER "+one.table+"_started AFTER INSERT ON "+one.table+" BEGIN "+note("'InProgress'", "")+"; "+note("new.status", " AND new.status<>'InProgress'")+"; END",
+				"CREATE TRIGGER "+one.table+"_changed AFTER UPDATE OF status ON "+one.table+" WHEN new.status<>old.status BEGIN "+note("new.status", "")+"; END")
 		}
 	}
 	if !wanted {
@@ -103,8 +104,8 @@ func (e *Engine) cpSend() {
 
 // cpSendSome delivers the oldest events in their order.
 func (e *Engine) cpSendSome(ctx context.Context) (more bool, err error) {
-	rows, err := e.store.db.QueryContext(ctx, `SELECT v.seq,v.id,v.kind,v.status,v.stage,v.action,v.detail,v.start_ms,v.at_ms,x.id,x.pipeline,x.version,x.trigger_type,x.trigger_detail
- FROM aws_codepipeline_events v JOIN aws_codepipeline_executions x ON x.seq=v.execution ORDER BY v.seq LIMIT ?`, cpEventBatch)
+	rows, err := e.store.db.QueryContext(ctx, `SELECT v.seq,v.id,v.kind,v.status,v.stage,v.action,v.detail,v.start_ms,v.at_ms,v.execution,v.pipeline,v.version,v.trigger_type,v.trigger_detail
+ FROM aws_codepipeline_events v ORDER BY v.seq LIMIT ?`, cpEventBatch)
 	if err != nil {
 		return false, err
 	}

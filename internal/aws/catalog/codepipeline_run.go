@@ -30,6 +30,7 @@ type cpPlan struct {
 	name, role, bucket, mode string
 	stages                   []cpStage
 	watched                  map[string]*cpWatched // by source action
+	sources                  map[string]string     // the key of each source with a connection
 }
 
 func cpSet(value any) bool {

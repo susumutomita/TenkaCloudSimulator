@@ -168,11 +168,11 @@ func cpConnectionRefusal(a cpAction) string {
 // cpTriggers reads what starts the pipeline on its own. Git triggers replace
 // the change detection of their source action.
 func (p *cpPlan) cpTriggers(doc map[string]any) string {
-	p.watched = map[string]*cpWatched{}
+	p.watched, p.sources = map[string]*cpWatched{}, map[string]string{}
 	declared := map[string]cpAction{}
 	for _, a := range p.stages[0].actions {
 		if a.kind() == cpConnectionSource {
-			declared[a.name] = a
+			declared[a.name], p.sources[a.name] = a, cpSourceKey(doc, a.name)
 			if a.config["DetectChanges"] != "false" {
 				p.watched[a.name] = &cpWatched{branch: a.config["BranchName"]}
 			}
@@ -264,6 +264,7 @@ type cpFetch struct {
 	Artifact   string `json:"artifact"`
 	Bucket     string `json:"bucket"`
 	Key        string `json:"key"`
+	Source     string `json:"source"` // of the declaration that the action has
 }
 
 // cpPin is the revision that a trigger gives a source action.
@@ -280,7 +281,7 @@ func (q *request) cpPlanFetch(tx *sql.Tx, plan *cpPlan, e *cpExec, a cpAction) (
 		return nil, refused, err
 	}
 	f := &cpFetch{ARN: a.config["ConnectionArn"], Repository: a.config["FullRepositoryId"], Branch: a.config["BranchName"],
-		Clone: a.config["OutputArtifactFormat"] == cpCloneFormat, Artifact: a.outputs[0], Bucket: plan.bucket, Key: cpArtifactKey(plan, a.outputs[0])}
+		Clone: a.config["OutputArtifactFormat"] == cpCloneFormat, Artifact: a.outputs[0], Bucket: plan.bucket, Key: cpArtifactKey(plan, a.outputs[0]), Source: plan.sources[a.name]}
 	uses := cpUseActions(f.ARN)
 	if !slices.ContainsFunc(uses, func(action string) bool { return decide(action, f.ARN) == "allowed" }) {
 		return fail(cpFailed("PermissionError", "The policy of the pipeline role %s does not allow %s on %s.", plan.role, uses[0], f.ARN))
@@ -384,7 +385,7 @@ func (q *request) cpLaunch(order cpFetchOrder) {
 		}
 		store := func(tx *sql.Tx, r row) error {
 			if refs != nil {
-				if err := next.cpRemember(tx, r, order.action, refs, false); err != nil {
+				if err := next.cpRemember(tx, r, order.action, order.fetch.Source, refs, false); err != nil {
 					return err
 				}
 			}
@@ -490,24 +491,28 @@ func (q *request) cpFetched(tx *sql.Tx, r row, order cpFetchOrder, result cpResu
 
 // cpSourceKey tells whether the refs that were seen belong to the repository
 // and the filters that an action has now.
-func cpSourceKey(r row, action string) string {
-	for _, item := range cpList(cpObject(cpList(r.Document["stages"])[0])["actions"]) {
+func cpSourceKey(doc map[string]any, action string) string {
+	for _, item := range cpList(cpObject(cpList(doc["stages"])[0])["actions"]) {
 		if declared := cpObject(item); declared["name"] == action {
-			return fingerprint(map[string]any{"configuration": declared["configuration"], "triggers": r.Document["triggers"]})
+			return fingerprint(map[string]any{"configuration": declared["configuration"], "triggers": doc["triggers"]})
 		}
 	}
 	return ""
 }
 
 // cpRemember stores the refs that were seen, either only the first ones of a
-// source or the newest.
-func (q *request) cpRemember(tx *sql.Tx, r row, action string, refs map[string]string, replace bool) error {
+// source or the newest. An update of the pipeline during the read can have changed
+// the source. Then the refs say nothing about the present one.
+func (q *request) cpRemember(tx *sql.Tx, r row, action, source string, refs map[string]string, replace bool) error {
+	if source != cpSourceKey(r.Document, action) {
+		return nil
+	}
 	text, err := json.Marshal(refs)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(q.ctx, `INSERT INTO aws_codepipeline_sources(pipeline,action,source,refs) VALUES(?,?,?,?)
- ON CONFLICT(pipeline,action) DO UPDATE SET source=excluded.source,refs=excluded.refs WHERE ? OR source<>excluded.source`, r.ARN, action, cpSourceKey(r, action), string(text), replace)
+ ON CONFLICT(pipeline,action) DO UPDATE SET source=excluded.source,refs=excluded.refs WHERE ? OR source<>excluded.source`, r.ARN, action, source, string(text), replace)
 	return err
 }
 
@@ -586,18 +591,18 @@ func (q *request) cpCheck(r row, seen map[[2]string]map[string]string) error {
 			}
 			seen[repository] = refs
 		}
-		if err := q.cpChanged(name, a, refs); err != nil {
+		if err := q.cpChanged(name, a, plan.sources[a.name], refs); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (q *request) cpChanged(name string, a cpAction, refs map[string]string) error {
+func (q *request) cpChanged(name string, a cpAction, source string, refs map[string]string) error {
 	arn := q.cpARN(name)
 	known := func(db querier, r row) (map[string]string, error) {
 		var text string
-		err := db.QueryRow("SELECT refs FROM aws_codepipeline_sources WHERE pipeline=? AND action=? AND source=?", arn, a.name, cpSourceKey(r, a.name)).Scan(&text)
+		err := db.QueryRow("SELECT refs FROM aws_codepipeline_sources WHERE pipeline=? AND action=? AND source=?", arn, a.name, cpSourceKey(r.Document, a.name)).Scan(&text)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -614,15 +619,21 @@ func (q *request) cpChanged(name string, a cpAction, refs map[string]string) err
 	if err != nil {
 		return err
 	}
+	if source != cpSourceKey(r.Document, a.name) {
+		return nil
+	}
 	if before, err := known(q.e.store.db, r); err != nil || before != nil && maps.Equal(before, refs) {
 		return err
 	}
 	return q.cpWith(name, func(tx *sql.Tx, r row) error {
+		if source != cpSourceKey(r.Document, a.name) {
+			return nil
+		}
 		before, err := known(tx, r)
 		if err != nil {
 			return err
 		}
-		if err := q.cpRemember(tx, r, a.name, refs, true); err != nil {
+		if err := q.cpRemember(tx, r, a.name, source, refs, true); err != nil {
 			return err
 		}
 		plan, err := cpPlanOf(r.Document, q.region)
