@@ -200,7 +200,7 @@ func page[T any](tx *sql.Tx, in Input, query string, scan func(*sql.Rows, *strin
 	if in.MaxResults != nil {
 		limit = *in.MaxResults
 	}
-	items := make([]T, 0, limit)
+	items := []T{}
 	pending := in.NextToken
 	last := ""
 	for rows.Next() {
