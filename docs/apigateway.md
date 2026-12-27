@@ -57,7 +57,20 @@ api.create_stage(restApiId=rest["id"], stageName="prod", deploymentId=deployment
 
 The simulator-only invocation path is `/_simulator/providers/aws/_execute-api/{region}/{apiId}/{stage}/...`. It remains behind local access authentication even when the deployed method uses NONE. Supply `X-Simulator-Token`, or use the console's same-origin authenticated session. An application Bearer value may be passed separately in Authorization; AWS session/signature credentials, simulator authority headers and all Cookie headers are not forwarded to the function. Cookies are deliberately unavailable to the guest, including explicitly supplied application cookies: cookies are shared across local ports and this transport has no separate app origin. Use explicitly supplied application Bearer data instead. Browser application hosting and anonymous public access are unavailable.
 
-The supported requestContext contains accountId/apiId/stage/requestId/resourcePath/path/httpMethod; identity/authorizer/domain/time fields are not synthesized. REST v1 events preserve the actual path separately from the template, path variables, stage variables and duplicate query/header values. A trailing `/` of the request stays in `path` and is not part of a greedy `{proxy+}` value in `pathParameters`; this is the simulator's choice, because the AWS documentation does not say what REST APIs do with it. The function executes in the fixed CPython/WASI sandbox with its saved execution role and the existing bounded S3/SSM bridge. The provider does not call a user-selected URL or grant a guest-selected identity. Function code, service resource permission and execution-role trust are captured in one database transaction before execution. Integration execution has a29-second deadline; function timeout and sandbox limits still apply.
+## REST proxy paths
+
+The REST v1 event keeps the actual `path` separate from the resource template, path variables, stage variables and duplicate query or header values. The supported `requestContext` contains `accountId`, `apiId`, `stage`, `requestId`, `resourcePath`, `path` and `httpMethod`.
+
+The simulator ignores trailing slashes when choosing a deployed route. Once a terminal greedy parameter matches, it includes every trailing slash in its value. The same rule applies to direct requests and in-process calls from Lambda. The [AWS proxy integration guide](https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html) describes greedy captures but leaves the final slash unspecified.
+
+| Resource | Request path | Result |
+| --- | --- | --- |
+| `/{proxy+}` | `/feed/` | `proxy` is `feed/` |
+| `/files/{rest+}` | `/files/a//b///` | `rest` is `a//b///` |
+| `/files/{rest+}` | `/files/` | No match |
+| `/files/{id}` | `/files/42/` | `id` is `42` |
+
+The function executes in the fixed CPython/WASI sandbox with its saved execution role and the existing bounded S3/SSM bridge. The provider does not call a user-selected URL or grant a guest-selected identity. Function code, service resource permission and execution-role trust are captured in one database transaction before execution. Integration execution has a 29-second deadline. Function timeout and sandbox limits still apply.
 
 ## Resource permissions and safe responses
 

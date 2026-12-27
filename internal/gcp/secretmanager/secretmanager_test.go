@@ -3,9 +3,11 @@ package secretmanager
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -14,26 +16,37 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // service is an engine on a state file with a clock of its own.
 type service struct {
 	*testing.T
 	engine *Engine
-	store  *core.Store
+	db     *sql.DB
+	serve  func(http.Handler, http.ResponseWriter, *http.Request)
 	now    time.Time
 	caller string
 }
 
+// start opens the state file, or without a path a new one that serves each
+// request with the storage faults first.
 func start(t *testing.T, path string, now time.Time) *service {
 	t.Helper()
-	store, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
+	s := &service{T: t, now: now, caller: "owner"}
+	if path == "" {
+		faults := storagefault.Open(t)
+		s.db, s.serve = faults.DB, faults.Serve
+	} else {
+		store, err := core.New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Close() })
+		s.db, s.serve = store.Database(), http.Handler.ServeHTTP
 	}
-	t.Cleanup(func() { store.Close() })
-	s := &service{T: t, store: store, now: now, caller: "owner"}
-	s.engine, err = New(store.Database(), Config{Project: "p", Owner: "owner", Regions: []string{"us-east1", "europe-west1"},
+	var err error
+	s.engine, err = New(s.db, Config{Project: "p", Owner: "owner", Regions: []string{"us-east1", "europe-west1"},
 		Subject: func(context.Context) (string, bool) { return s.caller, true }, Now: func() time.Time { return s.now }})
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +71,7 @@ func (s *service) call(want int, method, path string, body object) object {
 	r := httptest.NewRequest(method, prefix+"projects/p/"+path, bytes.NewReader(raw))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, r)
+	s.serve(s.engine, w, r)
 	reply := object{}
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != want {
 		s.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
@@ -176,7 +189,7 @@ func TestVersionsOfASecret(t *testing.T) {
 	s.add("secrets/soon", "x")
 	soon["versionAliases"] = object{"a": "1"}
 	soon = s.call(200, "PATCH", "secrets/soon?updateMask=versionAliases", soon)
-	if _, err := s.store.Database().Exec("DELETE FROM gcp_secret_versions WHERE seq=(SELECT max(seq) FROM gcp_secret_versions)"); err != nil {
+	if _, err := s.db.Exec("DELETE FROM gcp_secret_versions WHERE seq=(SELECT max(seq) FROM gcp_secret_versions)"); err != nil {
 		t.Fatal(err)
 	}
 	soon = s.call(200, "PATCH", "secrets/soon?updateMask=labels", soon)
@@ -236,7 +249,7 @@ func TestDestroyedValuesLeaveTheFile(t *testing.T) {
 	if v := s.call(200, "POST", "secrets/restored/versions/1:enable", nil); v["scheduledDestroyTime"] != nil {
 		t.Fatal(v)
 	}
-	s.store.Close()
+	s.db.Close()
 	s = start(t, path, begin.Add(24*time.Hour))
 	for _, name := range names {
 		if kept(name) != (name == "restored") {

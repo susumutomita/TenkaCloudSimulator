@@ -11,8 +11,8 @@ import (
 
 	"github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/driver"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type actorKey struct{}
@@ -34,10 +34,8 @@ func TestLinkFollowsItsBucket(t *testing.T) {
 	var buckets, links http.Handler
 	var db *sql.DB
 	start := func(enable bool) func() {
-		store, err := core.New(file)
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := storagefault.OpenAt(t, file)
+		var err error
 		db = store.Database()
 		buckets, err = storage.NewProjectHandler(db, storage.FactoryConfig{Environment: "local", ExtractSubject: subject,
 			Projects: []storage.ProjectBinding{{Project: storage.Project{ID: "team-one", Number: "100000000001"}, OwnerSubject: "owner"}}})
@@ -52,7 +50,7 @@ func TestLinkFollowsItsBucket(t *testing.T) {
 	}
 	send := func(ctx context.Context, h http.Handler, method, path, body string) (int, string) {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body)))
+		storagefault.Serve(db, h, w, httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body)))
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
 	owner := context.WithValue(t.Context(), actorKey{}, "owner")

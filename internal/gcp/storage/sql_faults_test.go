@@ -10,7 +10,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-func sqlExec(t *testing.T, db *core.Store, statement string) {
+func sqlExec(t *testing.T, db database, statement string) {
 	t.Helper()
 	if _, err := db.Database().Exec(statement); err != nil {
 		t.Fatal(err)

@@ -172,10 +172,9 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 ### #132 AWS Cloud Control API — C
 - cloudcontrol / JSON 1.0 / signing `cloudcontrolapi`. Every operation (Create/Update/DeleteResource, GetResource, ListResources) creates, mutates or reads real resources of any other AWS service by type name through its handler; no configuration of its own besides request-status records that exist only as a result of that work.
 
-### #137 Amazon CodeCatalyst — B
-- codecatalyst / REST-JSON / signing `codecatalyst`, auth `bearer` (personal access token), not SigV4.
-- Missing: (1) bearer/PAT authentication instead of SigV4+IAM; (2) spaces cannot be created through the API (no CreateSpace), so projects need a pre-existing parent; (3) identity is a composite of spaceName + name (path labels), no ARNs, no tags.
-- Would unlock: project (Create/Get/List/Update/Delete) and source repository (empty repo record) once a space can be seeded. Dev environments, workflows, access tokens and sessions run compute or mint credentials: unbound.
+### #137 Amazon CodeCatalyst — dedicated provider
+- [Local REST JSON adapter](aws-codecatalyst.md) for existing spaces, project management and imported workflow metadata. The one-time fixture supplies the parents absent from the public create API.
+- The local operator gate is separate from the SigV4 catalog. SaaS identity, personal access tokens, source repositories, connected accounts, development environments and workflow execution remain outside this scope.
 
 ### #165 Amazon CodeGuru — A (Profiler only)
 - codeguruprofiler / REST-JSON / signing `codeguru-profiler`.

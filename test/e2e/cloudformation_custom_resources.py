@@ -67,12 +67,15 @@ Resources:
               if 'RequestType' in event:
                   return custom(event, context)
               if 'httpMethod' in event:
+                  route = event['path'], event['pathParameters']['proxy']
+                  if route != ('/seed/', 'seed/'):
+                      return {'statusCode': 404, 'body': json.dumps(route)}
                   allowed = event['headers'].get('authorization', event['headers'].get('Authorization')) == 'Bearer app'
                   key = event['path'].strip('/')
                   body = s3.get_object(Bucket=os.environ['BUCKET'], Key=key)['Body'].read().decode() if allowed else 'denied'
                   return {'statusCode': 200 if allowed else 401, 'body': body}
-              api = os.environ['API']
-              return [ask(api + '/seed', {'Authorization': 'Bearer app'}), ask(api + '/seed')] + [ask(url) for url in event['urls']]
+              target = os.environ['API'] + '/seed/'
+              return [ask(target, {'Authorization': 'Bearer app'}), ask(target)] + [ask(url) for url in event['urls']]
   Seed:
     Type: Custom::Evidence
     Properties: {ServiceToken: !GetAtt App.Arn, Mode: !Ref Mode}
@@ -159,6 +162,53 @@ def oversized(cfn, functions):
     assert [x['FunctionName'] for x in functions.list_functions()['Functions']] == ['graded-app']
 
 
+def versioned_history(team):
+    """Use the same names in a second team. Only its own function's history may disappear."""
+    body = TEMPLATE.replace('Properties: {BucketName:', 'Properties: {VersioningConfiguration: {Status: Enabled}, BucketName:')
+    cfn, s3 = team.client('cloudformation'), team.client('s3')
+    stack = create(cfn, 'graded', body=body)
+    assert settled(cfn, stack) == ('CREATE_COMPLETE', '')
+    bucket = 'graded-evidence'
+    seed = s3.get_object(Bucket=bucket, Key='seed')
+    assert seed['Body'].read() and seed['VersionId'] != 'null'
+    foreign = s3.put_object(Bucket=bucket, Key='manual', Body=b'keep')['VersionId']
+    marker = s3.delete_object(Bucket=bucket, Key='manual')['VersionId']
+    team.stop()
+    team.start()
+    cfn, s3 = team.client('cloudformation'), team.client('s3')
+
+    # A successful Delete callback only hides the seed. An unrelated version
+    # or even just its delete marker must prevent the entire native removal.
+    cfn.delete_stack(StackName=stack)
+    assert settled(cfn, stack)[0] == 'DELETE_FAILED'
+    assert history(cfn, stack, 'Seed')[-1] == ('DELETE_COMPLETE', '')
+    saved = s3.list_object_versions(Bucket=bucket)
+    assert {(v['Key'], v['VersionId']) for v in saved['Versions']} == {('seed', seed['VersionId']), ('manual', foreign)}
+    assert s3.get_object(Bucket=bucket, Key='manual', VersionId=foreign)['Body'].read() == b'keep'
+    assert sorted(m['Key'] for m in saved['DeleteMarkers']) == ['manual', 'seed']
+    assert next(m['VersionId'] for m in saved['DeleteMarkers'] if m['Key'] == 'manual') == marker
+    s3.delete_object(Bucket=bucket, Key='manual', VersionId=foreign)
+    cfn.delete_stack(StackName=stack)
+    assert settled(cfn, stack)[0] == 'DELETE_FAILED'
+    assert s3.list_object_versions(Bucket=bucket)['DeleteMarkers'] == saved['DeleteMarkers']
+    s3.delete_object(Bucket=bucket, Key='manual', VersionId=marker)
+    cfn.delete_stack(StackName=stack)
+    result = settled(cfn, stack)
+    assert result is None, result
+    assert [s for s, _ in history(cfn, stack, 'Seed')].count('DELETE_IN_PROGRESS') == 1
+    assert s3.list_buckets()['Buckets'] == []
+
+    # A failed Create has already written its seed. Rollback must reconcile
+    # both the seed and the marker written by the compensating Delete.
+    failed = create(cfn, 'failed', 'fail', body)
+    status, reason = settled(cfn, failed)
+    assert status == 'ROLLBACK_COMPLETE' and 'failed to create: Seed' in reason, (status, reason)
+    events = history(cfn, failed, 'Seed')
+    assert events[1] == ('CREATE_FAILED', 'The function answered FAILED: seed refused') and events[-1] == ('DELETE_COMPLETE', '')
+    cfn.delete_stack(StackName=failed)
+    assert settled(cfn, failed) is None and s3.list_buckets()['Buckets'] == []
+
+
 def run():
     with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
         a, b = Team(one), Team(two)
@@ -185,6 +235,7 @@ def run():
             other = b.client('cloudformation')
             assert other.describe_stacks()['Stacks'] == [] and b.client('s3').list_buckets()['Buckets'] == []
             refused('ValidationError', lambda: other.delete_stack(StackName='graded'))
+            versioned_history(b)
 
             failed = create(cfn, 'failed', 'fail')
             assert settled(cfn, failed)[0] == 'ROLLBACK_COMPLETE'
@@ -229,7 +280,7 @@ def run():
             for team in (a, b):
                 if team.process:
                     team.stop()
-    print(json.dumps({'customResourceLifecycle': True, 'guestHTTPOnlyToOwnStages': True, 'concurrentGraders': 2, 'restartRecovery': True, 'oversizedValuesRefused': True, 'cleanup': True}))
+    print(json.dumps({'customResourceLifecycle': True, 'guestHTTPOnlyToOwnStages': True, 'concurrentGraders': 2, 'restartRecovery': True, 'oversizedValuesRefused': True, 'ownedHistory': True, 'cleanup': True}))
 
 
 if __name__ == '__main__':

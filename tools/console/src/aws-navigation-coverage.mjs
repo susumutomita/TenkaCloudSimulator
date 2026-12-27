@@ -69,6 +69,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
+  // https://docs.aws.amazon.com/claude-platform/latest/userguide/workspaces.html
+  product('claude-platform', 'Claude Platform on AWS', 'machine-learning', route('claude-platform')),
   product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
   // https://docs.aws.amazon.com/elemental-inference/latest/userguide/what-is.html
   product('elemental-inference', 'AWS Elemental Inference', 'machine-learning', model('elementalinference', 'ListFeeds')),
@@ -119,6 +121,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
     model('timestream-query', 'Query', 'catalog-bridge')),
 
   product('codebuild', 'AWS CodeBuild', 'developer-tools', model('codebuild', 'ListProjects')),
+  // https://docs.aws.amazon.com/codecatalyst/latest/userguide/projects.html
+  product('codecatalyst', 'Amazon CodeCatalyst', 'developer-tools', route('codecatalyst')),
   product('codeguru-reviewer', 'Amazon CodeGuru Reviewer', 'developer-tools', model('codeguru-reviewer', 'ListRepositoryAssociations')),
   product('codepipeline', 'AWS CodePipeline', 'developer-tools', model('codepipeline', 'ListPipelines')),
   product('xray', 'AWS X-Ray', 'developer-tools', model('xray', 'GetGroups')),

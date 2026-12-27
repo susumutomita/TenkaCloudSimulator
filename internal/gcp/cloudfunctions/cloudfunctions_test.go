@@ -11,16 +11,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 const (
@@ -44,7 +43,8 @@ var python = sync.OnceValues(func() (*pythonruntime.Runtime, error) { return pyt
 
 type fixture struct {
 	*testing.T
-	db      *sql.DB
+	db      *storagefault.DB
+	working bool // the events are delivered in the background
 	subject string
 	objects http.Handler
 	events  *eventarc.Engine
@@ -52,14 +52,11 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	f := &fixture{T: t, db: store.Database(), subject: "owner"}
+	db := storagefault.Open(t)
+	f := &fixture{T: t, db: db, subject: "owner"}
 	who := func(context.Context) (string, bool) { return f.subject, f.subject != "" }
-	f.objects, err = storage.NewProjectHandler(f.db, storage.FactoryConfig{Environment: "test", ExtractSubject: who,
+	var err error
+	f.objects, err = storage.NewProjectHandler(f.db.DB, storage.FactoryConfig{Environment: "test", ExtractSubject: who,
 		Projects: []storage.ProjectBinding{{Project: storage.Project{ID: "demo-shop", Number: "100000000001"}, OwnerSubject: "owner"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +74,7 @@ func (f *fixture) restart() {
 	f.Helper()
 	subject := func(context.Context) (string, bool) { return f.subject, f.subject != "" }
 	var err error
-	f.events, err = eventarc.New(f.db, eventarc.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Subject: subject, Environment: "test", Started: func() {},
+	f.events, err = eventarc.New(f.db.DB, eventarc.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Subject: subject, Environment: "test", Started: func() {},
 		Exists: func(*sql.Tx, string, string) (bool, error) { return false, nil }, Start: func(*sql.Tx, string, string, string) error { return nil },
 		Call: func(ctx context.Context, location, id string, event eventarc.Event) eventarc.Outcome {
 			return f.Receive(ctx, location, id, event)
@@ -88,7 +85,7 @@ func (f *fixture) restart() {
 	if err != nil {
 		f.Fatal(err)
 	}
-	f.Engine, err = New(f.db, Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: subject, Environment: "test", Events: f.events, Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() }})
+	f.Engine, err = New(f.db.DB, Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: subject, Environment: "test", Events: f.events, Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() }})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -102,7 +99,11 @@ func (f *fixture) send(code int, to http.Handler, method, path, body string, hea
 		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
-	to.ServeHTTP(w, r)
+	if f.working {
+		to.ServeHTTP(w, r)
+	} else {
+		f.db.Serve(to, w, r)
+	}
 	if w.Code != code {
 		f.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, code)
 	}
@@ -164,6 +165,7 @@ func TestAFunctionReceivesEvents(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
+	f.working = true
 	go func() { defer close(done); f.events.Run(ctx) }()
 	defer func() { cancel(); <-done }()
 	// after waits until no delivery is left and returns what the trigger says.
@@ -433,6 +435,7 @@ func TestARequestThatWaitsGetsAnAnswer(t *testing.T) {
 		t.Fatal(f.wait, f.answer)
 	}
 	first := make(chan string)
+	f.working = true
 	go func() {
 		w := httptest.NewRecorder()
 		f.Handler(host).ServeHTTP(w, httptest.NewRequest("GET", host+"made/slow", nil))
@@ -442,7 +445,7 @@ func TestARequestThatWaitsGetsAnAnswer(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond) // The first one has the interpreter.
-	other, err := New(f.db, f.config)
+	other, err := New(f.db.DB, f.config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,6 +464,7 @@ func TestARequestThatWaitsGetsAnAnswer(t *testing.T) {
 	if got := <-first; got != "200 ok" {
 		t.Error(got)
 	}
+	f.working = false
 	f.answer = 2 * time.Second
 	if got := f.send(504, f.Handler(host), "GET", host+"made/slow", "").Body.String(); !strings.Contains(got, "within 2s, the limit") {
 		t.Error(got)

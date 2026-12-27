@@ -187,3 +187,70 @@ func TestFiltersAndMutations(t *testing.T) {
 		{"POST data:nothing", `{}`, 501, "UNIMPLEMENTED"},
 	})
 }
+
+// The parts of a schema and of a filter say what is wrong with them, and the
+// larger requests act on every row that they name.
+func TestSchemasAndRowRangesAreChecked(t *testing.T) {
+	const orders = "~/instances/orders-1"
+	family := func(rule string) string {
+		return `{"tableId":"other","table":{"columnFamilies":{"f":{"gcRule":` + rule + `}}}}`
+	}
+	set := func(value string) string {
+		return `{"setCell":{"familyName":"f","columnQualifier":"{p}","timestampMicros":"1000","value":"{` + value + `}"}}`
+	}
+	steps(t, []step{
+		{"POST ~/instances", createOrders, 200, ""},
+		{"PATCH " + orders + "?updateMask=type,edition", `{"type":"PRODUCTION"}`, 200, "UpdateInstanceMetadata"},
+		{"PATCH " + orders + "/clusters/orders-c1", `{"serveNodes":2,"clusterConfig":{"clusterAutoscalingConfig":{"autoscalingLimits":{"minServeNodes":1,"maxServeNodes":2},"autoscalingTargets":{"cpuUtilizationPercent":60}}}}`, 400, ""},
+		{"POST " + orders + "/clusters?clusterId=orders-c3", `{"location":"projects/local-project/locations/us-east1-b","serveNodes":1,"clusterConfig":{"clusterAutoscalingConfig":{"autoscalingLimits":{"minServeNodes":1,"maxServeNodes":2},"autoscalingTargets":{"cpuUtilizationPercent":60}}}}`, 400, "not both"},
+		{"PATCH " + orders + "/appProfiles/default?updateMask=description,etag", `{"description":"x","etag":"old"}`, 409, "app profile has changed"},
+		{"PATCH " + orders + "/appProfiles/default?updateMask=standardIsolation", `{"standardIsolation":{"priority":"PRIORITY_HIGH"}}`, 200, `"PRIORITY_HIGH"`},
+
+		{"POST " + orders + "/tables", family(`1`), 400, "wrong JSON type"},
+		{"POST " + orders + "/tables", family(`{"color":1}`), 400, "INVALID_ARGUMENT"},
+		{"POST " + orders + "/tables", family(`{"maxNumVersions":0}`), 400, "at least 1"},
+		{"POST " + orders + "/tables", family(`{"union":{"rules":[]}}`), 400, "must have rules"},
+		{"POST " + orders + "/tables", family(`{"maxNumVersions":1,"maxAge":"60s"}`), 400, "must have one of"},
+		{"POST " + orders + "/tables", family(`{"maxAge":"a day"}`), 400, "maxAge must be a duration"},
+		{"POST " + orders + "/tables", family(`{"maxAge":"0s"}`), 400, "from one millisecond"},
+		{"POST " + orders + "/tables", `{"tableId":"events","table":{"columnFamilies":{"f":{},"kept":{"gcRule":{"intersection":{"rules":[{"maxNumVersions":1},{"maxAge":"60s"}]}}}}}}`, 200, ""},
+		{"GET " + orders + "/tables/events?view=NAME_ONLY", "", 200, `"name"`},
+		{"GET " + orders + "/tables/events?view=SCHEMA_VIEW", "", 200, `"columnFamilies"`},
+		{"GET " + orders + "/tables/events?view=ALL", "", 400, "view"},
+		{"GET " + orders + "/tables?view=ALL", "", 400, "view"},
+		{"POST " + orders + "/tables/events:modifyColumnFamilies", `{"modifications":[{"id":"f","updateMask":"color","update":{}}]}`, 400, "updateMask"},
+		{"POST " + orders + "/tables/events:modifyColumnFamilies", `{"modifications":[{"id":"f","updateMask":"gcRule","update":{"gcRule":{"maxNumVersions":9}}}]}`, 200, `"maxNumVersions":9`},
+		{"POST " + orders + "/tables/events:dropRowRange", `{"deleteAllDataFromTable":false}`, 200, "{}"},
+
+		{"POST data:mutateRow", `{"rowKey":1,"mutations":[]}`, 400, "must be base64 strings"},
+		{"POST data:mutateRow", `{"rowKey":"*","mutations":[]}`, 400, "is not base64"},
+		{"POST data:mutateRow", `{"rowKey":"{a}","mutations":[{"setCell":{"familyName":"f","columnQualifier":"` + strings.Repeat("QUFB", 6000) + `","timestampMicros":"1000"}}]}`, 400, "at most 16384 bytes"},
+		{"POST data:mutateRow", `{"rowKey":"{a}","mutations":[{"deleteFromFamily":{"familyName":"none"}}]}`, 404, ""},
+		{"POST data:mutateRow", `{"rowKey":"{a}","mutations":[{"deleteFromColumn":{"familyName":"none","columnQualifier":"{p}"}}]}`, 404, ""},
+		{"POST data:mutateRows", `{"entries":[{"rowKey":"{a}","mutations":[` + set("1") + `]},{"rowKey":"{b}","mutations":[` + set("2") + `]},{"rowKey":"{c}","mutations":[` + set("3") + `,{"setCell":{"familyName":"kept","columnQualifier":"{p}","timestampMicros":"1000","value":"{x}"}},{"setCell":{"familyName":"kept","columnQualifier":"{p}","timestampMicros":"2000","value":"{y}"}}]},{"rowKey":"{d}","mutations":[{"setCell":{"familyName":"none","columnQualifier":"{p}","timestampMicros":"1000"}}]}]}`, 200, `"code":5`},
+		{"POST data:mutateRow", `{"rowKey":"{a}","mutations":[{"deleteFromColumn":{"familyName":"f","columnQualifier":"{none}"}}]}`, 200, "{}"},
+		{"GET data:sampleRowKeys", "", 200, "rowKey"},
+		{"GET data:sampleRowKeys?appProfileId=none", "", 404, ""},
+		{"POST data:readRows", `{"rows":{"rowRanges":[{"startKeyClosed":"{a}","endKeyOpen":"{b}"},{"startKeyOpen":"{b}"}]},"rowsLimit":"5"}`, 200, `"rowKey":"{c}"`},
+		{"POST data:readRows", `{"rows":{"rowRanges":[{"startKeyClosed":"{a}","startKeyOpen":"{b}"}]}}`, 400, "at most one start"},
+		{"POST data:readRows", `{"reversed":true}`, 400, "not supported"},
+		{"POST data:checkAndMutateRow", `{"rowKey":"{a}","predicateFilter":{"passAllFilter":true},"trueMutations":[` + set("new") + `]}`, 200, `"predicateMatched":true`},
+		{"POST data:checkAndMutateRow", `{"rowKey":"{z}","falseMutations":[{"setCell":{"familyName":"none","columnQualifier":"{p}","timestampMicros":"1000"}}]}`, 404, ""},
+		{"POST data:checkAndMutateRow", `{"rowKey":"{a}"}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readModifyWriteRow", `{"rowKey":"{a}","rules":[{"familyName":"none","columnQualifier":"{p}","appendValue":"{!}"}]}`, 404, ""},
+		{"POST data:readModifyWriteRow", `{"rowKey":"{a}","rules":[{"familyName":"f","columnQualifier":"{p}","incrementAmount":"1"}]}`, 400, ""},
+
+		{"POST data:readRows", `{"filter":1}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readRows", `{"filter":{"columnRangeFilter":{"color":1}}}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readRows", `{"filter":{"valueRangeFilter":1}}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readRows", `{"filter":{"valueRegexFilter":1}}`, 400, "base64"},
+		{"POST data:readRows", `{"filter":{"familyNameRegexFilter":1}}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readRows", `{"filter":{"familyNameRegexFilter":"a:b"}}`, 400, "colon"},
+		{"POST data:readRows", `{"filter":{"columnRangeFilter":{"familyName":"none"}}}`, 200, "[]"},
+		{"POST data:readRows", `{"filter":{"valueRegexFilter":"` + base64.StdEncoding.EncodeToString([]byte("(a{1000}){1000}")) + `"}}`, 400, "INVALID_ARGUMENT"},
+		{"POST data:readRows", `{"filter":{"valueRegexFilter":"` + base64.StdEncoding.EncodeToString([]byte(`\Q.\E|new|\C+`)) + `"}}`, 200, `"rowKey":"{a}"`},
+		{"POST data:readRows", `{"filter":` + strings.Repeat(`{"chain":{"filters":[{"passAllFilter":true},`, 30) + `{"passAllFilter":true}` + strings.Repeat(`]}}`, 30) + `}`, 400, "levels"},
+		{"DELETE " + orders + "/tables/events", "", 200, "{}"},
+		{"DELETE " + orders, "", 200, "{}"},
+	})
+}

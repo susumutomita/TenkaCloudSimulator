@@ -3,7 +3,8 @@
 // for every place where its storage work can fail and has not failed before in
 // this process, and undoes each attempt, so the test itself still sees one
 // request. An attempt that ignores the failure and answers as usual is not
-// reported. No other goroutine may write to the store meanwhile: its work would
+// reported. A request that the service accepts is also served with its members
+// and parameters changed, to show that none of them makes the service fail. No other goroutine may write to the store meanwhile: its work would
 // be undone too. Only tests import it.
 package storagefault
 
@@ -43,6 +44,7 @@ var register = sync.OnceFunc(func() {
 var (
 	injectors sync.Map // data source name -> *injector
 	places    sync.Map // place -> true
+	opened    sync.Map // *sql.DB -> *DB
 )
 
 // place is one call that led to storage work which failed in this way.
@@ -100,8 +102,16 @@ type DB struct {
 // Open returns a new state database in a directory of the test.
 func Open(t testing.TB) *DB {
 	t.Helper()
+	return OpenAt(t, filepath.Join(t.TempDir(), "state.db"))
+}
+
+// OpenAt opens the state database at path, for a test that opens it again.
+func OpenAt(t testing.TB, path string) *DB {
+	t.Helper()
 	register()
-	path := filepath.Join(t.TempDir(), "state.db")
+	if path == ":memory:" {
+		path = filepath.Join(t.TempDir(), "state.db")
+	}
 	store, err := core.New(path)
 	if err == nil {
 		err = store.Close()
@@ -116,18 +126,40 @@ func Open(t testing.TB) *DB {
 	injectors.Store(name, d.faults)
 	d.DB, _ = sql.Open(driverName, name)
 	d.SetMaxOpenConns(1)
+	opened.Store(d.DB, d)
 	t.Cleanup(func() {
 		_ = d.Close()
+		opened.Delete(d.DB)
 		injectors.Delete(name)
 	})
 	return d
 }
 
-// Serve answers a request after it has served it with every new fault. A fault
-// must come back as a server error, unless it does not change the status. A
+// Database returns the connection pool, as the store of internal/core does.
+func (d *DB) Database() *sql.DB { return d.DB }
+
+// Serve serves the request with the database of h, which it only answers when
+// this package has not opened it.
+func Serve(db *sql.DB, h http.Handler, w http.ResponseWriter, r *http.Request) {
+	if d, ok := opened.Load(db); ok {
+		d := d.(*DB)
+		d.t.Helper()
+		d.Serve(h, w, r)
+		return
+	}
+	h.ServeHTTP(w, r)
+}
+
+// Serve answers a request after it has served it with every new fault, and with
+// changes when it is accepted. A fault must come back as a server error, unless
+// it does not change the status, and a change must not lead to one. A
 // request that runs at the same time as others is only answered.
 func (d *DB) Serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
 	d.t.Helper()
+	if d.Ping() != nil { // the test has closed it
+		h.ServeHTTP(w, r)
+		return
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		d.t.Fatal(err)
@@ -138,7 +170,9 @@ func (d *DB) Serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
 		return copied
 	}
 	if d.busy.TryLock() {
-		d.sweep(h, again)
+		if d.sweep(h, again) < 300 {
+			d.change(h, again, body)
+		}
 		d.busy.Unlock()
 	}
 	d.busy.RLock()
@@ -146,7 +180,8 @@ func (d *DB) Serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, again())
 }
 
-func (d *DB) sweep(h http.Handler, request func() *http.Request) {
+// sweep returns the status of the request without a fault.
+func (d *DB) sweep(h http.Handler, request func() *http.Request) int {
 	d.t.Helper()
 	misreported := map[int]string{}
 	for {
@@ -167,7 +202,7 @@ func (d *DB) sweep(h http.Handler, request func() *http.Request) {
 				d.t.Errorf("%s %s answers a storage fault with %d %.300s", r.Method, r.URL, code, answer)
 			}
 		}
-		return
+		return recorder.Code
 	}
 }
 

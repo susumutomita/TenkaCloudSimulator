@@ -169,27 +169,42 @@ jobs:
             part: 2/3
           - shard: workloads
             packages: ./internal/workload/python ./internal/workload/guesttcp
-          - shard: gcp-catalogs
-            packages: ./internal/gcp/appengine ./internal/gcp/catalog
+          - shard: gcp-a
+            packages: ./internal/gcp/...
+            exclude: ./internal/gcp/appengine/... ./internal/gcp/cloudfunctions/... ./internal/gcp/pubsub/... ./internal/gcp/storage/... ./internal/gcp/workflows/...
+          - shard: gcp-b
+            packages: ./internal/gcp/appengine/... ./internal/gcp/cloudfunctions/... ./internal/gcp/pubsub/... ./internal/gcp/storage/... ./internal/gcp/workflows/...
+          - shard: azure
+            packages: ./internal/azure/...
+            exclude: ./internal/azure/arm
+          - shard: azure-arm-a
+            packages: ./internal/azure/arm
+            part: 0/2
+          - shard: azure-arm-b
+            packages: ./internal/azure/arm
+            part: 1/2
           - shard: aws-catalog-a
             packages: ./internal/aws/catalog
-            part: 0/5
+            part: 0/6
           - shard: aws-catalog-b
             packages: ./internal/aws/catalog
-            part: 1/5
+            part: 1/6
           - shard: aws-catalog-c
             packages: ./internal/aws/catalog
-            part: 2/5
+            part: 2/6
           - shard: aws-catalog-d
             packages: ./internal/aws/catalog
-            part: 3/5
+            part: 3/6
           - shard: aws-catalog-e
             packages: ./internal/aws/catalog
-            part: 4/5
+            part: 4/6
+          - shard: aws-catalog-f
+            packages: ./internal/aws/catalog
+            part: 5/6
           - shard: cli-cognito
             packages: ./cmd/simulator ./internal/aws/cognitoidp
           - shard: rest
-            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/appengine ./internal/gcp/catalog ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp
+            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/... ./internal/azure/... ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -211,11 +226,11 @@ jobs:
           GOFLAGS: -timeout=15m
         run: |
           mkdir -p reports/shard
-          if [ -n "$PACKAGES" ]; then
+          if [ -z "$EXCLUDE" ]; then
             go list $PACKAGES > reports/shard/packages.txt
           else
             go list $EXCLUDE > reports/shard/excluded.txt
-            go list ./... | grep -vxF -f reports/shard/excluded.txt > reports/shard/packages.txt
+            go list ${PACKAGES:-./...} | grep -vxF -f reports/shard/excluded.txt > reports/shard/packages.txt
           fi
           packages="$(tr '\n' ' ' < reports/shard/packages.txt)"
           if [ -n "$PART" ]; then

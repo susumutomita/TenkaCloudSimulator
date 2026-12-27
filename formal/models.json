@@ -3280,7 +3280,7 @@
         "RejectedShape",
         "InvalidTemplateRejected"
       ],
-      "limits": "Nine pre-tokenized templates and eleven request segment carriers only. No raw template lexer/SplitPath byte parsing, URL percent decoding, method/ANY precedence, provider-prefix dispatch, deployment selection, Go refinement or unbounded languages. Greedy values represented as sequences before slash joining; duplicate capture names final-slot wins. This helper does not choose globally highest score.",
+      "limits": "Nine pre-tokenized templates and eleven request segment carriers, each with zero, one or two trailing slashes. No raw template lexer/SplitPath byte parsing, URL percent decoding, method/ANY precedence, provider-prefix dispatch, deployment selection, Go refinement or unbounded languages. Greedy values represented as sequences before slash joining. Duplicate capture names use the final slot. This helper does not choose globally highest score.",
       "model": "formal/RESTRouteMatching.tla",
       "config": "formal/RESTRouteMatching.cfg",
       "source_scope": [
@@ -3324,8 +3324,19 @@
           "id": "TruncateGreedy",
           "edits": [
             {
-              "old": "THEN SubSeq(ps,i,Len(ps)) ELSE",
-              "new": "THEN <<ps[i]>> ELSE",
+              "old": "THEN SubSeq(ps,i,Len(ps))",
+              "new": "THEN <<ps[i]>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureFidelity"
+        },
+        {
+          "id": "DropGreedySuffix",
+          "edits": [
+            {
+              "old": "SubSeq(ps,i,Len(ps)) \\o suffix",
+              "new": "SubSeq(ps,i,Len(ps))",
               "count": 1
             }
           ],
@@ -6922,6 +6933,7 @@
         "test/e2e/catalog_fixtures/connecthealth.json",
         "test/e2e/connect_health_text.py",
         "internal/gcp/internal/rest/rest.go",
+        "internal/gcp/internal/rest/resttest/resttest.go",
         "internal/gcp/internal/rest/values.go",
         "internal/gcp/internal/rest/rest_test.go",
         "internal/gcp/internal/material/line.go",
@@ -78236,7 +78248,7 @@
       "id": "CFNCustomResourceStack",
       "model": "formal/CFNCustomResourceStack.tla",
       "config": "formal/CFNCustomResourceStack.cfg",
-      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state.",
+      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history.",
       "properties": [
         "TypeOK",
         "CreateRunsOnce",
@@ -78245,20 +78257,27 @@
         "NativeOutlivesEffects",
         "ReverseRemoval",
         "DeleteFollowsCreate",
-        "AcceptedAnswerIsUsed"
+        "AcceptedAnswerIsUsed",
+        "OnlyConfirmedHistory",
+        "RemovalIsAtomic",
+        "NoHistoryLeft"
       ],
-      "limits": "States of the stack driver only. The native resources are one Boolean, and a refusal to remove them is a free choice. The answer itself, its nonce and its deadline are CFNCallbackLifecycle. A retained resource, permissions, property resolution, the size limits of values and of the saved stack, NoEcho, SQL and the function are not modeled; Go tests and the e2e script cover them. Not a refinement proof of the Go code.",
+      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. CFNCallbackLifecycle models callback identity and deadlines.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
         "internal/aws/cloudformation_custom_run.go",
+        "internal/aws/cloudformation_custom_s3.go",
+        "internal/aws/cloudformation_custom_s3_test.go",
         "internal/aws/cloudformation_custom_test.go",
         "internal/aws/cloudformation_events.go",
         "internal/aws/cloudformation_validate.go",
         "internal/aws/cloudformation_conditions_link.go",
         "internal/aws/s3_cloudformation.go",
         "internal/aws/servicecatalog_stacks.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "internal/aws/s3_versions.go",
+        "internal/aws/lambda_bridge.go"
       ],
       "mutants": [
         {
@@ -78364,6 +78383,39 @@
             }
           ],
           "expect_invariant": "FailureEndsCreation"
+        },
+        {
+          "id": "LetOneMarkerCoverBothOwners",
+          "edits": [
+            {
+              "old": "~foreign /\\ written \\subseteq confirmed",
+              "new": "~foreign /\\ confirmed # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyConfirmedHistory"
+        },
+        {
+          "id": "ClearHistoryBeforeCommit",
+          "edits": [
+            {
+              "old": "IF commit THEN written ELSE disposed",
+              "new": "IF commit THEN written ELSE confirmed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovalIsAtomic"
+        },
+        {
+          "id": "IgnoreForeignHistory",
+          "edits": [
+            {
+              "old": "allowed /\\ ~foreign /\\ written",
+              "new": "allowed /\\ written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoHistoryLeft"
         }
       ]
     },
@@ -78776,6 +78828,476 @@
             }
           ],
           "expect_invariant": "CreatedHasSubnets"
+        }
+      ]
+    },
+    {
+      "id": "TelcoBlueprints",
+      "model": "formal/TelcoBlueprints.tla",
+      "config": "formal/TelcoBlueprints.cfg",
+      "bounds": "One lab blueprint, two file contents, two revisions, a fixed same-name peer in another region and one independent refusal condition per operation. A restart can change project enablement.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "Refusal",
+        "PeerFrame",
+        "Reopened",
+        "Deleted",
+        "Transition",
+        "History",
+        "Readback"
+      ],
+      "limits": "One atomic request at a time. The model abstracts file bytes, quotas, cluster and source identity, team credentials, project binding, transaction failure and revision lists. It does not model pagination, HTTP, SDK or browser behavior, prove SQLite durability or Go refinement, or simulate deployment.",
+      "source_scope": [
+        "internal/gcp/telcoautomation/model.go",
+        "internal/gcp/telcoautomation/store.go",
+        "internal/gcp/telcoautomation/http.go",
+        "internal/gcp/telcoautomation/engine_test.go",
+        "internal/server/cloud_storage.go",
+        "internal/server/gcp_telcoautomation.go",
+        "internal/server/server.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/gcp-telco-automation.jsx",
+        "tools/console/src/gcp-telco-automation.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/console-navigation.mjs",
+        "internal/server/apidocs/gcp-telco-automation-init.js",
+        "internal/server/apidocs/gcp-telco-automation/telcoautomation.v1.json",
+        "test/e2e/gcp_telco_automation.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreEnablement",
+          "edits": [
+            {
+              "old": "enabled /\\ f # \"actor\"",
+              "new": "f # \"actor\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentActor",
+          "edits": [
+            {
+              "old": "f # \"actor\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentProject",
+          "edits": [
+            {
+              "old": "f # \"project\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DifferentCluster",
+          "edits": [
+            {
+              "old": "f # \"cluster\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ImportUnknownSource",
+          "edits": [
+            {
+              "old": "f # \"source\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitMalformedFile",
+          "edits": [
+            {
+              "old": "f # \"badInput\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ExceedRegionalQuota",
+          "edits": [
+            {
+              "old": "f # \"full\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "EditDuringReview",
+          "edits": [
+            {
+              "old": "{\"DRAFT\", \"APPROVED\"}",
+              "new": "{\"DRAFT\", \"APPROVED\", \"PROPOSED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ApproveWithoutProposal",
+          "edits": [
+            {
+              "old": "item.state = \"PROPOSED\" /\\ Len(item.history) < Limit",
+              "new": "item.state = \"DRAFT\" /\\ Len(item.history) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ExceedRevisionLimit",
+          "edits": [
+            {
+              "old": "Len(item.history) < Limit",
+              "new": "Len(item.history) <= Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreFailedCommit",
+          "edits": [
+            {
+              "old": "item' = IF ok THEN Apply(op)",
+              "new": "item' = IF ok \\/ (f = \"commit\" /\\ op = \"create\") THEN Apply(op)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Refusal"
+        },
+        {
+          "id": "LeakRejectedRead",
+          "edits": [
+            {
+              "old": "shown |-> IF ok THEN Read(op) ELSE <<>>",
+              "new": "shown |-> IF ok THEN Read(op) ELSE IF op = \"get\" THEN <<item.file>> ELSE <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Refusal"
+        },
+        {
+          "id": "DeleteInPeerRegion",
+          "edits": [
+            {
+              "old": "peer' = peer",
+              "new": "peer' = IF ok /\\ op = \"delete\" THEN Empty ELSE peer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ForgetOnRestart",
+          "edits": [
+            {
+              "old": "item' = item",
+              "new": "item' = Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reopened"
+        },
+        {
+          "id": "KeepHistoryOnDelete",
+          "edits": [
+            {
+              "old": "op = \"delete\" -> Empty",
+              "new": "op = \"delete\" -> [Empty EXCEPT !.history = item.history]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Deleted"
+        },
+        {
+          "id": "RejectKeepsProposal",
+          "edits": [
+            {
+              "old": "op = \"reject\" -> [item EXCEPT !.state = \"DRAFT\"]",
+              "new": "op = \"reject\" -> item",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Transition"
+        },
+        {
+          "id": "OverwriteOlderRevisions",
+          "edits": [
+            {
+              "old": "Append(@, item.file)",
+              "new": "<<item.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "History"
+        },
+        {
+          "id": "CurrentFileForRevision",
+          "edits": [
+            {
+              "old": "<<item.history[1]>>",
+              "new": "<<item.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ReadPeerRegion",
+          "edits": [
+            {
+              "old": "op = \"get\" -> <<item.file>>",
+              "new": "op = \"get\" -> <<peer.file>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
+    },
+    {
+      "id": "CodeCatalystProjects",
+      "model": "formal/CodeCatalystProjects.tla",
+      "config": "formal/CodeCatalystProjects.cfg",
+      "bounds": "One team database, one space, two project names, two descriptions and a workflow imported with one project. Each request encounters at most one fault. Restarts may supply the same fixture, omit it, fail validation or roll back.",
+      "properties": [
+        "TypeOK",
+        "ImportOnce",
+        "Authority",
+        "Admission",
+        "AtomicFailure",
+        "SpaceState",
+        "ProjectState",
+        "WorkflowLifetime",
+        "Readback"
+      ],
+      "limits": "Atomic requests and restarts. The model abstracts team, credential and principal checks, description values and workflow contents. It does not cover quotas, paging, parsing, HTTP, UI behavior, external identity, execution, SQL concurrency or Go refinement.",
+      "source_scope": [
+        "internal/aws/codecatalyst/store.go",
+        "internal/aws/codecatalyst/fixture.go",
+        "internal/aws/codecatalyst/projects.go",
+        "internal/aws/codecatalyst_gateway.go",
+        "internal/aws/ssm.go",
+        "internal/aws/s3.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/codecatalyst.jsx",
+        "tools/console/src/codecatalyst.mjs",
+        "internal/server/apidocs/codecatalyst.html",
+        "internal/server/apidocs/codecatalyst.json",
+        "internal/server/apidocs/codecatalyst-init.js",
+        "test/e2e/codecatalyst.py"
+      ],
+      "mutants": [
+        {
+          "id": "ReplayOnRestart",
+          "edits": [
+            {
+              "old": "mode = \"fixture\" /\\ ~db.loaded",
+              "new": "mode = \"fixture\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportOnce"
+        },
+        {
+          "id": "PartialImport",
+          "edits": [
+            {
+              "old": "THEN Fixture ELSE db",
+              "new": "THEN Fixture ELSE IF mode = \"rollback\" THEN [db EXCEPT !.loaded = TRUE] ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportOnce"
+        },
+        {
+          "id": "OtherTeam",
+          "edits": [
+            {
+              "old": "f # \"team\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreCredential",
+          "edits": [
+            {
+              "old": "f # \"credential\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreSelection",
+          "edits": [
+            {
+              "old": "f # \"selection\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AcceptInvalidInput",
+          "edits": [
+            {
+              "old": "f # \"invalid\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AllowDuplicateProject",
+          "edits": [
+            {
+              "old": "op = \"create\" -> db.projects[p] = 0",
+              "new": "op = \"create\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DeleteOccupiedSpace",
+          "edits": [
+            {
+              "old": "\\A q \\in Names : db.projects[q] = 0",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SimulateRun",
+          "edits": [
+            {
+              "old": "op = \"startRun\" -> FALSE",
+              "new": "op = \"startRun\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "CommitAfterRollback",
+          "edits": [
+            {
+              "old": "IF ok THEN Apply(op, p)",
+              "new": "IF ok \\/ (f = \"commit\" /\\ op = \"delete\") THEN Apply(op, p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DiscloseDeniedRead",
+          "edits": [
+            {
+              "old": "IF ok /\\ op \\in",
+              "new": "IF op \\in",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "DiscardSpaceEdit",
+          "edits": [
+            {
+              "old": "op = \"editSpace\" -> [db EXCEPT !.space = 2]",
+              "new": "op = \"editSpace\" -> db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SpaceState"
+        },
+        {
+          "id": "EditSibling",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.projects[p] = 2]",
+              "new": "[db EXCEPT !.projects = [q \\in Names |-> 2]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProjectState"
+        },
+        {
+          "id": "KeepDeletedWorkflow",
+          "edits": [
+            {
+              "old": "!.workflows = @ \\ {p}",
+              "new": "!.workflows = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkflowLifetime"
+        },
+        {
+          "id": "RecreateWithWorkflow",
+          "edits": [
+            {
+              "old": "!.projects[p] = 1]",
+              "new": "!.projects[p] = 1, !.workflows = @ \\cup {p}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkflowLifetime"
+        },
+        {
+          "id": "ExposeSiblingWorkflow",
+          "edits": [
+            {
+              "old": "db.workflows \\cap {p}",
+              "new": "db.workflows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
         }
       ]
     }

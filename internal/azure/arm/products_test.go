@@ -80,7 +80,7 @@ func TestKeyVaultChecks(t *testing.T) {
 		`{"properties":{"enablePurgeProtection":false}}`:                         `"accessPolicies"`,
 		`{"properties":{"enableSoftDelete":false,"enablePurgeProtection":true}}`: `"enablePurgeProtection":true,"enableSoftDelete":true`,
 	} {
-		if _, err := h.core.Database().Exec("UPDATE azure_arm_resources SET document=json_patch(json_remove(document,'$.properties.vaultUri'),?) WHERE key LIKE '%/vault-a'", stored); err != nil {
+		if _, err := h.db.DB.Exec("UPDATE azure_arm_resources SET document=json_patch(json_remove(document,'$.properties.vaultUri'),?) WHERE key LIKE '%/vault-a'", stored); err != nil {
 			t.Fatal(err)
 		}
 		updated := expect(t, h.do("PATCH", vault+"vault-a"+kvAPI, map[string]any{"tags": map[string]any{"a": "b"}}), 200, "")

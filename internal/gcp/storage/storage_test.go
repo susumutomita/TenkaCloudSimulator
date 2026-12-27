@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // This is a synthetic project policy, not an implementation of Google IAM.
@@ -27,12 +28,9 @@ func projectPolicy(_ context.Context, _ *sql.Tx, actor Actor, _ string, r Resour
 	}
 	return ErrDenied
 }
-func fixture(t *testing.T, path, env string, authorize AuthorizeTx, limits Limits) (*core.Store, *Store) {
+func fixture(t *testing.T, path, env string, authorize AuthorizeTx, limits Limits) (*storagefault.DB, *Store) {
 	t.Helper()
-	db, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := storagefault.OpenAt(t, path)
 	s, err := New(db.Database(), Config{Environment: env, Projects: []Project{{"project-one", "1001"}, {"project-two", "1002"}}, AuthorizeTx: authorize, Limits: limits})
 	if err != nil {
 		db.Close()
@@ -49,7 +47,7 @@ func request(s *Store, subject, method, path, body, contentType string) *httptes
 		r = r.WithContext(WithActor(r.Context(), Actor{subject, s.environment}))
 	}
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
+	storagefault.Serve(s.db, s, w, r)
 	return w
 }
 func mustStatus(t *testing.T, w *httptest.ResponseRecorder, want int) map[string]any {
@@ -100,7 +98,10 @@ func keySet(t *testing.T, s *Store, subject, bucket string) map[string]bool {
 	return keys
 }
 
-func storageSnapshot(t *testing.T, db *core.Store) string {
+// database is what a test needs of a store.
+type database interface{ Database() *sql.DB }
+
+func storageSnapshot(t *testing.T, db database) string {
 	t.Helper()
 	var snapshot []any
 	for _, query := range []string{

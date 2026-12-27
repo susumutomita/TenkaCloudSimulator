@@ -10,6 +10,10 @@ No Google account was signed into and no real cloud resource was created. The
 React/CSS implementation is independent source; Kumo is architectural reference
 only, with no copied upstream service code or new dependencies.
 
+## Telecom Network Automation
+
+Start with `--enable-telco-automation` and open **Services → Telecom Network Automation** as the project owner. Import a local example, edit its file and propose the draft. Approval saves a revision that you can open after later edits. [Blueprint workflow and limits](gcp-telco-automation.md)
+
 ## License Manager
 
 An enrolled project exposes **License Manager** to its configured owner. Select a location to create a configuration or edit the current and next month’s license counts. The console confirms each operation against the native API. [Supported regional configuration workflow](gcp-license-manager.md)

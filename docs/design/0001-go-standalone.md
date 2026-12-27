@@ -84,7 +84,9 @@ Amazon Personalize は、データセットインポートジョブがジョブ�
 AWS Supply Chain（IAM の接頭辞は `scn`。Amazon Connect Decisions の公式文書が自分の API と書いている）は、データレイクだけを提供する。イベント、データ統合フロー、BOM の取り込みが届けたレコードを、データセットのスキーマで確かめてから、データセットの ARN を外部キーとするチームごとの SQLite 表へ保存する。フローは1秒ごとに見る処理が動かす。S3 のファイルやデータセットを短いトランザクションで読み、変換と検査は接続を持たずに行い、上限（1 回に 1 万件、8 MiB。シミュレーターの上限）を通ったレコードだけを、実行の記録と読み終えた位置と一緒に 1 つのトランザクションで保存する。その間にフローやデータセットが変わっていれば、保存せずにやり直す。フロー同士は依存の順に並べ、1 回の変更で各フローは 1 回だけ動き、循環するフローは作成時に断る。S3 の権限は、バケットポリシーが無いので、フローを最後に書いた人の現在の IAM ポリシーを実行のたびに評価する。ロールは ID も覚え、同じ名前で作り直したロールの権限では動かない。洞察、計画、予測、decision の状態は公式 API に操作が無いので作らない。SparkSQL の変換と PARQUET は断る。[範囲と制限](../aws-supplychain.md)
 Amazon Q Business は、ANONYMOUS アプリケーションのネイティブインデックスに、BatchPutDocument で受け取ったインラインのテキスト文書（PLAIN_TEXT、MD、CSV、JSON）を、インデックスの ARN を外部キーとするチームごとの SQLite 表へ同期的かつバッチ単位で原子的に保存する（1 インデックス最大 1,000 文書、本文合計 32 MiB はシミュレーターの上限）。SearchRelevantContent は NATIVE_INDEX リトリーバーが指すインデックスの文書を段落単位のパッセージに分け、属性フィルターを適用したうえで BM25 で順位付けし、文書 ID・タイトル・属性と `_source_uri` 由来の URI を付けて返す。文書操作はインデックスの ARN、検索はアプリケーションの ARN で、検索・読み取りより前に認可する。S3 データソースは、実行ロールの権限で手元の S3 を読み、増えた・変わった・消えた文書を 1 トランザクションでインデックスに反映する。ChatSync は、運用者が loopback の Ollama を有効にし、Amazon Q Business 用のモデルを割り当てたときだけ、検索した段落を渡して答え、渡した段落だけを出典として返す。宛先・時間・サイズ・同時実行の上限は Bedrock Runtime と同じ部品で守る。割り当てがなければ 501 とする。会話履歴はプロンプトと応答の保存になるため持たず、ストリームの Chat と会話操作は 501 とする。[仕様](../aws-qbusiness.md)
 
-Claude Platform on AWS は、workspace とファイルをチームごとの SQLite に保存する。入口は、署名のサービス名 `aws-external-anthropic` と `/v1/` のパスで選び、認証は既存の利用者トークンと演習用 identity をそのまま使う。API キー、Bearer、一時的な AWS 資格情報は 401 で断る。IAM の評価は対象の検索と同じトランザクションで行い、権限がなければ、対象があってもなくても同じ 403 を返す。workspace はリージョンごと、ファイルは workspace ごとに分かれ、期限の切れたファイルの本文は次のファイル操作で消す。未実装の API は 501 で断り、専用の Console 画面はない。[範囲](../aws-claude-platform.md)。
+Amazon CodeCatalyst は、`--codecatalyst-fixture` で既存のスペース、プロジェクト、ワークフローのメタデータをチームの SQLite に一度だけ取り込む。データと取込記録を同じトランザクションで保存し、再起動時に削除済みのデータを復元しない。プロジェクトはスペース名とプロジェクト名で識別し、削除時には配下のワークフロー情報も削除する。SDK、コンソール、Scalar は `X-Simulator-Service: codecatalyst` を付けた REST JSON API を共有する。ローカルの運営者が `simulator-admin` を選択した場合だけ操作できる。外部の認証情報を受け付けず、リポジトリの取得やワークフローの実行は行わない。[設定例と対応操作](../aws-codecatalyst.md)
+
+Claude Platform on AWS は、workspace とファイルをチームごとの SQLite に保存する。入口は、署名のサービス名 `aws-external-anthropic` と `/v1/` のパスで選び、認証は既存の利用者トークンと演習用 identity をそのまま使う。API キー、Bearer、一時的な AWS 資格情報は 401 で断る。IAM の評価は対象の検索と同じトランザクションで行い、権限がなければ、対象があってもなくても同じ 403 を返す。workspace はリージョンごと、ファイルは workspace ごとに分かれ、期限の切れたファイルの本文は次のファイル操作で消す。未実装の API は 501 で断る。認証済みの通常のコンソールでは、SDK と同じ API で workspace の作成・参照・名前とタグの変更・アーカイブを行う。モデル一覧は運営者が指定したローカルモデルの割り当てを示す。推論は既定で無効であり、画面からは実行しない。[範囲](../aws-claude-platform.md)。
 
 
 
@@ -406,6 +408,8 @@ Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned S
 
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。AWS、Google Cloud、Azureの各カタログのOpenAPI文書は生成ファイルとして持たず、動作中のエンジンから最初の読み取り時に作る。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
+API Gateway REST の外部入口と Lambda 内の HTTP 呼び出しは、同じデプロイ済みルートを選ぶ。末尾の `/` は選択時のセグメント数に含めず、`{proxy+}` のように残りのパスを受け取る変数にだけ、元の個数のまま渡す。`/files/{id}` に対する `/files/42/` の `id` は `42`、`/files/{rest+}` に対する `/files/a/b/` の `rest` は `a/b/` になる。[REST イベントの仕様](../apigateway.md#rest-proxy-paths)。
+
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 
 [AWS Auto Scaling Plans のコンソール](../autoscaling-plans.md)は選択リージョンの共有 JSON API でプランを作成し、既存の DynamoDB テーブルに対する読み込みまたは書き込みの容量範囲を更新する。プラン状態は Scaling Plans から、実際の両方の容量は DynamoDB DescribeTable から読み戻す。プランの削除後もテーブルと容量は維持される。
@@ -619,6 +623,8 @@ EC2 の「インスタンスを起動」は名前、AMI、固定のインスタ�
 
 EC2 インスタンス一覧の作成は、テンプレートプレビューと別の操作。認証済みループバックの管理者が管理者 ID を選択し、明示的な Battle VM 実行環境が作成を受け付ける場合だけ利用できる。同一スタックに受信ルールのないネットワークと IAM ロール／プロファイルを含む固定構成を生成し、設定済み AMI エイリアスで既存の `CreateStack` に送る。権限評価や実行経路は変えない。応答した Stack ID の `CREATE_COMPLETE` と対応するリージョンの EC2 保存行を照合し、未確認時に作成を再送しない。保存済みの状態はゲストの現在の稼働確認ではない。
 
+Telecom Network Automation は `--enable-telco-automation` を指定した起動時だけ、設定済みプロジェクトの所有者に v1 のブループリント操作を公開する。チームの SQLite にプロジェクト番号と所有者を固定し、リージョンと名前で下書きと承認済みの版を区別する。承認時の版の追加と状態変更は同じトランザクションで行う。削除時は外部キーで全履歴を削除する。演習用の `lab` でファイルを編集し、GKE の作成やファイルの実行は行わない。[範囲と制約](../gcp-telco-automation.md)。
+
 Google Cloud License Manager は有効化した project の所有者を確認し、リージョン内の製品と構成を SQLite で一意に結び付ける。構成の変更と operation の結果を同じトランザクションに保存し、再起動時に完了結果を公開する。[対応 API と範囲](../gcp-license-manager.md)
 
 Cloud Storage for Firebase は、運営者が `--enable-firebase-storage` で登録した project の所有者に、既存の Cloud Storage バケットのリンク・参照・一覧・解除を提供する。リンクはバケット行への外部キーを持つ行で、バケットの削除とともに消え、同名で再作成したバケットには引き継がれない。解除してもバケットとオブジェクトは変わらない。デフォルトバケット、Security Rules、クライアント SDK のオブジェクト API は 501 で拒否する。[対応 API と範囲](../gcp-firebase-storage.md)
@@ -733,6 +739,8 @@ Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とagg
 SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtimeにはAWS service/action、DB、tokenや問題IDを渡さない。guest stdoutのbounded JSON交換は権限の根拠ではなく、各native handlerでIAMを再評価する。S3は直接S3 handlerへdispatchし、bucket/keyがLambda protocol pathに似ていても別serviceへ解釈しない。
 
 CloudFormation のホストは、スタックと個別の Lambda 呼び出しに結び付けた応答先をチームの SQLite に保存できる。ゲストの `cfnresponse.send` は WASI の固定交換経路で応答し、状態・期限・nonce を照合した書き込みが一度だけ成功する。ホストはゲスト呼び出しの前に transaction を閉じ、再起動後も確定した応答を読み出せる。応答の消費と記録の廃棄は、スタック側のチェックポイントと同一 transaction にできる。[コールバック仕様](../cloudformation-callbacks.md)
+
+[カスタムリソースが書いた S3 の履歴](../cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource)は、スタック作成時のバケットの世代と、S3 の各バージョンに対応する行の連番で追跡する。関数の実行ロールによる書き込みと、スタック ID、論理 ID、要求 ID の記録は同じ SQLite トランザクションで行う。キーと論理 ID の組ごとに最後の書き込みが成功した Delete 要求の削除マーカーであり、無関係な履歴がない場合に限り、ネイティブ資源の削除と同時に履歴を整理する。他の資源の削除が失敗した場合も履歴は残る。追跡を始める前の既存スタックにはこの処理を適用しない。
 
 カスタムリソースのあるスタックは、ネイティブ資源を1つのトランザクションで作った後、裏のドライバーが関数を依存順に1つずつ呼ぶ。要求は関数を動かす前に保存する。再起動後は、届いた答えを使い、答えの無い Create は再送せずにロールバックし、Delete は新しい要求 ID で再送する。Create を受け取っていない関数には Delete を送らない。スタックの値は、解決しながら JSON のバイト数を合計で数え、4 MiB を超えたら作成を断るか巻き戻す([上限](../cloudformation-callbacks.md#limits-and-choices-of-the-simulator))。関数の HTTP は、同じプロセスに実在する REST API のステージだけに socket なしで届く。呼ばれた関数は、専用の3つ目の sandbox(128 MiB)で、自身の実行ロールで動き、HTTP は使えない。
 

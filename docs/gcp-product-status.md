@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803);
-  the rows of #323, #352 and #392 describe the later change that serves them.
+  the rows of #323, #352, #370 and #392 include subsequent changes.
 - Product names come from the issues linked from #317 and from the Google Cloud
   section of the
   [Google Cloud services summary](https://cloud.google.com/terms/services), last
@@ -52,16 +52,17 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 17 | 9 | 26 |
+| Implemented in part | 18 | 9 | 27 |
 | Configuration records only | 60 | 0 | 60 |
-| Not started | 4 | 72 | 76 |
+| Not started | 3 | 72 | 75 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
 | Total | 86 | 129 | 215 |
 
-Of the 86 issues, 77 are closed as completed, 8 are closed as not planned and
-1 is open: #370. A completed issue can still be
+At the original assessment, 77 issues were closed as completed, 8 were closed
+as not planned and #370 was open. The local blueprint workflow now covers
+part of #370. A completed issue can still be
 "Configuration records only", because its accepted scope was the configuration.
 [Coverage assessment](coverage-assessment.md) records the evidence for products
 that are not served.
@@ -121,7 +122,7 @@ that are not served.
 | [#367](https://github.com/susumutomita/TenkaCloudSimulator/issues/367) | Networking | Secure Web Proxy (SWP) | Configuration records only | Gateway security policies, URL lists and gateways. No proxy. [Operations and limits](gcp-catalog.md) | [networksecurity v1](https://networksecurity.googleapis.com/$discovery/rest?version=v1); [networkservices v1](https://networkservices.googleapis.com/$discovery/rest?version=v1) |
 | [#368](https://github.com/susumutomita/TenkaCloudSimulator/issues/368) | Networking | Service Directory | Configuration records only | Namespaces, services and endpoints. `services.resolve` is not served. [Operations and limits](gcp-catalog.md) | [servicedirectory v1](https://servicedirectory.googleapis.com/$discovery/rest?version=v1) |
 | [#369](https://github.com/susumutomita/TenkaCloudSimulator/issues/369) | Networking | Spectrum Access System | Not started | Closed as not planned. Alpha API for regulated radio equipment | [sasportal v1alpha1](https://sasportal.googleapis.com/$discovery/rest?version=v1alpha1) |
-| [#370](https://github.com/susumutomita/TenkaCloudSimulator/issues/370) | Networking | Telecom Network Automation | Not started | Issue open. Google publishes the service definition but its discovery document is not public. Blueprints start from a Google catalog. [Service definition](https://github.com/googleapis/googleapis/blob/172e6463a2dfae51c381cbeff940454b04f62bff/google/cloud/telcoautomation/v1/telcoautomation.proto) | — |
+| [#370](https://github.com/susumutomita/TenkaCloudSimulator/issues/370) | Networking | Telecom Network Automation | Implemented in part | Import, edit and review local blueprint files, then read approved revisions. [Operations and limits](gcp-telco-automation.md) | [v1 service definition](https://github.com/googleapis/googleapis/blob/172e6463a2dfae51c381cbeff940454b04f62bff/google/cloud/telcoautomation/v1/telcoautomation.proto) |
 | [#371](https://github.com/susumutomita/TenkaCloudSimulator/issues/371) | Networking | Virtual Private Cloud | Configuration records only | Networks, subnetworks, firewalls and routes. No packet is routed. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
 | [#372](https://github.com/susumutomita/TenkaCloudSimulator/issues/372) | Operations | Cloud Logging | Configuration records only | Sinks, exclusions, metrics, buckets and views. Entries cannot be written; `entries.list` returns only reported errors. [Operations and limits](gcp-catalog.md) | [logging v2](https://logging.googleapis.com/$discovery/rest?version=v2) |
 | [#373](https://github.com/susumutomita/TenkaCloudSimulator/issues/373) | Operations | Error Reporting | Implemented in part | Event grouping and group states. [Operations and limits](gcp-error-reporting.md) | — |

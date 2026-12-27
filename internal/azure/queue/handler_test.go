@@ -3,22 +3,18 @@ package queue
 import (
 	"context"
 	"encoding/xml"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-func fixture(t *testing.T) (*Handler, *core.Store, *time.Time) {
+func fixture(t *testing.T) (*Handler, *storagefault.DB, *time.Time) {
 	t.Helper()
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := storagefault.Open(t)
 	t.Cleanup(func() { db.Close() })
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
 	h, err := NewOwnedHandler(db.Database(), Config{Account: "localaccount", Owner: "owner", Environment: "test", Now: func() time.Time { return now }}, func(context.Context) (AuthenticatedActor, bool) { return AuthenticatedActor{"owner"}, true })
@@ -32,7 +28,11 @@ func request(t *testing.T, h http.Handler, method, path, body string, status int
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("x-ms-version", apiVersion)
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	if own, ok := h.(*Handler); ok {
+		storagefault.Serve(own.db, own, w, r)
+	} else {
+		h.ServeHTTP(w, r)
+	}
 	if w.Code != status {
 		t.Fatalf("%s %s: %d expected %d: %s", method, path, w.Code, status, w.Body.String())
 	}

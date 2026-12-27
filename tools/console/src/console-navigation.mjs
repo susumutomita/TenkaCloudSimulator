@@ -11,6 +11,8 @@ import {elbAvailable} from './elb.mjs';
 import {scalingPlansAvailable} from './autoscaling-plans.mjs';
 import {sakuraServerEndpoint} from './sakura-server-read.mjs';
 import {cognitoPasswordAvailable} from './cognito-password.mjs';
+import {codeCatalystAdvertised} from './codecatalyst.mjs';
+import {claudeAdvertised} from './claude-client.mjs';
 import {supportAdvertised} from './support-client.mjs';
 import {route53ConsoleAdvertised} from './route53-console.mjs';
 import {batchScope} from './gcp-batch.mjs';
@@ -21,6 +23,7 @@ import {mediaCDNScope} from './gcp-media-cdn.mjs';
 import {dataflowScope} from './gcp-dataflow.mjs';
 import {isMessaging, messagingScope} from './gcp-messaging.mjs';
 import {earthEngineScope} from './gcp-earth-engine.mjs';
+import {telcoScope} from './gcp-telco-automation.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
@@ -57,6 +60,8 @@ export const SERVICES = Object.freeze([
   {id: 'autoscaling-plans', provider: 'aws', label: 'AWS Auto Scaling Plans', capability: 'autoscaling-plans', route: '/autoscaling-plans', keywords: 'scaling plans capacity dynamodb スケーリングプラン テーブル 容量'},
   {id: 'route53', provider: 'aws', label: 'Route 53', capability: 'route53', route: '/route53', keywords: 'dns hosted zones records ptr reverse lookup 公開ホストゾーン 逆引き レコード'},
   {id: 'cognito-idp', provider: 'aws', label: 'Amazon Cognito', capability: 'cognito-idp', route: '/cognito-idp', keywords: 'user pool application password sign in register ユーザープール 利用者 登録 サインイン'},
+  {id: 'codecatalyst', provider: 'aws', label: 'Amazon CodeCatalyst', capability: 'codecatalyst', route: '/codecatalyst', keywords: 'spaces projects workflows スペース プロジェクト ワークフロー'},
+  {id: 'claude-platform', provider: 'aws', label: 'Claude Platform on AWS', capability: 'aws-external-anthropic', route: '/claude-platform', keywords: 'anthropic workspaces local inference クロード ワークスペース ローカル推論'},
   {id: 'support', provider: 'aws', label: 'AWS Support', capability: 'support', route: '/support', keywords: 'support cases communication attachments サポート ケース メッセージ 添付ファイル'},
   {id: 'simpledb', provider: 'aws', label: 'SimpleDB', capability: 'simpledb', route: '/simpledb', keywords: 'database domain item attributes conditional データベース ドメイン 項目 属性'},
   {id: 'sns', provider: 'aws', label: 'SNS', capability: 'sns', route: '/sns', keywords: 'simple notification service subscription topic サブスクリプション トピック 通知'},
@@ -80,6 +85,7 @@ export const SERVICES = Object.freeze([
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
   {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
   {id: 'gcp-media-cdn', provider: 'gcp', label: 'Media CDN', route: '/gcp-media-cdn', keywords: 'google cloud media cdn edge cache service origin keyset signed url 配信 キャッシュ オリジン キーセット 署名付き'},
+  {id: 'gcp-telco-automation', provider: 'gcp', label: 'Telecom Network Automation', route: '/gcp-telco-automation', keywords: 'telcoautomation blueprints テレコム ブループリント'},
   {id: 'gcp-license-manager', provider: 'gcp', label: 'License Manager', route: '/gcp-license-manager', keywords: 'google cloud regional license configuration ライセンス マネージャー'},
   {id: 'gcp-error-reporting', provider: 'gcp', label: 'Error Reporting', route: '/gcp-error-reporting', keywords: 'google cloud operations errors groups reporting エラー グループ'},
   {id: 'gcp-profiler', provider: 'gcp', label: 'Profiler', route: '/gcp-profiler', keywords: 'google cloud profiler profiles pprof cpu heap wall observability プロファイラ プロファイル 観測'},
@@ -185,6 +191,8 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'autoscaling-plans') return scalingPlansAvailable(capabilities);
   if (id === 'route53') return route53ConsoleAdvertised(capabilities);
   if (id === 'cognito-idp') return cognitoPasswordAvailable(capabilities) || capabilities.emulatorResources?.[id] === 'all';
+  if (id === 'codecatalyst') return codeCatalystAdvertised(capabilities);
+  if (id === 'claude-platform') return claudeAdvertised(capabilities);
   if (id === 'support') return supportAdvertised(capabilities);
   if (id === 'cloudwatch') {
     const scope = capabilities.services?.cloudwatch;
@@ -223,6 +231,7 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-dataflow') return dataflowScope(capabilities.gcpDataflow) !== null;
   if (isMessaging(service.id)) return messagingScope(service.id, capabilities) !== null;
   if (service.id === 'gcp-earth-engine') return earthEngineScope(capabilities.gcpEarthEngine) !== null;
+  if (service.id === 'gcp-telco-automation') return telcoScope(capabilities.gcpTelcoAutomation) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
   if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;
   if (service.id === 'gcp-error-reporting') return errorReportingScope(capabilities.gcpErrorReporting) !== null;

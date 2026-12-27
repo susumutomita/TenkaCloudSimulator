@@ -6,20 +6,20 @@ import (
 	"fmt"
 	"maps"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/appengine"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // client calls the engine at a time that the test sets. The application
 // answers with code.
 type client struct {
 	*testing.T
+	db   *storagefault.DB
 	e    *Engine
 	now  time.Time
 	code int
@@ -28,13 +28,10 @@ type client struct {
 }
 
 func newClient(t *testing.T) *client {
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	c := &client{T: t, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
-	if c.e, err = New(db.Database(), Config{Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Now: func() time.Time { return c.now },
+	db := storagefault.Open(t)
+	c := &client{T: t, db: db, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	var err error
+	if c.e, err = New(db.DB, Config{Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Now: func() time.Time { return c.now },
 		Subject: func(context.Context) (string, bool) { return "owner", true },
 		Route: func(_ context.Context, r *appengine.Routing) (string, appengine.Routing, error) {
 			full := appengine.Routing{Host: "demo.uc.r.appspot.com"}
@@ -62,7 +59,7 @@ func (c *client) call(code int, method, path, body string) (reply map[string]any
 	r := httptest.NewRequest(method, Prefix+"projects/demo/locations/"+path, strings.NewReader(strings.ReplaceAll(body, "@", "projects/demo/locations/us-central1/queues/")))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	c.e.ServeHTTP(w, r)
+	c.db.Serve(c.e, w, r)
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != code {
 		c.Fatalf("%s %s %.300s: %d %s, want %d", method, path, body, w.Code, w.Body, code)
 	}

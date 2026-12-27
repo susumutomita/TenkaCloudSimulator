@@ -12,8 +12,10 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
+	"database/sql"
 	"encoding/json"
 	"encoding/pem"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -23,26 +25,37 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // service is an engine on a state file with a clock of its own.
 type service struct {
 	*testing.T
 	engine *Engine
-	store  *core.Store
+	db     *sql.DB
+	serve  func(http.Handler, http.ResponseWriter, *http.Request)
 	now    time.Time
 	caller string
 }
 
+// start opens the state file, or without a path a new one that serves each
+// request with the storage faults first.
 func start(t *testing.T, path string, now time.Time) *service {
 	t.Helper()
-	store, err := core.New(path)
-	if err != nil {
-		t.Fatal(err)
+	s := &service{T: t, now: now, caller: "owner"}
+	if path == "" {
+		faults := storagefault.Open(t)
+		s.db, s.serve = faults.DB, faults.Serve
+	} else {
+		store, err := core.New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Close() })
+		s.db, s.serve = store.Database(), http.Handler.ServeHTTP
 	}
-	t.Cleanup(func() { store.Close() })
-	s := &service{T: t, store: store, now: now, caller: "owner"}
-	s.engine, err = New(store.Database(), Config{Project: "p", Owner: "owner", Locations: []string{"global", "us-east1"},
+	var err error
+	s.engine, err = New(s.db, Config{Project: "p", Owner: "owner", Locations: []string{"global", "us-east1"},
 		Subject: func(context.Context) (string, bool) { return s.caller, true }, Now: func() time.Time { return s.now }})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +74,7 @@ func (s *service) call(want int, method, path string, body object) object {
 	r := httptest.NewRequest(method, Prefix+"projects/p/locations/global/"+path, bytes.NewReader(raw))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, r)
+	s.serve(s.engine, w, r)
 	reply := object{}
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != want {
 		s.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
@@ -205,7 +218,7 @@ func TestSignatures(t *testing.T) {
 	v = s.key("mac", "MAC", "HMAC_SHA256", nil) + "/cryptoKeyVersions/1"
 	tag := s.call(200, "POST", v+":macSign", object{"data": data})["mac"]
 	var secret []byte
-	if err := s.store.Database().QueryRow("SELECT data FROM gcp_kms_material ORDER BY version DESC LIMIT 1").Scan(&secret); err != nil {
+	if err := s.db.QueryRow("SELECT data FROM gcp_kms_material ORDER BY version DESC LIMIT 1").Scan(&secret); err != nil {
 		t.Fatal(err)
 	}
 	own := hmac.New(sha256.New, secret)
@@ -239,7 +252,7 @@ func TestDestroyedMaterialLeavesTheFile(t *testing.T) {
 	k := s.key("k", "ENCRYPT_DECRYPT", "", object{"destroyScheduledDuration": "86400s"})
 	s.key("big", "ASYMMETRIC_SIGN", "RSA_SIGN_PSS_2048_SHA256", object{"destroyScheduledDuration": "86400s"})
 	materials := [][]byte{}
-	rows, err := s.store.Database().Query("SELECT data FROM gcp_kms_material")
+	rows, err := s.db.Query("SELECT data FROM gcp_kms_material")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +295,7 @@ func TestDestroyedMaterialLeavesTheFile(t *testing.T) {
 	s.now = begin.Add(24*time.Hour - time.Second)
 	s.call(200, "POST", first+":restore", object{})
 	s.call(200, "POST", first+":destroy", object{})
-	s.store.Close()
+	s.db.Close()
 
 	s = start(t, path, begin.Add(48*time.Hour))
 	if n := kept(); n != 2 {
@@ -359,7 +372,7 @@ func TestKeyWithoutVersionFitsBesideFullMaterial(t *testing.T) {
 			INSERT INTO gcp_kms_versions(key, number, algorithm, state, created) SELECT (SELECT max(seq) FROM gcp_kms_keys), i, 'HMAC_SHA256', 'ENABLED', 0 FROM n`,
 		"INSERT OR IGNORE INTO " + string(keyMaterial) + "(version, data) SELECT seq, x'00' FROM gcp_kms_versions",
 	} {
-		if _, err := s.store.Database().Exec(statement); err != nil {
+		if _, err := s.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}
 	}

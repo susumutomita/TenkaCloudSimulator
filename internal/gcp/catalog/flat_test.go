@@ -111,8 +111,12 @@ func flatModel(t *testing.T) *Model {
 }
 
 func growOnly(current, body map[string]any) error {
-	next, _ := strconv.ParseInt(body["sizeGb"].(string), 10, 64)
-	previous, _ := strconv.ParseInt(current["sizeGb"].(string), 10, 64)
+	size := func(in map[string]any) int64 {
+		text, _ := in["sizeGb"].(string)
+		size, _ := strconv.ParseInt(text, 10, 64)
+		return size
+	}
+	next, previous := size(body), size(current)
 	if next <= previous {
 		return invalid("Disks only grow.")
 	}
