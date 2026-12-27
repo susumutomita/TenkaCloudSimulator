@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, pipelineType, ruleType, projectType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -669,7 +669,7 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// function URLs, logging configurations of web ACLs, pipelines, notification
+// API Gateway methods, function URLs, web ACL logging, pipelines, notification
 // rules, bucket deployments, distributions whose domain name the template reads and
 // WAF resources whose ID it reads.
 func (t *Template) Custom(selected []string) ([]string, error) {
@@ -677,8 +677,20 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	methods := map[[3]string]bool{}
 	err = t.each(selected, func(id, kind string, _, properties map[string]any) error {
 		switch {
+		case kind == methodType:
+			method, err := t.method(properties)
+			if err != nil {
+				return err
+			}
+			target := [3]string{method.RestApiId, method.ResourceId, method.HttpMethod}
+			if methods[target] {
+				return errors.New("the template defines this method twice on the same resource")
+			}
+			methods[target] = true
+			ids = append(ids, id)
 		case kind == targetType && properties["Tags"] != nil:
 			if err := t.free(id + TagsSuffix); err != nil {
 				return err
@@ -1016,8 +1028,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 				// then gets these settings again.
 				"Before": settings(t.kept[id]),
 			}}
-		case urlType, loggingType, pipelineType, ruleType:
-			kind := map[any]string{urlType: FunctionURLType, loggingType: WebACLLoggingType, pipelineType: PipelineType, ruleType: NotificationRuleType}[resource["Type"]]
+		case methodType, urlType, loggingType, pipelineType, ruleType:
+			kind := map[any]string{methodType: MethodType, urlType: FunctionURLType, loggingType: WebACLLoggingType, pipelineType: PipelineType, ruleType: NotificationRuleType}[resource["Type"]]
 			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)
 			continue
 		case deploymentType:
