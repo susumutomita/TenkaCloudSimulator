@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -45,7 +47,8 @@ var (
 )
 
 // Past declarations, executions, the stages they entered and the actions they
-// ran. Every table is removed with its pipeline row.
+// ran. A retried stage moves the actions that it runs again to a table of their
+// own. Every table is removed with its pipeline row.
 const codePipelineSchema = `CREATE TABLE IF NOT EXISTS aws_codepipeline_versions(
  pipeline TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  version INTEGER NOT NULL CHECK(version>=1), declaration TEXT NOT NULL, PRIMARY KEY(pipeline,version));
@@ -74,7 +77,14 @@ CREATE TABLE IF NOT EXISTS aws_codepipeline_actions(
  start_ms INTEGER NOT NULL, update_ms INTEGER NOT NULL, deadline_ms INTEGER, token TEXT,
  answered INTEGER NOT NULL DEFAULT 0 CHECK(answered IN (0,1)), summary TEXT NOT NULL DEFAULT '',
  updated_by TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL, UNIQUE(execution,stage,action));
-CREATE INDEX IF NOT EXISTS aws_codepipeline_actions_pipeline ON aws_codepipeline_actions(pipeline,seq)`
+CREATE INDEX IF NOT EXISTS aws_codepipeline_actions_pipeline ON aws_codepipeline_actions(pipeline,seq);
+CREATE TABLE IF NOT EXISTS aws_codepipeline_retried_actions(
+ seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE,
+ execution INTEGER NOT NULL REFERENCES aws_codepipeline_executions(seq) ON DELETE CASCADE,
+ pipeline TEXT NOT NULL, stage TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL,
+ start_ms INTEGER NOT NULL, update_ms INTEGER NOT NULL, deadline_ms INTEGER, token TEXT,
+ answered INTEGER NOT NULL, summary TEXT NOT NULL, updated_by TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS aws_codepipeline_retried_actions_execution ON aws_codepipeline_retried_actions(execution,stage)`
 
 const (
 	// Documented quotas, "Quotas in AWS CodePipeline".
@@ -111,17 +121,18 @@ var codePipeline = &Service{
 		{Name: "ListActionExecutions", Kind: Native, Check: cpActionFilter, Handle: cpListActions},
 		{Name: "PutApprovalResult", Kind: Native, Check: cpApprovalInput, Handle: cpApprove},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: cpTags},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: cpTagKeys},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
 		"Pipelines are stored declarations after the documented structural checks: 2 to 50 stages, 1 to 50 actions in a stage, source actions only and always in the first stage, unique stage and action names, AWS-owned actions only, and exactly one artifact store setting. The simulator's request bound of 4,096 decoded values is reached before the documented 1,000 actions of a pipeline. UpdatePipeline replaces the declaration and adds 1 to the version; GetPipeline returns the current version or one of the 100 most recent earlier versions (a simulator bound), with the pipeline ARN and both dates as metadata. CreatePipeline and UpdatePipeline check iam:PassRole on the pipeline role and on the RoleArn of a CloudFormation action, and codestar-connections:PassConnection on the ConnectionArn of a connection source action.",
-		"StartPipelineExecution runs only pipelines whose every action is an Amazon S3 source (version 1, PollForSourceChanges false), an AWS CodeBuild build or test with one input and at most one output artifact, an Amazon S3 deploy with Extract false, or a manual approval without NotificationArn, in SUPERSEDED or QUEUED mode with one unencrypted artifactStore; any other pipeline, and the variables and sourceRevisions members, are refused with ValidationException and no execution is recorded. Neither creating a pipeline nor a change of a source object starts an execution.",
+		"StartPipelineExecution runs only pipelines whose every action is an Amazon S3 source (version 1, PollForSourceChanges false), a source with a connection to GitHub, an AWS CodeBuild build or test with one input and at most one output artifact, an Amazon S3 deploy with Extract false, or a manual approval without NotificationArn, in SUPERSEDED or QUEUED mode with one unencrypted artifactStore; any other pipeline, and the variables and sourceRevisions members, are refused with ValidationException and no execution is recorded. A change of a source object in S3 starts no execution.",
+		"A source with a connection (CodeStarSourceConnection) needs --code-connection for the name of the connection and UseConnection for the pipeline role. It stores the commit as a ZIP or, with CODEBUILD_CLONE_REF, a reference that a build clones. The pipeline starts when it is created and when a branch or tag of its source or of its triggers changes; the simulator compares them every 10 seconds in place of a webhook. Triggers for pull requests and with file paths are refused. A stage whose onFailure has the result RETRY is retried once. Changes become EventBridge events for the rules, functions and topics of an AWS Emulator that owns events.",
 		"An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values.",
 		"A CodeBuild action needs container builds (--build-engine) and codebuild:StartBuild and codebuild:BatchGetBuilds on the project for the pipeline role. The input artifact is the source of the build, and the build stores its artifacts as the output artifact, both as the service role of the project. The action is in progress until the build ends and then reports its exported variables. Batch builds, several input or output artifacts and ServiceRoleArnOverride are refused. The configuration of an action can use #{codepipeline.PipelineExecutionId} and the variables of earlier actions that have a namespace.",
 		"Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete.",
 		"GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl and revisionSummary are never returned, and the latestInPipelineExecution filter is refused with ValidationException.",
-		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws:, not ending with a space, and each key once in a request; a violation is InvalidTagsException. Action configuration keys, the stop reason and the approval summary must not contain characters below U+0020 or the noncharacters U+FFFE and U+FFFF, action configuration values none of them except tab, line feed and carriage return, and an S3 object key is printable UTF-8 of at most 1,024 bytes as in the local S3 store (InvalidActionDeclarationException on a declaration, ValidationException elsewhere). Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
+		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws:, not ending with a space, and each key once in a request; a violation is InvalidTagsException. Action configuration keys, the stop reason and the approval summary must not contain characters below U+0020 or the noncharacters U+FFFE and U+FFFF, action configuration values none of them except tab, line feed and carriage return, and an S3 object key is printable UTF-8 of at most 1,024 bytes as in the local S3 store (InvalidActionDeclarationException on a declaration, ValidationException elsewhere). Stage transitions, manual retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -262,6 +273,24 @@ func cpTags(input map[string]any) error {
 	return nil
 }
 
+// cpTagKeys keeps the tags that only AWS itself sets.
+func cpTagKeys(input map[string]any) error {
+	for _, key := range cpList(input["tagKeys"]) {
+		if strings.HasPrefix(strings.ToLower(cpText(key)), "aws:") {
+			return Failure("InvalidTagsException", "Tag keys that begin with aws: cannot be removed.")
+		}
+	}
+	return nil
+}
+
+type stackTagsKey struct{}
+
+// WithStackTags gives a pipeline that a request creates the tags that AWS
+// CloudFormation sets itself. A caller cannot state them in its request.
+func WithStackTags(ctx context.Context, tags map[string]string) context.Context {
+	return context.WithValue(ctx, stackTagsKey{}, tags)
+}
+
 func cpCreateInput(input map[string]any) error {
 	if err := codePipelineDeclaration(input); err != nil {
 		return err
@@ -338,7 +367,18 @@ func cpCreate(q *request) (map[string]any, error) {
 	if err := q.cpPassChecks(pipeline); err != nil {
 		return nil, err
 	}
-	return q.executeKind()
+	if tags, _ := q.ctx.Value(stackTagsKey{}).(map[string]string); len(tags) != 0 {
+		all := cpList(q.input["tags"])
+		for _, key := range slices.Sorted(maps.Keys(tags)) {
+			all = append(all, map[string]any{"key": key, "value": tags[key]})
+		}
+		q.input["tags"] = all
+	}
+	out, err := q.executeKind()
+	if err == nil {
+		q.cpFirst(pipeline)
+	}
+	return out, err
 }
 
 func cpStoredDeclaration(text string) (map[string]any, error) {

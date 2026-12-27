@@ -246,3 +246,24 @@ func TestServiceRoutesS3TransferOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectionsHaveTwoNamesAndShortTargets(t *testing.T) {
+	for _, test := range []struct {
+		service, target, version string
+		want                     bool
+	}{
+		{"codeconnections", "com.amazonaws.codeconnections.CodeConnections_20231201.GetConnection", "1.0", true},
+		{"codeconnections", "CodeConnections_20231201.GetConnection", "1.0", true},
+		{"codestar-connections", "CodeStar_connections_20191201.GetConnection", "1.0", true},
+		{"codeconnections", "CodeConnections_20231201.GetConnection", "1.1", false},
+		{"codeconnections", "CodeStar_connections_20191201.GetConnection", "1.0", false},
+		{"codepipeline", "CodePipeline_20150709.GetPipeline", "1.1", true},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("Content-Type", "application/x-amz-json-"+test.version)
+		r.Header.Set("X-Amz-Target", test.target)
+		if _, ok := routedRequest(r, test.service); ok != test.want {
+			t.Errorf("%+v", test)
+		}
+	}
+}

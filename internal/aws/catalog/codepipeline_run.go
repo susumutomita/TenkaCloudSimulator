@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ type cpAction struct {
 
 type cpStage struct {
 	name    string
+	retry   string     // the retry mode of an automatic retry, or empty
 	actions []cpAction // ordered by runOrder, then by declaration order
 }
 
@@ -27,6 +29,7 @@ type cpStage struct {
 type cpPlan struct {
 	name, role, bucket, mode string
 	stages                   []cpStage
+	watched                  map[string]*cpWatched // by source action
 }
 
 func cpSet(value any) bool {
@@ -80,16 +83,22 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 		return refuse("artifact encryption with a KMS key is not simulated.")
 	}
 	p.bucket = cpText(store["location"])
-	if cpSet(doc["variables"]) || cpSet(doc["triggers"]) {
-		return refuse("pipeline variables and triggers are not simulated.")
+	if cpSet(doc["variables"]) {
+		return refuse("pipeline variables are not simulated.")
 	}
 	produced, namespaces := map[string]bool{}, map[string]bool{}
 	for _, item := range cpList(doc["stages"]) {
 		declared := cpObject(item)
 		stage := cpStage{name: cpText(declared["name"])}
-		for _, key := range []string{"blockers", "onFailure", "onSuccess", "beforeEntry"} {
+		for _, key := range []string{"blockers", "onSuccess", "beforeEntry"} {
 			if cpSet(declared[key]) {
 				return refuse("stage %s declares %s, which is not simulated.", stage.name, key)
+			}
+		}
+		if failure := cpObject(declared["onFailure"]); cpSet(failure) {
+			stage.retry = cpText(cpObject(failure["retryConfiguration"])["retryMode"])
+			if failure["result"] != "RETRY" || stage.retry == "" || cpSet(failure["conditions"]) {
+				return refuse("onFailure of stage %s needs the result RETRY with a retryMode and without conditions; nothing else is simulated.", stage.name)
 			}
 		}
 		for _, entry := range cpList(declared["actions"]) {
@@ -119,8 +128,8 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 			a.inputs, a.outputs = cpNames(action["inputArtifacts"]), cpNames(action["outputArtifacts"])
 			timeout, timed := cpInt(action["timeoutInMinutes"])
 			kind := a.category + "/" + a.provider
-			if cpText(typeID["version"]) != "1" || !slices.Contains([]string{"Source/S3", "Build/CodeBuild", "Test/CodeBuild", "Deploy/S3", "Approval/Manual"}, kind) {
-				return refuse("action %s uses %s version %s; only the Amazon S3 source, AWS CodeBuild, Amazon S3 deploy and manual approval actions of version 1 have a local backend.", a.name, kind, cpText(typeID["version"]))
+			if cpText(typeID["version"]) != "1" || !slices.Contains([]string{"Source/S3", cpConnectionSource, "Build/CodeBuild", "Test/CodeBuild", "Deploy/S3", "Approval/Manual"}, kind) {
+				return refuse("action %s uses %s version %s; only the Amazon S3 and connection sources, AWS CodeBuild, Amazon S3 deploy and manual approval actions of version 1 have a local backend.", a.name, kind, cpText(typeID["version"]))
 			}
 			if timed && kind != "Approval/Manual" {
 				return refuse("timeoutInMinutes of action %s applies to manual approvals only.", a.name)
@@ -138,6 +147,11 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 				}
 				if a.config["PollForSourceChanges"] != "false" {
 					return refuse("source action %s must set PollForSourceChanges to false, because the simulator never polls for source changes.", a.name)
+				}
+			case cpConnectionSource:
+				outputs, unknown = 1, cpOnlyKeys(a.config, "ConnectionArn", "FullRepositoryId", "BranchName", "OutputArtifactFormat", "DetectChanges")
+				if reason := cpConnectionRefusal(a); reason != "" {
+					return refuse("in action %s, %s.", a.name, reason)
 				}
 			case "Deploy/S3":
 				inputs, unknown = 1, cpOnlyKeys(a.config, "BucketName", "Extract", "ObjectKey")
@@ -197,22 +211,25 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 		}
 		p.stages = append(p.stages, stage)
 	}
+	if reason := p.cpTriggers(doc); reason != "" {
+		return refuse("%s", reason)
+	}
 	return p, nil
 }
 
 type cpExec struct {
 	seq, version, start, update int64
 	id, mode, status, place     string
-	ending, trigger             string
+	ending, trigger, triggered  string
 	stage                       int
 	stopReason                  sql.NullString
 }
 
-const cpExecColumns = "seq,id,version,mode,status,stage,place,ending,stop_reason,trigger_detail,start_ms,update_ms"
+const cpExecColumns = "seq,id,version,mode,status,stage,place,ending,stop_reason,trigger_detail,trigger_type,start_ms,update_ms"
 
 func cpScanExec(s scanner) (cpExec, error) {
 	var e cpExec
-	err := s.Scan(&e.seq, &e.id, &e.version, &e.mode, &e.status, &e.stage, &e.place, &e.ending, &e.stopReason, &e.trigger, &e.start, &e.update)
+	err := s.Scan(&e.seq, &e.id, &e.version, &e.mode, &e.status, &e.stage, &e.place, &e.ending, &e.stopReason, &e.trigger, &e.triggered, &e.start, &e.update)
 	return e, err
 }
 
@@ -420,6 +437,11 @@ func (q *request) cpRunStage(tx *sql.Tx, plan *cpPlan, e *cpExec, now int64) (bo
 	case e.ending == "cancel":
 		return finish("Cancelled", "Cancelled")
 	case failed:
+		if e.stage < len(plan.stages) && plan.stages[e.stage].retry != "" {
+			if retried, err := q.cpRetry(tx, e, plan.stages[e.stage], now); err != nil || retried {
+				return retried, err
+			}
+		}
 		return finish("Failed", "Failed")
 	}
 	// An execution that is neither stopped nor cancelled runs the current
@@ -452,11 +474,46 @@ func (q *request) cpRunStage(tx *sql.Tx, plan *cpPlan, e *cpExec, now int64) (bo
 	return true, nil
 }
 
+// cpRetry takes the actions that a failed stage runs again out of its way. A
+// stage has one automatic retry in an execution.
+func (q *request) cpRetry(tx *sql.Tx, e *cpExec, stage cpStage, now int64) (bool, error) {
+	var before int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_codepipeline_retried_actions WHERE execution=? AND stage=?", e.seq, stage.name).Scan(&before); err != nil || before > 0 {
+		return false, err
+	}
+	const again = " aws_codepipeline_actions WHERE execution=? AND stage=? AND (?='ALL_ACTIONS' OR status<>'Succeeded')"
+	const columns = "seq,id,execution,pipeline,stage,action,status,start_ms,update_ms,deadline_ms,token,answered,summary,updated_by,detail"
+	for _, statement := range []string{"INSERT INTO aws_codepipeline_retried_actions(" + columns + ") SELECT " + columns + " FROM" + again, "DELETE FROM" + again} {
+		if _, err := tx.ExecContext(q.ctx, statement, e.seq, stage.name, stage.retry); err != nil {
+			return false, err
+		}
+	}
+	return true, exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_codepipeline_executions SET update_ms=? WHERE seq=?", now, e.seq))
+}
+
 type cpResult struct {
 	code, message string // a failed action when code is set
 	artifacts     []any
 	variables     map[string]any
 	revision      map[string]any
+}
+
+// record adds the result to a stored action and returns its status.
+func (r cpResult) record(detail map[string]any) string {
+	output := map[string]any{}
+	detail["output"] = output
+	if r.code != "" {
+		output["executionResult"] = map[string]any{"errorDetails": map[string]any{"code": r.code, "message": r.message}}
+		return "Failed"
+	}
+	output["outputArtifacts"] = append([]any{}, r.artifacts...)
+	if r.variables != nil {
+		output["outputVariables"] = r.variables
+	}
+	if r.revision != nil {
+		detail["revision"] = r.revision
+	}
+	return "Succeeded"
 }
 
 func cpFailed(code, format string, args ...any) cpResult {
@@ -500,8 +557,8 @@ func (q *request) cpArtifacts(tx *sql.Tx, execution int64) (map[string]map[strin
 }
 
 // cpRunAction starts one action. S3 actions complete inside the transaction;
-// a manual approval stays in progress with a token and a deadline, and a build
-// until it ends.
+// a manual approval stays in progress with a token and a deadline, a build until
+// it ends, and a source with a connection until its repository was read.
 func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string, a cpAction, now int64) error {
 	id := newID("uuid", "")
 	if q.e.cfg.CodePipelineS3 == nil {
@@ -545,6 +602,15 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 		result = &failed
 	case a.category == "Approval":
 		token, deadline = newID("uuid", ""), now+a.timeout*60_000
+	case a.kind() == cpConnectionSource:
+		fetch, failed, err := q.cpPlanFetch(tx, plan, e, a)
+		if err != nil {
+			return err
+		}
+		if result = failed; failed == nil {
+			detail["fetch"] = fetch
+			q.cpFetches = append(q.cpFetches, cpFetchOrder{pipeline: plan.name, id: id, action: a.name, fetch: *fetch})
+		}
 	case a.category == "Source":
 		ended, err := q.cpSource(tx, plan, a)
 		if err != nil {
@@ -568,21 +634,7 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 		}
 	}
 	if result != nil {
-		status = "Succeeded"
-		output := map[string]any{}
-		if result.code != "" {
-			status = "Failed"
-			output["executionResult"] = map[string]any{"errorDetails": map[string]any{"code": result.code, "message": result.message}}
-		} else {
-			output["outputArtifacts"] = append([]any{}, result.artifacts...)
-			if result.variables != nil {
-				output["outputVariables"] = result.variables
-			}
-			if result.revision != nil {
-				detail["revision"] = result.revision
-			}
-		}
-		detail["output"] = output
+		status = result.record(detail)
 	}
 	encoded, err := json.Marshal(detail)
 	if err != nil {
@@ -599,7 +651,7 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 // cpDecide returns the policy evaluator of the pipeline role, or the failure
 // of an action that cannot assume it.
 func (q *request) cpDecide(tx *sql.Tx, plan *cpPlan) (func(action, resource string) string, *cpResult, error) {
-	decide, err := q.e.cfg.CodePipelineS3.Role(q.ctx, tx, plan.role)
+	decide, err := q.e.cfg.CodePipelineS3.Role(context.WithValue(q.ctx, pipelineARNKey{}, q.cpARN(plan.name)), tx, plan.role)
 	if errors.Is(err, ErrCodePipelineRole) {
 		failed := cpFailed("PermissionError", "The pipeline role %s does not exist in the local IAM store or does not trust %s.", plan.role, cpServicePrincipalName)
 		return nil, &failed, nil
@@ -731,14 +783,9 @@ func cpValue(result *cpResult) cpResult {
 }
 
 func cpArtifactKey(plan *cpPlan, name string) string {
-	return cpPrefix(plan.name) + "/" + cpPrefix(name) + "/" + newID("hex:32", "")
+	return cpPrefix(plan.name, 20) + "/" + cpPrefix(name, 10) + "/" + newID("hex:32", "")
 }
 
-// cpPrefix shortens a name for an artifact key. S3Location.key holds at most
-// 100 characters; the layout itself is a simulator choice.
-func cpPrefix(name string) string {
-	if len(name) > 20 {
-		return name[:20]
-	}
-	return name
-}
+// cpPrefix shortens a name for an artifact key as AWS does. The policies of
+// roles name keys such as MyPipeline/SourceArti/*.
+func cpPrefix(name string, limit int) string { return name[:min(len(name), limit)] }

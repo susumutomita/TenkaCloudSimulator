@@ -20,7 +20,7 @@ var codeConnections = &Service{
 			Generate: map[string]any{"HostArn": "$arn", "Status": "PENDING"}},
 	},
 	Ops: []Op{
-		{Name: "CreateConnection", Kind: Create, Resource: "connection", Check: connectionProvider},
+		{Name: "CreateConnection", Kind: Create, Resource: "connection", Check: connectionProvider, Record: connectionHandshake},
 		{Name: "GetConnection", Kind: Read, Resource: "connection", Lookup: "ConnectionArn"},
 		{Name: "ListConnections", Kind: List, Resource: "connection", Filters: map[string]string{"ProviderTypeFilter": "ProviderType", "HostArnFilter": "HostArn"}},
 		{Name: "DeleteConnection", Kind: Delete, Resource: "connection", Lookup: "ConnectionArn"},
@@ -34,8 +34,8 @@ var codeConnections = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Connections and hosts stay PENDING: no OAuth handshake, provider app installation or repository access is performed.",
-		"Connection resource links, repository sync configurations and CodeStar Connections legacy endpoints are not implemented.",
+		"A connection stays PENDING unless the operator completed its handshake at the start: --code-connection <name>=<HTTPS URL>[,<token file>] makes the connections to GitHub with this name AVAILABLE, and pipelines and their builds read the repositories below this URL with the git command. No OAuth handshake or provider app installation is performed. Hosts, and connections to other providers, stay PENDING.",
+		"The earlier endpoint, AWS CodeStar Connections, serves the same connections and hosts. What it creates has codestar-connections in its ARN, and it checks the codestar-connections actions. Connection resource links and repository sync configurations are not implemented.",
 	},
 }
 

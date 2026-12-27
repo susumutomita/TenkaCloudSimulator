@@ -61,12 +61,21 @@ type BuildWatcher interface {
 	Ended(status, message string)
 }
 
+// BuildConnector is a BuildHost that can say if the service role of its build
+// allows an action on a resource.
+type BuildConnector interface {
+	Allows(ctx context.Context, action, resource string) error
+}
+
 // BuildFile is a file or a directory for the build container.
 type BuildFile struct {
 	Path      string
 	Mode      int64
 	Directory bool
 	Data      []byte
+	// Link is the target of a symbolic link, which only a clone of a
+	// repository has.
+	Link string
 }
 
 // BuildFailure fails a build phase with a documented status code.
