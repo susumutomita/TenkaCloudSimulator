@@ -11,7 +11,7 @@ is added.
 
 Pinned sources:
 - AWS: botocore 1.41.6 service models. The services in `tools/awsmodels/versions.json`,
-  which that version does not have, come from botocore 1.45.8.
+  whose models require a later revision, come from botocore 1.45.8.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
   publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.
@@ -137,7 +137,7 @@ NSX runs. NSX, vCenter, SDDC groups, billing and templates are refused.
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
 | #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator evaluates two checks with published criteria (HCP4007jGY and R365s2Qddf) over its own security groups and buckets, and separately stores lifecycle stages and resource exclusions, also over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
 | #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
-| #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
+| #217 | AWS Marketplace | AWS reviews listings and handles purchases and billing. Local SaaS drafts support a free trial agreement with a single entitlement that ends on cancellation or expiry. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls, a landing zone and registered organizational units with their member accounts as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. The simulator separately validates deployment specifications against operator-supplied workload definitions, and records each accepted deployment as FAILED with the events that say why. [Local workflow](aws-launch-wizard.md) |

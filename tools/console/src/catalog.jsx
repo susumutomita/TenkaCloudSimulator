@@ -55,6 +55,7 @@ import {neptuneGraphOperations} from './neptune-graphs.mjs';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
+import {MarketplaceAgreementsPanel} from './marketplace-agreements.jsx';
 const marketplaceOperations=['ListEntities','ListChangeSets','StartChangeSet','CancelChangeSet'];
 import SocialMessaging from './social-messaging.jsx';
 const socialOperations=['ListLinkedWhatsAppBusinessAccounts','GetLinkedWhatsAppBusinessAccount'];
@@ -1396,6 +1397,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <HealthEvents key="health" request={request}/> :
     service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?
     <MarketplaceCatalog key="marketplace-catalog" request={request} onPending={onPanelPending}/> :
+    (service.model==='marketplace-agreement' && service.operations.includes('SearchAgreements')) ||
+    (service.model==='marketplace-entitlement' && service.operations.includes('GetEntitlements')) ?
+    <MarketplaceAgreementsPanel key={service.model} model={service.model} request={request} onPending={onPanelPending} t={t}/> :
     service.model==='trustedadvisor' && ['ListRecommendations','GetRecommendation','ListRecommendationResources','ListChecks','UpdateRecommendationLifecycle','BatchUpdateRecommendationResourceExclusion'].every(op=>service.operations.includes(op)) ?
     <TrustedAdvisor key="trustedadvisor" request={request} onPending={onPanelPending}/> :
     service.model==='socialmessaging' && socialOperations.every(op=>service.operations.includes(op)) ?

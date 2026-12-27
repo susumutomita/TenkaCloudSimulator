@@ -1144,8 +1144,8 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == mpcModel {
-			if _, err := db.Exec(marketplaceCatalogSchema); err != nil {
+		if spec.Model == mpcModel || spec.Model == mpaModel || spec.Model == mpeModel {
+			if _, err := db.Exec(marketplaceCatalogSchema + ";" + marketplaceAgreementSchema); err != nil {
 				return nil, err
 			}
 		}
