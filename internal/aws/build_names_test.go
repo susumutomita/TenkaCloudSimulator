@@ -63,7 +63,7 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 		}
 	}
 	routes.entra = entraDirectory{path: directory}
-	if zones := routes.buildZones(); !slices.Equal(zones, []string{"*.cloudfront.net", "*" + apiZone, "*" + signInZone, "127.0.0.1"}) {
+	if zones := routes.buildZones(); !slices.Equal(zones, []string{"*.cloudfront.net", "*" + apiZone, "*" + signInZone, discoveryHost, "127.0.0.1"}) {
 		t.Error(zones)
 	}
 	if zones := (&ServiceRoutes{}).buildZones(); len(zones) != 0 {
@@ -78,7 +78,7 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 	following.Go(func() { sites.follow(ctx, routes, func(names []string) { learned <- names }) })
 	select {
 	case names := <-learned:
-		want := []string{signIn, console, entra, api, domain, pierName}
+		want := []string{signIn, console, entra, api, domain, discoveryHost, pierName}
 		slices.Sort(want)
 		if !slices.Equal(names, want) {
 			t.Errorf("a disabled endpoint has no name: %v", names)
@@ -87,11 +87,16 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 		t.Fatal("no name was learned")
 	}
 	handler := sites.or(http.NotFoundHandler())
+	const noDocument = "This address has only the documents of user pools that exist. AWS_ENDPOINT_URL names the endpoint of the API\n"
 	for _, test := range []struct{ method, host, path, credentials, body, want string }{
 		{"GET", console, "/index.html", "", "", "GET /_aws/cloudfront/QUAY2/index.html  "},
 		{"POST", domain, "/oauth2/token", "Basic synthetic", "grant_type=client_credentials", "POST /harbour/oauth2/token Basic synthetic grant_type=client_credentials"},
 		{"GET", api, "/boats/a%2Fb?deck=2", "Bearer synthetic", "", "GET /_aws/execute-api/deck7berth/boats/a%2Fb?deck=2 Bearer synthetic "},
 		{"GET", "closed1api" + apiZone, "/", "", "", "404 page not found\n"},
+		{"GET", discoveryHost, "/us-east-1_Crew/.well-known/openid-configuration", "", "", "GET /us-east-1_Crew/.well-known/openid-configuration  "},
+		{"GET", discoveryHost, "/us-east-1_Crew/.well-known/jwks.json", "", "", "GET /us-east-1_Crew/.well-known/jwks.json  "},
+		{"GET", discoveryHost, "/us-east-1_Other/.well-known/jwks.json", "", "", noDocument},
+		{"POST", discoveryHost, "/", "synthetic", "{}", noDocument},
 	} {
 		r := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
 		r.Host = test.host

@@ -36,7 +36,7 @@ func (r *ServiceRoutes) buildZones() (zones []string) {
 		zones = append(zones, "*."+distributionZone)
 	}
 	if r.BrowserEnabled() {
-		zones = append(zones, "*"+apiZone, "*"+signInZone)
+		zones = append(zones, "*"+apiZone, "*"+signInZone, discoveryHost)
 	}
 	if len(zones) != 0 {
 		zones = append(zones, buildLoopback)
@@ -44,7 +44,7 @@ func (r *ServiceRoutes) buildZones() (zones []string) {
 	return zones
 }
 
-// buildEntries returns the APIs and the sign-in domains.
+// buildEntries returns the APIs, the sign-in domains and the documents of the pools.
 func (b *BrowserEndpoints) buildEntries() map[string]http.Handler {
 	entries := map[string]http.Handler{}
 	for name, id := range b.apis {
@@ -53,7 +53,27 @@ func (b *BrowserEndpoints) buildEntries() map[string]http.Handler {
 	for name, domain := range b.domains {
 		entries[name] = b.forPages(b.emulator.signInDomain(domain))
 	}
+	if len(b.discovery) != 0 {
+		entries[discoveryHost] = b.forPages(b.poolDocuments())
+	}
 	return entries
+}
+
+// poolDocuments serves the two documents that a user pool publishes under the host of
+// the Cognito API. A program reads them to check a token, without credentials.
+func (b *BrowserEndpoints) poolDocuments() http.Handler {
+	documents := b.emulator.below("", nil)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pool, found := strings.CutSuffix(r.URL.Path, "/.well-known/jwks.json")
+		if found {
+			pool += "/.well-known/openid-configuration"
+		}
+		if r.Method != http.MethodGet || b.discovery[pool] == "" {
+			http.Error(w, "This address has only the documents of user pools that exist. AWS_ENDPOINT_URL names the endpoint of the API", http.StatusNotFound)
+			return
+		}
+		documents.ServeHTTP(w, r)
+	})
 }
 
 const signInForm = 64 << 10 // bytes of a request to a sign-in domain

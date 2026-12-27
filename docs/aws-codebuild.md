@@ -540,7 +540,9 @@ in the `Host` header.
 A build also reaches what the simulator serves for a browser, under the same
 addresses. The names of REST APIs, of the sign-in domains of user pools and of
 [distributions](aws-service-routing.md#names-of-distributions) resolve to the
-loopback interface. So do the addresses `https://127.0.0.1:<port>` of the
+loopback interface. The name `cognito-idp.us-east-1.amazonaws.com` does as soon as a user
+pool exists. It serves the two documents of each pool, `openid-configuration` and
+`jwks.json` under `/<user pool ID>/.well-known/`, and not the API of Amazon Cognito. So do the addresses `https://127.0.0.1:<port>` of the
 viewers, of the sign-in with SAML and of the local Entra directory, unless a program
 in the build already uses the port. The simulator looks for new names every few
 seconds during a build. Requests of a page and the steps of a sign-in that a browser
