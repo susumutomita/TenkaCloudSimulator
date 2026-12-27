@@ -35,7 +35,7 @@ export default function CodePipelineExecutions({request, region, name}) {
   return <section aria-label={t('Pipeline executions', 'パイプラインの実行')}>
     <SpaceBetween size="l">
       <Container header={<Header variant="h2" description={t(
-        'StartPipelineExecution runs Amazon S3 source, Amazon S3 deploy (Extract false) and manual approval actions with the local S3 and IAM stores. Other pipelines are refused.',
+        'StartPipelineExecution runs Amazon S3 source, AWS CodeBuild, Amazon S3 deploy (Extract false) and manual approval actions. Other pipelines are refused.',
         'StartPipelineExecution は Amazon S3 ソース、Amazon S3 デプロイ(Extract false)、手動承認のアクションをローカルの S3 と IAM で実行します。それ以外のパイプラインは拒否されます。')}
         actions={<Button variant="primary" disabled={busy} onClick={() => controller.current?.start()}>{t('Start execution', '実行を開始')}</Button>}>
         {t('Run this pipeline', 'このパイプラインを実行')}</Header>}>

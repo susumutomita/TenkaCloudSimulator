@@ -30,11 +30,12 @@ var buildProjectRoutes = routeGroup{
 
 var errProjectOwner = errors.New("local CodeBuild project owner unavailable")
 
-// Delegation requires the verified local CodeBuild operator in the same
-// Region, regardless of where the project and its role are stored.
+// Delegation requires the verified local operator of CodeBuild, or of a pipeline
+// that starts a build, in the same Region, regardless of where the project and
+// its role are stored.
 func signedBuildOperator(ctx context.Context, region string) bool {
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
-	return ok && sig.key == "TCSIMOPERATOR" && sig.service == "codebuild" && sig.region == region
+	return ok && sig.key == "TCSIMOPERATOR" && (sig.service == "codebuild" || sig.service == "codepipeline") && sig.region == region
 }
 
 // Only signed, local operator requests can ask the selected owner for project

@@ -51100,7 +51100,7 @@
       "format": "esm"
     },
     "src/codepipeline-executions.jsx": {
-      "bytes": 8640,
+      "bytes": 8622,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64667,7 +64667,7 @@
           "bytesInOutput": 1575
         },
         "src/codepipeline-executions.jsx": {
-          "bytesInOutput": 7674
+          "bytesInOutput": 7656
         },
         "src/codepipeline-executions.mjs": {
           "bytesInOutput": 4398
@@ -65237,7 +65237,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5559565
+      "bytes": 5559547
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -958,7 +958,7 @@ func TestContainerBuildKeepsItsPhasesToItself(t *testing.T) {
 	now := q.now.UnixMilli()
 	build := &cbBuild{id: id, project: "wait", start: now, end: now + 60000, timeout: 5, snapshot: map[string]any{},
 		run: &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED"}, {Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}}}}
-	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(build, &cbContainerJob{})
+	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(&cbAdmission{build: build, container: &cbContainerJob{}})
 	q.containers.work.Wait()
 	if got := build.run.Phases; len(got) != 2 || got[1].Status != "IN_PROGRESS" {
 		t.Errorf("the build changed the answer: %+v", got)

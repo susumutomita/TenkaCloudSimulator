@@ -65,6 +65,9 @@ func TestCodePipelineStartRefusesDeclarationsItWouldNotRunInFull(t *testing.T) {
 	config := func(p map[string]any, stage int) map[string]any {
 		return action(p, stage, 0)["configuration"].(map[string]any)
 	}
+	build := func(more map[string]any) func(map[string]any) {
+		return func(p map[string]any) { p["stages"].([]any)[1] = cpStageOf("Build", cpBuildAction("Compile", more)) }
+	}
 	cases := map[string]struct {
 		change func(p map[string]any)
 		say    string
@@ -99,8 +102,21 @@ func TestCodePipelineStartRefusesDeclarationsItWouldNotRunInFull(t *testing.T) {
 		"environment": {func(p map[string]any) {
 			action(p, 2, 0)["environmentVariables"] = []any{map[string]any{"name": "n", "value": "v"}}
 		}, "environmentVariables"},
-		"other Region":       {func(p map[string]any) { action(p, 2, 0)["region"] = "ap-northeast-1" }, "another Region"},
-		"variable reference": {func(p map[string]any) { config(p, 2)["ObjectKey"] = "#{SourceVariables.VersionId}" }, "references a variable"},
+		"other Region":      {func(p map[string]any) { action(p, 2, 0)["region"] = "ap-northeast-1" }, "another Region"},
+		"unknown namespace": {func(p map[string]any) { config(p, 2)["ObjectKey"] = "#{Other.VersionId}" }, "no earlier action provides"},
+		"later namespace": {func(p map[string]any) {
+			action(p, 1, 0)["configuration"] = map[string]any{"CustomData": "#{Later.V}"}
+			action(p, 2, 0)["namespace"] = "Later"
+		}, "no earlier action provides"},
+		"pipeline variable":   {func(p map[string]any) { config(p, 2)["ObjectKey"] = "#{variables.v}" }, "no earlier action provides"},
+		"broken reference":    {func(p map[string]any) { config(p, 2)["ObjectKey"] = "#{SourceVariables}" }, "not #{namespace.key}"},
+		"namespace twice":     {func(p map[string]any) { action(p, 1, 0)["namespace"] = "SourceVariables" }, "declared twice"},
+		"batch build":         {build(map[string]any{"BatchEnabled": "true"}), "batch builds"},
+		"other primary":       {build(map[string]any{"PrimarySource": "other"}), "PrimarySource"},
+		"build role":          {build(map[string]any{"ServiceRoleArnOverride": cpTestRole}), "sets ServiceRoleArnOverride"},
+		"build variables":     {build(map[string]any{"EnvironmentVariables": `[{"name":"A"}]`}), "needs a name, a value"},
+		"build variable text": {build(map[string]any{"EnvironmentVariables": `A=1`}), "JSON array"},
+		"no build project":    {build(map[string]any{"ProjectName": ""}), "ProjectName is required"},
 		"artifact files": {func(p map[string]any) {
 			action(p, 0, 0)["outputArtifacts"] = []any{map[string]any{"name": "app", "files": []any{"a"}}}
 		}, "output artifact files"},

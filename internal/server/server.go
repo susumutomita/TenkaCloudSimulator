@@ -236,7 +236,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.Organizations = organizationStore.Invoke
 	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
-	catalogConfig.CodePipelineS3 = aws.LocalCodePipelineS3
+	catalogConfig.CodePipelineS3 = options.AWSRoutes.CodePipelineS3()
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
 	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
 	catalogConfig.MedicalImagingS3 = aws.LocalMedicalImagingS3

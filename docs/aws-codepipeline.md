@@ -1,6 +1,6 @@
 # AWS CodePipeline
 
-The simulator serves 15 of the 44 operations of the AWS CodePipeline JSON 1.1 API (target prefix `CodePipeline_20150709`, signing name `codepipeline`): pipeline declarations and their versions, and executions that pass a real object of the local Amazon S3 store from a source action through a manual approval to a deploy action. Issue #139.
+The simulator serves 15 of the 44 operations of the AWS CodePipeline JSON 1.1 API (target prefix `CodePipeline_20150709`, signing name `codepipeline`): pipeline declarations and their versions, and executions that pass a real object of the local Amazon S3 store from a source action through builds and manual approvals to a deploy action. Issue #139.
 
 ## Sources
 
@@ -8,6 +8,7 @@ The simulator serves 15 of the 44 operations of the AWS CodePipeline JSON 1.1 AP
 - The AWS service authorization reference, `https://servicereference.us-east-1.amazonaws.com/v1/codepipeline/codepipeline.json`.
 - CodePipeline User Guide pages, read on 2026-12-10: "How pipeline executions work", "Stop a pipeline execution in CodePipeline", "Set or change the pipeline execution mode", "Pipeline declaration", "Amazon S3 source action reference", "Amazon S3 deploy action reference", "Add a manual approval action to a stage", "Add a manual approval action to a pipeline in CodePipeline" and "Quotas in AWS CodePipeline".
 - CodePipeline API Reference pages, read on 2026-12-10: "Common Error Types", GetPipelineState (sample response), StartPipelineExecution, StopPipelineExecution, PutApprovalResult and UpdatePipeline (error sections).
+- CodePipeline User Guide pages, read on 2026-12-27: "[AWS CodeBuild build and test action reference](https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodeBuild.html)" and "[Variables reference](https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-variables.html)". CodeBuild User Guide, read on the same day: "[Environment variables in build environments](https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html)".
 - AWS General Reference, "AWS CodePipeline endpoints and quotas".
 
 No other page was read. Where a rule below does not come from one of these, it is marked as a simulator choice or as not verified.
@@ -65,27 +66,67 @@ StartPipelineExecution runs the current declaration only if every part of it has
 - `executionMode` `SUPERSEDED` or `QUEUED`. `PARALLEL` is not simulated.
 - One `artifactStore` of type `S3` without `encryptionKey`. `artifactStores` is not simulated.
 - No `variables`, `triggers`, stage `blockers`, `beforeEntry`, `onSuccess` or `onFailure`.
-- Only these actions, owner `AWS`, version `1`, without `roleArn`, `commands`, `outputVariables`, `environmentVariables`, output artifact `files`, a `region` other than the pipeline's, or a `#{...}` variable reference in the configuration. `namespace` is accepted and reported.
+- Only these actions, owner `AWS`, version `1`, without `roleArn`, `commands`, `outputVariables`, `environmentVariables`, output artifact `files` or a `region` other than the pipeline's.
 
 | Action | Configuration | Artifacts |
 | --- | --- | --- |
 | Source / `S3` | `S3Bucket`, `S3ObjectKey` (required), `PollForSourceChanges` must be `false`, `AllowOverrideForS3ObjectKey` `true` or `false` | 0 in, 1 out |
+| Build / `CodeBuild`, Test / `CodeBuild` | `ProjectName` (required), `EnvironmentVariables`, `BuildspecOverride` (text or a path in the source), `PrimarySource` (the input artifact), `BatchEnabled` and `CombineArtifacts` only `false` | 1 in, 0 or 1 out |
 | Deploy / `S3` | `BucketName`, `ObjectKey` (required), `Extract` must be `false` | 1 in, 0 out |
 | Approval / `Manual` | optional `CustomData`, `ExternalEntityLink`; optional `timeoutInMinutes` on the action | 0 in, 0 out |
 
+- No namespace is declared twice, and none is `codepipeline` or `variables`.
+- Every `#{namespace.key}` in a configuration is `#{codepipeline.PipelineExecutionId}` or belongs to an action in an earlier stage or an earlier `runOrder` of the same stage.
 - Every input artifact is the output of an action in an earlier stage or an earlier `runOrder` of the same stage, and no output artifact name is declared twice.
 
 "Amazon S3 source action reference" says that an omitted `PollForSourceChanges` means polling. The simulator never polls, has no EventBridge rule for source changes and does not start an execution when a pipeline is created, so it asks for the explicit `false`. Executions start only with StartPipelineExecution, whose trigger is reported as `StartPipelineExecution` with the caller as `arn:aws:iam::<account>:user/<simulator identity>` (the ARN form is a simulator choice). Its `variables` and non-empty `sourceRevisions` are refused with `ValidationException`. A repeated `clientRequestToken` for the same pipeline returns the execution it started, for as long as that execution is in the history (a simulator reading of "used to identify a unique execution request").
 
+## Builds
+
+A build runs [in a container](aws-codebuild.md#optional-container-builds), so the
+simulator needs `--build-engine`. The projects, the roles and the objects can then
+be in the AWS Emulator. Next to it, the [default
+policy](aws-service-routing.md#name-the-owners-in-a-policy-file) gives CodePipeline
+to Tenka. With your own routes, add `--aws-route codepipeline=tenka`.
+
+1. The pipeline role needs `codebuild:StartBuild` and `codebuild:BatchGetBuilds` on
+   the project.
+2. The input artifact becomes the source of the build, whatever source the project
+   has. The service role of the project reads it, so it needs `s3:GetObject` on the
+   artifact bucket.
+3. The action stays `InProgress`, and its stage locked, until the build ends. The
+   execution then moves on without another request.
+4. The files that the buildspec names in `artifacts` become the output artifact, one
+   ZIP. The service role of the project writes it with `s3:PutObject`. Without an
+   output artifact in the action, nothing is stored.
+5. The exported variables of the build become the output variables of the action.
+   With a `namespace`, later actions can use them.
+
+The build reports the pipeline as its `initiator`, also in `CODEBUILD_INITIATOR`. If
+its input artifact comes from a source action, `resolvedSourceVersion` and
+`CODEBUILD_RESOLVED_SOURCE_VERSION` name the revision. A project whose source or
+artifacts have the type `CODEPIPELINE` runs only from a pipeline.
+
+ListActionExecutions and GetPipelineState name the build in `externalExecutionId`. A
+build that does not succeed fails the action with `JobFailed` and its first failed
+phase. StopPipelineExecution never stops a build: it waits for it or, with `abandon`,
+leaves it running.
+
+A variable that its action did not produce fails the action that uses it with
+`ConfigurationError`. AWS does not document this case. The text of a variable is
+inserted as it is, so a quotation mark in it can break the JSON of
+`EnvironmentVariables`, which fails the action too.
+
 ## Actions and artifacts
 
-Actions run as the pipeline role. The role must exist in the local IAM store with a trust policy for `codepipeline.amazonaws.com`, and its policy is evaluated for each step:
+Actions run as the pipeline role. The role must exist in the selected IAM store with a trust policy for `codepipeline.amazonaws.com`, and its policy is evaluated for each step:
 
 | Action | Step | Evaluated on the role's policy |
 | --- | --- | --- |
 | S3 source | the source bucket must have versioning enabled | `s3:GetBucketVersioning` on the bucket |
 | | read the current version of `S3ObjectKey` | `s3:GetObject`, `s3:GetObjectVersion` on the object |
 | | write it to the artifact bucket as `<pipeline>/<artifact>/<random>` (both names cut to 20 characters) | `s3:PutObject` on the artifact key |
+| CodeBuild | start the build and follow it | `codebuild:StartBuild`, `codebuild:BatchGetBuilds` on the project |
 | S3 deploy | read the stored artifact from the artifact bucket | `s3:GetObject` on the artifact key |
 | | write it to `BucketName`/`ObjectKey`, byte for byte | `s3:PutObject` on the destination key |
 
@@ -98,18 +139,18 @@ An action that cannot do its step fails, and with it the stage and the execution
 | Code | When |
 | --- | --- |
 | `PermissionError` | The role is missing, does not trust CodePipeline, or its policy does not allow the step |
-| `ConfigurationError` | A bucket does not exist in the Region, the source bucket is not versioned, the source object does not exist, or the store refuses the object key |
-| `JobFailed` | The local S3 store refused the object (size or quota), the stored artifact was removed, an approval was rejected or timed out |
+| `ConfigurationError` | StartBuild refuses the build, a variable has no value, a bucket does not exist in the Region, the source bucket is not versioned, the source object does not exist, or the store refuses the object key |
+| `JobFailed` | The local S3 store refused the object (size or quota), the stored artifact was removed, an approval was rejected or timed out, or a build did not succeed |
 
-A refused object write leaves the destination object as it was. An infrastructure failure rolls the whole request back.
+A refused object write leaves the destination object as it was. An infrastructure failure rolls the whole request back. An object that an action already wrote to a bucket of the AWS Emulator stays there.
 
 ## Execution flow
 
-All actions of the lowest pending `runOrder` of a stage start together; the next `runOrder` starts when all of them succeeded. S3 actions complete inside the request that starts them, so an execution is `InProgress` across requests only while a manual approval is open or while it waits in front of a stage.
+All actions of the lowest pending `runOrder` of a stage start together; the next `runOrder` starts when all of them succeeded. S3 actions complete inside the request that starts them, so an execution is `InProgress` across requests only while a manual approval is open, while a build runs or while it waits in front of a stage.
 
 Following "How pipeline executions work": a stage holds one execution at a time; it stays locked while an approval is open and is released when the stage succeeds, fails or the execution is stopped. In `SUPERSEDED` mode a more recent execution that reaches the same waiting point replaces the one waiting there, which becomes `Superseded`. In `QUEUED` mode waiting executions enter in start order and none is superseded; "Quotas in AWS CodePipeline" gives 50 concurrent executions per pipeline in this mode, so a start while 50 are unfinished answers `ConcurrentPipelineExecutionsLimitExceededException`.
 
-A manual approval gets a token and a deadline. "If no response is submitted within seven days, the action is marked as 'Failed'"; `timeoutInMinutes` (5 to 86,400) replaces the seven days. There is no background worker: the deadline is compared with the engine clock by the next request for that pipeline, read or write, after it has been authorized. That request fails the approval at its deadline, releases the stage and lets a waiting execution enter, in the same transaction.
+A manual approval gets a token and a deadline. "If no response is submitted within seven days, the action is marked as 'Failed'"; `timeoutInMinutes` (5 to 86,400) replaces the seven days. No background worker watches approvals: the deadline is compared with the engine clock by the next request for that pipeline, read or write, after it has been authorized. That request fails the approval at its deadline, releases the stage and lets a waiting execution enter, in the same transaction.
 
 PutApprovalResult with `Approved` lets the stage continue; `Rejected` fails the action like any failed action. The token of GetPipelineState is required:
 
@@ -129,7 +170,7 @@ UpdatePipeline cancels executions: "Cancelled: The pipeline's definition was upd
 - GetPipelineState lists the stages of the current declaration. Every stage but the first has `inboundTransitionState.enabled` true, as in the sample response of the API reference; no bound operation disables a transition. `latestExecution` is the most recent execution that entered a stage of that name. A waiting execution is `inboundExecution` in `SUPERSEDED` mode and `inboundExecutions` in `QUEUED` mode (which member AWS fills in each mode was not verified). An open approval shows its `token`.
 - ListPipelineExecutions and ListActionExecutions return newest first (the order is a simulator choice), 100 to a page by default as the model states, at most 100, with a `nextToken` bound to the operation, Region, pipeline and filter; any other token answers `InvalidNextTokenException`. `filter.succeededInStage` selects executions of the current version whose stage succeeded. `filter.pipelineExecutionId` selects one execution, `PipelineExecutionNotFoundException` if it is not in the history. `filter.latestInPipelineExecution` is refused with `ValidationException`.
 - "Pipeline history is limited to the most recent 12 months, based on pipeline execution start times" (model). A finished execution and its action executions leave every read 12 calendar months after its start. The simulator also keeps at most 1,000 finished executions per pipeline, dropping the oldest (a simulator bound).
-- Never returned: `currentRevision`, `entityUrl`, `revisionUrl`, `revisionSummary`, `externalExecutionId`, `externalExecutionUrl`, `percentComplete`, `logStreamARN`, `statusSummary`, `variables`, `rollbackMetadata` and `pollingDisabledAt`.
+- Never returned: `currentRevision`, `entityUrl`, `revisionUrl`, `revisionSummary`, `externalExecutionUrl`, `percentComplete`, `logStreamARN`, `statusSummary`, `variables`, `rollbackMetadata` and `pollingDisabledAt`.
 
 ## State
 
@@ -141,6 +182,6 @@ The pipeline detail page of the AWS service catalog adds **Run this pipeline** (
 
 ## Evidence
 
-- Go tests: `internal/aws/catalog/codepipeline*_test.go` (wire shapes, refusals without side effects, limits, restart, Region isolation, IAM, pagination, storage faults, concurrency, rows of the earlier release) and `internal/aws/codepipeline_objects_test.go` (the native S3 and IAM stores).
+- Go tests: `internal/aws/catalog/codepipeline*_test.go` (wire shapes, refusals without side effects, limits, restart, Region isolation, IAM, pagination, storage faults, concurrency, rows of the earlier release) `internal/aws/codepipeline_objects_test.go` (the native S3 and IAM stores) and `internal/aws/codepipeline_delegated_test.go` (the objects of an AWS Emulator).
 - boto3: `test/e2e/catalog_fixtures/codepipeline.json` runs in `test/e2e/aws_catalog_fixtures.py`. `test/e2e/codepipeline_release.py` is run by hand; no CI step runs it.
-- `formal/CodePipelineExecutions.tla` is a finite model of the stage lock, superseding, queue order, stop, cancel and approval timeouts. It is not a proof of the Go code.
+- `formal/CodePipelineExecutions.tla` is a finite model of the stage lock, superseding, queue order, stop, cancel and approval timeouts. A build holds its stage as an approval does, without a timeout of its own. It is not a proof of the Go code.

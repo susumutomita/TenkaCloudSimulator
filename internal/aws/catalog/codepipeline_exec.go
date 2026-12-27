@@ -28,7 +28,7 @@ func cpActionFilter(input map[string]any) error {
 // one transaction, so a deleted pipeline or execution answers not found.
 func (q *request) cpWith(name string, use func(tx *sql.Tx, r row) error) error {
 	arn := q.cpARN(name)
-	return q.commit(func(tx *sql.Tx) error {
+	return q.cpCommit(func(tx *sql.Tx) error {
 		r, err := cpFind(tx, arn)
 		if err != nil {
 			return err
@@ -379,8 +379,11 @@ func cpState(q *request) (map[string]any, error) {
 					if a.token.Valid && a.status == "InProgress" {
 						execution["token"] = a.token.String
 					}
-					if failure := cpObject(cpObject(detail["output"])["executionResult"])["errorDetails"]; failure != nil {
-						execution["errorDetails"] = failure
+					result := cpObject(cpObject(detail["output"])["executionResult"])
+					for _, member := range []string{"errorDetails", "externalExecutionId"} {
+						if value := result[member]; value != nil {
+							execution[member] = value
+						}
 					}
 					actionState["latestExecution"] = execution
 				}
