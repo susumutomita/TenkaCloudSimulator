@@ -66,6 +66,11 @@ type Config struct {
 	DataExchangeS3 *DataExchangeObjects
 	// CodePipelineS3 is the trusted local IAM and S3 bridge for pipeline actions.
 	CodePipelineS3 *CodePipelineObjects
+	// Repositories reads the repositories of AWS CodeConnections connections.
+	// nil leaves every connection PENDING.
+	Repositories CodeRepositories
+	// PipelineEvents delivers the events of pipelines; nil sends none.
+	PipelineEvents PipelineEvents
 	// GlueObject reads or writes one local S3 object for a Glue job run with
 	// the job's IAM role, inside the caller's transaction. Refusals the run
 	// reports as FAILED are *GlueObjectError.
@@ -401,6 +406,7 @@ type Engine struct {
 	cfg           Config
 	store         *store
 	bindings      []*binding
+	fetches       cpFetches
 	byTarget      map[string]*binding
 	bySigning     map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
@@ -742,6 +748,17 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		if spec.Model == "codepipeline" {
 			if _, err := db.Exec(codePipelineSchema); err != nil {
 				return nil, err
+			}
+			if _, err := db.Exec(cpSourceSchema); err != nil {
+				return nil, err
+			}
+			if err := cpMigrate(db); err != nil {
+				return nil, err
+			}
+			for _, statement := range cpEventTriggers(cfg.PipelineEvents != nil) {
+				if _, err := db.Exec(statement); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if spec.Model == codeBuildModel {
@@ -1325,6 +1342,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if err := e.completeHandshakes(); err != nil {
+		return nil, err
+	}
 	sort.Slice(e.bindings, func(i, j int) bool { return e.bindings[i].spec.Model < e.bindings[j].spec.Model })
 	if len(e.bySigning["kinesisvideo"]) != 0 {
 		if err := e.openKinesisMedia(); err != nil {
@@ -1373,6 +1393,11 @@ func (e *Engine) add(b *binding) error {
 		}
 		for _, prefix := range prefixes {
 			if err := e.addTarget(b, prefix); err != nil {
+				return err
+			}
+		}
+		if b.spec.Model == "codeconnections" {
+			if err := e.addCodeStar(b); err != nil {
 				return err
 			}
 		}

@@ -61,6 +61,9 @@ type signer struct{ key, secret, token string }
 // namedDistribution is the type whose names need the listener for browsers.
 const namedDistribution = "AWS::CloudFront::Distribution"
 
+// stackProject is the type of a build project.
+const stackProject = "AWS::CodeBuild::Project"
+
 // ConfigureProvisioning turns on template preparation for the types a policy
 // gives to Tenka. Layer archives are ARN=path assignments.
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
@@ -78,6 +81,13 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		if routes.conditions {
 			routes.standIns = newStandIns(routes.emulator, routes.roles)
 		}
+	}
+	if !routes.enabled("codepipeline") || routes.delegated("codepipeline") {
+		// The AWS Emulator creates the pipelines of its own CodePipeline. Notification
+		// rules are for the pipelines of Tenka only.
+		types = slices.DeleteFunc(slices.Clone(types), func(kind string) bool {
+			return kind == "AWS::CodePipeline::Pipeline" || kind == "AWS::CodeStarNotifications::NotificationRule"
+		})
 	}
 	if len(types) == 0 {
 		if len(layers) != 0 {
@@ -148,6 +158,9 @@ func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
 		}
 	}
 	routes.calls = newRoleCalls(routes.emulator, owners)
+	if routes.channel != nil {
+		routes.channel.owned = owners["codepipeline"]
+	}
 	if routes.roles != nil && len(owners) != 0 {
 		routes.roles.keep = true
 	}
@@ -251,7 +264,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	case rendered == nil && !reused:
 		return body, source, nil
 	case reused && bytes.Equal(rendered, present):
-		return body, nil, nil // The parameters change no stand-in.
+		return body, nil, nil // The parameters change nothing that Tenka prepared.
 	case rendered == nil:
 		rendered = source
 	}
@@ -274,11 +287,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // previousTemplate returns the caller's own template of a stack and the prepared
-// one that the stack has, if that has the stand-in of a container image. A
-// stand-in holds the values that the parameters had, so other ones need another
-// stand-in. It returns nothing for every other stack.
+// one that the stack has, if that has the stand-in of a container image or typed
+// values of a build project. Both hold the values that the parameters had, so other
+// ones need another template. It returns nothing for every other stack.
 func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
-	if s.images == nil || s.egress == nil {
+	images, projects := s.images != nil && s.egress != nil, s.provisions(stackProject)
+	if !images && !projects {
 		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
@@ -286,10 +300,20 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 	if present, err = s.emulator.presentTemplate(ctx, region, question); err != nil {
 		return nil, nil, err
 	}
-	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
+	template, err := provision.Parse(present, region)
+	if err != nil {
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
+	if !images || !template.HasStandIns() {
+		if !projects || !sealed || !template.Has(stackProject) {
+			return nil, nil, nil
+		}
+		if original, err := provision.Parse(source, region); err != nil || !original.UntypedProjects(s.types) {
+			return nil, nil, nil
+		}
+		return source, present, nil
+	}
 	if !sealed {
 		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
 	}
@@ -436,7 +460,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	var present []byte
 	deep := s.provisions(provision.PathType) && template.HasDeepPaths()
 	images := s.images != nil && s.egress != nil && template.HasImages(s.types)
-	if input.update && (template.Succeeds() || deep || images) {
+	if input.update && (template.Succeeds() || deep || images || s.provisions(stackProject) && template.Has(stackProject)) {
 		if present, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
 			return nil, err
 		}
@@ -499,6 +523,20 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		return nil, err
 	}
 	counted := template.CountLocalHosts(s.types)
+	typed, err := template.TypeProjects(s.types, func() (provision.Values, error) {
+		if present == nil {
+			return template.Values(input.given, input.kept), nil
+		}
+		values, hidden, err := s.parameters(ctx, region, stack)
+		if err != nil {
+			return provision.Values{}, err
+		}
+		maps.Copy(values, input.given)
+		return template.Values(values, hidden), nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	if present != nil && s.provisions(stackWebACL) && template.Has(stackWebACL) {
 		changed, err := s.keepWebACLs(ctx, region, stack, template, present, input)
 		if err != nil {
@@ -506,7 +544,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
-	if !adapted && !replaced && !connected && !dropped && !counted && len(custom) == 0 && len(replacements) == 0 {
+	if !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
 		if present == nil || !deep {
 			return nil, nil
 		}

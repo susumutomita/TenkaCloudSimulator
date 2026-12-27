@@ -21,6 +21,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codecatalyst"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/coderepo"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/datastudio"
@@ -103,6 +104,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return nil
 	})
 	buildOptions := registerBuildFlags(flags)
+	var codeConnections []string
+	flags.Func("code-connection", "Complete the handshake of the AWS CodeConnections connections to GitHub with one name (name=https://<host>[,<file with an access token>], repeatable; http for a loopback address only); pipelines and builds then read the repositories below this address with the git command", func(v string) error {
+		codeConnections = append(codeConnections, v)
+		return nil
+	})
 	functionOptions := registerFunctionFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
@@ -491,6 +497,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return errors.New("--build-engine requires --aws-sdk-dir and replaces --codebuild-worker-fd")
 	}
 	options.ContainerBuilds = containers
+	if options.CodeRepositories, err = coderepo.New(codeConnections); err != nil {
+		return err
+	}
 	functions, err := aws.NewFunctionContainers(*functionOptions, routes)
 	if err != nil {
 		return err

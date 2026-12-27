@@ -61,24 +61,8 @@ func cpStart(q *request) (map[string]any, error) {
 			}
 		}
 		// Only a new execution needs the current declaration to be runnable.
-		plan, err := cpPlanOf(r.Document, q.region)
-		if err != nil {
-			return err
-		}
-		if plan.mode == "QUEUED" {
-			var active int
-			if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_codepipeline_executions WHERE pipeline=? AND place<>'done'", r.ARN).Scan(&active); err != nil {
-				return err
-			}
-			if active >= cpMaxQueuedExecutions {
-				return &fault{kind: "limit", code: "ConcurrentPipelineExecutionsLimitExceededException", message: "The pipeline has reached the limit of 50 concurrent executions."}
-			}
-		}
-		id = newID("uuid", "")
-		version, _ := cpInt(r.Document["version"])
-		now := q.now().UnixMilli()
-		if err := exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_codepipeline_executions(id,pipeline,version,mode,status,stage,place,trigger_detail,token,start_ms,update_ms)
- VALUES(?,?,?,?,'InProgress',0,'waiting',?,?,?,?)`, id, r.ARN, version, plan.mode, q.cpCaller(), token, now, now)); err != nil {
+		var err error
+		if id, err = q.cpBegin(tx, r, cpStarted{kind: "StartPipelineExecution", detail: q.cpCaller(), token: token}); err != nil {
 			return err
 		}
 		return q.cpAdvance(tx, r)
@@ -165,7 +149,7 @@ func (q *request) cpRevisions(tx *sql.Tx, execution int64) ([]any, []any, error)
 }
 
 func cpTrigger(e cpExec) map[string]any {
-	return map[string]any{"triggerType": "StartPipelineExecution", "triggerDetail": e.trigger}
+	return map[string]any{"triggerType": e.triggered, "triggerDetail": e.trigger}
 }
 
 func cpGetExecution(q *request) (map[string]any, error) {
@@ -284,7 +268,7 @@ func cpScanAction(s scanner) (cpActionRow, error) {
 }
 
 func (q *request) cpActionRows(tx *sql.Tx, query string, args ...any) ([]cpActionRow, error) {
-	rows, err := tx.QueryContext(q.ctx, "SELECT "+cpActionColumns+" FROM aws_codepipeline_actions a JOIN aws_codepipeline_executions e ON e.seq=a.execution "+query, args...)
+	rows, err := tx.QueryContext(q.ctx, "SELECT "+cpActionColumns+" FROM (SELECT * FROM aws_codepipeline_actions UNION ALL SELECT * FROM aws_codepipeline_retried_actions) a JOIN aws_codepipeline_executions e ON e.seq=a.execution "+query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -316,19 +300,20 @@ func cpState(q *request) (map[string]any, error) {
 		for _, a := range latest {
 			actions[[2]string{a.stage, a.action}] = a
 		}
-		rows, err := tx.QueryContext(q.ctx, `SELECT s.stage,e.id,s.status FROM aws_codepipeline_stage_runs s JOIN aws_codepipeline_executions e ON e.seq=s.execution
+		rows, err := tx.QueryContext(q.ctx, `SELECT s.stage,e.id,s.status,EXISTS(SELECT 1 FROM aws_codepipeline_retried_actions a WHERE a.execution=s.execution AND a.stage=s.stage) FROM aws_codepipeline_stage_runs s JOIN aws_codepipeline_executions e ON e.seq=s.execution
  WHERE s.pipeline=? AND s.seq IN (SELECT max(seq) FROM aws_codepipeline_stage_runs WHERE pipeline=? GROUP BY stage)`, r.ARN, r.ARN)
 		if err != nil {
 			return err
 		}
-		runs := map[string]map[string]any{}
+		runs, again := map[string]map[string]any{}, map[string]bool{}
 		for rows.Next() {
 			var stage, id, status string
-			if err := rows.Scan(&stage, &id, &status); err != nil {
+			var retried bool
+			if err := rows.Scan(&stage, &id, &status, &retried); err != nil {
 				rows.Close()
 				return err
 			}
-			runs[stage] = map[string]any{"pipelineExecutionId": id, "status": status}
+			runs[stage], again[stage] = map[string]any{"pipelineExecutionId": id, "status": status}, retried
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
@@ -348,6 +333,9 @@ func cpState(q *request) (map[string]any, error) {
 			}
 			if run := runs[stage]; run != nil {
 				state["latestExecution"] = run
+			}
+			if again[stage] {
+				state["retryStageMetadata"] = map[string]any{"autoStageRetryAttempt": 1, "latestRetryTrigger": "AutomatedStageRetry"}
 			}
 			inbound := []any{}
 			for _, e := range active {

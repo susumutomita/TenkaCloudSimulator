@@ -50,7 +50,7 @@ var roleSessionID = regexp.MustCompile(`^(AROA[A-Z0-9]{8,64}):([\w+=,.@-]{1,64})
 
 // ownedResources returns the resources that IAM checks for an operation of a
 // service, or nothing for an operation that roles cannot use.
-var ownedResources = map[string]func(region, account, operation string, input map[string]any) []string{"codebuild": codeBuildResources}
+var ownedResources = map[string]func(region, account, operation string, input map[string]any) []string{"codebuild": codeBuildResources, "codepipeline": codePipelineResources}
 
 // codeBuildResources follows the Service Authorization Reference: builds
 // belong to the resource of their project.
@@ -98,6 +98,45 @@ func codeBuildResources(region, account, operation string, input map[string]any)
 }
 
 var codeBuildProjectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{1,149}$`)
+
+// codePipelineResources follows the Service Authorization Reference: an approval
+// belongs to its action, and every other operation to its pipeline.
+func codePipelineResources(region, account, operation string, input map[string]any) []string {
+	prefix := "arn:aws:codepipeline:" + region + ":" + account + ":"
+	var names []any
+	switch operation {
+	case "ListPipelines":
+		return []string{"*"}
+	case "GetPipeline", "GetPipelineState", "DeletePipeline", "StartPipelineExecution":
+		names = []any{input["name"]}
+	case "GetPipelineExecution", "ListPipelineExecutions", "ListActionExecutions", "StopPipelineExecution":
+		names = []any{input["pipelineName"]}
+	case "PutApprovalResult":
+		names = []any{input["pipelineName"], input["stageName"], input["actionName"]}
+	case "ListTagsForResource", "UntagResource":
+		arn, _ := input["resourceArn"].(string)
+		name, ok := strings.CutPrefix(arn, prefix)
+		if !ok {
+			return nil
+		}
+		names = []any{name}
+	default:
+		// CreatePipeline, UpdatePipeline and TagResource also depend on the roles,
+		// connections and tags that they state.
+		return nil
+	}
+	parts := make([]string, len(names))
+	for i, name := range names {
+		text, _ := name.(string)
+		if !codePipelineName.MatchString(text) {
+			return nil
+		}
+		parts[i] = text
+	}
+	return []string{prefix + strings.Join(parts, "/")}
+}
+
+var codePipelineName = regexp.MustCompile(`^[A-Za-z0-9.@_-]{1,100}$`)
 
 // roleInput reads the members of a JSON request. The owner may match a member
 // without regard to case, or take the first of two equal ones. Such a request

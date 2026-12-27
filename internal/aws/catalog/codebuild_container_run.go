@@ -24,8 +24,10 @@ import (
 
 // Simulator limits of the artifacts of a container build, in bytes.
 const (
-	cbMaxArtifact  = 16 << 20
-	cbMaxArtifacts = 256 << 20
+	// MaxBuildObjectBytes bounds an object that a build in a container reads or
+	// writes. Everything is held in memory, so these are far below AWS.
+	MaxBuildObjectBytes = 256 << 20
+	cbMaxArtifacts      = 1 << 30
 )
 
 // cbContainerRun drives one build. Only its goroutine writes the course.
@@ -199,8 +201,17 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		source, spec, err := cbSourceTree(data, r.job.buildspec)
+		source, spec, err := []BuildFile(nil), "", error(nil)
+		if reference := cbReferenceOf(data); reference != nil && r.job.pipeline != nil {
+			source, spec, err = r.clone(ctx, reference)
+		} else {
+			source, spec, err = cbSourceTree(data, r.job.buildspec)
+		}
 		if err != nil {
+			var failure *BuildFailure
+			if errors.As(err, &failure) {
+				return failure
+			}
 			return &BuildFailure{"CLIENT_ERROR", err.Error()}
 		}
 		if r.job.spec, err = cbContainerSpec(spec); err != nil {
@@ -208,8 +219,20 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 		}
 		files = append(files, source...)
 	}
+	links := ""
+	files = slices.DeleteFunc(files, func(f BuildFile) bool {
+		if f.Link != "" {
+			links += "ln -s -- " + cbQuote(f.Link) + " " + cbQuote(f.Path) + "\n"
+		}
+		return f.Link != ""
+	})
 	if err := r.host.Place(ctx, files); err != nil {
 		return err
+	}
+	if links != "" {
+		if code, err := r.host.Run(ctx, "/bin/sh", "set -e\n"+links, nil, io.Discard); err != nil || code != 0 {
+			return &BuildFailure{"CLIENT_ERROR", "the symbolic links of the source cannot be made"}
+		}
 	}
 	env, err := r.variables(ctx)
 	if err != nil {
@@ -231,7 +254,7 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 }
 
 func cbSourceTree(data []byte, buildspec string) ([]BuildFile, string, error) {
-	_, spec, err := cbUnpack(data, buildspec, cbMaxContainerSpec)
+	_, spec, err := cbUnpack(data, buildspec, cbMaxContainerSpec, cbSourceLimits{MaxBuildObjectBytes, cbMaxArtifacts, 1 << 16})
 	if err != nil {
 		return nil, "", err
 	}
@@ -521,8 +544,8 @@ func cbArchive(files []BuildFile) ([]byte, error) {
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
-	if out.Len() > cbMaxArtifact {
-		return nil, &BuildFailure{"CLIENT_ERROR", "the artifact is larger than the simulator limit of 16 MiB"}
+	if out.Len() > MaxBuildObjectBytes {
+		return nil, &BuildFailure{"CLIENT_ERROR", "the artifact is larger than the simulator limit of 256 MiB"}
 	}
 	return out.Bytes(), nil
 }
@@ -544,7 +567,7 @@ func (r *cbContainerRun) collect(ctx context.Context, spec *cbSpecArtifacts) ([]
 	if base == "." {
 		depth = 0
 	}
-	tooLarge := &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 16 MiB for a file and 256 MiB together"}
+	tooLarge := &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 256 MiB for a file and 1 GiB together"}
 	contents, held := map[string][]byte{}, 0
 	// members visits the files of the container. want tells if it needs the
 	// content of a regular one.
@@ -569,11 +592,11 @@ func (r *cbContainerRun) collect(ctx context.Context, spec *cbSpecArtifacts) ([]
 			} else if !needed {
 				continue
 			}
-			data, err := io.ReadAll(io.LimitReader(archive, cbMaxArtifact+1))
+			data, err := io.ReadAll(io.LimitReader(archive, MaxBuildObjectBytes+1))
 			if err != nil {
 				return err
 			}
-			if held += len(data); len(data) > cbMaxArtifact || held > cbMaxArtifacts {
+			if held += len(data); len(data) > MaxBuildObjectBytes || held > cbMaxArtifacts {
 				return tooLarge
 			}
 			contents[name] = data

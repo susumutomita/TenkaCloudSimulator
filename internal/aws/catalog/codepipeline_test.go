@@ -28,6 +28,8 @@ type cpEnv struct {
 	// broken names a bucket whose writes fail with an infrastructure error;
 	// full names one that refuses writes after removing the object it replaces.
 	broken, full string
+	// denied is an IAM action that the service roles of builds do not have.
+	denied string
 }
 
 var errCPStorageBroke = errors.New("the test object store broke")
@@ -425,7 +427,7 @@ func TestCodePipelineArtifactKeysShortenLongNames(t *testing.T) {
 	if err := e.h.db.QueryRow("SELECT key FROM cptest_objects WHERE bucket='artifacts'").Scan(&key); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(key, "a-pipeline-name-of-m/an_artifact_name_lon/") || len(key) != 20+1+20+1+32 {
+	if !strings.HasPrefix(key, "a-pipeline-name-of-m/an_artifac/") || len(key) != 20+1+10+1+32 {
 		t.Fatalf("artifact key %q", key)
 	}
 }

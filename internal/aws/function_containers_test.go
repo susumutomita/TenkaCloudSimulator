@@ -1362,3 +1362,32 @@ func TestAnImageDoesNotReachTheRealEntra(t *testing.T) {
 		t.Errorf("the agent: %s", run)
 	}
 }
+
+// A typed value of a build project comes from the parameters too.
+func TestThePreviousTemplateOfABuildProjectTakesNewParameters(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	c, _ := tideContainers(t, cloud)
+	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+	c.routes.provisioner.types = append(slices.Clone(c.routes.provisioner.types), stackProject)
+	const template = `{"Parameters":{"Task":{"Type":"String"},"Minutes":{"Type":"Number","Default":30}},"Resources":{"Tide":{"Type":"AWS::CodeBuild::Project","Properties":{"Name":{"Ref":"Task"},"TimeoutInMinutes":%s}}}}`
+	for value, want := range map[string]string{`{"Ref":"Minutes"}`: "45", "20": ""} {
+		if w := operatorCall(t, c.routes, createStack(fmt.Sprintf(template, value))); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		present := cloud.stack.Get("TemplateBody")
+		cloud.change(func() {
+			cloud.stack, cloud.template, cloud.parameters = nil, present, map[string]string{"Task": "web", "Minutes": "30"}
+		})
+		form := url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}, "Parameters.member.1.ParameterKey": {"Minutes"}, "Parameters.member.1.ParameterValue": {"45"},
+			"Parameters.member.2.ParameterKey": {"Task"}, "Parameters.member.2.UsePreviousValue": {"true"}}
+		if w := operatorCall(t, c.routes, form); w.Code != http.StatusOK || cloud.stack.Has("UsePreviousTemplate") != (want == "") {
+			t.Fatalf("%s: %d %s, sent %v", value, w.Code, w.Body, cloud.stack)
+		}
+		if want == "" {
+			continue
+		}
+		if got := fmt.Sprint(object(object(cloud.sent()["Tide"])["Properties"])["TimeoutInMinutes"]); got != want {
+			t.Errorf("%s: %s", value, got)
+		}
+	}
+}

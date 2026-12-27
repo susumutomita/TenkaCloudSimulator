@@ -951,3 +951,31 @@ func TestEverySpellingOfAPreparedResourceAsksTenka(t *testing.T) {
 		}
 	}
 }
+
+func TestPipelinesAndTheirRulesBecomeCustomResources(t *testing.T) {
+	const pipeline = `{"RoleArn":"r","Stages":[]%s}`
+	const rule = `{"DetailType":"FULL","EventTypeIds":["a"],"Name":"n","Resource":{"Ref":"Flow"},"Targets":[]%s}`
+	source := func(flow, notice string) []byte {
+		return []byte(`{"Resources":{"Flow":{"Type":"AWS::CodePipeline::Pipeline","Properties":` + flow + `},"Notice":{"Type":"AWS::CodeStarNotifications::NotificationRule","Properties":` + notice + `}}}`)
+	}
+	for name, test := range map[string]struct{ flow, notice, want string }{
+		"good":                       {fmt.Sprintf(pipeline, ""), fmt.Sprintf(rule, ""), ""},
+		"an unknown property":        {fmt.Sprintf(pipeline, `,"Tide":1`), fmt.Sprintf(rule, ""), "the property Tide of a pipeline"},
+		"a disabled transition":      {fmt.Sprintf(pipeline, `,"DisableInboundStageTransitions":[{}]`), fmt.Sprintf(rule, ""), "cannot disable"},
+		"an unknown rule property":   {fmt.Sprintf(pipeline, ""), fmt.Sprintf(rule, `,"Tide":1`), "the property Tide of a notification rule"},
+		"a rule without its targets": {fmt.Sprintf(pipeline, ""), `{"DetailType":"FULL","EventTypeIds":["a"],"Name":"n","Resource":"r"}`, "needs Targets"},
+	} {
+		template, err := Parse(source(test.flow, test.notice), "us-east-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err := template.Custom(Types)
+		if test.want == "" {
+			if err != nil || !slices.Equal(ids, []string{"Flow", "Notice"}) {
+				t.Errorf("%s: %v %v", name, ids, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

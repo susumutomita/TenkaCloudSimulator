@@ -447,7 +447,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
-| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator, and `threading.Timer`, which runs at its start there |
+| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator, code in the template (`ZipFile`), and `threading.Timer`, which runs at its start there |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Lambda::Function` with `PackageType: Image` and [a container engine](#run-functions-with-a-container-image) | The execution of the image, which the emulator accepts and then cannot run |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
@@ -464,6 +464,9 @@ needs. Let Tenka `provision` the affected type:
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 | `AWS::ApiGateway::Resource` | An update of a stack with [more than three parts in an API path](#update-stacks-with-long-api-paths) |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
+| `AWS::CodePipeline::Pipeline` | A pipeline of [Tenka's CodePipeline](aws-codepipeline.md) |
+| `AWS::CodeStarNotifications::NotificationRule` | [Notifications of a pipeline](aws-codepipeline.md#events-and-notifications), because the emulator has no such service |
+| `AWS::CodeBuild::Project` | Numbers and booleans in place of text, for example from a parameter, which the emulator refuses |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -610,6 +613,10 @@ resolve:
   the ARN of the web ACL. If that web ACL already has a logging configuration
   that the stack did not make, the resource fails. Its log destination is stored
   and no request is logged there.
+- A pipeline becomes a resource of type `Custom::TenkaPipeline`, and a notification rule
+  one of type `Custom::TenkaNotificationRule`. The logical ID, the physical ID and the
+  attributes stay the same. A pipeline gets the `aws:cloudformation:` tags of its stack.
+  Tenka refuses `DisableInboundStageTransitions` and unknown properties.
 - Every `Fn::GetAtt` and `Fn::Sub` that reads the `DomainName` of a distribution
   reads it from an extra resource, `<logical ID>TenkaDomain`, of type
   `Custom::TenkaDistributionDomain`. The answers of the CloudFront API have the
@@ -760,6 +767,8 @@ permissions.
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
+| Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
+| Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
 
 The local operator needs no permission. Tenka finds the caller in the
@@ -782,9 +791,11 @@ or a value counts as one that Tenka prepared. So does one that Tenka cannot read
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
-stack with [a container image](#run-functions-with-a-container-image) if it states
-the value of a parameter.
-To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
+stack with [a container image](#run-functions-with-a-container-image), or with a
+CodeBuild project whose numbers or booleans come from parameters, if it states the
+value of a parameter.
+To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
+`AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.
 `AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
 stack. With another owner, the next update is refused.
@@ -1622,7 +1633,7 @@ inside the delegated backend still use its own service implementations.
 
 ### Services that Tenka serves for roles
 
-A role of the AWS Emulator can use CodeBuild while Tenka owns it. Clients with
+A role of the AWS Emulator can use CodeBuild and CodePipeline while Tenka owns them. Clients with
 the role's temporary credentials, commands in a [container
 build](aws-codebuild.md#optional-container-builds) and Node.js functions can do
 so. Tenka handles each request in three steps:
@@ -1636,10 +1647,13 @@ so. Tenka handles each request in three steps:
 | Operation | Resource |
 | --- | --- |
 | `StartBuild`, `StopBuild`, `RetryBuild`, `BatchGetBuilds`, `ListBuildsForProject`, `BatchGetProjects` | The project, or the project of each build |
-| `ListBuilds`, `ListProjects` | `*` |
+| `ListBuilds`, `ListProjects`, `ListPipelines` | `*` |
+| `GetPipeline`, `GetPipelineState`, `GetPipelineExecution`, `ListPipelineExecutions`, `ListActionExecutions`, `StartPipelineExecution`, `StopPipelineExecution`, `DeletePipeline`, `UntagResource`, `ListTagsForResource` | The pipeline |
+| `PutApprovalResult` | The action of the pipeline |
 
 - `CreateProject`, `UpdateProject` and `DeleteProject` go to the AWS Emulator if
   it owns the project operations. Otherwise, a role cannot use them.
+- A role cannot use `CreatePipeline`, `UpdatePipeline` and `TagResource` of CodePipeline.
 - IAM evaluates the policies of the role alone. Tenka therefore refuses a session
   that was requested with a session policy, tags or MFA, and every session that
   such a session requests.

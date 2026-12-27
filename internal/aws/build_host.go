@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -73,8 +74,9 @@ func (b *ContainerBuilds) open(order catalog.BuildOrder) catalog.BuildHost {
 }
 
 // trusts asks the owner of a role whether its trust policy admits a service.
-// A policy outside the evaluated subset admits none.
-func (r *ServiceRoutes) trusts(ctx context.Context, role, service string) error {
+// source is the ARN of the resource that the service assumes the role for. A
+// policy outside the evaluated subset admits none.
+func (r *ServiceRoutes) trusts(ctx context.Context, role, service, source string) error {
 	if !emulatorRoleARN.MatchString(role) {
 		return errors.New("the role ARN is invalid")
 	}
@@ -91,8 +93,8 @@ func (r *ServiceRoutes) trusts(ctx context.Context, role, service string) error 
 	if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.ARN != role {
 		return errors.New("the AWS Emulator does not return its trust policy")
 	}
-	if trusted, err := iamTrustForService(buildIAMDocument(answer.Trust), service); err != nil || !trusted {
-		return errors.New("its trust policy does not allow " + service + " to assume it")
+	if !(serviceRequest{service: service, action: "sts:AssumeRole", source: source}).grants(buildIAMDocument(answer.Trust)) {
+		return errors.New("its trust policy does not allow " + service + " to assume it for " + cmp.Or(source, "this account"))
 	}
 	return nil
 }
@@ -107,7 +109,7 @@ func (h *buildHost) role(ctx context.Context) (roleSession, error) {
 	_, uuid, _ := strings.Cut(h.order.ID, ":")
 	// The session is one of the operator, whom the role admits as well. The
 	// role must also trust CodeBuild, now and at every renewal.
-	err := h.builds.routes.trusts(ctx, h.order.Role, "codebuild.amazonaws.com")
+	err := h.builds.routes.trusts(ctx, h.order.Role, "codebuild.amazonaws.com", "arn:aws:codebuild:"+h.order.Region+":"+localAccount+":project/"+h.order.Project)
 	var session roleSession
 	if err == nil {
 		session, err = h.builds.routes.assume(ctx, h.order.Region, h.order.Role, catalog.CodeBuildSession+uuid, buildSession)
@@ -422,7 +424,7 @@ func (h *buildHost) call(ctx context.Context, service, operation string, input, 
 		return err
 	}
 	headers := http.Header{"Content-Type": {"application/x-amz-json-1.1"}, "X-Amz-Target": {routeTargets[service] + operation}}
-	data, status, err := h.request(ctx, service, http.MethodPost, "/", headers, body)
+	_, data, status, err := h.request(ctx, service, http.MethodPost, "/", nil, headers, body)
 	if err != nil {
 		return err
 	}
@@ -445,19 +447,23 @@ func (h *buildHost) call(ctx context.Context, service, operation string, input, 
 	return nil
 }
 
-func (h *buildHost) request(ctx context.Context, service, method, path string, headers http.Header, body []byte) ([]byte, int, error) {
+func (h *buildHost) request(ctx context.Context, service, method, path string, query url.Values, headers http.Header, body []byte) (http.Header, []byte, int, error) {
 	session, err := h.role(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	wait, limit := 30*time.Second, int64(routeObjectLimit)
+	if service == "s3" {
+		wait, limit = 5*time.Minute, catalog.MaxBuildObjectBytes
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	response, err := h.builds.front.signedWith(ctx, session.signer, h.order.Region, service, method, path, nil, headers, body)
-	data, status, err := readEmulatorObject(response, err, routeObjectLimit)
+	response, err := h.builds.front.signedWith(ctx, session.signer, h.order.Region, service, method, path, query, headers, body)
+	data, status, err := readEmulatorObject(response, err, limit)
 	if err != nil {
-		return nil, 0, errors.New("the local endpoint does not answer a request for " + service)
+		return nil, nil, 0, errors.New("the local endpoint does not answer a request for " + service)
 	}
-	return data, status, nil
+	return response.Header, data, status, nil
 }
 
 // roleFailure reports an error of a service in the terms of a build phase.
@@ -474,7 +480,17 @@ func roleFailure(operation string, status int, code, message string) error {
 }
 
 func (h *buildHost) object(ctx context.Context, method, bucket, key string, headers http.Header, body []byte) ([]byte, error) {
-	data, status, err := h.request(ctx, "s3", method, "/"+bucket+"/"+key, headers, body)
+	send := func(method string, query url.Values, headers http.Header, body []byte) (http.Header, []byte, int, error) {
+		return h.request(ctx, "s3", method, "/"+bucket+"/"+key, query, headers, body)
+	}
+	var data []byte
+	var status int
+	var err error
+	if method == http.MethodPut {
+		data, status, err = storeObject(send, headers, body)
+	} else {
+		_, data, status, err = send(method, nil, headers, nil)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -731,4 +747,16 @@ func (l *buildLog) send() {
 func (l *buildLog) close() {
 	l.flush()
 	l.send()
+}
+
+// Allows asks the owner of the service role if the role allows an action.
+func (h *buildHost) Allows(ctx context.Context, action, resource string) error {
+	refused, err := h.builds.routes.emulator.refusal(ctx, h.order.Region, rolePrincipal{arn: h.order.Role, session: catalog.CodeBuildSession + h.order.ID[strings.LastIndexByte(h.order.ID, ':')+1:]}, action, resource)
+	if err != nil {
+		return err
+	}
+	if refused != "" {
+		return &catalog.BuildFailure{Code: "ACCESS_DENIED", Message: "the service role " + h.order.Role + " does not allow " + action + " on " + resource}
+	}
+	return nil
 }
