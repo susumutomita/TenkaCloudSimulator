@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -211,3 +213,26 @@ func TestPortableLayerLeavesTypeVariablesToTheRuntime(t *testing.T) {
 }
 
 func second[A, B any](_ A, b B) B { return b }
+
+func TestThePackageFindsInlineCode(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no Python")
+	}
+	root := t.TempDir()
+	for path, source := range map[string]string{
+		"layer/tenka_python/__init__.py": string(pythonRuntime),
+		"task/tenka_python/index.py":     "import index\nname = __name__\ndef handler():\n    return name, index.name\n",
+		"task/app.py":                    "name = __name__\n",
+	} {
+		file := filepath.Join(root, path)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(source), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := exec.Command(python, "-c", "import importlib\nprint(importlib.import_module('tenka_python.index').handler(), importlib.import_module('tenka_python.app').name)")
+	command.Env = []string{"LAMBDA_TASK_ROOT=" + root + "/task", "PYTHONPATH=" + root + "/task:" + root + "/layer", "PYTHONDONTWRITEBYTECODE=1"}
+	if output, err := command.CombinedOutput(); err != nil || string(output) != "('index', 'index') app\n" {
+		t.Errorf("%v %s", err, output)
+	}
+}

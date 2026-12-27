@@ -187,7 +187,7 @@ func (q *request) cpBuild(tx *sql.Tx, plan *cpPlan, e *cpExec, a cpAction, sourc
 		return "", nil, nil, err
 	}
 	next := *q
-	next.ctx, next.cpBuilds, next.committed, next.w = context.WithoutCancel(q.ctx), nil, nil, nil
+	next.ctx, next.cpBuilds, next.cpFetches, next.committed, next.w = context.WithoutCancel(q.ctx), nil, nil, nil, nil
 	admission.done = func() {
 		// The next request for the pipeline takes a step that fails here.
 		_ = next.cpWith(plan.name, func(*sql.Tx, row) error { return nil })
@@ -195,7 +195,7 @@ func (q *request) cpBuild(tx *sql.Tx, plan *cpPlan, e *cpExec, a cpAction, sourc
 	return admission.build.id, artifacts, nil, nil
 }
 
-// cpCommit is commit for a change that can start builds.
+// cpCommit is commit for a change that can start builds and read repositories.
 func (q *request) cpCommit(change func(*sql.Tx) error) error {
 	err := q.commit(change)
 	for _, admission := range q.cpBuilds {
@@ -205,25 +205,33 @@ func (q *request) cpCommit(change func(*sql.Tx) error) error {
 			q.cbLaunch(admission)
 		}
 	}
-	q.cpBuilds = nil
+	if err == nil {
+		for _, order := range q.cpFetches {
+			q.cpLaunch(order)
+		}
+		q.e.cpSend()
+	}
+	q.cpBuilds, q.cpFetches = nil, nil
 	return err
 }
 
-// cpEndBuilds ends the actions whose build has ended.
+// cpEndBuilds ends the actions whose build has ended, and continues to read a
+// repository for a source action that no work of this process belongs to.
 func (q *request) cpEndBuilds(tx *sql.Tx, arn string, now int64) error {
-	rows, err := tx.QueryContext(q.ctx, "SELECT seq,execution,detail FROM aws_codepipeline_actions WHERE pipeline=? AND status='InProgress' AND token IS NULL ORDER BY seq", arn)
+	rows, err := tx.QueryContext(q.ctx, "SELECT seq,execution,id,action,detail FROM aws_codepipeline_actions WHERE pipeline=? AND status='InProgress' AND token IS NULL ORDER BY seq", arn)
 	if err != nil {
 		return err
 	}
 	type open struct {
 		seq, execution int64
+		id, action     string
 		detail         map[string]any
 	}
 	var actions []open
 	for rows.Next() {
 		var a open
 		var text string
-		err := rows.Scan(&a.seq, &a.execution, &text)
+		err := rows.Scan(&a.seq, &a.execution, &a.id, &a.action, &text)
 		if err == nil {
 			a.detail, err = cpDetail(text)
 		}
@@ -237,6 +245,18 @@ func (q *request) cpEndBuilds(tx *sql.Tx, arn string, now int64) error {
 		return err
 	}
 	for _, a := range actions {
+		if stored := a.detail["fetch"]; stored != nil {
+			text, err := json.Marshal(stored)
+			if err != nil {
+				return err
+			}
+			order := cpFetchOrder{pipeline: strings.TrimPrefix(arn, q.cpARN("")), id: a.id, action: a.action}
+			if err := json.Unmarshal(text, &order.fetch); err != nil {
+				return err
+			}
+			q.cpFetches = append(q.cpFetches, order)
+			continue
+		}
 		output := cpObject(a.detail["output"])
 		result := cpObject(output["executionResult"])
 		status, end, message := "Failed", now, "The build does not exist any more."

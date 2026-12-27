@@ -233,6 +233,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	options.AWSRoutes.ConfigureBuilds(&catalogConfig, options.BuildWorker, cloudWatchLogs)
 	options.ContainerBuilds.Configure(&catalogConfig)
+	if options.CodeRepositories != nil {
+		catalogConfig.Repositories = options.CodeRepositories
+	}
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
 	if err != nil {
@@ -244,6 +247,12 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	catalogConfig.CodePipelineS3 = options.AWSRoutes.CodePipelineS3()
+	catalogConfig.PipelineEvents, err = options.AWSRoutes.ConfigurePipelineEvents(store.Database())
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
 	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
 	catalogConfig.MedicalImagingS3 = aws.LocalMedicalImagingS3
@@ -678,6 +687,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(stacksDone); gateway.RunCustomResources(healthContext) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
+	pipelineSourcesDone := make(chan struct{})
+	go func() { defer close(pipelineSourcesDone); catalogEngine.RunPipelineSources(healthContext) }()
 	iotRulesDone := make(chan struct{})
 	go func() { defer close(iotRulesDone); catalogEngine.RunIoTRules(healthContext) }()
 	smsEventsDone := make(chan struct{})
@@ -751,6 +762,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-stacksDone
 		<-schedulesDone
 		<-iotRulesDone
+		<-pipelineSourcesDone
 		<-smsEventsDone
 		<-awsBatchDone
 		<-mainframeDone

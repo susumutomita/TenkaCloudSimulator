@@ -35,13 +35,13 @@ func (routes *ServiceRoutes) CodePipelineS3() *catalog.CodePipelineObjects {
 }
 
 // pipelineWait bounds one step of an action, which holds a transaction.
-const pipelineWait = 10 * time.Second
+const pipelineWait = time.Minute
 
 // pipelineRole lets the AWS Emulator decide what the role of a pipeline may do.
 func (routes *ServiceRoutes) pipelineRole(ctx context.Context, _ *sql.Tx, role string) (func(action, resource string) string, error) {
 	bounded, cancel := context.WithTimeout(ctx, pipelineWait)
 	defer cancel()
-	if routes.trusts(bounded, role, "codepipeline.amazonaws.com") != nil {
+	if routes.trusts(bounded, role, "codepipeline.amazonaws.com", catalog.PipelineARN(ctx)) != nil {
 		return nil, catalog.ErrCodePipelineRole
 	}
 	return func(action, resource string) string {
@@ -60,6 +60,9 @@ func pipelineRegion(ctx context.Context, resource string) string {
 	if parts := strings.SplitN(resource, ":", 5); len(parts) == 5 && parts[3] != "" {
 		return parts[3]
 	}
+	if region := catalog.PipelineRegion(ctx); region != "" {
+		return region
+	}
 	if sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature); ok {
 		return sig.region
 	}
@@ -71,17 +74,33 @@ func pipelineRegion(ctx context.Context, resource string) string {
 func (routes *ServiceRoutes) pipelineObject(ctx context.Context, region, method, target string, query url.Values, body []byte) (http.Header, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, pipelineWait)
 	defer cancel()
-	e := routes.emulator
-	response, err := e.signed(ctx, signer{e.key, e.secret, ""}, region, "s3", method, target, query, body)
-	data, status, err := readEmulatorObject(response, err, routeObjectLimit)
+	var header http.Header
+	send := func(method string, query url.Values, headers http.Header, body []byte) (http.Header, []byte, int, error) {
+		e := routes.emulator
+		response, err := e.signedWith(ctx, signer{e.key, e.secret, ""}, region, "s3", method, target, query, headers, body)
+		data, status, err := readEmulatorObject(response, err, catalog.MaxBuildObjectBytes)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		header = response.Header
+		return header, data, status, nil
+	}
+	var data []byte
+	var status int
+	var err error
+	if method == http.MethodPut {
+		data, status, err = storeObject(send, http.Header{}, body)
+	} else {
+		_, data, status, err = send(method, query, http.Header{}, nil)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if home := response.Header.Get("X-Amz-Bucket-Region"); home != "" && home != region {
+	if home := header.Get("X-Amz-Bucket-Region"); home != "" && home != region {
 		return nil, nil, catalog.ErrCodePipelineBucketMissing
 	}
 	if status == http.StatusOK {
-		return response.Header, data, nil
+		return header, data, nil
 	}
 	var failure struct{ Code string }
 	_ = xml.Unmarshal(data, &failure)

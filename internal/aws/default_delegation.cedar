@@ -30,9 +30,17 @@ permit (
 forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codebuild");
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
 
-// The AWS Emulator has no CodePipeline.
+// Tenka runs pipelines next to the builds that they start. The CodePipeline of the
+// AWS Emulator cannot run sources from a connection.
 forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codepipeline");
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codepipeline");
+
+// The sources of these pipelines use connections, whose handshake the operator
+// of Tenka completes. AWS serves them under two names.
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codeconnections");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codeconnections");
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codestar-connections");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codestar-connections");
 
 // Requests with the credentials of a role reach the AWS Emulator, and Tenka
 // evaluates the conditions in policies that the emulator cannot.
@@ -45,8 +53,9 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource == 
 // target, the file copy of AWS CDK's BucketDeployment, the name of an origin
 // access identity in a bucket policy, the path in an API Gateway permission,
 // updates of a stack with long API paths, function URLs, the builds that a state
-// machine starts, published versions of managed rule groups and the logging of a
-// web ACL.
+// machine starts, published versions of managed rule groups, the logging of a web
+// ACL, the pipelines of Tenka's CodePipeline and their notification rules, and
+// numbers in a CodeBuild project that a template states as text.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
@@ -54,7 +63,8 @@ when {
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
    ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
    ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
-   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
+   ResourceType::"AWS::WAFv2::LoggingConfiguration", ResourceType::"AWS::CodePipeline::Pipeline",
+   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
@@ -63,5 +73,6 @@ when {
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
    ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
    ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
-   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
+   ResourceType::"AWS::WAFv2::LoggingConfiguration", ResourceType::"AWS::CodePipeline::Pipeline",
+   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project"].contains(resource)
 };

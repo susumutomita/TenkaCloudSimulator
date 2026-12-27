@@ -80,10 +80,10 @@ func TestCodePipelineStartRefusesDeclarationsItWouldNotRunInFull(t *testing.T) {
 		"encrypted store": {func(p map[string]any) {
 			p["artifactStore"].(map[string]any)["encryptionKey"] = map[string]any{"id": "k", "type": "KMS"}
 		}, "encryption"},
-		"pipeline variables": {func(p map[string]any) { p["variables"] = []any{map[string]any{"name": "v", "defaultValue": "1"}} }, "variables and triggers"},
+		"pipeline variables": {func(p map[string]any) { p["variables"] = []any{map[string]any{"name": "v", "defaultValue": "1"}} }, "pipeline variables"},
 		"triggers": {func(p map[string]any) {
 			p["triggers"] = []any{map[string]any{"providerType": "CodeStarSourceConnection", "gitConfiguration": map[string]any{"sourceActionName": "Fetch"}}}
-		}, "variables and triggers"},
+		}, "triggers need the pipeline type V2"},
 		"stage blocker": {func(p map[string]any) {
 			p["stages"].([]any)[1].(map[string]any)["blockers"] = []any{map[string]any{"name": "b", "type": "Schedule"}}
 		}, "blockers"},

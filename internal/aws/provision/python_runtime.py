@@ -6,18 +6,36 @@ so code that watches its own time limit saw it exceeded. Here a timer waits for
 its time. It runs when the function sleeps past that time or joins the timer.
 
 The handler tenka_python/index.handler is the handler index.handler with this
-package loaded first.
+package loaded first. AWS CloudFormation in the emulator names the file of inline
+code after the handler, so that file is tenka_python/index.py in the function.
 """
 
 import _thread
 import importlib
+import os
 import sys
 import threading
 import time
 from importlib.machinery import ModuleSpec
+from types import ModuleType
 
 _sleep = time.sleep
 _waiting = []
+
+
+def _load(name):
+    path = os.path.join(os.environ.get("LAMBDA_TASK_ROOT", "/var/task"), __name__, name + ".py")
+    if not os.path.isfile(path):
+        return importlib.import_module(name)
+    # The emulator finds modules in its own list of files, not in sys.path.
+    with open(path, encoding="utf-8") as file:
+        source = file.read()
+    module = ModuleType(name)
+    module.__file__ = path
+    module.__spec__ = ModuleSpec(name, None, origin=path)
+    sys.modules[name] = module
+    exec(compile(source, path, "exec"), module.__dict__)
+    return module
 
 
 class _Function:
@@ -31,7 +49,7 @@ class _Function:
 
     @staticmethod
     def create_module(spec):
-        module = importlib.import_module(spec.name[len(__name__) + 1 :])
+        module = _load(spec.name[len(__name__) + 1 :])
         spec.loader_state = module.__spec__
         return module
 

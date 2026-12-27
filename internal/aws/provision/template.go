@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, pipelineType, ruleType, projectType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -669,9 +669,9 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// function URLs, logging configurations of web ACLs, bucket deployments,
-// distributions whose domain name the template reads and WAF resources whose ID
-// it reads.
+// function URLs, logging configurations of web ACLs, pipelines, notification
+// rules, bucket deployments, distributions whose domain name the template reads and
+// WAF resources whose ID it reads.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -702,6 +702,16 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 			ids = append(ids, id)
 		case kind == loggingType:
 			if err := checkLogging(properties); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		case kind == pipelineType:
+			if err := checkPipeline(properties); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		case kind == ruleType:
+			if err := checkRule(properties); err != nil {
 				return err
 			}
 			ids = append(ids, id)
@@ -1006,11 +1016,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 				// then gets these settings again.
 				"Before": settings(t.kept[id]),
 			}}
-		case urlType, loggingType:
-			kind := FunctionURLType
-			if resource["Type"] == loggingType {
-				kind = WebACLLoggingType
-			}
+		case urlType, loggingType, pipelineType, ruleType:
+			kind := map[any]string{urlType: FunctionURLType, loggingType: WebACLLoggingType, pipelineType: PipelineType, ruleType: NotificationRuleType}[resource["Type"]]
 			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)
 			continue
 		case deploymentType:
