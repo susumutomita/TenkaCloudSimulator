@@ -7834,6 +7834,59 @@ REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
     'test/console/ec2_vpc_delete_browser.cjs',
 }
 
+BASE_MODELS.add('TelcoBlueprints')
+BASE_INVARIANTS['TelcoBlueprints'] = {
+    'TypeOK',
+    'Admission',
+    'Refusal',
+    'PeerFrame',
+    'Reopened',
+    'Deleted',
+    'Transition',
+    'History',
+    'Readback',
+}
+REQUIRED_MUTANTS['TelcoBlueprints'] = {
+    'IgnoreEnablement',
+    'DifferentActor',
+    'DifferentTeam',
+    'DifferentProject',
+    'DifferentCluster',
+    'ImportUnknownSource',
+    'AdmitMalformedFile',
+    'ExceedRegionalQuota',
+    'EditDuringReview',
+    'ApproveWithoutProposal',
+    'ExceedRevisionLimit',
+    'IgnoreFailedCommit',
+    'LeakRejectedRead',
+    'DeleteInPeerRegion',
+    'ForgetOnRestart',
+    'KeepHistoryOnDelete',
+    'RejectKeepsProposal',
+    'OverwriteOlderRevisions',
+    'CurrentFileForRevision',
+    'ReadPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['TelcoBlueprints'] = {
+    'internal/gcp/telcoautomation/model.go',
+    'internal/gcp/telcoautomation/store.go',
+    'internal/gcp/telcoautomation/http.go',
+    'internal/gcp/telcoautomation/engine_test.go',
+    'internal/server/cloud_storage.go',
+    'internal/server/gcp_telcoautomation.go',
+    'internal/server/server.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/gcp-telco-automation.jsx',
+    'tools/console/src/gcp-telco-automation.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'internal/server/apidocs/gcp-telco-automation-init.js',
+    'internal/server/apidocs/gcp-telco-automation/telcoautomation.v1.json',
+    'test/e2e/gcp_telco_automation.py',
+}
+
+
 def validate_registry_inventory(models):
     """Reject missing controls before opening any individual model files."""
     ids = set()

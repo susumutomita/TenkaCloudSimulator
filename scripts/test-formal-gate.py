@@ -3127,6 +3127,7 @@ class FormalGateTests(unittest.TestCase):
             'GCPServiceOperations',
             'NetworkSecurityManager',
             'EVSSelfDeployed',
+            'TelcoBlueprints',
         })
 
         for model in registry['models']:
