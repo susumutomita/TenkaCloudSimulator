@@ -551,7 +551,7 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			continue
 		}
 		s, base := service(name), about(name)
-		if before, _ := find(present, subject.ID); before.Path != subject.Path {
+		if before, _ := find(present, subject.ID); subject.Path != "" && before.Path != subject.Path {
 			s.paths = append(s.paths, subject.Path)
 		}
 		request := base.withTags(requestTag, subject.Tags)

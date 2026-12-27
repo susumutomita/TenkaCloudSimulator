@@ -222,6 +222,7 @@ Resources:
 		"a new web ACL that the role may not create": {"", gate, []string{
 			statement("Allow", `"wafv2:CreateWebACL"`, `"Resource":["arn:aws:wafv2:us-east-1:000000000000:global/webacl/door/*","arn:aws:wafv2:us-east-1:000000000000:regional/webacl/gate/*"]`)}, nil},
 		"a web ACL that exists has its ARN": {gate, gate, []string{statement("Allow", `"wafv2:UpdateWebACL"`, ownGate)}, nil},
+		"a web ACL that loses its name":     {gate, strings.Replace(gate, "Name: gate, ", "", 1), []string{statement("Allow", `"wafv2:UpdateWebACL"`, ownGate)}, nil},
 		"all actions of a service": {"", libraryTemplate, []string{
 			statement("Allow", `"logs:*"`, logs+`,`+fresh)},
 			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},

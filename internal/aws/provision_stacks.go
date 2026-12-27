@@ -291,12 +291,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // previousTemplate returns the caller's own template of a stack and the prepared
-// one that the stack has, if that has the stand-in of a container image or typed
-// values of a build project. Both hold the values that the parameters had, so other
-// ones need another template. It returns nothing for every other stack.
+// one that the stack has, if that has the stand-in of a container image, typed values
+// of a build project or the helper of a table. All hold the values that the parameters
+// had, so other ones need another template. It returns nothing for every other stack.
 func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
-	images, projects := s.images != nil && s.egress != nil, s.provisions(stackProject)
-	if !images && !projects {
+	images, projects, tables := s.images != nil && s.egress != nil, s.provisions(stackProject), s.provisions(stackTable)
+	if !images && !projects && !tables {
 		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
@@ -309,7 +309,7 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
-	if !images || !template.HasStandIns() {
+	if (!images || !template.HasStandIns()) && (!tables || !template.Has(provision.TableIndexesType)) {
 		if !projects || !sealed || !template.Has(stackProject) {
 			return nil, nil, nil
 		}
@@ -319,7 +319,7 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return source, present, nil
 	}
 	if !sealed {
-		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+		return nil, nil, errors.New("the parameters can change a function with a container image or the indexes of a table, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
 	}
 	return source, present, nil
 }

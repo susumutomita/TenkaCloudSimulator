@@ -134,13 +134,17 @@ func (e *localEmulator) relayInParts(ctx context.Context, r *http.Request, sig s
 	}
 	var header http.Header
 	answer, status, err := storeInParts(func(method string, query url.Values, headers http.Header, body []byte) (http.Header, []byte, int, error) {
-		headers, by := headers.Clone(), as
+		ctx, headers, by := ctx, headers.Clone(), as
 		for name, values := range always {
 			headers[name] = values
 		}
 		switch {
 		case method == http.MethodDelete:
-			by = signer{e.key, e.secret, ""} // The caller may be unable to abort.
+			// The caller may be unable to abort, or gone.
+			by = signer{e.key, e.secret, ""}
+			late, done := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
+			defer done()
+			ctx = late
 		case method == http.MethodPost && query.Has("uploadId"):
 			for name, values := range last {
 				headers[name] = values

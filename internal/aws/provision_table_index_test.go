@@ -151,3 +151,36 @@ func TestAStackNeedsThePermissionToChangeIndexes(t *testing.T) {
 		t.Errorf("%+v, asked %q, then %q", got, asked, c.asked)
 	}
 }
+
+// The prepared template of a stack names the table that the stack had. Another name
+// gives a new table, which needs every index that the caller's own template states.
+func TestThePreviousTemplateGivesANewTableItsIndexes(t *testing.T) {
+	c := newTableCloud(t)
+	c.rows = aclRow("Boats", stackTable, "harbor-boats")
+	c.parameters = "<member><ParameterKey>Name</ParameterKey><ParameterValue>harbor-boats</ParameterValue></member>"
+	routes := provisioningRoutes(t, c.fakeEmulator)
+	template := func(indexes string) string {
+		return `{"Parameters":{"Name":{"Type":"String"}},"Resources":{"Boats":{"Type":"AWS::DynamoDB::Table","Properties":{"TableName":{"Ref":"Name"},` + strings.TrimPrefix(indexes, "{") + `}}}`
+	}
+	c.template = template(`{"AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}]}`)
+	send := func(form url.Values, name string) map[string]any {
+		t.Helper()
+		form.Set("Parameters.member.1.ParameterKey", "Name")
+		form.Set("Parameters.member.1.ParameterValue", name)
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		c.template = c.stack.Get("TemplateBody")
+		return object(jsonValue(t, c.template))["Resources"].(map[string]any)
+	}
+	changed := send(updateStack(template(tableWith(tableIndexNamed("by-dock", "dock", "1")))), "harbor-boats")
+	if changed["Boats"+provision.TableIndexesSuffix] == nil || object(object(changed["Boats"])["Properties"])["GlobalSecondaryIndexes"] != nil {
+		t.Fatalf("the helper does not change the index: %v", changed)
+	}
+	again := updateStack("")
+	again.Del("TemplateBody")
+	again.Set("UsePreviousTemplate", "true")
+	if replaced := send(again, "harbor-ships"); len(replaced) != 1 || object(object(replaced["Boats"])["Properties"])["GlobalSecondaryIndexes"] == nil {
+		t.Errorf("the new table lacks its index: %v", replaced)
+	}
+}

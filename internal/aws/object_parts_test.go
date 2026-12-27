@@ -2,10 +2,12 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -74,13 +76,16 @@ func TestAnObjectLargerThanARequestOfTheOwner(t *testing.T) {
 	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 	data := append(bytes.Repeat([]byte("tide"), emulatorBody/4), "last"...)
 	var parts int
+	var departs func()
 	front, routes, secret, seen := relayFront(t, []string{"s3"}, func(w http.ResponseWriter, r *http.Request) {
 		switch query := r.URL.Query(); {
 		case query.Has("uploads"):
 			parts = 0
 			_, _ = w.Write([]byte("<InitiateMultipartUploadResult><UploadId>u1</UploadId></InitiateMultipartUploadResult>"))
 		case query.Has("partNumber"):
-			parts++
+			if parts++; departs != nil && parts == 2 {
+				departs()
+			}
 			w.Header().Set("ETag", fmt.Sprintf(`"e%d"`, parts))
 		case r.Method == http.MethodPost:
 			w.Header().Set("Content-Type", "application/xml")
@@ -138,6 +143,18 @@ func TestAnObjectLargerThanARequestOfTheOwner(t *testing.T) {
 	if order, _ := shape(calls); status == 200 || len(order) != 5 || order[4] != "DELETE uploadId=u1" || !strings.Contains(calls[4].header.Get("Authorization"), "Credential="+owner.key+"/") {
 		t.Error(status, order)
 	}
+	// A caller that goes away leaves no parts behind.
+	leaving, leave := context.WithCancel(t.Context())
+	departs = leave
+	before := len(seen())
+	if _, err := routes.emulator.relayInParts(leaving, httptest.NewRequest(http.MethodPut, "/bucket/tide.zip", bytes.NewReader(data)), sdkSignature{service: "s3", region: "us-east-1"}, owner); err == nil {
+		t.Error("an incomplete object was stored")
+	}
+	if calls := seen()[before:]; calls[len(calls)-1].method != http.MethodDelete {
+		order, _ := shape(calls)
+		t.Error(order)
+	}
+	departs = nil
 	forged := signer{role.key, "another-secret", role.token}
 	if status, _, _, calls := put(forged, map[string]string{"X-Amz-Content-Sha256": unsignedPayload}, data); status != http.StatusForbidden || len(calls) != 0 {
 		t.Error("a forged signature stored an object", status, len(calls))
