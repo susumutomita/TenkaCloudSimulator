@@ -1,6 +1,6 @@
 # Google Cloud service catalog
 
-The Google API catalog serves bounded configuration metadata for 42 Google
+The Google API catalog serves configuration records and directories for 43 Google
 Cloud APIs through each API's own REST paths, from one engine and one
 provider-owned SQLite store. Contracts come from documentation-free subsets
 of the discovery documents pinned by google-api-python-client 2.199.0
@@ -13,7 +13,8 @@ pinned by revision and content hash. The extraction tool is
 [`third_party/GOOGLE-DISCOVERY-NOTICES.txt`](../third_party/GOOGLE-DISCOVERY-NOTICES.txt)
 and is served at `/_simulator/licenses/GOOGLE-DISCOVERY-NOTICES.txt`.
 
-Every listed method is implemented against provider-owned SQLite state. Every
+Mutable resources use the provider's SQLite store. Read-only directories use
+published locations and never create database records. Every
 other official method of the same API returns HTTP 501 `UNIMPLEMENTED`, with
 a reason where one is recorded.
 Request fields that are not in the official schema are refused with
@@ -30,6 +31,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | --- | --- | --- | --- |
 | AlloyDB for PostgreSQL (`alloydb.v1`) | #336 | `projects.locations.clusters.{create,get,list,patch,delete}`, `clusters.instances.{create,get,list,patch,delete}`, `clusters.users.{create,get,list,patch,delete}`, `operations.{get,list}` | Clusters, instances and users are configuration metadata. No PostgreSQL engine, endpoint, storage or backup exists, and instances report `READY` immediately. User passwords are refused and never stored. Deleting a cluster with children requires `force=true` |
 | API Gateway (`apigateway.v1`) | #317 | `projects.locations.{apis,apis.configs,gateways}.{create,get,list,patch,delete}`, `operations.{get,list}` | [Configuration and references](#api-gateway) only. |
+| Cloud Location Finder (`cloudlocationfinder.v1`) | #317 | `projects.locations.cloudLocations.{get,list}` | [Regions, zones and filters](#cloud-location-finder) for Google Cloud. No latency search. |
 | Artifact Registry (`artifactregistry.v1`) | #379 | `projects.locations.repositories.{create,get,list,patch,delete}`, `operations.get` | Repositories are configuration metadata. No package, image, file or version is stored, no registry endpoint is served and `sizeBytes` stays 0. Remote and virtual repositories never contact an upstream; upstream credentials must be Secret Manager version names. Cleanup policies and scanning never run. Mode, format, KMS key, remote and virtual configuration cannot be updated |
 | Cloud Build (`cloudbuild.v1`) | #381 | `projects.locations.triggers.{create,get,list,patch,delete}`, `workerPools.{create,get,list,patch,delete}`, `operations.get` | Triggers and private worker pools are configuration metadata. No build runs, no event is received and no worker VM is provisioned; worker pools report `RUNNING` immediately. A trigger's ID equals its name. Inline KMS-encrypted secrets are refused and Secret Manager references are never resolved. `allowMissing` deletes are refused. Cloud Build v2 is not served |
 | Cloud Deploy (`clouddeploy.v1`) | #382 | `projects.locations.{deliveryPipelines,targets,customTargetTypes,deployPolicies}.{create,get,list,patch,delete}`, `operations.{get,list}` | Pipelines, targets, custom target types and deploy policies are configuration metadata. No release, rollout, render, job or automation runs and no runtime target is contacted. Pipeline conditions are not computed. `allowMissing` is refused |
@@ -529,6 +531,38 @@ Compute Engine instances (#322; `instances.insert` boots a VM, so instance
 templates carry the configuration), Firestore documents (#338), and the
 methods each row's bounds name.
 
+## Cloud Location Finder
+
+The [Google quickstart](https://docs.cloud.google.com/location-finder/docs/quickstart)
+uses `projects/{project}/locations/global` as the parent. Choose **Cloud Location Finder**
+in the catalog, then open `gcp-asia-northeast1-a` to see its region in
+`containingCloudLocation`. The directory reads the five regions and 16 zones
+already supported by the simulator's [Compute Engine zone table](https://docs.cloud.google.com/compute/docs/regions-zones).
+The same published facts are visible to each team's configured project owner.
+A different project or subject gets 403. The permissions shown are
+[`cloudlocationfinder.cloudLocations.list` and `.get`](https://docs.cloud.google.com/iam/docs/roles-permissions/cloudlocationfinder).
+
+Use the official client against the local `cloudlocationfinder` endpoint to
+find the three zones in Japan. Here `service` is the local client.
+
+```python
+locations = service.projects().locations().cloudLocations()
+result = locations.list(
+    parent="projects/tenkacloud-local/locations/global",
+    filter='cloud_location_type=CLOUD_LOCATION_TYPE_ZONE AND territory_code="JP"',
+).execute()
+region = locations.get(name=result["cloudLocations"][0]["containingCloudLocation"]).execute()
+```
+
+Results follow resource name order. A `pageToken` continues the same project,
+page size and filter until the process restarts. The local
+[filter syntax](https://docs.cloud.google.com/location-finder/docs/syntax)
+accepts equality on `cloud_provider`, `cloud_location_type`, `territory_code` and
+`containing_cloud_location`, once each, with spaces or `AND` between comparisons.
+Unknown terms and `OR` return 400. No other providers or carbon data are
+included. `cloudLocations.search` returns 501 because the simulator has no
+round-trip latency measurements.
+
 ## Interconnect location discovery
 
 The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `interconnectRemoteLocations.{get,list}` (#348) read published facilities and provider pairings. The location guide includes the selected release dates, finite directory and local SDK example. [Location guide](gcp-interconnect-locations.md)
@@ -547,17 +581,21 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
   official google-api-python-client with its static discovery documents, or
   for Managed Lustre with the embedded subset. It
   runs against two real binaries with separate databases and token
-  authorities. Another subject and another project are refused, a second team
-  stays empty, state survives restart, and cleanup removes everything.
+  authorities. Another subject and another project are refused. Team data
+  survives restart and stays isolated until cleanup. The read-only location
+  directory is the same in both teams.
 - `test/e2e/gcp_catalog_console.py` checks the console and the served
   reference in a real browser at 1440 px and 390 px with axe, for AlloyDB
   parents and children, Cloud Logging sinks (body IDs and short names) and
   buckets (a location in a project-scope path), Cloud IDS endpoints (zones),
-  Compute Engine networks, API Gateway configuration and the read-only notes for Firestore indexes and
+  Compute Engine networks, API Gateway configuration, Cloud Location Finder
+  and the read-only notes for Firestore indexes and
   Spanner instances, and confirms that the discovery client sees the same
   state.
 - `test/e2e/gcp_services_browser.py` is a [check with a browser and two teams](gcp-console.md#check-eleven-services-in-two-teams)
   of Managed Lustre, Private Service Connect and nine other services.
+- `GCPInterconnectLocationDirectory` covers access to published locations and
+  the lifetime of page tokens. Go and SDK tests check the filters and page contents.
 - The formal `CatalogResourceLifecycle` and `CatalogConsoleEpoch` models
   declare these sources in scope. They cover only the store and view
   projections described in [formal validation](formal-validation.md).

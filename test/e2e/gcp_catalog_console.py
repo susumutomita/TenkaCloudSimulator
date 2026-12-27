@@ -83,12 +83,38 @@ def api_gateway(page, team, audit):
     assert not service.apis().list(parent=parent).execute(num_retries=0).get('apis')
 
 
+def cloud_locations(page, team, audit):
+    parent = 'projects/tenkacloud-local/locations/global/cloudLocations/'
+    endpoint = team.endpoint + '/_simulator/providers/gcp/cloudlocationfinder/v1/' + parent
+    region = 'gcp-asia-northeast1'
+    with page.expect_response(endpoint.rstrip('/')) as listed:
+        page.get_by_label('API', exact=True).select_option(label='Cloud Location Finder')
+    rows = listed.value.json()['cloudLocations']
+    assert sum(r['cloudLocationType'] == 'CLOUD_LOCATION_TYPE_REGION' for r in rows) == 5
+    assert sum(r['cloudLocationType'] == 'CLOUD_LOCATION_TYPE_ZONE' for r in rows) == 16
+    expect(page.get_by_label('Resource type', exact=True)).to_have_value('cloudLocations')
+    expect(page.get_by_label('Location', exact=True).locator('option')).to_have_text(['global'])
+    table = page.get_by_role('table', name='cloudLocations (21)', exact=True)
+    expect(table.get_by_role('button', name=region, exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name=re.compile(r'^(Create|Edit|Delete)\b'))).to_have_count(0)
+    zone = region + '-a'
+    with page.expect_response(endpoint + zone) as fetched:
+        table.get_by_role('button', name=zone, exact=True).press('Enter')
+    detail = page.get_by_role('region', name='Resource JSON')
+    expect(detail).to_contain_text(parent + zone)
+    row = json.loads(detail.inner_text())
+    assert row == fetched.value.json()
+    assert row['displayName'] == 'asia-northeast1-a' and row['containingCloudLocation'] == parent + region
+    audit('cloud-locations')
+    page.get_by_role('button', name='Back to list').click()
+
+
 def run():
     REPORTS.mkdir(parents=True, exist_ok=True)
     axe_path = Path(os.environ['AXE_SCRIPT'])
     provenance = json.loads((axe_path.parent / 'provenance.json').read_text())
     assert hashlib.sha256(axe_path.read_bytes()).hexdigest() == provenance['bundleSha256']
-    outside, errors, methods = [], [], set()
+    outside, errors, methods, location_methods = [], [], set(), set()
     with tempfile.TemporaryDirectory(prefix='tcsim-gcp-ui-') as directory:
         team = Team(directory)
         team.start()
@@ -111,8 +137,11 @@ def run():
                 page.on('pageerror', lambda error: errors.append(str(error)))
 
                 def observe(request):
-                    if urlsplit(request.url).path.startswith('/_simulator/providers/gcp/alloydb/'):
+                    path = urlsplit(request.url).path
+                    if path.startswith('/_simulator/providers/gcp/alloydb/'):
                         methods.add(request.method)
+                    elif path.startswith('/_simulator/providers/gcp/cloudlocationfinder/'):
+                        location_methods.add(request.method)
 
                 page.on('request', observe)
 
@@ -276,6 +305,7 @@ def run():
                 expect(page.get_by_role('button', name='Create', exact=True)).to_have_count(0)
                 audit('spanner-read-only')
                 api_gateway(page, team, audit)
+                cloud_locations(page, team, audit)
                 page.get_by_label('API', exact=True).select_option(label='AlloyDB for PostgreSQL')
                 expect(page.get_by_role('button', name='sdk-cluster', exact=True)).to_be_visible()
                 # Japanese presentation keeps identifiers and native state.
@@ -303,6 +333,10 @@ def run():
                 schemas = gateway['components']['schemas']
                 assert 'managedService' not in schemas['ApigatewayApi']['properties']
                 assert 'gatewayServiceAccount' not in schemas['ApigatewayApiConfig']['properties']
+                finder = docs.evaluate("fetch('/_simulator/docs/gcp-catalog/cloudlocationfinder.v1.json').then(r=>r.json())")
+                path = '/v1/projects/{projectsId}/locations/{locationsId}/cloudLocations'
+                assert {url: list(ops) for url, ops in finder['paths'].items()} == {
+                    path: ['get'], path + '/{cloudLocationsId}': ['get']}
                 browser.close()
             alloydb.clusters().delete(name=PROJECT + '/clusters/sdk-cluster').execute(num_retries=0)
             try:
@@ -314,6 +348,7 @@ def run():
             team.stop()
     assert not outside and not errors, (outside, errors)
     assert {'GET', 'POST', 'DELETE'} <= methods, methods
+    assert location_methods == {'GET'}, location_methods
     print(json.dumps({'gcpCatalogConsole': True, 'requests': sorted(methods), 'externalRequests': 0, 'axeWidths': [1440, 390]}))
 
 

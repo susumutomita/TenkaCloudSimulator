@@ -47,11 +47,11 @@ type binding struct {
 
 // Engine serves every reviewed Google API from one provider database.
 type Engine struct {
-	interconnectPageKey []byte
-	cfg                 Config
-	store               *store
-	byName              map[string]*binding
-	order               []*binding
+	directoryPageKey []byte
+	cfg              Config
+	store            *store
+	byName           map[string]*binding
+	order            []*binding
 }
 
 // New validates every specification against its embedded discovery subset.
@@ -66,7 +66,7 @@ func New(db *sql.DB, cfg Config, apis []*API) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{cfg: cfg, store: s, byName: map[string]*binding{}}
+	e := &Engine{cfg: cfg, store: s, byName: map[string]*binding{}, directoryPageKey: randomBytes(32)}
 	for _, api := range apis {
 		model, err := loadModel(api.Key)
 		if err != nil {
@@ -75,9 +75,6 @@ func New(db *sql.DB, cfg Config, apis []*API) (*Engine, error) {
 		b, err := bindAPI(api, model)
 		if err != nil {
 			return nil, err
-		}
-		if api.Key == "compute.v1" {
-			e.interconnectPageKey = randomBytes(32)
 		}
 		if err := e.add(b); err != nil {
 			return nil, err

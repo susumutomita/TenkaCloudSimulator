@@ -445,6 +445,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Cloud Profiler v2 profiles posted by a REST client in the agent protocol or offline, with checked pprof data](docs/gcp-profiler.md),
   [Batch jobs that run a Python script per task in the contained interpreter](docs/gcp-batch.md),
   [Cloud SQL instance, database and user configuration without a database server](docs/gcp-cloudsql.md),
+  [Cloud Location Finder regions, zones and filters](docs/gcp-catalog.md#cloud-location-finder),
   [Google Cloud API Gateway configuration, OpenAPI documents and regional gateway links](docs/gcp-catalog.md#api-gateway),
   [Managed Lustre instance configuration without a file system](docs/gcp-catalog.md#managed-lustre),
   [Cloud Network Insights provider configuration without probes or measurements](docs/gcp-catalog.md#cloud-network-insights),

@@ -125,6 +125,10 @@
     "projects.locations.targets.list",
     "projects.locations.targets.patch"
   ],
+  "cloudlocationfinder.v1": [
+    "projects.locations.cloudLocations.get",
+    "projects.locations.cloudLocations.list"
+  ],
   "composer.v1": [
     "projects.locations.environments.create",
     "projects.locations.environments.delete",
