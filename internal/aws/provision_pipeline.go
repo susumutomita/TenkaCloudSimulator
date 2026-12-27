@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -410,12 +411,22 @@ func (c *provisionChannel) createPipeline(ctx context.Context, region string, re
 	return wanted.name, map[string]any{"Arn": arn, "Version": "1"}, nil
 }
 
+// declares reports whether the properties have this declaration.
+func declares(properties json.RawMessage, declaration map[string]any) bool {
+	old, err := parsePipeline(properties)
+	return err != nil || reflect.DeepEqual(old.declaration, declaration)
+}
+
 // updatePipeline makes only the changes that are left. So the rollback of a
 // refused change needs no permission.
 func (c *provisionChannel) updatePipeline(ctx context.Context, region string, request customRequest, present presentPipeline, wanted pipelineProperties, status string) error {
 	var actions []stackAction
 	changed := !present.is(wanted.declaration)
-	restart := wanted.restart && changed && status == "UPDATE_IN_PROGRESS"
+	// An earlier delivery of this request can have changed the declaration and
+	// ended before the start. The token keeps a second start from having an effect. A
+	// pipeline that this request made has started by itself.
+	restart := wanted.restart && status == "UPDATE_IN_PROGRESS" && present.name == request.PhysicalResourceId && (changed || !declares(request.OldResourceProperties, wanted.declaration))
+	token := sha256.Sum256([]byte(request.StackId + "\n" + request.LogicalResourceId + "\n" + request.RequestId))
 	if changed {
 		actions = pipelineActions(updatesPipeline, present.arn, wanted.declaration)
 	}
@@ -451,7 +462,7 @@ func (c *provisionChannel) updatePipeline(ctx context.Context, region string, re
 		{changed, updatesPipeline, pipelineInput(wanted)},
 		{len(added) != 0, "TagResource", map[string]any{"resourceArn": present.arn, "tags": tagList(added)}},
 		{len(removed) != 0, "UntagResource", map[string]any{"resourceArn": present.arn, "tagKeys": removed}},
-		{restart, startsPipeline, map[string]any{"name": present.name}},
+		{restart, startsPipeline, map[string]any{"name": present.name, "clientRequestToken": hex.EncodeToString(token[:])}},
 	} {
 		if call.needed {
 			if err := c.callPipeline(ctx, region, call.operation, call.input, nil); err != nil {

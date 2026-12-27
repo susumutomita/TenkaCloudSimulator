@@ -48,6 +48,8 @@ const (
 	// cannot send a webhook to a simulator on a private address.
 	cpSourcePeriod = 10 * time.Second
 	codeStarPrefix = "codestar-connections"
+
+	cpNoRepositories = "The simulator was started without --code-connection."
 )
 
 const cpSourceSchema = `CREATE TABLE IF NOT EXISTS aws_codepipeline_sources(
@@ -291,7 +293,7 @@ func (q *request) cpPlanFetch(tx *sql.Tx, plan *cpPlan, e *cpExec, a cpAction) (
 		return nil, nil, err
 	}
 	if reason == "" && q.e.cfg.Repositories == nil {
-		reason = "The simulator was started without --code-connection."
+		reason = cpNoRepositories
 	}
 	if reason != "" {
 		return fail(cpFailed("ConfigurationError", "%s", reason))
@@ -413,6 +415,10 @@ func (q *request) cpRead(ctx context.Context, f cpFetch) (cpResult, map[string]s
 			return cpFailed("JobFailed", "The simulator could not read the repository %s.", f.Repository), nil, nil
 		}
 		return cpFailed("ConfigurationError", "[%s] %s", f.Repository, refusal.Message), nil, nil
+	}
+	if q.e.cfg.Repositories == nil {
+		// An earlier start with a connection left the action in progress.
+		return cpFailed("ConfigurationError", cpNoRepositories), nil, nil
 	}
 	var refs map[string]string
 	if f.Commit == "" {

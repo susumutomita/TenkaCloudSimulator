@@ -28,6 +28,9 @@ type pipelineCloud struct {
 func newPipelineCloud(t *testing.T) *pipelineCloud {
 	t.Helper()
 	state, _ := s3TestState(t)
+	if _, err := NewIAMRoleStore(state.Database()); err != nil {
+		t.Fatal(err)
+	}
 	identities := core.NewIdentities(state)
 	services := slices.DeleteFunc(slices.Clone(catalog.Services()), func(one *catalog.Service) bool { return one.Model != "codepipeline" })
 	engine, err := catalog.New(state.Database(), catalog.Config{DefaultPrincipal: core.Administrator, Account: "000000000000", Regions: Regions, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot, CodePipelineS3: LocalCodePipelineS3}, services)
@@ -178,6 +181,28 @@ func TestAPipelineFollowsItsStack(t *testing.T) {
 	step("delete the replaced one", c.ask(t, "Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", "tide", second, nil), "tide", "", "DeletePipeline", made, "wind")
 	step("delete it again", c.ask(t, "Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", "tide", second, nil), "tide", "", "", made, "wind")
 	step("delete", c.ask(t, "Delete", "DELETE_IN_PROGRESS", "wind", third, nil), "wind", "", "DeletePipeline", made)
+}
+
+func TestAPipelineRestartsOnceForAnUpdate(t *testing.T) {
+	c := newPipelineCloud(t)
+	first := flow("Name", "tide")
+	c.ask(t, "Create", "CREATE_IN_PROGRESS", "", first, nil)
+	starts := func() int {
+		list, _ := c.read(t, "ListPipelineExecutions", `{"pipelineName":"tide"}`)["pipelineExecutionSummaries"].([]any)
+		return len(list)
+	}
+	before := starts()
+	second := flow("Name", "tide", "ExecutionMode", "QUEUED", "RestartExecutionOnUpdate", "true")
+	// The first delivery changed the declaration and then ended.
+	c.ask(t, "Update", "UPDATE_IN_PROGRESS", "tide", flow("Name", "tide", "ExecutionMode", "QUEUED"), first)
+	for range 2 {
+		if got := c.ask(t, "Update", "UPDATE_IN_PROGRESS", "tide", second, first); got.Status != "SUCCESS" || strings.Join(c.calls, " ") != "StartPipelineExecution" || starts() != before+1 {
+			t.Errorf("%+v, calls %v, %d starts", got, c.calls, starts()-before)
+		}
+	}
+	if c.ask(t, "Update", "UPDATE_IN_PROGRESS", "tide", second, second); len(c.calls) != 0 {
+		t.Errorf("no change: %v", c.calls)
+	}
 }
 
 func TestAPipelineStaysWithinItsStack(t *testing.T) {

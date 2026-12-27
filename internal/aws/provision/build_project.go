@@ -2,6 +2,7 @@ package provision
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,14 @@ var (
 	projectNumbers = []string{"AutoRetryLimit", "ConcurrentBuildLimit", "Disk", "GitCloneDepth", "MaximumBuildsAllowed", "Memory", "QueuedTimeoutInMinutes", "TimeoutInMins", "TimeoutInMinutes", "VCpu"}
 	projectFlags   = []string{"BadgeEnabled", "CombineArtifacts", "EncryptionDisabled", "ExcludeMatchedPattern", "FetchSubmodules", "InsecureSsl", "OverrideArtifactName", "PrivilegedMode", "ReportBuildStatus", "Webhook"}
 )
+
+var errUntyped = errors.New("a build project has a number or boolean as text")
+
+// UntypedProjects reports that TypeProjects needs the values of the parameters.
+func (t *Template) UntypedProjects(selected []string) bool {
+	_, err := t.TypeProjects(selected, func() (Values, error) { return Values{}, errUntyped })
+	return err != nil
+}
 
 // TypeProjects states the numbers and booleans of build projects as such. In AWS a
 // text will do, such as the one that Ref returns for a parameter, but the AWS

@@ -284,6 +284,11 @@ func TestCodePipelineGivesABuildAFullClone(t *testing.T) {
 	if got := lookupPath(e.details("site", id)["Compile"], "output.outputVariables.HEAD"); got != cpCommitID("1") {
 		t.Errorf("the build has %v: %v", got, e.details("site", id)["Compile"])
 	}
+	last = cpBuildAction("Compile", map[string]any{"BuildspecOverride": `{version: 0.2, phases: {build: {commands: ["true"]}}}`})
+	e.create(cpConnected("inline", arn, last, config, nil))
+	if got := e.executions("inline"); got != "CreatePipeline 1 Succeeded, " {
+		t.Errorf("a buildspec in one line: %s %v", got, e.action("inline", "Last", "Compile"))
+	}
 	e.denied = "codestar-connections:UseConnection"
 	id = e.start("site")
 	e.ends()
@@ -340,6 +345,17 @@ func TestCodePipelineSourceFailuresAndInterruptions(t *testing.T) {
 	close(repository.wait)
 	e.watch()
 	if got := e.executions("site"); got != "CreatePipeline - Stopped, StartPipelineExecution 1 Succeeded, " || e.status("site", second) != "Succeeded" {
+		t.Error(got)
+	}
+
+	// The next start of the simulator can lack the connection.
+	repository.wait = make(chan struct{})
+	third := e.start("site")
+	e.h.engine.fetches.close()
+	e.h.engine.fetches, e.h.engine.cfg.Repositories = cpFetches{}, nil
+	e.action("site", "Source", "Fetch")
+	e.ends()
+	if got := fmt.Sprint(e.action("site", "Source", "Fetch")["errorDetails"]); !strings.Contains(got, "without --code-connection") || e.status("site", third) != "Failed" {
 		t.Error(got)
 	}
 }

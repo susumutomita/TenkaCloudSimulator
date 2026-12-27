@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -60,12 +59,9 @@ func (r *cbContainerRun) clone(ctx context.Context, reference *cbCloneReference)
 		return nil, "", err
 	}
 	spec := r.job.buildspec
-	if name := spec; !strings.ContainsAny(name, "\r\n") {
-		if name == "" {
-			name = "buildspec.yml"
-		}
+	if name := cbSpecFile(spec); name != "" {
 		i := slices.IndexFunc(files, func(f BuildFile) bool { return f.Path == name && !f.Directory && f.Link == "" })
-		if !fs.ValidPath(name) || i < 0 {
+		if i < 0 {
 			return nil, "", &BuildFailure{"YAML_FILE_ERROR", "the source has no buildspec " + name}
 		}
 		spec = string(files[i].Data)

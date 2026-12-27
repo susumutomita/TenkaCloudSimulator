@@ -791,8 +791,9 @@ or a value counts as one that Tenka prepared. So does one that Tenka cannot read
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
-stack with [a container image](#run-functions-with-a-container-image) if it states
-the value of a parameter.
+stack with [a container image](#run-functions-with-a-container-image), or with a
+CodeBuild project whose numbers or booleans come from parameters, if it states the
+value of a parameter.
 To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
 `AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.

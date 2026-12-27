@@ -46,6 +46,18 @@ func cbSourceLocation(location string) bool {
 
 type cbSourceFiles map[string]int64
 
+// cbSpecFile is the file of the source that a buildspec setting names, or "" if
+// the setting is the buildspec itself.
+func cbSpecFile(spec string) string {
+	if spec == "" {
+		return "buildspec.yml"
+	}
+	if !strings.ContainsAny(spec, "\n\r") && fs.ValidPath(spec) && (strings.HasSuffix(spec, ".yml") || strings.HasSuffix(spec, ".yaml")) {
+		return spec
+	}
+	return ""
+}
+
 // The archive never touches the host file system. Drain every member to check
 // CRC and size, but retain only sizes and a single buildspec of at most
 // maxSpec bytes.
@@ -58,11 +70,8 @@ func cbUnpack(data []byte, spec string, maxSpec uint64, limits cbSourceLimits) (
 	if err != nil || len(z.File) == 0 || len(z.File) > limits.files {
 		return nil, "", bad
 	}
-	specFile := ""
-	if spec == "" {
-		specFile = "buildspec.yml"
-	} else if !strings.ContainsAny(spec, "\n\r") && fs.ValidPath(spec) && (strings.HasSuffix(spec, ".yml") || strings.HasSuffix(spec, ".yaml")) {
-		specFile = spec
+	specFile := cbSpecFile(spec)
+	if specFile != "" {
 		spec = ""
 	}
 	files := cbSourceFiles{}

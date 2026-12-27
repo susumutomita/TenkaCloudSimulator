@@ -77,3 +77,34 @@ func TestCodePipelineTellsOfEachChange(t *testing.T) {
 		t.Errorf("%d events wait, %v", left, err)
 	}
 }
+
+// SQLite keeps no order between two triggers for one change.
+func TestAnActionStartsBeforeItEnds(t *testing.T) {
+	e := newCPEnv(t)
+	db := e.h.engine.store.db
+	for _, statement := range cpEventTriggers(true) {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.create(cpDeclaration("p", func(p map[string]any) {
+		p["stages"] = []any{cpStageOf("Source", cpSourceAction()), cpStageOf("Release", cpDeclared("Ask", "Approval", "Manual", nil))}
+	}))
+	e.start("p")
+	rows, err := db.Query("SELECT status FROM aws_codepipeline_events WHERE kind='Action' ORDER BY seq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var status string
+		if err := rows.Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, status)
+	}
+	if fmt.Sprint(got) != "[InProgress Succeeded InProgress]" {
+		t.Error(got)
+	}
+}

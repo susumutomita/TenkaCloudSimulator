@@ -49,17 +49,18 @@ func cpEventTriggers(wanted bool) []string {
 		{"Stage", "aws_codepipeline_stage_runs", "execution,stage", "new.execution,new.stage"},
 		{"Action", "aws_codepipeline_actions", "execution,stage,action,detail,start_ms", "new.execution,new.stage,new.action,new.detail,new.start_ms"},
 	} {
-		note := func(name, when, status string) {
-			statements = append(statements, "DROP TRIGGER IF EXISTS "+name)
-			if wanted {
-				statements = append(statements, "CREATE TRIGGER "+name+" "+when+" BEGIN INSERT INTO aws_codepipeline_events(id,kind,status,at_ms,"+one.columns+
-					") VALUES(lower(hex(randomblob(16))),'"+one.kind+"',"+status+",CAST(unixepoch('subsec')*1000 AS INTEGER),"+one.values+"); END")
-			}
+		note := func(status string) string {
+			return "INSERT INTO aws_codepipeline_events(id,kind,status,at_ms," + one.columns +
+				") SELECT lower(hex(randomblob(16))),'" + one.kind + "'," + status + ",CAST(unixepoch('subsec')*1000 AS INTEGER)," + one.values
 		}
-		// An action can end in the statement that stores it.
-		note(one.table+"_started", "AFTER INSERT ON "+one.table, "'InProgress'")
-		note(one.table+"_over", "AFTER INSERT ON "+one.table+" WHEN new.status<>'InProgress'", "new.status")
-		note(one.table+"_changed", "AFTER UPDATE OF status ON "+one.table+" WHEN new.status<>old.status", "new.status")
+		statements = append(statements, "DROP TRIGGER IF EXISTS "+one.table+"_started", "DROP TRIGGER IF EXISTS "+one.table+"_changed")
+		if wanted {
+			// An action can end in the statement that stores it. SQLite states no order
+			// for two triggers, so one of them notes both changes.
+			statements = append(statements,
+				"CREATE TRIGGER "+one.table+"_started AFTER INSERT ON "+one.table+" BEGIN "+note("'InProgress'")+"; "+note("new.status")+" WHERE new.status<>'InProgress'; END",
+				"CREATE TRIGGER "+one.table+"_changed AFTER UPDATE OF status ON "+one.table+" WHEN new.status<>old.status BEGIN "+note("new.status")+"; END")
+		}
 	}
 	if !wanted {
 		statements = append(statements, "DELETE FROM aws_codepipeline_events")

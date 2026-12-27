@@ -264,7 +264,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	case rendered == nil && !reused:
 		return body, source, nil
 	case reused && bytes.Equal(rendered, present):
-		return body, nil, nil // The parameters change no stand-in.
+		return body, nil, nil // The parameters change nothing that Tenka prepared.
 	case rendered == nil:
 		rendered = source
 	}
@@ -287,11 +287,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // previousTemplate returns the caller's own template of a stack and the prepared
-// one that the stack has, if that has the stand-in of a container image. A
-// stand-in holds the values that the parameters had, so other ones need another
-// stand-in. It returns nothing for every other stack.
+// one that the stack has, if that has the stand-in of a container image or typed
+// values of a build project. Both hold the values that the parameters had, so other
+// ones need another template. It returns nothing for every other stack.
 func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
-	if s.images == nil || s.egress == nil {
+	images, projects := s.images != nil && s.egress != nil, s.provisions(stackProject)
+	if !images && !projects {
 		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
@@ -299,10 +300,20 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 	if present, err = s.emulator.presentTemplate(ctx, region, question); err != nil {
 		return nil, nil, err
 	}
-	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
+	template, err := provision.Parse(present, region)
+	if err != nil {
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
+	if !images || !template.HasStandIns() {
+		if !projects || !sealed || !template.Has(stackProject) {
+			return nil, nil, nil
+		}
+		if original, err := provision.Parse(source, region); err != nil || !original.UntypedProjects(s.types) {
+			return nil, nil, nil
+		}
+		return source, present, nil
+	}
 	if !sealed {
 		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
 	}
