@@ -483,6 +483,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
 		}
 	}
+	rePostBoard, err := catalogEngine.OpenRePostMembers(options.RePostMembers)
+	if err != nil {
+		// Workers have not yet started. Honor the same storage ownership fence as on shutdown.
+		idle := make(chan struct{})
+		close(idle)
+		return nil, nil, errors.Join(err, closeProviderState(idle, closeOwnedPostgres, lambdas.Close, appEngine.Close, store.Close))
+	}
 	gateway.Catalog, gateway.CatalogOwns = catalogEngine, catalogEngine.Owns
 	gateway.Audit = catalogEngine.AuditNative
 	gateway.BindBuildWorker(options.BuildWorker, options.AWSRoutes)
@@ -499,6 +506,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		mux.Handle("/_simulator/v1/terminal-channel/", options.terminalSessions)
 		mux.Handle("/_simulator/v1/terminal-readiness", options.terminalSessions)
 	}
+	memberQuestions := rePostMemberAPI(rePostBoard)
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
 	mux.Handle(chatbotSinkPrefix, chatbotSinkInspection(catalogEngine))
 	mux.Handle(smsSinkPrefix, smsSinkInspection(catalogEngine))
@@ -579,6 +587,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
 		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
+		if showTeamConsole && rePostBoard.Mapped(r.Context()) {
+			capabilities["services"].(map[string]any)["repostspace-member"] = map[string]any{
+				"scope": "participant", "console": true, "reference": "/_simulator/docs/repostspace-member.html",
+				"operations": []string{"ListMemberships", "ListQuestions", "AskQuestion", "DeleteQuestion"},
+				"protocol":   "Local JSON",
+			}
+		}
 		capabilities["services"].(map[string]any)["support"] = map[string]any{
 			"operations": aws.SupportOperations(), "protocol": "AWS JSON 1.1", "region": "us-east-1",
 			"scope": "team", "console": showTeamConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
@@ -639,6 +654,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
 			http.Error(w, "Cross-site requests are not allowed", 403)
+			return
+		}
+		if rePostBoard != nil && strings.HasPrefix(r.URL.Path, rePostMemberPrefix) {
+			memberQuestions.ServeHTTP(w, r)
 			return
 		}
 		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath

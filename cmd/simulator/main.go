@@ -106,6 +106,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	functionOptions := registerFunctionFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
+	var rePostMembers []string
+	flags.Func("repostspace-member", "Bind a participant=accessor-id to the local re:Post Private question board (repeatable)", func(v string) error { rePostMembers = append(rePostMembers, v); return nil })
 	var orgMembers []string
 	flags.Func("organizations-member", "Bind member email=exercise-principal for local Organizations reads (repeatable)", func(v string) error { orgMembers = append(orgMembers, v); return nil })
 	statePath := flags.String("state", ":memory:", "SQLite state path; default is ephemeral memory")
@@ -456,7 +458,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, AppFabric: appFabric, CodeCatalyst: codeCatalyst, Artifact: artifactDocuments, GroundStation: groundStation, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, RePostMembers: rePostMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, AppFabric: appFabric, CodeCatalyst: codeCatalyst, Artifact: artifactDocuments, GroundStation: groundStation, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces

@@ -66,7 +66,16 @@ def browser_post(team, alice, questions, revoke):
         context.route('**/*', local)
         page = context.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
+        scratch = member(team, alice, questions, 'POST', {'title': 'Temporary', 'body': 'Discard this draft.'}, 201)
         page.goto(team.endpoint + '/_simulator/console/#/repostspace-member')
+        page.get_by_role('button', name='Delete', exact=True).click()
+        deleting = page.get_by_role('dialog', name='Delete question', exact=True)
+        remove_url = team.endpoint + questions + '/' + scratch['questionId']
+        with page.expect_response(lambda r: r.request.method == 'DELETE' and r.url == remove_url) as removed:
+            deleting.get_by_role('button', name='Delete', exact=True).click()
+        assert removed.value.status == 204
+        expect(page.get_by_text('No questions yet', exact=True)).to_be_visible()
+        assert member(team, alice, questions)['questions'] == []
         ask = page.get_by_role('button', name='Ask question', exact=True)
         ask.click()
         dialog = page.get_by_role('dialog', name='Ask question', exact=True)
@@ -96,7 +105,9 @@ def browser_post(team, alice, questions, revoke):
         page.set_viewport_size({'width': 1440, 'height': 900})
         api = context.new_page()
         api.on('pageerror', lambda error: errors.append(str(error)))
-        api.goto(team.endpoint + '/_simulator/docs/repostspace-member.html')
+        href = page.get_by_role('link', name='Member API reference', exact=True).get_attribute('href')
+        assert href == '/_simulator/docs/repostspace-member.html'
+        api.goto(team.endpoint + href)
         api.get_by_text('ListMemberships', exact=True).first.click()
         api.get_by_role('button', name='Test Request (get /_simulator/v1/repostspace/{region}/spaces)', exact=True).click()
         with api.expect_response(lambda r: r.request.method == 'GET' and r.url == team.endpoint + SPACES) as read:
@@ -124,6 +135,10 @@ def run(team, peer):
         channel = sdk.create_channel(spaceId=space, channelName='New channel')['channelId']
         sdk.update_channel(spaceId=space, channelId=channel, channelName='General')
         private = sdk.create_channel(spaceId=space, channelName='Restricted')['channelId']
+        first = sdk.list_channels(spaceId=space, maxResults=1)
+        second = sdk.list_channels(spaceId=space, maxResults=1, nextToken=first['nextToken'])
+        assert {c['channelId'] for c in first['channels'] + second['channels']} == {channel, private}
+        assert not second.get('nextToken')
         questions = f'{SPACES}/{space}/channels/{channel}/questions'
         asker = dict(spaceId=space, channelId=channel, accessorIds=['user-1'], channelRole='ASKER')
         reader = dict(spaceId=space, channelId=channel, accessorIds=['user-2'], channelRole='EXPERT')
