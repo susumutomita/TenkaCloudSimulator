@@ -1,16 +1,11 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
-	"mime"
 	"net/http"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
@@ -62,51 +57,10 @@ func rePostMemberRoute(r *http.Request) (catalog.RePostMemberRequest, int) {
 }
 
 func rePostQuestionBody(r *http.Request, in *catalog.RePostMemberRequest) bool {
-	const limit = 64 << 10
-	if len(r.Header.Values("Content-Encoding")) != 0 {
-		return false
-	}
 	if in.Operation != "AskQuestion" {
-		b, err := io.ReadAll(io.LimitReader(r.Body, 1))
-		return err == nil && len(b) == 0
+		return localTextFields(r, 0, nil)
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if len(r.Header.Values("Content-Type")) != 1 || err != nil || media != "application/json" {
-		return false
-	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
-	if err != nil || len(raw) > limit || !utf8.Valid(raw) {
-		return false
-	}
-	// Two distinct string members with exact spelling, no extra document.
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return false
-	}
-	for range 2 {
-		key, err := d.Token()
-		if err != nil {
-			return false
-		}
-		value, err := d.Token()
-		text, ok := value.(string)
-		if err != nil || !ok || text == "" {
-			return false
-		}
-		switch key {
-		case "title":
-			in.Title = text
-		case "body":
-			in.Body = text
-		default:
-			return false
-		}
-	}
-	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
-		return false
-	}
-	_, err = d.Token()
-	return err == io.EOF && in.Title != "" && in.Body != ""
+	return localTextFields(r, 64<<10, map[string]*string{"title": &in.Title, "body": &in.Body})
 }
 
 func rePostMemberAPI(board *catalog.RePostMembers) http.HandlerFunc {
@@ -117,8 +71,7 @@ func rePostMemberAPI(board *catalog.RePostMembers) http.HandlerFunc {
 			w.WriteHeader(status)
 			_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 		}
-		if _, temporary := aws.SDKIdentityFromContext(r.Context()); temporary || !board.Mapped(r.Context()) || consoleScopeFromRequest(r) != nil ||
-			len(r.Header.Values("Authorization")) != 0 || len(r.Header.Values("X-Amz-Security-Token")) != 0 || len(r.Header.Values("X-Simulator-Principal")) > 1 {
+		if !board.Mapped(r.Context()) || !localActorRequest(r) {
 			fail(403, catalog.ErrRePostMemberDenied.Error())
 			return
 		}

@@ -516,6 +516,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		mux.Handle("/_simulator/v1/terminal-readiness", options.terminalSessions)
 	}
 	memberQuestions := rePostMemberAPI(rePostBoard)
+	decisions := connectDecisionsAPI(catalogEngine)
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
 	mux.Handle(chatbotSinkPrefix, chatbotSinkInspection(catalogEngine))
 	mux.Handle(smsSinkPrefix, smsSinkInspection(catalogEngine))
@@ -596,6 +597,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedConsoleActor := provider.ActorFromContext(r.Context())
 		showTeamConsole := trustedConsoleActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
+		if showTeamConsole && catalog.DecisionOperator(r.Context()) {
+			capabilities["services"].(map[string]any)["connect-decisions"] = map[string]any{
+				"scope": "operator", "console": true, "reference": "/_simulator/docs/connect-decisions.html",
+				"operations": []string{"ListInstances", "ListInsights", "UpdateInsight"},
+				"protocol":   "Local JSON",
+			}
+		}
 		if showTeamConsole && rePostBoard.Mapped(r.Context()) {
 			capabilities["services"].(map[string]any)["repostspace-member"] = map[string]any{
 				"scope": "participant", "console": true, "reference": "/_simulator/docs/repostspace-member.html",
@@ -663,6 +671,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
 			http.Error(w, "Cross-site requests are not allowed", 403)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, decisionPrefix) {
+			decisions.ServeHTTP(w, r)
 			return
 		}
 		if rePostBoard != nil && strings.HasPrefix(r.URL.Path, rePostMemberPrefix) {

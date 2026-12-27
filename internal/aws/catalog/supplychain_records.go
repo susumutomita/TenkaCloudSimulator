@@ -246,10 +246,19 @@ func scnTime(text string) (string, bool) {
 	return at.Format("2006-01-02T15:04:05.000Z"), at.Year() >= 1 && at.Year() <= 9999
 }
 
-// scnStore writes a batch. UPSERT and DELETE first remove what has the same
+// An UPSERT replaces a record, which also deletes its old decision. Carry
+// outstanding work across that replacement only for the same stock target.
+func scnStore(ctx context.Context, tx *sql.Tx, batch *scnBatch, operation, source string) error {
+	if operation == "UPSERT" && stockDataset(batch.dataset) {
+		return replaceStock(ctx, tx, batch, source)
+	}
+	return scnWriteRecords(ctx, tx, batch, operation, source)
+}
+
+// scnWriteRecords writes a batch. UPSERT and DELETE first remove what has the same
 // partition and primary key, however often an APPEND stored it. The limits are
 // checked before anything is inserted.
-func scnStore(ctx context.Context, tx *sql.Tx, batch *scnBatch, operation, source string) error {
+func scnWriteRecords(ctx context.Context, tx *sql.Tx, batch *scnBatch, operation, source string) error {
 	last := map[string]int{}
 	if operation != "APPEND" {
 		remove, err := tx.PrepareContext(ctx, "DELETE FROM aws_scn_records WHERE dataset=? AND key=?")

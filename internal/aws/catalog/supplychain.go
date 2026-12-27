@@ -67,6 +67,9 @@ CREATE TABLE IF NOT EXISTS aws_scn_records(
  key TEXT NOT NULL, source TEXT NOT NULL, size INTEGER NOT NULL, record TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_scn_records_key ON aws_scn_records(dataset, key);
 CREATE INDEX IF NOT EXISTS aws_scn_records_size ON aws_scn_records(dataset, size);
+CREATE TABLE IF NOT EXISTS aws_scn_insights(
+ record_seq INTEGER PRIMARY KEY REFERENCES aws_scn_records(seq) ON DELETE CASCADE,
+ status TEXT NOT NULL CHECK(status IN ('InProgress','PendingResolution','Completed')));
 CREATE TABLE IF NOT EXISTS aws_scn_flows(
  flow TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
  region TEXT NOT NULL, principal TEXT NOT NULL, role TEXT NOT NULL, source TEXT NOT NULL, target TEXT NOT NULL,

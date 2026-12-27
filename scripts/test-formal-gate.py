@@ -3130,6 +3130,7 @@ class FormalGateTests(unittest.TestCase):
             'TelcoBlueprints',
             'CodeCatalystProjects',
             'RePostMemberQuestions',
+            'ConnectDecisions',
         })
 
         for model in registry['models']:

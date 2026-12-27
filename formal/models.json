@@ -79564,6 +79564,295 @@
           "expect_invariant": "Lifetime"
         }
       ]
+    },
+    {
+      "id": "ConnectDecisions",
+      "model": "formal/ConnectDecisions.tla",
+      "config": "formal/ConnectDecisions.cfg",
+      "bounds": "One local operator retains one read revision across repeated writes, deletion, recreation and restart. One instance, one dataset and one SKU. Stock ranges from zero to two, target from one to two. Three symbolic revisions distinguish the current, retained and next values.",
+      "properties": [
+        "TypeOK",
+        "Authority",
+        "AtomicFailure",
+        "CurrentAction",
+        "ActionEffect",
+        "SourceEffect",
+        "Revision",
+        "Lifetime",
+        "Readback"
+      ],
+      "limits": "SupplyChainLake covers native ingestion. This model starts at the atomic upsert or deletion of a valid row. Unsupported schema, invalid or duplicate rows and quota failures are a refused view or action. Caller authority, scope and commit errors are abstract inputs. Transport, storage concurrency, multiple simultaneous receipts, random identifier generation, UI and Go refinement are outside the model.",
+      "source_scope": [
+        "internal/aws/catalog/connect_decisions.go",
+        "internal/aws/catalog/connect_decisions_test.go",
+        "internal/aws/catalog/supplychain.go",
+        "internal/aws/catalog/supplychain_records.go",
+        "internal/server/connect_decisions.go",
+        "internal/server/connect_decisions_test.go",
+        "internal/server/local_fields.go",
+        "internal/server/server.go",
+        "tools/console/src/connect-decisions.jsx",
+        "tools/console/src/connect-decisions.mjs",
+        "internal/server/apidocs/connect-decisions.html",
+        "internal/server/apidocs/connect-decisions.json",
+        "internal/server/apidocs/connect-decisions-init.js",
+        "test/e2e/connect_decisions.py"
+      ],
+      "mutants": [
+        {
+          "id": "AllowParticipant",
+          "edits": [
+            {
+              "old": "fault # \"participant\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AllowSelection",
+          "edits": [
+            {
+              "old": "fault # \"selected\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AllowOtherTeam",
+          "edits": [
+            {
+              "old": "fault # \"foreign\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreBadRows",
+          "edits": [
+            {
+              "old": "fault # \"badData\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "ExposeRefusedRead",
+          "edits": [
+            {
+              "old": "IF ok THEN Answer(op, next) ELSE {}",
+              "new": "Answer(op, next)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "StoreAbortedBatch",
+          "edits": [
+            {
+              "old": "IF fault = \"abort\" THEN db ELSE Store(row)",
+              "new": "Store(row)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicFailure"
+        },
+        {
+          "id": "IgnoreStaleTicket",
+          "edits": [
+            {
+              "old": "held = db.rev",
+              "new": "db.rev # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentAction"
+        },
+        {
+          "id": "AcceptTwice",
+          "edits": [
+            {
+              "old": "op = \"ActionTaken\" /\\ db.status = \"InProgress\"",
+              "new": "db.status = \"InProgress\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentAction"
+        },
+        {
+          "id": "CompleteOnClick",
+          "edits": [
+            {
+              "old": "THEN \"InProgress\" ELSE \"PendingResolution\"",
+              "new": "THEN \"InProgress\" ELSE \"Completed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActionEffect"
+        },
+        {
+          "id": "ChangeStockOnAccept",
+          "edits": [
+            {
+              "old": "[db EXCEPT !.status = IF op",
+              "new": "[db EXCEPT !.stock = db.target, !.status = IF op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActionEffect"
+        },
+        {
+          "id": "PreserveChangedTarget",
+          "edits": [
+            {
+              "old": "db.target = row.target /\\ db.status # \"none\"",
+              "new": "db.status # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceEffect"
+        },
+        {
+          "id": "ForgetProgress",
+          "edits": [
+            {
+              "old": "IF same /\\ db.status # \"Completed\" THEN db.status ELSE \"NotStarted\"",
+              "new": "\"NotStarted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceEffect"
+        },
+        {
+          "id": "HideResolution",
+          "edits": [
+            {
+              "old": "IF same THEN \"Completed\" ELSE \"none\"",
+              "new": "\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceEffect"
+        },
+        {
+          "id": "MissRecurrence",
+          "edits": [
+            {
+              "old": "same /\\ db.status # \"Completed\"",
+              "new": "same",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceEffect"
+        },
+        {
+          "id": "InventHistory",
+          "edits": [
+            {
+              "old": "IF same THEN \"Completed\" ELSE \"none\"",
+              "new": "\"Completed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceEffect"
+        },
+        {
+          "id": "KeepActionRevision",
+          "edits": [
+            {
+              "old": "!.rev = Fresh",
+              "new": "!.rev = db.rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Revision"
+        },
+        {
+          "id": "ReuseOlderRevision",
+          "edits": [
+            {
+              "old": "v # db.rev /\\ v # held",
+              "new": "v # db.rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Revision"
+        },
+        {
+          "id": "KeepUpsertRevision",
+          "edits": [
+            {
+              "old": "THEN 0 ELSE Fresh",
+              "new": "THEN 0 ELSE IF db.rev = 0 THEN Fresh ELSE db.rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Revision"
+        },
+        {
+          "id": "KeepDeletedRow",
+          "edits": [
+            {
+              "old": "Lifecycle(\"delete\", Empty(\"dataset\"))",
+              "new": "Lifecycle(\"delete\", db)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "OrphanAfterDrop",
+          "edits": [
+            {
+              "old": "Lifecycle(\"drop\", Empty(\"instance\"))",
+              "new": "Lifecycle(\"drop\", [db EXCEPT !.scope = \"instance\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "OrphanAfterRemoval",
+          "edits": [
+            {
+              "old": "Lifecycle(\"remove\", Empty(\"absent\"))",
+              "new": "Lifecycle(\"remove\", [db EXCEPT !.scope = \"absent\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "LoseOnRestart",
+          "edits": [
+            {
+              "old": "Lifecycle(\"restart\", db)",
+              "new": "Lifecycle(\"restart\", Empty(db.scope))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "DisplayWrongShortfall",
+          "edits": [
+            {
+              "old": "THEN next.target - next.stock ELSE 0",
+              "new": "THEN next.target ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
     }
   ]
 }

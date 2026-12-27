@@ -2,7 +2,7 @@
 
 The simulator serves all 30 operations of the AWS Supply Chain REST JSON API (`supplychain` 2024-01-01 in the pinned botocore 1.41.6). There is no separate API for Amazon Connect Decisions. Its [documentation](https://docs.aws.amazon.com/connect-decisions/) links the AWS Supply Chain [API reference](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/Welcome.html), and its [administrator guide](https://docs.aws.amazon.com/connect-decisions/latest/adminguide/how-does-iam-work-with-amazon-connect-decisions.html) uses the IAM prefix `scn`.
 
-The simulator serves the data lake: it stores the setup and really checks and stores the records that arrive. **It has no insights, recommendations, plans, forecasts or states of a decision.** They belong to the web application, and none of the 30 official operations reads or changes one.
+The data lake validates and stores incoming records. The [local operator view](#track-a-shortage-in-amazon-connect-decisions) tracks shortages from those records. None of the 30 official operations exposes the web application's decisions.
 
 | Data | Operations | Local behavior |
 | --- | --- | --- |
@@ -13,6 +13,136 @@ The simulator serves the data lake: it stores the setup and really checks and st
 | Flows | CreateDataIntegrationFlow, GetDataIntegrationFlow, ListDataIntegrationFlows, UpdateDataIntegrationFlow, DeleteDataIntegrationFlow, GetDataIntegrationFlowExecution, ListDataIntegrationFlowExecutions | CSV and JSON files from the local Amazon S3 into a dataset, from a dataset into another one, and from a dataset to Amazon S3. |
 | Bill of materials | CreateBillOfMaterialsImportJob, GetBillOfMaterialsImportJob | Reads one CSV file into the dataset `product_bom` of `asc`. |
 | Tags | TagResource, UntagResource, ListTagsForResource | Instances, namespaces, datasets and flows. |
+
+## Track a shortage in Amazon Connect Decisions
+
+Use the local operator account with **simulator-admin** selected. Open
+**Amazon Connect Decisions** in the console or visit
+`/_simulator/console/#/connect-decisions`. The page uses the same local
+records as the [API reference](../internal/server/apidocs/connect-decisions.json).
+Participant sessions, operator sessions acting as a participant, console
+handoffs and cloud credentials cannot use this view. The native Supply
+Chain API retains its own IAM checks. Anyone who can change the input
+dataset can affect the reported shortages.
+
+The [Amazon Connect Decisions user guide](https://docs.aws.amazon.com/connect-decisions/latest/userguide/acting-on-recommendations.html)
+describes what happens when a planner accepts a recommendation or reports
+an action taken outside the application. In this exercise the recommendation
+is to replenish the difference between actual and target stock. The simulator
+records the planner's choice without sending orders or invoking an external
+system. It performs no forecasting, optimization or model inference.
+
+### Try it with an inventory file or event
+
+The following example uses `sdk`, a boto3 `supplychain` client already
+configured for the **local** simulator in `us-east-1`. Use synthetic values.
+Creating an instance creates its `default` namespace.
+
+```python
+import json
+
+instance = sdk.create_instance(instanceName="warehouse")["instance"]["instanceId"]
+fields = [{"name": name, "type": kind, "isRequired": True}
+          for name, kind in [("sku", "STRING"), ("stock", "INT"), ("target", "INT")]]
+arn = sdk.create_data_lake_dataset(
+    instanceId=instance, namespace="default", name="stock_risks",
+    schema={"name": "StockRisks", "fields": fields, "primaryKeys": [{"name": "sku"}]},
+)["dataset"]["arn"]
+
+def receive(stock):
+    event_id = sdk.send_data_integration_event(
+        instanceId=instance, eventGroupId="warehouse", eventType="scn.data.dataset",
+        data=json.dumps([{"sku": "part-1", "stock": stock, "target": 9}]),
+        datasetTarget={"datasetIdentifier": arn, "operationType": "UPSERT"},
+    )["eventId"]
+    event = sdk.get_data_integration_event(instanceId=instance, eventId=event_id)["event"]
+    assert event["datasetTargetDetails"]["datasetLoadExecution"]["status"] == "SUCCEEDED"
+
+receive(2)
+```
+
+1. In the same Region, select **warehouse**. The shortage for **part-1** is 7.
+   Choose **Accept** to start tracking the replenishment.
+2. Choose **Action taken** when you have acted elsewhere. The shortage
+   remains open while the data still shows fewer than 9 units.
+3. Call `receive(9)` and refresh the page. The item is now complete.
+   Call `receive(1)` to open a new shortage.
+4. Call `sdk.delete_instance(instanceId=instance)` to remove the entire
+   example, including its records and decisions.
+
+A flow can also load the initial inventory from local S3. Use the same three
+column names and primary key and keep each SKU unique. Each subsequent run
+deletes the rows that flow loaded previously and resets their decisions.
+Use event UPSERTs to preserve ongoing work across inventory updates.
+
+The decision view accepts
+up to 100 rows without partitions. Each SKU is 1–64 ASCII letters, digits,
+underscores or hyphens. Stock is an integer from 0 to 1,000,000. Targets
+range from 1 to 1,000,000. The data lake can store a wider range of inputs.
+A duplicate SKU, an incompatible schema, an invalid value or an oversized
+dataset prevents a decision until the source is repaired.
+
+### Data and actions
+
+The service reads the current record and checks the submitted revision
+inside one SQLite transaction. The version changes even if an UPSERT
+replaces the record with identical values. Stored actions belong to a
+single record. An update carries the action forward only for the same
+SKU and target across two valid snapshots. A failed update rolls back both
+the stock and the action. Deleting the record, dataset or instance deletes
+its action. Recreating any of these starts a new history.
+
+| Event | Result |
+| --- | --- |
+| First stock value reaches the target | No shortage to display |
+| New shortage or new target with a shortfall | `NotStarted` |
+| Accept a new recommendation | `InProgress` |
+| Record action on a new or accepted recommendation | `PendingResolution` |
+| Incoming stock reaches the same target on a tracked shortage | `Completed` |
+| Stock falls below the target again | `NotStarted` with a new revision |
+
+For the local JSON API, let `I` stand for
+`/_simulator/v1/connect-decisions/{region}/instances`.
+
+| Method and path | Inputs and results |
+| --- | --- |
+| `GET I` | Up to five instances and whether each has the dataset |
+| `GET I/{instanceId}/insights` | The SKU, stock, target, shortfall, status and current revision for each insight |
+| `POST I/{instanceId}/insights/{sku}` | Send only `action` (`Accept` or `ActionTaken`) and the current `revision`. The response contains the updated insight. |
+
+A request with invalid input fails with 400. Authentication and operator
+checks use 401 and 403. A missing resource returns 404. A stale revision,
+unavailable action or incompatible fixture returns 409. Refresh before
+deciding again. The endpoints use the team token or same-origin session
+and accept no AWS credentials.
+
+### Native operations for the exercise
+
+The [documented Regions](https://docs.aws.amazon.com/connect-decisions/latest/adminguide/supported-regions.html)
+are US East (N. Virginia) and Europe (Ireland). The local view follows the
+simulator's configured Supply Chain Regions, including its additional
+Regions. Records do not cross Regions or team databases. No live AWS,
+external identity service, purchasing system, S3 bucket or KMS key is
+required for the event example. File-based ingestion optionally uses the
+S3 permissions below. The exercise adds no CloudFormation or Lambda binding.
+
+| SDK operation | Required inputs for this workflow | Resource checked locally for the corresponding `scn:` action |
+| --- | --- | --- |
+| [CreateInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_CreateInstance.html) | No required request members. Use a name for the selector. | Generated instance ARN, for example grant `arn:aws:scn:us-east-1:000000000000:instance/*` |
+| [GetInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_GetInstance.html), [DeleteInstance](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_DeleteInstance.html) | `instanceId` | Instance |
+| [CreateDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_CreateDataLakeDataset.html) | `instanceId`, `namespace`, `name`, custom `schema` | Instance |
+| [GetDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_GetDataLakeDataset.html), [DeleteDataLakeDataset](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_DeleteDataLakeDataset.html) | `instanceId`, `namespace`, `name` | Dataset |
+| [SendDataIntegrationEvent](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_SendDataIntegrationEvent.html) | `instanceId`, `eventType`, `data`, `eventGroupId`, dataset target for this event type | Instance |
+| [GetDataIntegrationEvent](https://docs.aws.amazon.com/aws-supply-chain/latest/APIReference/API_GetDataIntegrationEvent.html) | `instanceId`, `eventId` | Instance |
+
+The instance ARN is `arn:aws:scn:{region}:{account}:instance/{id}`.
+The dataset ARN appends `/namespaces/default/datasets/stock_risks`.
+The SDK model declares `AccessDeniedException`, `ValidationException`,
+`ResourceNotFoundException`, `ServiceQuotaExceededException`,
+`ConflictException`, `ThrottlingException` and `InternalServerException`.
+The simulator does not simulate every failure or throttle. A successful
+event submission can still have a failed load, so inspect the event's
+execution status as above.
 
 ## Load a file and read it back
 
@@ -86,7 +216,7 @@ The [API reference](https://docs.aws.amazon.com/aws-supply-chain/latest/APIRefer
 
 ## What the simulator does not do
 
-- There is no web application and no user or administrator of an instance. `webAppDnsDomain` and `kmsKeyArn` are stored and have no effect.
+- The local operator view has no per-instance user directory, external actions, plans or forecasts. `webAppDnsDomain` and `kmsKeyArn` are stored and have no effect.
 - Names of instances may repeat.
 - An instance is never `CreateFailed`, `DeleteFailed` or `Deleted`, and an event, a run or an import is never seen `IN_PROGRESS`.
 - No diagnostic files are written for a failed run, and `outputMetadata` is never reported.
@@ -102,6 +232,7 @@ Open **AWS service catalog** and select **AWS Supply Chain**. The tabs list inst
 - `test/e2e/catalog_fixtures/supplychain.json` calls every operation through boto3, with a restart and a second team. `make e2e` runs it.
 - `test/e2e/supplychain_workflow.py` loads files and events as a learner with a narrow policy, revokes it, restarts, and uses the console and the API reference. The `service-scripts` job runs it, and only when a person starts the workflow by hand.
 - `formal/SupplyChainLake.tla` is a small model of records, events, runs and deletion. It is not a proof of the Go code.
+- [Connect Decisions acceptance](../test/e2e/connect_decisions.py) exercises the operator workflow through the SDK, browser and local API. [The decision model](../formal/ConnectDecisions.tla) covers a single SKU, including stale actions, recovery and deletion.
 - Nothing was compared with a real AWS account.
 
 Sources, read on 2026-12-25: the pages linked above, the pinned model, and the user guide pages on [data sources](https://docs.aws.amazon.com/connect-decisions/legacy/userguide/adding_new_flows.html) and [subsequent files](https://docs.aws.amazon.com/connect-decisions/legacy/userguide/incremental_file_upload.html).
