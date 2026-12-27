@@ -4,7 +4,7 @@ import os
 import shutil
 from tempfile import TemporaryDirectory
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 from reflow import assert_reflow
 from sakura_apprun_console import BINARY, CONSOLE, REPORTS, button, login
 from sakura_cli import CLI
@@ -39,6 +39,32 @@ def confirm(page, label, value):
     expect(button(page, 'Delete')).to_be_disabled()
     field.fill(str(value))
     button(page, 'Delete').click()
+
+
+def switch_identity(context, cli):
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    page.goto(cli.origin + CONSOLE)
+    try:
+        page.get_by_label('Access token', exact=True).fill(cli.token)
+    except Error:
+        raise AssertionError('Could not fill the local operator form') from None
+    button(page, 'Open sandbox').click()
+    page.wait_for_url(cli.origin + CONSOLE + '**')
+    page.goto(cli.origin + CONSOLE + '#/sakura-disks')
+    expect(button(page, 'AppRun')).to_be_visible()
+    for principal in ('learner', 'other', 'learner'):
+        page.locator('summary[aria-label="Account menu"]').click()
+        button(page, 'Choose identity').click()
+        dialog = page.get_by_role('dialog')
+        dialog.get_by_label('Principal name', exact=True).fill(principal)
+        with page.expect_response(cli.origin + '/_simulator/v1/capabilities') as discovery:
+            button(dialog, 'Choose identity').click()
+        assert discovery.value.json()['sakuraObjectStorage']['console'] == (principal == 'learner')
+        if principal == 'learner':
+            expect(button(page, 'Object Storage')).to_be_visible()
+        else:
+            expect(button(page, 'Object Storage')).to_have_count(0)
 
 
 def create(browser, cli):
@@ -108,6 +134,8 @@ def create(browser, cli):
             expect(other.get_by_role('main')).to_be_visible()
             expect(other.get_by_text(BUCKET, exact=True)).to_have_count(0)
             cli.call('GET', SITE + 'buckets', status=403, principal='other')
+    with session(browser, cli, failures, writes) as operator:
+        switch_identity(operator, cli)
     assert not failures and writes == ['POST', 'PUT', 'POST', 'PUT'], (failures, writes)
     return permission['id'], key
 

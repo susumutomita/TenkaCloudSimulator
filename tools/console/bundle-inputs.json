@@ -39428,7 +39428,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 40532,
+      "bytes": 40620,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -60247,7 +60247,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 97271,
+      "bytes": 97341,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -62754,7 +62754,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 72140
+          "bytesInOutput": 72212
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -64833,7 +64833,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 29106
+          "bytesInOutput": 29178
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12084
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5743496
+      "bytes": 5743640
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

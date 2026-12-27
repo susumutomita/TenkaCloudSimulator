@@ -383,7 +383,7 @@ export function Console({ transport = standaloneTransport } = {}){
     if(dnsEpoch===0)return;
     const pending=new AbortController();
     request('/_simulator/v1/capabilities',{signal:pending.signal}).then(response=>response.json()).then(c=>{
-      if(!pending.signal.aborted)setDNSDiscovery(current=>current?.epoch>dnsEpoch?current:{epoch:dnsEpoch,principal,value:c.gcpDns,queue:c.azureQueue,trace:c.gcpTrace,license:c.gcpLicenseManager,telco:c.gcpTelcoAutomation,errorReporting:c.gcpErrorReporting,profiler:c.gcpProfiler,firebaseStorage:c.gcpFirebaseStorage,batch:c.gcpBatch,cloudSQL:c.gcpCloudSQL,bigQuery:c.gcpBigQuery,bigtable:c.gcpBigtable,mediaCDN:c.gcpMediaCDN,dataflow:c.gcpDataflow,earthEngine:c.gcpEarthEngine,pubSub:c.gcpPubSub,cloudTasks:c.gcpCloudTasks,cloudScheduler:c.gcpCloudScheduler,vmwareCloud:c.vmwareCloud,rosa:c.rosa});
+      if(!pending.signal.aborted)setDNSDiscovery(current=>current?.epoch>dnsEpoch?current:{epoch:dnsEpoch,principal,value:c.gcpDns,queue:c.azureQueue,trace:c.gcpTrace,license:c.gcpLicenseManager,telco:c.gcpTelcoAutomation,errorReporting:c.gcpErrorReporting,profiler:c.gcpProfiler,firebaseStorage:c.gcpFirebaseStorage,batch:c.gcpBatch,cloudSQL:c.gcpCloudSQL,bigQuery:c.gcpBigQuery,bigtable:c.gcpBigtable,mediaCDN:c.gcpMediaCDN,dataflow:c.gcpDataflow,earthEngine:c.gcpEarthEngine,pubSub:c.gcpPubSub,cloudTasks:c.gcpCloudTasks,cloudScheduler:c.gcpCloudScheduler,vmwareCloud:c.vmwareCloud,rosa:c.rosa,sakuraObjectStorage:c.sakuraObjectStorage,sakuraServer:c.sakuraServer});
     }).catch(()=>{/* Previous discovery cannot show for the new identity. */});
     return ()=>pending.abort();
   },[dnsEpoch,principal,request]);

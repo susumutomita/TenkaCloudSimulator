@@ -166,7 +166,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler, vmwareCloud: current?.vmwareCloud, rosa: current?.rosa};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow, gcpEarthEngine: current?.earthEngine, gcpPubSub: current?.pubSub, gcpCloudTasks: current?.cloudTasks, gcpCloudScheduler: current?.cloudScheduler, vmwareCloud: current?.vmwareCloud, rosa: current?.rosa, sakuraObjectStorage: current?.sakuraObjectStorage, sakuraServer: current?.sakuraServer};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
