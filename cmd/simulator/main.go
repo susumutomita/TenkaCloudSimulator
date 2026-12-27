@@ -112,6 +112,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		codeConnections = append(codeConnections, v)
 		return nil
 	})
+	var hostedZones []string
+	flags.Func("hosted-zone", "Give the local account a public hosted zone of Amazon Route 53 with an ID that templates and requests already name (<hosted zone ID>=<domain name>, repeatable; requires --aws-emulator-dir)", func(v string) error {
+		hostedZones = append(hostedZones, v)
+		return nil
+	})
 	functionOptions := registerFunctionFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
@@ -336,6 +341,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		defer routes.Close() // before the support directory
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
+		return err
+	}
+	if err := routes.UseHostedZones(hostedZones); err != nil {
 		return err
 	}
 	if err := routes.SelectFunctionHosts(functionHosts, *functionHostCA); err != nil {

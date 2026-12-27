@@ -438,7 +438,9 @@ valid Cedar.
 ## Fill gaps in emulator stacks
 
 The AWS Emulator can own CloudFormation and still lack something a template
-needs. Let Tenka `provision` the affected type:
+needs. If a template names a hosted zone that the account has in AWS,
+[state its ID](#hosted-zones-that-exist-already). For everything else, let Tenka
+`provision` the affected type:
 
 | Type | What Tenka supplies |
 |---|---|
@@ -813,6 +815,35 @@ MFA property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Hosted zones that exist already
+
+Amazon Route 53 chooses the ID of a hosted zone. A template that names a zone of
+your AWS account therefore fails in the emulator with `NoSuchHostedZone`, and you
+cannot create a zone with that ID. State the zone at the start of the simulator:
+
+```sh
+--hosted-zone Z0123456789EXAMPLE=apps.example.com
+```
+
+The flag can be repeated. It needs `route53` and `cloudformation` in the AWS Emulator
+and a policy that lets Tenka provision a type. At the first use, Tenka creates a
+public hosted zone with this name in the emulator, which gives it another ID. Tenka
+then translates between both:
+
+| Place | ID |
+| --- | --- |
+| Template and parameter values of `CreateStack`, `UpdateStack` and `CreateChangeSet` | The stated ID becomes the emulator's, wherever it is a whole word |
+| Request for Route 53 | The stated ID becomes the emulator's, in the path, the query and the body |
+| Answer of Route 53 | The emulator's ID becomes the stated one, unless the request names the emulator's |
+| `GetTemplate` | Your own text |
+
+Everything that comes from a template, such as an environment variable, an output, a
+parameter in Systems Manager or the resource of an IAM policy, therefore has the emulator's ID. A
+request with it works, too. Policies that you write without CloudFormation, and requests
+that a function sends to the emulator, must name the emulator's ID.
+Tenka creates no records in the zone apart from those that Route 53 itself makes. The
+name does not resolve outside the simulator.
 
 ### Token endpoints of user pool domains
 
@@ -1624,11 +1655,23 @@ is sent, without a buffer. Native operations keep their own limits.
 
 | Limit of a delegated request | Value |
 | --- | --- |
-| Content for S3 | None. Tenka passes it on while it checks the signed hash |
+| Content for S3 | None. Tenka passes it on while it checks the signed hash. [Objects of more than 16 MiB](#large-objects) are stored in parts |
 | Content for Lambda | 96 MiB |
 | Content for other services | 16 MiB |
 | Time for S3, Lambda and Step Functions | 15 minutes |
 | Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
+
+#### Large objects
+
+Amazon S3 accepts an object of up to 5 GiB in one `PutObject` request. The AWS
+Emulator refuses every request with more than 16 MiB. Tenka stores a larger object
+with a multipart upload and answers as `PutObject` does. The object appears only
+when all of the content has arrived and has the signed hash. Two things differ from one
+request: the `ETag` is the one of a multipart upload, and an event has the name
+`ObjectCreated:CompleteMultipartUpload`. A request with a checksum, a `Content-MD5`
+header or a customer-provided encryption key stays one request, which the emulator
+refuses with HTTP 413. So does one part of more than 16 MiB. The generated SDK
+profile adds no checksum.
 
 Use header SigV4 in a region that the simulator supports. A presigned URL has
 no such header, so Tenka does not forward one. Tenka refuses the following

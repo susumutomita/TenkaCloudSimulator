@@ -50,6 +50,7 @@ type stackProvisioner struct {
 	hosts    map[string]functionHost // that functions may reach
 	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
 	images   *FunctionContainers     // nil if nobody runs container images
+	zones    *hostedZones            // nil if the operator states none
 
 	supplying gate
 	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
@@ -245,6 +246,9 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	source, object, err := s.emulator.namedTemplate(ctx, caller, region, form)
 	if err != nil {
 		return nil, nil, err
+	}
+	if body, err = s.zones.localizeParameters(ctx, form, body); err != nil {
+		return nil, nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	input, reused := inputOf(form), reusesTemplate(form)
 	var present []byte
@@ -443,7 +447,12 @@ func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region s
 
 // render returns nil when the emulator can use the template as it is.
 func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
-	template, err := provision.Parse(source, region)
+	local, err := s.zones.localize(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	zoned := !bytes.Equal(local, source)
+	template, err := provision.Parse(local, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
 	}
@@ -451,6 +460,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		// The emulator refuses it too, and owns the error.
 		return nil, nil
 	}
+	template.Keep(source)
 	if err := template.CheckMetadata(); err != nil {
 		return nil, err
 	}
@@ -544,7 +554,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
-	if !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
+	if !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
 		if present == nil || !deep {
 			return nil, nil
 		}

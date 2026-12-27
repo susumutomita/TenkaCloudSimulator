@@ -100,6 +100,10 @@ func Parse(source []byte, region string) (*Template, error) {
 	return &Template{source: source, document: document, resources: resources, region: region}, nil
 }
 
+// Keep names the caller's own text, if it is not the one that Parse got. Original
+// returns it.
+func (t *Template) Keep(source []byte) { t.source = source }
+
 // wholeCharacters matches a valid JSON text in which each \u escape for one half
 // of a character, such as \ud83d, stands before or after the other half.
 var wholeCharacters = regexp.MustCompile(`^(?:[^\\]|\\[^u]|\\u(?:[^dD]|[dD][0-7])|\\u[dD][89abAB]..\\u[dD][c-fC-F]..)*$`)
