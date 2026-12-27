@@ -189,7 +189,7 @@ Unsigned first-party requests to `/applications` and `/environments` are not rou
 1. Select a version with batch settings, choose a Micro Focus environment and choose **Deploy version**. Deployment requires permission on the application and the environment.
 2. Choose **Start application**. Select a JCL file from the deployed version and optionally enter job parameters as a JSON object with string values. Choose **Start batch job**.
 3. Follow **Batch job executions** for status and return code. A page with unfinished jobs refreshes automatically. To cancel one, choose **Cancel job** and confirm.
-4. Choose **Stop application** after all jobs finish. A different version can now be deployed to the same environment. Use **Refresh status** to see changes made outside the console.
+4. Choose **Stop application** after all jobs finish. A different version can now be deployed to the same environment. Use **Refresh status** to see changes made outside the console. Before deploying, starting or stopping the application, or submitting a job, the console checks the current status, environment and deployed version. A change between this check and the request is still possible.
 
 Use the SDK, the AWS CLI or the API reference for data sets, removing the application from an environment and forced stops.
 

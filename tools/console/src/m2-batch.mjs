@@ -25,6 +25,15 @@ export function batchAPI(request, region, applicationId) {
   });
   return {
     application: async (_, signal) => ({items: [await read(root, signal)]}),
+    // The execution API identifies the job by file name on the current deployment.
+    // A different deployment may have a different program with the same name.
+    current: async (expected, signal) => {
+      const app = await read(root, signal);
+      signal.throwIfAborted();
+      return app.applicationId === applicationId && expected.applicationId === applicationId &&
+        app.status === expected.status && app.environmentId === expected.environmentId &&
+        app.deployedVersion?.applicationVersion === expected.deployedVersion?.applicationVersion;
+    },
     environments: options('/environments', 'environments'),
     files: options(root + '/batch-job-definitions', 'batchJobDefinitions'),
     deployments: list('/deployments', 'deployments'),

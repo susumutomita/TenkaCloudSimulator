@@ -30766,7 +30766,7 @@
       "format": "esm"
     },
     "src/ec2-native-route-tables.mjs": {
-      "bytes": 21394,
+      "bytes": 21891,
       "imports": [
         {
           "path": "src/ec2-route-table-pages.mjs",
@@ -31157,7 +31157,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-native-route-tables.jsx": {
-      "bytes": 32985,
+      "bytes": 33289,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31957,7 +31957,7 @@
       "format": "esm"
     },
     "src/ec2-route-table-console.jsx": {
-      "bytes": 25185,
+      "bytes": 25397,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49910,7 +49910,7 @@
       "format": "esm"
     },
     "src/m2-batch.mjs": {
-      "bytes": 2031,
+      "bytes": 2603,
       "imports": [
         {
           "path": "src/m2-versions.mjs",
@@ -49921,7 +49921,7 @@
       "format": "esm"
     },
     "src/m2-batch.jsx": {
-      "bytes": 8901,
+      "bytes": 9253,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63014,7 +63014,7 @@
           "bytesInOutput": 12532
         },
         "src/ec2-native-route-tables.mjs": {
-          "bytesInOutput": 11393
+          "bytesInOutput": 11816
         },
         "src/ec2-route-table-tags.mjs": {
           "bytesInOutput": 3139
@@ -63026,7 +63026,7 @@
           "bytesInOutput": 7284
         },
         "src/ec2-vpc-native-route-tables.jsx": {
-          "bytesInOutput": 29667
+          "bytesInOutput": 30030
         },
         "src/ec2-vpc-internet-gateways.jsx": {
           "bytesInOutput": 10556
@@ -63065,7 +63065,7 @@
           "bytesInOutput": 807
         },
         "src/ec2-route-table-console.jsx": {
-          "bytesInOutput": 19387
+          "bytesInOutput": 19652
         },
         "src/ec2-network-acl-inventory.jsx": {
           "bytesInOutput": 21864
@@ -64577,7 +64577,7 @@
           "bytesInOutput": 4745
         },
         "src/m2-batch.jsx": {
-          "bytesInOutput": 7681
+          "bytesInOutput": 8041
         },
         "src/panel.jsx": {
           "bytesInOutput": 3090
@@ -64589,7 +64589,7 @@
           "bytesInOutput": 3693
         },
         "src/m2-batch.mjs": {
-          "bytesInOutput": 1131
+          "bytesInOutput": 1374
         },
         "src/appconfig-rollout.jsx": {
           "bytesInOutput": 11138
@@ -65237,7 +65237,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5557911
+      "bytes": 5559565
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

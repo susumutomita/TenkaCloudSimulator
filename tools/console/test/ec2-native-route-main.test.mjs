@@ -4,7 +4,7 @@ import {loadEC2RouteTablePages} from '../src/ec2-route-table-pages.mjs';
 import {loadVpcRouteTables} from '../src/ec2-route-tables.mjs';
 import {associateVpcRouteSubnet,changeVpcNativeIPv4Route,createVpcNativeRouteTable,deleteVpcNativeRouteTable,
   disassociateVpcRouteSubnet,loadVpcNativeRouteFallback,loadVpcNativeRouteTables,loadVpcRouteAssociationTargets,
-  replaceVpcNativeIPv4Route,replaceVpcRouteSubnet} from '../src/ec2-native-route-tables.mjs';
+  nativeRouteTableFailure,replaceVpcNativeIPv4Route,replaceVpcRouteSubnet} from '../src/ec2-native-route-tables.mjs';
 
 const ns='http://ec2.amazonaws.com/doc/2016-11-15/',region='us-east-1',cidr='10.1.0.0/16';
 const id=(kind,n)=>kind+'-'+n.toString(16).padStart(17,'0');
@@ -209,6 +209,8 @@ test('explicit attach and move remain scoped with a main; refreshed fallback rem
 });
 
 test('ReplaceRoute checks the observed target before writing and confirms the entire table after switching gateway type',async()=>{
+  for (const code of ['InvalidParameterValue','InvalidVpcEndpointId.NotFound','InvalidGatewayID.NotFound','Gateway.NotAttached'])
+    assert.equal(nativeRouteTableFailure(Error(code+': invalid target'),'change-route'),'invalid-target');
   const prefix='0.0.0.0/0',gateway=id('igw',3),vpn=id('vgw',4),transit=id('tgw',5),endpoint=id('vpce',6);
   const sibling=route('192.0.2.0/24',gateway,'CreateRoute');
   const routes=(target,other=[sibling])=>page([table(main,{routeSet:[

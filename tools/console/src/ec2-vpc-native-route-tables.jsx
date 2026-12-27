@@ -132,7 +132,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
       addingRoute ? scope.routeLimit>savedIPv4Routes(dialog.row).length&&!!destination&&!duplicateRoute&&!!routeTarget :
       changingRoute ? scope.routeLimit&&scope.replaceRoute&&selectedRoute&&replacementParameter(dialog.newTarget)&&selectedRoute.gateway!==dialog.newTarget :
       removingRoute ? scope.routeLimit&&!!routeTarget&&dialog.confirm===dialog.row.id :
-      dialog?.kind==='delete'&&!dialog.row.mainAssociation&&!dialog.row.associations?.length&&!dialog.row.routes?.length&&!dialog.row.gatewayRoutes?.length&&dialog.confirm===dialog.row.id);
+      dialog?.kind==='delete'&&!dialog.row.mainAssociation&&!dialog.row.associations?.length&&!dialog.row.routes?.length&&!dialog.row.gatewayRoutes?.length&&!dialog.row.gatewayAssociations?.length&&dialog.confirm===dialog.row.id);
   async function submit(event) {
     event.preventDefault();
     if (!validScope || !ready || !canWrite || !valid) return;
@@ -167,7 +167,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
       if (!finish(operation)) return;
       // The write may have happened without a reliable reply or readback.
       // Hide stale rows and require fresh state rather than replaying it.
-      const failure=nativeRouteTableFailure(error);
+      const failure=nativeRouteTableFailure(error,dialog.kind);
       setResult({scope,status:failure,refreshBeforeWrite:true});setModal(null);
       onMutation?.({kind:dialog.kind,confirmed:false,error:failure});
     }
@@ -178,6 +178,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
     denied:t('The selected identity cannot complete this route table request. Check its EC2 permissions.','現在の ID ではルートテーブルを操作できません。EC2 の権限を確認してください。'),
     'not-found':t('The selected VPC, route table, subnet or association is no longer available.','選択した VPC、ルートテーブル、サブネット、または関連付けは利用できなくなりました。'),
     'route-exists':t('This destination already has a saved route. No route was replaced.','この宛先には保存済みのルートがあります。ルートの置き換えは行っていません。'),
+    'invalid-target':t('Check that the target ID is valid for this VPC and destination.','この VPC と宛先で使用できるターゲット ID か確認してください。'),
     'invalid-route':t('A non-default destination must be outside the VPC and reserved IPv4 service range.','デフォルト以外の宛先は、VPC と予約済み IPv4 サービス範囲の外にしてください。'),
     'no-gateway':t('The internet gateway is not attached to this VPC. No route was added.','インターネットゲートウェイはこの VPC に接続されていません。ルートは追加していません。'),
     associated:t('This subnet already has an explicit association. No association was replaced.','このサブネットには既に明示的な関連付けがあります。関連付けの置き換えは行っていません。'),
@@ -247,8 +248,8 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
               disabledReason={!savedIPv4Routes(item).length&&item.localRoute?t('The local route is read-only.','ローカルルートは読み取り専用です。'):undefined}
               onClick={()=>setModal({scope,kind:'remove-route',row:item,routeSelected:'',confirm:''})}>{removeRouteLabel}</Button>
           </>}
-          {(!focusedTableId||actionView==='overview')&&<Button disabled={!ready||!canWrite||!!item.mainAssociation||!!item.associations?.length||!!item.routes?.length||!!item.gatewayRoutes?.length} ariaLabel={deleteLabel+': '+item.id}
-            disabledReason={item.mainAssociation?t('The main route table cannot be deleted.','メインルートテーブルは削除できません。'):item.routes?.length||item.gatewayRoutes?.length?t('Remove the saved IPv4 routes before deleting this table.','テーブルを削除するには保存済みの IPv4 ルートを先に削除してください。'):item.associations?.length?t('Remove the explicit associations before deleting this table.','このテーブルを削除するには明示的な関連付けを先に解除してください。'):undefined}
+          {(!focusedTableId||actionView==='overview')&&<Button disabled={!ready||!canWrite||!!item.mainAssociation||!!item.associations?.length||!!item.routes?.length||!!item.gatewayRoutes?.length||!!item.gatewayAssociations?.length} ariaLabel={deleteLabel+': '+item.id}
+            disabledReason={item.mainAssociation?t('The main route table cannot be deleted.','メインルートテーブルは削除できません。'):item.routes?.length||item.gatewayRoutes?.length?t('Remove the saved IPv4 routes before deleting this table.','テーブルを削除するには保存済みの IPv4 ルートを先に削除してください。'):item.associations?.length||item.gatewayAssociations?.length?t('Remove the explicit associations before deleting this table.','このテーブルを削除するには明示的な関連付けを先に解除してください。'):undefined}
             onClick={()=>setModal({scope,kind:'delete',row:item,confirm:''})}>{deleteLabel}</Button>}
         </SpaceBetween>;
   }

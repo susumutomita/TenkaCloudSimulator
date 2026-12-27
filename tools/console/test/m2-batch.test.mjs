@@ -7,7 +7,12 @@ const answer = body => ({ok: true, text: async () => JSON.stringify(body)});
 
 test('deployment and job actions target the selected application and carry only the AWS request fields', async () => {
   const calls = [], signal = new AbortController().signal;
+  const app = {applicationId: 'app1', status: 'Running', environmentId: 'env1', deployedVersion: {applicationVersion: 2}};
   const api = batchAPI(async (path, options) => {
+    if (options.method === 'GET') {
+      assert.equal(path, '/applications/app1');
+      return answer(app);
+    }
     assert.equal(options.method, 'POST');
     assert.equal(options.headers['X-Simulator-Service'], 'm2');
     assert.equal(options.headers['X-Simulator-Region'], 'us-east-1');
@@ -16,6 +21,9 @@ test('deployment and job actions target the selected application and carry only 
     calls.push([path, JSON.parse(options.body)]);
     return answer({});
   }, 'us-east-1', 'app1');
+  assert.equal(await api.current(app, signal), true);
+  for (const edit of [{applicationId: 'app2'}, {status: 'Stopped'}, {environmentId: 'env2'}, {deployedVersion: {applicationVersion: 1}}])
+    assert.equal(await api.current({...app, ...edit}, signal), false);
   await api.deploy(2, 'env1', signal);
   await api.start(signal);
   await api.run('file.jcl', parameters('{"OUT":"RESULT"}'), signal);

@@ -116,6 +116,7 @@ async function snapshot(request,region,vpc,options) {
       ...(item.localRoute?{localRoute:Object.freeze(item.localRoute)}:{}),
       ...(item.addedLocal?{addedLocal:Object.freeze(item.addedLocal)}:{}),
       ...(associations?{associations:Object.freeze(item.associations.map(Object.freeze))}:{}),
+      ...(item.gatewayAssociations?{gatewayAssociations:Object.freeze(item.gatewayAssociations.map(Object.freeze))}:{}),
       ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes.map(Object.freeze))}:{}),
       ...(routeLimit?{routes:Object.freeze(item.routes.map(Object.freeze))}:{})});
     rowScopes.set(row,binding);
@@ -191,7 +192,7 @@ export async function createVpcNativeRouteTable(request,region,vpc,name,clientTo
 export async function deleteVpcNativeRouteTable(request,region,vpc,table,options={}) {
   const binding=scopedTable(request,region,vpc,table,options);
   requireComplete(binding,options);
-  if (table.mainAssociation||table.associations?.length||table.routes?.length) invalid();
+  if (table.mainAssociation||table.associations?.length||table.routes?.length||table.gatewayRoutes?.length||table.gatewayAssociations?.length) invalid();
   const doc=await send(request,region,vpc,'DeleteRouteTable',{RouteTableId:table.id},options);
   if (leaf(envelope(doc,'DeleteRouteTable',['return']).get('return'))!=='true') invalid();
   const {rows,regionalIDs}=await snapshot(request,region,vpc,options);
@@ -334,6 +335,7 @@ async function confirmRoutes(request,region,vpc,table,expected,options) {
   const actual=new Map(savedIPv4Routes(next).map(route=>[route.cidr,route]));
   if (next.id!==table.id||!sameSystemRow(next,table)||next.name!==table.name||
       JSON.stringify(next.associations)!==JSON.stringify(table.associations)||
+      JSON.stringify(next.gatewayAssociations)!==JSON.stringify(table.gatewayAssociations)||
       JSON.stringify(next.addedLocal)!==JSON.stringify(table.addedLocal)||actual.size!==expected.length||
       expected.some(({cidr,gateway,state='active'})=>{
         const saved=actual.get(cidr);
@@ -352,11 +354,12 @@ async function writeRoute(request,region,vpc,table,binding,action,params,expecte
   return next;
 }
 
-export function nativeRouteTableFailure(error) {
+export function nativeRouteTableFailure(error,operation) {
   const message=error?.message??'';
   if (/^(401|403|UnauthorizedOperation|AccessDenied(?:Exception)?)(?=:|$)/.test(message) || message==='Sign in to continue.') return 'denied';
   if (/^Invalid(?:Route|RouteTableID|SubnetID|AssociationID|VpcID)\.NotFound(?=:|$)/.test(message)) return 'not-found';
   if (/^RouteAlreadyExists(?=:|$)/.test(message)) return 'route-exists';
+  if (operation==='change-route'&&/^(InvalidParameterValue|Gateway\.NotAttached|Invalid(?:GatewayID|InternetGatewayID|TransitGatewayID|VpcEndpointId)\.NotFound)(?=:|$)/.test(message)) return 'invalid-target';
   if (/^InvalidParameterValue(?=:|$)/.test(message)) return 'invalid-route';
   if (/^(Gateway\.NotAttached|InvalidInternetGatewayID\.NotFound)(?=:|$)/.test(message)) return 'no-gateway';
   if (/^DependencyViolation(?=:|$)/.test(message)) return 'dependency';

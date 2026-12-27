@@ -32,6 +32,12 @@ export default function M2Batch({request, region, applicationId, version, busy, 
   const params = parameters(text);
   const wait = busy && waiting(t);
   const unavailable = wait || (application.loading || application.error) && t('Refresh the application status first.', 'アプリケーションの状態を更新してください。');
+  const checked = action => async signal => {
+    if (!await api.current(app, signal)) {
+      throw Error(t('The application changed. Refresh status before trying again.', 'アプリケーションが変更されました。状態を更新してから再試行してください。'));
+    }
+    return action(signal);
+  };
   const refresh = () => {
     application.reload();
     environments.reload();
@@ -57,10 +63,10 @@ export default function M2Batch({request, region, applicationId, version, busy, 
           empty={t('No Micro Focus environments', 'Micro Focus 環境はありません')} onChange={({detail}) => setTarget(detail.selectedOption.value)}/>
       </FormField>
       <Button {...off(unavailable || (!version || !selected || environments.error) && t('Choose a version and environment.', 'バージョンと環境を選択してください。'))}
-        onClick={() => changes.run(signal => api.deploy(version, selected.value, signal), t('Version ' + version + ' deployed.', 'バージョン ' + version + ' をデプロイしました。'), refresh)}>
+        onClick={() => changes.run(checked(signal => api.deploy(version, selected.value, signal)), t('Version ' + version + ' deployed.', 'バージョン ' + version + ' をデプロイしました。'), refresh)}>
         {version ? t('Deploy version ', 'デプロイするバージョン: ') + version : t('Deploy version', 'バージョンをデプロイ')}</Button>
     </SpaceBetween>}
-    {app?.environmentId && <Button {...off(unavailable)} onClick={() => changes.run(running ? api.stop : api.start,
+    {app?.environmentId && <Button {...off(unavailable)} onClick={() => changes.run(checked(running ? api.stop : api.start),
       running ? t('Application stopped.', 'アプリケーションを停止しました。') : t('Application started.', 'アプリケーションを開始しました。'), refresh)}>
       {running ? t('Stop application', 'アプリケーションを停止') : t('Start application', 'アプリケーションを開始')}</Button>}
     <WriteMessage write={changes}/>
@@ -83,7 +89,7 @@ export default function M2Batch({request, region, applicationId, version, busy, 
         <Textarea rows={2} readOnly={busy} value={text} onChange={({detail}) => setText(detail.value)}/>
       </FormField>
       <Button variant="primary" {...off(unavailable || (!chosen || !params || files.error || files.loading) && t('Choose a file and check the parameters.', 'ファイルを選択してパラメーターを確認してください。'))}
-        onClick={() => changes.run(signal => api.run(file, params, signal), t('Job submitted: ', 'ジョブを送信しました: ') + file, () => executions.show(0))}>
+        onClick={() => changes.run(checked(signal => api.run(file, params, signal)), t('Job submitted: ', 'ジョブを送信しました: ') + file, () => executions.show(0))}>
         {t('Start batch job', 'バッチジョブを開始')}</Button>
     </SpaceBetween>}
     <PagedTable label={t('Batch job executions', 'バッチジョブ実行履歴')} pages={executions} rowId={job => job.executionId} rowName={job => job.executionId}
