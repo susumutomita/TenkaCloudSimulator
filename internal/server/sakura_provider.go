@@ -9,6 +9,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/apprun"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/iaas"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage"
 	"net"
 	"net/http"
@@ -151,7 +152,14 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"resources":     []string{"switch", "interface", "packetfilter", "bridge", "note", "icon", "sshkey"},
 		"authorization": "Explicit local configured owner through authenticated typed context; not Sakura IAM",
 		"storage":       "SQLite configuration metadata only; no packet, filter or script runs",
-		"unsupported":   []string{"traffic and monitoring", "routers and global addresses", "appliances", "archives and ISO images", "SSH key generation", "plan and zone lookup"},
+		"unsupported":   []string{"traffic and monitoring", "routers and global addresses", "appliances", "archives and ISO images", "SSH key generation"},
+	}
+	base["sakuraDirectory"] = map[string]any{
+		"service": "IaaS regions, zones and configuration plans", "apiVersion": "1.1", "zone": scope.Zone,
+		"endpoint":             "/_simulator/providers/sakura/cloud/zone/" + scope.Zone + "/api/cloud/1.1",
+		"operations":           iaas.DirectoryOperations(),
+		"authorization":        "Configured local owner only",
+		"availabilityReported": false,
 	}
 	base["sakuraObjectStorage"] = map[string]any{
 		"service":       "Object Storage",

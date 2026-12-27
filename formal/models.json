@@ -3914,7 +3914,7 @@
         "MarkerFailureStatus",
         "ConcreteResult"
       ],
-      "limits": "Finite validated commonActor-class mapping and HTTP admission ordering only. Realm comes from copied host Config, never a commonActor realm field. Direct mode represents valid/invalid trusted leaf embeddings, not public request-selectable modes. Not private context keys/token/session/UTF8/parser validation, DB lease/SQL/locking, all Config syntax, CLI/SDK or Go refinement.",
+      "limits": "Finite validated commonActor-class mapping and HTTP admission ordering only. For region, zone, disk plan and server plan reads, this covers the owner, marker and fixed zone checks before lookup. Realm comes from copied host Config, never a commonActor realm field. Direct mode represents valid/invalid trusted leaf embeddings, not public request-selectable modes. Not private context keys/token/session/UTF8/parser validation, DB lease/SQL/locking, all Config syntax, CLI/SDK or Go refinement.",
       "source_scope": [
         "internal/sakura/iaas/disk_http.go",
         "internal/sakura/iaas/gate.go",
@@ -3932,6 +3932,11 @@
         "internal/sakura/objectstorage/signature.go",
         "internal/sakura/objectstorage/store.go",
         "test/e2e/sakura_object_storage.py",
+        "test/e2e/sakura_sdk.py",
+        "test/sdk/sakura/network.go",
+        "internal/sakura/iaas/directory.go",
+        "internal/sakura/iaas/directory_test.go",
+        "internal/sakura/iaas/resource_http.go",
         "internal/sakura/provider.go"
       ],
       "mutants": [
@@ -21103,7 +21108,7 @@
         "CommitExact",
         "StoredIDsAndQuota"
       ],
-      "limits": "Abstract trusted-leaf metadata admission and atomic stores only. Realm equality is opaque; mount comparison is separate from HTTP marker. Not HTTP dispatch/parsing, host authentication, actual SQL/locking/crash or Go refinement, generation randomness, combined patches, collection list/query, SDK, Terraform, or real VM behavior. It does not model switches, interfaces, packet filters, bridges, notes, icons and SSH keys, their connections to each other and to servers and disks, tags, search or icon decoding: the constraints of the tables keep the connections valid, and native tests and the SDK client cover the rest, not this model.",
+      "limits": "Abstract trusted-leaf metadata admission and atomic stores only. The shared resource handler also serves static directories. Their rows and search results are outside the server store model. Realm equality is opaque; mount comparison is separate from HTTP marker. Not HTTP dispatch/parsing, host authentication, actual SQL/locking/crash or Go refinement, generation randomness, combined patches, collection list/query, SDK, Terraform, or real VM behavior. It does not model switches, interfaces, packet filters, bridges, notes, icons and SSH keys, their connections to each other and to servers and disks, tags, search or icon decoding: the constraints of the tables keep the connections valid, and native tests and the SDK client cover the rest, not this model.",
       "source_scope": [
         "internal/sakura/iaas/attachments.go",
         "internal/sakura/iaas/find.go",
