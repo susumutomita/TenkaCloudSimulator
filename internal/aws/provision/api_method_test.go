@@ -89,6 +89,44 @@ func TestGatewayMethodTemplateAndCallback(t *testing.T) {
 	}
 }
 
+func TestGatewayMethodSize(t *testing.T) {
+	template := parse(t, gatewayMethodTemplate)
+	props := fields(at(template.resources, "Read", "Properties"))
+	templates := fields(at(props, "Integration", "RequestTemplates"))
+	templates["application/json"] = ""
+	empty, err := json.Marshal(props)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := strings.Repeat("a", methodSize-len(empty))
+	templates["application/json"] = value + "a"
+	if _, err := template.Custom(Types); err == nil {
+		t.Fatal("accepted over 64 KiB of submitted properties")
+	}
+	templates["application/json"] = value
+	ids, err := template.Custom(Types)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := template.Render(Types, nil, ids, "topic", "Library", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback := fields(at(decoded(t, rendered), "Resources", "Read", "Properties"))
+	callback["RestApiId"], callback["ResourceId"] = "api1", "part2"
+	data, err := json.Marshal(callback)
+	if err != nil || len(data) <= methodSize {
+		t.Fatalf("expected additional callback fields: %d bytes, %v", len(data), err)
+	}
+	got, err := ParseMethod(data)
+	if err != nil || got.Integration.RequestTemplates["application/json"] != value {
+		t.Fatalf("lost the 64 KiB method during delivery: %v", err)
+	}
+	if _, err := ParseMethod(append(data, bytes.Repeat([]byte(" "), methodCallbackSize+1-len(data))...)); err == nil {
+		t.Fatal("accepted oversized callback")
+	}
+}
+
 func TestGatewayMethodRefusesUnsupportedTemplates(t *testing.T) {
 	for from, to := range map[string]string{
 		"ResourceId: !Ref Part":                "ResourceId: external",

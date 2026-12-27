@@ -18,6 +18,9 @@ const (
 	MethodResponseLimit = 16
 	methodSize          = 64 << 10
 	methodMapLimit      = 64
+	// The callback includes the topic ARN, seal, resolved IDs and possibly
+	// quoted booleans. Keep its wire limit separate from the template limit.
+	methodCallbackSize = 2 * methodSize
 )
 
 // Method is the supported part of AWS::ApiGateway::Method. Its JSON names
@@ -87,7 +90,7 @@ func (t *Template) method(properties map[string]any) (Method, error) {
 // ParseMethod checks the resolved properties of an already authenticated
 // callback. Only the template step may introduce ServiceToken and TenkaSeal.
 func ParseMethod(data []byte) (Method, error) {
-	if len(data) > methodSize || !json.Valid(data) {
+	if len(data) > methodCallbackSize || !json.Valid(data) {
 		return Method{}, errors.New("invalid or oversized API method properties")
 	}
 	p, err := decode(data)

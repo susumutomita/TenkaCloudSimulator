@@ -1062,7 +1062,9 @@ The supported properties are bounded as follows.
   `ResponseModels` and `ResponseParameters`.
 * Each response list holds up to 16 unique status strings from 100 through 599.
   Each integration response must have a method response with that status.
-  Maps have up to 64 entries and method properties must fit in 64 KiB.
+  Maps have up to 64 entries. Submitted method properties must fit in
+  64 KiB. The resolved callback properties have a separate 128 KiB limit
+  to allow for the service token, seal and reference expansion.
   Settings other than the two references must be literal. Unsupported properties
   fail validation. This option covers stack configuration only.
 

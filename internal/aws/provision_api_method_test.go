@@ -12,6 +12,29 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
+func TestGatewayMethodUnconfirmedCreate(t *testing.T) {
+	m := provision.Method{RestApiId: "api", ResourceId: "books", HttpMethod: "GET", AuthorizationType: "NONE", Integration: provision.MethodIntegration{Type: "MOCK"}}
+	f := newFakeEmulator(t)
+	f.more = func(w http.ResponseWriter, r *http.Request, op string, _ url.Values, _ []byte) bool {
+		switch op {
+		case "PUT " + gatewayPath(m):
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "GET " + gatewayPath(m):
+			// The first write succeeded or a competing writer created it.
+			fmt.Fprint(w, `{"httpMethod":"GET","authorizationType":"NONE"}`)
+		default:
+			t.Errorf("unexpected operation after unconfirmed write: %s", op)
+		}
+		return true
+	}
+	target := gatewayTarget{deployChannel(t, f).emulator, "us-east-1", m}
+	wanted := desiredGateway(m)
+	err := target.apply(t.Context(), nil, wanted, gatewayWrites(nil, wanted), gatewayWrites(wanted, nil))
+	if err == nil || !strings.Contains(err.Error(), "previous method could not be confirmed") {
+		t.Fatalf("did not report uncertain state: %v", err)
+	}
+}
+
 // The loopback SDK exercise checks a successful path replacement and response
 // updates. Here fail after PutIntegration has discarded the previous mapping.
 func TestGatewayMethodRestoresResponsesAndChecksTheOwner(t *testing.T) {

@@ -240,8 +240,8 @@ func (g gatewayTarget) apply(ctx context.Context, before, after *gatewayState, c
 		return len(steps), err
 	}
 	written, err := run(calls, after)
-	if err == nil || written == 0 || after == nil {
-		return err
+	if err == nil {
+		return nil
 	}
 	restore := func() error {
 		live, e := g.read(ctx)
@@ -251,7 +251,10 @@ func (g gatewayTarget) apply(ctx context.Context, before, after *gatewayState, c
 		if live.matches(before) {
 			return nil
 		}
-		if live == nil {
+		// A failed first write may have taken effect, but we cannot
+		// distinguish that from a competing writer. Never adopt or
+		// delete an unconfirmed creation, or recreate a deleted method.
+		if written == 0 || after == nil || live == nil {
 			return errMissing
 		}
 		recovery := gatewayWrites(live, before)
