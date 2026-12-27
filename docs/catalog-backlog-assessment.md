@@ -104,9 +104,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 - Collision: all five models share route `POST /tags?operation=tag-resource`, `.../untag-resource` and `GET /tags`; the engine resolves a shared signing name by route literals only, so tagging is ambiguous. Bind tag ops in at most one model or add disambiguation (B feature).
 - Note docs/coverage-assessment.md says #90 "is served" but selection.json has no chime model.
 
-### #91 Amazon Connect Decisions — D
-- No botocore model exists (`connectdecisions`, no `decision` service in the 1.41.6 list). Add to the "no public API" table.
-- Update, 2026-12-25: the official documentation uses the API of AWS Supply Chain, which the pinned release has as `supplychain` (signing `scn`). It is [served](aws-supplychain.md). It has no operation for decisions.
+### #91 Amazon Connect Decisions
+- The [AWS Supply Chain API](aws-supplychain.md) uses `supplychain` (signing `scn`). A [local operator view](aws-supplychain.md#track-a-shortage-in-amazon-connect-decisions) tracks shortages and actions against the imported inventory. The public SDK has no decision operations. There is no external order handling or forecasting.
 
 ### #100 Amazon WorkMail — A (organization-scoped configuration)
 - workmail / json / target `WorkMailService`, signing `workmail` (workmailmessageflow is a data plane).
