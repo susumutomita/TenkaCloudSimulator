@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType, recordType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType, recordType, tableType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -70,7 +70,8 @@ type Template struct {
 	document  map[string]any
 	resources map[string]any
 	region    string
-	kept      map[string]map[string]any // the properties that a web ACL keeps, by logical ID
+	kept      map[string]map[string]any // the properties that a resource with a helper keeps, by logical ID
+	physical  map[string]string         // the IDs of the resources that the stack has, by logical ID
 }
 
 // ErrDuplicate reports a key that two parsers could read differently.
@@ -97,7 +98,7 @@ func Parse(source []byte, region string) (*Template, error) {
 	if !ok {
 		return nil, errors.New("template has no Resources")
 	}
-	return &Template{source: source, document: document, resources: resources, region: region}, nil
+	return &Template{source: source, document: document, resources: resources, region: region, kept: map[string]map[string]any{}}, nil
 }
 
 // Keep names the caller's own text, if it is not the one that Parse got. Original
@@ -817,7 +818,7 @@ func retains(properties map[string]any) bool {
 // Succeeds reports whether an update needs Succeed.
 func (t *Template) Succeeds() bool {
 	found := t.generates()
-	_ = t.each([]string{poolType, deploymentType, webACLType}, func(_, kind string, _, properties map[string]any) error {
+	_ = t.each([]string{poolType, deploymentType, webACLType, tableType}, func(_, kind string, _, properties map[string]any) error {
 		found = found || kind != poolType || !decidesMFA(properties)
 		return nil
 	})
@@ -828,7 +829,7 @@ func (t *Template) Succeeds() bool {
 // undo.
 func (t *Template) Managed() bool {
 	found := false
-	_ = t.each([]string{MFAType, deploymentType, WebACLSettingsType}, func(_, _ string, _, properties map[string]any) error {
+	_ = t.each(append(slices.Collect(maps.Keys(helpers)), deploymentType), func(_, _ string, _, properties map[string]any) error {
 		found = found || properties[sealProperty] != nil
 		return nil
 	})
@@ -843,21 +844,16 @@ func (t *Template) Managed() bool {
 //   - A bucket deployment changes its owner only if both templates keep the files
 //     of a deployment that ends. The end of the old one could otherwise delete
 //     the files of the new one.
-//   - A web ACL with a helper stays with Tenka. The emulator does not know its
-//     settings.
+//   - A web ACL or a table with a helper stays with Tenka. The emulator
+//     does not know what the helper changed.
 func (t *Template) Succeed(present []byte, selected []string) error {
 	old, unread := Parse(present, t.region)
 	if unread != nil {
 		old = &Template{} // Render did not write it, so Tenka owns nothing in it.
 	}
 	if t.generates() {
-		if err := old.each([]string{MFAType, deploymentType, WebACLSettingsType}, func(id, kind string, _, properties map[string]any) error {
-			switch kind {
-			case MFAType:
-				id = strings.TrimSuffix(id, MFASuffix)
-			case WebACLSettingsType:
-				id = strings.TrimSuffix(id, WebACLSettingsSuffix)
-			}
+		if err := old.each(append(slices.Collect(maps.Keys(helpers)), deploymentType), func(id, kind string, _, properties map[string]any) error {
+			id = strings.TrimSuffix(id, helpers[kind])
 			if properties[sealProperty] != nil && t.resources[id] == nil {
 				return fmt.Errorf("the template generates resources with a function, and %s could be one of them, without what Tenka did for it. State it under its own name, or generate no resource in this update", id)
 			}
@@ -866,7 +862,7 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 			return err
 		}
 	}
-	return t.each([]string{poolType, deploymentType, webACLType}, func(id, kind string, resource, properties map[string]any) error {
+	return t.each([]string{poolType, deploymentType, webACLType, tableType}, func(id, kind string, resource, properties map[string]any) error {
 		owned := slices.Contains(selected, kind)
 		before := fields(old.resources[id])
 		switch {
@@ -874,9 +870,13 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 			return fmt.Errorf("cannot read the present template of the stack: %w", unread)
 		case before["Type"] != kind:
 			return nil
-		case kind == webACLType:
-			if !owned && fields(old.resources[id+WebACLSettingsSuffix])["Type"] == WebACLSettingsType {
-				return errors.New("tenka changed the settings of this web ACL, so the emulator does not know them. Give AWS::WAFv2::WebACL to tenka in the policy again, or remove the web ACL")
+		case kind != poolType && kind != deploymentType:
+			helper, noun := WebACLSettingsType, "web ACL"
+			if kind == tableType {
+				helper, noun = TableIndexesType, "table"
+			}
+			if !owned && fields(old.resources[id+helpers[helper]])["Type"] == helper {
+				return fmt.Errorf("tenka changed the settings of this %s, so the emulator does not know them. Give %s to tenka in the policy again, or remove the %[1]s", noun, kind)
 			}
 			return nil
 		case kind == deploymentType:
@@ -1035,6 +1035,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 				// then gets these settings again.
 				"Before": settings(t.kept[id]),
 			}}
+		case tableType:
+			suffix, added = TableIndexesSuffix, t.keepIndexes(id, topic, resource, properties)
 		case methodType, urlType, loggingType, pipelineType, ruleType:
 			kind := map[any]string{methodType: MethodType, urlType: FunctionURLType, loggingType: WebACLLoggingType, pipelineType: PipelineType, ruleType: NotificationRuleType}[resource["Type"]]
 			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)

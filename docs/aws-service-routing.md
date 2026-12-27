@@ -471,6 +471,7 @@ needs. If a template names a hosted zone that the account has in AWS,
 | `AWS::CodeStarNotifications::NotificationRule` | [Notifications of a pipeline](aws-codepipeline.md#events-and-notifications), because the emulator has no such service |
 | `AWS::CodeBuild::Project` | Numbers and booleans in place of text, for example from a parameter, which the emulator refuses |
 | `AWS::Route53::RecordSet` | [Another spelling of the name](#records-with-the-same-name) for an `AAAA` record next to an `A` record, and for every other pair with the same name |
+| `AWS::DynamoDB::Table` that exists | [Changes of its global secondary indexes](#change-the-indexes-of-a-table-that-exists), which the emulator's CloudFormation refuses although its DynamoDB API can make them |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -771,6 +772,7 @@ permissions.
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
+| Changed indexes of a table | `dynamodb:UpdateTable` on the table |
 | Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
 | Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
@@ -801,8 +803,9 @@ value of a parameter.
 To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
 `AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.
-`AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
-stack. With another owner, the next update is refused.
+`AWS::WAFv2::WebACL` and `AWS::DynamoDB::Table` stay with Tenka once an update has
+changed the settings of a web ACL or the indexes of a table. With another owner, the
+next update of the stack is refused.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -811,8 +814,8 @@ reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
-resources, or has a bucket deployment, a web ACL or a user pool that can lack an
-MFA property. A simulator without these statements does it for every update that
+resources, or has a bucket deployment, a web ACL, a table or a user pool that can lack
+an MFA property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
@@ -1030,6 +1033,26 @@ refused, and the web ACL stays as it is:
 
 A change that somebody makes through the WAF API stays until the next update that
 changes the settings in the template. That update replaces it.
+
+### Change the indexes of a table that exists
+
+The emulator's CloudFormation creates a table with its global secondary indexes and
+refuses every later change of them. If a policy gives `AWS::DynamoDB::Table` to Tenka, an
+update can create, delete and change an index. The table and its items stay.
+
+The first such update adds the resource `<logical ID>TenkaIndexes` of the type
+`Custom::TenkaTableIndexes`. It changes the indexes through the DynamoDB API of the
+emulator. For the emulator's CloudFormation the table keeps the indexes of its creation.
+The table waits for the extra resource, so whatever depends on it finds the new indexes
+active. The extra resource stays until the table ends, also if the first indexes come
+back.
+
+- As in AWS, one update can create or delete one index of a table, and it can change
+  only the capacity of an index that stays.
+- `AttributeDefinitions` moves together with the indexes. `ContributorInsightsSpecification`
+  and `ResourcePolicy` of an index cannot change. Such an update is refused.
+- An update that changes the key, the name or the local secondary indexes of a table
+  replaces it. The emulator does that alone.
 
 ### Update stacks with long API paths
 

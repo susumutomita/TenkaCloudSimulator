@@ -160,7 +160,6 @@ func (t *Template) CountLocalHosts(selected []string) (changed bool) {
 // update could change. arns reads the ARNs of the WAF resources that the stack
 // has now, by logical ID.
 func (t *Template) KeepWebACLs(now, was Values, arns func() (map[string]string, error)) (changed []string, err error) {
-	t.kept = map[string]map[string]any{}
 	old := was.template.resources
 	err = t.each([]string{webACLType}, func(id, _ string, _, properties map[string]any) (err error) {
 		before, helper := fields(old[id]), fields(old[id+WebACLSettingsSuffix])
