@@ -169,7 +169,7 @@ export function ConnectDecisions({request, region, onSaving}) {
     description={t('Track stock below target in the local stock_risks dataset. Recording an action creates no orders or transfers.',
       'ローカルの stock_risks データセットで目標を下回った在庫を確認できます。操作を記録しても発注や在庫移動は行いません。')}
     actions={<SpaceBetween direction="horizontal" size="s" alignItems="center">
-      <Link href="/_simulator/docs/connect-decisions.html">{t('API reference','API リファレンス')}</Link>
+      <Link href="/_simulator/docs/connect-decisions.html">{t('Local API reference','ローカル API リファレンス')}</Link>
       <Button iconName="refresh" ariaLabel={t('Refresh','更新')} loading={!board} disabled={!!pending}
         onClick={() => setSelection({id:selected?.instanceId ?? selection.id})}/>
     </SpaceBetween>}>

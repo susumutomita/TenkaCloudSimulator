@@ -145,7 +145,7 @@ def browser(team, path, initial, update):
         completed = insight(team, path, 'Completed', 9)
 
         page.set_viewport_size({'width': 1440, 'height': 900})
-        href = page.get_by_role('link', name='API reference', exact=True).get_attribute('href')
+        href = page.get_by_role('link', name='Local API reference', exact=True).get_attribute('href')
         assert href == '/_simulator/docs/connect-decisions.html'
         page.goto(team.endpoint + href)
         page.get_by_text('ListInstances', exact=True).first.click()

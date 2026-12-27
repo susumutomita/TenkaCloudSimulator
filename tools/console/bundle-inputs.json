@@ -59022,7 +59022,7 @@
       "format": "esm"
     },
     "src/connect-decisions.jsx": {
-      "bytes": 11445,
+      "bytes": 11464,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -65768,7 +65768,7 @@
           "bytesInOutput": 4394
         },
         "src/connect-decisions.jsx": {
-          "bytesInOutput": 10072
+          "bytesInOutput": 10103
         },
         "src/repostspace-member.jsx": {
           "bytesInOutput": 8660
@@ -65804,7 +65804,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5638307
+      "bytes": 5638338
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
