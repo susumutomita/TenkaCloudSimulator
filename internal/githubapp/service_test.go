@@ -37,7 +37,7 @@ func TestInstallationBoundary(t *testing.T) {
 			t.Errorf("unexpected Forgejo read %s", r.URL.Path)
 		}
 	})
-	now := time.Unix(1800000000, 0)
+	now := time.Unix(1800000000, 999_000_000)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestInstallationBoundary(t *testing.T) {
 	b := &installation{ID: 2, Account: account{Login: "publisher", ID: 20, Type: "User"}}
 	b.Repos = []repository{{ID: 21, Owner: b.Account, Name: "books", FullName: "publisher/books"}}
 	s := &service{forge: f, id: 99, client: "client", key: &key.PublicKey, installations: []*installation{a, b},
-		user: a, userDigest: sha256.Sum256([]byte(user)), now: func() time.Time { return now }, ttl: time.Minute, tokens: map[[32]byte]*grant{}}
+		user: a, userDigest: sha256.Sum256([]byte(user)), now: func() time.Time { return now }, ttl: time.Second, tokens: map[[32]byte]*grant{}}
 	sign := func(issuer any, offset int64) string {
 		t.Helper()
 		raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"iss": issuer, "iat": now.Unix() - 60, "exp": now.Unix() + offset}).SignedString(key)
@@ -112,9 +112,10 @@ func TestInstallationBoundary(t *testing.T) {
 		t.Fatal("expected exactly one successful revocation")
 	}
 	call(first, "GET", repo, "", 401)
+	now = now.Add(time.Second - time.Nanosecond)
 	call(second, "GET", repo, "", 200)
 	replaced.Store(true)
 	call(second, "GET", repo, "", 502)
-	now = now.Add(time.Minute)
+	now = now.Add(time.Nanosecond)
 	call(second, "GET", repo, "", 401)
 }

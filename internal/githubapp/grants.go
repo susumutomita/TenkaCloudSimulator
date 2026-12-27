@@ -254,7 +254,7 @@ func selectGrant(in *installation, r io.Reader) *grant {
 func (s *service) issue(g *grant) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now().UTC().Truncate(time.Second)
+	now := s.now().UTC()
 	for k, v := range s.tokens {
 		if !now.Before(v.expires) {
 			delete(s.tokens, k)
