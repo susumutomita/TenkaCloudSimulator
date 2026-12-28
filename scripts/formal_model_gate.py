@@ -1504,7 +1504,7 @@ REQUIRED_SOURCE_SCOPES['GuestCommandLifecycle'] = {'internal/workload/qga/protoc
 BASE_MODELS.add('CFNNativeIAMTransaction')
 BASE_INVARIANTS['CFNNativeIAMTransaction'] = {'FailureAtomic', 'SingleRole', 'PendingFrame', 'PeerFrame', 'FinalCleanupACK', 'TypeOK', 'ZeroPolicyImplicitDeny', 'RequestedStateACK', 'AdmissionSound'}
 REQUIRED_MUTANTS['CFNNativeIAMTransaction'] = {'BypassSupported', 'PublishPendingWrite', 'CommitPeerMutation', 'BypassRoleGeneration', 'BypassActionAllowed', 'SkipCapturedIdentity', 'BypassCanonicalOwner', 'SkipRequestedMetadata', 'SkipRequestedPolicies', 'SkipFinalPhysicalACK', 'TrustObservedFingerprint', 'BypassPassAllowed', 'BypassNoExternalDependency', 'CommitRefusal', 'SkipRequestedMembership', 'BypassProfileGeneration', 'BypassNative'}
-REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'] = {'internal/aws/cloudformation_conditions_link.go', 'internal/aws/s3_cloudformation.go', 'internal/aws/iam_instance_profiles.go', 'internal/aws/iam_roles.go', 'internal/aws/cloudformation.go', 'internal/aws/iam_cloudformation.go'}
+REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'] = {'internal/aws/iam_policy_cloudformation.go', 'internal/aws/cloudformation_conditions_link.go', 'internal/aws/s3_cloudformation.go', 'internal/aws/iam_instance_profiles.go', 'internal/aws/iam_roles.go', 'internal/aws/cloudformation.go', 'internal/aws/iam_cloudformation.go'}
 
 BASE_MODELS.add('IAMBuiltinPinTransaction')
 BASE_INVARIANTS['IAMBuiltinPinTransaction'] = {'NormalRequestCompletes', 'AdmissionSound', 'RetiredRoleFinalACK', 'PinPreserved', 'CustomerFrame', 'PendingFrame', 'AggregateExact', 'RequestedStateACK', 'FailureAtomic', 'TypeOK', 'RequestedAttachmentACK'}
@@ -2305,6 +2305,7 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'internal/workload/qmp/protocol.go',
                                              'internal/aws/cloudformation_instance.go',
                                              'internal/aws/ec2_instance_cloudformation.go',
+                                             'tools/stack-user-data/main.go',
                                              'internal/aws/ec2_web.go',
                                              'internal/aws/ec2_network.go',
                                              'internal/aws/ec2_network_actor.go',

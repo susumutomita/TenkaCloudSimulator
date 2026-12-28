@@ -36,6 +36,12 @@ func TestPolicyConditionDecoderRefusesMalformedShapes(t *testing.T) {
 	}
 }
 
+// matches evaluates conditions against a complete context.
+func (c PolicyConditions) matches(values PolicyContext) bool {
+	met, evaluated := c.evaluate(values, func(string) bool { return true })
+	return met && evaluated
+}
+
 func TestPolicyConditionsMatchOnlyWhenValidAndUnambiguous(t *testing.T) {
 	ctx := PolicyContext{"aws:userid": "alice"}
 	if !(PolicyConditions{"StringLike": {"aws:userid": {"${aws:userid}"}}}).matches(ctx) || (PolicyConditions{"StringLike": {"aws:userid": {"x-*"}}}).matches(ctx) {

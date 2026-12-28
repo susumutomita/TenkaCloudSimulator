@@ -743,6 +743,8 @@
                       "DeleteRolePolicy",
                       "ListRolePolicies",
                       "UpdateAssumeRolePolicy",
+                      "PutRolePermissionsBoundary",
+                      "DeleteRolePermissionsBoundary",
                       "CreateInstanceProfile",
                       "GetInstanceProfile",
                       "ListInstanceProfiles",
@@ -1236,6 +1238,23 @@
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor",
                     "PolicyArn": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "PutRolePermissionsBoundary": {
+                  "summary": "PutRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "PutRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor",
+                    "PermissionsBoundary": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "DeleteRolePermissionsBoundary": {
+                  "summary": "DeleteRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "DeleteRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor"
                   }
                 },
                 "DetachRolePolicy": {
@@ -5334,6 +5353,12 @@
                         "type": "integer",
                         "minimum": 3600,
                         "maximum": 43200
+                      },
+                      "PermissionsBoundary": {
+                        "type": "string",
+                        "description": "The ARN of a local customer policy or of a supported AWS-managed policy.",
+                        "minLength": 20,
+                        "maxLength": 2048
                       }
                     }
                   },
@@ -5608,6 +5633,71 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 1000
+                      }
+                    }
+                  },
+                  {
+                    "title": "PutRolePermissionsBoundary",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "RoleName",
+                      "PermissionsBoundary"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "const": "PutRolePermissionsBoundary",
+                        "default": "PutRolePermissionsBoundary"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "const": "2010-05-08",
+                        "default": "2010-05-08"
+                      },
+                      "RoleName": {
+                        "type": "string",
+                        "description": "IAM action-specific field; unsupported fields fail explicitly.",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-zA-Z0-9_-]+$"
+                      },
+                      "PermissionsBoundary": {
+                        "type": "string",
+                        "description": "The ARN of a local customer policy or of a supported AWS-managed policy.",
+                        "minLength": 20,
+                        "maxLength": 2048
+                      }
+                    }
+                  },
+                  {
+                    "title": "DeleteRolePermissionsBoundary",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "RoleName"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "const": "DeleteRolePermissionsBoundary",
+                        "default": "DeleteRolePermissionsBoundary"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "const": "2010-05-08",
+                        "default": "2010-05-08"
+                      },
+                      "RoleName": {
+                        "type": "string",
+                        "description": "IAM action-specific field; unsupported fields fail explicitly.",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-zA-Z0-9_-]+$"
                       }
                     }
                   },
@@ -6700,6 +6790,23 @@
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor",
                     "PolicyArn": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "PutRolePermissionsBoundary": {
+                  "summary": "PutRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "PutRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor",
+                    "PermissionsBoundary": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "DeleteRolePermissionsBoundary": {
+                  "summary": "DeleteRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "DeleteRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor"
                   }
                 },
                 "DetachRolePolicy": {

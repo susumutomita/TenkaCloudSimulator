@@ -60,7 +60,7 @@ func serviceRolePolicy(ctx context.Context, tx *sql.Tx, roleARN, service string,
 	if err != nil {
 		return core.Policy{}, err
 	}
-	return core.ParsePolicy([]byte(document))
+	return core.ParseRolePolicy([]byte(document))
 }
 
 // serviceRoleCode reads a code package from the native S3 store with what the

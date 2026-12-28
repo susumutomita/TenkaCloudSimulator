@@ -250,7 +250,11 @@ func createStackIAM(tx *sql.Tx, record StackRecord, r *StackResource) error {
 	if err := iamExactlyOne(tx.Exec("INSERT INTO aws_cfn_ownership VALUES(?,?,?,?)", stackResourceNamespace(record.Region, r.Type), r.Type, r.PhysicalID, record.ID)); err != nil {
 		return err
 	}
-	if r.Type == "AWS::IAM::Role" {
+	if r.Type == stackManagedPolicy {
+		if err := createStackManagedPolicy(ctx, tx, r); err != nil {
+			return err
+		}
+	} else if r.Type == "AWS::IAM::Role" {
 		trust, err := json.Marshal(r.Properties["AssumeRolePolicyDocument"])
 		if err != nil {
 			return err
@@ -351,10 +355,14 @@ func iamCFNHash(value any) string {
 	return hex.EncodeToString(sum[:])
 }
 func stackIAMFingerprint(tx *sql.Tx, r StackResource) (string, string, bool, error) {
-	if r.NativeIAM == nil || r.Type != "AWS::IAM::Role" && r.Type != "AWS::IAM::InstanceProfile" {
+	if r.NativeIAM == nil || r.Type != "AWS::IAM::Role" && r.Type != "AWS::IAM::InstanceProfile" && r.Type != stackManagedPolicy {
 		return "", "", false, fmt.Errorf("invalid native IAM resource marker")
 	}
 	ctx := context.Background()
+	if r.Type == stackManagedPolicy {
+		metadata, state, deleted, err := stackManagedPolicyState(ctx, tx, r)
+		return iamCFNHash(metadata), iamCFNHash(state), deleted, err
+	}
 	var deleted int
 	var metadata any
 	var rowsQuery string
@@ -454,6 +462,10 @@ func checkStackIAM(tx *sql.Tx, record StackRecord, phase string) error {
 			if r.Type == "AWS::IAM::Role" {
 				query = "SELECT (SELECT count(*) FROM aws_iam_role_policies WHERE role_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE role_name=?)+(SELECT count(*) FROM identity_policies WHERE lower(name)=lower(?))+(SELECT count(*) FROM aws_iam_instance_profile_roles WHERE role_name=?)"
 				args = []any{r.PhysicalID, r.PhysicalID, r.PhysicalID, r.PhysicalID}
+			} else if r.Type == stackManagedPolicy {
+				name := strings.TrimPrefix(r.PhysicalID, iamManagedPrefix)
+				query = "SELECT (SELECT count(*) FROM aws_iam_managed_policy_versions WHERE policy_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE policy_name=?)+(SELECT count(*) FROM aws_iam_role_boundaries WHERE policy_name=?)"
+				args = []any{name, name, name}
 			}
 			if err = tx.QueryRow(query, args...).Scan(&children); err != nil {
 				return err
@@ -473,6 +485,9 @@ func deleteStackIAM(tx *sql.Tx, r StackResource) error {
 	}
 	if retired {
 		return nil
+	}
+	if r.Type == stackManagedPolicy {
+		return iamDeleteManagedPolicyTx(ctx, tx, r.PhysicalID)
 	}
 	if r.Type == "AWS::IAM::InstanceProfile" {
 		if r.NativeIAM.RoleName != "" {

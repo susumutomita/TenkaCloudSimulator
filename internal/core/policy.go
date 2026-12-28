@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -60,6 +61,10 @@ func (s *Statements) UnmarshalJSON(data []byte) error {
 type Policy struct {
 	Version   string     `json:"Version"`
 	Statement Statements `json:"Statement"`
+	// Boundary holds the statements of the permissions boundary of a role. A
+	// provider writes it into the combined policy that it saves for the role; no
+	// document of a user can contain it. An action is allowed only if both allow it.
+	Boundary Statements `json:"Boundary,omitempty"`
 }
 
 func strictJSON(data []byte, target any) error {
@@ -76,15 +81,33 @@ func strictJSON(data []byte, target any) error {
 	}
 	return nil
 }
+
+// ParsePolicy reads the document of a user.
 func ParsePolicy(data []byte) (Policy, error) {
+	var document struct {
+		Version   string
+		Statement Statements
+	}
+	if err := strictJSON(data, &document); err != nil {
+		return Policy{}, fmt.Errorf("unsupported or invalid policy: %w", err)
+	}
+	return Policy{Version: document.Version, Statement: document.Statement}.checked()
+}
+
+// ParseRolePolicy reads the combined policy that a provider saved for a role.
+func ParseRolePolicy(data []byte) (Policy, error) {
 	var p Policy
 	if err := strictJSON(data, &p); err != nil {
 		return p, fmt.Errorf("unsupported or invalid policy: %w", err)
 	}
-	if p.Version != "2012-10-17" || len(p.Statement) == 0 || len(p.Statement) > 100 {
+	return p.checked()
+}
+
+func (p Policy) checked() (Policy, error) {
+	if p.Version != "2012-10-17" || len(p.Statement) == 0 || len(p.Statement) > 100 || len(p.Boundary) > 100 || p.Boundary != nil && len(p.Boundary) == 0 {
 		return p, fmt.Errorf("use Version 2012-10-17 and 1–100 identity-policy statements")
 	}
-	for _, s := range p.Statement {
+	for _, s := range slices.Concat(p.Statement, p.Boundary) {
 		if s.Effect != "Allow" && s.Effect != "Deny" {
 			return p, fmt.Errorf("Effect must be Allow or Deny")
 		}
@@ -127,43 +150,104 @@ func Evaluate(policy Policy, action, resource string) string {
 // EvaluateWithContext accepts only provider-derived context, never request-supplied
 // tags or a caller-selected user ID. Missing context does not satisfy conditions.
 //
-// nil means the provider has not implemented trusted context, so conditions and
-// variables cannot be evaluated; neither can the invalid ones of a typed policy.
-// A policy with such a part grants nothing, and a Deny that applies if that part
-// is met is an explicit deny. The caller may combine the decision with a grant
-// from elsewhere, such as a resource policy, which only an explicit deny stops.
+// nil means the provider has not implemented trusted context, so no condition or
+// variable can be evaluated. Every other context is complete: a key that is not
+// in it is absent from the request.
 func EvaluateWithContext(policy Policy, action, resource string, values PolicyContext) string {
-	allowed, evaluated := false, true
-	for _, s := range policy.Statement {
-		aMatch, rMatch, met := false, false, s.Condition.matches(values)
-		for _, a := range s.Action {
-			if strings.Contains(a, "${") {
-				a, evaluated = policyVariable.ReplaceAllLiteralString(a, "*"), false
-			}
-			aMatch = aMatch || wildcard(strings.ToLower(a), strings.ToLower(action))
-		}
-		for _, r := range s.Resource {
-			if !supportedPolicyVariables(r) || values == nil && strings.Contains(r, "${") {
-				r, evaluated = policyVariable.ReplaceAllLiteralString(r, "*"), false
-			}
-			rMatch = rMatch || policyValueMatch(r, resource, values, true)
-		}
-		if s.Condition.validate() != nil || values == nil && s.Condition != nil {
-			met, evaluated = true, false
-		}
-		if aMatch && rMatch && met {
-			if s.Effect == "Deny" {
-				return "explicitDeny"
-			}
-			if s.Effect == "Allow" {
-				allowed = true
-			}
+	return evaluate(policy, action, resource, values, func(string) bool { return values != nil })
+}
+
+// EvaluateKnown is for a provider that knows some keys of a request: those in
+// values, and those in absent, which the request does not have. Any other key is
+// unknown.
+func EvaluateKnown(policy Policy, action, resource string, values PolicyContext, absent ...string) string {
+	return evaluate(policy, action, resource, values, func(key string) bool {
+		_, found := contextValue(values, key)
+		return found || slices.ContainsFunc(absent, func(name string) bool { return strings.EqualFold(name, key) })
+	})
+}
+
+// evaluate decides each statement by itself. One whose action, resource or known
+// condition keys do not fit does not apply, whatever else it contains. If it may
+// apply but an unknown key or an unsupported part decides that, an Allow grants
+// nothing and a Deny is an explicit deny. So an allowed request is allowed for
+// every value of what is unknown. The caller may combine the decision with a grant
+// from elsewhere, such as a resource policy, which only an explicit deny stops.
+func evaluate(policy Policy, action, resource string, values PolicyContext, known func(string) bool) string {
+	decision := decide(policy.Statement, action, resource, values, known)
+	if policy.Boundary != nil && decision != "explicitDeny" {
+		if limit := decide(policy.Boundary, action, resource, values, known); limit != "allowed" {
+			return limit
 		}
 	}
-	if allowed && evaluated {
+	return decision
+}
+
+// About keeps the statements that can apply to one action. It is for a caller that
+// asks about that action and many resources: the decisions are the same.
+func (p Policy) About(action string) Policy {
+	keep := func(statements Statements) Statements {
+		kept := Statements{}
+		for _, s := range statements {
+			if patterns := actionFit(s.Action, action); patterns.does {
+				s.Action = StringList{action}
+				kept = append(kept, s)
+			} else if patterns.may {
+				kept = append(kept, s)
+			}
+		}
+		return kept
+	}
+	about := Policy{Version: p.Version, Statement: keep(p.Statement)}
+	if p.Boundary != nil {
+		about.Boundary = keep(p.Boundary)
+	}
+	return about
+}
+
+func actionFit(patterns StringList, action string) (f fit) {
+	for _, a := range patterns {
+		pattern := policyVariable.ReplaceAllLiteralString(a, "*")
+		f.add(wildcard(strings.ToLower(pattern), strings.ToLower(action)), pattern == a)
+	}
+	return f
+}
+
+func decide(statements Statements, action, resource string, values PolicyContext, known func(string) bool) string {
+	allowed := false
+	for _, s := range statements {
+		met, sure := s.Condition.evaluate(values, known)
+		actions, resources := actionFit(s.Action, action), fit{}
+		for _, r := range s.Resource {
+			evaluated := !strings.Contains(r, "${") || supportedPolicyVariables(r) && known("aws:userid")
+			if !evaluated {
+				r = policyVariable.ReplaceAllLiteralString(r, "*")
+			}
+			resources.add(policyValueMatch(r, resource, values, true), evaluated)
+		}
+		if !met || !actions.may || !resources.may {
+			continue
+		}
+		if s.Effect == "Deny" {
+			return "explicitDeny"
+		}
+		if s.Effect == "Allow" && sure && actions.does && resources.does {
+			allowed = true
+		}
+	}
+	if allowed {
 		return "allowed"
 	}
 	return "implicitDeny"
+}
+
+// fit is what a list of patterns says about one name: one of them may cover it,
+// or one of them does.
+type fit struct{ may, does bool }
+
+func (f *fit) add(match, evaluated bool) {
+	f.may = f.may || match
+	f.does = f.does || match && evaluated
 }
 
 // policyVariable matches a policy variable, also one that is not closed.
@@ -241,7 +325,7 @@ func (i *Identities) PolicyContext(ctx context.Context, name string) (Policy, bo
 	if err != nil {
 		return Policy{}, false, err
 	}
-	p, err := ParsePolicy(data)
+	p, err := ParseRolePolicy(data)
 	return p, err == nil, err
 }
 func (i *Identities) Names() ([]string, error) {
@@ -259,6 +343,19 @@ func (i *Identities) Names() ([]string, error) {
 		names = append(names, name)
 	}
 	return names, rows.Err()
+}
+
+// DecisionKnown is DecisionContext for a provider that knows some condition keys
+// of the request. See EvaluateKnown.
+func (i *Identities) DecisionKnown(ctx context.Context, name, action, resource string, values PolicyContext, absent ...string) (string, error) {
+	if name == Administrator {
+		return "allowed", nil
+	}
+	p, ok, err := i.PolicyContext(ctx, name)
+	if err != nil || !ok {
+		return "implicitDeny", err
+	}
+	return EvaluateKnown(p, action, resource, values, absent...), nil
 }
 
 // DecisionSnapshot reads one principal policy for a group of related checks.
@@ -280,15 +377,5 @@ func (i *Identities) Decision(name, action, resource string) (string, error) {
 	return i.DecisionContext(context.Background(), name, action, resource)
 }
 func (i *Identities) DecisionContext(ctx context.Context, name, action, resource string) (string, error) {
-	if name == Administrator {
-		return "allowed", nil
-	}
-	p, ok, err := i.PolicyContext(ctx, name)
-	if err != nil {
-		return "implicitDeny", err
-	}
-	if !ok {
-		return "implicitDeny", nil
-	}
-	return Evaluate(p, action, resource), nil
+	return i.DecisionKnown(ctx, name, action, resource, nil)
 }

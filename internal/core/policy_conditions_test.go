@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -118,7 +119,7 @@ func TestPolicyConditionDuplicateStatementAndVariables(t *testing.T) {
 
 func TestPolicyConditionTypedUnknownVariableDeny(t *testing.T) {
 	for want, bad := range map[string]Statement{
-		"implicitDeny": {Effect: "Deny", Action: StringList{"*"}, Resource: StringList{"arn:x:y:z:a:${unknown:key}"}}, // cannot match "resource"
+		"allowed":      {Effect: "Deny", Action: StringList{"*"}, Resource: StringList{"arn:x:y:z:a:${unknown:key}"}}, // cannot match "resource"
 		"explicitDeny": {Effect: "Deny", Action: StringList{"${aws:userid}"}, Resource: StringList{"*"}},
 	} {
 		p := Policy{Version: "2012-10-17", Statement: Statements{{Effect: "Allow", Action: StringList{"*"}, Resource: StringList{"*"}}, bad}}
@@ -149,7 +150,9 @@ func TestPolicyConditionUnimplementedProviderCannotDropDeny(t *testing.T) {
 
 // A grant from elsewhere, such as a resource policy, overrides every decision
 // but an explicit deny, so a Deny must not hide behind a part of the policy
-// that cannot be evaluated without context.
+// that cannot be evaluated without context. A statement about another action or
+// resource changes nothing: a role that may read EC2 instances with its own tag
+// can still do what its other statements allow.
 func TestPolicyDenyIsExplicitWhateverCannotBeEvaluated(t *testing.T) {
 	const (
 		variable    = `{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:*:*:session/${aws:userid}-*"}`
@@ -161,10 +164,13 @@ func TestPolicyDenyIsExplicitWhateverCannotBeEvaluated(t *testing.T) {
 		{`{"Effect":"Deny","Action":"es:*","Resource":"*"},` + conditional, "explicitDeny"},
 		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, "explicitDeny"},
 		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"arn:aws:es:*:*:domain/${aws:userid}/*"}`, "explicitDeny"},
-		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"arn:aws:es:*:*:domain/other-${aws:userid}/*"}`, "implicitDeny"},
-		{all + `,{"Effect":"Deny","Action":"s3:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, "implicitDeny"},
-		{all + "," + variable, "implicitDeny"},
+		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"arn:aws:es:*:*:domain/other-${aws:userid}/*"}`, "allowed"},
+		{all + `,{"Effect":"Deny","Action":"s3:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, "allowed"},
+		{all + "," + variable, "allowed"},
 		{conditional, "implicitDeny"},
+		{conditional + "," + variable, "implicitDeny"},
+		{`{"Effect":"Allow","Action":"es:*","Resource":["arn:aws:es:*:*:domain/${aws:userid}/*","arn:aws:es:*:*:domain/music/*"]}`, "implicitDeny"},
+		{`{"Effect":"Allow","Action":"es:*","Resource":["arn:aws:es:*:*:domain/${aws:userid}/*","arn:aws:es:*:*:domain/movies/*"]}`, "allowed"},
 	} {
 		p, err := ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + c.statements + `]}`))
 		if err != nil {
@@ -172,6 +178,40 @@ func TestPolicyDenyIsExplicitWhateverCannotBeEvaluated(t *testing.T) {
 		}
 		if got := Evaluate(p, "es:ESHttpGet", "arn:aws:es:us-east-1:000000000000:domain/movies/films/_doc/1"); got != c.want {
 			t.Errorf("got %s want %s: %s", got, c.want, c.statements)
+		}
+	}
+}
+
+// A provider that knows some keys of a request decides with them. A key that it
+// does not know never grants and never drops a Deny.
+func TestPolicyConditionWithPartlyKnownRequest(t *testing.T) {
+	const (
+		boundary = "arn:aws:iam::000000000000:policy/team-boundary"
+		request  = `"Action":"iam:AttachRolePolicy","Resource":"arn:aws:iam::000000000000:role/team-*"`
+		pinned   = `{"Effect":"Allow",` + request + `,"Condition":{"ArnEquals":{"iam:PolicyARN":["arn:aws:iam::aws:policy/service-role/*","arn:aws:iam::aws:policy/Other"]},"StringEquals":{"iam:PermissionsBoundary":"` + boundary + `"}}}`
+	)
+	values := PolicyContext{"iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/Basic", "iam:PermissionsBoundary": boundary}
+	for _, c := range []struct {
+		name, statements string
+		values           PolicyContext
+		absent           []string
+		want             string
+	}{
+		{"both terms", pinned, values, nil, "allowed"},
+		{"other policy", pinned, PolicyContext{"iam:PolicyARN": "arn:aws:iam::aws:policy/Admin", "iam:PermissionsBoundary": boundary}, nil, "implicitDeny"},
+		{"wildcard stays in its part", strings.ReplaceAll(pinned, "arn:aws:iam::aws:policy/service-role/*", "arn:*/service-role/Basic"), values, nil, "implicitDeny"},
+		{"no boundary", pinned, PolicyContext{"iam:PolicyARN": values["iam:PolicyARN"]}, []string{"iam:PermissionsBoundary"}, "implicitDeny"},
+		{"unknown boundary", pinned, PolicyContext{"iam:PolicyARN": values["iam:PolicyARN"]}, nil, "implicitDeny"},
+		{"unknown key in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, nil, "explicitDeny"},
+		{"absent key in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, []string{"aws:resourcetag/locked"}, "allowed"},
+		{"known key rules a deny out", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes","iam:PermissionsBoundary":"arn:other"}}}`, values, nil, "allowed"},
+	} {
+		p, err := ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + c.statements + `]}`))
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		if got := EvaluateKnown(p, "iam:AttachRolePolicy", "arn:aws:iam::000000000000:role/team-exec", c.values, c.absent...); got != c.want {
+			t.Errorf("%s: got %s want %s", c.name, got, c.want)
 		}
 	}
 }

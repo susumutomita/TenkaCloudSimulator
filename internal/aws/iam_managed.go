@@ -31,6 +31,7 @@ type IAMManagedPolicy struct {
 	CreateDate       time.Time `xml:"CreateDate"`
 	UpdateDate       time.Time `xml:"UpdateDate"`
 	AttachmentCount  int       `xml:"AttachmentCount"`
+	BoundaryUsage    int       `xml:"PermissionsBoundaryUsageCount"`
 	IsAttachable     bool      `xml:"IsAttachable"`
 }
 type IAMManagedPolicyVersion struct {
@@ -222,6 +223,9 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 	if p.AttachmentCount > 1000 {
 		return p, iamManagedBad()
 	}
+	if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_iam_role_boundaries WHERE policy_name=?`, p.PolicyName).Scan(&p.BoundaryUsage); e != nil {
+		return p, e
+	}
 	if builtin {
 		if p.PolicyName != pin.key || p.PolicyID != pin.id || p.Description != pin.description || created != pin.created || updated != pin.updated || p.defaultNumber != pin.version || p.next != pin.version+1 || len(p.versions) != 1 || p.versions[0].Document != pin.document || p.versions[0].CreateDate.Format(time.RFC3339) != pin.updated {
 			return p, iamManagedBad()
@@ -241,6 +245,18 @@ func iamManagedRole(ctx context.Context, tx *sql.Tx, name string) (IAMRole, erro
 	return r, nil
 }
 func (s *IAMRoleStore) CreateManagedPolicy(ctx context.Context, name, path, description, document string) (IAMManagedPolicy, error) {
+	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return IAMManagedPolicy{}, e
+	}
+	defer tx.Rollback()
+	p, e := iamCreateManagedPolicyTx(ctx, tx, name, path, description, document)
+	if e != nil {
+		return p, e
+	}
+	return p, tx.Commit()
+}
+func iamCreateManagedPolicyTx(ctx context.Context, tx *sql.Tx, name, path, description, document string) (IAMManagedPolicy, error) {
 	if !iamManagedName.MatchString(name) || !iamManagedText(description, 1000) {
 		return IAMManagedPolicy{}, ssmFailure{"InvalidInput", "Use a valid customer policy name and description."}
 	}
@@ -255,11 +271,6 @@ func (s *IAMRoleStore) CreateManagedPolicy(ctx context.Context, name, path, desc
 		return IAMManagedPolicy{}, e
 	}
 	id = "ANPA" + strings.ToUpper(id[:16])
-	tx, e := s.db.BeginTx(ctx, nil)
-	if e != nil {
-		return IAMManagedPolicy{}, e
-	}
-	defer tx.Rollback()
 	var oldID string
 	var deleted int
 	e = tx.QueryRowContext(ctx, `SELECT policy_id,deleted FROM aws_iam_managed_policies WHERE name=?`, name).Scan(&oldID, &deleted)
@@ -282,7 +293,7 @@ func (s *IAMRoleStore) CreateManagedPolicy(ctx context.Context, name, path, desc
 		if deleted != 1 || !iamManagedID.MatchString(oldID) {
 			return IAMManagedPolicy{}, iamManagedBad()
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM aws_iam_managed_policy_versions WHERE policy_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE policy_name=?)`, name, name).Scan(&remaining); e != nil {
+		if e = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM aws_iam_managed_policy_versions WHERE policy_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE policy_name=?)+(SELECT count(*) FROM aws_iam_role_boundaries WHERE policy_name=?)`, name, name, name).Scan(&remaining); e != nil {
 			return IAMManagedPolicy{}, e
 		}
 		if remaining != 0 {
@@ -297,10 +308,7 @@ func (s *IAMRoleStore) CreateManagedPolicy(ctx context.Context, name, path, desc
 		return IAMManagedPolicy{}, e
 	}
 	p, e := iamManagedRead(ctx, tx, iamManagedPrefix+name)
-	if e != nil {
-		return p.IAMManagedPolicy, e
-	}
-	return p.IAMManagedPolicy, tx.Commit()
+	return p.IAMManagedPolicy, e
 }
 func (s *IAMRoleStore) ManagedPolicy(ctx context.Context, arn string) (IAMManagedPolicy, error) {
 	tx, e := s.db.BeginTx(ctx, nil)
@@ -381,7 +389,8 @@ func (s *IAMRoleStore) ManagedPolicyVersion(ctx context.Context, arn, id string)
 
 // Caller owns tx. Close all cursors before recomputing role aggregates.
 func iamManagedSyncAttached(ctx context.Context, tx *sql.Tx, p iamManagedRecord) error {
-	rows, e := tx.QueryContext(ctx, `SELECT role_name,role_id FROM aws_iam_role_managed_policies WHERE policy_name=? AND policy_id=? ORDER BY role_name COLLATE NOCASE`, p.PolicyName, p.PolicyID)
+	rows, e := tx.QueryContext(ctx, `SELECT role_name,role_id FROM aws_iam_role_managed_policies WHERE policy_name=?1 AND policy_id=?2
+ UNION SELECT role_name,role_id FROM aws_iam_role_boundaries WHERE policy_name=?1 AND policy_id=?2 ORDER BY role_name COLLATE NOCASE`, p.PolicyName, p.PolicyID)
 	if e != nil {
 		return e
 	}
@@ -528,20 +537,23 @@ func (s *IAMRoleStore) DeleteManagedPolicy(ctx context.Context, arn string) erro
 		return e
 	}
 	defer tx.Rollback()
+	if e = iamDeleteManagedPolicyTx(ctx, tx, arn); e != nil {
+		return e
+	}
+	return tx.Commit()
+}
+func iamDeleteManagedPolicyTx(ctx context.Context, tx *sql.Tx, arn string) error {
 	p, e := iamManagedRead(ctx, tx, arn)
 	if e != nil {
 		return e
 	}
-	if p.AttachmentCount != 0 || len(p.versions) != 1 {
-		return ssmFailure{"DeleteConflict", "Detach all roles and remove nondefault policy versions before deleting the policy."}
+	if p.AttachmentCount != 0 || p.BoundaryUsage != 0 || len(p.versions) != 1 {
+		return ssmFailure{"DeleteConflict", "Detach the policy from all roles, also as a permissions boundary, and remove its nondefault versions before deleting it."}
 	}
 	if e = iamExactlyOne(tx.ExecContext(ctx, `DELETE FROM aws_iam_managed_policy_versions WHERE policy_name=? AND policy_id=? AND version_number=?`, p.PolicyName, p.PolicyID, p.defaultNumber)); e != nil {
 		return e
 	}
-	if e = iamExactlyOne(tx.ExecContext(ctx, `UPDATE aws_iam_managed_policies SET deleted=1 WHERE name=? AND policy_id=? AND deleted=0`, p.PolicyName, p.PolicyID)); e != nil {
-		return e
-	}
-	return tx.Commit()
+	return iamExactlyOne(tx.ExecContext(ctx, `UPDATE aws_iam_managed_policies SET deleted=1 WHERE name=? AND policy_id=? AND deleted=0`, p.PolicyName, p.PolicyID))
 }
 
 // Reads and validates every attachment of the current role, not just one page.

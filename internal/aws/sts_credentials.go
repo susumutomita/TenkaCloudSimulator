@@ -73,6 +73,12 @@ func SDKPolicyFromContext(ctx context.Context) (core.Policy, bool) {
 
 // sdkDecision consumes the policy from the same snapshot as role-generation validation.
 func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource string) (string, error) {
+	return g.sdkDecisionKnown(r, principal, action, resource, nil)
+}
+
+// sdkDecisionKnown is for a handler that knows condition keys of the request, or
+// that the request does not have them. See core.EvaluateKnown.
+func (g *Gateway) sdkDecisionKnown(r *http.Request, principal, action, resource string, values core.PolicyContext, absent ...string) (string, error) {
 	// An instance console session reaches EC2 discovery and the terminal store
 	// through their own checks; it never obtains a generic native decision.
 	if _, ok := r.Context().Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary); ok {
@@ -83,10 +89,11 @@ func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource strin
 			return "implicitDeny", nil
 		}
 	}
+	values = withCaller(r.Context(), values)
 	if p, ok := SDKPolicyFromContext(r.Context()); ok {
-		return core.Evaluate(p, action, resource), nil
+		return core.EvaluateKnown(p, action, resource, values, absent...), nil
 	}
-	return g.Identities.DecisionContext(r.Context(), principal, action, resource)
+	return g.Identities.DecisionKnown(r.Context(), principal, action, resource, values, absent...)
 }
 
 // SessionDecision decides for handlers that know only a principal name, such as
