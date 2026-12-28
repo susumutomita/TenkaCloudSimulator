@@ -258,12 +258,20 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	if health := h.health(group); health[0].Target.ID != instance || health[0].Target.Port != 8080 {
 		t.Fatalf("%+v", health)
 	}
+	// An answer about a target that is not registered names the port of the question.
+	asked := elbDecode(t, h.ok("DescribeTargetHealth", "TargetGroupArn", group, "Targets.member.1.Id", instance, "Targets.member.1.Port", "81",
+		"Targets.member.2.Id", "i-00000000000000000", "Targets.member.3.Id", instance, "Targets.member.3.Port", "8080")).Health
+	if len(asked) != 3 || asked[0].Target.Port != 81 || asked[1].Target.Port != 8080 || asked[0].TargetHealth.Reason != "Target.NotRegistered" ||
+		asked[1].TargetHealth.Reason != "Target.NotRegistered" || asked[2] != h.health(group)[0] {
+		t.Fatalf("%+v", asked)
+	}
 	answers("/", 201)
 
 	// The API refuses an instance group that no local instance can serve.
 	for _, bad := range []struct{ code, name, value string }{
 		{"InvalidConfigurationRequest", "Protocol", "HTTPS"}, {"InvalidConfigurationRequest", "ProtocolVersion", "HTTP2"},
 		{"ValidationError", "VpcId", ""}, {"ValidationError", "Port", ""}, {"InvalidConfigurationRequest", "HealthCheckPort", "80"},
+		{"InvalidConfigurationRequest", "HealthCheckEnabled", "false"},
 	} {
 		fields := map[string]string{"Name": "bad", "Protocol": "HTTP", "Port": "80", "VpcId": h.network.vpc, bad.name: bad.value}
 		var pairs []string

@@ -518,6 +518,9 @@ func elbCreateTargetGroupTx(ctx context.Context, tx *sql.Tx, tg ELBTargetGroup, 
 	if count >= elbTargetGroupLimit {
 		return ELBTargetGroup{}, elbErr("TooManyTargetGroups", fmt.Sprintf("This local region supports at most %d target groups.", elbTargetGroupLimit))
 	}
+	if err = tg.checkHealth(tg.Health); err != nil {
+		return ELBTargetGroup{}, err
+	}
 	if tg.Type != "" {
 		if vpc, err := networkRead(ctx, tx, tg.Region, tg.VPCID); errors.Is(err, sql.ErrNoRows) || err == nil && vpc.Kind != ec2RTVPC {
 			return ELBTargetGroup{}, elbInvalid("The VPC of the target group does not exist in this region.")
@@ -531,6 +534,13 @@ func elbCreateTargetGroupTx(ctx context.Context, tx *sql.Tx, tg ELBTargetGroup, 
 		return ELBTargetGroup{}, err
 	}
 	return tg, nil
+}
+
+func (tg ELBTargetGroup) checkHealth(health ELBHealthCheck) error {
+	if tg.Type != "" && !health.Enabled {
+		return elbConfig("Health checks can be disabled only for a target group of type lambda.")
+	}
+	return nil
 }
 
 // ModifyTargetGroup applies a complete, already merged health configuration and
@@ -555,8 +565,8 @@ func (s *ELBStore) ModifyTargetGroup(ctx context.Context, region, arn string, ch
 	if err != nil {
 		return ELBTargetGroup{}, err
 	}
-	if tg.Type != "" && !next.Enabled {
-		return ELBTargetGroup{}, elbConfig("Health checks can be disabled only for a target group of type lambda.")
+	if err = tg.checkHealth(next); err != nil {
+		return ELBTargetGroup{}, err
 	}
 	if next == tg.Health {
 		return tg, tx.Commit() // An unchanged configuration keeps the current health.
@@ -1025,14 +1035,17 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 		return result, tx.Commit()
 	}
 	for _, target := range targets {
-		id := target
-		if instance, _, ok := elbInstanceTarget(target); ok {
+		id, port := target, tg.Port
+		if instance, own, ok := elbInstanceTarget(target); ok {
 			id = instance
+			if own != 0 {
+				port = int(own)
+			}
 		}
 		if registered && elbTargetKey(target, tg.Port) == function {
 			result = append(result, health)
 		} else {
-			result = append(result, ELBTargetHealth{Target: id, State: "unused", Reason: "Target.NotRegistered", Description: "Target is not registered to the target group"})
+			result = append(result, ELBTargetHealth{Target: id, Port: port, State: "unused", Reason: "Target.NotRegistered", Description: "Target is not registered to the target group"})
 		}
 	}
 	return result, tx.Commit()
