@@ -166,7 +166,7 @@ func TestCustomResourceStackWithInstance(t *testing.T) {
 	if saved = i.drive(stackRun{interrupted: true}, "SUCCESS"); saved.ID != "" || slices.Contains(i.atSeal, "DELETE_IN_PROGRESS") {
 		t.Fatal(saved.Status, saved.StatusReason, i.atSeal)
 	}
-	if got := strings.Join(i.statuses(i.id, "Node"), ","); got != "CREATE_IN_PROGRESS,CREATE_COMPLETE,DELETE_FAILED The instance did not stop in time.,DELETE_IN_PROGRESS,DELETE_COMPLETE" {
+	if got := strings.Join(i.statuses(i.id, "Node"), ","); got != "CREATE_IN_PROGRESS,CREATE_COMPLETE,DELETE_FAILED The simulator cannot tell whether the instance has stopped. Its log says why.,DELETE_IN_PROGRESS,DELETE_COMPLETE" {
 		t.Fatal(got)
 	}
 	if _, kept := i.g.Stacks.instanceAttempts.Load(i.id); kept {

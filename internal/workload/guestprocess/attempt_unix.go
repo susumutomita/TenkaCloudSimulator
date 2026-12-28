@@ -278,6 +278,12 @@ func (a *LaunchAttempt) WaitCleanup(ctx context.Context) (Exit, error) {
 	}
 }
 
+// startedNothing reports, after WaitCleanup saw the end, that the start failed
+// before a child existed. Every start that may have made one says uncertain.
+func (a *LaunchAttempt) startedNothing() bool {
+	return a.process == nil && a.launchErr != nil && !errors.Is(a.launchErr, ErrOwnershipUncertain)
+}
+
 // Readiness/observation must not turn delayed deadline notification into a
 // fresh success. This is a caller-side check, not a physical kill deadline.
 func attemptContextError(ctx context.Context) error {

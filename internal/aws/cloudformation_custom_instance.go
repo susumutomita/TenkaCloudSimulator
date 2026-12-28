@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -58,7 +59,8 @@ func (s *StackStore) callStackInstance(ctx context.Context, call stackInstanceCa
 		case errors.Is(err, errInstanceNotRetained):
 			return stackRun{instance: instanceLive, reason: "The simulator was restarted, so it cannot tell whether the instance has stopped."}
 		case err != nil:
-			return stackRun{instance: instanceLive, reason: "The instance did not stop in time."}
+			slog.Error("The instance of a stack did not stop", "stack", call.record.ID, "error", err)
+			return stackRun{instance: instanceLive, reason: "The simulator cannot tell whether the instance has stopped. Its log says why."}
 		}
 		return stackRun{instance: instanceStopped}
 	}

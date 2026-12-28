@@ -253,7 +253,8 @@ func (s *StackStore) sealStackInstance(ctx context.Context, record StackRecord) 
 	}
 	entry := value.(*stackInstanceAttempt)
 	entry.revoke()
-	if err := entry.attempt.Seal(ctx); err != nil {
+	// Seal cannot tell yet about a machine that is starting, or never did.
+	if err := entry.attempt.Seal(ctx); err != nil && !errors.Is(err, ErrEC2GuestAttachmentPending) {
 		return err
 	}
 	return entry.attempt.WaitCleanup(ctx)

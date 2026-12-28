@@ -100,6 +100,7 @@ A template is refused if a custom resource needs the instance, directly or throu
 another resource, or if a property of the instance uses a value of a custom
 resource. If the instance does not become ready, or does not stop within 15
 seconds, the events of the stack say so and the log of the simulator has the cause.
+A start that fails before a machine exists leaves nothing to stop: the stack rolls back.
 
 ### After a stop of the simulator
 

@@ -66,7 +66,7 @@ def lambda_handler(event, context):
 
 ログ取得は**既定で無効**です。APIでは同期Invokeに`X-Amz-Log-Type: Tail`を指定すると、
 `X-Amz-Log-Result`に末尾の最大**4 KiB**をbase64で返します。ログには機密値が含まれる可能性があります。
-CloudWatchへの配送や履歴保存はありません。標準出力の後に標準エラーを連結するため、時系列順には並びません。
+どの実行の出力も[CloudWatch Logs](docs/cloudwatch-logs.md#lambda-functions)に残ります。標準出力の後に標準エラーを連結するため、時系列順には並びません。
 権限は既存の`lambda:InvokeFunction`を使います。
 
 Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で、任意のネットワーク接続はできません。
