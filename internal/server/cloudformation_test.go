@@ -62,7 +62,7 @@ func TestCloudFormationWireValidation(t *testing.T) {
 		{"TemplateURL": {"https://example.invalid/never-fetch"}},
 		{"Parameters.member.101.ParameterKey": {"x"}},
 		{"Parameters.member.1.ParameterValue": {"x"}},
-		{"Capabilities.member.2": {"CAPABILITY_IAM"}},
+		{"Capabilities.member.4": {"CAPABILITY_IAM"}},
 		{"Tags.member.1.Key": {"x"}},
 		{"Tags.member.0.Key": {"x"}},
 		{"Tags.member.01.Key": {"x"}},

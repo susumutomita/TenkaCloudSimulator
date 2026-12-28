@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,6 +50,8 @@ type StackResource struct {
 	StateHash                   string            `json:",omitempty"`
 	StateParts                  map[string]string `json:",omitempty"`
 	Custom                      *stackCustom      `json:",omitempty"`
+	// Launch is the progress of the instance in a stack with custom resources.
+	Launch string `json:",omitempty"`
 }
 type StackRecord struct {
 	Status                    string `json:",omitempty"`
@@ -945,8 +948,10 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		if r.Custom != nil {
 			continue // Its function runs once the native resources are committed.
 		}
-		if err = appendStackEvent(tx, record, &r, "CREATE_IN_PROGRESS"); err != nil {
-			return err
+		if !instanceWaits(record, r) {
+			if err = appendStackEvent(tx, record, &r, "CREATE_IN_PROGRESS"); err != nil {
+				return err
+			}
 		}
 		if r.Type == "AWS::EC2::Instance" {
 			if entry == nil {
@@ -1108,7 +1113,25 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		s.instanceAttempts.Delete(record.ID)
 		return err
 	}
+	if custom {
+		s.driver.notify() // The driver starts it after the custom resources.
+		return nil
+	}
 	return s.launchStackInstance(ctx, record, entry)
+}
+
+// stackCapabilities are the values that CreateStack accepts. Templates with a
+// macro are refused, so CAPABILITY_AUTO_EXPAND changes nothing.
+var stackCapabilities = []string{"CAPABILITY_IAM", "CAPABILITY_NAMED_IAM", "CAPABILITY_AUTO_EXPAND"}
+
+// stackIAMCapability returns the wider of the two that concern IAM.
+func stackIAMCapability(acknowledged []string) string {
+	for _, name := range []string{"CAPABILITY_NAMED_IAM", "CAPABILITY_IAM"} {
+		if slices.Contains(acknowledged, name) {
+			return name
+		}
+	}
+	return ""
 }
 
 type stackQuery interface {
@@ -1191,19 +1214,23 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 	if err = checkStackFree(ctx, s.db, captured[0]); err != nil {
 		return err
 	}
-	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)
-	cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
-	cancelCleanup()
-	if cleanupErr != nil {
-		return cleanupErr
+	// With custom resources this request removes nothing: the driver stops the
+	// instance before it does.
+	custom, hasNetwork := hasStackCustom(captured[0]), false
+	if !custom {
+		cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)
+		cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
+		cancelCleanup()
+		if cleanupErr != nil {
+			return cleanupErr
+		}
 	}
-	hasNetwork := false
 	for _, resource := range captured[0].Resources {
 		if stackNetworkKind(resource.Type) {
 			hasNetwork = true
 		}
 	}
-	if hasNetwork {
+	if hasNetwork && !custom {
 		release := (&EC2NetworkStore{db: s.db}).BeginMutation(region, captured[0].ID)
 		defer release()
 	}
@@ -1306,8 +1333,11 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 		if r.Custom != nil {
 			continue // Its function has already answered the Delete request.
 		}
-		if err = appendStackEvent(tx, record, &r, "DELETE_IN_PROGRESS"); err != nil {
-			return nil, err
+		waits := instanceWaits(record, r) // A resource that never started has no events.
+		if !waits {
+			if err = appendStackEvent(tx, record, &r, "DELETE_IN_PROGRESS"); err != nil {
+				return nil, err
+			}
 		}
 		namespace := stackResourceNamespace(record.Region, r.Type)
 		var owned int
@@ -1372,6 +1402,9 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 		}
 		if err != nil {
 			return nil, err
+		}
+		if waits {
+			continue
 		}
 		if err = appendStackEvent(tx, record, &r, "DELETE_COMPLETE"); err != nil {
 			return nil, err
@@ -1536,7 +1569,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				maximum = 50
 			}
 			if parts[0] == "Capabilities" {
-				maximum = 1
+				maximum = len(stackCapabilities)
 			}
 			if e != nil || index < 1 || index > maximum || strconv.Itoa(index) != parts[2] {
 				fail("Unsupported member index.")
@@ -1577,6 +1610,11 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case "Action", "Version", "StackName":
+		case "Parameters", "Tags", "Capabilities": // the form of an empty list
+			if action != "CreateStack" || values[0] != "" {
+				fail("Unsupported Query field: " + key)
+				return
+			}
 		default:
 			if action == "DeleteStack" && strings.HasPrefix(key, "RetainResources.member.") && strings.Count(key, ".") == 2 {
 				continue
@@ -1675,7 +1713,19 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				tags[key] = form.Get(fmt.Sprintf("Tags.member.%d.Value", i))
 			}
 		}
-		request := []any{form.Get("TemplateBody"), parameters, tags, form.Get("Capabilities.member.1")}
+		acknowledged := []string{}
+		for i := range stackCapabilities {
+			key := fmt.Sprintf("Capabilities.member.%d", i+1)
+			if !form.Has(key) {
+				continue
+			}
+			if !slices.Contains(stackCapabilities, form.Get(key)) {
+				fail("Capabilities are CAPABILITY_IAM, CAPABILITY_NAMED_IAM and CAPABILITY_AUTO_EXPAND.")
+				return
+			}
+			acknowledged = append(acknowledged, form.Get(key))
+		}
+		request := []any{form.Get("TemplateBody"), parameters, tags, strings.Join(acknowledged, " ")}
 		if form.Has("TemplateURL") {
 			// The link, not what it resolves to: a replay outlives the template.
 			request = append(request, form.Get("TemplateURL"))
@@ -1710,7 +1760,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			cfnError(w, err)
 			return
 		}
-		record, err := compileStackWithResolvers(region, name, body, parameters, form.Get("Capabilities.member.1"),
+		record, err := compileStackWithResolvers(region, name, body, parameters, stackIAMCapability(acknowledged),
 			func(stackID string, keys map[string]string) (map[string]string, error) {
 				// Authorize the actual generated ARN before reading source values.
 				if e := authorize(stackID); e != nil {

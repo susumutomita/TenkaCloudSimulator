@@ -78541,7 +78541,7 @@
       "id": "CFNCustomResourceStack",
       "model": "formal/CFNCustomResourceStack.tla",
       "config": "formal/CFNCustomResourceStack.cfg",
-      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history.",
+      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history. The stack has no instance or one, whose start and stop can fail, and the process that holds it can end at any time.",
       "properties": [
         "TypeOK",
         "CreateRunsOnce",
@@ -78553,13 +78553,19 @@
         "AcceptedAnswerIsUsed",
         "OnlyConfirmedHistory",
         "RemovalIsAtomic",
-        "NoHistoryLeft"
+        "NoHistoryLeft",
+        "InstanceStartsLast",
+        "NativeOutlivesInstance",
+        "InstanceStopsFirst"
       ],
-      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. CFNCallbackLifecycle models callback identity and deadlines.",
+      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. Native resources that use the instance exist before it starts, which the model does not show. CFNCallbackLifecycle models callback identity and deadlines.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
         "internal/aws/cloudformation_custom_run.go",
+        "internal/aws/cloudformation_custom_instance.go",
+        "internal/aws/cloudformation_custom_instance_test.go",
+        "internal/aws/cloudformation_instance.go",
         "internal/aws/cloudformation_custom_s3.go",
         "internal/aws/cloudformation_custom_s3_test.go",
         "internal/aws/cloudformation_custom_test.go",
@@ -78709,6 +78715,77 @@
             }
           ],
           "expect_invariant": "NoHistoryLeft"
+        },
+        {
+          "id": "StartBeforeCustomResources",
+          "edits": [
+            {
+              "old": "    /\\ \\A r \\in Resources : res[r] = \"COMPLETE\"\n    /\\ vm' = IF known",
+              "new": "    /\\ vm' = IF known",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStartsLast"
+        },
+        {
+          "id": "CompleteWithoutInstance",
+          "edits": [
+            {
+              "old": "    /\\ vm \\in {\"NONE\", \"LIVE\"}\n",
+              "new": "    /\\ vm \\in {\"NONE\", \"WAITING\", \"LIVE\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "FailedStartGoesOn",
+          "edits": [
+            {
+              "old": "IF ~ready /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "new": "IF ~ready /\\ ~known /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "RemoveUnderInstance",
+          "edits": [
+            {
+              "old": "    /\\ status \\in Removing /\\ Idle /\\ Off\n    /\\ \\A r \\in Resources",
+              "new": "    /\\ status \\in Removing /\\ Idle\n    /\\ \\A r \\in Resources",
+              "count": 1
+            },
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ (Off \\/ retain) /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeOutlivesInstance"
+        },
+        {
+          "id": "CleanUpUnderInstance",
+          "edits": [
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
+        },
+        {
+          "id": "AssumeStoppedAfterRestart",
+          "edits": [
+            {
+              "old": "vm = \"LIVE\" /\\ (gone => known)",
+              "new": "vm = \"LIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
         }
       ]
     },

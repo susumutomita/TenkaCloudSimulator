@@ -28,6 +28,20 @@ type stackInstanceAttempt struct {
 	resource StackResource
 }
 
+func (entry *stackInstanceAttempt) revoke() {
+	entry.mu.Lock()
+	entry.revoked = true
+	entry.mu.Unlock()
+}
+
+func (entry *stackInstanceAttempt) isRevoked() bool {
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	return entry.revoked
+}
+
+var errInstanceNotRetained = errors.New("instance cleanup requires retained runtime ownership; no automatic crash adoption")
+
 // ConfigureInstanceRuntime is startup-only, before this store serves requests.
 func (s *StackStore) ConfigureInstanceRuntime(runtime StackInstanceRuntime) error {
 	if runtime == nil || s.instanceRuntime != nil {
@@ -235,12 +249,10 @@ func (s *StackStore) sealStackInstance(ctx context.Context, record StackRecord) 
 	}
 	value, ok := s.instanceAttempts.Load(record.ID)
 	if !ok {
-		return fmt.Errorf("instance cleanup requires retained runtime ownership; no automatic crash adoption")
+		return errInstanceNotRetained
 	}
 	entry := value.(*stackInstanceAttempt)
-	entry.mu.Lock()
-	entry.revoked = true
-	entry.mu.Unlock()
+	entry.revoke()
 	if err := entry.attempt.Seal(ctx); err != nil {
 		return err
 	}

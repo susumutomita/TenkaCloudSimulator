@@ -547,6 +547,9 @@ func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadR
 		if resource == nil {
 			return out, fmt.Errorf("missing resource")
 		}
+		if instanceWaits(record, *resource) {
+			continue // Its stack has not started it yet.
+		}
 		if kind == ec2SecurityGroupKind {
 			group, err := ec2OwnedSecurityGroup(ctx, tx, record, *resource)
 			if err != nil {

@@ -11,7 +11,8 @@ Instance profiles accept `InstanceProfileName`, `Path: /` and required `Roles`
 with zero or one native role name. Ref returns the profile name; GetAtt Arn
 returns its local-account root-path ARN. An omitted name is stack-unique and
 at most 128 characters. Explicit role/profile names need
-`CAPABILITY_NAMED_IAM`; otherwise `CAPABILITY_IAM` suffices.
+`CAPABILITY_NAMED_IAM`; otherwise `CAPABILITY_IAM` suffices. A request can name
+both, and `CAPABILITY_AUTO_EXPAND`, which has no effect here.
 
 A role takes the new native path when either:
 

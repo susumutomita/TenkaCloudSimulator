@@ -16565,6 +16565,7 @@ BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
     'AcceptedAnswerIsUsed',
     'OnlyConfirmedHistory', 'RemovalIsAtomic', 'NoHistoryLeft',
+    'InstanceStartsLast', 'NativeOutlivesInstance', 'InstanceStopsFirst',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
@@ -16572,11 +16573,16 @@ REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
     'UnstartedCreateGoesOn',
     'LetOneMarkerCoverBothOwners', 'ClearHistoryBeforeCommit', 'IgnoreForeignHistory',
+    'StartBeforeCustomResources', 'CompleteWithoutInstance', 'FailedStartGoesOn',
+    'RemoveUnderInstance', 'CleanUpUnderInstance', 'AssumeStoppedAfterRestart',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',
     'internal/aws/cloudformation_custom.go',
     'internal/aws/cloudformation_custom_run.go',
+    'internal/aws/cloudformation_custom_instance.go',
+    'internal/aws/cloudformation_custom_instance_test.go',
+    'internal/aws/cloudformation_instance.go',
     'internal/aws/cloudformation_custom_test.go',
     'internal/aws/cloudformation_events.go',
     'internal/aws/cloudformation_validate.go',

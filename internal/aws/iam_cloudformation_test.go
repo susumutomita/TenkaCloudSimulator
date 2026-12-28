@@ -318,6 +318,41 @@ func TestCFNNativeIAMQueryPermissionsAndSharedNativeViews(t *testing.T) {
 	}
 }
 
+// The console and SDKs send every capability, and an empty list as an empty field.
+func TestCreateStackReadsListsAsSDKsSendThem(t *testing.T) {
+	p := newManagedQueryProbe(t)
+	stacks, err := NewStackStore(p.gateway.Store.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.gateway.Stacks = stacks
+	for i, tc := range []struct {
+		list string
+		want int
+	}{
+		{"CAPABILITY_IAM,CAPABILITY_NAMED_IAM", 200},
+		{"CAPABILITY_AUTO_EXPAND,CAPABILITY_NAMED_IAM", 200},
+		{"CAPABILITY_AUTO_EXPAND,CAPABILITY_IAM", 400}, // the template names its role
+		{"CAPABILITY_NAMED_IAM,CAPABILITY_ALL", 400},
+	} {
+		form := url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"lists"}, "TemplateBody": {cfnProfileTemplate}, "Parameters": {""}, "Tags": {""}}
+		for n, name := range strings.Split(tc.list, ",") {
+			form.Set(fmt.Sprintf("Capabilities.member.%d", n+1), name)
+		}
+		request := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		if p.gateway.ServeHTTP(w, request); w.Code != tc.want {
+			t.Fatal(i, w.Code, w.Body.String())
+		}
+		if w.Code == 200 {
+			if w = cfnIAMQuery(p.gateway, "DeleteStack", "lists", "", ""); w.Code != 200 {
+				t.Fatal(i, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
 func TestCFNNativeIAMCompatibilitySelection(t *testing.T) {
 	// The immutable fixture is exactly the current original hello-world template,
 	// not the Battle and not a projected role-only substitute.
