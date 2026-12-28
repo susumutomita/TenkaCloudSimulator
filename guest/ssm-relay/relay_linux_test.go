@@ -179,12 +179,13 @@ func TestRelayRunsOneShellSessionOverTheCharacterDevice(t *testing.T) {
 	if err = host.Write(guestsession.Frame{Kind: guestsession.Resize, Session: testSession, Payload: resize}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := "stty size; echo relay-$((40+2)); pwd; exit 7\n"
+	// Problem authors install their commands in /usr/local/bin.
+	cmd := "stty size; echo relay-$((40+2)); pwd; [[ :$PATH: == *:/usr/local/bin:* ]] && echo local-$((1+1)); exit 7\n"
 	if err = host.Write(guestsession.Frame{Kind: guestsession.Input, Session: testSession, Payload: []byte(cmd)}); err != nil {
 		t.Fatal(err)
 	}
 	text, status := readUntilExit(t, host)
-	if status != 7 || !strings.Contains(text, "relay-42") || !strings.Contains(text, "40 120") || !strings.Contains(text, guestHome) {
+	if status != 7 || !strings.Contains(text, "relay-42") || !strings.Contains(text, "40 120") || !strings.Contains(text, "local-2") || !strings.Contains(text, guestHome) {
 		t.Fatalf("status %d output %q", status, text)
 	}
 	select {

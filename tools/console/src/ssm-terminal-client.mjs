@@ -14,7 +14,8 @@ export function createTerminalClient({request, socket, origin, onOutput, onState
   const state = next => { if (!disposed) { phase = next; onState(next); } };
   const available = () => { if (disposed) throw Error('Terminal client disposed; remote outcome may be unknown.'); };
   async function native(action, body) {
-    const response = await request('/_simulator/v1/terminal-control', {method:'POST', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(10000), headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':`AmazonSSM.${action}`}, body:JSON.stringify(body)});
+    const response = await request('/_simulator/v1/terminal-control', {method:'POST', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(20000), headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':`AmazonSSM.${action}`}, body:JSON.stringify(body)});
+    if (response.status===423) throw Error('Another terminal is open on this instance. Close it, then load this page again.');
     if (!response.ok) throw Error('Terminal operation refused or outcome unknown.');
     if (!response.body) throw Error('Invalid terminal response.');
     const reader=response.body.getReader(), chunks=[];let length=0;

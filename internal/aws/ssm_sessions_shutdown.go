@@ -15,7 +15,9 @@ func (s *SSMSessionStore) Shutdown(ctx context.Context) error {
 	s.closed = true
 	entries := make([]*ssmLiveSession, 0, len(s.entries))
 	for _, e := range s.entries {
-		entries = append(entries, e)
+		if !e.over() {
+			entries = append(entries, e)
+		}
 	}
 	s.mu.Unlock()
 	for _, e := range entries {
@@ -49,34 +51,23 @@ func (s *SSMSessionStore) Shutdown(ctx context.Context) error {
 			failures = append(failures, fmt.Errorf("session %s has no guest exit receipt", e.id))
 			continue
 		}
-		clean := true
+		// A shell that ended before the shutdown leaves only this side to close.
+		active := driver.Active()
+		outcome := "terminated"
 		if err := driver.Terminate(ctx); err != nil {
-			clean = false
-			failures = append(failures, fmt.Errorf("session %s guest exit: %w", e.id, err))
+			outcome = "failed"
+			if active {
+				failures = append(failures, fmt.Errorf("session %s guest exit: %w", e.id, err))
+			}
 		}
 		e.cancelLifetime()
 		driver.Revoke() // WaitCleanup below reports the exact bounded outcome.
 		if err := driver.WaitCleanup(ctx); err != nil {
-			clean = false
 			failures = append(failures, fmt.Errorf("session %s transport cleanup: %w", e.id, err))
+			continue
 		}
-		if clean {
-			var from string
-			if err := s.db.QueryRowContext(ctx, `SELECT state FROM aws_ssm_sessions WHERE id=?`, e.id).Scan(&from); err != nil {
-				failures = append(failures, err)
-				continue
-			}
-			if from != "connected" && from != "closing" && from != "terminated" {
-				failures = append(failures, fmt.Errorf("session %s has unsupported persisted shutdown state", e.id))
-				continue
-			}
-			if err := s.transition(ctx, e, from, "terminated"); err != nil {
-				failures = append(failures, err)
-				continue
-			}
-			e.mu.Lock()
-			e.state = "terminated"
-			e.mu.Unlock()
+		if err := s.settle(ctx, e, outcome); err != nil {
+			failures = append(failures, err)
 		}
 	}
 	return errors.Join(failures...)

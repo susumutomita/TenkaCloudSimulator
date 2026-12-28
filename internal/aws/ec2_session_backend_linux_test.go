@@ -141,9 +141,10 @@ func TestCanonicalSessionAdapterMemoryRejectsDriftAndWrongHello(t *testing.T) {
 				if first != 1 {
 					t.Fatal("missing bounded attempt")
 				}
-				_, _ = b.OpenSessionChannel(ctx, target)
-				if calls.Load() != first {
-					t.Fatal("ambiguous attempt retried")
+				// A failed attempt is closed, so the next request may try again, and
+				// the same refusal applies to it.
+				if d, err := b.OpenSessionChannel(ctx, target); err == nil || d != nil || calls.Load() != 2 {
+					t.Fatal("second attempt was not an independent refusal", err, calls.Load())
 				}
 			}
 		})
@@ -190,8 +191,12 @@ func TestCanonicalSessionAdapterMemoryCleanupDebt(t *testing.T) {
 	}
 }
 
-func TestCanonicalSessionAdapterMemoryPositiveExitFreshGeneration(t *testing.T) {
+// Sessions follow each other on one instance without a limit. After an end that
+// the guest did not confirm, the next channel opens only after the relay had
+// time to notice, and only to the greeting of a new relay process.
+func TestCanonicalSessionAdapterMemoryNextSession(t *testing.T) {
 	b, target, _, ctx := canonicalSessionFixture(t)
+	confirm := true
 	var calls atomic.Int32
 	b.dial = func(_ context.Context, _, _ string) (net.Conn, error) {
 		calls.Add(1)
@@ -214,11 +219,15 @@ func TestCanonicalSessionAdapterMemoryPositiveExitFreshGeneration(t *testing.T) 
 			if err != nil || closeFrame.Kind != guestsession.Close {
 				return
 			}
+			if !confirm {
+				_, _ = codec.Read()
+				return
+			}
 			_ = codec.Write(guestsession.Frame{Kind: guestsession.Exit, Session: start.Session, Payload: make([]byte, 4)})
 		}()
 		return host, nil
 	}
-	for i := 1; i <= 8; i++ {
+	for i := 1; i <= 9; i++ {
 		d, err := b.OpenSessionChannel(ctx, target)
 		if err != nil {
 			t.Fatalf("generation %d: %v", i, err)
@@ -233,8 +242,32 @@ func TestCanonicalSessionAdapterMemoryPositiveExitFreshGeneration(t *testing.T) 
 			t.Fatal("missing positive release", err)
 		}
 	}
-	if _, err := b.OpenSessionChannel(ctx, target); err == nil || calls.Load() != 8 {
-		t.Fatal("generation cap bypassed")
+	confirm = false
+	d, err := b.OpenSessionChannel(ctx, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Open(ctx, guestsession.ID{10}, 24, 80); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.OpenSessionChannel(ctx, target); err == nil {
+		t.Fatal("second channel beside an open one")
+	}
+	if err = d.Close(); err != nil || d.ExitAcknowledged() {
+		t.Fatal("unconfirmed end", err)
+	}
+	closed := time.Now()
+	if d, err = b.OpenSessionChannel(ctx, target); err != nil || calls.Load() != 11 {
+		t.Fatal("instance stayed busy after an unconfirmed end", err, calls.Load())
+	}
+	if waited := time.Since(closed); waited < sessionRelayNotice-50*time.Millisecond {
+		t.Fatal("the relay had no time to notice the closed channel", waited)
+	}
+	if err = d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.history) != 1 {
+		t.Fatal("ended sessions stay in the history", len(b.history))
 	}
 	if err := b.WaitCleanup(ctx); err != nil {
 		t.Fatal("joined generation history", err)

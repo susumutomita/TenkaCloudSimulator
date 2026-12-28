@@ -20,6 +20,7 @@ type memorySessionBackend struct {
 	target     SSMSessionTarget
 	resolveErr error
 	nilDriver  bool
+	noExit     bool // The guest does not answer Close.
 	opens      int
 	peers      []net.Conn
 }
@@ -55,10 +56,17 @@ func (b *memorySessionBackend) OpenSessionChannel(ctx context.Context, _ SSMSess
 			}
 			switch f.Kind {
 			case guestsession.Input:
+				if string(f.Payload) == "exit\n" {
+					_ = codec.Write(guestsession.Frame{Kind: guestsession.Exit, Session: f.Session, Payload: make([]byte, 4)})
+					return
+				}
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: f.Payload})
 			case guestsession.Resize:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: []byte("resized")})
 			case guestsession.Close:
+				if b.noExit {
+					continue
+				}
 				_ = codec.Write(guestsession.Frame{Kind: guestsession.Exit, Session: f.Session, Payload: make([]byte, 4)})
 				return
 			}
@@ -198,7 +206,7 @@ func TestSessionMemoryLifecycleRetainsDriverAndRejectsTokens(t *testing.T) {
 	}
 }
 func TestSessionMemoryAdmissionFailuresRetainNoFalseSuccess(t *testing.T) {
-	for _, kind := range []string{"document", "resolve", "foreign-target", "closed", "busy", "quota", "nil-driver"} {
+	for _, kind := range []string{"document", "resolve", "foreign-target", "closed", "quota", "nil-driver"} {
 		t.Run(kind, func(t *testing.T) {
 			s, r, b := memorySessionFixture(t)
 			document := ""
@@ -211,11 +219,9 @@ func TestSessionMemoryAdmissionFailuresRetainNoFalseSuccess(t *testing.T) {
 				b.target.InstanceID = "i-peer"
 			case "closed":
 				s.closed = true
-			case "busy":
-				s.entries["old"] = &ssmLiveSession{target: b.target, state: "failed"}
 			case "quota":
 				for i := 0; i < 100; i++ {
-					s.entries[fmt.Sprint(i)] = &ssmLiveSession{state: "terminated"}
+					s.entries[fmt.Sprint(i)] = &ssmLiveSession{state: "connected"}
 				}
 			case "nil-driver":
 				b.nilDriver = true

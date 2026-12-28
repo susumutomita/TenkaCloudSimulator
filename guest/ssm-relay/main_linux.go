@@ -22,7 +22,11 @@ import (
 )
 
 const device = "/dev/virtio-ports/org.tenkacloud.session.0"
-const maxSessionBytes = 4 << 20
+const maxInputBytes = 4 << 20
+
+// The host closes the channel when the sign-in of the participant expires. This is
+// the longest session of an IAM role, for a host that does not close it.
+const sessionLimit = 12 * time.Hour
 
 // Fixed guest locations. They are variables only so host-side tests can point
 // the unchanged relay logic at a temporary marker, PTY and shell; production
@@ -58,7 +62,7 @@ func run() error {
 	if err != nil || !guestsession.ValidUUID(uuid) {
 		return guestsession.ErrProtocol
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	portFD, err := unix.Open(sessionDevice, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -85,6 +89,10 @@ func run() error {
 		if frame.Kind != guestsession.Start {
 			return guestsession.ErrProtocol
 		}
+		// The limit counts from the start of the session, not of the relay, which
+		// may have waited for the host for a long time.
+		limit := time.AfterFunc(sessionLimit, cancel)
+		defer limit.Stop()
 		if err = servePTY(ctx, stopRead, codec, frame); err != nil {
 			return err
 		}
@@ -120,7 +128,7 @@ func servePTY(ctx context.Context, stopRead context.CancelFunc, codec *guestsess
 	}
 	// This command is executed exclusively inside the qualified guest image.
 	cmd := exec.Command(guestShell, guestShellArguments()...)
-	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm-256color", "LANG=C.UTF-8"}
+	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm-256color", "LANG=C.UTF-8"}
 	cmd.Dir = guestHome
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
@@ -143,16 +151,10 @@ func servePTY(ctx context.Context, stopRead context.CancelFunc, codec *guestsess
 	}
 	outputDone := make(chan error, 1)
 	go func() {
-		total := 0
 		buf := make([]byte, guestsession.MaxPayload)
 		for {
 			n, e := stream.Read(buf)
 			if n > 0 {
-				total += n
-				if total > maxSessionBytes {
-					outputDone <- fmt.Errorf("guest output bound")
-					return
-				}
 				if e = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: start.Session, Payload: buf[:n]}); e != nil {
 					outputDone <- e
 					return
@@ -184,7 +186,7 @@ func servePTY(ctx context.Context, stopRead context.CancelFunc, codec *guestsess
 			switch frame.Kind {
 			case guestsession.Input:
 				total += len(frame.Payload)
-				if total > maxSessionBytes {
+				if total > maxInputBytes {
 					inputDone <- fmt.Errorf("guest input bound")
 					return
 				}

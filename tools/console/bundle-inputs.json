@@ -13065,7 +13065,7 @@
       "format": "esm"
     },
     "src/ssm-terminal-client.mjs": {
-      "bytes": 6207,
+      "bytes": 6334,
       "imports": [],
       "format": "esm"
     },
@@ -62730,7 +62730,7 @@
           "bytesInOutput": 3476
         },
         "src/ssm-terminal-client.mjs": {
-          "bytesInOutput": 4089
+          "bytesInOutput": 4202
         },
         "src/login.jsx": {
           "bytesInOutput": 15627
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5744683
+      "bytes": 5744796
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

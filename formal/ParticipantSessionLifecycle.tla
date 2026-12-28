@@ -8,7 +8,7 @@ Blank == [prepared |-> FALSE, pin |-> FALSE, private |-> FALSE, artifact |-> "ab
  hello |-> FALSE, live |-> FALSE, token |-> "absent", claims |-> 0,
  handoff |-> "fresh", handoffClaims |-> 0, channel |-> FALSE,
  reading |-> FALSE, resumed |-> FALSE, driver |-> 0,
- drains |-> {}, exit |-> FALSE, joins |-> FALSE, clean |-> TRUE]
+ drains |-> {}, exit |-> FALSE, joins |-> FALSE, clean |-> TRUE, oldRelay |-> FALSE]
 Record(event, input) == last' = [before |-> d, event |-> event, input |-> input]
 IdentityOK(i) == i.participant /\ i.credential /\ i.role /\ i.target /\ i.origin
 Current == d.credential /\ d.target /\ d.cookie
@@ -19,7 +19,13 @@ ResumeGuard == d.phase = "resuming" /\ ~d.closed /\ d.live /\ Current
 ReadGuard == Current /\ ~d.closed /\ d.live /\ d.channel
 ExitGuard == d.drains = {"process", "input", "output"} /\ d.clean
 TerminalGuard == d.exit /\ d.joins /\ d.clean
-FreshGuard == d.phase = "terminated" /\ d.exit /\ d.joins /\ d.clean /\ ~d.closed
+\* The instance is free when this side is closed and joined. The exit of the
+\* guest's shell may be unconfirmed ("ended").
+FreshGuard == d.phase \in {"terminated","ended"} /\ d.joins /\ ~d.closed
+\* A new session takes the instance only from one that nobody uses.
+GiveWayGuard == d.phase = "active" /\ ~(d.channel /\ d.live)
+\* Only a new relay process sends the greeting. The old one has ended with its shell.
+GreetingGuard == ~d.oldRelay
 Inputs == [participant : BOOLEAN, credential : BOOLEAN, role : BOOLEAN, target : BOOLEAN, origin : BOOLEAN, token : BOOLEAN]
 Init == /\ d = Blank /\ last = [before |-> Blank, event |-> "init", input |-> CHOOSE i \in Inputs : TRUE]
 Handoff(i) ==
@@ -46,6 +52,7 @@ Start(i) ==
  /\ Record("start",i)
 Hello(matches) ==
  /\ d.phase = "starting" /\ ~d.hello /\ matches
+ /\ GreetingGuard
  /\ d' = [d EXCEPT !.hello = TRUE] /\ Record("hello",matches)
 Ready ==
  /\ d.phase = "starting" /\ ReadyGuard
@@ -62,6 +69,8 @@ PublishRead == /\ d.reading /\ ReadGuard
  /\ d' = [d EXCEPT !.reading = FALSE] /\ Record("publish",last.input)
 Revoke(field) == /\ field \in {"credential","target","cookie"} /\ d[field]
  /\ d' = [d EXCEPT ![field] = FALSE] /\ Record("revoke",last.input)
+Detach == /\ d.phase = "active" /\ d.channel
+ /\ d' = [d EXCEPT !.channel = FALSE, !.reading = FALSE] /\ Record("detach",last.input)
 BeginResume == /\ d.phase = "active" /\ ~d.resumed /\ Current /\ ~d.closed
  /\ d' = [d EXCEPT !.phase = "resuming", !.resumed = TRUE, !.channel = FALSE]
  /\ Record("begin-resume",last.input)
@@ -76,6 +85,8 @@ Seal == /\ ~d.closed
 RequestClose == /\ d.phase \in {"starting","active","resuming"}
  /\ d' = [d EXCEPT !.phase = "closing", !.channel = FALSE]
  /\ Record("request-close",last.input)
+GiveWay == /\ GiveWayGuard
+ /\ d' = [d EXCEPT !.phase = "closing", !.channel = FALSE] /\ Record("give-way",last.input)
 DriverClose == /\ d.live /\ d.phase # "empty"
  /\ d' = [d EXCEPT !.live = FALSE] /\ Record("driver-close",last.input)
 Drain(which) == /\ d.phase = "closing" /\ which \notin d.drains
@@ -88,10 +99,15 @@ LocalJoin == /\ d.phase = "closing" /\ ~d.joins /\ ~d.live
  /\ d' = [d EXCEPT !.joins = TRUE] /\ Record("join",last.input)
 Terminate == /\ d.phase = "closing" /\ TerminalGuard
  /\ d' = [d EXCEPT !.phase = "terminated"] /\ Record("terminate",last.input)
+EndUnconfirmed == /\ d.phase = "closing" /\ d.joins /\ ~d.exit
+ /\ d' = [d EXCEPT !.phase = "ended"] /\ Record("end-unconfirmed",last.input)
+RelayRestart == /\ d.oldRelay
+ /\ d' = [d EXCEPT !.oldRelay = FALSE] /\ Record("relay-restart",last.input)
 Fresh == /\ d.gen = 1 /\ FreshGuard /\ Current
  /\ d' = [d EXCEPT !.gen = 2, !.phase = "starting", !.driver = 2,
        !.hello = FALSE, !.live = TRUE, !.token = "absent", !.claims = 0,
-       !.reading = FALSE, !.resumed = FALSE, !.drains = {}, !.exit = FALSE, !.joins = FALSE]
+       !.reading = FALSE, !.resumed = FALSE, !.drains = {}, !.exit = FALSE, !.joins = FALSE,
+       !.clean = TRUE, !.oldRelay = ~d.exit]
  /\ Record("fresh",last.input)
 Next == (\E pin, private, optin \in BOOLEAN : Prepare(pin,private,optin))
  \/ (\E valid, absent \in BOOLEAN : Package(valid,absent))
@@ -99,10 +115,10 @@ Next == (\E pin, private, optin \in BOOLEAN : Prepare(pin,private,optin))
  \/ HandoffReplay \/ ExpireHandoff \/ (\E matches \in BOOLEAN : Hello(matches))
  \/ Ready \/ ExpireToken \/ BeginRead \/ PublishRead
  \/ (\E field \in {"credential","target","cookie"} : Revoke(field))
- \/ BeginResume \/ FinishResume \/ Seal \/ RequestClose \/ DriverClose
+ \/ Detach \/ BeginResume \/ FinishResume \/ Seal \/ RequestClose \/ GiveWay \/ DriverClose
  \/ (\E which \in {"process","input","output"} : Drain(which))
- \/ UncertainClose \/ GuestExit \/ LocalJoin \/ Terminate \/ Fresh
-TypeOK == /\ d.phase \in {"empty","starting","active","resuming","closing","terminated"}
+ \/ UncertainClose \/ GuestExit \/ LocalJoin \/ Terminate \/ EndUnconfirmed \/ RelayRestart \/ Fresh
+TypeOK == /\ d.phase \in {"empty","starting","active","resuming","closing","terminated","ended"}
  /\ d.gen \in 0..2 /\ d.driver \in 0..2 /\ d.claims \in Nat /\ d.handoffClaims \in Nat
  /\ d.token \in {"absent","fresh","used","expired"} /\ d.handoff \in {"fresh","used","expired"}
  /\ d.drains \subseteq {"process","input","output"}
@@ -124,6 +140,8 @@ ResumeKeepsDriver == last.event = "resume" => d.driver = last.before.driver
 NoResurrection == last.event \in {"start","ready","resume","fresh"} => ~last.before.closed
 GuestDrainEvidence == last.event = "exit" => last.before.drains = {"process","input","output"} /\ last.before.clean
 TerminalEvidence == d.phase = "terminated" => d.exit /\ d.joins /\ d.clean
-FreshEvidence == last.event = "fresh" => last.before.phase = "terminated" /\ last.before.exit /\ last.before.joins /\ last.before.clean
+FreshEvidence == last.event = "fresh" => last.before.phase \in {"terminated","ended"} /\ last.before.joins
+OneShell == last.event = "ready" => ~last.before.oldRelay
+UseKeepsInstance == last.event = "give-way" => ~(last.before.channel /\ last.before.live)
 RevokeIsNotExit == last.event = "revoke" => d.exit = last.before.exit /\ d.joins = last.before.joins /\ d.phase = last.before.phase
 =====================================================================
