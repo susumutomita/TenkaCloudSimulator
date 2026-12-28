@@ -15,6 +15,7 @@ start:
   integrity: preserve history and unrelated changes; inspect uncertain outcomes before safe retry; never bypass access restrictions or read/write .env, credentials, or secret files/directories
   authorization: PR, push, merge, release, deploy, and cloud operations and external agent access or transfer each require existing scoped approval
 architecture:
+  rust: "rust/ is the rewrite agreed in #1214. Read #1225 first. All Go rules still apply. Keep rust.yml optional."
   artifact: standalone Go binary; embedded console, Scalar, SQLite, and pinned CPython/WASI; no host Python/Node/Docker, external DB, or real cloud runtime dependency
   core: provider-neutral storage and policy primitives; no provider dispatch or exercise IDs
   providers: concurrent, distinct protocols, models, namespaces, authorization, and UI; do not inherit AWS semantics

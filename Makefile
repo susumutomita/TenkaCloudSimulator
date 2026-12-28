@@ -14,6 +14,17 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags='-s -w' -o $(BINARY) ./cmd/simulator
 
+# Run in the workspace so rustup uses the pinned toolchain.
+.PHONY: rust-build rust-check
+rust-build:
+	cd rust && cargo build --locked --workspace --release
+
+rust-check:
+	cd rust && cargo fmt --all -- --check
+	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
+	cd rust && cargo test --locked --workspace
+	cd rust && cargo deny --locked check
+
 # Optional native sidecar. Never a dependency of build/test/cross-check.
 .PHONY: build-apple-helper
 build-apple-helper:

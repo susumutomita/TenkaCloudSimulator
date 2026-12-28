@@ -140,6 +140,7 @@ dist
 
 # Go standalone artifacts and private simulator state
 /dist/
+/rust/target/
 *.db
 *.db-journal
 *.db-shm

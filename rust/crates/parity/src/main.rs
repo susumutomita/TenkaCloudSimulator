@@ -1,0 +1,169 @@
+mod providers;
+mod simulator;
+mod source;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, ensure};
+use clap::Parser;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+use source::Repo;
+
+#[derive(Parser)]
+enum Command {
+    /// List the features of a Go checkout and its matching executable.
+    Inventory {
+        #[arg(long)]
+        repo: PathBuf,
+        #[arg(long)]
+        binary: PathBuf,
+        /// Write a new inventory.
+        #[arg(long, required_unless_present = "check", conflicts_with = "check")]
+        out: Option<PathBuf>,
+        /// Report additions and removals relative to this inventory.
+        #[arg(long, required_unless_present = "out")]
+        check: Option<PathBuf>,
+    },
+}
+
+type Items = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Default)]
+struct Inventory {
+    items: Items,
+    problems: Vec<String>,
+}
+
+impl Inventory {
+    fn add(&mut self, category: &str, name: impl Into<String>) {
+        self.items
+            .entry(category.into())
+            .or_default()
+            .insert(name.into());
+    }
+
+    fn group(&mut self, category: &str, group: &str, routes: impl IntoIterator<Item = String>) {
+        for route in routes {
+            self.add(category, format!("{group}: {route}"));
+        }
+    }
+
+    fn check(&self, path: &Path) -> Result<()> {
+        let lists: BTreeMap<String, Vec<String>> = serde_json::from_slice(&fs::read(path)?)?;
+        let mut expected = Items::new();
+        for (category, names) in lists {
+            let count = names.len();
+            let unique: BTreeSet<_> = names.into_iter().collect();
+            ensure!(count == unique.len(), "duplicate item in {category}");
+            expected.insert(category, unique);
+        }
+        let empty = BTreeSet::new();
+        for category in self
+            .items
+            .keys()
+            .chain(expected.keys())
+            .collect::<BTreeSet<_>>()
+        {
+            let old = expected.get(category).unwrap_or(&empty);
+            let new = self.items.get(category).unwrap_or(&empty);
+            for name in old.difference(new) {
+                println!("- {category} {name}");
+            }
+            for name in new.difference(old) {
+                println!("+ {category} {name}");
+            }
+        }
+        ensure!(
+            self.items == expected,
+            "inventory differs from {}",
+            path.display()
+        );
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct ManualGroup {
+    category: String,
+    name: String,
+    sha256: BTreeMap<String, Vec<String>>,
+    routes: Vec<String>,
+}
+
+// The checkout being measured may predate rust/. Use the reviewed data of this tool.
+fn manual(repo: &Repo, inventory: &mut Inventory) -> Result<()> {
+    let groups: Vec<ManualGroup> =
+        serde_json::from_str(include_str!("../../../parity/manual.json"))?;
+    let mut reviewed = BTreeSet::new();
+    let mut changed = BTreeSet::new();
+    for group in groups {
+        ensure!(
+            !group.sha256.is_empty(),
+            "missing sources for {}",
+            group.name
+        );
+        for (path, hashes) in group.sha256 {
+            let matches = fs::read(repo.root.join(&path))
+                .is_ok_and(|bytes| hashes.contains(&format!("{:x}", Sha256::digest(bytes))));
+            if !matches {
+                changed.insert(path.clone());
+            }
+            reviewed.insert(path);
+        }
+        inventory.group(&group.category, &group.name, group.routes);
+    }
+    for path in repo.go_files() {
+        if (path.starts_with("internal/azure/entragraph/")
+            || path.starts_with("internal/azure/entraidp/"))
+            && !reviewed.contains(path)
+        {
+            changed.insert(path.to_owned());
+        }
+    }
+    for path in &changed {
+        eprintln!("読み直し: {path} (rust/parity/manual.json)");
+    }
+    ensure!(changed.is_empty(), "manual routes need review");
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let Command::Inventory {
+        repo,
+        binary,
+        out,
+        check,
+    } = Command::parse();
+    let repo = Repo::open(repo)?;
+    let mut inventory = Inventory::default();
+    manual(&repo, &mut inventory)?;
+    let snapshot = simulator::describe(&binary.canonicalize().context("--binary")?)?;
+    source::collect(&repo, &snapshot, &mut inventory)?;
+    providers::collect(&repo, &snapshot, &mut inventory)?;
+
+    let count: usize = inventory.items.values().map(BTreeSet::len).sum();
+    println!("{} categories, {count} items", inventory.items.len());
+    if let Some(path) = check {
+        inventory.check(&path)?;
+    }
+    ensure!(
+        inventory.problems.is_empty(),
+        "{}",
+        inventory.problems.join("\n")
+    );
+    if let Some(path) = out {
+        // Never replace a good inventory if an extractor lost a whole category.
+        ensure!(
+            inventory.items.len() == 46 && inventory.items.values().all(|items| !items.is_empty()),
+            "expected all 46 inventory categories"
+        );
+        let mut json = serde_json::to_string_pretty(&inventory.items)?;
+        json.push('\n');
+        fs::write(path, json)?;
+    }
+    Ok(())
+}
