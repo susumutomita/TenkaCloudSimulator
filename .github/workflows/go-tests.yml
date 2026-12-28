@@ -23,7 +23,7 @@ jobs:
     name: Go tests (${{ matrix.share }})
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -36,8 +36,12 @@ jobs:
           - share: server-b
             packages: ./internal/server
             part: 1/2
-          - share: aws
+          - share: aws-a
             packages: ./internal/aws
+            part: 0/2
+          - share: aws-b
+            packages: ./internal/aws
+            part: 1/2
           - share: aws-catalog-a
             packages: ./internal/aws/catalog
             part: 0/3
@@ -47,10 +51,8 @@ jobs:
           - share: aws-catalog-c
             packages: ./internal/aws/catalog
             part: 2/3
-          - share: python
-            packages: ./cmd/simulator ./internal/aws/cognitoidp ./internal/gcp/cloudfunctions ./internal/workload/...
           - share: rest
-            exclude: ./internal/server ./internal/aws ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp ./internal/gcp/cloudfunctions ./internal/workload/...
+            exclude: ./internal/server ./internal/aws ./internal/aws/catalog
     steps:
       # The change merged into its base, as in `ci`.
       - uses: actions/checkout@v7.0.1
@@ -82,5 +84,6 @@ jobs:
             run=(-run "^($names)\$")
           fi
           # One package at a time: several of them compile the embedded Python, and
-          # sharing the processors makes their deadlines expire.
-          go test -p 1 -timeout=15m "${run[@]}" $packages
+          # sharing the processors makes their deadlines expire. The largest share
+          # takes 10 minutes, and a slow hosted runner needs 1.5 times as long.
+          go test -p 1 -timeout=20m "${run[@]}" $packages

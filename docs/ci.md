@@ -66,9 +66,10 @@ a Go test with the race detector or a coverage floor, it means a full run.
 `go-tests.yml` runs every Go test once for each pull request that is ready for
 review, and again for every push after that, in eight jobs named `Go tests (…)`. They
 run without the race detector and measure no coverage, because a full run does both.
-`internal/server` and `internal/aws/catalog` are split by test name, and `rest` is
-every package that no other job names, so a new package needs no registration. When
-you name a package in a job, add it to `exclude` of `rest` as well.
+`internal/server`, `internal/aws` and `internal/aws/catalog` are split by test name,
+and `rest` is every package that no other job names, so a new package needs no
+registration. When you name a package in a job, add it to `exclude` of `rest` as well.
+The jobs run at the same time, and the slowest one takes about 12 minutes.
 
 These jobs are not required checks: GitHub lets you merge while they run or after one
 failed. Read a failure before you merge. If the test also fails on main, say so in the
