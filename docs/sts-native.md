@@ -51,6 +51,9 @@ separate process, SQLite, endpoint, credential authority and host authorization.
 - A header-signed JSON 1.1 POST at `/` for CloudTrail `LookupEvents`, which the
   operator or the policy of the role session has to be allowed. See the
   [event history](aws-cloudtrail.md#console-and-checks).
+- Header-signed JSON 1.1 POSTs at `/` for every [WAFv2 operation](wafv2.md) that
+  the simulator serves. The policy of the role session decides each of them, on
+  the ARN of the web ACL and of the resource it protects.
 - Header-signed, path-style S3 `GetPublicAccessBlock`, `PutPublicAccessBlock` and
   `GetObject`, which the policy of the role session has to allow. Other S3
   operations are refused. See [native signed S3](design/native-s3-signed-role.md).
