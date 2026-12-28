@@ -465,6 +465,7 @@ needs. If a template names a hosted zone that the account has in AWS,
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 | `AWS::ApiGateway::Method` | [REST API methods with mock integrations](#update-api-gateway-methods), by explicit policy only |
+| `Custom::TenkaMethodResponses` | [Changes of the responses of a method that exists](#change-the-responses-of-a-method-that-exists), which the emulator's CloudFormation refuses although its API Gateway can make them |
 | `AWS::ApiGateway::Resource` | An update of a stack with [more than three parts in an API path](#update-stacks-with-long-api-paths) |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 | `AWS::CodePipeline::Pipeline` | A pipeline of [Tenka's CodePipeline](aws-codepipeline.md) |
@@ -773,6 +774,7 @@ permissions.
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
 | Changed indexes of a table | `dynamodb:UpdateTable` on the table |
+| Changed responses of a method | `apigateway:GET` on the method, `apigateway:PUT` and `apigateway:DELETE` on its responses and the ones of its integration, `apigateway:POST` on the deployments of the API and `apigateway:PATCH` on its stages. Tenka needs no permission to delete a deployment that it made. |
 | Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
 | Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
@@ -803,9 +805,10 @@ value of a parameter.
 To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
 `AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.
-`AWS::WAFv2::WebACL` and `AWS::DynamoDB::Table` stay with Tenka once an update has
-changed the settings of a web ACL or the indexes of a table. With another owner, the
-next update of the stack is refused.
+`AWS::WAFv2::WebACL`, `AWS::DynamoDB::Table` and `Custom::TenkaMethodResponses` stay
+with Tenka once an update has changed the settings of a web ACL, the indexes of a table
+or the responses of a method. With another owner, the next update of the stack is
+refused.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -1077,11 +1080,44 @@ update after the creation can contain only the new form of these references if
 it states the value of a parameter, or if the template has characters outside
 ASCII. It changes no resource.
 
+### Change the responses of a method that exists
+
+The emulator's CloudFormation creates a REST API method with its responses. If the method
+has some, a later update that adds one or changes a header of one ends with `Response
+already exists for this resource`. An update that removes one is refused, too. If a policy
+gives `Custom::TenkaMethodResponses` to Tenka, as the default policy does, an update can
+add, change and remove responses of a method and of its integration, for every type of
+integration. The stack can come from an earlier version of the simulator.
+
+The first such update adds the resource `<logical ID of the API>TenkaResponses` of the type
+`Custom::TenkaMethodResponses`. It changes the responses through the API Gateway of the
+emulator. For the emulator's CloudFormation each method keeps the responses of its
+creation. The extra resource stays until the API ends.
+
+A deployment is a copy of the methods. CloudFormation makes the deployment of the template
+before the methods have their new responses, so the extra resource makes another one and
+gives it to the stage. Its description ends with the ID of the deployment that it stands
+for. This has the following effects:
+
+- A stage serves the new responses at the end of the update. If the template keeps its
+  deployment, the stage keeps the earlier responses, as in AWS.
+- The stage reports another deployment ID than the stack.
+- The stack keeps the first deployment of each stage as a resource, although the template
+  does not have it any more.
+- A rollback returns the responses and the deployment of the stage.
+
+The API must be in the same template, and the method must name it with `Ref`. Tenka leaves
+every other method to the emulator. An update is refused if a deployment creates the stage
+itself with `StageName`. Give the stage a resource of the type `AWS::ApiGateway::Stage`.
+The changed methods of one API can have up to 256 KiB.
+
+If a policy gives whole methods to Tenka, as below, it changes their responses there.
+
 ### Update API Gateway methods
 
-The AWS Emulator 1.0.1358 rolls back a stack update that adds a method response.
-After replacing a path, it can also roll back the next update, even a change to
-an unrelated topic. For a REST API with mock integrations, give Tenka the
+After replacing a path, the AWS Emulator 1.0.1358 can roll back the next update of
+a stack, even a change to an unrelated topic. For a REST API with mock
+integrations, give Tenka the
 [methods](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-apigateway-method.html)
 in the policy selected by `--aws-delegation-policy`. The following two rules
 extend a policy that otherwise permits the AWS Emulator to provision resources.

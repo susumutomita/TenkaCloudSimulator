@@ -561,6 +561,13 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
+	if present != nil {
+		changed, err := s.keepResponses(ctx, region, stack, template, present, input)
+		if err != nil {
+			return nil, err
+		}
+		custom = append(custom, changed...)
+	}
 	if !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
 		if present == nil || !deep {
 			return nil, nil

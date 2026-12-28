@@ -51,6 +51,7 @@ type MethodIntegration struct {
 type IntegrationResponse struct {
 	StatusCode         string            `json:"statusCode"`
 	SelectionPattern   string            `json:"selectionPattern,omitempty"`
+	ContentHandling    string            `json:"contentHandling,omitempty"`
 	ResponseParameters map[string]string `json:"responseParameters,omitempty"`
 	ResponseTemplates  map[string]string `json:"responseTemplates,omitempty"`
 }
@@ -58,6 +59,7 @@ type IntegrationResponse struct {
 var (
 	methodID     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	methodStatus = regexp.MustCompile(`^[1-5][0-9]{2}$`)
+	methodVerbs  = []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "ANY"}
 )
 
 // IsMethodStatus recognizes a literal HTTP status in the template or the REST response.
@@ -188,7 +190,7 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 		return Method{}, err
 	}
 	verb, _ := p["HttpMethod"].(string)
-	if !slices.Contains([]string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "ANY"}, verb) || p["AuthorizationType"] != "NONE" {
+	if !slices.Contains(methodVerbs, verb) || p["AuthorizationType"] != "NONE" {
 		return Method{}, errors.New("the method needs a literal HttpMethod and AuthorizationType NONE")
 	}
 	method := Method{RestApiId: api, ResourceId: path, HttpMethod: verb, AuthorizationType: "NONE"}
@@ -198,28 +200,6 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 			return Method{}, errors.New("ApiKeyRequired must be a boolean")
 		}
 		method.ApiKeyRequired = b
-	}
-	declared := map[string]bool{}
-	err := methodResponses(p["MethodResponses"], func(code string, item map[string]any) error {
-		if err := methodFields(item, "StatusCode", "ResponseModels", "ResponseParameters"); err != nil {
-			return err
-		}
-		models, err := methodMap(item["ResponseModels"], methodString)
-		if err != nil {
-			return err
-		}
-		params, err := methodMap(item["ResponseParameters"], func(v any) (bool, bool) {
-			return methodBool(v, resolved)
-		})
-		if err != nil {
-			return err
-		}
-		method.MethodResponses = append(method.MethodResponses, MethodResponse{code, models, params})
-		declared[code] = true
-		return nil
-	})
-	if err != nil {
-		return Method{}, err
 	}
 	in := fields(p["Integration"])
 	if err := methodFields(in, "Type", "PassthroughBehavior", "RequestTemplates", "IntegrationResponses"); err != nil {
@@ -236,12 +216,44 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 		}
 		method.Integration.PassthroughBehavior = behavior
 	}
-	method.Integration.RequestTemplates, err = methodMap(in["RequestTemplates"], methodString)
+	var err error
+	if method.Integration.RequestTemplates, err = methodMap(in["RequestTemplates"], methodString); err != nil {
+		return Method{}, err
+	}
+	method.MethodResponses, method.Integration.IntegrationResponses, err = readResponses(p[ownResponses], in[integrationResponses], resolved)
 	if err != nil {
 		return Method{}, err
 	}
-	err = methodResponses(in["IntegrationResponses"], func(code string, item map[string]any) error {
-		if err := methodFields(item, "StatusCode", "SelectionPattern", "ResponseParameters", "ResponseTemplates"); err != nil {
+	return method, nil
+}
+
+// readResponses reads both lists of the responses of a method. more are properties of a
+// response of the integration that only this caller supports.
+func readResponses(ofMethod, ofIntegration any, resolved bool, more ...string) (methods []MethodResponse, integrations []IntegrationResponse, err error) {
+	declared := map[string]bool{}
+	err = methodResponses(ofMethod, func(code string, item map[string]any) error {
+		if err := methodFields(item, "StatusCode", "ResponseModels", "ResponseParameters"); err != nil {
+			return err
+		}
+		models, err := methodMap(item["ResponseModels"], methodString)
+		if err != nil {
+			return err
+		}
+		params, err := methodMap(item["ResponseParameters"], func(v any) (bool, bool) {
+			return methodBool(v, resolved)
+		})
+		if err != nil {
+			return err
+		}
+		methods = append(methods, MethodResponse{code, models, params})
+		declared[code] = true
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	err = methodResponses(ofIntegration, func(code string, item map[string]any) error {
+		if err := methodFields(item, append(more, "StatusCode", "SelectionPattern", "ResponseParameters", "ResponseTemplates")...); err != nil {
 			return err
 		}
 		if !declared[code] {
@@ -251,6 +263,10 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 		if !ok && item["SelectionPattern"] != nil {
 			return errors.New("SelectionPattern must be a string")
 		}
+		handling, ok := item["ContentHandling"].(string)
+		if !ok && item["ContentHandling"] != nil {
+			return errors.New("ContentHandling must be a string")
+		}
 		params, err := methodMap(item["ResponseParameters"], methodString)
 		if err != nil {
 			return err
@@ -259,12 +275,12 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 		if err != nil {
 			return err
 		}
-		response := IntegrationResponse{code, pattern, params, templates}
-		method.Integration.IntegrationResponses = append(method.Integration.IntegrationResponses, response)
+		response := IntegrationResponse{code, pattern, handling, params, templates}
+		integrations = append(integrations, response)
 		return nil
 	})
 	if err != nil {
-		return Method{}, err
+		return nil, nil, err
 	}
-	return method, nil
+	return methods, integrations, nil
 }

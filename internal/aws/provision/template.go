@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, pipelineType, ruleType, projectType, recordType, tableType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType, methodType, MethodResponsesType, pipelineType, ruleType, projectType, recordType, tableType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -71,6 +71,7 @@ type Template struct {
 	resources map[string]any
 	region    string
 	kept      map[string]map[string]any // the properties that a resource with a helper keeps, by logical ID
+	gateways  map[string]keptStages     // by the logical ID of a REST API with a helper
 	physical  map[string]string         // the IDs of the resources that the stack has, by logical ID
 }
 
@@ -98,7 +99,7 @@ func Parse(source []byte, region string) (*Template, error) {
 	if !ok {
 		return nil, errors.New("template has no Resources")
 	}
-	return &Template{source: source, document: document, resources: resources, region: region, kept: map[string]map[string]any{}}, nil
+	return &Template{source: source, document: document, resources: resources, region: region, kept: map[string]map[string]any{}, gateways: map[string]keptStages{}}, nil
 }
 
 // Keep names the caller's own text, if it is not the one that Parse got. Original
@@ -818,7 +819,7 @@ func retains(properties map[string]any) bool {
 // Succeeds reports whether an update needs Succeed.
 func (t *Template) Succeeds() bool {
 	found := t.generates()
-	_ = t.each([]string{poolType, deploymentType, webACLType, tableType}, func(_, kind string, _, properties map[string]any) error {
+	_ = t.each([]string{poolType, deploymentType, webACLType, tableType, restAPIType}, func(_, kind string, _, properties map[string]any) error {
 		found = found || kind != poolType || !decidesMFA(properties)
 		return nil
 	})
@@ -844,8 +845,8 @@ func (t *Template) Managed() bool {
 //   - A bucket deployment changes its owner only if both templates keep the files
 //     of a deployment that ends. The end of the old one could otherwise delete
 //     the files of the new one.
-//   - A web ACL or a table with a helper stays with Tenka. The emulator
-//     does not know what the helper changed.
+//   - A web ACL, a table or a REST API with a helper stays with Tenka. The
+//     emulator does not know what the helper changed.
 func (t *Template) Succeed(present []byte, selected []string) error {
 	old, unread := Parse(present, t.region)
 	if unread != nil {
@@ -862,7 +863,7 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 			return err
 		}
 	}
-	return t.each([]string{poolType, deploymentType, webACLType, tableType}, func(id, kind string, resource, properties map[string]any) error {
+	return t.each([]string{poolType, deploymentType, webACLType, tableType, restAPIType}, func(id, kind string, resource, properties map[string]any) error {
 		owned := slices.Contains(selected, kind)
 		before := fields(old.resources[id])
 		switch {
@@ -871,12 +872,15 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 		case before["Type"] != kind:
 			return nil
 		case kind != poolType && kind != deploymentType:
-			helper, noun := WebACLSettingsType, "web ACL"
-			if kind == tableType {
+			helper, noun, given := WebACLSettingsType, "web ACL", kind
+			switch kind {
+			case tableType:
 				helper, noun = TableIndexesType, "table"
+			case restAPIType:
+				helper, noun, given = MethodResponsesType, "API", MethodResponsesType
 			}
-			if !owned && fields(old.resources[id+helpers[helper]])["Type"] == helper {
-				return fmt.Errorf("tenka changed the settings of this %s, so the emulator does not know them. Give %s to tenka in the policy again, or remove the %[1]s", noun, kind)
+			if !slices.Contains(selected, given) && fields(old.resources[id+helpers[helper]])["Type"] == helper {
+				return fmt.Errorf("tenka changed the settings of this %s, so the emulator does not know them. Give %s to tenka in the policy again, or remove the %[1]s", noun, given)
 			}
 			return nil
 		case kind == deploymentType:
@@ -1037,6 +1041,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			}}
 		case tableType:
 			suffix, added = TableIndexesSuffix, t.keepIndexes(id, topic, resource, properties)
+		case restAPIType:
+			suffix, added = MethodResponsesSuffix, t.keepResponses(id, topic)
 		case methodType, urlType, loggingType, pipelineType, ruleType:
 			kind := map[any]string{methodType: MethodType, urlType: FunctionURLType, loggingType: WebACLLoggingType, pipelineType: PipelineType, ruleType: NotificationRuleType}[resource["Type"]]
 			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)
