@@ -127,8 +127,9 @@ one-process/database/token-authority-per-team hosting contract.
 
 Capabilities advertise `consoleHandoff: {version: 1, services:
 ["ssm-parameter", "ec2-instance"]}`. A host treats `"ec2-instance"` as the signal
-that the instance entry below exists. Bound browser discovery also includes its own
-`consoleScope` (parameterName or instanceId, and region), allowing a one-parameter list and
+that the instance entry below exists, and `"cloudshell"`, which needs a virtual machine,
+as the signal that [CloudShell](cloudshell.md) does. Bound browser discovery also includes its own
+`consoleScope` (parameterName, instanceId or cloudShell, and region), allowing a one-parameter list and
 detail/refresh through GetParameter without DescribeParameters. Older binaries
 must show an explicit upgrade requirement in the host rather than falling back
 to operator login. Embeddings without Access do not provide handoff authority.

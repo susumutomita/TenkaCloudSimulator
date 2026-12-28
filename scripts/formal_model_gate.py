@@ -1430,7 +1430,10 @@ REQUIRED_SOURCE_SCOPES['CloudShellEnvironment'] = {'internal/aws/cloudshell.go',
  'internal/aws/sts_terminal_binding.go',
  'internal/server/cloudshell.go',
  'internal/server/console_handoff.go',
- 'internal/workload/guestvm/prepare.go'}
+ 'internal/server/terminal_channel.go',
+ 'internal/workload/guestvm/prepare.go',
+ 'tools/console/src/cloudshell-client.mjs',
+ 'tools/console/src/cloudshell.jsx'}
 
 # EC2 revokes an ingress rule of a stack while its virtual machine runs.
 BASE_MODELS.add('StackIngressRevocation')
@@ -2676,6 +2679,8 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                          'source_scope': ['tools/console/src/ssm-terminal-client.mjs',
                                           'tools/console/src/ssm-terminal.jsx',
                                           'tools/console/src/session-manager.jsx',
+                                          'tools/console/src/terminal-frames.mjs',
+                                          'tools/console/src/terminal-screen.jsx',
                                           'tools/console/src/main.jsx',
                                           'internal/server/web/app.js']}}
 BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'

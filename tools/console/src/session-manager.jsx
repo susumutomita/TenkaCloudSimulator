@@ -7,24 +7,24 @@ import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {createTerminalClient} from './ssm-terminal-client.mjs';
+import TerminalScreen from './terminal-screen.jsx';
 import {READINESS_INTERVAL_MS, canStart, connectionState, validReadiness} from './session-manager-state.mjs';
 
 // Systems Manager -> Session Manager for the one instance of this console
 // session. The terminal channel and its limits are the existing participant
-// terminal client; output stays inert text and reconnecting is explicit.
+// terminal client, and reconnecting is explicit.
 export default function SessionManager({scope}) {
   const {t}=useLocale();
   const [readiness,setReadiness]=useState(null),[phase,setPhase]=useState('idle');
-  const [output,setOutput]=useState(''),[input,setInput]=useState(''),[error,setError]=useState('');
+  const [error,setError]=useState('');
   const [selected,setSelected]=useState([{id:scope.instanceId}]);
-  const client=useRef(null);
+  const client=useRef(null),screen=useRef(null);
   useEffect(()=>{
     let active=true;
     const connection=createTerminalClient({request:fetch,socket:url=>new WebSocket(url),origin:location.origin,
-      onOutput:text=>{if(active)setOutput(old=>(old+text).slice(-262144));},onState:value=>{if(active)setPhase(value);}});
+      onOutput:bytes=>{if(active)screen.current.write(bytes);},onState:value=>{if(active)setPhase(value);}});
     client.current=connection;
     return()=>{active=false;connection.dispose();client.current=null;};
   },[]);
@@ -43,12 +43,20 @@ export default function SessionManager({scope}) {
     poll();
     return()=>{active=false;clearTimeout(timer);};
   },[scope.instanceId,scope.region]);
+  // The screen has its size since it is shown, and the shell learns it here.
+  useEffect(()=>{
+    if(phase!=='open')return;
+    const {rows,cols}=screen.current.size();
+    resize(rows,cols);
+    screen.current.focus();
+  },[phase]);
   async function act(action){
     const connection=client.current;
     if(!connection)return;
     setError('');
     try{await action(connection);}catch(e){if(client.current===connection)setError(e.message);}
   }
+  function resize(rows,cols){void act(connection=>{if(connection.phase==='open')connection.resize(rows,cols);});}
   const state=connectionState(readiness);
   const status=state==='ready'?<StatusIndicator type="success">{t('Connectable','接続できます')}</StatusIndicator>
     :state==='preparing'?<StatusIndicator type="in-progress">{t('Preparing','準備中')}</StatusIndicator>
@@ -67,14 +75,8 @@ export default function SessionManager({scope}) {
     {session&&<Container header={<Header variant="h2" actions={<SpaceBetween direction="horizontal" size="xs">
       <Button disabled={!client.current?.sessionId||!['disconnected','unknown'].includes(phase)} onClick={()=>act(connection=>connection.resume())}>{t('Reconnect','再接続')}</Button>
       <Button disabled={!client.current?.sessionId||phase==='terminated'} onClick={()=>act(connection=>connection.terminate())}>{t('Terminate','終了')}</Button></SpaceBetween>}>{scope.instanceId} · {phase}</Header>}>
-      <SpaceBetween size="s">
-        <pre aria-label={t('Terminal output','端末の出力')} tabIndex={0} style={{whiteSpace:'pre-wrap',overflow:'auto',height:400,margin:0}}>{output}</pre>
-        <form onSubmit={event=>{event.preventDefault();act(connection=>{connection.input(input+'\n');if(client.current===connection)setInput('');});}}>
-          <SpaceBetween size="xs">
-            <Textarea value={input} rows={2} ariaLabel={t('Input','入力')} disabled={phase!=='open'} onChange={({detail})=>setInput(detail.value.slice(0,8192))}/>
-            <Button formAction="submit" disabled={phase!=='open'}>{t('Send','送信')}</Button>
-          </SpaceBetween>
-        </form>
-      </SpaceBetween></Container>}
+      <TerminalScreen ref={screen} label={t('Terminal','ターミナル')} height="max(320px, calc(100dvh - 420px))"
+        onInput={text=>act(connection=>{if(connection.phase==='open')connection.input(text);})}
+        onResize={resize}/></Container>}
   </SpaceBetween></ContentLayout>;
 }

@@ -1,17 +1,16 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {createTerminalClient} from './ssm-terminal-client.mjs';
+import TerminalScreen from './terminal-screen.jsx';
 
-// Output remains inert text. This bounded terminal does not interpret escape
-// sequences, execute HTML, or expose the one-use data-channel token to the URL.
+// The one-use token of the data channel never gets into the URL.
 export default function SSMTerminal() {
   const [context,setContext]=useState(null), [phase,setPhase]=useState('idle');
-  const [output,setOutput]=useState(''), [input,setInput]=useState(''), [error,setError]=useState('');
-  const [rows,setRows]=useState(24), [cols,setCols]=useState(80);
-  const client=useRef(null);
+  const [error,setError]=useState('');
+  const client=useRef(null), screen=useRef(null);
   useEffect(()=>{
     let active=true;
     const connection=createTerminalClient({request:fetch,socket:url=>new WebSocket(url),origin:location.origin,
-      onOutput:text=>{if(active)setOutput(old=>(old+text).slice(-262144));},onState:value=>{if(active)setPhase(value);}});
+      onOutput:bytes=>{if(active)screen.current.write(bytes);},onState:value=>{if(active)setPhase(value);}});
     client.current=connection;
     fetch('/_simulator/v1/terminal-context',{credentials:'same-origin',redirect:'error'}).then(async response=>{
       if(!response.ok)throw Error('A participant terminal handoff is required.');
@@ -21,12 +20,19 @@ export default function SSMTerminal() {
     }).catch(e=>{if(active)setError(e.message);});
     return()=>{active=false;connection.dispose();client.current=null;};
   },[]);
+  useEffect(()=>{
+    if(phase!=='open')return;
+    const {rows,cols}=screen.current.size();
+    resize(rows,cols);
+    screen.current.focus();
+  },[phase]);
   async function act(action){
     const connection=client.current;
     if(!connection)return;
     setError('');
     try{await action(connection);}catch(e){if(client.current===connection)setError(e.message);}
   }
+  function resize(rows,cols){void act(connection=>{if(connection.phase==='open')connection.resize(rows,cols);});}
   async function signOut(connection){
     connection.dispose();
     if(client.current!==connection)return;
@@ -45,13 +51,8 @@ export default function SSMTerminal() {
     <button type="button" disabled={client.current?.disposed||!context||phase!=='idle'} onClick={()=>act(connection=>connection.start(context.Target))}>Start / 開始</button>{' '}
     <button type="button" disabled={client.current?.disposed||!client.current?.sessionId||!['disconnected','unknown'].includes(phase)} onClick={()=>act(connection=>connection.resume())}>Resume / 再接続</button>{' '}
     <button type="button" disabled={client.current?.disposed||!client.current?.sessionId||phase==='terminated'} onClick={()=>act(connection=>connection.terminate())}>Terminate / 終了</button>
-    <pre aria-label="Terminal output" tabIndex={0} style={{whiteSpace:'pre-wrap',overflow:'auto',height:400,border:'1px solid',padding:12}}>{output}</pre>
-    <form onSubmit={event=>{event.preventDefault();act(connection=>{connection.input(input+'\n');if(client.current===connection)setInput('');});}}>
-      <label>Input / 入力 <textarea value={input} maxLength={8192} disabled={phase!=='open'} onChange={event=>setInput(event.target.value)}/></label>
-      <button type="submit" disabled={phase!=='open'}>Send / 送信</button>
-    </form>
-    <label>Rows <input type="number" min={1} max={300} value={rows} onChange={event=>setRows(Number(event.target.value))}/></label>
-    <label>Columns <input type="number" min={1} max={500} value={cols} onChange={event=>setCols(Number(event.target.value))}/></label>
-    <button type="button" disabled={phase!=='open'} onClick={()=>act(connection=>connection.resize(rows,cols))}>Resize</button>
+    <TerminalScreen ref={screen} label="Terminal / ターミナル" height="max(320px, calc(100dvh - 360px))"
+      onInput={text=>act(connection=>{if(connection.phase==='open')connection.input(text);})}
+      onResize={resize}/>
   </main>;
 }

@@ -37,17 +37,23 @@ func consoleScopeFromRequest(r *http.Request) any { return r.Context().Value(con
 
 // Only the Access wrapper sets this response marker. Request headers cannot
 // make an unauthenticated embedding advertise an authority it does not provide.
-func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inventory bool, capabilities map[string]any) map[string]any {
+func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inventory, shell bool, capabilities map[string]any) map[string]any {
 	if w.Header().Get("X-Simulator-Authentication") == "required" {
 		services := []string{"ssm-parameter", "ec2-instance"}
 		if inventory {
 			services = append(services, "ssm-inventory")
+		}
+		if shell {
+			services = append(services, "cloudshell")
 		}
 		capabilities["consoleHandoff"] = map[string]any{"version": 1, "services": services}
 		// Native SigV4 is verified by the same Access wrapper; an embedding without it has none.
 		capabilities["nativeSdk"] = map[string]any{"version": 1, "services": aws.NativeSDKServices}
 		if scope := consoleScopeFromRequest(r); scope != nil {
 			capabilities["consoleScope"] = scope
+			if services, ok := capabilities["services"].(map[string]any); ok && shell {
+				services["cloudshell"] = map[string]any{"console": true}
+			}
 		}
 	}
 	return capabilities

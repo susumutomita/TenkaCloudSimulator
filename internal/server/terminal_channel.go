@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +136,10 @@ func (h terminalHandler) control(w http.ResponseWriter, r *http.Request, scope t
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-const terminalFrameLimit = 12000
+const (
+	terminalFrameLimit  = 12000
+	terminalOutputLimit = 8192
+)
 
 // Single-message, masked text subset. Fragmentation and extensions are rejected,
 // not silently interpreted as the AWS ssmmessages protocol.
@@ -203,6 +207,10 @@ func (t *terminalWire) send(value any) error {
 		return e
 	}
 	return t.sendFrame(websocket.Text, raw)
+}
+
+func (t *terminalWire) sendOutput(data []byte) error {
+	return t.send(map[string]string{"type": "output", "data": base64.StdEncoding.EncodeToString(data)})
 }
 
 // terminalPeer is the shell behind one WebSocket.
@@ -273,6 +281,15 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		return
 	}
 	defer channel.Close()
+	// What the terminal showed before comes ahead of `ready`, so that the browser does
+	// not answer the questions in it once more.
+	if shown, ok := channel.(interface{ Shown() []byte }); ok {
+		for data := range slices.Chunk(shown.Shown(), terminalOutputLimit) {
+			if wire.sendOutput(data) != nil {
+				return
+			}
+		}
+	}
 	if wire.send(map[string]string{"type": "ready"}) != nil {
 		return
 	}
@@ -307,12 +324,12 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		defer close(done)
 		for {
 			data, e := channel.Next()
-			if e != nil || len(data) > 8192 {
+			if e != nil || len(data) > terminalOutputLimit {
 				cancel()
 				_ = conn.Close()
 				return
 			}
-			if e = wire.send(map[string]string{"type": "output", "data": base64.StdEncoding.EncodeToString(data)}); e != nil {
+			if e = wire.sendOutput(data); e != nil {
 				cancel()
 				_ = conn.Close()
 				return

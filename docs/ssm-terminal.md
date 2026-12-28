@@ -51,9 +51,11 @@ is **not** compatible with the AWS `session-manager-plugin` or `ssmmessages`
 binary wire protocol. The native session control operations and browser-specific
 control route use the same session store and policy checks.
 
-The browser displays output as inert text, not HTML or ANSI terminal commands.
+The browser draws the output with [xterm.js](https://xtermjs.org/): colours, the cursor
+and full-screen programs work, and nothing in the output becomes HTML. A link in it does
+not open. The keys are those of [CloudShell](cloudshell.md#the-page).
 Input is bounded to 8 KiB per message and resize to 300 rows by 500 columns. The
-page keeps the last 256 KiB of the output. A program that prints faster than the page
+page keeps the last 5,000 lines of the output. A program that prints faster than the page
 reads waits, as in front of any terminal. Fragmented, unmasked or oversized WebSocket
 messages are refused. Idle channels disconnect and require explicit resume; no
 automatic Start retry can create another guest PTY after an uncertain response.

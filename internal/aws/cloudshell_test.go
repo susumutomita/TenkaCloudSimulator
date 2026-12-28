@@ -314,6 +314,20 @@ func TestCloudShellTerminalGoesOnWithoutAPage(t *testing.T) {
 	if text := readShell(t, late, "end"); !strings.HasPrefix(text, line) || len(text) > cloudShellScrollback {
 		t.Fatal("the scrollback", len(text), text[:20])
 	}
+	// What the terminal showed before comes once, and the shell waits until the page has it.
+	behind := attach()
+	_ = second.Input([]byte("more"))
+	time.Sleep(20 * time.Millisecond)
+	if text := string(behind.Shown()); !strings.HasPrefix(text, line) || !strings.Contains(text, "end") {
+		t.Fatal("the earlier output", len(text))
+	}
+	_ = second.Input([]byte("again"))
+	if text := readShell(t, behind, "again"); strings.Contains(text, "end") {
+		t.Fatal("the earlier output came twice", len(text))
+	}
+	_ = behind.Close()
+	readShell(t, second, "again")
+	readShell(t, late, "again")
 	// A page that opens in the middle of a stream of output loses nothing.
 	read := func(page *CloudShellChannel) error {
 		for {

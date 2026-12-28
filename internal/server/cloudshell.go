@@ -24,8 +24,10 @@ type cloudShellHandler struct {
 	terminal terminalHandler
 }
 
+func (h *cloudShellHandler) available() bool { return h != nil && h.shell != nil }
+
 func (h *cloudShellHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h == nil || h.shell == nil {
+	if !h.available() {
 		http.Error(w, "CloudShell needs a virtual machine. Start the simulator with a battle bundle.", http.StatusNotImplemented)
 		return
 	}
