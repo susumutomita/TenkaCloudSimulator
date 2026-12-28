@@ -411,9 +411,9 @@ func stackSelectConditional(value any, conditions map[string]bool) (any, bool, e
 						}
 						return check(x[key], depth+1, false)
 					case "Fn::GetAtt":
-						if name, ok := x[key].(string); ok && len(name) <= 51200 && strings.Count(name, ".") == 1 {
-							left, right, _ := strings.Cut(name, ".")
-							if left != "" && right != "" {
+						if name, ok := x[key].(string); ok && len(name) <= 51200 {
+							// An attribute can have dots itself: Database.Endpoint.Address.
+							if left, right, _ := strings.Cut(name, "."); left != "" && right != "" {
 								return nil
 							}
 						}

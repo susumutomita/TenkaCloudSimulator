@@ -1399,6 +1399,25 @@ REQUIRED_SOURCE_SCOPES['WAFRateLimit'] = {'internal/aws/wafv2_match.go',
  'internal/aws/wafv2_store.go',
  'internal/aws/wafv2_types.go'}
 
+# The DB instance of a stack is available when its virtual machine reports the engine.
+BASE_MODELS.add('RDSStackDatabase')
+BASE_INVARIANTS['RDSStackDatabase'] = {'AvailableIsReported', 'CompleteHasDatabase', 'NothingOutlivesStack',
+ 'SettingsStayPrivate', 'StackOwnsDatabase', 'TypeOK'}
+REQUIRED_MUTANTS['RDSStackDatabase'] = {'CompleteWithoutEngine',
+ 'KeepDatabase',
+ 'RemoveBeforeMachine',
+ 'ReportBeforeEngine',
+ 'ReportOfOtherMachine',
+ 'RequestChangesStackDatabase',
+ 'SettingsAfterReport',
+ 'SettingsForOtherMachine'}
+REQUIRED_SOURCE_SCOPES['RDSStackDatabase'] = {'internal/aws/catalog/rds_instances.go',
+ 'internal/aws/catalog/rds_stack.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_metadata_service_unix.go',
+ 'internal/aws/rds_cloudformation.go',
+ 'internal/aws/rds_stack_engine.go'}
+
 # Preserve the WAF association-incarnation frame, including same-ACL replacement.
 BASE_MODELS.add('CFNWAFBinding')
 BASE_INVARIANTS['CFNWAFBinding'] = {

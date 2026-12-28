@@ -38,20 +38,21 @@ type ec2MetadataService struct {
 	hops   uint8 // HttpPutResponseHopLimit
 	api    *InstanceAPI
 	role   *instanceRole
+	engine *stackEngine // of the DB instance of the stack, or nil
 }
 
 const metadataTokens = 4096 // each call of the AWS CLI asks for one, valid for 6 hours
 
 type metadataConnection struct{}
 
-func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, hops uint8, api *InstanceAPI, db *sql.DB, deadline time.Time) (*ec2MetadataService, error) {
+func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, hops uint8, api *InstanceAPI, db *sql.DB, engine *stackEngine, deadline time.Time) (*ec2MetadataService, error) {
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	l, e := guesttcp.NewListenerUntil(ctx, guesttcp.ListenConfig{LocalIP: d.Passive.LocalIP, PeerIP: d.Passive.PeerIP, LocalMAC: d.Passive.LocalMAC, PeerMAC: d.Passive.PeerMAC, LocalPort: d.Passive.LocalPort}, deadline)
 	if e != nil {
 		cancel()
 		return nil, e
 	}
-	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String(), hops: hops, api: api, role: &instanceRole{api: api, db: db, owner: o}}
+	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String(), hops: hops, api: api, engine: engine, role: &instanceRole{api: api, db: db, owner: o}}
 	s.server = &http.Server{Handler: s, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, IdleTimeout: 2 * time.Second, MaxHeaderBytes: 8192,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			return context.WithValue(ctx, metadataConnection{}, c)
@@ -121,6 +122,10 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if !ok || !time.Now().Before(expires) {
 		http.Error(w, "token required", http.StatusUnauthorized)
+		return
+	}
+	if r.URL.Path == stackEnginePath {
+		s.engine.serve(w, r)
 		return
 	}
 	if r.Method != "GET" {

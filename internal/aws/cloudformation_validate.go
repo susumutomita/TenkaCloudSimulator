@@ -74,6 +74,12 @@ func parseStackTemplate(body string) (map[string]any, error) {
 				}
 				continue
 			}
+			if stackRDSKind(kind) && (key == "DeletionPolicy" || key == "UpdateReplacePolicy") {
+				if r[key] != "Delete" {
+					return nil, fmt.Errorf("%s of %s supports only Delete: the simulator takes no snapshot of a database.", key, logicalID)
+				}
+				continue
+			}
 			if key == "Version" && stackCustomKind(kind) {
 				if r[key] != "1.0" {
 					return nil, fmt.Errorf("Custom resources support only Version 1.0.")
@@ -83,6 +89,9 @@ func parseStackTemplate(body string) (map[string]any, error) {
 			if key != "Type" && key != "Properties" && key != "DependsOn" && key != "Condition" {
 				return nil, fmt.Errorf("Unsupported resource attribute: %s", key)
 			}
+		}
+		if _, chosen := r["DeletionPolicy"]; kind == stackDBInstance && !chosen {
+			return nil, fmt.Errorf("%s needs DeletionPolicy: Delete. Without it AWS takes a snapshot of the database, which the simulator cannot.", logicalID)
 		}
 		if properties, has := r["Properties"]; has && object(properties) == nil {
 			return nil, fmt.Errorf("Resource Properties must be an object.")
@@ -123,7 +132,7 @@ func supportedStackResourceType(kind string) bool {
 	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", stackManagedPolicy, stackLogGroup, "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
 		return true
 	default:
-		return stackAPIKind(kind) || stackELBKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
+		return stackAPIKind(kind) || stackELBKind(kind) || stackRDSKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
 	}
 }
 

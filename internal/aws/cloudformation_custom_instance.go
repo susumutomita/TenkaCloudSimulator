@@ -95,6 +95,9 @@ func (step *stackStep) settleInstance(last stackRun) error {
 		return nil
 	case r.Launch == instanceStarting:
 		r.Launch = instanceLive
+		if err := stackDatabaseEvent(step.tx, *step.record); err != nil {
+			return err
+		}
 		if last.started {
 			return step.event(r, "CREATE_COMPLETE", "")
 		}

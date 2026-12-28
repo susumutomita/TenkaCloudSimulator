@@ -687,6 +687,11 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			if e != nil {
 				return fail(e.Error())
 			}
+		} else if stackRDSKind(kind) {
+			physical, e = compileStackRDS(region, name, id, key, kind, properties, attrs)
+			if e != nil {
+				return fail(key + ": " + e.Error())
+			}
 		} else if stackAPIKind(kind) {
 			physical, e = compileStackAPI(region, id, key, kind, properties, attrs)
 			if e != nil {
@@ -801,6 +806,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		}
 	}
 	if e := compileStackIAMRoles(&record, declaredRoles, capabilities); e != nil {
+		return fail(e.Error())
+	}
+	if e := checkStackDatabase(record); e != nil {
 		return fail(e.Error())
 	}
 	outputs := object(template["Outputs"])
@@ -962,6 +970,12 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 			continue // Remains IN_PROGRESS until actual readiness outside SQL.
 		}
+		if r.Type == stackDBInstance {
+			if err = createStackRDS(ctx, tx, record, r); err != nil {
+				return err
+			}
+			continue // Remains IN_PROGRESS until the instance has started its engine.
+		}
 		if r.Type == stackTaskDefinition {
 			if err = createStackECSTask(tx, record, r); err != nil {
 				return err
@@ -1002,9 +1016,11 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 			continue
 		}
-		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || stackELBKind(r.Type) {
+		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || r.Type == stackDBSubnetGroup || stackELBKind(r.Type) {
 			if stackELBKind(r.Type) {
 				err = createStackELB(ctx, tx, record, r)
+			} else if r.Type == stackDBSubnetGroup {
+				err = createStackRDS(ctx, tx, record, r)
 			} else if r.Type == stackVpcOrigin {
 				err = createStackVpcOrigin(ctx, tx, record, &r)
 			} else {
@@ -1371,6 +1387,8 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 			err = deleteStackAPI(context.Background(), tx, record.Region, r)
 		} else if stackELBKind(r.Type) {
 			err = deleteStackELB(ctx, tx, record, r)
+		} else if stackRDSKind(r.Type) {
+			err = deleteStackRDS(ctx, tx, record, r)
 		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
 			err = deleteStackWAF(ctx, tx, record, r)
 		} else if r.Type == stackVpcOrigin {
@@ -1439,6 +1457,8 @@ func checkStackRemoved(ctx context.Context, tx *sql.Tx, record StackRecord, inve
 			continue
 		}
 		switch resource.Type {
+		case stackDBSubnetGroup, stackDBInstance:
+			remaining, err = catalog.CountStackRDS(tx, record.Region, stackRDSRecord(resource.Type), resource.PhysicalID, record.ID)
 		case stackLoadBalancer, stackTargetGroup, stackListener:
 			err = tx.QueryRow("SELECT count(*) FROM "+stackELBTable(resource.Type)+" WHERE arn=?", resource.PhysicalID).Scan(&remaining)
 		case stackVpcOrigin:

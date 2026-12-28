@@ -44,6 +44,7 @@ type EC2InstanceRuntimeConfig struct {
 type EC2InstancePlan struct {
 	runtime                                                                              *EC2InstanceRuntime
 	canonical                                                                            string
+	stack                                                                                StackRecord // as prepared, for its DB instance
 	StackID, Region, LogicalID, InstanceID, SubnetID, ProfileName, ImageID, InstanceType string
 	SecurityGroupIDs                                                                     []string
 	UserData                                                                             []byte
@@ -185,7 +186,8 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 		return nil, errGuestLease
 	}
 	plan := &EC2InstancePlan{StackID: stack.ID, Region: stack.Region, LogicalID: resource.LogicalID, InstanceID: id, SubnetID: subnet, ProfileName: profile, ImageID: image, InstanceType: kind, SecurityGroupIDs: groups, UserData: append([]byte(nil), userdata...), MetadataHops: hops}
-	plan.runtime = r
+	plan.runtime, plan.stack = r, stack
+	plan.stack.Resources = slices.Clone(stack.Resources) // the caller goes on with its own
 	canonical, err := json.Marshal(plan)
 	if err != nil {
 		return nil, err
@@ -360,7 +362,8 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	entry.coordinator = coordinator
 	r.mu.Unlock()
 	deadline, _ := r.config.Lifetime.Deadline()
-	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, r.config.InstanceAPI, r.db, deadline)
+	engine := newStackEngine(r.db, r.network, plan.stack, EC2PrivateSource{Address: descriptor.Config.NIC.PeerIP, Groups: plan.SecurityGroupIDs})
+	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, r.config.InstanceAPI, r.db, engine, deadline)
 	if e != nil {
 		b.SealNIC()
 		return nil, e
@@ -383,6 +386,10 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	r.mu.Unlock()
 	if wasSealed || !receipt.Ready() {
 		return receipt, ErrEC2GuestAttachmentPending
+	}
+	if e = engine.wait(ctx, passive.Lifetime()); e != nil {
+		_ = receipt.Seal(ctx)
+		return receipt, e
 	}
 	if e = r.config.OnReady(receipt); e != nil {
 		_ = receipt.Seal(ctx)

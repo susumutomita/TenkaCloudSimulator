@@ -79,7 +79,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
 
 - **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)、日数で削除する[ライフサイクルルール](docs/s3.md#ライフサイクルルール)）、
   [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)、
-  [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)。
+  [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)、
+  [仮想マシンを持つスタックで使える PostgreSQL](docs/aws-rds.md#a-database-in-a-cloudformation-stack)。
 - **関数・メッセージ：** [Lambda](docs/lambda.md)（API Gatewayを使わずに呼べる[関数URL](docs/lambda.md#関数url)を含む）、[API Gateway](docs/apigateway.md)、
   [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)（保存期間と、[Lambda関数の出力](docs/cloudwatch-logs.md#lambda-functions)を含む）。
 - **認可・シークレット：** [IAM](docs/iam.md)（参加者にロールを作らせる問題で使う[アクセス許可の境界](docs/iam.md#アクセス許可の境界)を含む）、[native SDK / STS](docs/sts-native.md)、

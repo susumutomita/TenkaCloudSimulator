@@ -22,6 +22,23 @@ AND name=? AND substr(arn,1,length(?))=?`, region, family, prefix, prefix).Scan(
 
 var stackECSBinding = sync.OnceValues(func() (*binding, error) { return bind(ecs) })
 
+// stackRequest reads what a stack declares as the native request that creates it,
+// with the input shape and the checks of that operation.
+func stackRequest(b *binding, operation, region, account string, input map[string]any) (*request, error) {
+	op := b.ops[operation]
+	official := b.model.Operations[op.Name]
+	d := decoder{model: b.model}
+	value, err := d.decode(official.Input, input, official.Input, 0)
+	if err != nil {
+		return nil, err
+	}
+	members := value.(map[string]any)
+	if err := op.Check(members); err != nil {
+		return nil, err
+	}
+	return &request{b: b, e: &Engine{cfg: Config{Account: account, Now: time.Now}}, op: op, official: official, region: region, input: members}, nil
+}
+
 // StackTaskDefinition is one validated native RegisterTaskDefinition request.
 type StackTaskDefinition struct {
 	resource *Resource
@@ -36,18 +53,10 @@ func PrepareStackTaskDefinition(region, account string, revision int, input map[
 	if err != nil {
 		return nil, err
 	}
-	op := b.ops["RegisterTaskDefinition"]
-	official := b.model.Operations[op.Name]
-	d := decoder{model: b.model}
-	value, err := d.decode(official.Input, input, official.Input, 0)
+	q, err := stackRequest(b, "RegisterTaskDefinition", region, account, input)
 	if err != nil {
 		return nil, err
 	}
-	members := value.(map[string]any)
-	if err := ecsTaskDefinition(members); err != nil {
-		return nil, err
-	}
-	q := request{b: b, e: &Engine{cfg: Config{Account: account, Now: time.Now}}, op: op, official: official, region: region, input: members}
 	r, _, err := q.prepareCreate(revision)
 	if err != nil {
 		return nil, err

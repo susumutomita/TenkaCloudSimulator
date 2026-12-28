@@ -221,6 +221,9 @@ func (s *StackStore) finishStackInstance(record StackRecord, entry *stackInstanc
 	if n != 1 {
 		return fmt.Errorf("stack finalization not persisted")
 	}
+	if err = stackDatabaseEvent(tx, saved); err != nil {
+		return err
+	}
 	if err = appendStackEvent(tx, saved, &entry.resource, status); err != nil {
 		return err
 	}
