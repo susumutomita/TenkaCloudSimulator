@@ -21,7 +21,7 @@ clean worktree with the same compiler, flags and module graph:
 | Source | Change | Relay SHA256 | Overlay SHA256 |
 | --- | --- | --- | --- |
 | 97acccd99f947f4843f5f11621bb88f0d0a2e951 | The relay rests while no session is open (`io_linux.go`). | 5bf449cd4bd83ce6639572593256a0555cb22334a09e5bb5f5dccdffdb46cdde | 7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2 |
-| 3c8ff1c709fb9a66d3597998bf3eca6e9767a7c4 | The shell finds `/usr/local/bin`, the time limit counts from the start of a session, output has no total limit, and the unit has no start limit. | fe2e96d15f47b91b2b11f9b07a78db47aac482ee2e2dbaff162621b3cb45f5bc | e74268e5bcfce970ff938e84fa99d49e5977418460c7b25b7be4705f433fc934 |
+| 4741292d83737e3e89bc7532cd7c597ada62337e | The shell finds `/usr/local/bin`, the time limit counts from the start of a session, input and output have no total limit, a long paste is written in parts, a closed channel is noticed while a program leaves its input unread, and the unit has no start limit. | ceb06fbe7f50df45ffd3ee64903cdf63233e9920982466f576428cce29c3f093 | e898588dc4a0ab27a78f75dc7b175c9f9eaaa12aed553c7b42d08274095864d4 |
 
 The lock introduction does not change either artifact of the comparison run. The gVisor repair in
 #492 requires the root module's `go` directive to rise from1.26.0 to1.26.3.
