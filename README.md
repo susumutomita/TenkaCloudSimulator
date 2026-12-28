@@ -439,7 +439,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
-- **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
+- **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md) with
+  [intrinsic functions](docs/cloudformation-intrinsics.md) such as `Fn::Select`, `Fn::Join` and `Fn::Split`;
+  the ID of a new stack ends with a UUID, as in AWS, and stacks from before keep their ID,
   [custom resources](docs/cloudformation-callbacks.md) and [cleanup of their S3 versions after a successful delete callback](docs/cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
   [regional Web ACLs for REST stages and load balancers](docs/wafv2.md#cloudformation),

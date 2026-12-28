@@ -633,6 +633,8 @@ EC2 管理のセキュリティグループも、[`CreateTags` / `DeleteTags`](.
 
 CloudFormation の「スタックを作成」はテンプレート、詳細、オプション、確認の 4 ステップで進む。YAML / JSON の入力またはファイル選択後、同じリージョンと演習 ID で ValidateTemplate を呼ぶ。本文を変更すると、検証結果、パラメーター、IAM の承認を破棄する。空欄は省略し、明示的に承認した場合のみ要求された capability を CreateStack に送る。返却されたスタック ID を確認して履歴を開く。VPC とサブネットの例は標準起動で利用できる。更新と変更セットは未対応。API の `GetTemplate` は、作成時に受け取った本文をそのまま返す。参加者には返さない。`DeleteStack` は `ClientRequestToken` を受け付け、同じトークンの再送で後から作った同名のスタックを消さない。詳細は [CloudFormation の説明](../cloudformation-rest.md#read-the-template-back-and-repeat-a-deletion)。
 
+スタックの ID は、AWS と同じく UUID で終わる。テンプレートは、この ID を `Fn::Split` と `Fn::Select` で分けて、短い名前を作ることがある。前の版が作ったスタックは、32 文字の 16 進数の ID のまま読めて、消せる。コンソールは、自分が作った直後のスタックの ID だけ、UUID の形かを確かめる。[組み込み関数](../cloudformation-intrinsics.md)の `Fn::Join` と `Fn::Split` は、区切りにテンプレートの文字列だけを受け取り、`Conditions` の中では断る。使えない書き方は、リソースを作る前とカスタムリソースの関数を呼ぶ前に断る。`Name` の無い `AWS::SSM::Parameter` の名前は、スタックの ID と論理 ID から決めるので、同じスタックの中では変わらない。
+
 EC2 の「インスタンスを起動」は名前、AMI、固定のインスタンスタイプとネットワーク設定、概要を同じページに表示する。EC2 から同一リージョンの VPC 作成画面に移動できる。インスタンス作成が可能な管理者のみに、起動設定の先頭の AMI ID を instanceStackImageId として返し、フォームの初期値にする。実行時に VM プロバイダーが設定済み ID と照合する。
 
 [EC2 コンソールのテンプレートプレビュー](../ec2-read-discovery.md#instance-launch-preview-is-not-a-launch)は、現在の演習 ID とリージョンで既存の `ValidateTemplate` のみに接続する。パラメータ名と IAM の確認項目を返すが、既定値の内容やリソースは表示・保存しない。AMI の有無、起動権限、ゲストの実行可否は検証せず、インスタンスは起動しない。
