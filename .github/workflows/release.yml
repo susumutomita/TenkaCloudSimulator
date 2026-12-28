@@ -1,8 +1,7 @@
 name: Release standalone simulator
+run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
+# No tag starts this: only a manual run publishes, after the owner approved it.
 on:
-  push:
-    tags:
-      - 'v[0-9]*.[0-9]*.[0-9]*'
   workflow_dispatch:
     inputs:
       version:
@@ -10,7 +9,7 @@ on:
         required: true
         default: v0.1.0
       publish:
-        description: Create the tag and publish the release when every check has passed
+        description: Create the tag and publish the release when every check has passed and the owner has approved it
         type: boolean
         default: false
 permissions:
@@ -19,13 +18,40 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  permit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Require the main branch and the approval of the owner
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || {
+            echo "Only a commit of main is published, not one of $GITHUB_REF." >&2
+            exit 1
+          }
+          # For a job that names a missing environment, GitHub makes one that asks nobody.
+          gh api "repos/$GITHUB_REPOSITORY/environments/release" | jq --exit-status '
+            [.protection_rules[] | select(.type == "required_reviewers")
+              | .prevent_self_review, .reviewers[].reviewer.login] == [false, env.GITHUB_REPOSITORY_OWNER]
+          ' > /dev/null || {
+            echo "The environment release does not ask $GITHUB_REPOSITORY_OWNER, and nobody else, before a release." >&2
+            echo "Set it up as docs/releases.md says under \"The approval\"." >&2
+            exit 1
+          }
   validate:
+    needs: permit
     uses: ./.github/workflows/ci.yml
   formal:
+    needs: permit
     uses: ./.github/workflows/formal.yml
     with:
       full_suite: true
   build:
+    needs: permit
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,7 +67,7 @@ jobs:
         run: python3 test/ci/release_pipeline.py
       - name: Build immutable selected source
         env:
-          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+          RELEASE_VERSION: ${{ inputs.version }}
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
           python3 scripts/build-release.py --ref "$SOURCE_COMMIT" --version "$RELEASE_VERSION" --output dist/release
@@ -85,8 +111,10 @@ jobs:
         run: |
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
+  # Waits until the owner approves it on GitHub.
   publish:
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: inputs.publish
+    environment: release
     needs: [validate, formal, build, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -104,15 +132,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
-          CREATE_TAG: ${{ inputs.publish }}
+          RELEASE_TAG: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
-          # A manual run with publish makes the tag, only now that every check has passed.
-          # A tag that exists stays, and must name this commit below. The new tag starts no second run.
-          if [ "$CREATE_TAG" = true ] && ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
+          # The tag is made only now that every check has passed. One that exists stays, and must
+          # name this commit below.
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
             gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
           fi
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"

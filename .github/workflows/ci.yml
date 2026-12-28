@@ -556,7 +556,7 @@ jobs:
           retention-days: 14
   service-scripts:
     name: Service workflows with SDK and console
-    # Not on a release tag yet: first see how steady these scripts are.
+    # A release is a manual run too, so it also needs these scripts to pass.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
