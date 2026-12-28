@@ -143,6 +143,12 @@ func TestStackDatabaseRunsInTheMachineOfItsStack(t *testing.T) {
 	i.launch = func(context.Context) error {
 		machine := i.machine()
 		machine.request("GET", "other", "", 401)
+		early, cancel := context.WithCancel(t.Context())
+		cancel()
+		dropped := httptest.NewRecorder()
+		if machine.service.engine.serve(dropped, httptest.NewRequest("GET", "/", nil).WithContext(early)); dropped.Code != 500 {
+			t.Error("a request that the machine gave up got", dropped.Code)
+		}
 		var settings struct {
 			Address, Endpoint, Database, Username, Password string
 			Port                                            int
@@ -156,8 +162,6 @@ func TestStackDatabaseRunsInTheMachineOfItsStack(t *testing.T) {
 		machine.request("PUT", "t", "{", 400)
 		machine.request("PUT", "t", `{"Version":"16.1"}`, 500)
 		machine.request("DELETE", "t", "", 405)
-		early, cancel := context.WithCancel(t.Context())
-		cancel()
 		if machine.service.engine.wait(early, t.Context()) == nil || machine.service.engine.wait(t.Context(), early) == nil {
 			t.Error("the launch did not wait for the engine")
 		}

@@ -85,13 +85,12 @@ func (e *stackEngine) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(settings))
 			return
 		}
-		if r.Context().Err() != nil {
-			// The machine gave up on this request only; it asks again.
-			return
+		// The machine asks again after a request that it gave up. Any other
+		// answer would stay the same.
+		if r.Context().Err() == nil {
+			e.err = fmt.Errorf("the settings of the database engine: %w", err)
+			close(e.done)
 		}
-		// The machine would only ask the same again.
-		e.err = fmt.Errorf("the settings of the database engine: %w", err)
-		close(e.done)
 	case http.MethodPut:
 		var report struct{ Version string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&report) != nil {
