@@ -299,7 +299,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('pull_request', workflow)
         self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
                       release_formal)
-        self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", workflow)
+        self.assertIn("if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)", workflow)
+        self.assertIn("      publish:\n        description: Create the tag and publish the release when every check has passed\n"
+                      "        type: boolean\n        default: false\n", workflow)
         called_inputs = (ROOT / '.github/workflows/formal.yml').read_text().split(
             '\n  workflow_call:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertIn('    inputs:\n      full_suite:', called_inputs)
@@ -355,7 +357,7 @@ concurrency:
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
 """
     RELEASE_PUBLISH = r"""
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)
     needs: [validate, formal, build, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: N
@@ -373,11 +375,15 @@ concurrency:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+          CREATE_TAG: ${{ inputs.publish }}
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
+          if [ "$CREATE_TAG" = true ] && ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
+          fi
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           cd release
           flags=()
@@ -431,7 +437,7 @@ concurrency:
         enter_release = '          cd release\n'
         compare_upload = "          assert {a['name']: a['size'] for a in assets} == expected\n"
         publish_needs = '    needs: [validate, formal, build, smoke]\n'
-        publish_if = "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n"
+        publish_if = "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)\n"
         for name, before, after in [
                 ('binary not run', smoke_run, ''),
                 ('failed run ignored', smoke_run, smoke_run[:-1] + ' || true\n'),
@@ -457,6 +463,8 @@ concurrency:
                 ('binary replaced after the check', enter_release, enter_release + '          rm SHA256SUMS\n'),
                 ('uploaded files not compared', compare_upload, ''),
                 ('publication without the smoke job', publish_needs, '    needs: [validate, formal, build]\n'),
+                ('publication of every manual run', ' && inputs.publish)', ')'),
+                ('tag moved', '            gh api "repos/$GH_REPO/git/refs" -f', '            gh api -X PATCH "repos/$GH_REPO/git/refs" -f'),
                 ('publication after a failure', publish_if, publish_if[:-1] + ' && !cancelled()\n')]:
             with self.subTest(name):
                 self.assertEqual(workflow.count(before), 1)
