@@ -7,9 +7,9 @@ Nothing is installed on their computer. The shell runs in a virtual machine of t
 [Battle runtime](start.md), so the simulator needs a battle bundle with a session
 image. Without one, CloudShell answers 501.
 
-The page in the console is still to come. Until then, the calls below are for a host
-or a test, and `consoleHandoff.services` in the capabilities does not name
-`cloudshell`.
+The button **CloudShell** in the top bar of the console opens it, for a participant.
+A host sees `cloudshell` in `consoleHandoff.services` of the capabilities where it is
+available.
 
 ## Who may open it
 
@@ -68,6 +68,22 @@ No operation of Amazon EC2 or Systems Manager shows the machine.
 
 A start took about 90 seconds where the machine is emulated without KVM.
 
+## The page
+
+- The status, the region and the menu **Actions** with **Restart** and **Stop** are above
+  the terminal. Both end the shell of everybody with the role and delete its files.
+- The page draws the terminal with [xterm.js](https://xtermjs.org/), so colours, `vim`,
+  `less` and the mouse work. A link in the output does not open. Two open pages show the
+  same shell, and both answer when a program asks the terminal a question.
+- With a selection, Ctrl+C copies. Without one it stops the program. Ctrl+V pastes, up to
+  64 KiB at once.
+- Tab goes to the shell. After Ctrl+M, or with the switch below the terminal, it moves the
+  focus on the page, as in
+  [AWS CloudShell](https://docs.aws.amazon.com/cloudshell/latest/userguide/accessibility-feature-aws-cloudshell.html).
+  Another switch makes the output readable for a screen reader.
+- The end of the shell, of the machine or of the sign-in is shown with what to do next.
+  The button that opens the shell again has the focus, so Enter is enough.
+
 ## The calls of the page
 
 AWS publishes no API of CloudShell, so these are of this simulator only. All need the
@@ -78,7 +94,7 @@ cookie of the sign-in, and the last three the `Origin` of the console.
 | `GET /_simulator/v1/cloudshell` | `{"EnvironmentId","Region","Status","Reason","SignedIn"}` |
 | `POST /_simulator/v1/cloudshell` | The same. It starts the machine, or signs this page in to the one that runs. Ask again while `Status` is `CREATING` or `SUSPENDING` |
 | `DELETE /_simulator/v1/cloudshell` | The same. It stops the machine |
-| `GET /_simulator/v1/cloudshell/channel` | A WebSocket with the messages of the [terminal](ssm-terminal.md). The first one is `{"type":"open","rows":40,"cols":120}`, without a token |
+| `GET /_simulator/v1/cloudshell/channel` | A WebSocket with the messages of the [terminal](ssm-terminal.md). The first one is `{"type":"open","rows":40,"cols":120}`, without a token. Output before `ready` is what the terminal showed earlier: a page does not answer the questions in it |
 
 `Status` is `CREATING`, `RUNNING`, `SUSPENDING`, `SUSPENDED` or `FAILED`. `Reason` says
 why it stopped: `idle`, `requested`, `ended` or `failed`. `SignedIn` is false without
@@ -89,7 +105,8 @@ The order of these steps is in the model
 
 ## Not supported
 
-- Files that stay, the upload and download of files, tabs, split panes and themes.
+- Files that stay, the upload and download of files, tabs, split panes, themes, and a
+  terminal at the bottom of the other pages.
 - Git, Docker, Node.js and `jq`, unless the image of the bundle has them.
 - An environment in a VPC, and the actions of AWS CloudShell in other tools.
 - More than about 20 MiB in a minute between the machine and the AWS API.

@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {TIMESTREAM_PRODUCT_ID, timestreamCatalogModelFromHash} from './timestream-catalog-route.mjs';
 import TopNavigation from '@cloudscape-design/components/top-navigation';
 import {useLocale} from './i18n.jsx';
-import {PROVIDERS, cloudWatchLandingService, providerForService, serviceProduct, servicesForProvider} from './console-navigation.mjs';
+import {PROVIDERS, cloudWatchLandingService, providerForService, serviceAvailable, serviceProduct, servicesForProvider} from './console-navigation.mjs';
 import {SERVICE_PRESENTATION, ServiceIcon} from './console-home.jsx';
 import {emulatorHint} from './emulator-resources.mjs';
 import {FAVORITES_KEY, readFavorites, writeFavorites, toggleFavorite} from './console-favorites.mjs';
@@ -113,6 +113,9 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
     {aws&&<div className="aws-console-top-navigation"><TopNavigation visualContext="top-navigation" identity={{title:'TenkaCloud Simulator',href:'#/home',onFollow:event=>{event.preventDefault();choose('home');}}}
       search={!compact?awsSearch:undefined}
       utilities={[
+        ...(serviceAvailable('cloudshell',capabilities)?[{type:'button',text:'CloudShell',title:'CloudShell',ariaLabel:'CloudShell',disableUtilityCollapse:true,
+          iconSvg:<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true"><path d="m3 4 4 4-4 4M8.5 12H13"/></svg>,
+          href:'#/cloudshell',onFollow:event=>{event.preventDefault();choose('cloudshell');}}]:[]),
         {type:'menu-dropdown',text:service==='iam'?t('Global','グローバル'):region,title:t('Region','リージョン'),
           items:regions.map(id=>({id,text:id,disabled:saving||service==='iam'})),onItemClick:({detail})=>{if(!saving&&service!=='iam')onRegion(detail.id);}},
         {type:'menu-dropdown',text:principal,title:t('Account','アカウント'),ariaLabel:t('Account menu','アカウントメニュー'),iconName:'user-profile',disableUtilityCollapse:true,

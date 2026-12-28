@@ -104,7 +104,7 @@ type CloudShellChannel struct {
 }
 
 // Attach shows the terminal of the running environment on a page, and starts a shell
-// if none runs. The page gets the last output first.
+// if none runs.
 func (s *CloudShell) Attach(ctx context.Context, rows, cols uint16) (*CloudShellChannel, error) {
 	visit, err := cloudShellVisitFrom(ctx)
 	if err == nil {
@@ -177,6 +177,16 @@ func (c *CloudShellChannel) Resize(rows, cols uint16) error {
 		return err
 	}
 	return c.terminal.driver.Resize(rows, cols)
+}
+
+// Shown returns the last output before the page came. It is the page's first call.
+func (c *CloudShellChannel) Shown() []byte {
+	c.terminal.mu.Lock()
+	defer c.terminal.mu.Unlock()
+	data := bytes.Clone(c.terminal.buffer[c.next-(c.terminal.end-int64(len(c.terminal.buffer))):])
+	c.next = c.terminal.end
+	c.terminal.change()
+	return data
 }
 
 // Next returns the output that follows, or io.EOF after the end of the shell.

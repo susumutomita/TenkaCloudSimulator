@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +33,23 @@ func (m cloudShellMachines) Open(ctx context.Context, rows, cols uint16) (*guest
 }
 func (cloudShellMachines) Ended() <-chan struct{}     { return nil }
 func (cloudShellMachines) Stop(context.Context) error { return nil }
+
+// A host learns from the capabilities whether it can open CloudShell, and the page of a
+// participant whether it may show it.
+func TestCloudShellIsAdvertisedWithAVirtualMachineOnly(t *testing.T) {
+	for _, available := range []bool{false, true} {
+		for _, scope := range []any{nil, consoleScope{ParameterName: "/clue", Region: "us-east-1"}} {
+			w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/_simulator/v1/capabilities", nil)
+			w.Header().Set("X-Simulator-Authentication", "required")
+			got := addConsoleHandoffCapabilities(w, r.WithContext(context.WithValue(r.Context(), consoleScopeKey{}, scope)), false, available, map[string]any{"services": map[string]any{}})
+			handoff := got["consoleHandoff"].(map[string]any)["services"].([]string)
+			_, page := got["services"].(map[string]any)["cloudshell"]
+			if slices.Contains(handoff, "cloudshell") != available || page != (available && scope != nil) {
+				t.Fatal("CloudShell", available, scope, handoff, page)
+			}
+		}
+	}
+}
 
 func TestCloudShellInTheConsoleOfAParticipant(t *testing.T) {
 	f := newInstanceConsole(t, &flowBackend{})
@@ -82,20 +101,32 @@ func TestCloudShellInTheConsoleOfAParticipant(t *testing.T) {
 		}
 	}
 	wait("POST", aws.CloudShellRunning)
-	attach := func() *wsConn {
+	attach := func(shown string) *wsConn {
 		t.Helper()
 		ws, line := (&terminalFlow{t: t, server: f.server, cookie: f.cookie}).dialPath(cloudShellChannelPath, nil)
 		if err := ws.sendJSON(map[string]any{"type": "open", "rows": 24, "cols": 80}); err != nil || !strings.Contains(line, "101") {
 			t.Fatal("upgrade", line, err)
 		}
-		if m, err := ws.next(); err != nil || m["type"] != "ready" {
-			t.Fatal("ready", m, err)
+		// What the terminal showed before is ahead of `ready`.
+		for before := ""; ; {
+			m, err := ws.next()
+			if err == nil && m["type"] == "ready" && strings.HasPrefix(before, shown) && (before == "") == (shown == "") {
+				return ws
+			}
+			data, _ := base64.StdEncoding.DecodeString(m["data"])
+			if before += string(data); err != nil || m["type"] != "output" {
+				t.Fatalf("%v %v after %q", m, err, before)
+			}
 		}
-		return ws
 	}
-	ws := attach()
+	ws := attach("")
 	_ = ws.sendJSON(map[string]string{"type": "input", "data": base64.StdEncoding.EncodeToString([]byte("id\n"))})
 	ws.expectOutput(t, "echo:id\n")
+	long := strings.Repeat("0123456789", 800) + "\n" // The next page gets it in more than one message.
+	for range 2 {
+		_ = ws.sendJSON(map[string]string{"type": "input", "data": base64.StdEncoding.EncodeToString([]byte(long))})
+		ws.expectOutput(t, "echo:"+long)
+	}
 
 	// The cookie opens CloudShell only, and only from its own page.
 	if w := f.describe(nil, "Action=DescribeInstances&Version=2016-11-15"); w.Code != 403 {
@@ -115,12 +146,7 @@ func TestCloudShellInTheConsoleOfAParticipant(t *testing.T) {
 	// The other sign-ins of the same participant have it too, and their end ends the
 	// terminal.
 	signIn(`{"InstanceId":"`+instanceID+`","Region":"us-east-1"}`, "/_simulator/console/#/home?region=us-east-1")
-	other := attach()
-	// The page may get the answer to its size in the same message.
-	m, err := other.next()
-	if data, _ := base64.StdEncoding.DecodeString(m["data"]); err != nil || !strings.HasPrefix(string(data), "echo:id\n") {
-		t.Fatal("the last output", m, err)
-	}
+	other := attach("echo:id\n")
 	if w := f.do("POST", "/_simulator/logout", origin, ""); w.Code != 204 {
 		t.Fatal("sign-out", w.Code)
 	}

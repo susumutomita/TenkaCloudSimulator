@@ -19010,6 +19010,8 @@
         "tools/console/src/ssm-terminal-client.mjs",
         "tools/console/src/ssm-terminal.jsx",
         "tools/console/src/session-manager.jsx",
+        "tools/console/src/terminal-frames.mjs",
+        "tools/console/src/terminal-screen.jsx",
         "tools/console/src/main.jsx",
         "internal/server/web/app.js"
       ],
@@ -82854,7 +82856,10 @@
         "internal/aws/sts_terminal_binding.go",
         "internal/server/cloudshell.go",
         "internal/server/console_handoff.go",
-        "internal/workload/guestvm/prepare.go"
+        "internal/server/terminal_channel.go",
+        "internal/workload/guestvm/prepare.go",
+        "tools/console/src/cloudshell-client.mjs",
+        "tools/console/src/cloudshell.jsx"
       ],
       "mutants": [
         {
