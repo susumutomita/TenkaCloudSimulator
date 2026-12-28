@@ -187,6 +187,20 @@ python3 test/battle/image/build_bundle.py --out /abs/problem-bundle --exercise /
    requests on the guest's loopback, where `HTTPS_PROXY` of cloud-init, dockerd and
    login shells points. A request that was not recorded gets a 504.
 
+`exercise.py` then deploys the unchanged template with that bundle and waits until
+the instance answers. Use the parameters of the recording:
+
+```sh
+python3 test/battle/exercise.py --binary "$PWD/dist/tenkacloud-simulator" --bundle /abs/problem-bundle \
+  --template /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml --work /tmp/ex/r1 --get 80/ \
+  NamePrefix=tc-problem-team1 Other=value
+```
+
+It checks the start, the published port and the cleanup. It does not play the
+exercise or score it. The `battle-hosts` workflow does both steps on a GitHub
+runner when it is started with the input `exercise`. Its log and files are public,
+so give it made-up parameters only.
+
 So the exercise starts with its unchanged UserData, and the guest still has no
 route to the Internet. The limits follow from that:
 

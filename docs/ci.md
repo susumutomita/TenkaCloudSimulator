@@ -10,7 +10,8 @@ the resulting statically linked executable does not require them at runtime.
 
 The release candidate (`release.yml`: five builds and native starts) runs for a tag
 or by hand, and the Battle rehearsal on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50
-minutes) by hand only. The Sakura SDK acceptance runs for changes to that provider.
+minutes) by hand only. With its input `exercise` it records and starts one exercise that needs the
+Internet instead (see `test/battle/README.md`). The Sakura SDK acceptance runs for changes to that provider.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
