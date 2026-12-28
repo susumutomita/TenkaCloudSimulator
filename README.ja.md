@@ -80,7 +80,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 - **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)）、
   [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)、
   [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)。
-- **関数・メッセージ：** [Lambda](docs/lambda.md)、[API Gateway](docs/apigateway.md)、
+- **関数・メッセージ：** [Lambda](docs/lambda.md)（API Gatewayを使わずに呼べる[関数URL](docs/lambda.md#関数url)を含む）、[API Gateway](docs/apigateway.md)、
   [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)。
 - **認可・シークレット：** [IAM](docs/iam.md)、[native SDK / STS](docs/sts-native.md)、
   [Secrets Manager](docs/secrets-manager.md)、[KMS](docs/kms.md)。

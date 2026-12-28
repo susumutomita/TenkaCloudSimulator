@@ -48,7 +48,8 @@ func NewLambdaStore(db *sql.DB) (*LambdaStore, error) {
 	if _, err := NewIAMRoleStore(db); err != nil {
 		return nil, err
 	}
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_lambda_functions(region TEXT NOT NULL,name TEXT NOT NULL,document TEXT NOT NULL,code_bytes INTEGER NOT NULL,PRIMARY KEY(region,name));`)
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_lambda_functions(region TEXT NOT NULL,name TEXT NOT NULL,document TEXT NOT NULL,code_bytes INTEGER NOT NULL,PRIMARY KEY(region,name));
+CREATE TABLE IF NOT EXISTS aws_lambda_urls(id TEXT NOT NULL PRIMARY KEY,region TEXT NOT NULL,function_name TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(region,function_name),FOREIGN KEY(region,function_name) REFERENCES aws_lambda_functions(region,name) ON DELETE CASCADE);`)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +302,11 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := strings.TrimSuffix(r.URL.Path, "/")
-	const prefix = "/2015-03-31/functions"
+	prefix := "/2015-03-31/functions"
+	urlConfig := strings.HasPrefix(path, lambdaURLAPI+"/")
+	if urlConfig {
+		prefix = lambdaURLAPI
+	}
 	if path != prefix && !strings.HasPrefix(path, prefix+"/") {
 		lambdaError(w, ssmFailure{"NotImplementedException", "Unsupported Lambda REST path."})
 		return
@@ -310,7 +315,7 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 	if path != prefix {
 		parts = strings.Split(strings.TrimPrefix(path, prefix+"/"), "/")
 	}
-	if len(parts) > 3 || len(parts) == 3 && parts[1] != "policy" {
+	if len(parts) > 3 || len(parts) == 3 && parts[1] != "policy" || urlConfig != (len(parts) == 2 && parts[1] == "url") {
 		invalid("Unsupported function resource path.")
 		return
 	}
@@ -387,6 +392,10 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		return true
+	}
+	if urlConfig {
+		g.serveLambdaURLConfig(w, r, region, name, authorize)
+		return
 	}
 	if len(parts) >= 2 && parts[1] == "policy" {
 		g.serveLambdaPolicy(w, r, region, name, parts, authorize)
@@ -593,6 +602,23 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		lambdaJSON(w, 204, nil)
+		return
+	}
+	if len(parts) == 1 && r.Method == "GET" {
+		if !authorize("lambda:GetFunction", lambdaARN(region, name)) {
+			return
+		}
+		f, e := g.Lambdas.get(region, name)
+		if e != nil {
+			lambdaError(w, e)
+			return
+		}
+		// AWS adds Code, a link to download the ZIP. There is no such link here.
+		result := map[string]any{"Configuration": lambdaConfiguration(f)}
+		if len(f.Tags) > 0 {
+			result["Tags"] = f.Tags
+		}
+		lambdaJSON(w, 200, result)
 		return
 	}
 	if len(parts) == 2 && parts[1] == "configuration" && r.Method == "GET" {

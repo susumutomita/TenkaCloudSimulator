@@ -18906,7 +18906,7 @@
         "OnlyAuthorizedChanges",
         "OtherTeamUnchanged"
       ],
-      "limits": "Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently.",
+      "limits": "Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. lambda_url.go is in scope as another caller that the resource policy of a function admits; its row, event and answer are not modeled. Native, server and SDK tests cover them independently.",
       "source_scope": [
         "internal/aws/elb_store.go",
         "internal/aws/elb_dispatch.go",
@@ -18916,6 +18916,8 @@
         "internal/aws/elb_network.go",
         "internal/aws/apirouting/alb_headers.go",
         "internal/aws/lambda_permissions.go",
+        "internal/aws/lambda_permissions_api.go",
+        "internal/aws/lambda_url.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go"

@@ -9573,7 +9573,7 @@
         "tags": [
           "Lambda Python functions"
         ],
-        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. No public/cross-account grants, qualifiers, Function URLs or other service principals. IAM lambda:AddPermission on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
+        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. The native API also accepts the grants of a public function URL and of other local services; this form does not. No cross-account grants or qualifiers. IAM lambda:AddPermission on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
         "parameters": [
           {
             "name": "X-Simulator-Service",
@@ -9762,7 +9762,7 @@
         "tags": [
           "Lambda Python functions"
         ],
-        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. No public/cross-account grants, qualifiers, Function URLs or other service principals. IAM lambda:GetPolicy on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
+        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. The native API also accepts the grants of a public function URL and of other local services; this form does not. No cross-account grants or qualifiers. IAM lambda:GetPolicy on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
         "parameters": [
           {
             "name": "X-Simulator-Service",
@@ -9911,7 +9911,7 @@
         "tags": [
           "Lambda Python functions"
         ],
-        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. No public/cross-account grants, qualifiers, Function URLs or other service principals. IAM lambda:RemovePermission on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
+        "description": "Bounded native Lambda service resource policy: only apigateway.amazonaws.com, lambda:InvokeFunction and a SourceArn fixed to one local regional API ID. The native API also accepts the grants of a public function URL and of other local services; this form does not. No cross-account grants or qualifiers. IAM lambda:RemovePermission on the function ARN is enforced. Deleting the function removes its policy; recreating the name cannot inherit grants.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
         "parameters": [
           {
             "name": "X-Simulator-Service",

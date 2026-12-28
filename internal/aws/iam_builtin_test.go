@@ -60,7 +60,7 @@ func TestIAMSSMCorePinReadOnlyAndNamespace(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Arn != customer.Arn {
 		t.Fatal(list, err)
 	}
-	for _, arn := range []string{"", strings.ToLower(iamSSMCoreARN), iamSSMCoreARN + "/", "arn:aws:iam::aws:policy/AdministratorAccess", "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"} {
+	for _, arn := range []string{"", strings.ToLower(iamSSMCoreARN), iamSSMCoreARN + "/", "arn:aws:iam::aws:policy/AdministratorAccess", "arn:aws:iam::aws:policy/AWSLambdaBasicExecutionRole"} {
 		if _, err = roles.ManagedPolicy(ctx, arn); err == nil {
 			t.Fatal("unknown builtin accepted", arn)
 		}

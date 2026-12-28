@@ -150,7 +150,7 @@ func TestCFNNativeIAMCompilerFailClosed(t *testing.T) {
 			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCoreUnknown"}
 		},
 		func(p map[string]any) {
-			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"}
+			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"}
 		},
 		func(p map[string]any) { p["Tags"] = []any{map[string]any{"Key": "x", "Value": "y"}} },
 		func(p map[string]any) { p["Path"] = "/unsupported/" }, func(p map[string]any) { p["RoleName"] = "SIMULATOR-ADMIN" },
@@ -380,6 +380,12 @@ func TestCFNNativeIAMCompatibilitySelection(t *testing.T) {
 	}
 	active := strings.Replace(disabled, "Condition: Off", "Condition: On", 1)
 	active = strings.Replace(active, "Off: {Fn::Equals: [a, b]}", "On: {Fn::Equals: [a, a]}", 1)
+	for _, r := range cfnIAMCompile(t, active).Resources {
+		if r.NativeIAM == nil {
+			t.Fatal("active composition with a pinned policy not native")
+		}
+	}
+	active = strings.Replace(active, "service-role/AWSLambdaBasicExecutionRole", "SignInLocalDevelopmentAccess", 1)
 	if _, err = compileStack("us-east-1", "native", active, nil, "CAPABILITY_NAMED_IAM"); err == nil {
 		t.Fatal("profile silently accepted unsupported managed policy")
 	}

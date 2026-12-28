@@ -20,10 +20,12 @@ separate process, SQLite, endpoint, credential authority and host authorization.
 
 - Header-signed SigV4 POST requests at `/` for STS, IAM, CloudFormation and SSM.
 - Header-signed SigV4 Lambda REST requests below `/2015-03-31/functions`:
-  ListFunctions, CreateFunction, GetFunctionConfiguration, Invoke,
-  UpdateFunctionCode and DeleteFunction. Function names must be plain names
+  ListFunctions, CreateFunction, GetFunction, GetFunctionConfiguration, Invoke,
+  UpdateFunctionCode, DeleteFunction, AddPermission, GetPolicy and
+  RemovePermission, and the configuration of a function URL at
+  `/2021-10-31/functions/{name}/url`. Function names must be plain names
   (no ARN, no percent-escaping) and the request has no query string, so
-  `Qualifier`, pagination and resource-policy paths are unavailable here.
+  `Qualifier`, `RevisionId` and pagination are unavailable here.
   Bodies are limited to 384 KiB for a base64 ZIP. An assumed-role session is
   authorized by its role snapshot. The function's own SDK calls are always
   evaluated as its saved execution role: the caller's session policy, identity

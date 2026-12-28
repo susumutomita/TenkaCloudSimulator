@@ -387,12 +387,17 @@ func verifyMQTTSignature(r *http.Request, s sdkSignature, query url.Values, secr
 }
 
 // lambdaSDKPath admits the Lambda REST operations a signed SDK session may call:
-// ListFunctions, GetFunctionConfiguration, Invoke, UpdateFunctionCode, CreateFunction
-// and DeleteFunction. Function names must be plain names (no ARN, no escaping), so
+// ListFunctions, GetFunction, GetFunctionConfiguration, Invoke, UpdateFunctionCode,
+// CreateFunction and DeleteFunction, and those of the resource policy and the URL
+// of a function. Function names must be plain names (no ARN, no escaping), so
 // the canonical path equals the request path.
 func lambdaSDKPath(method, path string) bool {
 	const prefix = "/2015-03-31/functions"
-	if path == prefix || path == prefix+"/" {
+	url := strings.HasPrefix(path, lambdaURLAPI+"/")
+	if url {
+		path = prefix + strings.TrimPrefix(path, lambdaURLAPI)
+	}
+	if !url && (path == prefix || path == prefix+"/") {
 		return method == "GET" || method == "POST"
 	}
 	rest, ok := strings.CutPrefix(path, prefix+"/")
@@ -403,9 +408,14 @@ func lambdaSDKPath(method, path string) bool {
 	if name == "" || len(name) > 64 || strings.Trim(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != "" {
 		return false
 	}
+	if url {
+		return operation == "url" && (method == "GET" || method == "POST" || method == "DELETE")
+	}
 	switch operation {
 	case "":
-		return method == "DELETE"
+		return method == "GET" || method == "DELETE"
+	case "policy":
+		return method == "GET" || method == "POST"
 	case "configuration", "configuration/":
 		return method == "GET"
 	case "invocations", "invocations/":
@@ -413,5 +423,6 @@ func lambdaSDKPath(method, path string) bool {
 	case "code", "code/":
 		return method == "PUT"
 	}
-	return false
+	sid, ok := strings.CutPrefix(operation, "policy/")
+	return ok && lambdaStatementID.MatchString(sid) && method == "DELETE"
 }

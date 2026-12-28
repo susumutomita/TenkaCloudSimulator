@@ -26,7 +26,7 @@ trust, root Path, RoleName, Description, MaxSessionDuration (3600–43200), and
 zero to ten distinct named inline policies using the existing bounded policy
 grammar. Empty roles have no aggregate policy row and grant nothing. Native CFN
 roles reject AWS-principal/mixed trust, every trust Condition, nonempty
-ManagedPolicyArns except the [pinned SSM core policy](iam-ssm-managed-policy.md), tags, unsupported paths and unsupported policy Conditions.
+ManagedPolicyArns except the [pinned policies](iam-ssm-managed-policy.md), tags, unsupported paths and unsupported policy Conditions.
 
 An external role must already be native. Its canonical name and generation are
 captured in the same write transaction as permission preflight and creation.

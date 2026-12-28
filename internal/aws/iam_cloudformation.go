@@ -543,6 +543,11 @@ func compileStackLegacyIAMRole(name, id, key string, properties map[string]any, 
 	for k := range properties {
 		switch k {
 		case "RoleName", "AssumeRolePolicyDocument", "Policies", "Tags", "MaxSessionDuration", "ManagedPolicyArns":
+		case "Description":
+			text, ok := properties[k].(string)
+			if !ok || iamRoleDescription(text) != nil {
+				return fail("Description must be a string of at most 1000 supported characters.")
+			}
 		default:
 			return fail("Unsupported role property: " + k)
 		}
@@ -632,6 +637,8 @@ func compileStackIAMRoles(record *StackRecord, declared []StackResource, capabil
 		if len(managed) == 1 {
 			arn, _ := managed[0].(string)
 			_, pinned = iamBuiltinByARN(arn)
+			// With an inline policy, this ARN keeps the established legacy role.
+			pinned = pinned && arn != iamLambdaBasicARN
 		}
 		var native *stackNativeIAM
 		var err error

@@ -59,7 +59,10 @@ func TestSDKSignatureAdmitsOnlyLambdaFunctionRESTOperations(t *testing.T) {
 		{"GET", root + "/settings-viewer/configuration", ""}, {"GET", root + "/settings-viewer/configuration/", ""},
 		{"POST", root + "/settings-viewer/invocations", ""}, {"POST", root + "/settings-viewer/invocations", "application/octet-stream"},
 		{"POST", root + "/settings-viewer/invocations", "binary/octet-stream"}, {"PUT", root + "/settings-viewer/code", "application/json"},
-		{"DELETE", root + "/settings-viewer", ""}, {"GET", root + "/" + strings.Repeat("a", 64) + "/configuration", ""},
+		{"DELETE", root + "/settings-viewer", ""}, {"GET", root + "/settings-viewer", ""}, {"POST", root + "/settings-viewer/policy", ""},
+		{"GET", root + "/settings-viewer/policy", ""}, {"DELETE", root + "/settings-viewer/policy/public-url", ""},
+		{"POST", "/2021-10-31/functions/settings-viewer/url", "application/json"}, {"GET", "/2021-10-31/functions/settings-viewer/url", ""},
+		{"DELETE", "/2021-10-31/functions/settings-viewer/url", ""}, {"GET", root + "/" + strings.Repeat("a", 64) + "/configuration", ""},
 	} {
 		r, identity, err := a.Authenticate(sign(ok.method, ok.path, ok.contentType, []byte(`{}`)))
 		if err != nil || identity.Principal != "simulator-admin" {
@@ -73,8 +76,9 @@ func TestSDKSignatureAdmitsOnlyLambdaFunctionRESTOperations(t *testing.T) {
 		"arn-name":            {"GET", root + "/arn:aws:lambda:us-east-1:000000000000:function:settings-viewer/configuration", ""},
 		"long-name":           {"GET", root + "/" + strings.Repeat("a", 65) + "/configuration", ""},
 		"empty-name":          {"GET", root + "//configuration", ""},
-		"unlisted-operation":  {"GET", root + "/settings-viewer/policy", ""},
-		"unsupported-get":     {"GET", root + "/settings-viewer", ""},
+		"unlisted-operation":  {"GET", root + "/settings-viewer/aliases", ""},
+		"unlisted-url-list":   {"GET", "/2021-10-31/functions/settings-viewer/urls", ""},
+		"url-list-of-all":     {"GET", "/2021-10-31/functions/", ""},
 		"nested-operation":    {"PUT", root + "/settings-viewer/code/extra", "application/json"},
 		"wrong-method":        {"GET", root + "/settings-viewer/invocations", ""},
 		"configuration-write": {"PUT", root + "/settings-viewer/configuration", "application/json"},
