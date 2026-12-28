@@ -22,6 +22,7 @@ const (
 	instanceCredentialRenew = time.Hour // what is left when new ones are issued
 	instanceAPIDeadline     = 60 * time.Second
 	instanceService         = "ec2.amazonaws.com"
+	instanceMetadataAddress = "169.254.169.254"
 )
 
 // InstanceAPI is what a virtual machine reaches at its metadata address beside
@@ -61,14 +62,17 @@ func fromInstance(ctx context.Context) bool {
 	return ok
 }
 
-// serve passes a request to an AWS endpoint name to the API, and reports
-// whether r is one. Names of other networks stay unknown to the guest.
+// serve passes a request to an AWS endpoint name, or a signed one to the metadata
+// address itself, to the API, and reports whether r is one. Names of other
+// networks stay unknown to the guest.
 func (a *InstanceAPI) serve(w http.ResponseWriter, r *http.Request, instance string) bool {
 	host := strings.ToLower(r.Host)
 	if name, _, err := net.SplitHostPort(host); err == nil {
 		host = name
 	}
-	if !strings.HasSuffix(host, ".amazonaws.com") {
+	// A client that has the metadata address as its endpoint URL needs no proxy.
+	direct := host == instanceMetadataAddress && strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ")
+	if !direct && !strings.HasSuffix(host, ".amazonaws.com") {
 		return false
 	}
 	var access *instanceAccess
@@ -86,11 +90,17 @@ func (a *InstanceAPI) serve(w http.ResponseWriter, r *http.Request, instance str
 	ctx := context.WithValue(r.Context(), instanceRequestKey{}, instance)
 	if parts := instanceS3Host.FindStringSubmatch(host); parts != nil && parts[1] != "" {
 		ctx = context.WithValue(ctx, s3HostBucketKey{}, parts[1])
-	} else if parts == nil && RefuseSignedS3(w, r, errS3Unrouted) {
+	} else if parts == nil && !direct && RefuseSignedS3(w, r, errS3Unrouted) {
 		return true // An access point, for example: its path would be read as a bucket.
 	}
 	access.api.ServeHTTP(w, r.WithContext(ctx))
 	return true
+}
+
+// MetadataRole issues the credentials that a machine finds at its metadata address.
+// A path that it does not have gives errNoInstanceRole.
+type MetadataRole interface {
+	answer(ctx context.Context, path string) (string, error)
 }
 
 // instanceRole issues the credentials of one virtual machine.
@@ -195,8 +205,14 @@ func (i *instanceRole) answer(ctx context.Context, path string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	return issued.metadata(since)
+}
+
+// metadata is the answer of the metadata service for the credentials.
+func (c STSCredentials) metadata(since time.Time) (string, error) {
+	const stamp = "2006-01-02T15:04:05Z"
 	return instanceJSON(struct{ Code, LastUpdated, Type, AccessKeyId, SecretAccessKey, Token, Expiration string }{
-		"Success", since.UTC().Format(stamp), "AWS-HMAC", issued.AccessKeyID, issued.SecretAccessKey, issued.SessionToken, issued.Expiration.UTC().Format(stamp)})
+		"Success", since.UTC().Format(stamp), "AWS-HMAC", c.AccessKeyID, c.SecretAccessKey, c.SessionToken, c.Expiration.UTC().Format(stamp)})
 }
 
 func instanceJSON(value any) (string, error) {

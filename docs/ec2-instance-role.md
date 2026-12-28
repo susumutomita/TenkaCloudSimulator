@@ -31,7 +31,10 @@ These paths need an IMDSv2 token, like every other one.
 
 The metadata address `169.254.169.254` also answers HTTP requests whose `Host` is a
 name of AWS (`*.amazonaws.com`). It accepts only the signature of a role session:
-no operator key, no access token and no page of the console. The services are those
+no operator key, no access token and no page of the console. It answers a request
+with such a signature also under its own address, so an AWS CLI with
+`AWS_ENDPOINT_URL=http://169.254.169.254` needs no proxy. [CloudShell](cloudshell.md)
+works that way. The services are those
 that [role sessions can use](sts-native.md), decided by the policy of the role. For
 S3 the bucket may be in the path or in the name of the host.
 

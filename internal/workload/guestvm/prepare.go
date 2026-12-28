@@ -65,6 +65,10 @@ func (p *Prepared) SetMemory(mib int) error {
 	return nil
 }
 
+// Discard deletes the files of the machine: its disk, its seed and its sockets. The
+// caller must have proof that no process of the machine exists any more.
+func (p *Prepared) Discard() error { return os.RemoveAll(p.directory) }
+
 func (p *Prepared) Record() Record    { return p.record }
 func (p *Prepared) Directory() string { return p.directory }
 func (p *Prepared) QMPSocket() string { return filepath.Join(p.directory, "qmp.sock") }
@@ -110,8 +114,7 @@ func (p *Prepared) Invocation() Invocation {
 // NoCloud seed and a preparation receipt. Only already-persisted acquire intents
 // may reach this function. It does not deduplicate intents: the durable backend
 // must call it at most once and retain its immutable mapping across restart.
-// parent and bundle lifetime belong to that trusted owner. No cleanup API is
-// provided because file removal after a possible launch requires proven exit.
+// parent and bundle lifetime belong to that trusted owner. See Discard for the end.
 func Prepare(ctx context.Context, parent string, bundle *guestbundle.Bundle, layout Layout, intent guestlease.Intent, userData []byte) (result *Prepared, err error) {
 	return prepare(ctx, parent, bundle, layout, intent, userData, nil)
 }
