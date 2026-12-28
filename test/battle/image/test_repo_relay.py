@@ -11,6 +11,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import build_bundle
 
 RELAY = Path(__file__).with_name('repo_relay.py')
 
@@ -57,7 +58,7 @@ class RelayTrustTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 self.load_relay(directory, Path(directory) / 'missing.pem')
 
-    def test_a_chunked_answer_gets_its_length_and_a_cut_one_is_an_error(self):
+    def test_only_named_hosts_are_asked_and_a_cut_answer_is_an_error(self):
         class Upstream(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
 
@@ -72,20 +73,24 @@ class RelayTrustTests(unittest.TestCase):
                 pass
 
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'no_proxy': '127.0.0.1'}):
-            servers = [http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
-                       for handler in (Upstream, self.load(directory, None, '--any-url')['Handler'])]
+            upstream = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Upstream)
+            named = '127.0.0.1:%d' % upstream.server_address[1]
+            servers = [upstream, http.server.ThreadingHTTPServer(('127.0.0.1', 0), self.load(directory, None, named)['Handler'])]
             for server in servers:
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self.addCleanup(server.server_close)
                 self.addCleanup(server.shutdown)
             answers = []
-            for path in ('/whole', '/cut'):
+            for url in (f'http://{named}/whole', f'http://{named}/cut', f'http://localhost:{upstream.server_address[1]}/whole',
+                        f'http://{named}@localhost/whole', f'ftp://{named}/whole'):
                 connection = http.client.HTTPConnection(*servers[1].server_address, timeout=20)
-                connection.request('GET', 'http://127.0.0.1:%d%s' % (servers[0].server_address[1], path))
+                connection.request('GET', url)
                 answer = connection.getresponse()
                 answers.append((answer.status, answer.getheader('Content-Length') if answer.status == 200 else None))
                 connection.close()
-            self.assertEqual(answers, [(200, '5'), (502, None)])
+            self.assertEqual(answers, [(200, '5'), (502, None), (403, None), (403, None), (404, None)])
+            self.assertEqual(build_bundle.refused_hosts(Path(directory) / 'provenance.jsonl'),
+                             [f'{named}@localhost', 'localhost:%d' % upstream.server_address[1]])
 
     def test_invalid_explicit_ca_fails_instead_of_disabling_tls(self):
         with tempfile.TemporaryDirectory() as directory:

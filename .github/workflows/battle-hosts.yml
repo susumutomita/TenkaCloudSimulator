@@ -25,6 +25,9 @@ on:
         description: What its instance has to answer with 200, as PORT/PATH separated by spaces
         required: false
         default: 80/
+      hosts:
+        description: Hosts beside GitHub, Docker Hub and the usual package sites that its start script fetches from, separated by spaces
+        required: false
 permissions:
   contents: read
 env:
@@ -150,6 +153,7 @@ jobs:
       EXERCISE: ${{ inputs.exercise }}
       PARAMETERS: ${{ inputs.parameters }}
       GETS: ${{ inputs.gets }}
+      HOSTS: ${{ inputs.hosts }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -184,8 +188,9 @@ jobs:
           read -r -d '' -a paths <<< "$GETS" || true
           if [ "${#paths[@]}" -eq 0 ]; then echo 'The input "gets" is empty.' >&2; exit 1; fi
           read -r -d '' -a parameters <<< "$PARAMETERS" || true
+          read -r -d '' -a hosts <<< "$HOSTS" || true
           go run ./tools/stack-user-data "challenge/$EXERCISE/template.yaml" "${parameters[@]}" > "$RUNNER_TEMP/start.sh"
-          python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work --exercise "$RUNNER_TEMP/start.sh"
+          python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work --exercise "$RUNNER_TEMP/start.sh" "${hosts[@]/#/--host=}"
       - name: Start the exercise without the Internet
         timeout-minutes: 80
         run: |

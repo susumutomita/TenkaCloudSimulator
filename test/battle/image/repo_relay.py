@@ -5,9 +5,10 @@ GET /cdn/<path>   -> streams https://cdn.amazonlinux.com/<path> fetched through
                      the host's configured HTTPS proxy with TLS verification on.
 GET /local/<name> -> serves one of the regular files that were in the local
                      directory when the relay started.
-<method> https://… -> with the argument --any-url, for the boot that records an
-                     exercise: passes the request to that URL in the same way
-                     and returns the answer, a redirect included.
+<method> https://… -> for the boot that records an exercise: passes the request
+                     to one of the hosts named after the port, by the same proxy
+                     with the same verification, and returns the answer, a
+                     redirect included. Any other host gets a 403.
 
 Every upstream fetch is appended to a provenance log with its SHA-256. RPM
 signatures are still verified inside the guest (gpgcheck=1) with the key that
@@ -34,7 +35,7 @@ for entry in os.scandir(local_dir):
     if entry.is_file(follow_symlinks=False):
         with open(entry.path, 'rb') as source:
             LOCAL_FILES[entry.name] = source.read()
-ANY_URL = sys.argv[4:] == ['--any-url']
+WEB = {origin: origin for host in sys.argv[4:] for origin in (f'https://{host}', f'http://{host}')}
 
 
 class KeepRedirect(urllib.request.HTTPRedirectHandler):
@@ -58,11 +59,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             log.write(json.dumps(entry, sort_keys=True) + '\n')
 
     def pass_on(self):
-        if not ANY_URL or not self.path.startswith(('https://', 'http://')):
-            self.send_error(404)
+        # As with the local files, the request only selects one of the origins named at startup.
+        scheme, _, rest = self.path.partition('://')
+        host, _, path = rest.partition('/')
+        origin = WEB.get(f'{scheme}://{host}')
+        if origin is None:
+            self.record({'url': self.path, 'refused': host})
+            self.send_error(403, 'the builder does not allow this host')
             return
         body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
-        request = urllib.request.Request(self.path, body or None, method=self.command)
+        request = urllib.request.Request(f'{origin}/{path}', body or None, method=self.command)
         for name, value in self.headers.items():
             if name.lower() not in ('host', 'connection', 'content-length'):
                 request.add_unredirected_header(name, value)

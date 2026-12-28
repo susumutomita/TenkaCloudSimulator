@@ -34,7 +34,19 @@ PORT = 3128
 LAYER = 4 << 20
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection',
        'te', 'trailer', 'transfer-encoding', 'upgrade', 'set-cookie'}
-HOST = re.compile(r'(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+LABEL = re.compile(r'[a-z0-9-]{1,63}')
+
+
+def is_host_name(name):
+    """A DNS name with a dot in it, in lower case: no address, no localhost."""
+    labels = name.split('.')
+    return (len(name) <= 253 and len(labels) > 1 and len(labels[-1]) > 1 and labels[-1].isalpha()
+            and all(LABEL.fullmatch(label) and '-' not in (label[0], label[-1]) for label in labels))
+
+
+def one_line(text):
+    """A header can be folded over several lines, and an answer from here never is."""
+    return text.replace('\r', '').replace('\n', '')
 
 
 class Certificates:
@@ -69,7 +81,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_CONNECT(self):
         host, _, port = self.path.rpartition(':')
-        if self.origin or port != '443' or not HOST.fullmatch(host):
+        if self.origin or port != '443' or not is_host_name(host):
             self.send_error(403, 'only https on port 443 is kept')
             return
         context = self.certificates.context(host)
@@ -108,7 +120,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response_only(status)
         for name, value in headers:
             if name.lower() != 'content-length' or self.command == 'HEAD':
-                self.send_header(name, value)
+                self.send_header(one_line(name), one_line(value))
         if self.command != 'HEAD' and status not in (204, 304):
             self.send_header('Content-Length', str(size))
         self.end_headers()

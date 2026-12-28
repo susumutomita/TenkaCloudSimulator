@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the pinned Battle guest bundle on this machine (Linux or macOS, amd64 or arm64).
 
-Usage: build_bundle.py --out NEW_DIR [--work NEW_DIR] [--qemu PATH] [--keep-work] [--exercise SCRIPT]
+Usage: build_bundle.py --out NEW_DIR [--work NEW_DIR] [--qemu PATH] [--keep-work]
+                       [--exercise SCRIPT [--host NAME ...]]
        build_bundle.py --overlay-only --out NEW_DIR [--work NEW_DIR] [--keep-work]
 
 This automates the procedure in ../README.md, with nothing left to fill in by hand:
@@ -14,7 +15,8 @@ This automates the procedure in ../README.md, with nothing left to fill in by ha
 3. Boot ONE copy of the image with QEMU user networking and a NoCloud seed whose
    user-data is the unchanged builder-user-data.sh, through repo_relay.py.
    With --exercise, an earlier boot of a copy that is thrown away runs SCRIPT, the
-   start script of one exercise, with the network of this machine. The prepared
+   start script of one exercise, with the network of this machine. The script
+   reaches the package and image sites in WEB_HOSTS and each --host. The prepared
    image then holds its packages, web answers and Docker images, so the same
    script runs without the Internet.
 4. Pack the emulator found on this machine, its firmware and modules, and the
@@ -56,6 +58,11 @@ RELAY_SUM = 'test/battle/image/session-relay.sum'
 RELAY_UNIT = 'guest/ssm-relay/tenkacloud-session-relay.service'
 OVERLAY_TOOL = 'scripts/guest-image/session-overlay.py'
 RELAY_PORT = 8099
+# Where the start script of an exercise may fetch from; --host adds one.
+WEB_HOSTS = ('auth.docker.io', 'cdn.amazonlinux.com', 'codeload.github.com', 'files.pythonhosted.org', 'ghcr.io', 'github.com',
+             'nodejs.org', 'objects.githubusercontent.com', 'pkg-containers.githubusercontent.com', 'production.cloudflare.docker.com',
+             'production.cloudfront.docker.com', 'public.ecr.aws', 'pypi.org', 'raw.githubusercontent.com', 'registry-1.docker.io',
+             'registry.npmjs.org', 'release-assets.githubusercontent.com')
 BUILD_TIMEOUT = 3600
 RECORD_TIMEOUT = 3 * 3600
 CARGO_BYTES = 24 << 30  # sparse
@@ -162,13 +169,26 @@ def boot(command, console, done, relay, timeout, **kwargs):
         started = time.time()
         run(command, timeout=timeout, **kwargs)
         log(f'boot finished in {time.time() - started:.0f}s')
+        finished = done in console.read_text(errors='replace')
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        log(f'the emulator did not end by itself: {error}')
+        finished = False
     finally:
         relay_process.terminate()
         relay_process.wait(timeout=30)
-    serial = console.read_text(errors='replace')
-    if done not in serial:
-        print('\n'.join(serial.splitlines()[-150:]), flush=True)
+    if refused := refused_hosts(relay[1]):
+        log('the script asked for hosts that are not allowed; add them if it needs them: ' + ' '.join(f'--host {host}' for host in refused))
+    if not finished:
+        if console.exists():
+            print('\n'.join(console.read_text(errors='replace').splitlines()[-150:]), flush=True)
         raise SystemExit(f'the script in the guest did not finish; see {console}')
+
+
+def refused_hosts(provenance):
+    """The hosts that repo_relay.py refused, from its log."""
+    path = pathlib.Path(provenance)
+    entries = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return sorted({entry['refused'] for entry in entries if 'refused' in entry})
 
 
 def qcow2_header_length(path):
@@ -265,10 +285,14 @@ def main():
     parser.add_argument('--qemu', help='qemu-system-x86_64 to bundle (default: the one on PATH)')
     parser.add_argument('--exercise', metavar='SCRIPT',
                         help='start script of one exercise (its rendered UserData) that must later run without the Internet')
+    parser.add_argument('--host', action='append', default=[], metavar='NAME',
+                        help='one more host, NAME or NAME:PORT, that the script of --exercise may fetch from')
     parser.add_argument('--cpus', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--keep-work', action='store_true')
     args = parser.parse_args()
 
+    if args.host and not args.exercise:
+        parser.error('--host is for the script of --exercise')
     if args.overlay_only and (args.qemu or args.exercise):
         parser.error('--qemu and --exercise are not used with --overlay-only')
     exercise = pathlib.Path(args.exercise).read_bytes() if args.exercise else None
@@ -342,7 +366,7 @@ def main():
             run(authority_command(local), capture_output=True)
             serial = work / 'recorder-serial.log'
             boot(builder_command(emulator, disk, iso, serial, args.cpus, cargo, throwaway=True), serial, 'RECORDER-DONE',
-                 [*relay, '--any-url'], RECORD_TIMEOUT, env=dict(os.environ, TMPDIR=str(work)))
+                 [*relay, *WEB_HOSTS, *args.host], RECORD_TIMEOUT, env=dict(os.environ, TMPDIR=str(work)))
         serial = work / 'builder-serial.log'
         boot(builder_command(emulator, disk, iso, serial, args.cpus, cargo), serial, 'BUILDER-DONE', relay, BUILD_TIMEOUT)
         if qcow2_header_length(disk) != (3, 104):

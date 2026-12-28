@@ -15,7 +15,7 @@ import offline_web
 
 
 class Relay(http.server.BaseHTTPRequestHandler):
-    """Stands in for repo_relay.py --any-url: the URL arrives as the request target."""
+    """Stands in for repo_relay.py: the URL arrives as the request target."""
     seen, cut = [], False
 
     def do_GET(self):
@@ -23,7 +23,8 @@ class Relay(http.server.BaseHTTPRequestHandler):
         body = self.path.encode() * (1 if 'small' in self.path else 200_000)
         self.send_response_only(206 if self.headers.get('Range') else 200)
         self.send_header('Content-Length', str(len(body) + ('/cut' in self.path or self.cut)))
-        self.send_header('X-Origin', 'kept')
+        self.flush_headers()
+        self.wfile.write(b'X-Origin: kept\r\n folded\r\n')
         self.end_headers()
         self.wfile.write(body)
 
@@ -71,7 +72,7 @@ class OfflineWebTests(unittest.TestCase):
         first = self.get('tools.example.com', '/small')
         part = self.get('tools.example.com', '/small', Range='bytes=0-3')
         layer = self.get('images.example.com', '/layer', **{'User-Agent': 'docker/25.0'})
-        self.assertEqual(first, (200, 'kept', b'https://tools.example.com/small'))
+        self.assertEqual(first, (200, 'kept folded', b'https://tools.example.com/small'))
         self.assertEqual((part[0], layer[0], len(layer[2])), (206, 200, 200_000 * len('https://images.example.com/layer')))
         self.assertEqual(Relay.seen, [('https://tools.example.com/small', None), ('https://tools.example.com/small', 'bytes=0-3'),
                                       ('https://images.example.com/layer', None)])
@@ -110,10 +111,11 @@ class OfflineWebTests(unittest.TestCase):
         self.handler.relay = '127.0.0.1:%d' % relay.server_address[1]
         with concurrent.futures.ThreadPoolExecutor(8) as clients:
             answers = list(clients.map(lambda _: self.get('tools.example.com', '/small'), range(80)))
-        self.assertEqual(set(answers), {(200, 'kept', b'https://tools.example.com/small')})
+        self.assertEqual(set(answers), {(200, 'kept folded', b'https://tools.example.com/small')})
 
     def test_only_https_names_get_a_tunnel(self):
-        for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443'):
+        for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443',
+                       'a-.example.com:443', 'a..example.com:443', 'A.example.com:443'):
             connection = http.client.HTTPConnection(*self.proxy, timeout=20)
             connection.request('CONNECT', target)
             self.assertEqual(connection.getresponse().status, 403, target)
