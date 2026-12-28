@@ -9,7 +9,8 @@ import (
 	"unicode/utf8"
 )
 
-// WAFv2 supports regional API Gateway stages, not managed groups or CloudFront.
+// WAFv2 supports regional API Gateway stages and Application Load Balancers, not
+// managed groups or CloudFront.
 // SearchString is the native API's base64 binary field; CFN must encode text.
 type WAFEmpty struct{}
 type WAFAction struct {
@@ -47,9 +48,19 @@ type WAFSQLiMatch struct {
 type WAFAnd struct {
 	Statements []WAFStatement `json:"Statements"`
 }
+
+// WAFRateBased limits the requests that have the same aggregation key, all of
+// them or those that match the scope-down statement.
+type WAFRateBased struct {
+	Limit               int64         `json:"Limit"`
+	EvaluationWindowSec *int64        `json:"EvaluationWindowSec,omitempty"`
+	AggregateKeyType    string        `json:"AggregateKeyType"`
+	ScopeDownStatement  *WAFStatement `json:"ScopeDownStatement,omitempty"`
+}
 type WAFStatement struct {
 	AndStatement       *WAFAnd       `json:"AndStatement,omitempty"`
 	ByteMatchStatement *WAFByteMatch `json:"ByteMatchStatement,omitempty"`
+	RateBasedStatement *WAFRateBased `json:"RateBasedStatement,omitempty"`
 	SqliMatchStatement *WAFSQLiMatch `json:"SqliMatchStatement,omitempty"`
 }
 type WAFRule struct {
@@ -151,11 +162,20 @@ func wafStatement(s WAFStatement, depth int) (int, error) {
 	if s.ByteMatchStatement != nil {
 		n++
 	}
+	if s.RateBasedStatement != nil {
+		n++
+	}
 	if s.SqliMatchStatement != nil {
 		n++
 	}
 	if n != 1 {
 		return 0, wafInvalid("Specify exactly one supported statement.")
+	}
+	if s.RateBasedStatement != nil {
+		if depth != 0 {
+			return 0, wafInvalid("A RateBasedStatement cannot be inside another statement.")
+		}
+		return wafRateStatement(s.RateBasedStatement)
 	}
 	if s.AndStatement != nil {
 		if len(s.AndStatement.Statements) < 2 || len(s.AndStatement.Statements) > 10 {
@@ -250,6 +270,9 @@ func wafValidate(region string, acl *WAFWebACL) error {
 		priorities[r.Priority] = true
 		if _, e := wafAction(r.Action, false); e != nil {
 			return e
+		}
+		if r.Statement.RateBasedStatement != nil && r.Action.Allow != nil {
+			return wafInvalid("A rate-based rule cannot have the action Allow.")
 		}
 		if e := wafVisibility(r.VisibilityConfig); e != nil {
 			return e

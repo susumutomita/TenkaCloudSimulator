@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
-type WAFStore struct{ db *sql.DB }
+type WAFStore struct {
+	db  *sql.DB
+	now func() time.Time
+}
 
 func NewWAFStore(db *sql.DB) (*WAFStore, error) {
 	var apiSchema int
@@ -24,11 +28,14 @@ func NewWAFStore(db *sql.DB) (*WAFStore, error) {
 
 	_, e := db.Exec(`CREATE TABLE IF NOT EXISTS aws_wafv2_acls(region TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,document TEXT NOT NULL,lock_token TEXT NOT NULL,PRIMARY KEY(region,id),UNIQUE(region,name));
  CREATE TABLE IF NOT EXISTS aws_wafv2_tags(region TEXT NOT NULL,acl_id TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(region,acl_id,key),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id) ON DELETE CASCADE);
- CREATE TABLE IF NOT EXISTS aws_wafv2_associations(region TEXT NOT NULL,resource_arn TEXT NOT NULL,acl_id TEXT NOT NULL,api_id TEXT NOT NULL,stage_name TEXT NOT NULL,PRIMARY KEY(region,resource_arn),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id),FOREIGN KEY(region,api_id,stage_name) REFERENCES aws_apigateway_stages(region,api_id,name) ON DELETE RESTRICT);`)
+ CREATE TABLE IF NOT EXISTS aws_wafv2_associations(region TEXT NOT NULL,resource_arn TEXT NOT NULL,acl_id TEXT NOT NULL,api_id TEXT NOT NULL,stage_name TEXT NOT NULL,PRIMARY KEY(region,resource_arn),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id),FOREIGN KEY(region,api_id,stage_name) REFERENCES aws_apigateway_stages(region,api_id,name) ON DELETE RESTRICT);
+ CREATE TABLE IF NOT EXISTS aws_wafv2_balancer_associations(region TEXT NOT NULL,resource_arn TEXT NOT NULL REFERENCES aws_elb_load_balancers(arn) ON DELETE CASCADE,acl_id TEXT NOT NULL,PRIMARY KEY(region,resource_arn),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id));
+ CREATE TABLE IF NOT EXISTS aws_wafv2_rates(region TEXT NOT NULL,acl_id TEXT NOT NULL,rule TEXT NOT NULL,address TEXT NOT NULL,slot INTEGER NOT NULL,requests INTEGER NOT NULL,PRIMARY KEY(region,acl_id,rule,address,slot),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id) ON DELETE CASCADE) WITHOUT ROWID;
+ CREATE INDEX IF NOT EXISTS aws_wafv2_rates_by_slot ON aws_wafv2_rates(slot,region,acl_id,rule);`)
 	if e != nil {
 		return nil, e
 	}
-	return &WAFStore{db}, nil
+	return &WAFStore{db, time.Now}, nil
 }
 func wafNewID() string {
 	var b [16]byte
@@ -164,6 +171,9 @@ func updateWebACLTx(ctx context.Context, tx *sql.Tx, region string, acl WAFWebAC
 	if acl.Rules == nil {
 		acl.Rules = []WAFRule{}
 	}
+	if e = wafResetRates(ctx, tx, region, old, acl); e != nil {
+		return "", e
+	}
 	data, e := json.Marshal(acl)
 	if e != nil {
 		return "", e
@@ -191,7 +201,7 @@ func DeleteWebACLTx(ctx context.Context, tx *sql.Tx, region, id, name, token str
 		return ssmFailure{"WAFOptimisticLockException", "Retrieve the current LockToken before deleting this Web ACL."}
 	}
 	var n int
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_wafv2_associations WHERE region=? AND acl_id=?", region, id).Scan(&n); e != nil {
+	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+wafAssociations+" WHERE region=? AND acl_id=?", region, id).Scan(&n); e != nil {
 		return e
 	}
 	if n != 0 {
@@ -238,12 +248,56 @@ func (s *WAFStore) List(ctx context.Context, region, marker string, limit int) (
 	return out, rows.Err()
 }
 
+// The kinds of resources that a web ACL can protect here, as in ResourceType.
+const (
+	wafAPIStage = "API_GATEWAY"
+	wafBalancer = "APPLICATION_LOAD_BALANCER"
+)
+
+// wafAssociations are the associations of every kind. The two tables differ in
+// what the deletion of the resource does: a stage keeps its web ACL and stays,
+// and a load balancer takes its association with it.
+const wafAssociations = "(SELECT region,resource_arn,acl_id,'" + wafAPIStage + "' AS kind FROM aws_wafv2_associations UNION ALL SELECT region,resource_arn,acl_id,'" + wafBalancer + "' FROM aws_wafv2_balancer_associations)"
+
+// wafResource is a resource that a web ACL can protect.
+type wafResource struct {
+	arn        string
+	api, stage string // both empty for a load balancer
+}
+
+func (r wafResource) balancer() bool { return r.api == "" }
+
+func (r wafResource) table() string {
+	if r.balancer() {
+		return "aws_wafv2_balancer_associations"
+	}
+	return "aws_wafv2_associations"
+}
+
+func wafResourceOf(region, arn string) (wafResource, error) {
+	if p := elbLBARNPattern.FindStringSubmatch(arn); p != nil && p[1] == region {
+		return wafResource{arn: arn}, nil
+	}
+	api, stage, err := wafStageParts(region, arn)
+	return wafResource{arn, api, stage}, err
+}
+
+// permits reports whether the caller may give the resource a web ACL, with the
+// change "Create", or take it away, with "Delete". AWS WAF documents two actions
+// for a load balancer, a new one and the one it replaces.
+func (r wafResource) permits(change string, authorize func(string, string) bool) bool {
+	if !r.balancer() {
+		return authorize("apigateway:SetWebACL", r.arn)
+	}
+	return authorize("elasticloadbalancing:"+change+"WebACLAssociation", r.arn) || authorize("elasticloadbalancing:SetWebACL", r.arn)
+}
+
 var wafStage = regexp.MustCompile(`^arn:aws:apigateway:([a-z0-9-]+)::/restapis/([a-z0-9]{10})/stages/([A-Za-z0-9_-]{1,128})$`)
 
 func wafStageParts(region, arn string) (string, string, error) {
 	p := wafStage.FindStringSubmatch(arn)
 	if p == nil || p[1] != region {
-		return "", "", wafInvalid("Only same-region API Gateway REST stage ARNs are supported.")
+		return "", "", wafInvalid("Only same-region ARNs of an API Gateway REST stage or an Application Load Balancer are supported.")
 	}
 	return p[2], p[3], nil
 }
@@ -259,7 +313,7 @@ func wafACLParts(region, arn string) (string, string, error) {
 	return p[1], p[0], nil
 }
 func AssociateWebACLTx(ctx context.Context, tx *sql.Tx, region, resource, arn string) error {
-	api, stage, e := wafStageParts(region, resource)
+	target, e := wafResourceOf(region, resource)
 	if e != nil {
 		return e
 	}
@@ -271,13 +325,23 @@ func AssociateWebACLTx(ctx context.Context, tx *sql.Tx, region, resource, arn st
 		return e
 	}
 	var n int
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_apigateway_stages WHERE region=? AND api_id=? AND name=?", region, api, stage).Scan(&n); e != nil {
+	if target.balancer() {
+		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_elb_load_balancers WHERE region=? AND arn=?", region, resource).Scan(&n); e != nil {
+			return e
+		}
+		if n != 1 {
+			return ssmFailure{"WAFNonexistentItemException", "Application Load Balancer does not exist."}
+		}
+		_, e = tx.ExecContext(ctx, "INSERT INTO aws_wafv2_balancer_associations(region,resource_arn,acl_id) VALUES(?,?,?) ON CONFLICT(region,resource_arn) DO UPDATE SET acl_id=excluded.acl_id", region, resource, id)
+		return e
+	}
+	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_apigateway_stages WHERE region=? AND api_id=? AND name=?", region, target.api, target.stage).Scan(&n); e != nil {
 		return e
 	}
 	if n != 1 {
 		return ssmFailure{"WAFNonexistentItemException", "API Gateway stage does not exist."}
 	}
-	_, e = tx.ExecContext(ctx, "INSERT INTO aws_wafv2_associations(region,resource_arn,acl_id,api_id,stage_name) VALUES(?,?,?,?,?) ON CONFLICT(region,resource_arn) DO UPDATE SET acl_id=excluded.acl_id", region, resource, id, api, stage)
+	_, e = tx.ExecContext(ctx, "INSERT INTO aws_wafv2_associations(region,resource_arn,acl_id,api_id,stage_name) VALUES(?,?,?,?,?) ON CONFLICT(region,resource_arn) DO UPDATE SET acl_id=excluded.acl_id", region, resource, id, target.api, target.stage)
 	return e
 }
 func (s *WAFStore) Associate(ctx context.Context, region, resource, arn string) error {
@@ -292,10 +356,11 @@ func (s *WAFStore) Associate(ctx context.Context, region, resource, arn string) 
 	return tx.Commit()
 }
 func DisassociateWebACLTx(ctx context.Context, tx *sql.Tx, region, resource string) error {
-	if _, _, e := wafStageParts(region, resource); e != nil {
+	target, e := wafResourceOf(region, resource)
+	if e != nil {
 		return e
 	}
-	_, e := tx.ExecContext(ctx, "DELETE FROM aws_wafv2_associations WHERE region=? AND resource_arn=?", region, resource)
+	_, e = tx.ExecContext(ctx, "DELETE FROM "+target.table()+" WHERE region=? AND resource_arn=?", region, resource)
 	return e
 }
 func (s *WAFStore) Disassociate(ctx context.Context, region, resource string) error {
@@ -310,37 +375,54 @@ func (s *WAFStore) Disassociate(ctx context.Context, region, resource string) er
 	return tx.Commit()
 }
 
-// wafForResource reads association and ACL bytes through the same transaction.
+// wafForResource reads the web ACL of a resource, or nil when it has none.
 func wafForResource(ctx context.Context, q wafQuery, region, resource string) (*WAFWebACL, error) {
-	if _, _, e := wafStageParts(region, resource); e != nil {
-		return nil, e
-	}
-	var name, id string
-	e := q.QueryRowContext(ctx, "SELECT a.id,a.name FROM aws_wafv2_associations b JOIN aws_wafv2_acls a ON a.region=b.region AND a.id=b.acl_id WHERE b.region=? AND b.resource_arn=?", region, resource).Scan(&id, &name)
-	if errors.Is(e, sql.ErrNoRows) {
-		return nil, nil
-	}
+	target, e := wafResourceOf(region, resource)
 	if e != nil {
 		return nil, e
 	}
-	acl, _, e := wafRead(ctx, q, region, id, name)
-	if e != nil {
-		return nil, e
-	}
-	return &acl, nil
+	acl, _, e := wafProtecting(ctx, q, region, target)
+	return acl, e
 }
 
-func (s *WAFStore) ForResource(ctx context.Context, region, resource string) (*WAFWebACL, error) {
+// wafProtecting reads association and ACL bytes through the same transaction.
+func wafProtecting(ctx context.Context, q wafQuery, region string, resource wafResource) (*WAFWebACL, string, error) {
+	var name, id string
+	e := q.QueryRowContext(ctx, "SELECT a.id,a.name FROM "+resource.table()+" b JOIN aws_wafv2_acls a ON a.region=b.region AND a.id=b.acl_id WHERE b.region=? AND b.resource_arn=?", region, resource.arn).Scan(&id, &name)
+	if errors.Is(e, sql.ErrNoRows) {
+		return nil, "", nil
+	}
+	if e != nil {
+		return nil, "", e
+	}
+	acl, token, e := wafRead(ctx, q, region, id, name)
+	if e != nil {
+		return nil, "", e
+	}
+	return &acl, token, nil
+}
+
+func (s *WAFStore) protecting(ctx context.Context, region string, resource wafResource) (*WAFWebACL, string, error) {
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
-		return nil, e
+		return nil, "", e
 	}
 	defer tx.Rollback()
-	acl, e := wafForResource(ctx, tx, region, resource)
+	acl, token, e := wafProtecting(ctx, tx, region, resource)
+	if e != nil {
+		return nil, "", e
+	}
+	return acl, token, tx.Commit()
+}
+
+// ForResource returns the web ACL of a resource, or nil when it has none.
+func (s *WAFStore) ForResource(ctx context.Context, region, arn string) (*WAFWebACL, error) {
+	resource, e := wafResourceOf(region, arn)
 	if e != nil {
 		return nil, e
 	}
-	return acl, tx.Commit()
+	acl, _, e := s.protecting(ctx, region, resource)
+	return acl, e
 }
 
 // resourceOperation binds the checked ACL and the returned/deleted association
@@ -352,7 +434,11 @@ func (s *WAFStore) resourceOperation(ctx context.Context, region, resource strin
 		return nil, e
 	}
 	defer tx.Rollback()
-	acl, e := wafForResource(ctx, tx, region, resource)
+	target, e := wafResourceOf(region, resource)
+	if e != nil {
+		return nil, e
+	}
+	acl, _, e := wafProtecting(ctx, tx, region, target)
 	if e != nil {
 		return nil, e
 	}
@@ -360,26 +446,34 @@ func (s *WAFStore) resourceOperation(ctx context.Context, region, resource strin
 	if acl != nil {
 		arn = acl.ARN
 	}
+	checked := arn
 	if remove {
 		operation = "wafv2:DisassociateWebACL"
+	} else if target.balancer() {
+		// AWS WAF checks this action for a load balancer against every web ACL of
+		// the Region, whichever the load balancer has.
+		checked = wafARN(region, "*", "*")
 	}
-	if authorize == nil || !authorize(operation, arn) {
+	if authorize == nil || !authorize(operation, checked) {
 		return nil, ssmFailure{"AccessDeniedException", "WAF action is not allowed."}
 	}
 	if remove {
-		if !authorize("apigateway:SetWebACL", resource) {
-			return nil, ssmFailure{"AccessDeniedException", "API Gateway stage association is not allowed."}
+		if !target.permits("Delete", authorize) {
+			return nil, ssmFailure{"AccessDeniedException", "Changing the Web ACL of the resource is not allowed."}
 		}
 		if e = DisassociateWebACLTx(ctx, tx, region, resource); e != nil {
 			return nil, e
 		}
-	} else if !authorize("wafv2:GetWebACL", arn) {
+	} else if target.balancer() && !authorize("elasticloadbalancing:GetLoadBalancerWebACL", resource) {
+		return nil, ssmFailure{"AccessDeniedException", "Reading the Web ACL of the load balancer is not allowed."}
+	} else if (acl != nil || !target.balancer()) && !authorize("wafv2:GetWebACL", arn) {
 		return nil, ssmFailure{"AccessDeniedException", "Web ACL read is not allowed."}
 	}
 	return acl, tx.Commit()
 }
 
-func (s *WAFStore) Resources(ctx context.Context, region, arn string) ([]string, error) {
+// Resources lists the resources of one kind that a web ACL protects.
+func (s *WAFStore) Resources(ctx context.Context, region, arn, kind string) ([]string, error) {
 	id, name, e := wafACLParts(region, arn)
 	if e != nil {
 		return nil, e
@@ -387,7 +481,7 @@ func (s *WAFStore) Resources(ctx context.Context, region, arn string) ([]string,
 	if _, _, e = s.Get(ctx, region, id, name); e != nil {
 		return nil, e
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT resource_arn FROM aws_wafv2_associations WHERE region=? AND acl_id=? ORDER BY resource_arn", region, id)
+	rows, e := s.db.QueryContext(ctx, "SELECT resource_arn FROM "+wafAssociations+" WHERE region=? AND acl_id=? AND kind=? ORDER BY resource_arn", region, id, kind)
 	if e != nil {
 		return nil, e
 	}

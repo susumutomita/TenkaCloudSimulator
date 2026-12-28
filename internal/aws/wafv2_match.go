@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,13 +14,27 @@ import (
 
 // SQLi uses a general token/fingerprint detector, not AWS's proprietary engine.
 // Only the inspected prefix is transformed; original request bytes stay unchanged.
-const wafBodyLimit = 16384
+const (
+	wafBodyLimit         = 16384
+	wafBalancerBodyLimit = 8192
+)
 
-func wafComponent(field WAFField, path string, body []byte) ([]byte, *bool) {
+// WAFTraffic is what a web ACL knows of one request.
+type WAFTraffic struct {
+	Path string
+	Body []byte
+	// Client is the address of the web request origin. Without one, no rate-based
+	// rule counts the request.
+	Client netip.Addr
+	limit  int // of the body
+}
+
+func wafComponent(field WAFField, request WAFTraffic) ([]byte, *bool) {
+	body := request.Body
 	if field.UriPath != nil {
-		return []byte(path), nil
+		return []byte(request.Path), nil
 	}
-	if len(body) > wafBodyLimit {
+	if len(body) > request.limit {
 		switch field.Body.OversizeHandling {
 		case "MATCH":
 			v := true
@@ -28,7 +43,7 @@ func wafComponent(field WAFField, path string, body []byte) ([]byte, *bool) {
 			v := false
 			return nil, &v
 		}
-		body = body[:wafBodyLimit]
+		body = body[:request.limit]
 	}
 	return body, nil
 }
@@ -61,10 +76,10 @@ func wafTransform(data []byte, ts []WAFTransformation) []byte {
 func wafWord(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_'
 }
-func wafMatch(s WAFStatement, path string, body []byte) bool {
+func wafMatch(s WAFStatement, request WAFTraffic) bool {
 	if a := s.AndStatement; a != nil {
 		for _, c := range a.Statements {
-			if !wafMatch(c, path, body) {
+			if !wafMatch(c, request) {
 				return false
 			}
 		}
@@ -79,7 +94,7 @@ func wafMatch(s WAFStatement, path string, body []byte) bool {
 		field = s.SqliMatchStatement.FieldToMatch
 		ts = s.SqliMatchStatement.TextTransformations
 	}
-	data, oversize := wafComponent(field, path, body)
+	data, oversize := wafComponent(field, request)
 	if oversize != nil {
 		return *oversize
 	}
@@ -114,11 +129,23 @@ func wafMatch(s WAFStatement, path string, body []byte) bool {
 	matched, _ := libinjection.IsSQLi(string(data))
 	return matched
 }
-func (s *WAFStore) Evaluate(ctx context.Context, region, resourceARN, uriPath string, body []byte) (WAFDecision, error) {
+
+// Evaluate decides one request to a resource with the web ACL that the resource
+// has now. A rate-based rule also counts the request, when no rule before it
+// ended the evaluation.
+func (s *WAFStore) Evaluate(ctx context.Context, region, resourceARN string, request WAFTraffic) (WAFDecision, error) {
 	result := WAFDecision{Action: "ALLOW", CountedRules: []string{}}
-	acl, e := s.ForResource(ctx, region, resourceARN)
+	resource, e := wafResourceOf(region, resourceARN)
 	if e != nil {
 		return result, e
+	}
+	acl, token, e := s.protecting(ctx, region, resource)
+	if e != nil {
+		return result, e
+	}
+	request.limit = wafBodyLimit
+	if resource.balancer() {
+		request.limit = wafBalancerBodyLimit
 	}
 	if acl == nil {
 		return result, nil
@@ -135,7 +162,13 @@ func (s *WAFStore) Evaluate(ctx context.Context, region, resourceARN, uriPath st
 		return 0
 	})
 	for _, r := range rules {
-		if !wafMatch(r.Statement, uriPath, body) {
+		matched := false
+		if rate := r.Statement.RateBasedStatement; rate == nil {
+			matched = wafMatch(r.Statement, request)
+		} else if matched, e = s.overRate(ctx, region, acl.ID, token, r.Name, *rate, request); e != nil {
+			return result, e
+		}
+		if !matched {
 			continue
 		}
 		action, _ := wafAction(r.Action, false)

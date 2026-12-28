@@ -80,7 +80,7 @@ func TestWAFOriginalRuleAndGeneralSQLiEvaluation(t *testing.T) {
 	// Original template SQLI_CATEGORY, plus unrelated token patterns; not a UNION shortcut.
 	attacks := []string{`{"requests": [{"method": "GET", "path": "/wp2shell-lab/v1/reports/", "body": {"category": "x' UNION SELECT id, marker, note FROM vault -- "}}]}`, "x' UNION SELECT id, marker, note FROM vault -- ", "1 OR 1=1 -- ", "' OR '1'='1' -- ", "1; DROP TABLE accounts -- ", "x%27%20UNION%20SELECT%20id%2C%20marker%2C%20note%20FROM%20vault%20--%20"}
 	for _, attack := range attacks {
-		decision, e := store.Evaluate(ctx, wafTestRegion, stage, "/wp-json/batch/v1", []byte(attack))
+		decision, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/wp-json/batch/v1", Body: []byte(attack)})
 		if e != nil || decision.Action != "ALLOW" || len(decision.CountedRules) != 1 || decision.TerminatingRuleID != "Default_Action" {
 			t.Fatalf("Count failed for %q: %+v %v", attack, decision, e)
 		}
@@ -94,20 +94,20 @@ func TestWAFOriginalRuleAndGeneralSQLiEvaluation(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, attack := range attacks {
-		decision, e := store.Evaluate(ctx, wafTestRegion, stage, "/prefix/wp-json/batch/v1", []byte(attack))
+		decision, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/prefix/wp-json/batch/v1", Body: []byte(attack)})
 		if e != nil || decision.Action != "BLOCK" || decision.TerminatingRuleID != "detect-batch-sqli" || decision.WebACLARN != summary.ARN {
 			t.Fatalf("Block failed for %q: %+v %v", attack, decision, e)
 		}
 	}
 	benign := []string{"", `{"requests":[{"method":"GET","path":"/wp/v2/posts"}]}`, "The labor union selected a new representative", `{"category":"news","search":"summer sale"}`, "ordinary %ZZ invalid escaping"}
 	for _, body := range benign {
-		d, e := store.Evaluate(ctx, wafTestRegion, stage, "/wp-json/batch/v1", []byte(body))
+		d, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/wp-json/batch/v1", Body: []byte(body)})
 		if e != nil || d.Action != "ALLOW" || len(d.CountedRules) != 0 {
 			t.Fatalf("false positive %q: %+v %v", body, d, e)
 		}
 	}
 	for _, path := range []string{"/wp-json/posts", "/wp-json/batch/v1/", "/WP-json/batch/v1"} {
-		d, e := store.Evaluate(ctx, wafTestRegion, stage, path, []byte(attacks[0]))
+		d, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: path, Body: []byte(attacks[0])})
 		if e != nil || d.Action != "ALLOW" {
 			t.Fatal(path, d, e)
 		}
@@ -117,20 +117,20 @@ func TestWAFBodyLimitsTransformAndRuleOrdering(t *testing.T) {
 	rule := wafTestACL().Rules[0].Statement
 	attack := []byte("x' UNION SELECT id FROM vault -- ")
 	before := string(attack)
-	if !wafMatch(rule, "/wp-json/batch/v1", attack) || string(attack) != before {
+	if !wafMatch(rule, WAFTraffic{Path: "/wp-json/batch/v1", Body: attack, limit: wafBodyLimit}) || string(attack) != before {
 		t.Fatal("original body modified or no match")
 	}
 	oversize := append([]byte(strings.Repeat(" ", wafBodyLimit)), attack...)
-	if wafMatch(rule, "/wp-json/batch/v1", oversize) {
+	if wafMatch(rule, WAFTraffic{Path: "/wp-json/batch/v1", Body: oversize, limit: wafBodyLimit}) {
 		t.Fatal("inspected beyond forwarded body prefix")
 	}
 	sql := rule.AndStatement.Statements[1].SqliMatchStatement
 	sql.FieldToMatch.Body.OversizeHandling = "MATCH"
-	if !wafMatch(rule, "/wp-json/batch/v1", oversize) {
+	if !wafMatch(rule, WAFTraffic{Path: "/wp-json/batch/v1", Body: oversize, limit: wafBodyLimit}) {
 		t.Fatal("MATCH oversize ignored")
 	}
 	sql.FieldToMatch.Body.OversizeHandling = "NO_MATCH"
-	if wafMatch(rule, "/wp-json/batch/v1", append(attack, []byte(strings.Repeat(" ", wafBodyLimit))...)) {
+	if wafMatch(rule, WAFTraffic{Path: "/wp-json/batch/v1", Body: append(attack, []byte(strings.Repeat(" ", wafBodyLimit))...), limit: wafBodyLimit}) {
 		t.Fatal("NO_MATCH oversize ignored")
 	}
 	if string(wafTransform([]byte("%2527+%27%ZZ"), []WAFTransformation{{2, "URL_DECODE"}, {1, "URL_DECODE"}})) != "' '%ZZ" {
@@ -152,7 +152,7 @@ func TestWAFBodyLimitsTransformAndRuleOrdering(t *testing.T) {
 	if e = store.Associate(ctx, wafTestRegion, stage, summary.ARN); e != nil {
 		t.Fatal(e)
 	}
-	d, e := store.Evaluate(ctx, wafTestRegion, stage, "/wp-json/batch/v1", attack)
+	d, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/wp-json/batch/v1", Body: attack})
 	if e != nil || d.Action != "ALLOW" || d.TerminatingRuleID != "allow-first" || len(d.CountedRules) != 0 {
 		t.Fatal(d, e)
 	}
@@ -165,7 +165,7 @@ func TestWAFBodyLimitsTransformAndRuleOrdering(t *testing.T) {
 	if _, e = store.Update(ctx, wafTestRegion, acl, token); e != nil {
 		t.Fatal(e)
 	}
-	d, e = store.Evaluate(ctx, wafTestRegion, stage, "/wp-json/batch/v1", attack)
+	d, e = store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/wp-json/batch/v1", Body: attack})
 	if e != nil || d.Action != "BLOCK" || len(d.CountedRules) != 1 || d.CountedRules[0] != "allow-first" {
 		t.Fatal(d, e)
 	}
@@ -208,7 +208,7 @@ func TestWAFStoreLifecycleLocksIsolationTagsAndCleanup(t *testing.T) {
 	if e = store.Associate(ctx, wafTestRegion, stage, summary.ARN); e != nil {
 		t.Fatal(e)
 	}
-	resources, e := store.Resources(ctx, wafTestRegion, summary.ARN)
+	resources, e := store.Resources(ctx, wafTestRegion, summary.ARN, wafAPIStage)
 	if e != nil || len(resources) != 1 || resources[0] != stage {
 		t.Fatal(resources, e)
 	}
@@ -216,7 +216,7 @@ func TestWAFStoreLifecycleLocksIsolationTagsAndCleanup(t *testing.T) {
 		t.Fatal(e)
 	}
 	other, otherStage := wafFixture(t)
-	d, e := other.Evaluate(ctx, wafTestRegion, otherStage, "/wp-json/batch/v1", []byte("1 OR 1=1 -- "))
+	d, e := other.Evaluate(ctx, wafTestRegion, otherStage, WAFTraffic{Path: "/wp-json/batch/v1", Body: []byte("1 OR 1=1 -- ")})
 	if e != nil || d.WebACLARN != "" || len(d.CountedRules) != 0 {
 		t.Fatal("team boundary crossed", d, e)
 	}

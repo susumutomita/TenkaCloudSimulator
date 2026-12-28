@@ -71,9 +71,11 @@ counts = {"calls": 0, "sends": 0, "responses": 0}
 operations = set()
 
 
-def client(service, endpoint, token, region="us-east-1"):
+def client(service, endpoint, token, region="us-east-1", credentials=None):
+    keys = ("TCSIMLOCAL", "dummy", None) if credentials is None else (
+        credentials["AccessKeyId"], credentials["SecretAccessKey"], credentials.get("SessionToken"))
     c = boto3.client(service, endpoint_url=endpoint, region_name=region,
-        aws_access_key_id="TCSIMLOCAL", aws_secret_access_key="dummy",
+        aws_access_key_id=keys[0], aws_secret_access_key=keys[1], aws_session_token=keys[2],
         config=Config(proxies={}, retries={"max_attempts": 0}))
 
     def before_call(model, **kwargs):
@@ -88,7 +90,8 @@ def client(service, endpoint, token, region="us-east-1"):
         counts["responses"] += 1
 
     c.meta.events.register("before-call", before_call)
-    c.meta.events.register("before-sign", lambda request, **kwargs: request.headers.add_header("X-Simulator-Token", token))
+    if credentials is None:
+        c.meta.events.register("before-sign", lambda request, **kwargs: request.headers.add_header("X-Simulator-Token", token))
     c.meta.events.register("before-send", before_send)
     c.meta.events.register("after-call", after_call)
     return c
@@ -103,9 +106,10 @@ def error(code, call):
         raise AssertionError("Expected " + code)
 
 
-def http(endpoint, token, path, method="GET", body=None):
+def http(endpoint, token, path, method="GET", body=None, source=None):
     request = urllib.request.Request(endpoint + path, data=body, method=method,
-        headers={"X-Simulator-Token": token, "Cookie": "console=must-not-reach-guest"})
+        headers={"X-Simulator-Token": token, "Cookie": "console=must-not-reach-guest",
+                 **({"X-Simulator-Source-Address": source} if source else {})})
     try:
         with urllib.request.urlopen(request, timeout=40) as response:
             return response.status, dict(response.headers), response.read()
@@ -226,6 +230,44 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         assert http(first, token, "/_elb/us-east-1/team-web/81/")[0] == 404
         assert http(second, token2, "/_elb/us-east-1/team-web/80/")[0] == 404
 
+        # A web ACL limits how often one client address may ask. The rate is
+        # checked every 10 seconds, so the refusal begins with the next check.
+        policy = {"Version": "2012-10-17", "Statement": [
+            {"Effect": "Allow", "Action": "wafv2:*", "Resource": "arn:aws:wafv2:us-east-1:000000000000:regional/webacl/*"},
+            {"Effect": "Allow", "Action": ["elasticloadbalancing:SetWebACL", "elasticloadbalancing:GetLoadBalancerWebACL",
+                                           "elasticloadbalancing:DescribeLoadBalancers"], "Resource": "*"}]}
+        operator = client("sts", first, token, credentials={"AccessKeyId": "TCSIMOPERATOR", "SecretAccessKey": token})
+        player_role = iam.create_role(RoleName="player", AssumeRolePolicyDocument=json.dumps({"Version": "2012-10-17",
+            "Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"AWS": operator.get_caller_identity()["Arn"]}}]}))["Role"]
+        iam.put_role_policy(RoleName="player", PolicyName="Protect", PolicyDocument=json.dumps(policy))
+        session = operator.assume_role(RoleArn=player_role["Arn"], RoleSessionName="player")["Credentials"]
+        player, waf = (client(name, first, token, credentials=session) for name in ("elbv2", "wafv2"))
+        assert player.describe_load_balancers(Names=["team-web"])["LoadBalancers"][0]["LoadBalancerArn"] == lb["LoadBalancerArn"]
+        error("AccessDenied", lambda: player.delete_load_balancer(LoadBalancerArn=lb["LoadBalancerArn"]))
+        visibility = dict(SampledRequestsEnabled=False, CloudWatchMetricsEnabled=False, MetricName="web")
+        acl = client("wafv2", first, token).create_web_acl(Name="web", Scope="REGIONAL", DefaultAction={"Allow": {}}, VisibilityConfig=visibility, Rules=[
+            {"Name": "rate", "Priority": 0, "Action": {"Block": {}}, "VisibilityConfig": visibility,
+             "Statement": {"RateBasedStatement": {"Limit": 10, "EvaluationWindowSec": 60, "AggregateKeyType": "IP"}}}])["Summary"]
+        waf.associate_web_acl(WebACLArn=acl["ARN"], ResourceArn=lb["LoadBalancerArn"])
+        assert waf.list_resources_for_web_acl(WebACLArn=acl["ARN"])["ResourceArns"] == [lb["LoadBalancerArn"]]
+        assert waf.get_web_acl_for_resource(ResourceArn=lb["LoadBalancerArn"])["WebACL"]["Name"] == "web"
+        page = "/_elb/us-east-1/team-web/8080/"
+        for _ in range(11):
+            assert http(first, token, page, source="192.0.2.7:50000")[0] == 503
+        deadline = time.monotonic() + 25
+        while http(first, token, page, source="192.0.2.7:50000")[0] != 403:
+            assert time.monotonic() < deadline, "the rate limit never applied"
+            time.sleep(1)
+        assert http(first, token, page, source="192.0.2.8:50000")[0] == 503
+        assert waf.get_rate_based_statement_managed_keys(Scope="REGIONAL", WebACLName="web", WebACLId=acl["Id"],
+            RuleName="rate")["ManagedKeysIPV4"]["Addresses"] == ["192.0.2.7/32"]
+        waf.disassociate_web_acl(ResourceArn=lb["LoadBalancerArn"])
+        assert http(first, token, page, source="192.0.2.7:50000")[0] == 503
+        waf.associate_web_acl(WebACLArn=acl["ARN"], ResourceArn=lb["LoadBalancerArn"])
+        error("WAFAssociatedItemException", lambda: waf.delete_web_acl(Name="web", Scope="REGIONAL", Id=acl["Id"], LockToken=acl["LockToken"]))
+        for c in (player, waf, operator):
+            c.close()
+
         # Real-time periodic health checks: healthy, then failing codes.
         wait_health(elb, tg, "healthy")
         lambdas.update_function_code(FunctionName="alb-app", ZipFile=app(500))
@@ -261,6 +303,10 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         elb, lambdas = client("elbv2", restarted, new_token), client("lambda", restarted, new_token)
         assert elb.describe_listeners(ListenerArns=[listener["ListenerArn"]])["Listeners"][0]["Port"] == 80
         assert http(restarted, new_token, "/_elb/us-east-1/team-web/80/after-restart")[0] == 200
+        # The association outlives the process; the
+        # load balancer takes the association with it.
+        waf = client("wafv2", restarted, new_token)
+        assert waf.get_web_acl_for_resource(ResourceArn=lb["LoadBalancerArn"])["WebACL"]["Id"] == acl["Id"]
         elb.delete_listener(ListenerArn=listener["ListenerArn"])
         error("ListenerNotFound", lambda: elb.delete_listener(ListenerArn=listener["ListenerArn"]))
         elb.deregister_targets(TargetGroupArn=tg, Targets=[{"Id": function_arn}])
@@ -268,6 +314,8 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         reopened = elb.describe_load_balancers(LoadBalancerArns=[lb["LoadBalancerArn"]])["LoadBalancers"][0]
         assert reopened["VpcId"] == vpc and reopened["AvailabilityZones"] == lb["AvailabilityZones"]
         elb.delete_load_balancer(LoadBalancerArn=lb["LoadBalancerArn"])
+        waf.delete_web_acl(Name="web", Scope="REGIONAL", Id=acl["Id"], LockToken=acl["LockToken"])
+        waf.close()
         ec2 = client("ec2", restarted, new_token)
         for subnet_id in subnets:
             ec2.delete_subnet(SubnetId=subnet_id)
@@ -288,5 +336,6 @@ assert {"CreateLoadBalancer", "DescribeLoadBalancers", "DeleteLoadBalancer"} <= 
 print(json.dumps({"elbNativeSDK": True, "counts": counts, "operations": sorted(operations),
     "placement": {"sameVpc": True, "distinctZones": 2, "explicitGroups": 1, "sharedOwnerDeleteProtected": True,
                   "crossRegionRejected": True, "crossTeamRejected": True, "restartVerified": True}, "lambdaTargetDataPlane": True, "periodicHealthChecks": True,
+    "webACLRateLimit": True, "roleSession": True,
     "twoAuthenticatedProcesses": True, "copiedStandaloneWithoutExecutablesOnPath": True, "actualCLIReopen": True, "participantIAM": True,
     "teardown": "DELETED", "ec2Networking": False, "realAWS": False}))

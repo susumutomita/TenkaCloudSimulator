@@ -8901,7 +8901,7 @@
       "id": "WAFRequestEvaluation",
       "model": "formal/WAFRequestEvaluation.tla",
       "config": "formal/WAFRequestEvaluation.cfg",
-      "bounds": "Three rules with unique priorities, Count/Allow/Block actions, arbitrary matches and two default actions; one ACL and one API stage.",
+      "bounds": "Three rules with unique priorities, Count/Allow/Block actions, arbitrary matches and two default actions; one ACL, one API stage and one load balancer.",
       "properties": [
         "TypeOK",
         "NoAssociationOrphans",
@@ -8909,7 +8909,7 @@
         "FirstTerminatingRuleWins",
         "UnassociatedAllows"
       ],
-      "limits": "Abstract ordered evaluation and atomic association guards only; not SQLi detection, byte transforms, IAM parsing, SQL concurrency, browser behavior or implementation refinement.",
+      "limits": "Abstract ordered evaluation and atomic association guards only; not SQLi detection, byte transforms, rate counting (see WAFRateLimit), IAM parsing, SQL concurrency, browser behavior or implementation refinement.",
       "source_scope": [
         "internal/aws/wafv2_types.go",
         "internal/aws/wafv2_store.go",
@@ -8925,7 +8925,8 @@
         "go.mod",
         "go.sum",
         "formal/WAFRequestEvaluation.md",
-        "internal/aws/apigateway_dispatch.go"
+        "internal/aws/apigateway_dispatch.go",
+        "internal/aws/elb_target.go"
       ],
       "mutants": [
         {
@@ -8987,6 +8988,28 @@
             }
           ],
           "expect_invariant": "NoAssociationOrphans"
+        },
+        {
+          "id": "DeleteACLOfBalancer",
+          "edits": [
+            {
+              "old": "/\\ ~associated /\\ ~balancerAssociated",
+              "new": "/\\ ~associated",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssociationOrphans"
+        },
+        {
+          "id": "KeepAssociationOfDeletedBalancer",
+          "edits": [
+            {
+              "old": "/\\ balancerExists' = FALSE\n                  /\\ balancerAssociated' = FALSE",
+              "new": "/\\ balancerExists' = FALSE\n                  /\\ UNCHANGED balancerAssociated",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssociationOrphans"
         }
       ]
     },
@@ -8994,7 +9017,7 @@
       "id": "WAFAssociationAuthorization",
       "model": "formal/WAFAssociationAuthorization.tla",
       "config": "formal/WAFAssociationAuthorization.cfg",
-      "bounds": "One stage, two ACLs (readable public and denied private), one get/delete request, a competing association writer, and Boolean stage permission.",
+      "bounds": "One protected resource (an API stage or a load balancer), two ACLs (readable public and denied private), one get/delete request, a competing association writer, and Boolean permission for the resource.",
       "properties": [
         "TypeOK",
         "CheckedAssociationStable",
@@ -9063,6 +9086,126 @@
             }
           ],
           "expect_invariant": "NoUnauthorizedDelete"
+        }
+      ]
+    },
+    {
+      "id": "WAFRateLimit",
+      "model": "formal/WAFRateLimit.tla",
+      "config": "formal/WAFRateLimit.cfg",
+      "bounds": "One rate-based rule with limit 1 and a window of 2 slots, which is also the longest window; two client addresses, 5 slots, at most 2 requests of an address in a slot, one request of each address between its read and its count, and one change of the rule.",
+      "properties": [
+        "TypeOK",
+        "DecisionFollowsWindow",
+        "CountsAreRequests",
+        "OldCountsGo"
+      ],
+      "limits": "Counting, the window and the reset only. One request is one atomic step, which abstracts one SQLite write transaction. Does not model the rest of the web ACL, a scope-down statement, the CONSTANT key, the limit of 10000 addresses in a slot, the answer to a request that read a rule before its change, clocks that go back, a window shorter than the longest, WCU, or the unspecified timing of AWS WAF, and proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/wafv2_rate.go",
+        "internal/aws/wafv2_match.go",
+        "internal/aws/wafv2_store.go",
+        "internal/aws/wafv2_types.go"
+      ],
+      "mutants": [
+        {
+          "id": "CountPresentSlot",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window, now) > Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "RefuseAtLimit",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window, now - 1) >= Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "ShortWindow",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window + 1, now - 1) > Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "ForgetRefused",
+          "edits": [
+            {
+              "old": "Counted(a) == [rows EXCEPT ![a][now] = @ + 1]",
+              "new": "Counted(a) == IF Limited(a) THEN rows ELSE [rows EXCEPT ![a][now] = @ + 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "ShareCounts",
+          "edits": [
+            {
+              "old": "Counted(a) == [rows EXCEPT ![a][now] = @ + 1]",
+              "new": "Counted(a) == [b \\in Addresses |-> [rows[b] EXCEPT ![now] = @ + 1]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "KeepCountsOfOldRule",
+          "edits": [
+            {
+              "old": "/\\ rows' = Empty /\\ history' = Empty",
+              "new": "/\\ rows' = rows /\\ history' = Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "CountForNewRule",
+          "edits": [
+            {
+              "old": "/\\ reading[a] = \"stale\" /\\ UNCHANGED rows",
+              "new": "/\\ reading[a] = \"stale\" /\\ rows[a][now] < MaxPerSlot /\\ rows' = Counted(a)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "PurgeInsideWindow",
+          "edits": [
+            {
+              "old": "IF s < now - Longest THEN 0",
+              "new": "IF s <= now - Longest THEN 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "NeverPurge",
+          "edits": [
+            {
+              "old": "THEN Purged(Counted(a)) ELSE Counted(a)",
+              "new": "THEN Counted(a) ELSE Counted(a)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OldCountsGo"
         }
       ]
     },

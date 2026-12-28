@@ -127,7 +127,8 @@ remain metadata-only. No general AWS-managed policy catalog is provided.
 API Gateway, Lambda and SSM resources continue to
 share their actual native SQLite state and existing console views.
 
-[Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST stage.
+[Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST
+stage or an Application Load Balancer.
 
 [Custom resources](cloudformation-callbacks.md) run a local Lambda function for a
 stack. A stack that has one is created and deleted in the background.

@@ -36675,7 +36675,7 @@
       "format": "esm"
     },
     "src/wafv2.jsx": {
-      "bytes": 22649,
+      "bytes": 22963,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64467,7 +64467,7 @@
           "bytesInOutput": 1255
         },
         "src/wafv2.jsx": {
-          "bytesInOutput": 22461
+          "bytesInOutput": 22761
         },
         "src/s3-settings.jsx": {
           "bytesInOutput": 9073
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5744107
+      "bytes": 5744407
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

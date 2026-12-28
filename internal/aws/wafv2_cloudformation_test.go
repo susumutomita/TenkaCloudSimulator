@@ -80,11 +80,11 @@ func TestCFNWAFNativeLifecycle(t *testing.T) {
 	if err != nil || !slices.Equal(tags, []WAFTag{{Key: "class", Value: "lab"}}) {
 		t.Fatal(tags, err)
 	}
-	resources, err := waf.Resources(ctx, record.Region, arn)
+	resources, err := waf.Resources(ctx, record.Region, arn, wafAPIStage)
 	if err != nil || !slices.Equal(resources, []string{stage}) {
 		t.Fatal(resources, err)
 	}
-	decision, err := waf.Evaluate(ctx, record.Region, stage, "/config", nil)
+	decision, err := waf.Evaluate(ctx, record.Region, stage, WAFTraffic{Path: "/config"})
 	if err != nil || decision.Action != "ALLOW" || !slices.Equal(decision.CountedRules, []string{"Observe"}) {
 		t.Fatal(decision, err)
 	}
@@ -200,7 +200,7 @@ func TestCFNWAFDriftAndAtomicCleanup(t *testing.T) {
 		t.Fatal("deleted an ACL that protects a stage of another stack")
 	}
 	for _, arn := range []string{stage, other} {
-		if decision, err := waf.Evaluate(ctx, r.Region, arn, "/config", nil); err != nil || decision.Action != "BLOCK" {
+		if decision, err := waf.Evaluate(ctx, r.Region, arn, WAFTraffic{Path: "/config"}); err != nil || decision.Action != "BLOCK" {
 			t.Fatal("association removal did not roll back", arn, decision, err)
 		}
 	}

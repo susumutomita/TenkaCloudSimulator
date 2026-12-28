@@ -176,6 +176,9 @@ type wafRequest struct {
 	ResourceArn      string        `json:"ResourceArn"`
 	WebACLArn        string        `json:"WebACLArn"`
 	ResourceType     string        `json:"ResourceType"`
+	WebACLName       string        `json:"WebACLName"`
+	WebACLID         string        `json:"WebACLId"`
+	RuleName         string        `json:"RuleName"`
 }
 
 func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region string, authorize func(string, string) bool) {
@@ -186,7 +189,7 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 	}
 	operation := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), "AWSWAF_20190729.")
 	allowed := map[string][]string{
-		"CreateWebACL": {"Name", "Scope", "Description", "DefaultAction", "Rules", "VisibilityConfig", "Tags"}, "GetWebACL": {"Name", "Id", "Scope"}, "UpdateWebACL": {"Name", "Id", "Scope", "Description", "DefaultAction", "Rules", "VisibilityConfig", "LockToken"}, "DeleteWebACL": {"Name", "Id", "Scope", "LockToken"}, "ListWebACLs": {"Scope", "NextMarker", "Limit"}, "AssociateWebACL": {"ResourceArn", "WebACLArn"}, "DisassociateWebACL": {"ResourceArn"}, "GetWebACLForResource": {"ResourceArn"}, "ListResourcesForWebACL": {"WebACLArn", "ResourceType"}, "ListTagsForResource": {"ResourceARN"},
+		"CreateWebACL": {"Name", "Scope", "Description", "DefaultAction", "Rules", "VisibilityConfig", "Tags"}, "GetWebACL": {"Name", "Id", "Scope"}, "UpdateWebACL": {"Name", "Id", "Scope", "Description", "DefaultAction", "Rules", "VisibilityConfig", "LockToken"}, "DeleteWebACL": {"Name", "Id", "Scope", "LockToken"}, "ListWebACLs": {"Scope", "NextMarker", "Limit"}, "AssociateWebACL": {"ResourceArn", "WebACLArn"}, "DisassociateWebACL": {"ResourceArn"}, "GetWebACLForResource": {"ResourceArn"}, "ListResourcesForWebACL": {"WebACLArn", "ResourceType"}, "ListTagsForResource": {"ResourceARN"}, "GetRateBasedStatementManagedKeys": {"Scope", "WebACLName", "WebACLId", "RuleName"},
 	}
 	fields, ok := allowed[operation]
 	if !ok || r.Header.Get("X-Amz-Target") != "AWSWAF_20190729."+operation {
@@ -211,7 +214,7 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 			return
 		}
 	}
-	required := map[string][]string{"CreateWebACL": {"Name", "Scope", "DefaultAction", "VisibilityConfig"}, "GetWebACL": {"Name", "Id", "Scope"}, "UpdateWebACL": {"Name", "Id", "Scope", "DefaultAction", "VisibilityConfig", "LockToken"}, "DeleteWebACL": {"Name", "Id", "Scope", "LockToken"}, "ListWebACLs": {"Scope"}, "AssociateWebACL": {"ResourceArn", "WebACLArn"}, "DisassociateWebACL": {"ResourceArn"}, "GetWebACLForResource": {"ResourceArn"}, "ListResourcesForWebACL": {"WebACLArn"}, "ListTagsForResource": {"ResourceARN"}}
+	required := map[string][]string{"CreateWebACL": {"Name", "Scope", "DefaultAction", "VisibilityConfig"}, "GetWebACL": {"Name", "Id", "Scope"}, "UpdateWebACL": {"Name", "Id", "Scope", "DefaultAction", "VisibilityConfig", "LockToken"}, "DeleteWebACL": {"Name", "Id", "Scope", "LockToken"}, "ListWebACLs": {"Scope"}, "AssociateWebACL": {"ResourceArn", "WebACLArn"}, "DisassociateWebACL": {"ResourceArn"}, "GetWebACLForResource": {"ResourceArn"}, "ListResourcesForWebACL": {"WebACLArn"}, "ListTagsForResource": {"ResourceARN"}, "GetRateBasedStatementManagedKeys": {"Scope", "WebACLName", "WebACLId", "RuleName"}}
 	for _, key := range required[operation] {
 		if _, ok := raw[key]; !ok {
 			fail(wafInvalid("Missing required field: " + key))
@@ -224,6 +227,10 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 	}
 	if slices.Contains(fields, "Id") && (!wafUUID.MatchString(q.ID) || !wafName.MatchString(q.Name)) {
 		fail(wafInvalid("Specify a valid Web ACL Id and Name."))
+		return
+	}
+	if slices.Contains(fields, "WebACLId") && (!wafUUID.MatchString(q.WebACLID) || !wafName.MatchString(q.WebACLName) || !wafName.MatchString(q.RuleName)) {
+		fail(wafInvalid("Specify a valid WebACLId, WebACLName and RuleName."))
 		return
 	}
 	if slices.Contains(fields, "LockToken") && !wafUUID.MatchString(q.LockToken) {
@@ -251,6 +258,8 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 	}
 	if q.ID != "" {
 		arn = wafARN(region, q.Name, q.ID)
+	} else if q.WebACLID != "" {
+		arn = wafARN(region, q.WebACLName, q.WebACLID)
 	} else if q.WebACLArn != "" {
 		arn = q.WebACLArn
 	}
@@ -271,9 +280,15 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 		fail(ssmFailure{"AccessDeniedException", "WAF action is not allowed."})
 		return
 	}
-	if operation == "AssociateWebACL" && (authorize == nil || !authorize("apigateway:SetWebACL", q.ResourceArn)) {
-		fail(ssmFailure{"AccessDeniedException", "API Gateway stage association is not allowed."})
-		return
+	if operation == "AssociateWebACL" {
+		resource, e := wafResourceOf(region, q.ResourceArn)
+		if e == nil && !resource.permits("Create", authorize) {
+			e = ssmFailure{"AccessDeniedException", "Changing the Web ACL of the resource is not allowed."}
+		}
+		if e != nil {
+			fail(e)
+			return
+		}
 	}
 	ctx := r.Context()
 	var response any = map[string]any{}
@@ -309,13 +324,18 @@ func (s *WAFStore) ServeHTTP(w http.ResponseWriter, r *http.Request, region stri
 		tags, e = s.Tags(ctx, region, q.ResourceARN)
 		response = map[string]any{"TagInfoForResource": map[string]any{"ResourceARN": q.ResourceARN, "TagList": tags}}
 	case "ListResourcesForWebACL":
-		if q.ResourceType != "" && q.ResourceType != "API_GATEWAY" {
-			fail(wafInvalid("Only API_GATEWAY resources are supported."))
+		if q.ResourceType == "" {
+			q.ResourceType = wafBalancer
+		}
+		if q.ResourceType != wafAPIStage && q.ResourceType != wafBalancer {
+			fail(wafInvalid("Only API_GATEWAY and APPLICATION_LOAD_BALANCER resources are supported."))
 			return
 		}
 		var a []string
-		a, e = s.Resources(ctx, region, q.WebACLArn)
+		a, e = s.Resources(ctx, region, q.WebACLArn, q.ResourceType)
 		response = map[string]any{"ResourceArns": a}
+	case "GetRateBasedStatementManagedKeys":
+		response, e = s.managedKeys(ctx, region, q.WebACLID, q.WebACLName, q.RuleName)
 	}
 	if e != nil {
 		fail(e)

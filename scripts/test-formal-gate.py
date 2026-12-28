@@ -1586,7 +1586,7 @@ class FormalGateTests(unittest.TestCase):
     def test_waf_models_controls_and_scopes_cannot_be_removed(self):
         path = self.root / 'formal/models.json'
         original = path.read_text()
-        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization'):
+        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization', 'WAFRateLimit'):
             registry = json.loads(original)
             model = next(m for m in registry['models'] if m['id'] == name)
             self.assertIn(name, BASE_MODELS)
@@ -3059,7 +3059,7 @@ class FormalGateTests(unittest.TestCase):
             'AWSDelegationPolicy', 'StackPreparation', 'FederatedPoolSignIn',
             'DelegatedRoleRouting', 'EntraApplicationGrant', 'EntraDirectorySAML', 'EntraTenantSignIn', 'RoutedPoolMFA', 'RoutedStackOwnership',
             'CloudFrontViewerRouting', 'DelegatedProviderLifecycle', 'LocalBrowserAdmission',
-            'FleetWiseVehicles',
+            'FleetWiseVehicles', 'WAFRateLimit',
             'DataZoneSubscriptions',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',

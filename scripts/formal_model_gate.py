@@ -1347,9 +1347,11 @@ BASE_INVARIANTS['WAFRequestEvaluation'] = {'CountContinues',
  'TypeOK',
  'UnassociatedAllows'}
 REQUIRED_MUTANTS['WAFRequestEvaluation'] = {'CountTerminates',
+ 'DeleteACLOfBalancer',
  'DeleteAssociatedACL',
  'DeleteAssociatedStage',
  'EarlyDefault',
+ 'KeepAssociationOfDeletedBalancer',
  'ReversedOrder'}
 REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.md',
  'go.mod',
@@ -1358,6 +1360,7 @@ REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.m
  'internal/aws/apigateway_dispatch.go',
  'internal/aws/apigateway_invoke.go',
  'internal/aws/apigateway_store.go',
+ 'internal/aws/elb_target.go',
  'internal/aws/s3.go',
  'internal/aws/ssm.go',
  'internal/aws/wafv2_dispatch.go',
@@ -1379,6 +1382,22 @@ REQUIRED_MUTANTS['WAFAssociationAuthorization'] = {'AllowPrivateACL',
  'SkipStagePermission',
  'WriterIgnoresTransaction'}
 REQUIRED_SOURCE_SCOPES['WAFAssociationAuthorization'] = {'internal/aws/wafv2_http.go', 'internal/aws/wafv2_store.go'}
+# A rate-based rule decides by the requests of the window before its last check.
+BASE_MODELS.add('WAFRateLimit')
+BASE_INVARIANTS['WAFRateLimit'] = {'CountsAreRequests', 'DecisionFollowsWindow', 'OldCountsGo', 'TypeOK'}
+REQUIRED_MUTANTS['WAFRateLimit'] = {'CountForNewRule',
+ 'CountPresentSlot',
+ 'ForgetRefused',
+ 'KeepCountsOfOldRule',
+ 'NeverPurge',
+ 'PurgeInsideWindow',
+ 'RefuseAtLimit',
+ 'ShareCounts',
+ 'ShortWindow'}
+REQUIRED_SOURCE_SCOPES['WAFRateLimit'] = {'internal/aws/wafv2_match.go',
+ 'internal/aws/wafv2_rate.go',
+ 'internal/aws/wafv2_store.go',
+ 'internal/aws/wafv2_types.go'}
 
 # Preserve the WAF association-incarnation frame, including same-ACL replacement.
 BASE_MODELS.add('CFNWAFBinding')

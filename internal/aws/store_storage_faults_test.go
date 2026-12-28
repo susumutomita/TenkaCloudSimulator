@@ -289,7 +289,7 @@ func TestWAFStoreStorageFaultsNeverPartiallyCommit(t *testing.T) {
 				if len(tags) != 1 {
 					t.Fatalf("tags %v", tags)
 				}
-				resources, err := s.Resources(ctx, wafTestRegion, summary.ARN)
+				resources, err := s.Resources(ctx, wafTestRegion, summary.ARN, wafAPIStage)
 				if err != nil {
 					return err
 				}

@@ -43,7 +43,7 @@ func (g *Gateway) runREST(ctx context.Context, target restTarget, route RESTRout
 			return fail()
 		}
 		stageARN := "arn:aws:apigateway:" + region + "::/restapis/" + route.API.ID + "/stages/" + route.Stage.StageName
-		decision, e := g.WAF.Evaluate(ctx, region, stageARN, path, []byte(proxy.Body))
+		decision, e := g.WAF.Evaluate(ctx, region, stageARN, WAFTraffic{Path: path, Body: []byte(proxy.Body), Client: target.client})
 		if e != nil {
 			return fail()
 		}

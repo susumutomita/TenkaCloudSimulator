@@ -16,27 +16,43 @@ const (
 	stackWebACLAssociation = "AWS::WAFv2::WebACLAssociation"
 )
 
-// The native association's primary key identifies a stage, not an incarnation.
+// The native association's primary key identifies a resource, not an incarnation.
 // Cascading deletion and invalidation on reassignment ensure a stack cannot
 // remove a subsequently recreated native binding, even to the original ACL.
 func initStackWAF(db *sql.DB) error {
 	if _, err := NewWAFStore(db); err != nil {
 		return err
 	}
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cfn_waf_bindings (
-		region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
-		PRIMARY KEY(region, resource_arn),
-		FOREIGN KEY(region, resource_arn) REFERENCES aws_wafv2_associations(region, resource_arn) ON DELETE CASCADE
-	);
-	CREATE TRIGGER IF NOT EXISTS aws_cfn_waf_reassigned AFTER UPDATE OF acl_id ON aws_wafv2_associations
-	WHEN OLD.acl_id <> NEW.acl_id BEGIN
-		DELETE FROM aws_cfn_waf_bindings WHERE region=OLD.region AND resource_arn=OLD.resource_arn;
-	END;`)
-	return err
+	for _, t := range []struct{ bindings, trigger, associations string }{
+		{"aws_cfn_waf_bindings", "aws_cfn_waf_reassigned", "aws_wafv2_associations"},
+		{"aws_cfn_waf_balancer_bindings", "aws_cfn_waf_balancer_reassigned", "aws_wafv2_balancer_associations"},
+	} {
+		_, err := db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %[1]s (
+			region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
+			PRIMARY KEY(region, resource_arn),
+			FOREIGN KEY(region, resource_arn) REFERENCES %[3]s(region, resource_arn) ON DELETE CASCADE
+		);
+		CREATE TRIGGER IF NOT EXISTS %[2]s AFTER UPDATE OF acl_id ON %[3]s
+		WHEN OLD.acl_id <> NEW.acl_id BEGIN
+			DELETE FROM %[1]s WHERE region=OLD.region AND resource_arn=OLD.resource_arn;
+		END;`, t.bindings, t.trigger, t.associations))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bindings is the table that holds the stack that made the association.
+func (r wafResource) bindings() string {
+	if r.balancer() {
+		return "aws_cfn_waf_balancer_bindings"
+	}
+	return "aws_cfn_waf_bindings"
 }
 
 // CloudFormation accepts plain or pre-encoded byte matches. Its template
-// reader also retains scalar priorities as strings. Convert those differences
+// reader also retains scalar numbers as strings. Convert those differences
 // before applying the exact native request schema and rule validation.
 func stackWAFRuleValue(key string, value any) (any, error) {
 	switch v := value.(type) {
@@ -72,10 +88,10 @@ func stackWAFRuleValue(key string, value any) (any, error) {
 		}
 		return fields, nil
 	case string:
-		if key == "Priority" {
+		if key == "Priority" || key == "Limit" || key == "EvaluationWindowSec" {
 			n, err := strconv.ParseInt(v, 10, 32)
 			if err != nil || n < 0 {
-				return nil, fmt.Errorf("invalid WAF priority")
+				return nil, fmt.Errorf("invalid WAF %s", key)
 			}
 			return n, nil
 		}
@@ -136,7 +152,7 @@ func compileStackWAF(region, stackID, logical, kind string, p map[string]any, at
 			return "", "", fmt.Errorf("WebACLAssociation requires only ResourceArn and WebACLArn")
 		}
 		physical = stringValue(p["ResourceArn"])
-		if _, _, err = wafStageParts(region, physical); err != nil {
+		if _, err = wafResourceOf(region, physical); err != nil {
 			return "", "", err
 		}
 		id, name, err = wafACLParts(region, stringValue(p["WebACLArn"]))
@@ -170,17 +186,21 @@ func createStackWAF(ctx context.Context, tx *sql.Tx, record StackRecord, r *Stac
 		r.StateParts = map[string]string{"LockToken": summary.LockToken}
 		return nil
 	}
-	existing, err := wafForResource(ctx, tx, region, r.PhysicalID)
+	target, err := wafResourceOf(region, r.PhysicalID)
+	if err != nil {
+		return err
+	}
+	existing, _, err := wafProtecting(ctx, tx, region, target)
 	if err != nil {
 		return err
 	}
 	if existing != nil {
-		return ssmFailure{"AlreadyExistsException", "Stage already has a Web ACL association."}
+		return ssmFailure{"AlreadyExistsException", "The resource already has a Web ACL association."}
 	}
 	if err = AssociateWebACLTx(ctx, tx, region, r.PhysicalID, stringValue(r.Properties["WebACLArn"])); err != nil {
 		return stackWAFError(err)
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO aws_cfn_waf_bindings(region,resource_arn,stack_id) VALUES(?,?,?)", region, r.PhysicalID, record.ID)
+	_, err = tx.ExecContext(ctx, "INSERT INTO "+target.bindings()+"(region,resource_arn,stack_id) VALUES(?,?,?)", region, r.PhysicalID, record.ID)
 	return err
 }
 
@@ -193,15 +213,19 @@ func stackWAFError(err error) error {
 }
 
 func stackWAFBinding(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) (bool, error) {
-	acl, err := wafForResource(ctx, tx, record.Region, r.PhysicalID)
+	target, err := wafResourceOf(record.Region, r.PhysicalID)
+	if err != nil {
+		return false, err
+	}
+	acl, _, err := wafProtecting(ctx, tx, record.Region, target)
 	if err != nil || acl == nil {
 		return false, err
 	}
 	var owned bool
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_cfn_waf_bindings WHERE region=? AND resource_arn=? AND stack_id=?)",
+	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+target.bindings()+" WHERE region=? AND resource_arn=? AND stack_id=?)",
 		record.Region, r.PhysicalID, record.ID).Scan(&owned)
 	if err == nil && (!owned || acl.ARN != stringValue(r.Properties["WebACLArn"])) {
-		return false, ssmFailure{"ValidationError", "Stage association changed ownership."}
+		return false, ssmFailure{"ValidationError", "The Web ACL association changed ownership."}
 	}
 	return true, err
 }
@@ -216,6 +240,11 @@ func deleteStackWAF(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 	}
 	id, name, err := wafACLParts(record.Region, r.PhysicalID)
 	if err != nil {
+		return err
+	}
+	// A load balancer of the stack goes in this transaction too, before or after
+	// its ACL, and takes the association that somebody gave it since.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_wafv2_balancer_associations WHERE region=? AND acl_id=? AND resource_arn IN (SELECT physical_id FROM aws_cfn_ownership WHERE stack_id=? AND kind=?)", record.Region, id, record.ID, stackLoadBalancer); err != nil {
 		return err
 	}
 	// The stack owns this ACL by its name and ID, whatever rules it has now: like
@@ -266,14 +295,18 @@ func checkStackWAF(ctx context.Context, tx *sql.Tx, record StackRecord, deleted 
 	return nil
 }
 
-func stackWAFPermissions(r StackResource, deleting bool, authorize func(string, string) error) error {
+func stackWAFPermissions(region string, r StackResource, deleting bool, authorize func(string, string) error) error {
 	if r.Type == stackWebACLAssociation {
-		if err := authorize("apigateway:SetWebACL", r.PhysicalID); err != nil {
+		action, change := "wafv2:AssociateWebACL", "Create"
+		if deleting {
+			action, change = "wafv2:DisassociateWebACL", "Delete"
+		}
+		target, err := wafResourceOf(region, r.PhysicalID)
+		if err != nil {
 			return err
 		}
-		action := "wafv2:AssociateWebACL"
-		if deleting {
-			action = "wafv2:DisassociateWebACL"
+		if !target.permits(change, func(action, resource string) bool { err = authorize(action, resource); return err == nil }) {
+			return err
 		}
 		return authorize(action, stringValue(r.Properties["WebACLArn"]))
 	}

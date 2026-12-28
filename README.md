@@ -433,7 +433,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
   [custom resources](docs/cloudformation-callbacks.md) and [cleanup of their S3 versions after a successful delete callback](docs/cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
-  [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
+  [regional Web ACLs for REST stages and load balancers](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),
   [native IAM profiles](docs/cloudformation-iam-profiles.md),
   [pinned SSM policy](docs/iam-ssm-managed-policy.md).

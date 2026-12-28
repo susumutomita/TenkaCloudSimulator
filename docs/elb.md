@@ -10,7 +10,9 @@ DeregisterTargets, DescribeTargetHealth, CreateListener, DescribeListeners,
 DeleteListener, DescribeTags, AddTags and RemoveTags. Every other official ELBv2 operation, and the Classic Load
 Balancer API (`2012-06-01`), returns `InvalidAction`. Requests are routed by
 `X-Simulator-Service: elasticloadbalancing` or a dummy `TCSIM` SigV4 scope for
-`elasticloadbalancing`; signatures are not verified. Every field must be
+`elasticloadbalancing`, whose signature is not verified, or by a request signed
+with [native STS credentials](sts-native.md): the operator's, or those of an
+assumed role, whose policy then decides each operation. Every field must be
 consumed by the operation: unknown or unsupported fields, such as
 `SubnetMappings`, `SslPolicy` or `Include`, return `ValidationError` instead of
 being ignored. State is provider-owned SQLite, one database per team process.
@@ -214,6 +216,9 @@ set the client's address and the host name that the target sees; both are
 optional. If the route tables of the VPC send the traffic of its internet gateway
 to a firewall endpoint, [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer)
 decides first whether a request to an internet-facing load balancer arrives.
+The [web ACL](wafv2.md) of the Application Load Balancer decides next: a request
+that it blocks answers 403, before the action of the listener, and one that it
+cannot evaluate 500, as without the fail-open attribute of AWS.
 
 A fixed-response listener returns its status and body. A forward listener passes the
 request to the [registered instance](#instance-targets), or invokes the registered function with the documented Lambda-target event
@@ -306,7 +311,8 @@ SQLite database and token authority per team.
 | Amazon EC2 instances | Instance targets | One virtual machine of a stack, on a host with the VM runtime |
 | IP targets | IP target type | Not implemented; refused |
 | AWS Certificate Manager | HTTPS listeners | Not used; HTTPS refused |
-| AWS WAF, Route 53 alias records, S3 access logs, CloudWatch metrics | Optional integrations | Not connected |
+| AWS WAF | Optional web ACL of an Application Load Balancer | [Associated](wafv2.md) by API, console or stack |
+| Route 53 alias records, S3 access logs, CloudWatch metrics | Optional integrations | Not connected |
 | CloudFormation `AWS::ElasticLoadBalancingV2::*` | Optional provisioning | Load balancer, target group and listener |
 
 ## References
