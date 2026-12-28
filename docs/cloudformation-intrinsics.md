@@ -9,8 +9,9 @@ adds no `Fn::Sub` variable-map form, new resource type or executable UserData.
 
 ## Local availability contract
 
-`Fn::GetAZs` returns exactly one **synthetic local zone** for each supported AWS
-provider region: the region string followed by `a`. The source is the existing
+`Fn::GetAZs` returns three **synthetic local zones** for each supported AWS
+provider region: the region string followed by `a`, `b` and `c`, the zones that a
+local subnet can have. The source is the existing
 provider `Regions` list, currently `us-east-1`, `us-west-2`, `ap-northeast-1` and
 `eu-west-1`. An empty region uses the current stack's `AWS::Region`; a region
 string or `Ref` is accepted. Unknown or unresolved regions fail.

@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/apirouting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guesttcp"
@@ -34,13 +36,96 @@ var (
 )
 
 // StackInstanceDialer is an optional StackInstanceRuntime capability: it connects
-// a client outside the VPC to a port of a running instance.
+// to a port of a running instance, as a client outside the VPC or as the source.
 type StackInstanceDialer interface {
-	DialInstance(ctx context.Context, region, instance string, port uint16) (net.Conn, error)
+	DialInstance(ctx context.Context, region, instance string, port uint16, source *EC2PrivateSource) (net.Conn, error)
 }
 
 func isEC2Web(r *http.Request) bool {
 	return r.Header.Get("X-Simulator-Service") == "" && strings.HasPrefix(r.URL.Path, ec2WebPath)
+}
+
+// instanceExchange is one plain HTTP request to a port of an instance.
+type instanceExchange struct {
+	region, instance          string
+	port                      int
+	source                    *EC2PrivateSource // nil for a client outside the VPC
+	method, path, query, host string            // path is escaped and starts with /
+	header                    http.Header
+	body                      []byte
+}
+type instanceAnswer struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+var (
+	errInstanceRequest = errors.New("the request cannot be passed on to an instance")
+	errInstanceAnswer  = errors.New("the instance answered with an invalid status, wants to change the protocol, or sent more than 512 KiB")
+)
+
+// askInstance is the only way of HTTP into a local virtual machine. No address in
+// the exchange can lead anywhere: the dialer knows only instances. After limit
+// the error is context.DeadlineExceeded.
+func (g *Gateway) askInstance(parent context.Context, q instanceExchange, limit time.Duration) (instanceAnswer, error) {
+	var none instanceAnswer
+	var dialer StackInstanceDialer
+	if g.Stacks != nil {
+		dialer, _ = g.Stacks.instanceRuntime.(StackInstanceDialer)
+	}
+	if dialer == nil {
+		return none, ErrInstanceMissing
+	}
+	headers, err := apirouting.ApplicationHeaderValues(q.header)
+	if err != nil {
+		return none, errors.Join(errInstanceRequest, err)
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, q.method, "http://instance.simulator.invalid/", bytes.NewReader(q.body))
+	if err != nil {
+		return none, errors.Join(errInstanceRequest, err)
+	}
+	if request.URL.Path, err = url.PathUnescape(q.path); err != nil {
+		return none, errors.Join(errInstanceRequest, err)
+	}
+	request.URL.RawPath, request.URL.RawQuery, request.Host = q.path, q.query, q.host
+	request.Header = http.Header{"User-Agent": nil} // Only what the caller sent.
+	for name, values := range headers {
+		request.Header[http.CanonicalHeaderKey(name)] = values
+	}
+	transport := &http.Transport{
+		DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 32 << 10,
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return dialer.DialInstance(ctx, q.region, q.instance, uint16(q.port), q.source)
+		},
+	}
+	defer transport.CloseIdleConnections()
+	response, err := transport.RoundTrip(request)
+	var data []byte
+	if err == nil {
+		defer response.Body.Close()
+		data, err = io.ReadAll(io.LimitReader(response.Body, ec2WebAnswer+1))
+	}
+	switch {
+	case ctx.Err() != nil:
+		return none, ctx.Err()
+	case err != nil:
+		return none, err
+	case response.StatusCode < 200 || len(data) > ec2WebAnswer:
+		return none, errInstanceAnswer
+	}
+	return instanceAnswer{response.StatusCode, response.Header, data}, nil
+}
+
+// write answers without letting the page of an instance run on the console origin.
+func (a instanceAnswer) write(w http.ResponseWriter) {
+	for name, values := range apirouting.DownloadHeaders(apirouting.ProxyResponse{MultiValueHeaders: a.header}) {
+		w.Header()[name] = values
+	}
+	w.WriteHeader(a.status)
+	_, _ = w.Write(a.body)
 }
 
 // serveEC2Web passes one plain HTTP request to a port of an instance. Reaching a
@@ -59,87 +144,34 @@ func (g *Gateway) serveEC2Web(w http.ResponseWriter, r *http.Request) {
 		refuse(400, "Use a port from 1 to 65535.")
 		return
 	}
-	var dialer StackInstanceDialer
-	if g.Stacks != nil {
-		dialer, _ = g.Stacks.instanceRuntime.(StackInstanceDialer)
-	}
-	if dialer == nil {
-		refuse(404, ErrInstanceMissing.Error()+".")
-		return
-	}
-	headers, err := apirouting.ApplicationHeaderValues(r.Header)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, apirouting.MaxProxyEventBytes))
 	if err != nil {
-		refuse(400, "The request headers cannot be passed on.")
-		return
-	}
-	body := io.Reader(http.NoBody)
-	if r.ContentLength != 0 {
-		body = http.MaxBytesReader(w, r.Body, apirouting.MaxProxyEventBytes)
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), ec2WebTimeout)
-	defer cancel()
-	// No address in the request can lead anywhere: the dialer knows only instances.
-	request, err := http.NewRequestWithContext(ctx, r.Method, "http://instance.simulator.invalid/", body)
-	if err != nil {
-		refuse(400, "The request cannot be passed on.")
-		return
-	}
-	if len(parts) == 4 {
-		if request.URL.Path, err = url.PathUnescape("/" + parts[3]); err != nil {
-			refuse(400, "The path has an invalid escape.")
-			return
-		}
-		request.URL.RawPath = "/" + parts[3]
-	}
-	request.URL.RawQuery = r.URL.RawQuery
-	request.Host = net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2])
-	request.ContentLength = r.ContentLength
-	request.Header = http.Header{"User-Agent": nil} // Only what the caller sent.
-	for name, values := range headers {
-		request.Header[http.CanonicalHeaderKey(name)] = values
-	}
-	transport := &http.Transport{
-		DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 32 << 10,
-		DialContext: func(context.Context, string, string) (net.Conn, error) {
-			return dialer.DialInstance(ctx, parts[0], parts[1], uint16(port))
-		},
-	}
-	defer transport.CloseIdleConnections()
-	response, err := transport.RoundTrip(request)
-	var data []byte
-	if err == nil {
-		defer response.Body.Close()
-		data, err = io.ReadAll(io.LimitReader(response.Body, ec2WebAnswer+1))
-	}
-	var large *http.MaxBytesError
-	switch {
-	case errors.As(err, &large):
 		refuse(413, "A request to a local instance may have at most 256 KiB.")
 		return
+	}
+	path := "/"
+	if len(parts) == 4 {
+		path += parts[3]
+	}
+	answer, err := g.askInstance(r.Context(), instanceExchange{
+		region: parts[0], instance: parts[1], port: int(port), method: r.Method, path: path, query: r.URL.RawQuery,
+		host: net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2]), header: r.Header, body: body,
+	}, ec2WebTimeout)
+	switch {
+	case err == nil:
+		answer.write(w)
+	case errors.Is(err, errInstanceRequest):
+		refuse(400, "The request headers or the path cannot be passed on.")
 	case errors.Is(err, ErrInstanceMissing):
 		refuse(404, ErrInstanceMissing.Error()+".")
-		return
-	case errors.Is(err, ErrInstancePortClosed), ctx.Err() != nil:
+	case errors.Is(err, ErrInstancePortClosed):
 		// A closed port drops packets, so in AWS the client waits in vain as well.
-		message := "The instance did not answer within " + ec2WebTimeout.String() + "."
-		if ctx.Err() == nil {
-			message = "The instance does not answer: " + ErrInstancePortClosed.Error() + "."
-		}
-		refuse(504, message)
-		return
-	case errors.Is(err, guesttcp.ErrExchangeBudget), len(data) > ec2WebAnswer:
-		refuse(502, "The answer of the instance has more than 512 KiB, or the exchange took more than about 4,000 packets.")
-		return
-	case err != nil:
+		refuse(504, "The instance does not answer: "+ErrInstancePortClosed.Error()+".")
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		refuse(504, "The instance did not answer within "+ec2WebTimeout.String()+".")
+	case errors.Is(err, guesttcp.ErrExchangeBudget), errors.Is(err, errInstanceAnswer):
+		refuse(502, "The instance answered with an invalid status, wants to change the protocol, or sent more than 512 KiB or about 4,000 packets.")
+	default:
 		refuse(502, "The instance refused the connection, or broke it off.")
-		return
-	case response.StatusCode < 200:
-		refuse(502, "The instance answered with an invalid status, or wants to change the protocol.")
-		return
 	}
-	for name, values := range apirouting.DownloadHeaders(apirouting.ProxyResponse{MultiValueHeaders: response.Header}) {
-		w.Header()[name] = values
-	}
-	w.WriteHeader(response.StatusCode)
-	_, _ = w.Write(data)
 }

@@ -425,7 +425,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
   [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),
-  [Elastic Load Balancing](docs/elb.md) (Console placement, listener and Lambda target health views, editable health check paths, and 13 Query presets),
+  [Elastic Load Balancing](docs/elb.md) (Lambda functions and virtual machines as targets, CloudFormation, Console placement, listener and target health views, editable health check paths, and 16 Query presets),
   [CloudFront VPC origins](docs/cloudfront-vpc-origin.md),
   [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).

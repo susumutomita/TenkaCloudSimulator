@@ -186,7 +186,13 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         assert elb.create_load_balancer(Name="team-web", Subnets=list(reversed(subnets)), SecurityGroups=[security_group])["LoadBalancers"][0]["LoadBalancerArn"] == lb["LoadBalancerArn"]
         error("DuplicateLoadBalancerName", lambda: elb.create_load_balancer(Name="team-web", Scheme="internal", **placement))
         error("InvalidConfigurationRequest", lambda: elb.create_load_balancer(Name="gateway", Type="gateway", **placement))
-        error("InvalidConfigurationRequest", lambda: elb.create_target_group(Name="instances", Protocol="HTTP", Port=80, VpcId="vpc-12345678"))
+        error("ValidationError", lambda: elb.create_target_group(Name="instances", Protocol="HTTP", Port=80, VpcId="vpc-12345678"))
+        instances = elb.create_target_group(Name="instances", Protocol="HTTP", Port=80, VpcId=vpc, Tags=[{"Key": "Team", "Value": "first"}])["TargetGroups"][0]["TargetGroupArn"]
+        error("InvalidTarget", lambda: elb.register_targets(TargetGroupArn=instances, Targets=[{"Id": "i-0123456789abcdef0"}]))
+        elb.add_tags(ResourceArns=[instances, lb["LoadBalancerArn"]], Tags=[{"Key": "Stage", "Value": "practice"}])
+        elb.remove_tags(ResourceArns=[instances], TagKeys=["Team"])
+        assert [item["Tags"] for item in elb.describe_tags(ResourceArns=[instances, lb["LoadBalancerArn"]])["TagDescriptions"]] == [[{"Key": "Stage", "Value": "practice"}]] * 2
+        elb.delete_target_group(TargetGroupArn=instances)
         # A generous health timeout keeps slow CI sandboxes from turning a
         # mismatch into a timeout; the native tests cover Target.Timeout.
         group = elb.create_target_group(Name="team-fn", TargetType="lambda", HealthCheckEnabled=True, HealthCheckPath="/health",
@@ -247,7 +253,7 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         else:
             raise AssertionError("Token crossed team authorities")
         caps = json.load(urllib.request.urlopen(urllib.request.Request(first + "/_simulator/v1/capabilities", headers={"X-Simulator-Token": token}), timeout=5))
-        assert len(caps["services"]["elasticloadbalancing"]["operations"]) == 13
+        assert len(caps["services"]["elasticloadbalancing"]["operations"]) == 16
         for c in (elb, lambdas, iam, ssm, other, limited, ec2):
             c.close()
 

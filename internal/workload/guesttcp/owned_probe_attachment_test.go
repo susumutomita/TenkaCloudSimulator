@@ -280,7 +280,7 @@ func TestAttachmentDialKeepsTheNIC(t *testing.T) {
 	get := func(path string, timeout time.Duration) error {
 		ctx, cancel := context.WithTimeout(t.Context(), timeout)
 		defer cancel()
-		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080) }}
+		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080, nil) }}
 		r, _ := http.NewRequestWithContext(ctx, "POST", "http://guest"+path, strings.NewReader("body"))
 		response, err := client.RoundTrip(r)
 		if err != nil {
@@ -333,7 +333,7 @@ func TestAttachmentDialKeepsTheNIC(t *testing.T) {
 			t.Error(timeout, err)
 		}
 	}
-	if _, err := h.Dial(t.Context(), 22); err == nil {
+	if _, err := h.Dial(t.Context(), 22, nil); err == nil {
 		t.Error("connected to a port that is no service")
 	}
 	if err := get("/", 5*time.Second); err != nil {

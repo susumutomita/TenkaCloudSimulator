@@ -335,8 +335,10 @@ func (v stackValues) resolveNode(value any, depth int, nodes *int) (result any, 
 					region = v.refs["AWS::Region"]
 				}
 				zones, err := localAvailabilityZones(region)
-				if err == nil {
-					err = v.budget.text(region + "a")
+				for _, zone := range zones {
+					if err == nil {
+						err = v.budget.text(zone.(string))
+					}
 				}
 				return zones, err
 			case "Fn::Select":
@@ -675,6 +677,11 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			if e != nil {
 				return fail(e.Error())
 			}
+		} else if stackELBKind(kind) {
+			physical, e = compileStackELB(region, name, id, key, kind, properties, attrs)
+			if e != nil {
+				return fail(e.Error())
+			}
 		} else if stackAPIKind(kind) {
 			physical, e = compileStackAPI(region, id, key, kind, properties, attrs)
 			if e != nil {
@@ -982,8 +989,10 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 			continue
 		}
-		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin {
-			if r.Type == stackVpcOrigin {
+		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || stackELBKind(r.Type) {
+			if stackELBKind(r.Type) {
+				err = createStackELB(ctx, tx, record, r)
+			} else if r.Type == stackVpcOrigin {
 				err = createStackVpcOrigin(ctx, tx, record, &r)
 			} else {
 				err = createStackWAF(ctx, tx, record, &r)
@@ -1314,6 +1323,8 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 			err = deleteStackNetwork(context.Background(), tx, record, r)
 		} else if stackAPIKind(r.Type) {
 			err = deleteStackAPI(context.Background(), tx, record.Region, r)
+		} else if stackELBKind(r.Type) {
+			err = deleteStackELB(ctx, tx, record.Region, r)
 		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
 			err = deleteStackWAF(ctx, tx, record, r)
 		} else if r.Type == stackVpcOrigin {
@@ -1377,6 +1388,8 @@ func checkStackRemoved(ctx context.Context, tx *sql.Tx, record StackRecord, inve
 			continue
 		}
 		switch resource.Type {
+		case stackLoadBalancer, stackTargetGroup, stackListener:
+			err = tx.QueryRow("SELECT count(*) FROM "+stackELBTable(resource.Type)+" WHERE arn=?", resource.PhysicalID).Scan(&remaining)
 		case stackVpcOrigin:
 			err = tx.QueryRow("SELECT count(*) FROM aws_cloudfront_vpc_origins WHERE id=?", resource.PhysicalID).Scan(&remaining)
 		case "AWS::SSM::Parameter":

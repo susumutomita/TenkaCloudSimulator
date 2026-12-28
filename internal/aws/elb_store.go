@@ -19,8 +19,9 @@ import (
 
 // ELBStore owns bounded Application and Network Load Balancer control-plane
 // state in the provider SQLite database. Native EC2 placement is configuration
-// metadata. Only Lambda targets can run; elb_network.go puts a Network Load
-// Balancer in front of an Application Load Balancer.
+// metadata. Lambda functions and local virtual machines are targets that run;
+// elb_network.go puts a Network Load Balancer in front of an Application Load
+// Balancer.
 // Hosts must allocate a separate database, process and token authority per team.
 type ELBStore struct{ db *sql.DB }
 
@@ -52,6 +53,10 @@ type ELBLoadBalancer struct {
 	Subnets, SecurityGroups                         []string
 	VPCID                                           string            `json:",omitempty"`
 	SubnetZones                                     map[string]string `json:",omitempty"`
+	// StackID is the stack that owns the load balancer, its subnets and its security
+	// groups, or "" when all of them were made by API calls.
+	StackID string            `json:",omitempty"`
+	Tags    map[string]string `json:",omitempty"`
 }
 
 type ELBHealthCheck struct {
@@ -63,10 +68,12 @@ type ELBHealthCheck struct {
 type ELBTargetGroup struct {
 	ARN, Name, ID, Region, Created string
 	Health                         ELBHealthCheck
-	// Type is "alb", with the port and VPC of the target group, or "" for lambda.
-	Type, VPCID      string   `json:",omitempty"`
-	Port             int      `json:",omitempty"`
-	LoadBalancerARNs []string `json:"-"`
+	// Type is "instance" or "alb", with the port and VPC of the target group, or ""
+	// for lambda.
+	Type, VPCID      string            `json:",omitempty"`
+	Port             int               `json:",omitempty"`
+	Tags             map[string]string `json:",omitempty"`
+	LoadBalancerARNs []string          `json:"-"`
 }
 
 // ELBAction is one listener default action. Only forward to one Lambda target
@@ -81,6 +88,7 @@ type ELBListener struct {
 	ARN, LoadBalancerARN, Region, Protocol string
 	Port                                   int
 	Action                                 ELBAction
+	Tags                                   map[string]string `json:",omitempty"`
 }
 
 // ELBTargetHealth is the reported state of one target description.
@@ -139,8 +147,20 @@ func elbPrefix(region string) string {
 func elbLoadBalancerARN(region, name, id string) string {
 	return elbPrefix(region) + "loadbalancer/app/" + name + "/" + id
 }
+func elbListenerARN(balancer, id string) string {
+	return strings.Replace(balancer, ":loadbalancer/", ":listener/", 1) + "/" + id
+}
 func elbTargetGroupARN(region, name, id string) string {
 	return elbPrefix(region) + "targetgroup/" + name + "/" + id
+}
+
+func elbDNSName(lb ELBLoadBalancer) string {
+	number, _ := strconv.ParseUint(lb.ID[:8], 16, 64)
+	prefix := ""
+	if lb.Scheme == "internal" {
+		prefix = "internal-"
+	}
+	return fmt.Sprintf("%s%s-%010d.%s.elb.simulator.invalid", prefix, strings.ToLower(lb.Name), number%10000000000, lb.Region)
 }
 
 func elbValidName(name string, loadBalancer bool) error {
@@ -313,6 +333,14 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 		return ELBLoadBalancer{}, err
 	}
 	defer tx.Rollback()
+	created, err := elbCreateLoadBalancerTx(ctx, tx, lb, authorize)
+	if err != nil {
+		return ELBLoadBalancer{}, err
+	}
+	return created, tx.Commit()
+}
+
+func elbCreateLoadBalancerTx(ctx context.Context, tx *sql.Tx, lb ELBLoadBalancer, authorize func(string, string) error) (ELBLoadBalancer, error) {
 	existing, err := elbReadLoadBalancer(ctx, tx, "region=? AND name=?", lb.Region, lb.Name)
 	if err == nil {
 		if err = authorize("elasticloadbalancing:CreateLoadBalancer", existing.ARN); err != nil {
@@ -329,11 +357,13 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ELBLoadBalancer{}, err
 	}
-	lb.ID = elbID()
+	if lb.ID == "" {
+		lb.ID = elbID()
+	}
 	if lb.ARN = elbLoadBalancerARN(lb.Region, lb.Name, lb.ID); lb.Type == elbNetwork {
 		lb.ARN = elbNetworkARN(lb.Region, lb.Name, lb.ID)
 	}
-	if err = authorize("elasticloadbalancing:CreateLoadBalancer", lb.ARN); err != nil {
+	if err = elbAuthorizeCreate(authorize, "CreateLoadBalancer", lb.ARN, lb.Tags); err != nil {
 		return ELBLoadBalancer{}, err
 	}
 	var count int
@@ -346,12 +376,7 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 	if err = resolveELBPlacement(ctx, tx, &lb); err != nil {
 		return ELBLoadBalancer{}, err
 	}
-	number, _ := strconv.ParseUint(lb.ID[:8], 16, 64)
-	prefix := ""
-	if lb.Scheme == "internal" {
-		prefix = "internal-"
-	}
-	lb.DNSName = fmt.Sprintf("%s%s-%010d.%s.elb.simulator.invalid", prefix, strings.ToLower(lb.Name), number%10000000000, lb.Region)
+	lb.DNSName = elbDNSName(lb)
 	lb.Created = elbNow()
 	data, _ := json.Marshal(lb)
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_elb_load_balancers(arn,region,name,document) VALUES(?,?,?,?)", lb.ARN, lb.Region, lb.Name, string(data)); err != nil {
@@ -371,30 +396,37 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 	if err = checkELBPlacementRefs(ctx, tx, stored); err != nil {
 		return ELBLoadBalancer{}, err
 	}
-	return stored, tx.Commit()
+	return stored, nil
 }
 
 // DeleteLoadBalancer deletes the load balancer and its listeners atomically. A
 // missing load balancer succeeds, as the official operation documents.
 func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, authorize func(string, string) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = elbDeleteLoadBalancerTx(ctx, tx, region, arn, authorize); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func elbDeleteLoadBalancerTx(ctx context.Context, tx *sql.Tx, region, arn string, authorize func(string, string) error) error {
 	if err := elbARN(elbAnyARNPattern, region, arn, "load balancer"); err != nil {
 		return err
 	}
 	if err := authorize("elasticloadbalancing:DeleteLoadBalancer", arn); err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err = elbReadLoadBalancer(ctx, tx, "arn=? AND region=?", arn, region); errors.Is(err, sql.ErrNoRows) {
-		return tx.Commit()
+	if _, err := elbReadLoadBalancer(ctx, tx, "arn=? AND region=?", arn, region); errors.Is(err, sql.ErrNoRows) {
+		return nil
 	} else if err != nil {
 		return err
 	}
 	var registered bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_elb_targets WHERE function_arn=?)", arn).Scan(&registered); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_elb_targets WHERE function_arn=?)", arn).Scan(&registered); err != nil {
 		return err
 	}
 	if registered {
@@ -426,7 +458,7 @@ func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, a
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 func elbStrings(ctx context.Context, q elbQuery, query string, args ...any) ([]string, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -451,6 +483,14 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 		return ELBTargetGroup{}, err
 	}
 	defer tx.Rollback()
+	created, err := elbCreateTargetGroupTx(ctx, tx, tg, authorize)
+	if err != nil {
+		return ELBTargetGroup{}, err
+	}
+	return created, tx.Commit()
+}
+
+func elbCreateTargetGroupTx(ctx context.Context, tx *sql.Tx, tg ELBTargetGroup, authorize func(string, string) error) (ELBTargetGroup, error) {
 	existing, _, err := elbReadTargetGroup(ctx, tx, "region=? AND name=?", tg.Region, tg.Name)
 	if err == nil {
 		if err = authorize("elasticloadbalancing:CreateTargetGroup", existing.ARN); err != nil {
@@ -464,9 +504,11 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ELBTargetGroup{}, err
 	}
-	tg.ID = elbID()
+	if tg.ID == "" {
+		tg.ID = elbID()
+	}
 	tg.ARN = elbTargetGroupARN(tg.Region, tg.Name, tg.ID)
-	if err = authorize("elasticloadbalancing:CreateTargetGroup", tg.ARN); err != nil {
+	if err = elbAuthorizeCreate(authorize, "CreateTargetGroup", tg.ARN, tg.Tags); err != nil {
 		return ELBTargetGroup{}, err
 	}
 	var count int
@@ -476,7 +518,7 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 	if count >= elbTargetGroupLimit {
 		return ELBTargetGroup{}, elbErr("TooManyTargetGroups", fmt.Sprintf("This local region supports at most %d target groups.", elbTargetGroupLimit))
 	}
-	if tg.Type == elbTargetALB {
+	if tg.Type != "" {
 		if vpc, err := networkRead(ctx, tx, tg.Region, tg.VPCID); errors.Is(err, sql.ErrNoRows) || err == nil && vpc.Kind != ec2RTVPC {
 			return ELBTargetGroup{}, elbInvalid("The VPC of the target group does not exist in this region.")
 		} else if err != nil {
@@ -488,7 +530,7 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_elb_target_groups(arn,region,name,document,epoch,checks) VALUES(?,?,?,?,0,?)", tg.ARN, tg.Region, tg.Name, string(data), tg.Health.Enabled); err != nil {
 		return ELBTargetGroup{}, err
 	}
-	return tg, tx.Commit()
+	return tg, nil
 }
 
 // ModifyTargetGroup applies a complete, already merged health configuration and
@@ -513,8 +555,8 @@ func (s *ELBStore) ModifyTargetGroup(ctx context.Context, region, arn string, ch
 	if err != nil {
 		return ELBTargetGroup{}, err
 	}
-	if tg.Type == elbTargetALB && !next.Enabled {
-		return ELBTargetGroup{}, elbConfig("Health checks cannot be disabled for a target group of type alb.")
+	if tg.Type != "" && !next.Enabled {
+		return ELBTargetGroup{}, elbConfig("Health checks can be disabled only for a target group of type lambda.")
 	}
 	if next == tg.Health {
 		return tg, tx.Commit() // An unchanged configuration keeps the current health.
@@ -538,19 +580,26 @@ func elbTargetGroupFor(ctx context.Context, q elbQuery, region, arn string) (ELB
 }
 
 func (s *ELBStore) DeleteTargetGroup(ctx context.Context, region, arn string, authorize func(string, string) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = elbDeleteTargetGroupTx(ctx, tx, region, arn, authorize); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func elbDeleteTargetGroupTx(ctx context.Context, tx *sql.Tx, region, arn string, authorize func(string, string) error) error {
 	if err := elbARN(elbTGARNPattern, region, arn, "target group"); err != nil {
 		return err
 	}
 	if err := authorize("elasticloadbalancing:DeleteTargetGroup", arn); err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, _, err = elbReadTargetGroup(ctx, tx, "arn=? AND region=?", arn, region); errors.Is(err, sql.ErrNoRows) {
-		return tx.Commit()
+	if _, _, err := elbReadTargetGroup(ctx, tx, "arn=? AND region=?", arn, region); errors.Is(err, sql.ErrNoRows) {
+		return nil
 	} else if err != nil {
 		return err
 	}
@@ -559,10 +608,8 @@ func (s *ELBStore) DeleteTargetGroup(ctx context.Context, region, arn string, au
 	} else if used {
 		return elbErr("ResourceInUse", "Target group '"+arn+"' is currently in use by a listener or a rule.")
 	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_elb_target_groups WHERE arn=?", arn); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := tx.ExecContext(ctx, "DELETE FROM aws_elb_target_groups WHERE arn=?", arn)
+	return err
 }
 
 // RegisterTarget registers the single Lambda function of a target group after
@@ -589,7 +636,7 @@ func (s *ELBStore) RegisterTarget(ctx context.Context, region, arn, function str
 		return err
 	}
 	if tg.Type != "" {
-		return elbErr("InvalidTarget", "A target group of type alb holds an Application Load Balancer, not a Lambda function.")
+		return elbErr("InvalidTarget", "A Lambda function is a target only of a target group of type lambda.")
 	}
 	var current string
 	switch err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", arn).Scan(&current); {
@@ -652,6 +699,19 @@ func (s *ELBStore) DeregisterTarget(ctx context.Context, region, arn, function s
 }
 
 func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, authorize func(string, string) error) (ELBListener, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ELBListener{}, err
+	}
+	defer tx.Rollback()
+	created, err := elbCreateListenerTx(ctx, tx, listener, authorize)
+	if err != nil {
+		return ELBListener{}, err
+	}
+	return created, tx.Commit()
+}
+
+func elbCreateListenerTx(ctx context.Context, tx *sql.Tx, listener ELBListener, authorize func(string, string) error) (ELBListener, error) {
 	if err := elbARN(elbAnyARNPattern, listener.Region, listener.LoadBalancerARN, "load balancer"); err != nil {
 		return ELBListener{}, err
 	}
@@ -663,11 +723,6 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 	if err := authorize("elasticloadbalancing:CreateListener", listener.LoadBalancerARN); err != nil {
 		return ELBListener{}, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return ELBListener{}, err
-	}
-	defer tx.Rollback()
 	lb, err := elbReadLoadBalancer(ctx, tx, "arn=? AND region=?", listener.LoadBalancerARN, listener.Region)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ELBListener{}, elbErr("LoadBalancerNotFound", "One or more load balancers not found.")
@@ -710,8 +765,14 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 	if count >= elbListenerLimit {
 		return ELBListener{}, elbErr("TooManyListeners", fmt.Sprintf("This local load balancer supports at most %d listeners.", elbListenerLimit))
 	}
-	id := elbID()
-	listener.ARN = elbPrefix(listener.Region) + "listener/" + lb.kind() + "/" + lb.Name + "/" + lb.ID + "/" + id
+	if listener.ARN == "" {
+		listener.ARN = elbListenerARN(lb.ARN, elbID())
+	}
+	if len(listener.Tags) > 0 {
+		if err = authorize("elasticloadbalancing:AddTags", listener.ARN); err != nil {
+			return ELBListener{}, err
+		}
+	}
 	data, _ := json.Marshal(listener)
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_elb_listeners(arn,region,load_balancer,port,target_group,document) VALUES(?,?,?,?,?,?)", listener.ARN, listener.Region, lb.ARN, listener.Port, group, string(data)); err != nil {
 		return ELBListener{}, err
@@ -721,21 +782,28 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 			return ELBListener{}, err
 		}
 	}
-	return listener, tx.Commit()
+	return listener, nil
 }
 
 func (s *ELBStore) DeleteListener(ctx context.Context, region, arn string, authorize func(string, string) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = elbDeleteListenerTx(ctx, tx, region, arn, authorize); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func elbDeleteListenerTx(ctx context.Context, tx *sql.Tx, region, arn string, authorize func(string, string) error) error {
 	if err := elbARN(elbLsARNPattern, region, arn, "listener"); err != nil {
 		return err
 	}
 	if err := authorize("elasticloadbalancing:DeleteListener", arn); err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	listener, err := elbReadListener(ctx, tx, "arn=? AND region=?", arn, region)
 	if errors.Is(err, sql.ErrNoRows) {
 		return elbErr("ListenerNotFound", "One or more listeners not found.")
@@ -754,7 +822,7 @@ func (s *ELBStore) DeleteListener(ctx context.Context, region, arn string, autho
 			}
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // The Describe operations read one consistent snapshot. Explicitly named
@@ -915,6 +983,9 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 		if elbARN(elbLBARNPattern, region, target, "") == nil {
 			continue // A target of a target group of type alb.
 		}
+		if _, _, ok := elbInstanceTarget(target); ok {
+			continue
+		}
 		if _, err := elbFunctionName(region, target); err != nil {
 			return nil, err
 		}
@@ -937,6 +1008,9 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 		return nil, err
 	}
 	health := ELBTargetHealth{Target: function, State: state, Reason: reason, Description: description, Port: tg.Port}
+	if instance, port, ok := elbInstanceTarget(function); ok {
+		health.Target, health.Port = instance, port
+	}
 	switch {
 	case len(tg.LoadBalancerARNs) == 0:
 		health.State, health.Reason, health.Description = "unused", "Target.NotInUse", "Target group is not configured to receive traffic from the load balancer"
@@ -951,10 +1025,14 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 		return result, tx.Commit()
 	}
 	for _, target := range targets {
-		if registered && target == function {
+		id := target
+		if instance, _, ok := elbInstanceTarget(target); ok {
+			id = instance
+		}
+		if registered && elbTargetKey(target, tg.Port) == function {
 			result = append(result, health)
 		} else {
-			result = append(result, ELBTargetHealth{Target: target, State: "unused", Reason: "Target.NotRegistered", Description: "Target is not registered to the target group"})
+			result = append(result, ELBTargetHealth{Target: id, State: "unused", Reason: "Target.NotRegistered", Description: "Target is not registered to the target group"})
 		}
 	}
 	return result, tx.Commit()

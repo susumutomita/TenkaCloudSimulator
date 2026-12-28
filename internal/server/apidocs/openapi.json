@@ -776,6 +776,9 @@
                       "CreateListener",
                       "DescribeListeners",
                       "DeleteListener",
+                      "DescribeTags",
+                      "AddTags",
+                      "RemoveTags",
                       "DescribeAlarms",
                       "GetMetricStatistics",
                       "PutMetricAlarm",
@@ -1569,6 +1572,36 @@
                     "Action": "DeleteListener",
                     "Version": "2015-12-01",
                     "ListenerArn": "REPLACE_WITH_LISTENER_ARN"
+                  }
+                },
+                "DescribeTags": {
+                  "summary": "ELBv2: Read the tags of a load balancer",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of a load balancer, target group or listener; ResourceArns takes up to 20 of them.",
+                  "value": {
+                    "Action": "DescribeTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN"
+                  }
+                },
+                "AddTags": {
+                  "summary": "ELBv2: Add or change a tag",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of a load balancer, target group or listener. A tag with the same key gets the new value.",
+                  "value": {
+                    "Action": "AddTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "Tags.member.1.Key": "Stage",
+                    "Tags.member.1.Value": "practice"
+                  }
+                },
+                "RemoveTags": {
+                  "summary": "ELBv2: Remove a tag",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN used for AddTags and the key of the tag.",
+                  "value": {
+                    "Action": "RemoveTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "TagKeys.member.1": "Stage"
                   }
                 },
                 "DescribeAlarms": {

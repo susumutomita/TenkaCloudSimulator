@@ -31386,7 +31386,7 @@
       "format": "esm"
     },
     "src/elb.mjs": {
-      "bytes": 7676,
+      "bytes": 7821,
       "imports": [],
       "format": "esm"
     },
@@ -33933,7 +33933,7 @@
       "format": "esm"
     },
     "src/elb.jsx": {
-      "bytes": 11034,
+      "bytes": 11026,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64092,7 +64092,7 @@
           "bytesInOutput": 3379
         },
         "src/elb.mjs": {
-          "bytesInOutput": 4588
+          "bytesInOutput": 4657
         },
         "src/ec2-vpc-delete.mjs": {
           "bytesInOutput": 9088
@@ -64209,7 +64209,7 @@
           "bytesInOutput": 3123
         },
         "src/elb.jsx": {
-          "bytesInOutput": 9271
+          "bytesInOutput": 9263
         },
         "src/autoscaling-plans.jsx": {
           "bytesInOutput": 11478
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5743681
+      "bytes": 5743742
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

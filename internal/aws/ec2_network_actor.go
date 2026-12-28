@@ -147,7 +147,12 @@ func (l *EC2NetworkLease) Transact(ctx context.Context, fn func(EC2NetworkSnapsh
 func (s *EC2NetworkStore) ChangeIngress(ctx context.Context, region, owner, id string, rules []EC2IngressRule, authorize func(string, string) error) error {
 	raw := []any{}
 	for _, rule := range rules {
-		raw = append(raw, map[string]any{"IpProtocol": rule.Protocol, "FromPort": rule.FromPort, "ToPort": rule.ToPort, "CidrIp": rule.CIDR})
+		fields := map[string]any{"IpProtocol": rule.Protocol, "FromPort": rule.FromPort, "ToPort": rule.ToPort, "Description": rule.Description}
+		if fields["CidrIp"] = rule.CIDR; rule.Group != "" {
+			delete(fields, "CidrIp")
+			fields["SourceSecurityGroupId"] = rule.Group
+		}
+		raw = append(raw, fields)
 	}
 	normalized, e := networkRules(raw)
 	if e != nil {

@@ -213,6 +213,17 @@ type ec2VMNICResource struct {
 	descriptor  guesttcp.OwnedProbeDescriptor
 	gate        sync.Mutex
 	sealed      atomic.Bool
+	// private holds the *EC2PrivateSource of every open connection from inside the
+	// VPC by its client port. The guest sees the address of a client outside.
+	private sync.Map
+}
+
+// fromVPC is for Dial: it says who opens the connection, until that one ends.
+func (r *ec2VMNICResource) fromVPC(source EC2PrivateSource) func(uint16) func() {
+	return func(client uint16) func() {
+		r.private.Store(client, &source)
+		return func() { r.private.CompareAndDelete(client, &source) }
+	}
 }
 
 func (r *ec2VMNICResource) Stream() io.ReadWriteCloser { return r }
@@ -280,14 +291,14 @@ func (r *ec2VMNICResource) Transact(ctx context.Context, a guesttcp.OwnedProbeAc
 			if snapshot.StackID != r.issuance.Lease.Owner.Deployment || snapshot.Region != r.issuance.Lease.Owner.Region {
 				return errGuestLease
 			}
-			var port uint16
+			var client, port uint16
 			if a.Observation != nil {
-				port = a.Observation.Route.PeerPort
+				client, port = a.Observation.Route.LocalPort, a.Observation.Route.PeerPort
 			} else if packet, e := guestnet.ParseTCPFrame(a.Frame); e == nil {
 				if a.Direction == guesttcp.ToGuest {
-					port = packet.DestinationPort
+					client, port = packet.SourcePort, packet.DestinationPort
 				} else {
-					port = packet.SourcePort
+					client, port = packet.DestinationPort, packet.SourcePort
 				}
 				// Fixed link-local metadata is private service, not public SG ingress.
 				if packet.SourceIP == r.descriptor.Passive.LocalIP || packet.DestinationIP == r.descriptor.Passive.LocalIP {
@@ -296,7 +307,11 @@ func (r *ec2VMNICResource) Transact(ctx context.Context, a guesttcp.OwnedProbeAc
 			} else {
 				return invoke()
 			} // Owner independently validates exact trusted ARP bytes.
-			if !snapshot.AllowsIngress(r.descriptor.Config.NIC.LocalIP, int(port)) {
+			allowed := snapshot.AllowsIngress(r.descriptor.Config.NIC.LocalIP, int(port))
+			if source, ok := r.private.Load(client); ok {
+				allowed = snapshot.AllowsPrivateIngress(*source.(*EC2PrivateSource), int(port))
+			}
+			if !allowed {
 				return errGuestLease
 			}
 			return invoke()

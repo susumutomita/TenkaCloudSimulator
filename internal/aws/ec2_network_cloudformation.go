@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,7 +23,7 @@ var networkCFNFields = map[string][]string{
 	"AWS::EC2::RouteTable":                  {"VpcId", "Tags"},
 	"AWS::EC2::Route":                       {"RouteTableId", "DestinationCidrBlock", "GatewayId"},
 	"AWS::EC2::SubnetRouteTableAssociation": {"RouteTableId", "SubnetId"},
-	"AWS::EC2::SecurityGroup":               {"VpcId", "GroupDescription", "SecurityGroupIngress", "Tags"},
+	"AWS::EC2::SecurityGroup":               {"VpcId", "GroupDescription", "SecurityGroupIngress", "SecurityGroupEgress", "Tags"},
 }
 
 func stackNetworkKind(kind string) bool { _, ok := networkCFNFields[kind]; return ok }
@@ -105,7 +107,7 @@ func networkRules(raw any) ([]EC2IngressRule, error) {
 	for _, item := range items {
 		p := object(item)
 		for k := range p {
-			if k != "IpProtocol" && k != "FromPort" && k != "ToPort" && k != "CidrIp" && k != "Description" {
+			if !slices.Contains([]string{"IpProtocol", "FromPort", "ToPort", "CidrIp", "SourceSecurityGroupId", "Description"}, k) {
 				return nil, fmt.Errorf("unsupported ingress field %s", k)
 			}
 		}
@@ -120,20 +122,59 @@ func networkRules(raw any) ([]EC2IngressRule, error) {
 		if e != nil || from < 1 || to > 65535 || to < from {
 			return nil, fmt.Errorf("invalid TCP port range")
 		}
-		cidr, e := networkPrefix(p["CidrIp"], 0, 32)
-		if e != nil {
+		rule := EC2IngressRule{Protocol: "tcp", FromPort: from, ToPort: to}
+		if source, exists := p["SourceSecurityGroupId"]; exists {
+			rule.Group, ok = source.(string)
+			if _, both := p["CidrIp"]; both || !ok || !elbGroupPattern.MatchString(rule.Group) {
+				return nil, fmt.Errorf("an ingress rule needs either CidrIp or the ID of a SourceSecurityGroupId")
+			}
+		} else if rule.CIDR, e = networkPrefix(p["CidrIp"], 0, 32); e != nil {
 			return nil, e
 		}
 		if desc, exists := p["Description"]; exists {
-			str, ok := desc.(string)
-			if !ok || len(str) > 255 {
+			if rule.Description, ok = desc.(string); !ok || len(rule.Description) > 255 {
 				return nil, fmt.Errorf("invalid ingress description")
 			}
 		}
-		out = append(out, EC2IngressRule{"tcp", from, to, cidr})
+		out = append(out, rule)
 	}
 	return out, nil
 }
+
+// networkDefaultEgress admits only the rule that a group has without the
+// property: all traffic to all IPv4 addresses. Local groups filter no egress.
+func networkDefaultEgress(raw any) error {
+	if raw == nil {
+		return nil
+	}
+	items, ok := raw.([]any)
+	if !ok || len(items) != 1 {
+		return errStackEgress
+	}
+	rule := object(items[0])
+	for key, value := range rule {
+		switch key {
+		case "IpProtocol":
+			ok = fmt.Sprint(value) == "-1"
+		case "CidrIp":
+			ok = value == "0.0.0.0/0"
+		case "Description":
+			_, ok = value.(string)
+		default:
+			ok = false
+		}
+		if !ok {
+			return errStackEgress
+		}
+	}
+	if rule["IpProtocol"] == nil || rule["CidrIp"] == nil {
+		return errStackEgress
+	}
+	return nil
+}
+
+var errStackEgress = errors.New("a local security group filters no outbound traffic: SecurityGroupEgress can only be the default rule, protocol -1 to 0.0.0.0/0")
+
 func compileStackNetwork(region, stack, logical, kind string, p map[string]any, attrs map[string]string) (string, error) {
 	r, e := compileNetworkResource(region, stack, logical, kind, p)
 	if e != nil {
@@ -224,7 +265,7 @@ func compileNetworkResource(region, stack, logical, kind string, p map[string]an
 		r.AvailabilityZone = region + "a"
 		if az, ok := p["AvailabilityZone"]; ok {
 			str, ok := az.(string)
-			if !ok || (str != region+"a" && str != region+"b" && str != region+"c") {
+			if !ok || !nativeSubnetAZ(region, str) {
 				return r, fmt.Errorf("unsupported local availability zone")
 			}
 			r.AvailabilityZone = str
@@ -269,6 +310,9 @@ func compileNetworkResource(region, stack, logical, kind string, p map[string]an
 		if !ok || r.Description == "" || len(r.Description) > 255 {
 			return r, fmt.Errorf("invalid security group description")
 		}
+		if e = networkDefaultEgress(p["SecurityGroupEgress"]); e != nil {
+			return r, e
+		}
 		r.Ingress, e = networkRules(p["SecurityGroupIngress"])
 	}
 	return r, e
@@ -304,6 +348,9 @@ func deleteStackNetwork(ctx context.Context, tx *sql.Tx, record StackRecord, r S
 		}
 		if child.VPCID == state.ID || child.SubnetID == state.ID || child.RouteTableID == state.ID || child.GatewayID == state.ID {
 			return fmt.Errorf("network dependent resource remains")
+		}
+		if slices.ContainsFunc(child.Ingress, func(rule EC2IngressRule) bool { return rule.Group == state.ID }) {
+			return fmt.Errorf("a rule of another security group still names this group")
 		}
 	}
 	result, e := tx.ExecContext(ctx, `DELETE FROM aws_ec2_network_resources WHERE region=? AND id=? AND stack_id=?`, record.Region, r.PhysicalID, record.ID)

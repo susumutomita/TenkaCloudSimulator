@@ -190,14 +190,18 @@ func ec2OwnedSecurityGroup(ctx context.Context, tx *sql.Tx, stack StackRecord, r
 	}
 	for _, rule := range g.Ingress {
 		prefix, err := netip.ParsePrefix(rule.CIDR)
-		if err != nil || !prefix.Addr().Is4() || prefix.Masked().String() != rule.CIDR ||
+		cidr := err == nil && prefix.Addr().Is4() && prefix.Masked().String() == rule.CIDR && rule.Group == ""
+		if !cidr && (rule.CIDR != "" || !elbGroupPattern.MatchString(rule.Group)) || !ec2SecurityGroupXMLText(rule.Description) ||
 			rule.Protocol != "tcp" || rule.FromPort < 1 || rule.ToPort < rule.FromPort || rule.ToPort > 65535 {
 			return ec2SecurityGroupRead{}, fmt.Errorf("invalid saved security group ingress")
 		}
-		out.Ingress = append(out.Ingress, ec2SecurityGroupPermission{
-			Protocol: rule.Protocol, FromPort: &rule.FromPort, ToPort: &rule.ToPort,
-			Ranges: []ec2SecurityGroupIPv4Range{{CIDR: rule.CIDR}},
-		})
+		permission := ec2SecurityGroupPermission{Protocol: rule.Protocol, FromPort: &rule.FromPort, ToPort: &rule.ToPort}
+		if cidr {
+			permission.Ranges = []ec2SecurityGroupIPv4Range{{rule.CIDR, rule.Description}}
+		} else {
+			permission.Groups = permission.Groups.with(ec2SecurityGroupPair{out.Owner, rule.Group, rule.Description})
+		}
+		out.Ingress = append(out.Ingress, permission)
 	}
 	return out, nil
 }

@@ -34,8 +34,8 @@ func TestTrustedAdvisorEvaluatesNativeResourcesBesideAuthoredData(t *testing.T) 
 		t.Fatal(err)
 	}
 	pcsSeedNetwork(t, db, EC2NetworkResource{ID: "vpc-aaaa1111", Kind: "AWS::EC2::VPC", CIDR: "10.2.0.0/16"},
-		EC2NetworkResource{ID: "sg-aaaa1111", Kind: ec2SecurityGroupKind, VPCID: "vpc-aaaa1111", Ingress: []EC2IngressRule{{"tcp", 443, 443, "0.0.0.0/0"}, {"tcp", 443, 443, "0.0.0.0/0"},
-			{"tcp", 3000, 4000, "0.0.0.0/0"}, {"tcp", 8080, 8080, "0.0.0.0/0"}, {"tcp", 22, 22, "10.0.0.0/8"}}})
+		EC2NetworkResource{ID: "sg-aaaa1111", Kind: ec2SecurityGroupKind, VPCID: "vpc-aaaa1111", Ingress: []EC2IngressRule{{Protocol: "tcp", FromPort: 443, ToPort: 443, CIDR: "0.0.0.0/0"}, {Protocol: "tcp", FromPort: 443, ToPort: 443, CIDR: "0.0.0.0/0"},
+			{Protocol: "tcp", FromPort: 3000, ToPort: 4000, CIDR: "0.0.0.0/0"}, {Protocol: "tcp", FromPort: 8080, ToPort: 8080, CIDR: "0.0.0.0/0"}, {Protocol: "tcp", FromPort: 22, ToPort: 22, CIDR: "10.0.0.0/8"}}})
 	f := ec2VPCFixture{t, &Gateway{Stacks: stacks, Identities: core.NewIdentities(state)}, stacks, state}
 	f.withRules()
 	for protocol, source := range map[string]string{"tcp": "10.1.0.0/24", "icmp": "0.0.0.0/0"} { // ICMP has no port

@@ -55,7 +55,7 @@ func TestStackIntrinsicNativeLifecycleAndRefusalFrame(t *testing.T) {
 	before, peerBefore := stackConditionalDBFrame(t, db.Database()), stackConditionalDBFrame(t, peer.Database())
 	for _, body := range []string{
 		battleIntrinsicTemplate(t),
-		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [1, !GetAZs ""]`, 1),
+		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [3, !GetAZs ""]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [0, !GetAZs unknown-region]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [0, [good, null]]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "${!AEncoded.Value}", "${AEncoded.Value}", 1),

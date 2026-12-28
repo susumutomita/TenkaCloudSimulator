@@ -75,13 +75,12 @@ func newStackValues(refs, attrs map[string]string) stackValues {
 }
 
 // localAvailabilityZones is the provider's deliberately synthetic availability
-// contract: one local zone per supported region. No real account, default subnet
-// or EC2 availability is inferred. A future local network inventory can replace
-// this provider-owned source without changing intrinsic syntax.
+// contract: three local zones per supported region, the ones that a subnet can
+// have. No real account, default subnet or EC2 availability is inferred.
 func localAvailabilityZones(region string) ([]any, error) {
 	for _, supported := range Regions {
 		if region == supported {
-			return []any{region + "a"}, nil
+			return []any{region + "a", region + "b", region + "c"}, nil
 		}
 	}
 	return nil, fmt.Errorf("GetAZs requires a supported local region")

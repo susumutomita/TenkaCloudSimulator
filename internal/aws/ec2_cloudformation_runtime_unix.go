@@ -411,9 +411,10 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	return receipt, nil
 }
 
-// DialInstance is the way of an outsider to the public address of an instance.
+// DialInstance is the way of an outsider to the public address of an instance,
+// or of an interface in the VPC to its private address when source is given.
 // The security groups decide before a frame leaves, and again for every frame.
-func (r *EC2InstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16) (net.Conn, error) {
+func (r *EC2InstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16, source *EC2PrivateSource) (net.Conn, error) {
 	r.mu.Lock()
 	entry := r.retained[instance]
 	var receipt *EC2VMProbeLaunch
@@ -431,7 +432,9 @@ func (r *EC2InstanceRuntime) DialInstance(ctx context.Context, region, instance 
 	}
 	allowed := false
 	if err = network.Transact(ctx, func(s EC2NetworkSnapshot) error {
-		allowed = s.AllowsIngress(descriptor.Config.NIC.LocalIP, int(port))
+		if allowed = s.AllowsIngress(descriptor.Config.NIC.LocalIP, int(port)); source != nil {
+			allowed = s.AllowsPrivateIngress(*source, int(port))
+		}
 		return nil
 	}); err != nil {
 		return nil, err
@@ -440,9 +443,12 @@ func (r *EC2InstanceRuntime) DialInstance(ctx context.Context, region, instance 
 		return nil, ErrInstancePortClosed
 	}
 	receipt.mu.Lock()
-	attachment := receipt.attachment
+	attachment, resource := receipt.attachment, receipt.resource
 	receipt.mu.Unlock()
-	return attachment.Dial(ctx, port)
+	if source == nil {
+		return attachment.Dial(ctx, port, nil)
+	}
+	return attachment.Dial(ctx, port, resource.fromVPC(*source))
 }
 func (r *EC2InstanceRuntime) Seal(ctx context.Context, region, stackID, instance string) error {
 	r.mu.Lock()
