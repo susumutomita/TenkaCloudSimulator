@@ -371,7 +371,7 @@ concurrency:
     steps:
       - uses: actions/checkout@V
         with:
-          ssh-key: ${{ secrets.RELEASE_TAG_KEY }}
+          persist-credentials: false
       - uses: actions/download-artifact@V
         with:
           name: simulator-release-${{ github.sha }}
@@ -386,7 +386,7 @@ concurrency:
           set -euo pipefail
           python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
           if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
-            git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
           fi
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           cd release
@@ -417,7 +417,8 @@ concurrency:
         text = re.sub(r'(?m)^( +timeout-minutes: )\d+$', r'\1N', '\n'.join(lines) + '\n')
         text = re.sub(r'(?m)^( +(?:- )?uses: actions/[\w-]+@)v\d+(?:\.\d+)*$', r'\1V', text)
         self.assertEqual([line for line in lines if re.match(r'\S', line)],
-                         ['name: Release standalone simulator', 'on:', 'permissions:', 'concurrency:', 'jobs:'])
+                         ['name: Release standalone simulator', "run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}",
+                          'on:', 'permissions:', 'concurrency:', 'jobs:'])
         head, jobs = text.split('\njobs:\n')
         self.assertIn('\n' + self.RELEASE_ON, head)
         self.assertEqual(re.findall(r'(?m)^  \w+:$', head), ['  workflow_dispatch:'])
@@ -434,7 +435,6 @@ concurrency:
         # go on after a failed command.
         self.assertIn('    permissions:\n      actions: read\n    steps:\n', job['permit'])
         self.assertEqual(text.count('permissions'), 3)
-        self.assertEqual(text.count('secrets.'), 1)
         self.assertNotIn('defaults', text)
         self.assertNotIn('continue-on-error', text)
 
@@ -477,9 +477,8 @@ concurrency:
                 ('publication of every manual run', publish_if, approval),
                 ('publication without the approval', approval, ''),
                 ('publication by a pushed tag', '  workflow_dispatch:\n', "  push:\n    tags: ['v*']\n  workflow_dispatch:\n"),
-                ('key for tags in the build', '          RELEASE_VERSION:', '          KEY: ${{ secrets.RELEASE_TAG_KEY }}\n          RELEASE_VERSION:'),
                 ('approval not checked first', '  build:\n    needs: permit\n', '  build:\n'),
-                ('tag moved', '            git push origin "$GITHUB_SHA', '            git push --force origin "$GITHUB_SHA'),
+                ('tag moved', '            gh api "repos/$GH_REPO/git/refs" -f', '            gh api -X PATCH "repos/$GH_REPO/git/refs" -f'),
                 ('publication after a failure', publish_if, publish_if.replace('\n', ' && !cancelled()\n', 1))]:
             with self.subTest(name):
                 self.assertEqual(workflow.count(before), 1)
@@ -502,15 +501,14 @@ concurrency:
             shell = ['bash', '-e', '-o', 'pipefail', '-c', 'gh() { printf %s "$ANSWER"; }\n' + script]
             return subprocess.run(shell, env=env, capture_output=True).returncode == 0
 
-        def environment(reviewers=('owner',), bypass=False, prevented=False):
-            return {'can_admins_bypass': bypass, 'protection_rules': [
+        def environment(reviewers=('owner',), prevented=False):
+            return {'protection_rules': [
                 {'type': 'branch_policy'},
                 {'type': 'required_reviewers', 'prevent_self_review': prevented,
                  'reviewers': [{'reviewer': {'login': login}} for login in reviewers]}]}
         self.assertTrue(permits(environment()))
         self.assertFalse(permits(environment(), 'refs/heads/change'))
-        for answer in ({'message': 'Not Found'}, {'can_admins_bypass': False, 'protection_rules': []},
-                       environment(bypass=True), environment(prevented=True),
+        for answer in ({'message': 'Not Found'}, {'protection_rules': []}, environment(prevented=True),
                        environment(['other']), environment(['owner', 'other'])):
             with self.subTest(answer=answer):
                 self.assertFalse(permits(answer))

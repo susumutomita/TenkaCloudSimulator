@@ -10,7 +10,7 @@ the resulting statically linked executable does not require them at runtime.
 
 The release candidate (`release.yml`: five builds and native starts) and the Battle rehearsal
 on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50 minutes) run by hand only, and
-[only the owner can publish a candidate](releases.md#who-can-release). The Sakura SDK acceptance runs for changes to that provider.
+[publishing a candidate needs the approval of the owner](releases.md#the-approval). The Sakura SDK acceptance runs for changes to that provider.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
@@ -120,7 +120,7 @@ exact-head runs count as verified. Official Google/Azure storage SDK acceptance 
 against local CLIs with pinned development dependencies and documented transport
 limits; native HTTP and browser proof must not be labelled official SDK compatibility.
 
-The `service-scripts` job of a manual run starts every other
+The `service-scripts` job of a manual run, and so of a release, starts every other
 end-to-end script: `test/e2e/service_scripts.py` runs each Python file of `test/e2e`
 against one build, three at a time, each for at most 300 seconds. It leaves out the
 modules that other scripts import, the scripts that a workflow, `make e2e`,

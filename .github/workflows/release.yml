@@ -1,4 +1,5 @@
 name: Release standalone simulator
+run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
 # A pushed tag starts nothing: only a manual run publishes, after the owner approved it.
 on:
   workflow_dispatch:
@@ -34,12 +35,11 @@ jobs:
           }
           # For a job that names a missing environment, GitHub makes one that asks nobody.
           gh api "repos/$GITHUB_REPOSITORY/environments/release" | jq --exit-status '
-            .can_admins_bypass == false and
             [.protection_rules[] | select(.type == "required_reviewers")
               | .prevent_self_review, .reviewers[].reviewer.login] == [false, env.GITHUB_REPOSITORY_OWNER]
           ' > /dev/null || {
             echo "The environment release does not ask $GITHUB_REPOSITORY_OWNER, and nobody else, before a release." >&2
-            echo "Set it up as docs/releases.md says under \"Who can release\"." >&2
+            echo "Set it up as docs/releases.md says under \"The approval\"." >&2
             exit 1
           }
   validate:
@@ -111,7 +111,7 @@ jobs:
         run: |
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
-  # Waits until the owner approves it on GitHub. Only then can it read the key that makes a tag.
+  # Waits until the owner approves it on GitHub.
   publish:
     if: inputs.publish
     environment: release
@@ -123,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ssh-key: ${{ secrets.RELEASE_TAG_KEY }}
+          persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
           name: simulator-release-${{ github.sha }}
@@ -140,7 +140,7 @@ jobs:
           # The tag is made only now that every check has passed. One that exists stays, and must
           # name this commit below.
           if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
-            git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
           fi
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           cd release

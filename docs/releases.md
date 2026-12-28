@@ -2,7 +2,7 @@
 
 A manual run of `release.yml` on `main` runs the complete existing CI workflow
 (including browser/SDK, coverage, security and bounded formal checks) and builds
-artifacts. With `publish` selected it then waits for [the approval of the owner](#who-can-release),
+artifacts. With `publish` selected it then waits for [the approval of the owner](#the-approval),
 creates the `vX.Y.Z` tag and publishes the artifacts to a GitHub Release. Without
 `publish` it builds reviewable candidates only, on any branch. Prerelease suffixes produce
 prereleases. The separate publication job alone has `contents: write`. Publication also
@@ -22,26 +22,21 @@ releases are never overwritten; a retry after publication must be reviewed.
 The initial proposed stable version is `v0.1.0`; it is not a published release.
 Do not select `publish` without explicit authorization for that version/source.
 
-## Who can release
+## The approval
 
-Only the owner of the repository. Anyone who may write to it, a program included,
-can start the workflow, but it publishes nothing until the owner opens the run, compares
-version and commit, and presses *Review deployments*, *release*, *Approve and deploy*.
-GitHub waits 30 days for that, but the built artifacts are kept for 14. While a run waits,
-the next one on `main` does not start; *Reject* ends it without a tag.
+Anyone who may write to the repository, a program included, can start the workflow. It
+publishes only after the owner has opened the run, compared version and commit, and pressed
+*Review deployments*, *release*, *Approve and deploy*. GitHub waits 30 days for that, but the
+built artifacts are kept for 14. While a run waits, the next one on `main` does not
+start; *Reject* ends it without a tag.
 
-These settings of the repository do that. The workflow refuses to publish if the
-first one is missing.
+This needs one setting: in *Settings*, *Environments*, the environment `release` has the
+owner as its only *required reviewer*. *Prevent self-review* stays off, because the owner
+starts the run as well. Without that setting, the workflow refuses to publish.
 
-| Where | What |
-| --- | --- |
-| *Settings*, *Environments*, `release` | The owner is the only required reviewer. *Prevent self-review* is off, because the owner starts the run as well. *Allow administrators to bypass* is off. Only the branch `main` may use it |
-| *Settings*, *Rules*, a ruleset for all tags | Nobody creates, moves or deletes a tag. Only *Deploy keys* may bypass it |
-| *Settings*, *Deploy keys* | One key with write access. Its private half is the secret `RELEASE_TAG_KEY` of the environment `release`, and nowhere else. A second key with write access could make tags too |
-| *Settings*, *General*, *Releases* | Published releases are immutable |
-
-They do not stop a program that is signed in as the owner with full access, such as
-`gh` on the owner's own computer: it can approve a run or change these settings.
+The approval guards this workflow and nothing else. Whoever may write to the repository
+can still make a tag and a release directly, past it. And a program that is signed in as the
+owner with full access, such as `gh` on the owner's own computer, can approve a run.
 
 ## Asset contract
 
@@ -136,7 +131,7 @@ and smoke-test each platform where possible. Review the normal CI and formal
 workflow for the exact source commit; the release workflow reuses CI rather than replacing its gates. Never move an existing tag. Publication checks the
 remote tag (including annotated tags) against the built source before draft
 creation, again before making it public and once more afterwards. This detects observed tag movement;
-the [ruleset for tags](#who-can-release) prevents it. If only the last
+repository tag protections remain an operator responsibility. If only the last
 check fails, the release is already public and a rerun cannot repair it: check
 the tag by hand, and return the release to draft if the tag is wrong.
 Upload the six files together to the matching GitHub Release only after approval.
