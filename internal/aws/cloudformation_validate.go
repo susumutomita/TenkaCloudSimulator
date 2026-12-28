@@ -123,7 +123,7 @@ func supportedStackResourceType(kind string) bool {
 	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", stackManagedPolicy, "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
 		return true
 	default:
-		return stackAPIKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
+		return stackAPIKind(kind) || stackELBKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
 	}
 }
 

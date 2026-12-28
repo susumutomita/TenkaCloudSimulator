@@ -2,25 +2,26 @@
 
 ## Contract
 
-Thirteen Elastic Load Balancing v2 Query/XML operations (`Version=2015-12-01`)
+Sixteen Elastic Load Balancing v2 Query/XML operations (`Version=2015-12-01`)
 are served at the regional root endpoint: CreateLoadBalancer,
 DescribeLoadBalancers, DeleteLoadBalancer, CreateTargetGroup,
 DescribeTargetGroups, ModifyTargetGroup, DeleteTargetGroup, RegisterTargets,
-DeregisterTargets, DescribeTargetHealth, CreateListener, DescribeListeners and
-DeleteListener. Every other official ELBv2 operation, and the Classic Load
+DeregisterTargets, DescribeTargetHealth, CreateListener, DescribeListeners,
+DeleteListener, DescribeTags, AddTags and RemoveTags. Every other official ELBv2 operation, and the Classic Load
 Balancer API (`2012-06-01`), returns `InvalidAction`. Requests are routed by
 `X-Simulator-Service: elasticloadbalancing` or a dummy `TCSIM` SigV4 scope for
 `elasticloadbalancing`; signatures are not verified. Every field must be
-consumed by the operation: unknown or unsupported fields, such as `Tags`,
+consumed by the operation: unknown or unsupported fields, such as
 `SubnetMappings`, `SslPolicy` or `Include`, return `ValidationError` instead of
 being ignored. State is provider-owned SQLite, one database per team process.
 
 The supported slice is an Application Load Balancer whose HTTP listeners
 either return a fixed response or forward to one target group holding one
-Python Lambda function. That is the only target with a real bounded backend in
-this simulator. A Network Load Balancer can stand in front of such an Application
-Load Balancer ([below](#network-load-balancers)). Instance and IP targets need
-networking that the simulator does not have and return `InvalidConfigurationRequest`.
+Python Lambda function or one [local virtual machine](#instance-targets). A
+Network Load Balancer can stand in front of such an Application Load Balancer
+([below](#network-load-balancers)). IP targets return `InvalidConfigurationRequest`.
+A [CloudFormation stack](#cloudformation) can declare the load balancer, its
+target group and its listeners.
 
 ## Resources
 
@@ -30,8 +31,8 @@ Open **Elastic Load Balancing** in the AWS Console and choose the region of
 your load balancer. Filter by its exact name or load another page. Its detail
 view reads the saved VPC, subnet IDs and Availability Zones, security groups,
 listeners and linked target groups. Older ID-only placements display the
-available IDs. Under a linked Lambda target group, the Console shows the
-registered function, target state and reason returned by `DescribeTargetHealth`.
+available IDs. Under a linked target group, the Console shows the registered
+function or instance, target state and reason returned by `DescribeTargetHealth`.
 
 Edit **Health check path** to submit one `ModifyTargetGroup` request for that
 group. Saving requires the named target-group action on its ARN and the
@@ -47,7 +48,7 @@ observe the actual response. [ModifyTargetGroup](https://docs.aws.amazon.com/ela
 ## Use the API reference
 
 After signing in, open **API Reference → Shared AWS JSON/Query endpoint**.
-Select `application/x-www-form-urlencoded` and one of the thirteen **ELBv2**
+Select `application/x-www-form-urlencoded` and one of the sixteen **ELBv2**
 examples. In **Test Request**, select the `elasticloadbalancing` value for
 `X-Simulator-Service`, clear `X-Amz-Target`, and choose the region that
 contains your resources. Include the form fields for that operation. All
@@ -70,7 +71,8 @@ ARNs of your disposable resources, removing listeners before target groups.
   The simulator's VPC creation has no default security group. A missing subnet
   returns `SubnetNotFound`. Repeated zones, mixed VPCs and CloudFormation-owned
   subnets return `InvalidSubnet`. An unknown, omitted, foreign or stack-owned
-  security group returns `InvalidSecurityGroup`.
+  security group returns `InvalidSecurityGroup`. A load balancer that a stack
+  declares uses the subnets and groups of that stack instead.
 
   Create and Describe report the saved `VpcId` and each `SubnetId` with its
   actual `ZoneName`. The placement and dependency rows commit together. EC2
@@ -87,7 +89,7 @@ ARNs of your disposable resources, removing listeners before target groups.
   traffic decisions and external reachability are outside its scope. An
   identical create returns the existing resource; different settings for the
   same name return `DuplicateLoadBalancerName`.
-- **Target groups** use `TargetType=lambda` (`alb`: see below). `Protocol`, `Port`, `VpcId`,
+- **Target groups** use `TargetType=lambda` (`instance` and `alb`: see below). `Protocol`, `Port`, `VpcId`,
   `ProtocolVersion`, `HealthCheckProtocol`, `HealthCheckPort` and
   `IpAddressType` do not apply and are refused. Lambda defaults: health checks
   disabled, path `/`, interval 35 s (5–300), timeout 30 s (2–120, smaller than
@@ -96,7 +98,11 @@ ARNs of your disposable resources, removing listeners before target groups.
   health settings; re-applying identical settings is not a change. A target group is used by at most one load balancer
   (`TargetGroupAssociationLimit`); one in use by a listener cannot be deleted
   (`ResourceInUse`). Deleting a missing target group or load balancer succeeds.
-- **Targets** are one unqualified same-region Lambda function ARN per target
+- **Tags** can be given to load balancers, target groups and listeners when they are
+  created, and changed later: up to 50 for each, without the `aws:` prefix. A create
+  request that returns an existing resource leaves the tags of that one alone. A tag
+  call names up to 20 resources and changes all of them or none.
+- **Targets** of a `lambda` group are one unqualified same-region Lambda function ARN per target
   group (`TooManyTargets` otherwise). `AvailabilityZone` may only be `all`;
   ports are refused. The function must exist (`InvalidTarget`) and its resource
   policy must allow `elasticloadbalancing.amazonaws.com` to call
@@ -123,6 +129,54 @@ Local limits: 50 load balancers and 100 target groups per region, 10 listeners
 per load balancer, one target per target group, 64 KiB Query requests. These
 are exercise limits, not AWS quotas.
 
+## Instance targets
+
+`CreateTargetGroup` without `TargetType`, or with `TargetType=instance`, stores a
+group of `Protocol=HTTP` (`ProtocolVersion` HTTP1) with a `Port` and the `VpcId` of
+the instance. `RegisterTargets` takes one [virtual machine](cloudformation-rest.md#local-vpc-state-and-configured-instance-lifecycle)
+of a stack in that VPC by its ID, with an optional `Port` in place of the one of the
+group. `InvalidTarget` is the answer for any other instance.
+
+- The load balancer connects to the instance from its own network interface: the
+  fifth host address of its subnet in the Availability Zone of the instance (or of
+  its first subnet), for example `10.99.1.5`, with the security groups of the load
+  balancer. The security groups of the instance decide by that interface and never
+  by the address of the client. A rule can therefore name the group of the load
+  balancer as its source, or the range of the subnet. If no rule opens the port,
+  the answer is 504 at once, without the wait of a dropped packet.
+- The program in the instance sees the address of the local host, `198.51.100.2`,
+  as its peer. Use `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Port`,
+  which the load balancer sets, for the client. `X-Amzn-Trace-Id` is not added.
+- Health checks are always on and use the port of the target. Defaults: path `/`,
+  interval 30 s, timeout 5 s, 5 healthy and 2 unhealthy results, code 200. Each one is a real request with the
+  user agent `ELB-HealthChecker/2.0` and the private address and port as `Host`. A
+  port that is closed or silent counts as `Target.Timeout`, a refused connection as
+  `Target.FailedHealthChecks`.
+- Only a load balancer of the [same stack](#cloudformation) reaches the instance: one
+  that `CreateLoadBalancer` makes cannot use the subnets of a stack.
+- The [ports and limits of an instance](start.md#the-instance-and-its-public-ports)
+  apply: 80, 8080 and up to six more ports that a rule opens as a single port, eight seconds for an exchange (also when `HealthCheckTimeoutSeconds` is longer), and an
+  answer of at most 512 KiB. Longer answers, and answers that change the protocol
+  such as WebSocket, are 502. An instance that does not run is 503, and one that does
+  not answer in time is 504.
+- The security groups of the load balancer itself filter nothing: whoever can use
+  this simulator reaches its listeners.
+
+## CloudFormation
+
+A stack can declare `AWS::ElasticLoadBalancingV2::LoadBalancer`, `TargetGroup` and
+`Listener`. Their properties are the members of the create requests above and have
+the same limits. A load balancer uses subnets and security groups of its own stack.
+`Targets` of a target group takes one instance; register a Lambda function or a load
+balancer through the API. Without `Name`, the name is made of the stack name, the
+logical ID and a unique end. `Ref` is the ARN. `Fn::GetAtt` knows `DNSName`,
+`LoadBalancerArn`, `LoadBalancerFullName` and `LoadBalancerName` of a load balancer,
+`TargetGroupArn`, `TargetGroupFullName` and `TargetGroupName` of a target group, and
+`ListenerArn` of a listener. The caller needs the same actions as for the API.
+
+The local order is that of the declarations: the load balancer can be complete before
+the program in the instance answers. Until then the target is `initial` or `unhealthy`.
+
 ## Network Load Balancers
 
 `CreateLoadBalancer` with `Type=network` stores a Network Load Balancer in one to
@@ -142,7 +196,8 @@ for example behind an [AWS PrivateLink](aws-privatelink.md) endpoint service.
   Balancer: its listener's fixed response or its Lambda function answers.
 - A request to `/_elb/{region}/{network-load-balancer-name}/{port}/{path}` reaches
   the Application Load Balancer, which answers. The simulator carries HTTP requests
-  only: there is no raw TCP connection, and UDP, TLS, QUIC, instance and IP targets,
+  only: there is no raw TCP connection, and UDP, TLS, QUIC, instance and IP targets
+  of a Network Load Balancer,
   Elastic IP addresses and proxy protocol are refused.
 
 ## Data plane
@@ -160,8 +215,8 @@ optional. If the route tables of the VPC send the traffic of its internet gatewa
 to a firewall endpoint, [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer)
 decides first whether a request to an internet-facing load balancer arrives.
 
-A fixed-response listener returns its status and body. A forward listener
-invokes the registered function with the documented Lambda-target event
+A fixed-response listener returns its status and body. A forward listener passes the
+request to the [registered instance](#instance-targets), or invokes the registered function with the documented Lambda-target event
 (`requestContext.elb.targetGroupArn`, `httpMethod`, `path`,
 `queryStringParameters`, `headers`, `body`, `isBase64Encoded`) with
 multi-value headers disabled: duplicate names keep the last value and query
@@ -190,12 +245,16 @@ type is replaced, so exercise output never runs on the console origin.
 
 ## Health checks
 
+This section is about Lambda targets; [instance targets](#instance-targets) get HTTP
+requests on the same schedule and move between the same states.
+
 When a health-enabled target group is used by a listener and has a registered
 function, the process invokes the function with the documented health check
 event (`GET` of `HealthCheckPath`, `user-agent: ELB-HealthChecker/2.0`) every
 `HealthCheckIntervalSeconds`, measured from the start of its previous check,
 one check at a time. A check succeeds when the
-response status matches the matcher. Consecutive results move the target
+response status matches the matcher. The first passed check makes a new target
+`healthy`; after that, consecutive results as many as the thresholds move it
 between `initial` (`Elb.InitialHealthChecking`), `healthy` and `unhealthy`
 with `Target.ResponseCodeMismatch` ("Health checks failed with these codes:
 [N]"), `Target.Timeout` (no answer within `HealthCheckTimeoutSeconds` when
@@ -229,11 +288,12 @@ resources follow the service authorization reference:
 | CreateLoadBalancer, DeleteLoadBalancer, CreateListener | `arn:aws:elasticloadbalancing:REGION:000000000000:loadbalancer/app/NAME/ID`, or `loadbalancer/net/NAME/ID` for a Network Load Balancer (an idempotent create uses the existing ARN) |
 | CreateTargetGroup, ModifyTargetGroup, DeleteTargetGroup, RegisterTargets, DeregisterTargets | `arn:aws:elasticloadbalancing:REGION:000000000000:targetgroup/NAME/ID` |
 | DeleteListener | `arn:aws:elasticloadbalancing:REGION:000000000000:listener/app/LB-NAME/LB-ID/ID` or `listener/net/…` |
-| DescribeLoadBalancers, DescribeTargetGroups, DescribeListeners, DescribeTargetHealth | `*` |
+| AddTags, RemoveTags | The ARN of each named resource |
+| DescribeLoadBalancers, DescribeTargetGroups, DescribeListeners, DescribeTargetHealth, DescribeTags | `*` |
 
 All mutation authorization completes before persistence and each mutation
-commits atomically. Tags are refused, so the dependent
-`elasticloadbalancing:AddTags` permission is never needed. Identity selection
+commits atomically. A create request with `Tags` also needs
+`elasticloadbalancing:AddTags` on the new resource. Identity selection
 is not authentication or team isolation: hosts allocate a separate process,
 SQLite database and token authority per team.
 
@@ -243,15 +303,17 @@ SQLite database and token authority per team.
 |---|---|---|
 | AWS Lambda (functions, resource policies, execution role, SDK bridge) | Required for forward targets and health checks | Implemented; reused unchanged except the ELB service principal |
 | Amazon VPC subnets and security groups (#56) | Required for new regional ALB placement | Verified native subnet zones and explicit security groups in one VPC; deletion follows stored dependencies. |
-| Amazon EC2 instances, IP targets | Instance/IP target types | Not implemented; refused |
+| Amazon EC2 instances | Instance targets | One virtual machine of a stack, on a host with the VM runtime |
+| IP targets | IP target type | Not implemented; refused |
 | AWS Certificate Manager | HTTPS listeners | Not used; HTTPS refused |
 | AWS WAF, Route 53 alias records, S3 access logs, CloudWatch metrics | Optional integrations | Not connected |
-| CloudFormation `AWS::ElasticLoadBalancingV2::*` | Optional provisioning | Not supported |
+| CloudFormation `AWS::ElasticLoadBalancingV2::*` | Optional provisioning | Load balancer, target group and listener |
 
 ## References
 
 - [Elastic Load Balancing API Reference](https://docs.aws.amazon.com/elasticloadbalancing/latest/APIReference/Welcome.html); the operation, shape, error code and HTTP status contract was fixed from the official botocore 1.41.6 `elbv2/2015-12-01` model already pinned by this repository.
 - [Lambda functions as targets](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html): event, response, permission and health check behavior.
+- [Register targets with a target group](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-register-targets.html) and [target security groups](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-register-targets.html#target-security-groups): instance IDs, ports and the group of the load balancer as the source of a rule.
 - [Target group health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html): states, reason codes and fail-open routing.
 - [Actions, resources and condition keys for Elastic Load Balancing V2](https://docs.aws.amazon.com/service-authorization/latest/reference/list_elb-v2.html).
 - [Elastic Load Balancing endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/elb.html).

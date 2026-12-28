@@ -30020,7 +30020,7 @@
       "format": "esm"
     },
     "src/ec2-response.mjs": {
-      "bytes": 17952,
+      "bytes": 18475,
       "imports": [
         {
           "path": "src/ec2-ipv4-route-prefix.mjs",
@@ -30909,7 +30909,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-security-groups.jsx": {
-      "bytes": 26203,
+      "bytes": 26253,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31386,7 +31386,7 @@
       "format": "esm"
     },
     "src/elb.mjs": {
-      "bytes": 7676,
+      "bytes": 7821,
       "imports": [],
       "format": "esm"
     },
@@ -33933,7 +33933,7 @@
       "format": "esm"
     },
     "src/elb.jsx": {
-      "bytes": 11034,
+      "bytes": 11026,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63981,7 +63981,7 @@
           "bytesInOutput": 712
         },
         "src/ec2-response.mjs": {
-          "bytesInOutput": 9774
+          "bytesInOutput": 10107
         },
         "src/ec2-vpc-tags.mjs": {
           "bytesInOutput": 4623
@@ -64053,7 +64053,7 @@
           "bytesInOutput": 5133
         },
         "src/ec2-vpc-security-groups.jsx": {
-          "bytesInOutput": 24004
+          "bytesInOutput": 24036
         },
         "src/ec2-security-group-tags.mjs": {
           "bytesInOutput": 3530
@@ -64092,7 +64092,7 @@
           "bytesInOutput": 3379
         },
         "src/elb.mjs": {
-          "bytesInOutput": 4588
+          "bytesInOutput": 4657
         },
         "src/ec2-vpc-delete.mjs": {
           "bytesInOutput": 9088
@@ -64209,7 +64209,7 @@
           "bytesInOutput": 3123
         },
         "src/elb.jsx": {
-          "bytesInOutput": 9271
+          "bytesInOutput": 9263
         },
         "src/autoscaling-plans.jsx": {
           "bytesInOutput": 11478
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5743681
+      "bytes": 5744107
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -260,6 +260,7 @@ type elbTGWire struct {
 	TargetGroupArn             string
 	TargetGroupName            string
 	Protocol                   string `xml:",omitempty"`
+	ProtocolVersion            string `xml:",omitempty"`
 	Port                       int    `xml:",omitempty"`
 	VpcId                      string `xml:",omitempty"`
 	HealthCheckProtocol        string `xml:",omitempty"`
@@ -329,7 +330,10 @@ func elbLBOut(lb ELBLoadBalancer) elbLBWire {
 func elbTGOut(tg ELBTargetGroup) elbTGWire {
 	h := tg.Health
 	out := elbTGWire{TargetGroupArn: tg.ARN, TargetGroupName: tg.Name, HealthCheckEnabled: h.Enabled, HealthCheckIntervalSeconds: h.Interval, HealthCheckTimeoutSeconds: h.Timeout, HealthyThresholdCount: h.Healthy, UnhealthyThresholdCount: h.Unhealthy, HealthCheckPath: h.Path, LoadBalancerArns: tg.LoadBalancerARNs, TargetType: "lambda"}
-	if tg.Type == elbTargetALB {
+	switch tg.Type {
+	case elbTargetInstance:
+		out.TargetType, out.Protocol, out.ProtocolVersion, out.Port, out.VpcId, out.HealthCheckProtocol, out.HealthCheckPort = tg.Type, "HTTP", "HTTP1", tg.Port, tg.VPCID, "HTTP", "traffic-port"
+	case elbTargetALB:
 		out.TargetType, out.Protocol, out.Port, out.VpcId, out.HealthCheckProtocol, out.HealthCheckPort = tg.Type, "TCP", tg.Port, tg.VPCID, "HTTP", "traffic-port"
 	}
 	out.Matcher.HTTPCode = h.Matcher

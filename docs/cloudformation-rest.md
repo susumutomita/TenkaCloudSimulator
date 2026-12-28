@@ -283,7 +283,9 @@ no full Battle support on its own.
 
 The bounded network subset is IPv4 VPC/Subnet, InternetGateway and attachment,
 RouteTable, an explicit `0.0.0.0/0` gateway route and subnet association, and TCP
-CIDR ingress SecurityGroup rules. These are actual owned SQLite resources, not
+ingress SecurityGroup rules from a CIDR block or from another group of the stack
+(`SourceSecurityGroupId`). `SecurityGroupEgress` can only be the default rule, all
+traffic to `0.0.0.0/0`, because nothing filters outbound traffic. These are actual owned SQLite resources, not
 host network or AWS provisioning. Network-only stacks remain atomic. Unsupported
 resource properties, IPv6, other route targets and non-TCP rules are rejected.
 
@@ -295,6 +297,9 @@ IAM admission checks the concrete image, instance, subnet, security groups and
 implicit local NIC/root-disk resource identities, plus the profile's actual role
 via `iam:PassRole`; tags require `ec2:CreateTags`. Implicit NIC/disk identities do
 not expose independent EC2 management APIs.
+
+A stack can put an [Application Load Balancer](elb.md#cloudformation) in front of
+its instance.
 
 Creation first commits `CREATE_IN_PROGRESS`, then obtains actual backend readiness
 outside SQL. Only the same still-live stack incarnation may become

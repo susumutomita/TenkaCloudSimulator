@@ -1,5 +1,5 @@
 ------------------------ MODULE ELBTargetLifecycle ------------------------
-\* Finite abstraction of one load balancer, one Lambda target group, one
+\* Finite abstraction of one load balancer, one target group, one
 \* forward listener and one registration per team database. Health checks
 \* snapshot the epoch, run without state, and record only for that epoch.
 EXTENDS Integers

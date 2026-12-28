@@ -71,7 +71,7 @@ export function elbClient(request, region) {
   }
   function targetGroup(node) {
     const enabled = value(node, 'HealthCheckEnabled'), path = value(node, 'HealthCheckPath');
-    if (!['true','false'].includes(enabled) || !validHealthPath(path) || !['lambda','alb'].includes(value(node, 'TargetType'))) invalid();
+    if (!['true','false'].includes(enabled) || !validHealthPath(path) || !['lambda','alb','instance'].includes(value(node, 'TargetType'))) invalid();
     const parents = members(node, 'LoadBalancerArns');
     if (parents.length > 1) invalid();
     const parent = parents[0]?.textContent ?? '';
@@ -129,9 +129,10 @@ export function elbClient(request, region) {
         call('DescribeTargetHealth', {TargetGroupArn: arn}, signal),
       ]);
       const health = members(targets,'TargetHealthDescriptions').map(item => {
-        const id = value(child(item, 'Target'), 'Id'), result = child(item, 'TargetHealth');
-        if (!id.startsWith('arn:aws:lambda:' + region + ':000000000000:function:') && !id.startsWith(prefix + 'loadbalancer/app/')) invalid();
-        return {id, state: value(result,'State'), reason: value(result,'Reason',true)};
+        const target = child(item, 'Target'), id = value(target, 'Id'), result = child(item, 'TargetHealth');
+        const instance = /^i-[0-9a-f]{17}$/.test(id);
+        if (!instance && !id.startsWith('arn:aws:lambda:' + region + ':000000000000:function:') && !id.startsWith(prefix + 'loadbalancer/app/')) invalid();
+        return {id: instance ? id + ':' + value(target, 'Port') : id, state: value(result,'State'), reason: value(result,'Reason',true)};
       });
       return {...group, health};
     },

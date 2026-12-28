@@ -115,7 +115,7 @@ func TestStackIntrinsicYAMLAndJSONForms(t *testing.T) {
 	}{
 		{`!Select [0, !GetAZs ""]`, "us-east-1a"},
 		{`Fn::Select: [0, {Fn::GetAZs: {Ref: 'AWS::Region'}}]`, "us-east-1a"},
-		{`!GetAZs {Ref: Region}`, []any{"eu-west-1a"}},
+		{`!GetAZs {Ref: Region}`, []any{"eu-west-1a", "eu-west-1b", "eu-west-1c"}},
 		{`{"Fn::Select":[1,["a","b"]]}`, "b"},
 		{`!Select [!Ref Index, [a,b]]`, "b"},
 		{`!Select [0, [{plain: value}]]`, map[string]any{"plain": "value"}},
@@ -138,7 +138,7 @@ func TestStackIntrinsicYAMLAndJSONForms(t *testing.T) {
 	for _, region := range Regions {
 		for _, arg := range []any{region, "", map[string]any{"Ref": "AWS::Region"}} {
 			got, err := resolve(map[string]any{"Fn::GetAZs": arg}, map[string]string{"AWS::Region": region}, nil)
-			if err != nil || !reflect.DeepEqual(got, []any{region + "a"}) {
+			if err != nil || !reflect.DeepEqual(got, []any{region + "a", region + "b", region + "c"}) {
 				t.Fatal(region, got, err)
 			}
 		}

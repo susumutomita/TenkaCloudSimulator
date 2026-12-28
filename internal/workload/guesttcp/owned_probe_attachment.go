@@ -124,7 +124,11 @@ const DialLifetime = guestnet.MaxProbeSessionLifetime - 2*time.Second
 //
 // A session that is revoked in the middle of a frame ends the whole NIC. So
 // neither ctx nor time revokes it: both close the exchange in the normal way.
-func (h *OwnedProbeAttachment) Dial(ctx context.Context, port uint16) (net.Conn, error) {
+//
+// opened, when given, gets the client port of the exchange before its first frame
+// and returns what to do after its last one: the owner can then tell its frames
+// from those of other clients.
+func (h *OwnedProbeAttachment) Dial(ctx context.Context, port uint16, opened func(client uint16) (closed func())) (net.Conn, error) {
 	if h == nil || h.transport == nil {
 		return nil, ErrOwnedProbeSession
 	}
@@ -140,6 +144,10 @@ func (h *OwnedProbeAttachment) Dial(ctx context.Context, port uint16) (net.Conn,
 	}
 	if err != nil {
 		return nil, err
+	}
+	if opened != nil {
+		closed := opened(exchange.session.Route().LocalPort)
+		go func() { <-exchange.done; closed() }()
 	}
 	time.AfterFunc(DialLifetime, func() { _ = exchange.Close() })
 	stop := context.AfterFunc(ctx, func() { _ = exchange.Close() })

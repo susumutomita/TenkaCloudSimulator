@@ -206,7 +206,8 @@ python3 test/battle/exercise.py --binary "$PWD/dist/tenkacloud-simulator" --bund
 
 It checks that each `--get` answered 200 once through its published port, and the
 cleanup. It does not see whether the start script ended without an error, so name a
-page that only a finished start answers. It does not play the exercise or score it.
+page that only a finished start answers. `--get alb:80/healthz` asks through the load
+balancer of the stack instead, for an instance that admits nobody else. It does not play the exercise or score it.
 The `battle-hosts` workflow does both steps on a GitHub
 runner when it is started with the input `exercise`. Its log and files are public,
 so give it made-up parameters only.

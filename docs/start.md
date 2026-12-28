@@ -227,7 +227,8 @@ sees the DNS name and port as `Host` and `198.51.100.2` as the client. Reachable
 are 80, 8080 and up to six more ports that a security group of the instance opens
 as a single TCP port, and only while a rule allows that client address. A closed
 port answers 504, as a dropped packet would end; a port without a listener
-answers 502.
+answers 502. An [Application Load Balancer](elb.md#instance-targets) of the stack
+can stand in front of the instance and reach ports that only its security group opens.
 
 A request may have 256 KiB, an answer 512 KiB, and one exchange eight seconds and
 about 4,000 packets. An instance takes seven connections at once, 1,024 in four

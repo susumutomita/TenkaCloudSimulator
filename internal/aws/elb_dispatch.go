@@ -176,7 +176,7 @@ type elbOperation func(s *ELBStore, r *http.Request, f *elbForm, region string, 
 
 // ELBOperations is the implemented ELBv2 subset; all other official
 // operations return InvalidAction rather than an approximate success.
-var ELBOperations = []string{"CreateLoadBalancer", "DescribeLoadBalancers", "DeleteLoadBalancer", "CreateTargetGroup", "DescribeTargetGroups", "ModifyTargetGroup", "DeleteTargetGroup", "RegisterTargets", "DeregisterTargets", "DescribeTargetHealth", "CreateListener", "DescribeListeners", "DeleteListener"}
+var ELBOperations = []string{"CreateLoadBalancer", "DescribeLoadBalancers", "DeleteLoadBalancer", "CreateTargetGroup", "DescribeTargetGroups", "ModifyTargetGroup", "DeleteTargetGroup", "RegisterTargets", "DeregisterTargets", "DescribeTargetHealth", "CreateListener", "DescribeListeners", "DeleteListener", "DescribeTags", "AddTags", "RemoveTags"}
 
 var elbOperations = map[string]elbOperation{
 	"CreateLoadBalancer":    elbCreateLoadBalancer,
@@ -192,54 +192,66 @@ var elbOperations = map[string]elbOperation{
 	"CreateListener":        elbCreateListener,
 	"DescribeListeners":     elbDescribeListeners,
 	"DeleteListener":        elbDeleteListener,
+	"DescribeTags":          elbDescribeTags,
+	"AddTags":               elbAddTags,
+	"RemoveTags":            elbRemoveTags,
 }
 
 // elbFinishFirst validates field consumption before a mutation reaches state.
 func elbFinishFirst(f *elbForm) error { return f.finish() }
 
-func elbCreateLoadBalancer(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+func elbLoadBalancerForm(f *elbForm, region string) (ELBLoadBalancer, error) {
 	lb := ELBLoadBalancer{Region: region, Scheme: "internet-facing"}
 	lb.Name, _ = f.get("Name")
 	if err := elbValidName(lb.Name, true); err != nil {
-		return nil, err
+		return lb, err
 	}
 	switch kind, _ := f.get("Type"); kind {
 	case "", "application":
 	case elbNetwork:
 		lb.Type = kind
 	default:
-		return nil, elbConfig("Only application and network load balancers are simulated.")
+		return lb, elbConfig("Only application and network load balancers are simulated.")
 	}
 	if scheme, ok := f.get("Scheme"); ok {
 		if scheme != "internet-facing" && scheme != "internal" {
-			return nil, elbErr("InvalidScheme", "Scheme must be internet-facing or internal.")
+			return lb, elbErr("InvalidScheme", "Scheme must be internet-facing or internal.")
 		}
 		lb.Scheme = scheme
 	}
 	if address, ok := f.get("IpAddressType"); ok && address != "ipv4" {
-		return nil, elbConfig("Only the ipv4 address type is simulated.")
+		return lb, elbConfig("Only the ipv4 address type is simulated.")
 	}
 	var err error
 	if lb.Subnets, err = f.strings("Subnets", 6); err != nil {
-		return nil, err
+		return lb, err
 	}
 	if len(lb.Subnets) < 2 && lb.Type != elbNetwork {
-		return nil, elbConfig("An application load balancer needs at least two subnets.")
+		return lb, elbConfig("An application load balancer needs at least two subnets.")
 	}
 	for i, subnet := range lb.Subnets {
 		if !elbSubnetPattern.MatchString(subnet) || slices.Contains(lb.Subnets[:i], subnet) {
-			return nil, elbInvalid("Subnets must be distinct subnet-xxxxxxxx IDs.")
+			return lb, elbInvalid("Subnets must be distinct subnet-xxxxxxxx IDs.")
 		}
 	}
 	if lb.SecurityGroups, err = f.strings("SecurityGroups", 5); err != nil {
-		return nil, err
+		return lb, err
 	}
 	for i, group := range lb.SecurityGroups {
 		if !elbGroupPattern.MatchString(group) || slices.Contains(lb.SecurityGroups[:i], group) {
-			return nil, elbInvalid("SecurityGroups must be distinct sg-xxxxxxxx IDs.")
+			return lb, elbInvalid("SecurityGroups must be distinct sg-xxxxxxxx IDs.")
 		}
 	}
-	if err = elbFinishFirst(f); err != nil {
+	lb.Tags, err = elbFormTags(f)
+	return lb, err
+}
+
+func elbCreateLoadBalancer(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+	lb, err := elbLoadBalancerForm(f, region)
+	if err == nil {
+		err = elbFinishFirst(f)
+	}
+	if err != nil {
 		return nil, err
 	}
 	created, err := s.CreateLoadBalancer(r.Context(), lb, authorize)
@@ -321,27 +333,37 @@ func elbRefuseInstanceFields(f *elbForm) error {
 	return nil
 }
 
-func elbCreateTargetGroup(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+func elbTargetGroupForm(f *elbForm, region string) (ELBTargetGroup, error) {
 	tg := ELBTargetGroup{Region: region}
 	tg.Name, _ = f.get("Name")
 	if err := elbValidName(tg.Name, false); err != nil {
-		return nil, err
+		return tg, err
 	}
 	var err error
 	switch kind, _ := f.get("TargetType"); kind {
 	case elbTargetALB:
 		err = elbNetworkTargetGroup(f, &tg)
+	case "", elbTargetInstance: // the default of the official operation
+		err = elbInstanceTargetGroup(f, &tg)
 	case "lambda":
 		if err = elbRefuseInstanceFields(f); err == nil {
 			tg.Health, err = elbParseHealth(f, elbDefaultHealth())
 		}
 	default:
-		err = elbConfig("Only TargetType lambda and alb are simulated; instance and ip targets need EC2/VPC networking that is not available.")
+		err = elbConfig("Only TargetType instance, lambda and alb are simulated; the simulator has no other addresses to reach.")
+	}
+	if err == nil {
+		tg.Tags, err = elbFormTags(f)
+	}
+	return tg, err
+}
+
+func elbCreateTargetGroup(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+	tg, err := elbTargetGroupForm(f, region)
+	if err == nil {
+		err = elbFinishFirst(f)
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err = elbFinishFirst(f); err != nil {
 		return nil, err
 	}
 	created, err := s.CreateTargetGroup(r.Context(), tg, authorize)
@@ -441,8 +463,9 @@ func elbDeleteTargetGroup(s *ELBStore, r *http.Request, f *elbForm, region strin
 }
 
 // elbTargets reads target descriptions. Lambda targets accept only an Id and
-// the optional AvailabilityZone value all; ports are refused. A target that is
-// an Application Load Balancer accepts only its port, which is returned.
+// the optional AvailabilityZone value all; ports are refused. An instance keeps
+// its port behind its ID. A target that is an Application Load Balancer accepts
+// only its port, which is returned.
 func elbTargets(f *elbForm, limit int) ([]string, int, error) {
 	n, err := f.count("Targets", limit)
 	if err != nil {
@@ -460,6 +483,18 @@ func elbTargets(f *elbForm, limit int) ([]string, int, error) {
 				port = n
 			}
 			result = append(result, id)
+			continue
+		}
+		if instance, own, ok := elbInstanceTarget(id); ok {
+			if own != 0 {
+				return nil, 0, elbErr("InvalidTarget", "The port of an instance is given in Port.")
+			}
+			if n, given, err := f.integer(p+"Port", 1, 65535); err != nil {
+				return nil, 0, err
+			} else if given {
+				instance = elbTargetKey(instance, n)
+			}
+			result = append(result, instance)
 			continue
 		}
 		if zone, ok := f.get(p + "AvailabilityZone"); ok && zone != "all" {
@@ -480,13 +515,16 @@ func elbRegisterTargets(s *ELBStore, r *http.Request, f *elbForm, region string,
 		return nil, err
 	}
 	if len(targets) == 0 {
-		return nil, elbInvalid("Targets must contain one Lambda function or Application Load Balancer.")
+		return nil, elbInvalid("Targets must contain one instance, Lambda function or Application Load Balancer.")
 	}
 	if len(targets) > 1 {
 		return nil, elbErr("TooManyTargets", "A target group can have only one registered target in the simulator.")
 	}
 	if err = elbFinishFirst(f); err != nil {
 		return nil, err
+	}
+	if elbInstancePattern.MatchString(targets[0]) {
+		return nil, s.changeInstanceTarget(r.Context(), elbRegisterInstance, region, arn, targets[0], authorize)
 	}
 	if elbLBARNPattern.MatchString(targets[0]) {
 		return nil, s.RegisterLoadBalancerTarget(r.Context(), region, arn, targets[0], port, authorize)
@@ -501,10 +539,13 @@ func elbDeregisterTargets(s *ELBStore, r *http.Request, f *elbForm, region strin
 		return nil, err
 	}
 	if len(targets) != 1 {
-		return nil, elbInvalid("Targets must contain one Lambda function or Application Load Balancer.")
+		return nil, elbInvalid("Targets must contain one instance, Lambda function or Application Load Balancer.")
 	}
 	if err = elbFinishFirst(f); err != nil {
 		return nil, err
+	}
+	if elbInstancePattern.MatchString(targets[0]) {
+		return nil, s.changeInstanceTarget(r.Context(), elbDeregisterInstance, region, arn, targets[0], authorize)
 	}
 	if elbLBARNPattern.MatchString(targets[0]) {
 		return nil, s.DeregisterLoadBalancerTarget(r.Context(), region, arn, targets[0], port, authorize)
@@ -537,7 +578,7 @@ func elbDescribeTargetHealth(s *ELBStore, r *http.Request, f *elbForm, region st
 	}{out}, nil
 }
 
-func elbCreateListener(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+func elbListenerForm(f *elbForm, region string) (ELBListener, error) {
 	listener := ELBListener{Region: region}
 	listener.LoadBalancerARN, _ = f.get("LoadBalancerArn")
 	protocol, _ := f.get("Protocol")
@@ -545,22 +586,30 @@ func elbCreateListener(s *ELBStore, r *http.Request, f *elbForm, region string, 
 	case "HTTP", "TCP":
 		listener.Protocol = protocol
 	case "HTTPS", "TLS", "UDP", "TCP_UDP", "GENEVE", "QUIC", "TCP_QUIC":
-		return nil, elbErr("UnsupportedProtocol", "Only HTTP listeners and the TCP listeners of Network Load Balancers are simulated; HTTPS needs certificates that this simulator does not provide.")
+		return listener, elbErr("UnsupportedProtocol", "Only HTTP listeners and the TCP listeners of Network Load Balancers are simulated; HTTPS needs certificates that this simulator does not provide.")
 	default:
-		return nil, elbInvalid("Protocol must be HTTP or TCP.")
+		return listener, elbInvalid("Protocol must be HTTP or TCP.")
 	}
 	port, ok, err := f.integer("Port", 1, 65535)
 	if err != nil {
-		return nil, err
+		return listener, err
 	}
 	if !ok {
-		return nil, elbInvalid("Port is required for a listener.")
+		return listener, elbInvalid("Port is required for a listener.")
 	}
 	listener.Port = port
-	if listener.Action, err = elbParseAction(f); err != nil {
-		return nil, err
+	if listener.Action, err = elbParseAction(f); err == nil {
+		listener.Tags, err = elbFormTags(f)
 	}
-	if err = elbFinishFirst(f); err != nil {
+	return listener, err
+}
+
+func elbCreateListener(s *ELBStore, r *http.Request, f *elbForm, region string, authorize func(string, string) error) (any, error) {
+	listener, err := elbListenerForm(f, region)
+	if err == nil {
+		err = elbFinishFirst(f)
+	}
+	if err != nil {
 		return nil, err
 	}
 	created, err := s.CreateListener(r.Context(), listener, authorize)

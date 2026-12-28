@@ -240,6 +240,18 @@ func TestVMNICTransactEnforcesDescriptorAndSecurityGroup(t *testing.T) {
 	if err = r.Transact(ctx, accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 40000, 22), nil), apply); !errors.Is(err, errGuestLease) {
 		t.Fatal("SG-denied port admitted:", err)
 	}
+	// A source inside the VPC is judged by its own address until its connection ends.
+	open := accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 41000, 80), nil)
+	for address, wanted := range map[string]error{nic.PeerIP.Next().String(): nil, "192.0.2.9": errGuestLease} {
+		closed := r.fromVPC(EC2PrivateSource{Address: netip.MustParseAddr(address)})(41000)
+		if err = r.Transact(ctx, open, func() error { return nil }); !errors.Is(err, wanted) {
+			t.Fatal(address, err)
+		}
+		closed()
+		if err = r.Transact(ctx, open, func() error { return nil }); err != nil {
+			t.Fatal("the next client got the source of the last one:", err)
+		}
+	}
 	metadata := tcpFrame(nic.PeerIP, d.Passive.LocalIP, 40001, 22)
 	if err = r.Transact(ctx, accept(guesttcp.FromGuest, metadata, nil), apply); err != nil {
 		t.Fatal("link-local metadata treated as public ingress:", err)

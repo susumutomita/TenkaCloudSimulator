@@ -356,7 +356,8 @@ func elbPlainError(w http.ResponseWriter, status int, reason string) {
 type elbRoute struct {
 	listener ELBListener
 	target   string
-	port     int // of the listener
+	port     int               // of the listener
+	source   *EC2PrivateSource // of the connection to an instance target
 }
 
 // resolveELBRoute reads one consistent snapshot of the route: load balancer,
@@ -384,6 +385,11 @@ func (s *ELBStore) resolveELBRoute(ctx context.Context, region, name string, por
 		err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", route.listener.Action.TargetGroupARN).Scan(&route.target)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return elbRoute{}, err
+		}
+		if instance, _, ok := elbInstanceTarget(route.target); ok {
+			if route.source, err = elbNode(ctx, tx, region, route.listener.LoadBalancerARN, instance); err != nil {
+				return elbRoute{}, err
+			}
 		}
 	}
 	return route, tx.Commit()
@@ -442,7 +448,7 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, elbEventBytes))
 	if err != nil {
-		return 413, "Request body exceeds the local 256 KiB Lambda event limit."
+		return 413, "Request body exceeds the local limit of 256 KiB."
 	}
 	action := route.listener.Action
 	if action.Type == "fixed-response" {
@@ -453,6 +459,9 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	}
 	if route.target == "" {
 		return 503, "The target group has no registered targets."
+	}
+	if elbInstancePattern.MatchString(route.target) {
+		return g.serveInstanceTarget(w, r, region, route, path, body, answer)
 	}
 	event, err := elbBuildEvent(r, action.TargetGroupARN, path, route.port, body)
 	if err != nil {
@@ -540,10 +549,13 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 		started := now()
 		var status int
 		var payload []byte
-		network := elbLBARNPattern.MatchString(check.function)
-		if network {
+		plain := true // The target answers with a status, not with the JSON of a function.
+		if elbInstancePattern.MatchString(check.function) {
+			status, err = g.checkInstanceTarget(ctx, region, check)
+		} else if elbLBARNPattern.MatchString(check.function) {
 			status, err = g.checkLoadBalancerTarget(ctx, region, check)
 		} else {
+			plain = false
 			payload, err = g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
 		}
 		reason, description := "", ""
@@ -556,7 +568,7 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 			reason, description = "Target.FailedHealthChecks", "Health checks failed"
 		default:
 			var parseErr error
-			if !network {
+			if !plain {
 				status, _, _, parseErr = elbParseResponse(payload)
 			}
 			if parseErr != nil {
@@ -604,7 +616,8 @@ func (s *ELBStore) dueChecks(ctx context.Context, now time.Time, limit int) ([]e
 }
 
 // recordCheck applies one result to the consecutive success/failure counters
-// with the configured thresholds, guarded by the snapshot epoch.
+// with the configured thresholds, guarded by the snapshot epoch. As in AWS, one
+// passed check is enough for a target that was just registered.
 func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Time, reason, description string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -623,7 +636,7 @@ func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Tim
 	// Below a threshold the previous state and its reason are retained.
 	if reason == "" {
 		successes, failures = successes+1, 0
-		if state == "healthy" || successes >= check.health.Healthy {
+		if state != "unhealthy" || successes >= check.health.Healthy {
 			state, currentReason, currentDescription = "healthy", "", ""
 		}
 	} else {

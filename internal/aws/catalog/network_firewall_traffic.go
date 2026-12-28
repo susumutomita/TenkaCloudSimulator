@@ -41,6 +41,10 @@ type FirewallVerdict struct {
 	Status                    int
 }
 
+// ELBNodeHost is the address of a load balancer in each of its subnets, counted from
+// the first. AWS reserves the first four, and an instance of a stack has the next one.
+const ELBNodeHost = 5
+
 // nfPath is the way to one address of the load balancer and back.
 type nfPath struct {
 	verdict FirewallVerdict
@@ -112,10 +116,8 @@ func (q *request) nfPaths(tx *sql.Tx, in FirewallRequest) ([]nfPath, error) {
 		if err != nil {
 			return nil, err
 		}
-		// AWS reserves the first four addresses of a subnet. The simulator gives
-		// the load balancer the next one.
 		address := block.Masked().Addr()
-		for range 4 {
+		for range ELBNodeHost {
 			address = address.Next()
 		}
 		path := nfPath{verdict: FirewallVerdict{Verdict: "NONE", Server: netip.AddrPortFrom(address, in.Port)}}

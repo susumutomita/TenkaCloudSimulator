@@ -639,7 +639,7 @@ EC2 の「インスタンスを起動」は名前、AMI、固定のインスタ�
 
 EC2 インスタンス一覧の作成は、テンプレートプレビューと別の操作。認証済みループバックの管理者が管理者 ID を選択し、明示的な Battle VM 実行環境が作成を受け付ける場合だけ利用できる。同一スタックに受信ルールのないネットワークと IAM ロール／プロファイルを含む固定構成を生成し、設定済み AMI エイリアスで既存の `CreateStack` に送る。権限評価や実行経路は変えない。応答した Stack ID の `CREATE_COMPLETE` と対応するリージョンの EC2 保存行を照合し、未確認時に作成を再送しない。保存済みの状態はゲストの現在の稼働確認ではない。
 
-仮想マシンの公開ポートには、`/_ec2/{region}/{instance-id}/{port}/{path}` で接続する。[Lambda の関数 URL](../lambda.md#関数url)と同じく、応答するのはシミュレーター自身のポートだけで、通常のローカル認証も要る。セキュリティグループを確かめてから、既存のプローブと同じ通信路（メタデータの分を除いて同時 7 接続、4 分に 1,024 接続、1 分 64 MiB）で HTTP を 1 往復だけ通す。要求の取り消し、時間切れ、1 接続の上限（1 MiB、4,096 フレーム）の超過は、その接続だけを閉じ、仮想マシンの通信は切らない。受信の待ち行列があふれたフレームは、実際のネットワークと同じく捨て、TCP の再送に任せる。メモリーはインスタンスタイプどおりに割り当て、`MetadataOptions` は応答の TTL として実際に効かせる。
+仮想マシンの公開ポートには、`/_ec2/{region}/{instance-id}/{port}/{path}` で接続する。同じスタックの [Application Load Balancer](../elb.md#instance-targets) からも同じ通信路で届くが、セキュリティグループは接続元をロードバランサーのネットワークインターフェイスとして判定する。[Lambda の関数 URL](../lambda.md#関数url)と同じく、応答するのはシミュレーター自身のポートだけで、通常のローカル認証も要る。セキュリティグループを確かめてから、既存のプローブと同じ通信路（メタデータの分を除いて同時 7 接続、4 分に 1,024 接続、1 分 64 MiB）で HTTP を 1 往復だけ通す。要求の取り消し、時間切れ、1 接続の上限（1 MiB、4,096 フレーム）の超過は、その接続だけを閉じ、仮想マシンの通信は切らない。受信の待ち行列があふれたフレームは、実際のネットワークと同じく捨て、TCP の再送に任せる。メモリーはインスタンスタイプどおりに割り当て、`MetadataOptions` は応答の TTL として実際に効かせる。
 
 Telecom Network Automation は `--enable-telco-automation` を指定した起動時だけ、設定済みプロジェクトの所有者に v1 のブループリント操作を公開する。チームの SQLite にプロジェクト番号と所有者を固定し、リージョンと名前で下書きと承認済みの版を区別する。承認時の版の追加と状態変更は同じトランザクションで行う。削除時は外部キーで全履歴を削除する。演習用の `lab` でファイルを編集し、GKE の作成やファイルの実行は行わない。[範囲と制約](../gcp-telco-automation.md)。
 
@@ -830,7 +830,11 @@ subnets and security groups in the team database. The selected subnets must
 share one VPC and use distinct local zones. One SQLite transaction stores the
 ALB and its references. EC2 enforces those dependencies until ALB deletion.
 Older ALBs retain their original ID-only representation. The placement describes
-configuration for the local HTTP/Lambda exercise. [ELB guide](../elb.md)
+configuration for the local HTTP exercise. A stack can declare the same load balancer
+with its own subnets and groups, and register its virtual machine as the target.
+Requests and health checks then use the channel of the public ports of the machine,
+but the security groups decide by the interface of the load balancer: its address in
+the subnet and its groups. [ELB guide](../elb.md#instance-targets)
 
 The embedded Scalar reference submits ELBv2 Query forms to the regional AWS
 endpoint. The signed-in team and its existing IAM policy govern each request.

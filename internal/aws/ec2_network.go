@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -22,6 +23,9 @@ type EC2IngressRule struct {
 	Protocol         string
 	FromPort, ToPort int
 	CIDR             string
+	// Group is the source security group of a rule that has no CIDR block.
+	Group       string `json:",omitempty"`
+	Description string `json:",omitempty"`
 }
 type EC2NetworkResource struct {
 	ID, Kind, Region, StackID                        string
@@ -108,6 +112,8 @@ var (
 	errEC2NetworkQuota      = errors.New("local network resource quota exceeded")
 	errEC2NetworkOutsideVPC = errors.New("subnet lies outside VPC")
 	errEC2NetworkOverlap    = errors.New("subnet CIDR overlaps")
+
+	errEC2NetworkSourceGroup = errors.New("the source security group of a rule belongs to another VPC")
 )
 
 func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) error {
@@ -131,6 +137,18 @@ func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) err
 			}
 			if sub, _ := netip.ParsePrefix(r.CIDR); !insideBlock(blocks, sub) {
 				return errEC2NetworkOutsideVPC
+			}
+		}
+		for _, rule := range r.Ingress {
+			if rule.Group == "" {
+				continue
+			}
+			source, e := networkParent(ctx, tx, r, rule.Group, ec2SecurityGroupKind)
+			if e != nil {
+				return e
+			}
+			if source.VPCID != r.VPCID {
+				return errEC2NetworkSourceGroup
 			}
 		}
 	case "AWS::EC2::VPCGatewayAttachment":
@@ -243,14 +261,34 @@ type EC2NetworkSnapshot struct {
 	vpcID                                                             string
 }
 
-// AllowsIngress is policy admission, not evidence of successful HTTP or a VM.
+// EC2PrivateSource is a network interface in the VPC of an instance, such as the
+// node of a load balancer, with its security groups.
+type EC2PrivateSource struct {
+	Address netip.Addr
+	Groups  []string
+}
+
+// AllowsIngress is policy admission of a client outside the VPC, not evidence of
+// successful HTTP or a VM. A rule for a security group never admits that client.
 func (s EC2NetworkSnapshot) AllowsIngress(source netip.Addr, port int) bool {
-	if !s.PublicRoute || !source.Is4() || port < 1 || port > 65535 {
+	return s.PublicRoute && s.admits(EC2PrivateSource{Address: source}, port)
+}
+
+// AllowsPrivateIngress is the same for an interface in the VPC, which needs no
+// public route: by its private address, or by one of its security groups.
+func (s EC2NetworkSnapshot) AllowsPrivateIngress(source EC2PrivateSource, port int) bool {
+	vpc, err := netip.ParsePrefix(s.VPCCIDR)
+	return err == nil && vpc.Contains(source.Address) && s.admits(source, port)
+}
+func (s EC2NetworkSnapshot) admits(source EC2PrivateSource, port int) bool {
+	if !source.Address.Is4() || port < 1 || port > 65535 {
 		return false
 	}
 	for _, rule := range s.Ingress {
-		p, e := netip.ParsePrefix(rule.CIDR)
-		if e == nil && rule.Protocol == "tcp" && port >= rule.FromPort && port <= rule.ToPort && p.Contains(source) {
+		if rule.Protocol != "tcp" || port < rule.FromPort || port > rule.ToPort {
+			continue
+		}
+		if p, e := netip.ParsePrefix(rule.CIDR); e == nil && p.Contains(source.Address) || rule.Group != "" && slices.Contains(source.Groups, rule.Group) {
 			return true
 		}
 	}

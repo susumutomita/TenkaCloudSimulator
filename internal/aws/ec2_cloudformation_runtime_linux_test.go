@@ -96,12 +96,12 @@ func TestCanonicalInstanceRuntimeMemoryLaunchAndSealPublication(t *testing.T) {
 				if port == 80 {
 					stop()
 				}
-				if _, err := runtime.DialInstance(call, plan.Region, plan.InstanceID, port); !errors.Is(err, want) {
+				if _, err := runtime.DialInstance(call, plan.Region, plan.InstanceID, port, nil); !errors.Is(err, want) {
 					t.Error("dial", port, err)
 				}
 				stop()
 			}
-			if _, err := runtime.DialInstance(ctx, "eu-west-1", plan.InstanceID, 80); !errors.Is(err, ErrInstanceMissing) {
+			if _, err := runtime.DialInstance(ctx, "eu-west-1", plan.InstanceID, 80, nil); !errors.Is(err, ErrInstanceMissing) {
 				t.Error("dial from another region", err)
 			}
 			var state string

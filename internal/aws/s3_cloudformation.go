@@ -134,6 +134,9 @@ func stackResourceNamespace(region, kind string) string {
 	if kind == stackVpcOrigin {
 		return "cloudfront-vpc-origin"
 	}
+	if stackELBKind(kind) {
+		return "elasticloadbalancing:" + region
+	}
 	if kind == "AWS::EC2::Instance" {
 		return "ec2-instance:" + region
 	}
@@ -175,6 +178,12 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 		}
 		if stackNetworkKind(r.Type) {
 			if err := stackNetworkPermissions(record, r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
+		}
+		if stackELBKind(r.Type) {
+			if err := stackELBPermissions(r, deleting, authorize); err != nil {
 				return err
 			}
 			continue

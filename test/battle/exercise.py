@@ -2,13 +2,14 @@
 """Deploy the unchanged template of any exercise on a real guest without the Internet.
 
   exercise.py --binary SIMULATOR --bundle DIR --template FILE --work NEW_DIR
-              --get PORT/PATH [--get PORT/PATH ...] [Parameter=Value ...]
+              --get [alb:]PORT/PATH [--get ...] [Parameter=Value ...]
 
 The bundle comes from `build_bundle.py --exercise SCRIPT`, where SCRIPT is what
 tools/stack-user-data prints for the stack name `exercise` and the same template and
-parameters. A pass means:
-the stack was created, every --get answered 200 through the published port of its
-instance once, the stack was deleted, no emulator was left and the simulator exited 0.
+parameters. A pass means: the stack was created, every --get answered 200 once, the
+stack was deleted, no emulator was left and the simulator exited 0. A --get goes to
+the published port of the instance, or with alb: in front to that listener of the
+stack's load balancer.
 It does not show that the start script ran to its end, so give a --get that only a
 finished start answers. It does not play the exercise or score it.
 WORK/report.json holds the result.
@@ -141,17 +142,22 @@ def play(simulator, args, report):
         Parameters=[dict(zip(('ParameterKey', 'ParameterValue'), value.split('=', 1))) for value in args.parameters])
     try:
         note('stack', settled(cloudformation, 600))
-        instances = sorted({event['PhysicalResourceId'] for page in cloudformation.get_paginator('describe_stack_events').paginate(StackName=STACK)
-                            for event in page['StackEvents']
-                            if event['ResourceType'] == 'AWS::EC2::Instance' and event['ResourceStatus'] == 'CREATE_COMPLETE'})
+        created = [event for page in cloudformation.get_paginator('describe_stack_events').paginate(StackName=STACK)
+                   for event in page['StackEvents'] if event['ResourceStatus'] == 'CREATE_COMPLETE']
+        instances, balancers = (sorted({event['PhysicalResourceId'] for event in created if event['ResourceType'] == kind})
+                                for kind in ('AWS::EC2::Instance', 'AWS::ElasticLoadBalancingV2::LoadBalancer'))
         note('instances', instances)
         note('emulatorsWhileRunning', simulator.emulators())
         instance, = instances
         answers = {}
         for wanted in args.get:
-            port, _, path = wanted.partition('/')
+            port, _, path = wanted.removeprefix('alb:').partition('/')
+            host = f'_ec2/{REGION}/{instance}'
+            if wanted.startswith('alb:'):
+                balancer, = balancers  # arn:…:loadbalancer/app/NAME/ID
+                host = f'_elb/{REGION}/{balancer.split("/")[2]}'
             left = args.minutes * 60 - (time.monotonic() - started)
-            answers[wanted] = simulator.wait(f'/_simulator/providers/aws/_ec2/{REGION}/{instance}/{port}/{path}', max(left, 0))
+            answers[wanted] = simulator.wait(f'/_simulator/providers/aws/{host}/{port}/{path}', max(left, 0))
             note(f'GET {wanted}', answers[wanted])
         note('seconds', round(time.monotonic() - started))
     finally:
@@ -169,7 +175,7 @@ def main():
     parser.add_argument('--bundle', type=lambda path: pathlib.Path(path).resolve(), required=True)
     parser.add_argument('--template', type=pathlib.Path, required=True)
     parser.add_argument('--work', type=lambda path: pathlib.Path(path).resolve(), required=True, help='new directory with a short path')
-    parser.add_argument('--get', action='append', required=True, metavar='PORT/PATH')
+    parser.add_argument('--get', action='append', required=True, metavar='[alb:]PORT/PATH')
     parser.add_argument('--minutes', type=float, default=40, help='until every --get must have answered (default: 40)')
     parser.add_argument('parameters', nargs='*', metavar='Parameter=Value')
     args = parser.parse_args()
