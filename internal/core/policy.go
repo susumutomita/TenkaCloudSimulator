@@ -104,7 +104,9 @@ func ParseRolePolicy(data []byte) (Policy, error) {
 }
 
 func (p Policy) checked() (Policy, error) {
-	if p.Version != "2012-10-17" || len(p.Statement) == 0 || len(p.Statement) > 100 || len(p.Boundary) > 100 || p.Boundary != nil && len(p.Boundary) == 0 {
+	// A role without policies still has its boundary, which can deny what a resource
+	// policy allows.
+	if p.Version != "2012-10-17" || len(p.Statement) == 0 && p.Boundary == nil || len(p.Statement) > 100 || len(p.Boundary) > 100 || p.Boundary != nil && len(p.Boundary) == 0 {
 		return p, fmt.Errorf("use Version 2012-10-17 and 1–100 identity-policy statements")
 	}
 	for _, s := range slices.Concat(p.Statement, p.Boundary) {

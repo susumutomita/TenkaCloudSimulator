@@ -56,9 +56,9 @@ separate process, SQLite, endpoint, credential authority and host authorization.
 - Header-signed JSON 1.1 POSTs at `/` for every [WAFv2 operation](wafv2.md) that
   the simulator serves. The policy of the role session decides each of them, on
   the ARN of the web ACL and of the resource it protects.
-- Header-signed, path-style S3 `GetPublicAccessBlock`, `PutPublicAccessBlock` and
-  `GetObject`, which the policy of the role session has to allow. Other S3
-  operations are refused. See [native signed S3](design/native-s3-signed-role.md).
+- Header-signed, path-style S3 requests that read, write, copy, list and delete
+  objects, and some settings of a bucket. The policy of the role session has to
+  allow each of them. See [native signed S3](design/native-s3-signed-role.md).
 - The authenticated capability document advertises `nativeSdk: {version: 1,
   services: [...]}` with the enabled signing services, so a host can
   check for `lambda` before offering a problem that needs it. An embedding

@@ -106,6 +106,9 @@ func withoutBoundary(saved string) (string, error) {
 	if err != nil || policy.Boundary == nil {
 		return saved, err
 	}
+	if len(policy.Statement) == 0 {
+		return "", nil // Without its boundary, the role would have no saved policy.
+	}
 	policy.Boundary = nil
 	data, err := json.Marshal(policy)
 	return string(data), err

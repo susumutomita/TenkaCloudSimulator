@@ -1292,7 +1292,8 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/server/access.go',
  'internal/server/access_sdk.go',
  'internal/aws/s3.go',
- 'internal/aws/s3_native_signature.go'}
+ 'internal/aws/s3_native_signature.go',
+ 'internal/aws/ec2_instance_api.go'}
 
 
 # Synchronous local CloudFormation event/history requirements.
@@ -1640,8 +1641,8 @@ REQUIRED_SOURCE_SCOPES['HTTPObservationLifecycle'] = {'internal/workload/guesttc
 
 # Bounded source-correspondence model; explicit limits remain in registry.
 BASE_MODELS.add('ListenerLifecycle')
-BASE_INVARIANTS['ListenerLifecycle'] = {'JoinBeforeDestroy', 'SharedCapacity', 'OnePendingAccept', 'OwnerRetention', 'NoEarlyRelease', 'BudgetAccounting', 'TimerResetAttempted', 'SequenceRetention', 'OneAcceptAdmission', 'CapacityAfterJoin', 'NoLateAdmission', 'BoundedDeadline', 'AttemptRetention'}
-REQUIRED_MUTANTS['ListenerLifecycle'] = {'ForgetAttempt', 'AllowChangedSYN', 'SkipConnectionTimer', 'ClosedFlagIsNotReturn', 'UnrecordedData', 'ReleaseBeforeDestroy', 'SkipAggregateByteCharge', 'RewriteFirstSequence', 'ForgetPortOnConnectionClose', 'AcceptBadTuple', 'ForgetOwnedWrapper', 'DestroyBeforeShutdown', 'ForgetWrapperOnCloseError', 'DestroyWithAcceptDebt', 'AcceptSYNPayload', 'AcceptUnrecordedPort', 'AcceptBadSYNFlags', 'SkipCleanupTimer', 'UnclampedDeadline', 'SkipAggregateFrameCharge', 'IgnoreRegisteredAcceptJoin', 'ParallelAccept', 'ResetBudgetOnClose', 'EraseExternalWorkers', 'DestroyWithConnectionDebt', 'LateAcceptPublish', 'LateAcceptStart', 'AllowSealedSYN'}
+BASE_INVARIANTS['ListenerLifecycle'] = {'AttemptRetention', 'SessionBound', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'}
+REQUIRED_MUTANTS['ListenerLifecycle'] = {'ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'AcceptReleasedPort', 'AcceptSecondConnection', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'IgnoreFrameBudget', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'ReuseHeldPort', 'IgnoreOpenConnection', 'IgnoreSessionBound', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'IgnoreRegisteredAcceptJoin', 'IgnoreUnownedCloseJoin', 'ClosedFlagIsNotReturn', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'KeepWrapperOnCloseError', 'ForgetWrapperBeforeClose', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'RewriteFirstSequence'}
 REQUIRED_SOURCE_SCOPES['ListenerLifecycle'] = {'internal/workload/guesttcp/listener.go', 'go.mod', 'go.sum'}
 
 
@@ -2359,14 +2360,17 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                            'AllowedWitness'],
                             'source_scope': ['internal/core/policy_conditions.go',
                                              'internal/core/policy.go']},
- 'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity eight), '
-                                      'one request, one foreign token, time 0..2, lifetime2, '
+ 'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
+                                      'one request, one foreign token, a role that is absent, untrusted or '
+                                      'trusted, time 0..2, lifetime2, '
                                       'TTL1or2. Every finite interleaving; no depth cutoff. '
                                       'Issue/read checks linearize at request admission, not '
                                       'response emission.',
                             'mutants': ['ForeignToken',
                                         'ExpiredToken',
                                         'CredentialEndpoint',
+                                        'UntrustedRole',
+                                        'SignedDocument',
                                         'WrongReadMethod',
                                         'WrongTokenMethod',
                                         'InvalidTTL',
@@ -2379,9 +2383,11 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                            'TokenAdmission',
                                            'InstanceBoundRead',
                                            'NoCredentials',
+                                           'NoSignedDocument',
                                            'BoundedExpiry'],
                             'source_scope': ['internal/aws/ec2_metadata_service_unix.go',
-                                             'internal/aws/ec2_instance_alias.go']},
+                                             'internal/aws/ec2_instance_alias.go',
+                                             'internal/aws/ec2_instance_api.go']},
  'NativeCommandIssuer': {'bounds': 'Three disjoint finite scenarios: one parent '
                                    'intent/token/worker with two delivery opportunities and a '
                                    'single crash/restart, two lease incarnations and three reply '
@@ -2596,7 +2602,7 @@ BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'
                            'INVARIANT AllowedWitness\n',
  'InstanceMetadataTokens': 'SPECIFICATION Spec\n'
                            'CHECK_DEADLOCK FALSE\n'
-                           'INVARIANTS TypeOK TokenAdmission InstanceBoundRead NoCredentials '
+                           'INVARIANTS TypeOK TokenAdmission InstanceBoundRead NoCredentials NoSignedDocument '
                            'BoundedExpiry\n',
  'NativeCommandIssuer': 'SPECIFICATION Spec\n'
                         'CHECK_DEADLOCK FALSE\n'
@@ -2978,11 +2984,22 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'ExpiredToken'},
                             {'edits': [{'count': 1,
-                                        'new': 'path \\in '
-                                               '{"instance","alias","ip","region","credentials"}',
-                                        'old': 'path \\in {"instance","alias","ip","region"}'}],
+                                        'new': ' /\\ path \\in Paths(role) \\cup {"credentials"}\n',
+                                        'old': ' /\\ path \\in Paths(role)\n'}],
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'CredentialEndpoint'},
+                            {'edits': [{'count': 1,
+                                        'new': 'IF role#"none" THEN',
+                                        'old': 'IF role="trusted" THEN'}],
+                             'expect_invariant': 'NoCredentials',
+                             'id': 'UntrustedRole'},
+                            {'edits': [{'count': 1,
+                                        'new': 'Paths(role) == '
+                                               '{"instance","alias","ip","region","signature"}',
+                                        'old': 'Paths(role) == '
+                                               '{"instance","alias","ip","region"}'}],
+                             'expect_invariant': 'NoSignedDocument',
+                             'id': 'SignedDocument'},
                             {'edits': [{'count': 1,
                                         'new': 's.now<s.expires',
                                         'old': 's.now<s.expires /\\ methodOK'}],
@@ -3024,8 +3041,8 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                              'expect_invariant': 'TokenAdmission',
                              'id': 'IssueAfterClose'},
                             {'edits': [{'count': 1,
-                                        'new': 'Read(token,methodOK,path) == /\\ TRUE',
-                                        'old': 'Read(token,methodOK,path) == /\\ ~s.closed'}],
+                                        'new': 'Read(token,methodOK,path,role) == /\\ TRUE',
+                                        'old': 'Read(token,methodOK,path,role) == /\\ ~s.closed'}],
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'ReadAfterClose'},
                             {'edits': [{'count': 1,

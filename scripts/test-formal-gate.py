@@ -5762,10 +5762,10 @@ class FormalGateTests(unittest.TestCase):
         original = (self.root / 'formal/models.json').read_text()
         registry = json.loads(original)
         entry = next(m for m in registry['models'] if m['id'] == 'ListenerLifecycle')
-        self.assertEqual(entry['properties'], ['AttemptRetention', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'])
-        self.assertEqual([m['id'] for m in entry['mutants']], ['ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'ForgetWrapperOnCloseError', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'IgnoreRegisteredAcceptJoin', 'ClosedFlagIsNotReturn', 'RewriteFirstSequence'])
+        self.assertEqual(entry['properties'], ['AttemptRetention', 'SessionBound', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'])
+        self.assertEqual([m['id'] for m in entry['mutants']], ['ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'AcceptReleasedPort', 'AcceptSecondConnection', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'IgnoreFrameBudget', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'ReuseHeldPort', 'IgnoreOpenConnection', 'IgnoreSessionBound', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'IgnoreRegisteredAcceptJoin', 'IgnoreUnownedCloseJoin', 'ClosedFlagIsNotReturn', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'KeepWrapperOnCloseError', 'ForgetWrapperBeforeClose', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'RewriteFirstSequence'])
         self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/listener.go', 'go.mod', 'go.sum'])
-        self.assertEqual(entry['bounds'], 'One constructed listener, one fixed external worker reservation, two lifetime Accept calls, one retained connection/port capacity, two source ports/sequences, two frames/three byte units, absolute deadline1; finite unseeded lifecycle.')
+        self.assertEqual(entry['bounds'], 'One constructed listener, one fixed external worker reservation, two Accept calls that own at most one connection each, one session at a time, two source ports with a first and one other sequence number, two frames/three byte units per budget window with any number of windows, absolute deadline1; finite unseeded lifecycle.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
         for field in ('properties', 'mutants', 'source_scope'):
@@ -6276,14 +6276,17 @@ class FormalGateTests(unittest.TestCase):
                                                    'AllowedWitness'],
                                     'source_scope': ['internal/core/policy_conditions.go',
                                                      'internal/core/policy.go']},
-         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity eight), '
-                                              'one request, one foreign token, time 0..2, lifetime2, '
+         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
+                                              'one request, one foreign token, a role that is absent, untrusted or '
+                                              'trusted, time 0..2, lifetime2, '
                                               'TTL1or2. Every finite interleaving; no depth cutoff. '
                                               'Issue/read checks linearize at request admission, not '
                                               'response emission.',
                                     'mutants': ['ForeignToken',
                                                 'ExpiredToken',
                                                 'CredentialEndpoint',
+                                                'UntrustedRole',
+                                                'SignedDocument',
                                                 'WrongReadMethod',
                                                 'WrongTokenMethod',
                                                 'InvalidTTL',
@@ -6296,9 +6299,11 @@ class FormalGateTests(unittest.TestCase):
                                                    'TokenAdmission',
                                                    'InstanceBoundRead',
                                                    'NoCredentials',
+                                                   'NoSignedDocument',
                                                    'BoundedExpiry'],
                                     'source_scope': ['internal/aws/ec2_metadata_service_unix.go',
-                                                     'internal/aws/ec2_instance_alias.go']},
+                                                     'internal/aws/ec2_instance_alias.go',
+                                                     'internal/aws/ec2_instance_api.go']},
          'NativeCommandIssuer': {'bounds': 'Three disjoint finite scenarios: one parent '
                                            'intent/token/worker with two delivery opportunities and a '
                                            'single crash/restart, two lease incarnations and three reply '

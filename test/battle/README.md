@@ -174,12 +174,15 @@ cannot do so in the guest. `build_bundle.py --exercise SCRIPT` makes a bundle fo
 one such exercise:
 
 ```sh
-go run ./tools/stack-user-data /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml \
+go run ./tools/stack-user-data exercise /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml \
   NamePrefix=tc-problem-team1 Other=value > /tmp/start.sh
 python3 test/battle/image/build_bundle.py --out /abs/problem-bundle --exercise /tmp/start.sh
 ```
 
-1. The first command prints the UserData as the simulator will hand it to the guest.
+1. The first command prints the UserData as the simulator will hand it to the guest
+   in a stack called `exercise`, the name that `exercise.py` uses below. If an address
+   that the script fetches contains `AWS::StackName`, only a stack with the recorded
+   name gets the answer.
 2. A copy of the image boots with this machine's network, runs that script and is
    thrown away. What the script got from outside stays: RPMs, HTTP(S) answers, and
    the images and build cache of Docker, without its containers and volumes. Its
@@ -209,8 +212,16 @@ runner when it is started with the input `exercise`. Its log and files are publi
 so give it made-up parameters only.
 
 So the exercise starts with its unchanged UserData, and the guest still has no
-route to the Internet. The limits follow from that:
+route to the Internet. A signed request to AWS is not recorded: in the guest the
+simulator answers it for the [role of the instance](../../docs/ec2-instance-role.md).
+The limits follow from that:
 
+- The recording has no AWS and no instance metadata. A script that stops at a call to
+  AWS is recorded up to there, so it must fetch from the Internet before that call. The
+  log then has a line with `RECORDER-AWS` and the name of the service: check that it is
+  the last call you expect. A script that goes on after a failed call and then stops
+  for another reason can look the same. A script that never called AWS and stops, for
+  example at a request to the metadata, is not recorded.
 - The bundle fits the parameters it was recorded with. A UserData that clones
   `main` gets the commit of the day of the recording.
 - Only the start script is recorded. A program that a container downloads when it

@@ -265,6 +265,9 @@ on Linux), so keep `runtimeDirectory` short. The owned-clock launch
 is refused on macOS; only the configured clock domain is available there.
 [The local rehearsal](../test/battle/README.md) builds a bundle on either host.
 
+The metadata of a guest also gives it the credentials of its instance role, and
+takes its calls to the AWS API: see [the role of a virtual machine](ec2-instance-role.md).
+
 The provider's `PublicDnsName`/IMDS hostname is a reserved `.simulator.invalid`
 label, not publicly resolvable DNS. Host probing uses authenticated, owner-bound
 local capabilities instead of fetching that label. Shutdown reports unresolved

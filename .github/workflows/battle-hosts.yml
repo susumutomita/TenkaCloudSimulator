@@ -189,7 +189,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo 'The input "gets" is empty.' >&2; exit 1; fi
           read -r -d '' -a parameters <<< "$PARAMETERS" || true
           read -r -d '' -a hosts <<< "$HOSTS" || true
-          go run ./tools/stack-user-data "challenge/$EXERCISE/template.yaml" "${parameters[@]}" > "$RUNNER_TEMP/start.sh"
+          go run ./tools/stack-user-data exercise "challenge/$EXERCISE/template.yaml" "${parameters[@]}" > "$RUNNER_TEMP/start.sh"
           python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work --exercise "$RUNNER_TEMP/start.sh" "${hosts[@]/#/--host=}"
       - name: Start the exercise without the Internet
         timeout-minutes: 80

@@ -74,6 +74,10 @@ type ProviderConfig struct {
 	// HTTP, once its owner admits the identities; nil opens none.
 	LocalPorts *catalog.LocalPorts
 
+	// InstanceAPI gives virtual machines the credentials of their role and the
+	// AWS API, once its owner admits them; nil gives neither.
+	InstanceAPI *aws.InstanceAPI
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error

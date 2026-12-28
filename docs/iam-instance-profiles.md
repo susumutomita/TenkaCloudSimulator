@@ -1,9 +1,10 @@
 # Native IAM instance profiles
 
 This bounded local Query/XML lifecycle stores instance profiles in the same
-SQLite database as native IAM roles. It does not run EC2 instances, issue
-credentials, expose instance metadata, or implement SSM Session Manager. An EC2
-service trust document alone does not enable execution. A bounded
+SQLite database as native IAM roles. It does not run EC2 instances or implement SSM
+Session Manager. An EC2 service trust document alone does not enable execution. A
+virtual machine of the Battle runtime reads [credentials of the role](ec2-instance-role.md)
+in its profile from its metadata. A bounded
 [CloudFormation role/profile composition](cloudformation-iam-profiles.md) shares
 this state. Tags, non-root paths and EC2 profile associations remain unsupported.
 

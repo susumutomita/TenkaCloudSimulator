@@ -368,11 +368,12 @@ func TestStackUserDataIsTheResolvedScriptOfTheInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	parameters := map[string]string{"NamePrefix": "tc-hello-team", "TenkaCloudAccountId": "000000000000", "ExternalId": "external-id-1234"}
-	script, err := StackUserData(string(raw), parameters)
-	if err != nil || !strings.HasPrefix(string(script), "#!/bin/bash\n") || !strings.Contains(string(script), "Environment=NAME_PREFIX=tc-hello-team\n") {
+	named := strings.Replace(string(raw), "Environment=NAME_PREFIX=${NamePrefix}", "Environment=NAME_PREFIX=${NamePrefix}\n          Environment=STACK=${AWS::StackName}", 1)
+	script, err := StackUserData("board", named, parameters)
+	if err != nil || !strings.HasPrefix(string(script), "#!/bin/bash\n") || !strings.Contains(string(script), "Environment=NAME_PREFIX=tc-hello-team\nEnvironment=STACK=board\n") {
 		t.Fatalf("script %q: %v", script, err)
 	}
-	if script, err = StackUserData(networkTemplate(t), parameters); err == nil {
+	if script, err = StackUserData("board", networkTemplate(t), parameters); err == nil {
 		t.Fatalf("a template without an instance gave %q", script)
 	}
 }

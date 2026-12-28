@@ -5,7 +5,8 @@
               --get PORT/PATH [--get PORT/PATH ...] [Parameter=Value ...]
 
 The bundle comes from `build_bundle.py --exercise SCRIPT`, where SCRIPT is what
-tools/stack-user-data prints for the same template and parameters. A pass means:
+tools/stack-user-data prints for the stack name `exercise` and the same template and
+parameters. A pass means:
 the stack was created, every --get answered 200 through the published port of its
 instance once, the stack was deleted, no emulator was left and the simulator exited 0.
 It does not show that the start script ran to its end, so give a --get that only a
@@ -30,7 +31,7 @@ from botocore.config import Config  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 
 REGION = 'ap-northeast-1'
-STACK = 'exercise'
+STACK = 'exercise'  # The recording has to use this name too: tools/stack-user-data gets it as an argument.
 HOURS = 2
 
 

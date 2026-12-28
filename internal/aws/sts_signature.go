@@ -136,7 +136,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		var ok bool
 		query, ok = nativeSignedS3Request(r)
 		if !ok {
-			return errS3Unserved
+			return errS3Unrouted
 		}
 	case lambdaREST:
 		// The REST method and path decide the operation; there is no target header.
@@ -236,7 +236,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	// UpdateFunctionCode carries a base64 ZIP; Lambda itself caps that body at 384 KiB.
 	limit := int64(256 << 10)
-	if routed && s.service == "s3" {
+	if s.service == "s3" {
 		limit = routedLimit(s.service)
 	} else if lambdaREST {
 		limit = 384 << 10
@@ -252,7 +252,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 			return fail()
 		}
 	}
-	if nativeS3 && ((r.Method == http.MethodGet && len(body) != 0) || len(body) > 8<<10) {
+	if nativeS3 && r.Method != http.MethodPut && r.Method != http.MethodPost && len(body) != 0 {
 		return fail()
 	}
 	if err := r.Context().Err(); err != nil {
@@ -267,6 +267,13 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	payload := sha256.Sum256(body)
 	payloadHash := hex.EncodeToString(payload[:])
+	trailer := nativeS3 && s3TrailerUpload(r)
+	if trailer {
+		payloadHash = unsignedTrailer
+	} else if nativeS3 && s3OverTLS(r) && r.Header.Get("X-Amz-Content-Sha256") == unsignedPayload {
+		// The AWS CRT client, which "aws s3 cp" uses, does not hash what it sends over TLS.
+		payloadHash = unsignedPayload
+	}
 	if supplied := r.Header.Get("X-Amz-Content-Sha256"); supplied != "" && supplied != payloadHash {
 		return fail()
 	}
@@ -274,6 +281,9 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	provided, _ := hex.DecodeString(s.signature)
 	if !hmac.Equal(provided, expected) {
 		return fail()
+	}
+	if trailer {
+		return s3UnwrapTrailer(r, body)
 	}
 	return nil
 }

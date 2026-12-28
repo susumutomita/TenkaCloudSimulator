@@ -34,6 +34,8 @@ func TestIAMRoleBoundaryLimitsWhatTheRoleMayDo(t *testing.T) {
 	p.call("GetRole", "", url.Values{"RoleName": {"Bounded"}}, 200, "<PermissionsBoundaryArn>"+limit.Arn)
 	p.call("GetPolicy", "", arn, 200, "<PermissionsBoundaryUsageCount>1</PermissionsBoundaryUsageCount>")
 	may("s3:GetObject", object, "implicitDeny") // a boundary grants nothing
+	// A resource policy that names the role cannot allow this, also while the role has no policy.
+	may("sqs:SendMessage", queue, core.BoundaryDeny)
 	p.call("PutRolePolicy", "", url.Values{"RoleName": {"Bounded"}, "PolicyName": {"all"}, "PolicyDocument": {wide}}, 200, "")
 	may("s3:GetObject", object, "allowed")
 	may("sqs:SendMessage", queue, core.BoundaryDeny)
@@ -57,6 +59,11 @@ func TestIAMRoleBoundaryLimitsWhatTheRoleMayDo(t *testing.T) {
 	p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"Bounded"}, "PermissionsBoundary": {limit.Arn}}, 200, "")
 	may("s3:GetObject", object, core.BoundaryDeny)
 	p.call("DeleteRolePolicy", "", url.Values{"RoleName": {"Bounded"}, "PolicyName": {"all"}}, 200, "")
+	may("s3:GetObject", object, core.BoundaryDeny)
+	may("sqs:SendMessage", queue, "implicitDeny")
+	p.call("DeleteRolePermissionsBoundary", "", url.Values{"RoleName": {"Bounded"}}, 200, "")
+	may("s3:GetObject", object, "implicitDeny")
+	p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"Bounded"}, "PermissionsBoundary": {limit.Arn}}, 200, "")
 	p.call("DeleteRole", "", url.Values{"RoleName": {"Bounded"}}, 200, "")
 	p.call("DeletePolicy", "", arn, 200, "")
 }
@@ -165,16 +172,19 @@ func TestStackManagedPolicyIsAPolicyOfItsStack(t *testing.T) {
 	p.call("GetPolicy", "", url.Values{"PolicyArn": {arn}}, 404, "NoSuchEntity")
 	p.call("CreatePolicy", "", taken, 200, "")
 
-	// A boundary that someone sets on the role of a stack does not stop its deletion.
-	role := cfnIAMCompile(t, strings.Replace(cfnProfileTemplate, "      RoleName: NativeRole\n", `      RoleName: NativeRole
+	// A boundary that someone sets on the role of a stack does not stop its deletion,
+	// with a policy or without one.
+	for _, policies := range []string{"", `
       Policies: [{PolicyName: own, PolicyDocument: {Version: '2012-10-17', Statement: [{Effect: Allow, Action: ['s3:GetObject', 's3:PutObject'], Resource: '*'}]}}]
-`, 1))
-	if err = stacks.Create(role); err != nil {
-		t.Fatal(err)
-	}
-	p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"NativeRole"}, "PermissionsBoundary": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "")
-	p.call("GetPolicy", "", url.Values{"PolicyArn": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "<PermissionsBoundaryUsageCount>1</PermissionsBoundaryUsageCount>")
-	if err = stacks.Delete(role.Region, role.ID); err != nil {
-		t.Fatal(err)
+`} {
+		role := cfnIAMCompile(t, strings.Replace(cfnProfileTemplate, "      RoleName: NativeRole\n", "      RoleName: NativeRole\n"+strings.TrimPrefix(policies, "\n"), 1))
+		if err = stacks.Create(role); err != nil {
+			t.Fatal(err)
+		}
+		p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"NativeRole"}, "PermissionsBoundary": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "")
+		p.call("GetPolicy", "", url.Values{"PolicyArn": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "<PermissionsBoundaryUsageCount>1</PermissionsBoundaryUsageCount>")
+		if err = stacks.Delete(role.Region, role.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

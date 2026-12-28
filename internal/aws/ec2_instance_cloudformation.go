@@ -130,10 +130,11 @@ func stackInstancePermissions(record StackRecord, r StackResource, deleting bool
 	return nil
 }
 
-// StackUserData returns the decoded UserData of the one instance in a template,
-// with the parameters and functions resolved. It creates nothing.
-func StackUserData(template string, parameters map[string]string) ([]byte, error) {
-	record, err := compileStackWithResolvers("ap-northeast-1", "tc-user-data", template, parameters, "CAPABILITY_NAMED_IAM",
+// StackUserData returns the decoded UserData that the one instance in a template
+// would have in a stack with that name, with the parameters and functions resolved.
+// It creates nothing.
+func StackUserData(name, template string, parameters map[string]string) ([]byte, error) {
+	record, err := compileStackWithResolvers("ap-northeast-1", name, template, parameters, "CAPABILITY_NAMED_IAM",
 		func(_ string, keys map[string]string) (map[string]string, error) {
 			values := map[string]string{}
 			for name, key := range keys {

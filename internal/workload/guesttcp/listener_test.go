@@ -96,7 +96,8 @@ func listenerFixture(t *testing.T) (*Listener, func(uint16) net.Conn) {
 func TestListenerMemoryConnectionsAndOwnedCleanup(t *testing.T) {
 	l, dial := listenerFixture(t)
 	var accepted []*listenerConnection
-	for n := range maxListenerSessions {
+	// Each closed connection gives its slot back, so there can be any number.
+	for n := range 5 * maxListenerSessions {
 		client := dial(uint16(41000 + n))
 		raw, err := l.Accept()
 		if err != nil {
@@ -127,13 +128,13 @@ func TestListenerMemoryConnectionsAndOwnedCleanup(t *testing.T) {
 		_ = client.Close()
 	}
 	l.mu.Lock()
-	retained := len(l.ports) == maxListenerSessions && len(l.connections) == maxListenerSessions
+	owned := len(l.connections)
 	l.mu.Unlock()
-	if !retained {
-		t.Fatal("closed sessions lost retained capacity/tombstones")
+	if owned != 0 {
+		t.Fatal("closed sessions kept their slots", owned)
 	}
-	// The accept loop remains pending after the eighth accept, rather than
-	// returning a fatal capacity error that would cut off its final response.
+	// The accept loop remains pending, rather than returning an error that would
+	// end the service.
 	done := make(chan error, 1)
 	go func() { _, err := l.Accept(); done <- err }()
 	select {
@@ -209,7 +210,9 @@ func newListenerForTest(t *testing.T) *Listener {
 }
 
 func TestListenerRejectsMalformedTuplesAndPortChurn(t *testing.T) {
-	for _, name := range []string{"checksum", "source-mac", "destination-mac", "source-ip", "destination-ip", "port", "non-syn", "syn-ack", "different-sequence", "reused-port"} {
+	// The first group ends admission. The second can come from a sound guest whose
+	// earlier connection is gone, so such a frame only never reaches the stack.
+	for _, name := range []string{"checksum", "source-mac", "destination-mac", "source-ip", "destination-ip", "port", "syn-ack", "non-syn", "different-sequence", "reused-port"} {
 		t.Run(name, func(t *testing.T) {
 			l := newListenerForTest(t)
 			c := listenConfig()
@@ -245,8 +248,22 @@ func TestListenerRejectsMalformedTuplesAndPortChurn(t *testing.T) {
 			if name == "checksum" {
 				frame[50] ^= 1
 			}
-			if err := l.Inject(frame); err == nil {
+			received := l.stack.Stats().NICs.Rx.Packets.Value()
+			err := l.Inject(frame)
+			if l.stack.Stats().NICs.Rx.Packets.Value() != received {
 				t.Fatal("unsupported frame admitted")
+			}
+			if name == "non-syn" || name == "different-sequence" || name == "reused-port" {
+				if attempt := l.ports[41000]; err != nil || attempt != nil && attempt.sequence != 123 {
+					t.Fatal("late frame changed its port or ended admission", err)
+				}
+				if err := l.Inject(listenFrame(listenConfig(), 42000, 1, 2)); err != nil || l.ports[42000] == nil {
+					t.Fatal("no new session after a late frame", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("malformed frame accepted")
 			}
 			if err := l.Inject(listenFrame(listenConfig(), 42000, 1, 2)); !errors.Is(err, ErrClosed) {
 				t.Fatal("malformed frame did not end admission", err)
@@ -266,8 +283,8 @@ func TestListenerAttemptAndAggregateBounds(t *testing.T) {
 			t.Fatal("pending initial SYN retransmission rejected", err)
 		}
 	}
-	if len(l.ports) != maxListenerSessions || l.Inject(listenFrame(listenConfig(), 42000, 1, 2)) != ErrCapacity {
-		t.Fatal("half-open attempt bound missing")
+	if err := l.Inject(listenFrame(listenConfig(), 42000, 1, 2)); err != nil || len(l.ports) != maxListenerSessions || l.ports[42000] != nil {
+		t.Fatal("half-open attempt bound missing", err)
 	}
 	_ = l.Close()
 	for _, kind := range []string{"frames", "bytes", "oversized"} {
@@ -275,20 +292,35 @@ func TestListenerAttemptAndAggregateBounds(t *testing.T) {
 			l := newListenerForTest(t)
 			frame := listenFrame(listenConfig(), 41000, 1, 2)
 			l.mu.Lock()
+			l.window = time.Now()
 			switch kind {
 			case "frames":
-				l.packets = maxFrames
+				l.packets = maxListenerFrames
 			case "bytes":
-				l.size = maxBytes - len(frame) + 1
+				l.size = maxListenerBytes - len(frame) + 1
 			case "oversized":
 				frame = make([]byte, guestnet.MaxFrameBytes+1)
 			}
 			l.mu.Unlock()
-			if err := l.Inject(frame); !errors.Is(err, ErrCapacity) {
+			err := l.Inject(frame)
+			if kind == "oversized" {
+				if !errors.Is(err, ErrCapacity) {
+					t.Fatal("frame size not enforced", err)
+				}
+				if _, err := l.ReadFrame(context.Background()); !errors.Is(err, ErrClosed) {
+					t.Fatal("oversized frame did not end admission")
+				}
+				return
+			}
+			if err != nil || len(l.ports) != 0 {
 				t.Fatal("aggregate budget not enforced", err)
 			}
-			if _, err := l.ReadFrame(context.Background()); !errors.Is(err, ErrClosed) {
-				t.Fatal("budget exhaustion did not gate output")
+			// The peer's TCP repeats the SYN, which passes in the next window.
+			l.mu.Lock()
+			l.window = l.window.Add(-listenerBudgetWindow)
+			l.mu.Unlock()
+			if err := l.Inject(frame); err != nil || len(l.ports) != 1 {
+				t.Fatal("next window did not start", err)
 			}
 		})
 	}
@@ -469,38 +501,36 @@ func TestListenerCumulativeWireBudgetsIncludeOutput(t *testing.T) {
 			if packets != 2 || size != len(frame)+len(response) {
 				t.Fatal("actual output absent from cumulative budget")
 			}
-			remaining := maxFrames - packets
+			remaining := maxListenerFrames - packets
 			if kind == "bytes" {
 				frame = append(frame, make([]byte, guestnet.MaxFrameBytes-len(frame))...)
-				remaining = (maxBytes - size) / len(frame)
+				remaining = (maxListenerBytes - size) / len(frame)
 			}
 			for range remaining {
 				if err := l.Inject(frame); err != nil {
 					t.Fatal("wire budget ended before boundary", err)
 				}
 			}
-			if err := l.Inject(frame); err != ErrCapacity {
+			l.mu.Lock()
+			packets, size = l.packets, l.size
+			l.mu.Unlock()
+			received := l.stack.Stats().NICs.Rx.Packets.Value()
+			if err := l.Inject(frame); err != nil || l.packets != packets || l.size != size || l.stack.Stats().NICs.Rx.Packets.Value() != received {
 				t.Fatal("cumulative wire bound missing", err)
 			}
 		})
 	}
 }
 
-type addressedConnection struct {
-	net.Conn
-	peer net.TCPAddr
-}
-
-func (c addressedConnection) RemoteAddr() net.Addr { return &c.peer }
-
 // Only the answers of the chosen connection get the limit, with a valid checksum.
 func TestListenerHopLimitOfOneConnection(t *testing.T) {
 	l, c := newListenerForTest(t), listenConfig()
-	limited := &listenerConnection{raw: addressedConnection{peer: net.TCPAddr{Port: 41000}}, owner: l}
-	limited.SetHopLimit(1)
 	for port, want := range map[uint16]byte{41000: 1, 41001: 64} {
 		if err := l.Inject(listenFrame(c, port, 123, 2)); err != nil {
 			t.Fatal(err)
+		}
+		if want == 1 {
+			(&listenerConnection{owner: l, attempt: l.ports[port]}).SetHopLimit(1)
 		}
 		frame, err := l.ReadFrame(t.Context())
 		if err != nil {
@@ -509,5 +539,48 @@ func TestListenerHopLimitOfOneConnection(t *testing.T) {
 		if p, err := guestnet.ParseTCPFrame(frame); err != nil || p.DestinationPort != port || frame[22] != want {
 			t.Fatal(p, frame[22], err)
 		}
+	}
+}
+
+// A port is free again only after its owner closed it and TCP let it go, and a
+// peer that gives up without a word cannot keep a slot or a port for good.
+func TestListenerGivesPortsBack(t *testing.T) {
+	l, dial := listenerFixture(t)
+	client := dial(41000)
+	raw, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := raw.(*listenerConnection)
+	admits := func(port uint16) bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.ports[41000] != nil {
+			l.ports[41000].since = time.Time{} // as after a while
+		}
+		return l.admitLocked(port, 1)
+	}
+	if admits(41000) {
+		t.Fatal("the port of an open connection was given away")
+	}
+	// The service closed; the peer has not, so TCP still waits for it.
+	_ = conn.Close()
+	if admits(41000) {
+		t.Fatal("TCP lost the port of a connection that it still closes")
+	}
+	_ = client.Close()
+	for end := time.Now().Add(4 * time.Second); !admits(41000); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a closed connection kept its port")
+		}
+	}
+	// Attempts that TCP does not know (any more) hold nothing but room in the table.
+	l.mu.Lock()
+	for port := uint16(1); len(l.ports) < maxListenerPorts; port++ {
+		l.ports[port] = &listenerAttempt{}
+	}
+	l.mu.Unlock()
+	if !admits(42000) || len(l.ports) > maxListenerPorts {
+		t.Fatal("ports of gone attempts were not given back", len(l.ports))
 	}
 }

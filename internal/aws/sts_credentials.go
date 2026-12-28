@@ -283,7 +283,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	if !identity.Expires.IsZero() && !finished.Before(identity.Expires) {
 		return nil, SDKIdentity{}, fmt.Errorf("%w: local session expired", errLocalKey)
 	}
-	clone := r.Clone(ctx)
+	clone := s3PathStyle(r.Clone(ctx))
 	clone.Header.Del("X-Amz-Security-Token")
 	return clone, identity, nil
 }

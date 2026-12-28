@@ -81,7 +81,7 @@ iam.delete_policy(PolicyArn=policy['Arn'])
 - `CreateRole`の`PermissionsBoundary`、`PutRolePermissionsBoundary`、`DeleteRolePermissionsBoundary`で設定と解除を行う。`GetRole`と`CreateRole`の応答に境界のARNを含める。`ListRoles`にはAWSと同じく含めない。
 - `GetPolicy`の`PermissionsBoundaryUsageCount`は、境界として使うロールの数を返す。
 - 参加者に、決めた境界を付けたロールだけを作らせることができる。`iam:PermissionsBoundary`、`iam:PolicyARN`、`iam:PassedToService`の[条件](iam-policy-conditions.md)を使う。
-- 境界が許可しない操作の判定は`boundaryDeny`になる。リソース側のポリシーがロールのARNに与える許可も境界で制限する。すべての相手（`*`）に与える許可は制限しない。AWSの規則と同じである。KMSのgrantについては公式文書に規則を見つけられなかったため、制限する側に倒している。
+- 境界が許可しない操作の判定は`boundaryDeny`になる。ポリシーを持たないロールでも同じである。リソース側のポリシーがロールのARNに与える許可も境界で制限する。すべての相手（`*`）に与える許可は制限しない。AWSの規則と同じである。KMSのgrantについては公式文書に規則を見つけられなかったため、制限する側に倒している。
 - コンソールは境界を表示せず、設定もしない。
 
 CloudFormationの`AWS::IAM::ManagedPolicy`で境界用のポリシーを作れる。[対応する書式](cloudformation-iam-profiles.md#managed-policies)を参照。
