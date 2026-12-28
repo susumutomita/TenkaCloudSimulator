@@ -57,8 +57,8 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   the simulator serves. The policy of the role session decides each of them, on
   the ARN of the web ACL and of the resource it protects.
 - Header-signed form POSTs at `/` for every
-  [Elastic Load Balancing operation](elb.md) that the simulator serves, which the
-  policy of the role session has to allow.
+  [Elastic Load Balancing operation](elb.md) and every EC2 operation that the simulator
+  serves, which the policy of the role session has to allow.
 - Header-signed, path-style S3 requests that read, write, copy, list and delete
   objects, and some settings of a bucket. The policy of the role session has to
   allow each of them. See [native signed S3](design/native-s3-signed-role.md).

@@ -17,12 +17,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestbundle"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestlease"
@@ -456,5 +458,181 @@ func TestDialPrivateQMPStopsAtCallerDeadline(t *testing.T) {
 	}
 	if _, err = dialPrivateQMP(nil, "x", nil); err == nil { //nolint:staticcheck // nil parent is rejected
 		t.Fatal("nil parent accepted")
+	}
+}
+
+// nicTestFrame is a TCP segment without data, as it passes the NIC.
+func nicTestFrame(source, destination netip.AddrPort, sourceMAC, destinationMAC [6]byte, flags uint8) []byte {
+	sum := func(b []byte, seed uint32) uint16 {
+		for i := 0; i+1 < len(b); i += 2 {
+			seed += uint32(binary.BigEndian.Uint16(b[i:]))
+		}
+		for seed>>16 != 0 {
+			seed = seed&0xffff + seed>>16
+		}
+		return ^uint16(seed)
+	}
+	ip := make([]byte, 40)
+	ip[0], ip[3], ip[8], ip[9] = 0x45, 40, 64, 6
+	copy(ip[12:], source.Addr().AsSlice())
+	copy(ip[16:], destination.Addr().AsSlice())
+	binary.BigEndian.PutUint16(ip[10:], sum(ip[:20], 0))
+	tcp := ip[20:]
+	binary.BigEndian.PutUint16(tcp, source.Port())
+	binary.BigEndian.PutUint16(tcp[2:], destination.Port())
+	tcp[12], tcp[13], tcp[14] = 5<<4, flags, 64
+	pseudo := append(append([]byte{}, ip[12:20]...), 0, 6, 0, 20)
+	binary.BigEndian.PutUint16(tcp[16:], sum(append(pseudo, tcp...), 0))
+	return slices.Concat(destinationMAC[:], sourceMAC[:], []byte{8, 0}, ip)
+}
+
+// A rule that is revoked while the machine runs lets no new connection in. An open
+// connection goes on, and the machine keeps its network and its leases.
+func TestRevokedIngressRuleOfARunningMachine(t *testing.T) {
+	stacks, store, record := networkFixture(t)
+	ctx := t.Context()
+	group, sealed := networkID(record, "Sg"), atomic.Bool{}
+	lease, err := store.LeaseFixedPolicy(ctx, record.Region, record.ID, networkID(record, "PublicSubnet"), []string{group}, func() { sealed.Store(true) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	owner := EC2GuestOwner{Region: record.Region, Deployment: record.ID, Instance: "i-0123456789abcdef0"}
+	descriptor, _, err := instanceNICDescriptor(owner, lease.snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nic := &ec2VMNICResource{network: lease, descriptor: descriptor, issuance: EC2GuestIssuance{Lease: EC2GuestLease{Owner: owner}}}
+	send := func(client, port uint16, direction guesttcp.FrameDirection, flags uint8) error {
+		n := descriptor.Config.NIC
+		from, to := netip.AddrPortFrom(n.LocalIP, client), netip.AddrPortFrom(n.PeerIP, port)
+		frame := nicTestFrame(from, to, n.LocalMAC, n.PeerMAC, flags)
+		if direction == guesttcp.FromGuest {
+			frame = nicTestFrame(to, from, n.PeerMAC, n.LocalMAC, flags)
+		}
+		if _, err := guestnet.ParseTCPFrame(frame); err != nil {
+			t.Fatal(err)
+		}
+		return nic.Transact(ctx, guesttcp.OwnedProbeAcceptance{Descriptor: &descriptor, NIC: n, Direction: direction, Frame: frame}, func() error { return nil })
+	}
+	closed := map[uint16]func(){}
+	open := func(client, port uint16, source *EC2PrivateSource) (err error) {
+		closed[client], err = nic.admit(ctx, port, source)(client)
+		return err
+	}
+	both := func(client, port uint16) error {
+		return errors.Join(send(client, port, guesttcp.ToGuest, 0x02), send(client, port, guesttcp.FromGuest, 0x12))
+	}
+	rule := func(port int64) []catalog.EC2SecurityGroupRule {
+		return []catalog.EC2SecurityGroupRule{{Protocol: "tcp", From: port, To: port, Source: "0.0.0.0/0"}}
+	}
+	if err := errors.Join(open(40001, 80, nil), both(40001, 80)); err != nil {
+		t.Fatal(err)
+	}
+
+	var problem *catalog.EC2NetworkProblem
+	before := lease.snapshot.Seal
+	if _, err := store.RevokeIngress(ctx, record.Region, group, append(rule(80), rule(81)...), false); !errors.As(err, &problem) || problem.Code != "InvalidPermission.NotFound" {
+		t.Fatal("a rule that the group does not have", err)
+	}
+	if removed, err := store.RevokeIngress(ctx, record.Region, group, rule(80), true); err != nil || len(removed) != 1 || lease.snapshot.Seal != before {
+		t.Fatal("a dry run", removed, err)
+	}
+	if err := errors.Join(open(40002, 80, &EC2PrivateSource{Address: netip.MustParseAddr("10.99.1.9")}), both(40002, 80)); err != nil {
+		t.Fatal("a refused change closed the port", err)
+	}
+	if removed, err := store.RevokeIngress(ctx, record.Region, group, rule(80), false); err != nil || len(removed) != 1 || removed[0].Description == "" {
+		t.Fatal(removed, err)
+	}
+	if err := open(40003, 80, nil); !errors.Is(err, ErrInstancePortClosed) {
+		t.Fatal("a new connection passed the revoked rule", err)
+	}
+	closed[40002]()
+	for client, wanted := range map[uint16]bool{40001: true, 40002: false, 40003: false} {
+		if err := both(client, 80); (err == nil) != wanted {
+			t.Fatal(client, err)
+		}
+	}
+	if err := errors.Join(open(40004, 8080, nil), both(40004, 8080)); err != nil || both(40001, 8080) == nil {
+		t.Fatal("the other rule", err)
+	}
+	if sealed.Load() || !lease.Active() {
+		t.Fatal("the machine lost its network")
+	}
+
+	// A frame that the machine does not take holds the gate. The change gives up, and
+	// goes through once the frame is gone.
+	lease.actor.gate.RLock()
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	if _, err := store.RevokeIngress(short, record.Region, group, rule(8080), false); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	cancel()
+	lease.actor.gate.RUnlock()
+	if _, err := store.RevokeIngress(ctx, record.Region, group, rule(8080), false); err != nil {
+		t.Fatal(err)
+	}
+	if both(40004, 8080) != nil {
+		t.Fatal("an open connection to the other port ended")
+	}
+	if err := stacks.Delete(record.Region, record.Name); err != nil || !sealed.Load() {
+		t.Fatal("the stack has to go with its changed group", err)
+	}
+	if _, err := store.RevokeIngress(ctx, record.Region, group, rule(8080), false); !errors.As(err, &problem) || problem.Code != "InvalidGroup.NotFound" {
+		t.Fatal("the group went with its stack", err)
+	}
+}
+
+// A probe of the simulator takes the way of every other client: one in flight goes on
+// when its rule is revoked, and a later one is refused before its first frame. Neither
+// ends the network of the machine. The guest takes every frame and answers none.
+func TestProbesOfARevokedPort(t *testing.T) {
+	b, c, lease, passive, ctx := heldVMLease(t)
+	receipt, err := c.LaunchVMAndAttach(ctx, ctx, lease, b.Prepared(), b.descriptor, passive, time.Now().Add(3*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt.mu.Lock()
+	nic, attachment := receipt.resource, receipt.attachment
+	receipt.mu.Unlock()
+	probe := func(key byte, service string, started func()) error {
+		short, stop := context.WithTimeout(ctx, 500*time.Millisecond)
+		defer stop()
+		operation, err := attachment.Scope().Start(short, guesttcp.HTTPProbeOperationKey{key}, service)
+		if err != nil {
+			return err
+		}
+		started()
+		result, err := operation.WaitResult(ctx)
+		return errors.Join(err, result.ResultError)
+	}
+	admitted := func(want int) bool {
+		n := -1
+		for end := time.Now().Add(time.Second); n != want && time.Now().Before(end); time.Sleep(time.Millisecond) {
+			n = 0
+			nic.admitted.Range(func(any, any) bool { n++; return true })
+		}
+		return n == want
+	}
+	network := b.networkLease.snapshot
+	revoke := func() {
+		if !admitted(1) {
+			t.Error("the probe was not in flight")
+		}
+		if _, err := b.networkLease.store.RevokeIngress(ctx, network.Region, network.SecurityGroupIDs[0], []catalog.EC2SecurityGroupRule{{Protocol: "tcp", From: 80, To: 80, Source: "0.0.0.0/0"}}, false); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := probe(1, "web", revoke); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("a probe in flight", err)
+	}
+	if err := probe(2, "web", func() {}); !errors.Is(err, ErrInstancePortClosed) {
+		t.Fatal("a probe after the change", err)
+	}
+	if err := probe(3, "api", func() {}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("a probe of the other port", err)
+	}
+	if nic.sealed.Load() || !b.networkLease.Active() || !admitted(0) {
+		t.Fatal("the machine lost its network, or an exchange stayed open")
 	}
 }

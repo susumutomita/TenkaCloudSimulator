@@ -12,7 +12,15 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestnet"
 )
 
+// openExchanges admits every exchange.
+type openExchanges struct{}
+
+func (openExchanges) AdmitExchange(context.Context, uint16, uint16) (func(), error) {
+	return func() {}, nil
+}
+
 type issuedMemoryResource struct {
+	openExchanges
 	stream      io.ReadWriteCloser
 	transaction func(context.Context, OwnedProbeAcceptance, func() error) error
 }

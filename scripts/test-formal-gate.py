@@ -1583,10 +1583,10 @@ class FormalGateTests(unittest.TestCase):
             broken['edits'][0]['old'] += 'missing-anchor'
             with self.subTest(mutant=mutant['id']), self.assertRaisesRegex(GateError, 'mutation anchor count mismatch'):
                 apply_mutant(source, entry['id'], broken)
-    def test_waf_and_database_models_controls_and_scopes_cannot_be_removed(self):
+    def test_waf_and_stack_models_controls_and_scopes_cannot_be_removed(self):
         path = self.root / 'formal/models.json'
         original = path.read_text()
-        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization', 'WAFRateLimit', 'RDSStackDatabase'):
+        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization', 'WAFRateLimit', 'RDSStackDatabase', 'StackIngressRevocation'):
             registry = json.loads(original)
             model = next(m for m in registry['models'] if m['id'] == name)
             self.assertIn(name, BASE_MODELS)
@@ -3059,7 +3059,7 @@ class FormalGateTests(unittest.TestCase):
             'AWSDelegationPolicy', 'StackPreparation', 'FederatedPoolSignIn',
             'DelegatedRoleRouting', 'EntraApplicationGrant', 'EntraDirectorySAML', 'EntraTenantSignIn', 'RoutedPoolMFA', 'RoutedStackOwnership',
             'CloudFrontViewerRouting', 'DelegatedProviderLifecycle', 'LocalBrowserAdmission',
-            'FleetWiseVehicles', 'WAFRateLimit', 'RDSStackDatabase',
+            'FleetWiseVehicles', 'WAFRateLimit', 'RDSStackDatabase', 'StackIngressRevocation',
             'DataZoneSubscriptions',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',

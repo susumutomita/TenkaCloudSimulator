@@ -83,6 +83,8 @@ NetworkCompile(same, valid) == /\ s.mode="network" /\ s.phase="new"
 NetworkLease == /\ s.mode="network" /\ s.phase="network" /\ Valid
  /\ ~s.held /\ ~s.mutated
  /\ s'=[s EXCEPT !.held=TRUE]
+\* Of the mutations, only the revocation of an ingress rule leaves a held network to
+\* its machine. StackIngressRevocation checks that one.
 NetworkMutation(same) == /\ s.mode="network" /\ s.phase="network"
  /\ ~s.mutated /\ (~same \/ ~s.held)
  /\ s'=[s EXCEPT !.mutated=TRUE,

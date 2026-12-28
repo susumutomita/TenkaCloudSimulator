@@ -125,7 +125,7 @@ func TestEC2ReadWireGuards(t *testing.T) {
 		name, method, path, body, header, value string
 		status                                  int
 	}{
-		{"session", "POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "X-Amz-Security-Token", "secret", 400},
+		{"session", "POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "X-Amz-Security-Token", "secret", 403},
 		{"region", "POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "X-Simulator-Region", "invalid", 400},
 		{"real-credentials", "POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "Authorization", "AWS4-HMAC-SHA256 Credential=AKIAREAL/20261113/us-east-1/ec2/aws4_request", 403},
 		{"scope", "POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "Authorization", "AWS4-HMAC-SHA256 Credential=TCSIM/20261113/ap-northeast-1/ec2/aws4_request", 400},

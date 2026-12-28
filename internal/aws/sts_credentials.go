@@ -119,6 +119,25 @@ func SessionDecision(identities *core.Identities) func(ctx context.Context, prin
 	}
 }
 
+// TaggedDecision is SessionDecision for a resource whose tags are known.
+func TaggedDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string, tags map[string]string) (string, error) {
+	return func(ctx context.Context, principal, action, resource string, tags map[string]string) (string, error) {
+		service, _, _ := strings.Cut(action, ":")
+		values := core.PolicyContext{}
+		for key, value := range tags {
+			values["aws:ResourceTag/"+key] = value
+			values[service+":ResourceTag/"+key] = value
+		}
+		absent := []string{"aws:ResourceTag/", service + ":ResourceTag/"}
+		if caller, ok := SDKIdentityFromContext(ctx); ok && caller.Principal == principal {
+			if policy, ok := SDKPolicyFromContext(ctx); ok {
+				return core.EvaluateKnown(policy, action, resource, withCaller(ctx, values), absent...), nil
+			}
+		}
+		return identities.DecisionKnown(ctx, principal, action, resource, values, absent...)
+	}
+}
+
 func STSAuthorityFromContext(ctx context.Context) (*STSAuthority, bool) {
 	a, ok := ctx.Value(stsAuthorityContextKey{}).(*STSAuthority)
 	return a, ok && a != nil

@@ -17287,7 +17287,7 @@
         "NoRebinding",
         "SavedOperationAuthority"
       ],
-      "limits": "Companion to unchanged EC2GuestAttachmentLifecycle, not a replacement. Checks ordering of pinned planning, durable readback, captured paused QMP ownership, attachment/activation, private QGA readiness, generation publication, teardown, network ownership and child admission. Equality/validity predicates abstract byte validation and SQL/OS APIs; no proof of parser correctness, actual networking, cryptography, PID/FD identity, resource quota cardinality, packet routing, real image execution, liveness or Go refinement. Separate modes do not prove arbitrary cross-mode interference. Restart cannot recover physical authority. Successful checking is not physical Battle acceptance.",
+      "limits": "Companion to unchanged EC2GuestAttachmentLifecycle, not a replacement. Checks ordering of pinned planning, durable readback, captured paused QMP ownership, attachment/activation, private QGA readiness, generation publication, teardown, network ownership and child admission. Equality/validity predicates abstract byte validation and SQL/OS APIs; no proof of parser correctness, actual networking, cryptography, PID/FD identity, resource quota cardinality, packet routing, real image execution, liveness or Go refinement. Separate modes do not prove arbitrary cross-mode interference. Restart cannot recover physical authority. Successful checking is not physical Battle acceptance. The network mode has every mutation of a held network except the revocation of ingress rules, which StackIngressRevocation checks.",
       "mutants": [
         {
           "id": "UnpinnedPlan",
@@ -82682,6 +82682,123 @@
             }
           ],
           "expect_invariant": "Readback"
+        }
+      ]
+    },
+    {
+      "id": "StackIngressRevocation",
+      "model": "formal/StackIngressRevocation.tla",
+      "config": "formal/StackIngressRevocation.cfg",
+      "bounds": "One security group of a stack with one ingress rule of one port, one running machine with one lease, two connections with at most one frame each at a time, and one request that revokes the rule. All finite schedules, no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "ConnectionNeedsRule",
+        "RevokedRuleIsGone",
+        "FailedChangesNothing",
+        "ChangeIsAlone",
+        "NetworkSurvives"
+      ],
+      "limits": "The order of a revocation, the frames and the opening of connections only. A frame, a decision and a transaction are atomic steps. Assumes that every connection, also a probe of the simulator, is decided before its first frame, which the Go interfaces require. Does not model the match of rules, several rules, groups or leases, addresses and client ports, the removal of an admission after the last frame, authorization, the group of a stack database, a stack that is deleted meanwhile, time limits, liveness, or that AWS ends some connections at once, and proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/catalog/vpc_security_group_rules.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_endpoint_network.go",
+        "internal/aws/ec2_guest_attachment.go",
+        "internal/aws/ec2_network.go",
+        "internal/aws/ec2_network_actor.go",
+        "internal/aws/ec2_vm_nic_unix.go",
+        "internal/workload/guesttcp/http_probe_observation.go",
+        "internal/workload/guesttcp/owned_probe_attachment.go",
+        "internal/workload/guesttcp/owned_probe_session.go"
+      ],
+      "mutants": [
+        {
+          "id": "DecideOnEachFrame",
+          "edits": [
+            {
+              "old": "Passes(c) == lease = stored",
+              "new": "Passes(c) == Admits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkSurvives"
+        },
+        {
+          "id": "LeaseKeepsRule",
+          "edits": [
+            {
+              "old": "/\\ lease' = stored\n          /\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored,",
+              "new": "/\\ lease' = lease\n          /\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedRuleIsGone"
+        },
+        {
+          "id": "OpenFromStaleLease",
+          "edits": [
+            {
+              "old": "Admits == lease = stored /\\ lease",
+              "new": "Admits == lease",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConnectionNeedsRule"
+        },
+        {
+          "id": "OpenWithoutRule",
+          "edits": [
+            {
+              "old": "Admits == lease = stored /\\ lease",
+              "new": "Admits == lease = stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConnectionNeedsRule"
+        },
+        {
+          "id": "ChangeDuringFrame",
+          "edits": [
+            {
+              "old": "/\\ change = \"waiting\" /\\ frames = {} /\\ change' = \"alone\"",
+              "new": "/\\ change = \"waiting\" /\\ change' = \"alone\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangeIsAlone"
+        },
+        {
+          "id": "DryRunChanges",
+          "edits": [
+            {
+              "old": "Refuse == /\\ change = \"alone\" /\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ UNCHANGED <<stored, lease,",
+              "new": "Refuse == /\\ change = \"alone\" /\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ stored' = FALSE /\\ lease' = FALSE /\\ UNCHANGED <<",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedChangesNothing"
+        },
+        {
+          "id": "AnswerWithoutChange",
+          "edits": [
+            {
+              "old": "/\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ UNCHANGED <<stored, lease, frames, connection, network, unruled>>\nEnter",
+              "new": "/\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored, lease, frames, connection, network, unruled>>\nEnter",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedRuleIsGone"
+        },
+        {
+          "id": "FrameBeforeLeaseFollows",
+          "edits": [
+            {
+              "old": "Shared == change \\notin {\"waiting\", \"alone\", \"committed\"}",
+              "new": "Shared == change \\notin {\"waiting\", \"alone\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkSurvives"
         }
       ]
     }

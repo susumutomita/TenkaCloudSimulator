@@ -5,11 +5,12 @@ and `ArnLike` on these single-valued keys:
 
 | Key | Who supplies it |
 | --- | --- |
-| `aws:userid` | requests signed with a local key to IAM, STS, Lambda, S3, CloudWatch, Cognito, SimpleDB, Support and Systems Manager, except `DeleteParameters`; no other service knows it |
+| `aws:userid` | requests signed with a local key to IAM, STS, Lambda, S3, CloudWatch, Cognito, SimpleDB, Support and Systems Manager, except `DeleteParameters`, and to EC2 for the rules of security groups; no other service knows it |
 | `iam:PermissionsBoundary` | the IAM operations on the boundary, the inline policies and the attached policies of a role, and `CreateRole` |
 | `iam:PolicyARN` | `AttachRolePolicy` and `DetachRolePolicy` |
 | `iam:PassedToService` | `lambda:CreateFunction` and `AddRoleToInstanceProfile`, which pass a role |
 | `aws:ResourceTag/<key>`, `ssm:resourceTag/<key>` | the providers that read the tags of their own resources |
+| `aws:ResourceTag/<key>`, `ec2:ResourceTag/<key>` | the EC2 operations that change the rules of a security group, for that group |
 | `aws:RequestTag/<key>` | no native operation yet |
 
 Multiple operators and keys are ANDed; values for one key are alternatives. Values

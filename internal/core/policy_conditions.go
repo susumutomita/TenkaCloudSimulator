@@ -120,7 +120,7 @@ func conditionKeySupported(k string) bool {
 	if slices.Contains([]string{"aws:userid", "iam:passedtoservice", "iam:permissionsboundary", "iam:policyarn"}, k) {
 		return true
 	}
-	for _, prefix := range []string{"aws:resourcetag/", "aws:requesttag/", "ssm:resourcetag/"} {
+	for _, prefix := range []string{"aws:resourcetag/", "aws:requesttag/", "ec2:resourcetag/", "ssm:resourcetag/"} {
 		if strings.HasPrefix(k, prefix) && len(k) > len(prefix) && len(k) <= 256 {
 			return true
 		}

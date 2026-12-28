@@ -79,7 +79,9 @@ func commandAuthorizeAll(ctx context.Context, c ssmSessionCaller, permissions []
 			values["aws:ResourceTag/"+key] = value
 			values["ssm:resourceTag/"+key] = value
 		}
-		if core.EvaluateWithContext(policy, permission.action, permission.resource, values) != "allowed" {
+		// A command passes no tags and no role.
+		if core.EvaluateKnown(policy, permission.action, permission.resource, values, "aws:ResourceTag/", "ssm:resourceTag/", "aws:RequestTag/",
+			"iam:PassedToService", "iam:PermissionsBoundary", "iam:PolicyARN") != "allowed" {
 			return ssmFailure{"AccessDeniedException", "The current role policy does not allow this command action."}
 		}
 	}

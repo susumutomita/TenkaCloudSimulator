@@ -281,3 +281,55 @@ func TestStackDatabaseAdmission(t *testing.T) {
 		}
 	}
 }
+
+// EC2 takes ingress rules out of the groups of a stack and changes nothing else in
+// them. The group of the stack's database is refused: its engine read the rules when
+// the machine started.
+func TestEC2RevokesIngressRulesOfAStackGroup(t *testing.T) {
+	i, _ := newDatabaseStack(t, strings.Replace(databaseStackTemplate, "GroupDescription: web}", "GroupDescription: web, SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0}, {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}, {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0, Description: twice}, {IpProtocol: tcp, FromPort: 9090, ToPort: 9090, SourceSecurityGroupId: !Ref Peer}]}\n  Peer: {Type: AWS::EC2::SecurityGroup, Properties: {VpcId: !Ref Vpc, GroupDescription: peer}}", 1))
+	i.launch = func(context.Context) error {
+		m := i.machine()
+		m.request("GET", "t", "", 200)
+		m.request("PUT", "t", `{"Version":"15.19"}`, 204)
+		return nil
+	}
+	saved := i.drive(stackRun{}, "SUCCESS")
+	if saved.Status != "CREATE_COMPLETE" {
+		t.Fatal(saved.Status, saved.StatusReason)
+	}
+	call, web, database := ec2CatalogCaller(t, i.g), networkID(saved, "Sg"), networkID(saved, "DbSg")
+	fromPeer := []string{"IpPermissions.2.IpProtocol", "tcp", "IpPermissions.2.FromPort", "9090", "IpPermissions.2.ToPort", "9090", "IpPermissions.2.Groups.1.GroupId", networkID(saved, "Peer")}
+	rule := func(group, port string, source ...string) []string {
+		return append([]string{"GroupId", group, "IpPermissions.1.IpProtocol", "tcp", "IpPermissions.1.FromPort", port, "IpPermissions.1.ToPort", port}, source...)
+	}
+	anywhere := []string{"IpPermissions.1.IpRanges.1.CidrIp", "0.0.0.0/0"}
+	ssh := rule(web, "22", anywhere...)
+	rules := func() int {
+		return strings.Count(call(core.Administrator, 200, "DescribeSecurityGroups", "GroupId.1", web), "<cidrIp>0.0.0.0/0</cidrIp>")
+	}
+	for _, refused := range []struct {
+		code, action string
+		status       int
+		pairs        []string
+	}{
+		{"InvalidPermission.NotFound", "RevokeSecurityGroupIngress", 400, rule(web, "23", anywhere...)},
+		{"InvalidSecurityGroupRuleId.NotFound", "RevokeSecurityGroupIngress", 400, []string{"GroupId", web, "SecurityGroupRuleId.1", "sgr-00000000000000001"}},
+		{"UnsupportedOperation", "RevokeSecurityGroupIngress", 400, rule(database, "5432", "IpPermissions.1.Groups.1.GroupId", web)},
+		{"UnsupportedOperation", "AuthorizeSecurityGroupIngress", 400, rule(web, "443", anywhere...)},
+		{"DryRunOperation", "RevokeSecurityGroupIngress", 412, append([]string{"DryRun", "true"}, ssh...)},
+	} {
+		if answer := call(core.Administrator, refused.status, refused.action, refused.pairs...); !strings.Contains(answer, "<Code>"+refused.code+"</Code>") || rules() != 3 {
+			t.Error(refused, answer)
+		}
+	}
+	// Two permissions in one request, one of them twice in the template and one from
+	// another group. The description of a rule does not select it.
+	answer := call(core.Administrator, 200, "RevokeSecurityGroupIngress", slices.Concat(ssh, []string{"IpPermissions.1.IpRanges.1.Description", "全開放"}, fromPeer)...)
+	if !strings.Contains(answer, "<return>true</return>") || !strings.Contains(answer, "<fromPort>22</fromPort>") || !strings.Contains(answer, "<fromPort>9090</fromPort>") || strings.Contains(answer, "<fromPort>80</fromPort>") || strings.Contains(answer, "<securityGroupRuleId>") || rules() != 1 ||
+		strings.Contains(call(core.Administrator, 200, "DescribeSecurityGroups", "GroupId.1", web), "9090") {
+		t.Error(rules(), answer)
+	}
+	if answer = call(core.Administrator, 400, "RevokeSecurityGroupIngress", ssh...); !strings.Contains(answer, "InvalidPermission.NotFound") {
+		t.Error("the second time", answer)
+	}
+}
