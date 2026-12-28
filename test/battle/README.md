@@ -165,7 +165,9 @@ of the copy prepares it:
    `qemu-guest-agent`, stores nginx and its missing dependencies in a
    signature-checked `file://` repository, disables the network repositories,
    installs the relay overlay, checks that `dnf` resolves nginx offline and that
-   nginx is **not** preinstalled, cleans cloud-init state and powers off.
+   nginx is **not** preinstalled, installs PostgreSQL 15 for the
+   [DB instance of a stack](../../docs/aws-rds.md#a-database-in-a-cloudformation-stack)
+   (`image/stack_database.py` starts it only in a machine whose stack has one), cleans cloud-init state and powers off.
 
 ### An exercise that needs the Internet at start
 

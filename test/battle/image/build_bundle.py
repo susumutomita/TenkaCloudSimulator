@@ -362,6 +362,7 @@ def main():
         (seed / 'meta-data').write_text('instance-id: tenkacloud-builder-1\nlocal-hostname: builder\n')
         iso = work / 'seed.iso'
         run(seed_command(seed, iso))
+        shutil.copyfile(HERE / 'stack_database.py', local / 'stack_database.py')
         relay = [str(local), str(work / 'provenance.jsonl'), str(RELAY_PORT)]
         cargo = None
         if exercise is not None:

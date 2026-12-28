@@ -725,6 +725,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   renamed, and an instance or a DB cluster can be protected from deletion. A DB
   parameter group returns only the values its user changed, and DescribeEvents
   lists what the RDS operations here did, for up to 14 days.
+  A CloudFormation stack with a virtual machine can also declare one PostgreSQL
+  instance; that one becomes `available`, and the machine can use its endpoint.
   [States, settings, events and DB snapshots](docs/aws-rds.md)
   These do not run workloads, provide data planes or provision real cloud resources.
   AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition

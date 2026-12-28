@@ -59,8 +59,9 @@ non-Aurora engines and manual DB snapshots. Aurora
 ([lifecycle](aws-documentdb.md)) and Neptune ([lifecycle](aws-neptune.md))
 clusters and instances become available on the simulator clock; an instance of
 another engine is `creating`, `stopped` or `starting` and never available
-([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
-port exists, and no password is ever stored (a password, secret or port member
+([states and DB snapshots](aws-rds.md)), except the PostgreSQL instance of
+[a stack with a virtual machine](aws-rds.md#a-database-in-a-cloudformation-stack).
+No other database, endpoint, address or port exists, and no password is ever stored (a password, secret or port member
 is refused with `InvalidParameterValue`). The `neptune` client can use 34 of the
 44 bound operations and the `docdb` client 28, since neither model has option
 groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB

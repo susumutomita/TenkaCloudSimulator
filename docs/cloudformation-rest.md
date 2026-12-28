@@ -309,7 +309,8 @@ via `iam:PassRole`; tags require `ec2:CreateTags`. Implicit NIC/disk identities 
 not expose independent EC2 management APIs.
 
 A stack can put an [Application Load Balancer](elb.md#cloudformation) in front of
-its instance, and [prepare it with custom resources](cloudformation-callbacks.md#an-instance-in-the-same-stack).
+its instance, and [prepare it with custom resources](cloudformation-callbacks.md#an-instance-in-the-same-stack)
+and give it a [PostgreSQL database](aws-rds.md#a-database-in-a-cloudformation-stack).
 
 Creation first commits `CREATE_IN_PROGRESS`, then obtains actual backend readiness
 outside SQL. Only the same still-live stack incarnation may become

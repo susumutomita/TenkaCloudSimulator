@@ -143,6 +143,9 @@ func rdsRebootInput(input map[string]any) error {
 // rdsStopGuard allows a stop in every state but stopped. AWS stops only an
 // available instance; no engine runs here, so stopped is true at once.
 func rdsStopGuard(q *request, instance row, _ *row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	if err := q.rdsFinalSnapshotGuard(instance, "DBSnapshotIdentifier"); err != nil {
 		return err
 	}
@@ -160,6 +163,9 @@ func rdsStopGuard(q *request, instance row, _ *row) error {
 }
 
 func rdsStartGuard(_ *request, instance row, _ *row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	if rdsClusterInstance(instance.Document) {
 		return invalid("The DB instance %s belongs to a DB cluster, which is started as a whole.", instance.Name)
 	}
@@ -173,6 +179,9 @@ func rdsStartGuard(_ *request, instance row, _ *row) error {
 // Aurora, DocumentDB and Neptune produce. The update transaction checks their
 // state again.
 func rdsRebootGuard(q *request, instance row, _ *row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	var status string
 	var err error
 	if auroraTracked(instance.Document) {
@@ -187,6 +196,9 @@ func rdsRebootGuard(q *request, instance row, _ *row) error {
 }
 
 func rdsModifyGuard(q *request, instance row, _ *row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	if protected, _ := q.input["DeletionProtection"].(bool); protected && rdsClusterInstance(instance.Document) {
 		return rdsClusterProtection()
 	}
@@ -254,6 +266,9 @@ func rdsUnprotected(r row) error {
 // rdsDeleteGuard refuses a protected instance before its local PostgreSQL
 // process is stopped, which happens ahead of the delete.
 func rdsDeleteGuard(q *request, instance row, _ *row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	if err := rdsUnprotected(instance); err != nil {
 		return err
 	}
@@ -277,6 +292,9 @@ func (q *request) rdsFinalSnapshotGuard(instance row, member string) error {
 }
 
 func (q *request) rdsSnapshottable(instance row) error {
+	if err := rdsStackOwned(instance); err != nil {
+		return err
+	}
 	if rdsClusterInstance(instance.Document) {
 		return invalid("The DB instance %s belongs to a DB cluster, whose snapshots are DB cluster snapshots.", instance.Name)
 	}

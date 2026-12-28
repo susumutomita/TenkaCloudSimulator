@@ -152,8 +152,14 @@ Outputs:
 	if got := list(); strings.Count(got, `"retentionInDays":1`) != 1 || strings.Count(got, `"logGroupName"`) != 2 {
 		t.Fatalf("groups of the stack: %s", got)
 	}
-	// A group that its owner already deleted does not stop the deletion.
-	if err = logs.DeleteGroup(t.Context(), "us-east-1", generated); err != nil {
+	// A group that its owner already deleted does not stop the deletion, and one
+	// that was created again under the name goes with the stack.
+	for _, name := range []string{generated, "/aws/lambda/tide-cleanup"} {
+		if err = logs.DeleteGroup(t.Context(), "us-east-1", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = logs.CreateGroup(t.Context(), "us-east-1", "/aws/lambda/tide-cleanup"); err != nil {
 		t.Fatal(err)
 	}
 	if err = stacks.Delete("us-east-1", "tide"); err != nil || strings.Contains(list(), "logGroupName") {

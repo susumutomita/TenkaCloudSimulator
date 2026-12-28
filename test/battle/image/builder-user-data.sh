@@ -43,6 +43,47 @@ UNIT
   systemctl daemon-reload
 }
 
+# The engine for the DB instance of a stack, with an empty cluster. Its service
+# runs only in a machine that gets settings for it (stack_database.py), before the
+# start script. As on Amazon RDS, version 15 takes only encrypted connections and
+# the superuser rdsadmin cannot connect over the network.
+install_database() {
+  local data=/var/lib/pgsql/tenkacloud locale=C.UTF-8
+  $DNF install -y postgresql15-server openssl
+  curl -fsS -o /usr/libexec/tenkacloud-database $RELAY/local/stack_database.py
+  chmod 0755 /usr/libexec/tenkacloud-database
+  if locale -a | grep -qix en_US.utf8; then locale=en_US.UTF-8; fi
+  runuser -u postgres -- /usr/bin/initdb -D $data -U rdsadmin -E UTF8 --locale=$locale --auth=reject
+  echo "include_if_exists = 'tenkacloud.conf'" >> $data/postgresql.conf
+  echo 'tenkacloud postgres rdsadmin' >> $data/pg_ident.conf
+  printf '%s\n' 'local all rdsadmin peer map=tenkacloud' 'hostssl all rdsadmin 0.0.0.0/0 reject' 'hostssl all all 0.0.0.0/0 scram-sha-256' > $data/pg_hba.conf
+  cat > /etc/systemd/system/tenkacloud-database.service <<UNIT
+[Unit]
+Description=PostgreSQL of the DB instance in the stack of this machine
+Wants=network-online.target
+After=network-online.target cloud-init.service
+Before=cloud-final.service
+[Service]
+Type=notify
+User=postgres
+RuntimeDirectory=tenkacloud-database
+RuntimeDirectoryMode=0700
+ExecCondition=+/usr/libexec/tenkacloud-database settings
+ExecStart=/usr/bin/postgres -D $data
+ExecStartPost=+/usr/libexec/tenkacloud-database ready
+ExecReload=/bin/kill -HUP \$MAINPID
+KillSignal=SIGINT
+TimeoutStartSec=240
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+  mkdir -p /etc/systemd/system/cloud-final.service.d
+  printf '%s\n' '[Unit]' 'Wants=tenkacloud-database.service' 'After=tenkacloud-database.service' > /etc/systemd/system/cloud-final.service.d/tenkacloud-database.conf
+  systemctl daemon-reload
+  systemctl enable tenkacloud-database
+}
+
 # Runs the exercise's own start script once, in a copy of the image that is thrown
 # away, and keeps on the cargo disk what the script got from outside: packages,
 # web answers, and the images and build cache of Docker without its containers.
@@ -141,6 +182,7 @@ REPO
   fi
   systemctl enable qemu-guest-agent || true
   cat /usr/lib/udev/rules.d/*qemu-guest-agent* || true
+  install_database
 
   # Offline repository holding exactly what the unchanged Battle UserData installs
   # (nginx and its missing dependencies; python3 ships in the base image).

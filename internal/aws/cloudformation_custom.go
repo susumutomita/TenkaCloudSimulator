@@ -110,7 +110,8 @@ func checkStackCustomUse(resources map[string]any) error {
 		}
 		seen[key] = true
 		for name := range needs[key] {
-			if object(resources[name])["Type"] == "AWS::EC2::Instance" || needsInstance(name) {
+			kind := object(resources[name])["Type"]
+			if kind == "AWS::EC2::Instance" || kind == stackDBInstance || needsInstance(name) {
 				return true
 			}
 		}
@@ -121,7 +122,7 @@ func checkStackCustomUse(resources map[string]any) error {
 		switch {
 		case custom(key):
 			if needsInstance(key) {
-				return fmt.Errorf("The custom resource %s needs the instance. In the simulator an AWS::EC2::Instance starts after all custom resources of its stack.", key)
+				return fmt.Errorf("The custom resource %s needs the instance or the DB instance that runs in it. In the simulator an AWS::EC2::Instance starts after all custom resources of its stack.", key)
 			}
 			continue
 		case raw["Type"] == "AWS::EC2::Instance":

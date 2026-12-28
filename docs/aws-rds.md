@@ -2,7 +2,7 @@
 
 Issue #130. This page covers stopping, starting, rebooting, renaming and protecting a DB instance, its manual DB snapshots, the values of a DB parameter group, `Filters` and DescribeEvents. DB instances, groups and tags in general are described in the Amazon RDS row of [the catalog table](aws-catalog-services.md); clusters in [Aurora](aws-aurora.md), [DocumentDB](aws-documentdb.md) and [Neptune](aws-neptune.md); the optional local PostgreSQL process in [its own page](design/rds-owned-workload.md).
 
-No SQL engine runs behind a Db2, MariaDB, MySQL, Oracle, PostgreSQL or SQL Server instance. Such an instance is therefore never `available`, no response carries an endpoint, address or port, and a snapshot holds the configuration of the instance and no data.
+No SQL engine runs behind a Db2, MariaDB, MySQL, Oracle, PostgreSQL or SQL Server instance that the RDS API creates; the PostgreSQL instance of [a CloudFormation stack with a virtual machine](#a-database-in-a-cloudformation-stack) is the exception. Such an instance is therefore never `available`, no response carries an endpoint, address or port, and a snapshot holds the configuration of the instance and no data.
 
 Names, members and errors come from the pinned botocore 1.41.6 `rds` model (API version 2014-10-31, Query protocol). IAM actions and resources come from the [service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_rds.html); `db` is `arn:aws:rds:<region>:<account>:db:<name>` and `snapshot` is `arn:aws:rds:<region>:<account>:snapshot:<name>`.
 
@@ -51,7 +51,57 @@ A group holds at most 200 changed parameters, with names of 1 to 255 and values 
 
 With `DeletionProtection` true, a DB instance or a DB cluster of any engine cannot be deleted until ModifyDBInstance or ModifyDBCluster sets it to false ([Deleting a DB instance](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html)). A refused delete changes nothing: no final snapshot is kept, and the local PostgreSQL process goes on. An instance of a DB cluster cannot have the setting (InvalidParameterValue), because the cluster holds it, and the instances of a protected cluster can be deleted. A restored instance or cluster is protected only when the request says so.
 
-AWS CloudFormation creates no RDS resource in the simulator, so no stack can delete one.
+The DB instance of a CloudFormation stack cannot be protected, because it ends with the virtual machine of the stack.
+
+## A database in a CloudFormation stack
+
+A stack can declare one PostgreSQL DB instance next to its `AWS::EC2::Instance` when [virtual machines](../test/battle/README.md) are available. PostgreSQL 15 then runs in the virtual machine of that instance, as a service of its own that listens on an address of the DB subnet group. The programs of the instance connect to the endpoint as they do on AWS:
+
+```yaml
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnets of the database
+      SubnetIds: [!Ref SubnetA, !Ref SubnetB]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    Properties:
+      Engine: postgres
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: "20"
+      DBName: app
+      MasterUsername: appadmin
+      MasterUserPassword: !Ref DatabasePassword
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VPCSecurityGroups: [!Ref DatabaseGroup]
+      PubliclyAccessible: false
+```
+
+`Ref` gives the name. `Fn::GetAtt` gives `Endpoint.Address`, `Endpoint.Port` and `DBInstanceArn` of the DB instance. The endpoint is `<name>.<12 hexadecimal digits>.<Region>.rds.simulator.invalid`; only the instance of the stack resolves it.
+
+| | In the simulator |
+| --- | --- |
+| Start | The DB instance is `creating` until PostgreSQL accepts connections. It then becomes `available` with its endpoint and the version that runs. PostgreSQL is ready before the UserData runs, and the stack is `CREATE_COMPLETE` only after that; as on AWS, it does not wait for the UserData. A machine that reports no PostgreSQL within two minutes after its guest agent answers fails the stack; a [bundle](../test/battle/README.md#guest-image) built before PostgreSQL was part of it does so. |
+| Sign-in | The master user signs in with the password over TLS. A connection without TLS is refused, as with [`rds.force_ssl`](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html) in PostgreSQL 15 on Amazon RDS. The certificate is self-signed, so `sslmode=verify-ca` and `verify-full` fail. The master user belongs to `rds_superuser`, can create roles and databases, and is no superuser. The roles `pg_execute_server_program`, `pg_read_server_files` and `pg_write_server_files` do not exist, so SQL reaches no file or program of the machine. |
+| Security groups | A connection works only when a rule of the security groups of the DB instance admits the instance. Otherwise it gets no answer and times out, as on AWS. The rules are read once, when the machine starts. |
+| Data | Data is in the disk of the machine and goes with the stack. `AllocatedStorage`, `StorageEncrypted`, `BackupRetentionPeriod`, `DBInstanceClass` and the other settings are recorded and have no effect. |
+| RDS API | Reading and tagging work. StopDBInstance, StartDBInstance, RebootDBInstance, ModifyDBInstance, DeleteDBInstance and CreateDBSnapshot answer `InvalidDBInstanceState`: only the stack changes its DB instance. |
+
+These templates are refused before anything is created:
+
+- a DB instance without an `AWS::EC2::Instance` in the same stack, or a second DB instance
+- an engine other than `postgres`, or an `EngineVersion` other than 15 and its minor versions
+- `PubliclyAccessible` left out or true. AWS decides by the subnets when it is left out, but outside the machine nothing reaches the database.
+- `MultiAZ` or `DeletionProtection` true, no `DBSubnetGroupName`, or not one to five different `VPCSecurityGroups` of the stack
+- a dynamic reference (`{{resolve:...}}`) in a property of the DB instance: pass the password in a parameter with `NoEcho`
+- no `DeletionPolicy`, or one other than `Delete`. AWS keeps a snapshot of a DB instance without a `DeletionPolicy`, and the simulator has no snapshot with data.
+- a DB subnet group with subnets of another stack or in a single Availability Zone
+- a custom resource that needs the DB instance, because custom resources run before the machine starts
+
+A participant with root rights in the machine can see and stop PostgreSQL there, which AWS does not allow. The status then stays `available`, as that of a stopped machine does. Port 5432, or the one in `Port`, is taken in the machine: a PostgreSQL that a participant starts there needs another port.
+
+Creating the stack needs `rds:CreateDBSubnetGroup` and `rds:CreateDBInstance`, with `rds:AddTagsToResource` for tags; deleting it needs `rds:DeleteDBSubnetGroup` and `rds:DeleteDBInstance`.
 
 ## New name
 
@@ -100,15 +150,15 @@ Without times the last 60 minutes are listed. `Duration` is 1 to 20,160 minutes 
 - The API reference names no error for a delete that deletion protection refuses. InvalidParameterCombination is one of the common errors, and what callers of AWS report.
 - A new name also needs `rds:ModifyDBInstance` on the new ARN; the reference does not say which `db` it means. This keeps a permission for some names from taking another one.
 
-- AWS stops and snapshots only an available instance. An instance here never is, so both work in the states it can have.
+- AWS stops and snapshots only an available instance. An instance that the RDS API creates here never is, so both work in the states it can have.
 - The 3 seconds of `creating` and `rebooting` are not an AWS duration.
 - The instance that runs the [optional local PostgreSQL process](design/rds-owned-generation.md) refuses every snapshot, because its data could not be restored. StopDBInstance stops that process and removes its data directory, where AWS would keep the storage, and nothing starts it again. A restored instance never runs one.
 - Requesting a copy checks `rds:CopyDBSnapshot` on the source as well as on the target; the reference lists the snapshot type once and does not say which of them it means.
 
 ## Not done
 
-SQL and any reachable endpoint, data in snapshots, automated backups and point-in-time restore, copies to another Region or account, KMS, sharing (snapshot attributes), ModifyDBSnapshot, exports, read replicas, renaming a DB cluster, DB cluster parameter values, option values, event categories and event subscriptions. These operations answer HTTP 501 `UnknownOperationException`.
+SQL and a reachable endpoint outside [a stack with a virtual machine](#a-database-in-a-cloudformation-stack), data in snapshots, automated backups and point-in-time restore, copies to another Region or account, KMS, sharing (snapshot attributes), ModifyDBSnapshot, exports, read replicas, renaming a DB cluster, DB cluster parameter values, option values, event categories and event subscriptions. These operations answer HTTP 501 `UnknownOperationException`.
 
 ## Check
 
-`internal/aws/catalog/rds_instances_test.go` and `rds_settings_test.go`, and `rds.json`, `docdb.json` and `neptune.json` in `test/e2e/catalog_fixtures` through boto3.
+`internal/aws/catalog/rds_instances_test.go`, `rds_settings_test.go` and `internal/aws/rds_cloudformation_unix_test.go`, and `rds.json`, `docdb.json` and `neptune.json` in `test/e2e/catalog_fixtures` through boto3.

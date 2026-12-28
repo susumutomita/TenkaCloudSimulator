@@ -9215,6 +9215,119 @@
       ]
     },
     {
+      "id": "RDSStackDatabase",
+      "model": "formal/RDSStackDatabase.tla",
+      "config": "formal/RDSStackDatabase.cfg",
+      "bounds": "One stack with one DB instance and one virtual machine, one other machine, and two changes of the RDS API. The machine can end at any point, and the stack can fail or be deleted. Every finite interleaving; no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "AvailableIsReported",
+        "SettingsStayPrivate",
+        "CompleteHasDatabase",
+        "StackOwnsDatabase",
+        "NothingOutlivesStack"
+      ],
+      "limits": "Order and ownership only. The machine is trusted to report its own engine: a participant with root rights exists only after the report. Does not model PostgreSQL, its data, TLS or sign-in, the metadata token (InstanceMetadataTokens), the security groups that decide whether the machine can connect, the length of the time limit, custom resources before the machine (CFNCustomResourceStack), a restart of the simulator, or an engine that ends after its report. The model assumes that a request of the RDS API is refused for the DB instance of a stack; the Go tests check that guard. It proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/catalog/rds_stack.go",
+        "internal/aws/catalog/rds_instances.go",
+        "internal/aws/rds_cloudformation.go",
+        "internal/aws/rds_stack_engine.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_metadata_service_unix.go"
+      ],
+      "mutants": [
+        {
+          "id": "SettingsForOtherMachine",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ given",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\"\n    /\\ given",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsStayPrivate"
+        },
+        {
+          "id": "SettingsAfterReport",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ given",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ m = \"own\"\n    /\\ given",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsStayPrivate"
+        },
+        {
+          "id": "ReportOfOtherMachine",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ (m",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\"\n    /\\ (m",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableIsReported"
+        },
+        {
+          "id": "ReportBeforeEngine",
+          "edits": [
+            {
+              "old": "    /\\ (m = \"own\" => engine)\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableIsReported"
+        },
+        {
+          "id": "CompleteWithoutEngine",
+          "edits": [
+            {
+              "old": "machine = \"ready\" /\\ db = \"available\"",
+              "new": "machine = \"ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteHasDatabase"
+        },
+        {
+          "id": "RequestChangesStackDatabase",
+          "edits": [
+            {
+              "old": "/\\ db # \"none\" /\\ stack = \"none\"",
+              "new": "/\\ db # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StackOwnsDatabase"
+        },
+        {
+          "id": "RemoveBeforeMachine",
+          "edits": [
+            {
+              "old": "stack = \"removing\" /\\ machine = \"off\"",
+              "new": "stack = \"removing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingOutlivesStack"
+        },
+        {
+          "id": "KeepDatabase",
+          "edits": [
+            {
+              "old": "/\\ stack' = \"gone\" /\\ db' = \"none\"",
+              "new": "/\\ stack' = \"gone\" /\\ db' = db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingOutlivesStack"
+        }
+      ]
+    },
+    {
       "id": "IAMInstanceProfiles",
       "model": "formal/IAMInstanceProfiles.tla",
       "config": "formal/IAMInstanceProfiles.cfg",
