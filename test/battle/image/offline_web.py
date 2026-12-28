@@ -19,6 +19,7 @@ import hashlib
 import http.client
 import http.server
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -99,7 +100,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(504, 'not recorded in this image')
             return
         with open(self.store / f'{key}.body', 'rb') as source:
-            self.reply(kept['status'], kept['headers'], source, (self.store / f'{key}.body').stat().st_size)
+            self.reply(kept['status'], kept['headers'], source, os.fstat(source.fileno()).st_size)
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = answer
 
@@ -126,20 +127,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         layer = docker and self.command == 'GET' and (response.length or 0) > LAYER
         if layer:
             self.reply(response.status, kept, response, response.length)
-        else:
-            with tempfile.NamedTemporaryFile(dir=self.store, suffix='.part', delete=False) as out:
+            self.close_connection = self.close_connection or response.length != 0
+            connection.close()
+            return False
+        # The same request can be answered at the same time, so only whole files get their names.
+        with tempfile.TemporaryDirectory(dir=self.store, prefix='part-') as part:
+            with open(pathlib.Path(part, 'body'), 'wb') as out:
                 shutil.copyfileobj(response, out, 1 << 20)
-        complete = response.length == 0  # what is left; None if the relay named no length
-        connection.close()
-        if layer:
-            self.close_connection = self.close_connection or not complete
-        elif complete:
-            pathlib.Path(out.name).replace(self.store / f'{key}.body')
-            (self.store / f'{key}.json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
-        else:
-            pathlib.Path(out.name).unlink()
+            complete = response.length == 0  # what is left; None if the relay named no length
+            connection.close()
+            if complete:
+                pathlib.Path(part, 'json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
+                for name in ('body', 'json'):
+                    pathlib.Path(part, name).replace(self.store / f'{key}.{name}')
+        if not complete:
             self.send_error(502, 'the relay ended early')
-        return complete and not layer
+        return complete
 
 
 def main():

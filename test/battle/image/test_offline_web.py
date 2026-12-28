@@ -1,4 +1,5 @@
 """One request through offline_web.py while it records, and again without a relay."""
+import concurrent.futures
 import http.client
 import http.server
 import pathlib
@@ -93,13 +94,23 @@ class OfflineWebTests(unittest.TestCase):
         self.assertEqual(self.get('tools.example.com', '/cut/small')[0], 502)
         with self.assertRaises(http.client.IncompleteRead):
             self.get('images.example.com', '/cut', **{'User-Agent': 'docker/25.0'})
-        self.assertEqual([path.name for path in self.store.iterdir() if path.suffix in ('.json', '.body', '.part')], [])
+        kept = {'ca.pem', 'ca.key'}
+        self.assertEqual({path.name for path in self.store.iterdir()} - kept, set())
         # An earlier complete answer stays when the same request is cut.
         first = self.get('tools.example.com', '/small')
         with unittest.mock.patch.object(Relay, 'cut', True):
             self.assertEqual(self.get('tools.example.com', '/small')[0], 502)
         self.handler.relay = None
         self.assertEqual(self.get('tools.example.com', '/small'), first)
+
+    def test_equal_requests_at_the_same_time_all_get_the_answer(self):
+        relay = serve(Relay)
+        self.addCleanup(relay.server_close)
+        self.addCleanup(relay.shutdown)
+        self.handler.relay = '127.0.0.1:%d' % relay.server_address[1]
+        with concurrent.futures.ThreadPoolExecutor(8) as clients:
+            answers = list(clients.map(lambda _: self.get('tools.example.com', '/small'), range(80)))
+        self.assertEqual(set(answers), {(200, 'kept', b'https://tools.example.com/small')})
 
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443'):

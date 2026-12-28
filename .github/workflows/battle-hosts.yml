@@ -6,7 +6,8 @@ name: battle-hosts
 # needed. The rehearsal stands in for the host; it is not TenkaCloud acceptance.
 # It takes 20 to 50 minutes, so it is started by hand and not by a pull request.
 # With the input "exercise" only that exercise runs instead: its start script is
-# recorded once with the Internet and then has to work on a guest without it.
+# recorded once with the Internet, and then every page in "gets" has to answer on a
+# guest without it.
 on:
   workflow_dispatch:
     inputs:
@@ -144,7 +145,7 @@ jobs:
     name: ${{ inputs.exercise || 'One exercise' }} without the Internet (linux_amd64, QEMU TCG)
     if: ${{ !!inputs.exercise }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 360
     env:
       EXERCISE: ${{ inputs.exercise }}
       PARAMETERS: ${{ inputs.parameters }}
@@ -176,19 +177,21 @@ jobs:
           GOTOOLCHAIN: local
         run: make build
       - name: Record the start script and build its guest bundle
-        timeout-minutes: 240
+        timeout-minutes: 260
         env:
           GOTOOLCHAIN: local
         run: |
-          read -ra parameters <<< "$PARAMETERS"
+          read -r -d '' -a paths <<< "$GETS" || true
+          if [ "${#paths[@]}" -eq 0 ]; then echo 'The input "gets" is empty.' >&2; exit 1; fi
+          read -r -d '' -a parameters <<< "$PARAMETERS" || true
           go run ./tools/stack-user-data "challenge/$EXERCISE/template.yaml" "${parameters[@]}" > "$RUNNER_TEMP/start.sh"
           python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work --exercise "$RUNNER_TEMP/start.sh"
       - name: Start the exercise without the Internet
         timeout-minutes: 80
         run: |
           df -h /tmp
-          read -ra parameters <<< "$PARAMETERS"
-          read -ra paths <<< "$GETS"
+          read -r -d '' -a parameters <<< "$PARAMETERS" || true
+          read -r -d '' -a paths <<< "$GETS" || true
           "$RUNNER_TEMP/venv/bin/python" -I test/battle/exercise.py --binary "$PWD/dist/tenkacloud-simulator" \
             --bundle "$RUNNER_TEMP/bundle" --template "challenge/$EXERCISE/template.yaml" --work /tmp/ex/r1 --minutes 60 \
             "${paths[@]/#/--get=}" "${parameters[@]}"

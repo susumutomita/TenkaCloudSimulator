@@ -7,8 +7,10 @@
 The bundle comes from `build_bundle.py --exercise SCRIPT`, where SCRIPT is what
 tools/stack-user-data prints for the same template and parameters. A pass means:
 the stack was created, every --get answered 200 through the published port of its
-instance, the stack was deleted, no emulator was left and the simulator exited 0.
-It does not play the exercise or score it. WORK/report.json holds the result.
+instance once, the stack was deleted, no emulator was left and the simulator exited 0.
+It does not show that the start script ran to its end, so give a --get that only a
+finished start answers. It does not play the exercise or score it.
+WORK/report.json holds the result.
 """
 import argparse
 import hashlib
@@ -16,6 +18,7 @@ import http.client
 import json
 import os
 import pathlib
+import signal
 import socket
 import subprocess
 import sys
@@ -24,6 +27,7 @@ import time
 os.environ.update(AWS_CONFIG_FILE='/dev/null', AWS_SHARED_CREDENTIALS_FILE='/dev/null', AWS_EC2_METADATA_DISABLED='true')
 import boto3  # noqa: E402
 from botocore.config import Config  # noqa: E402
+from botocore.exceptions import ClientError  # noqa: E402
 
 REGION = 'ap-northeast-1'
 STACK = 'exercise'
@@ -93,7 +97,9 @@ class Simulator:
     def emulators(self):
         """Processes that run from the bundle that this simulator unpacked."""
         listing = subprocess.run(['ps', '-A', '-ww', '-o', 'command='], capture_output=True, text=True, check=True).stdout
-        return sum(str(self.work / 'rt') in line and 'qemu-system' in line for line in listing.splitlines())
+        # Not the supervisor of macOS, which has the same words after its own name.
+        programs = [line.split(' ', 1)[0] for line in listing.splitlines()]
+        return sum(str(self.work / 'rt') in program and 'qemu-system' in program for program in programs)
 
     def stop(self):
         self.process.terminate()
@@ -102,6 +108,21 @@ class Simulator:
         except subprocess.TimeoutExpired:
             self.process.kill()
             return self.process.wait()
+
+
+def settled(cloudformation, seconds):
+    """The status of the stack once nothing is in progress, or GONE."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            status = cloudformation.describe_stacks(StackName=STACK)['Stacks'][0]['StackStatus']
+        except ClientError as error:
+            if error.response['Error'].get('Message') != 'Stack does not exist.':
+                raise
+            return 'GONE'
+        if not status.endswith('_IN_PROGRESS') or time.monotonic() > end:
+            return status
+        time.sleep(1)
 
 
 def play(simulator, args, report):
@@ -118,7 +139,7 @@ def play(simulator, args, report):
         StackName=STACK, TemplateBody=args.template.read_text(), Capabilities=['CAPABILITY_NAMED_IAM'],
         Parameters=[dict(zip(('ParameterKey', 'ParameterValue'), value.split('=', 1))) for value in args.parameters])
     try:
-        note('stack', cloudformation.describe_stacks(StackName=STACK)['Stacks'][0]['StackStatus'])
+        note('stack', settled(cloudformation, 600))
         instances = sorted({event['PhysicalResourceId'] for page in cloudformation.get_paginator('describe_stack_events').paginate(StackName=STACK)
                             for event in page['StackEvents']
                             if event['ResourceType'] == 'AWS::EC2::Instance' and event['ResourceStatus'] == 'CREATE_COMPLETE'})
@@ -134,8 +155,10 @@ def play(simulator, args, report):
         note('seconds', round(time.monotonic() - started))
     finally:
         cloudformation.delete_stack(StackName=STACK)
+        note('stackAfterDelete', settled(cloudformation, 600))
         note('emulatorsAfterDelete', simulator.emulators())
-    return (report['stack'] == 'CREATE_COMPLETE' and report['emulatorsWhileRunning'] == 1 and report['emulatorsAfterDelete'] == 0
+    return (report['stack'] == 'CREATE_COMPLETE' and report['stackAfterDelete'] in ('GONE', 'DELETE_COMPLETE')
+            and report['emulatorsWhileRunning'] == 1 and report['emulatorsAfterDelete'] == 0
             and all(status == 200 for status, _ in answers.values()))
 
 
@@ -149,6 +172,9 @@ def main():
     parser.add_argument('--minutes', type=float, default=40, help='until every --get must have answered (default: 40)')
     parser.add_argument('parameters', nargs='*', metavar='Parameter=Value')
     args = parser.parse_args()
+    if not 0 < args.minutes <= HOURS * 60 - 20:
+        parser.error(f'--minutes must leave 20 of the {HOURS * 60} minutes that a guest may run')
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the simulator is stopped too
     report = {'binarySha256': hashlib.sha256(args.binary.read_bytes()).hexdigest(),
               'templateSha256': hashlib.sha256(args.template.read_bytes()).hexdigest(),
               'manifestSha256': hashlib.sha256((args.bundle / 'manifest.json').read_bytes()).hexdigest()}

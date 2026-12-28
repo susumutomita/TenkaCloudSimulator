@@ -165,7 +165,9 @@ def boot(command, console, done, relay, timeout, **kwargs):
     finally:
         relay_process.terminate()
         relay_process.wait(timeout=30)
-    if done not in console.read_text(errors='replace'):
+    serial = console.read_text(errors='replace')
+    if done not in serial:
+        print('\n'.join(serial.splitlines()[-150:]), flush=True)
         raise SystemExit(f'the script in the guest did not finish; see {console}')
 
 
