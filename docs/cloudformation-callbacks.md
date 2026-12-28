@@ -62,7 +62,12 @@ extra IAM permissions. An explicit version deletion still needs
 `s3:DeleteObjectVersion`. In a bucket bound to the stack, a function cannot
 remove another writer's version or replace a null version written outside
 the stack. In an unversioned bucket, successive functions of the same stack
-can still update the same object with an authorized PUT.
+can still update the same object with an authorized PUT, and a function can
+delete every object that its role permits, whoever wrote it. The usual cleanup
+function that empties its bucket on `Delete` therefore works. In a versioned
+bucket, it only hides the versions of other writers, so the stack stays.
+[DeleteObjects](https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html)
+follows the same rules for each of its keys.
 Buckets outside the stack and stacks created before this tracking was added
 do not qualify for automatic history cleanup.
 
@@ -220,7 +225,8 @@ removal of its native resources itself.
 `test/e2e/cloudformation_custom_resources.py` runs the lifecycle, a restart and
 the HTTP of a function against the real binary with boto3. It also checks that an unrelated version or marker survives a refused deletion and that retry succeeds after its owner removes it. No check of a pull
 request starts it: run it by hand, or with `test/e2e/service_scripts.py`, which a
-full CI run starts. Go tests cover the refusals and the queue. The states are modeled in
+full CI run starts. `test/e2e/lambda_bucket_cleanup.py` empties a bucket of 1,503
+objects while its stack goes, and runs a function for 40 seconds. Go tests cover the refusals and the queue. The states are modeled in
 [CFNCustomResourceStack](../formal/CFNCustomResourceStack.tla) and
 [CFNCallbackLifecycle](../formal/CFNCallbackLifecycle.tla).
 

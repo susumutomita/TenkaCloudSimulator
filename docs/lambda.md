@@ -38,7 +38,7 @@ Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・res
 ## 制限と実行境界
 
 - 4 region、100 functions/process、ZIP合計8 MiB。ZIP 256 KiB、展開1 MiB/64 entries、regular Python sourceと、コードとして読み込まれないpackage metadata（`requirements.txt`、`*.dist-info/`内のfile）のみ。危険なpath、symlink、重複、破損ZIP、展開量超過を拒否する。
-- MemorySize128 MiBのWASM linear memory、実行1–30秒、同時2 sandbox（ほかに、関数内HTTPの先で動く関数のための1つ。EventBridge Scheduler、CloudFormationのカスタムリソース、EventBridge Pipes、AWS Batch、Amazon ECS、AWS App Runnerのデプロイ、Google Cloud Batchの実行は順番に行い、合わせて最大1つを使う。processの最初の関数が終わると、標準ライブラリを準備する128 MiB以内のsandboxを1回だけ使う）、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む（順番に行う上記の実行では含まない）。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
+- MemorySize128 MiBのWASM linear memory、実行1–60秒、同時2 sandbox（ほかに、関数内HTTPの先で動く関数のための1つ。EventBridge Scheduler、CloudFormationのカスタムリソース、EventBridge Pipes、AWS Batch、Amazon ECS、AWS App Runnerのデプロイ、Google Cloud Batchの実行は順番に行い、合わせて最大1つを使う。processの最初の関数が終わると、標準ライブラリを準備する128 MiB以内のsandboxを1回だけ使う）、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む（順番に行う上記の実行では含まない）。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
 - 初回は固定interpreterをGo内でcompileする。待機は関数の実行時間とは別で、最大2分またはrequest/終了cancelまで。固定モジュールのJIT自体は終了後に後処理する場合があるが、終了処理は待たず、閉じたstoreへruntimeを公開しない。guestは終了後に開始しない。通常の実行ごとに独立したcold sandboxを作り、module globalsや/tmpのwarm保持は実装しない。
 - 標準ライブラリはソースで同梱しているため、そのままでは実行のたびに、importするモジュールのcompileが必要になる。そこでprocessごとに1回、よく使うモジュールを同じ固定interpreterのsandboxでbytecodeにし、読取専用のstdlibの`__pycache__`に加える。このsandboxに渡すのは標準ライブラリだけで、関数のcode・event・環境変数・資格情報は渡さない。印字の上限は8 MiBで、想定した名前のbytecode以外が1行でもあれば全体を使わない。準備（最大1分）は最初の関数の制限時間と重ならないよう、その関数が終わってから始める。関数の実行はこの準備を待たず、間に合わないとき・失敗したとき・一覧にないモジュールは、これまでどおりソースから読み込む。関数のcode自体と`requirements`等のモジュールは毎回compileする。
 - ホストfilesystem、process作成、socket、ホストenvironmentを渡さない。読取専用のstdlib・当該ZIPと固定のlocal SDK shimを提供する。日時は実時計、sleepは期限で中断できる相対時刻待機。外部native extension、ctypes/SSL、pip install、upstream boto3 package、任意networkは利用不可。
@@ -64,9 +64,9 @@ Test の「このテストのログ末尾を取得」を明示的に選ぶと、
 
 ## CloudFormationからの作成
 
-AWS::Lambda::FunctionのPython3.12/Code.ZipFile inline sourceに対応する。handlerはindex.function、memory128MiB、timeout1–30秒。FunctionName/Description/Role/Environment.Variables/TagsとRef/Arnを扱い、実ZIPをnative Lambdaと同じSQLiteへ保存する。S3 package/image/layers/architecture選択/versions/alias、UpdateStackは未対応。保存済みphysical IDを改名しない。
+AWS::Lambda::FunctionのPython3.12/Code.ZipFile inline sourceに対応する。handlerはindex.function、memory128MiB、timeout1–60秒。FunctionName/Description/Role/Environment.Variables/TagsとRef/Arnを扱い、実ZIPをnative Lambdaと同じSQLiteへ保存する。S3 package/image/layers/architecture選択/versions/alias、UpdateStackは未対応。保存済みphysical IDを改名しない。
 
-CFN呼出者はStack操作に加えlambda:CreateFunction、実行roleのiam:PassRole、tag付きならlambda:TagResourceを必要とする。削除はlambda:DeleteFunctionを必要とする。execution roleは既存local identityまたは同stackで先行作成されたroleで、managed AWSLambdaBasicExecutionRole ARNは、inline policyのないroleでは[固定したv1](iam-ssm-managed-policy.md)を付ける。inline policyを1つ持つ従来形式のroleではmetadataのみ。どちらもCloudWatch Logsへの自動配送はしない。関数内SDK bridgeは下記の許可操作に限定する。
+CFN呼出者はStack操作に加えlambda:CreateFunction、実行roleのiam:PassRole、tag付きならlambda:TagResourceを必要とする。削除はlambda:DeleteFunctionを必要とする。execution roleは既存local identityまたは同stackで先行作成されたroleで、managed AWSLambdaBasicExecutionRole ARNは、inline policyのないroleでは[固定したv1](iam-ssm-managed-policy.md)を付ける。inline policyを1つ持つ従来形式のroleではmetadataのみ。どちらの形式でも、実行ログを書けるのはroleに`logs`の権限があるときだけ。関数内SDK bridgeは下記の許可操作に限定する。
 
 DependsOnのlogical ID文字列/配列とRef/GetAtt/Subを統合した順序で作成し、依存元から逆順に削除する。未知ID/型/cycleは変更前に拒否。function/code/role/stack/ownershipは単一transactionで保存・削除し、失敗時は全体rollback。Lambdaのclaim namespaceはlambda:<region>とし、未対応の古いreaderがrole fallbackで誤削除できないようにする。SQLiteを古い実行ファイルと共有・downgradeする運用はサポートしない。
 
@@ -89,7 +89,9 @@ CloudFormationの`AWS::Lambda::Url`は`TargetFunctionArn`、`AuthType`、`Invoke
 
 ## 関数内の限定ローカルSDK
 
-`import boto3`互換の小さな独自shimをAWS layerから読取専用で渡す。upstream boto3/botocore全体の同梱ではなく、`client("ssm").get_parameter/get_parameters`、`client("s3").get_object/put_object/delete_object`だけに対応。S3 Bodyはbytes/string、GetObjectのBody.read()はbytes。S3 object bodyは32KiBまで。native SDK/HTTPの8MiB object上限は変えない。GetObjectは過大bodyを切り詰めずエラーにする。
+`import boto3`互換の小さな独自shimをAWS layerから読取専用で渡す。upstream boto3/botocore全体の同梱ではなく、`client("ssm").get_parameter/get_parameters`、`client("s3").get_object/put_object/delete_object/list_objects_v2/delete_objects`だけに対応。S3 Bodyはbytes/string、GetObjectのBody.read()はbytes。S3 object bodyは32KiBまで。native SDK/HTTPの8MiB object上限は変えない。GetObjectは過大bodyを切り詰めずエラーにする。
+
+`list_objects_v2`は`Bucket`、`Prefix`、`Delimiter`、`MaxKeys`、`ContinuationToken`、`StartAfter`を、`delete_objects`は`Bucket`と`Delete`（`Objects`の`Key`と`VersionId`、`Quiet`）を受け付け、ほかの引数はエラーにする。一覧は1ページ1,000件までで、`LastModified`は`datetime`。削除は1回1,000件までで、AWSと同じくキーごとに実行roleが判断し、拒否は`Errors`に入る。どちらもshimが下記のJSON message上限に収まる大きさに分けて送り、答えを1つにまとめるので、分けた呼出しのそれぞれが別のtransactionになる。1回の実行の合計は下記の1 MiB・128 callsまでで、バケットを空にする関数が消せるのは、100文字のキーで約2,000件まで。
 
 API呼出しはsocketを開かず、保存済みexecution roleと関数regionに固定したhost closureからnative SSM/S3 handlerへ渡す。IAM・quota・SQLite transaction・version IDは通常SDKと共通。Invokeした参加者のidentityは実行roleに置き換えない。参加者の直接SSMを拒否しても、関数は自身のroleで許可されたSSMを読める。roleの明示Denyは次回の実操作を拒否する。
 

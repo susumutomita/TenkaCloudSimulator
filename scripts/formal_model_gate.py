@@ -2079,7 +2079,7 @@ REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'] = {'internal/aws/lambda_source.go'}
 BASE_MODELS.add('LambdaExecutionRoleBridge')
 BASE_INVARIANTS['LambdaExecutionRoleBridge'] = {'TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched'}
 REQUIRED_MUTANTS['LambdaExecutionRoleBridge'] = {'InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel'}
-REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
+REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_s3.go', 'internal/aws/bridge/boto3.py', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
 
 class GateError(ValueError):
     pass
@@ -16594,6 +16594,7 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation_custom_s3_test.go',
     'internal/aws/s3_versions.go',
     'internal/aws/lambda_bridge.go',
+    'internal/aws/lambda_bridge_s3.go',
 }
 BASE_MODELS.add('NetworkSecurityManager')
 BASE_INVARIANTS['NetworkSecurityManager'] = {

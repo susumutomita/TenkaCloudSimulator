@@ -392,18 +392,25 @@ func (s *S3Store) DeleteContext(ctx context.Context, bucket, key, id string) (S3
 	if err != nil {
 		return S3Version{}, err
 	}
-	writer, err := stackS3Writer(tx, bucket, key, id, true)
-	if err != nil {
-		return S3Version{}, err
-	}
-	v, err := s3DeleteTx(tx, bucket, state, key, id, &s3Rows{})
-	if err == nil && id == "" && v.Marker {
-		err = claimStackS3Version(tx, writer, bucket, key, v)
-	}
+	v, err := s3DeleteRequestTx(tx, bucket, state, key, id, &s3Rows{})
 	if err != nil {
 		return v, err
 	}
 	return v, tx.Commit()
+}
+
+// s3DeleteRequestTx deletes for one request, and records the delete marker of a
+// custom resource as its own.
+func s3DeleteRequestTx(tx *s3RequestTx, bucket, state, key, id string, rows *s3Rows) (S3Version, error) {
+	writer, err := stackS3Writer(tx, bucket, key, id, true)
+	if err != nil {
+		return S3Version{}, err
+	}
+	v, err := s3DeleteTx(tx, bucket, state, key, id, rows)
+	if err == nil && id == "" && v.Marker {
+		err = claimStackS3Version(tx, writer, bucket, key, v)
+	}
+	return v, err
 }
 
 // s3Rows is the number of saved versions, counted when a transaction adds its

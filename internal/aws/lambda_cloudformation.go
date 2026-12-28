@@ -63,8 +63,8 @@ func compileStackFunction(region, stack, stackID, logical string, properties map
 	f.Timeout = 3
 	if raw, exists := properties["Timeout"]; exists {
 		timeout, err := strconv.Atoi(stringValue(raw))
-		if err != nil || timeout < 1 || timeout > 30 {
-			return fail("Timeout must be 1–30 seconds.")
+		if err != nil || !lambdaTimeout(timeout) {
+			return fail("Timeout must be 1–60 seconds.")
 		}
 		f.Timeout = timeout
 	}

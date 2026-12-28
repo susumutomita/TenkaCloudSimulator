@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -265,7 +266,7 @@ func TestStackS3RequestIsScopedToDirectLambdaWrites(t *testing.T) {
 	if reply, err := exchange(ctx, forged); err != nil || !strings.Contains(string(reply), `"code":"InvalidRequest"`) {
 		t.Fatal("guest ownership field was not refused", string(reply), err)
 	}
-	for _, op := range []string{"PutObject", "DeleteObject"} {
+	for _, op := range []string{"PutObject", "DeleteObject", "DeleteObjects"} {
 		write := lambdaSDKContext(ctx, "s3", op, &request)
 		if got, ok := stackS3Request(write); !ok || got != request || write.Done() != ctx.Done() {
 			t.Fatalf("%s lost its stack request or cancellation", op)
@@ -282,6 +283,58 @@ func TestStackS3RequestIsScopedToDirectLambdaWrites(t *testing.T) {
 			if _, ok := stackS3Request(other); ok {
 				t.Fatal("unrelated request inherited custom resource ownership")
 			}
+		}
+	}
+}
+
+// The role of the function decides about each key, and an answer that would not
+// fit one exchange comes with fewer keys.
+func TestLambdaListsAndDeletesObjects(t *testing.T) {
+	db, s := s3TestState(t)
+	identities := core.NewIdentities(db)
+	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::versions-test"},{"Effect":"Allow","Action":["s3:DeleteObject","s3:DeleteObjectVersion"],"Resource":"arn:aws:s3:::versions-test/own/*"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = identities.Set("executor", policy); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Create("other-bucket", "us-east-1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"own/a<b>&c", "own/b", "own/sub/c", "private"} {
+		if _, err = s.Put("versions-test", key, "text/plain", []byte("x"), "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 90 {
+		if _, err = s.Put("versions-test", fmt.Sprintf("z%02d%s", i, strings.Repeat("&", 1000)), "text/plain", nil, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gateway := &Gateway{Store: db, S3: s, Identities: identities}
+	invoke := gateway.lambdaExchange(LambdaFunction{Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/executor"}, "us-east-1")
+	for _, tc := range []struct{ op, parameters, want string }{
+		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"own/","Delimiter":"/","MaxKeys":5}`, `"CommonPrefixes":[{"Prefix":"own/sub/"}],"Contents":[{"Key":"own/a<b>&c","LastModified":"`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","StartAfter":"own/b","MaxKeys":1}`, `"IsTruncated":true,"KeyCount":1,"Name":"versions-test","NextContinuationToken":"`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","MaxKeys":0}`, `{"result":{"IsTruncated":false,"KeyCount":0,"Name":"versions-test","Prefix":"","ResponseMetadata":{"HTTPStatusCode":200}}}`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","MaxKeys":1001}`, `"code":"InvalidArgument"`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","MaxKeys":-1}`, `"code":"InvalidArgument"`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","FetchOwner":true}`, `"code":"InvalidRequest"`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":null}`, `"code":"InvalidRequest"`},
+		{"ListObjectsV2", `{"Bucket":"other-bucket"}`, `"code":"AccessDenied"`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[{"Key":"own/b","ETag":"x"}]}}`, `"code":"InvalidRequest"`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[]}}`, `"code":"MalformedXML"`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[{"Key":"own/b","VersionId":""}]}}`, `"code":"InvalidArgument"`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Quiet":true,"Objects":[{"Key":"own/b"}]}}`, `{"result":{"ResponseMetadata":{"HTTPStatusCode":200}}}`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[{"Key":"own/a<b>&c","VersionId":"null"},{"Key":"private"}]}}`,
+			`{"result":{"Deleted":[{"Key":"own/a<b>&c","VersionId":"null"}],"Errors":[{"Key":"private","Code":"AccessDenied","Message":"Access Denied"}],"ResponseMetadata":{"HTTPStatusCode":200}}}`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"own/"}`, `"Contents":[{"Key":"own/sub/c",`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"z"}`, `"IsTruncated":true,"KeyCount":6,`},
+	} {
+		got, err := invoke(t.Context(), json.RawMessage(`{"service":"s3","operation":"`+tc.op+`","parameters":`+tc.parameters+`}`))
+		if err != nil || !strings.Contains(string(got), tc.want) || len(got) > 64<<10 {
+			t.Errorf("%s %s: %d bytes, %.400s %v", tc.op, tc.parameters, len(got), got, err)
 		}
 	}
 }

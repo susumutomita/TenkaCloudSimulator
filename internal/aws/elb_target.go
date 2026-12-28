@@ -27,9 +27,9 @@ import (
 const elbEventBytes = apirouting.MaxProxyEventBytes
 
 // Runtime initialization is bounded to two minutes by LambdaStore.runner;
-// execution (including slot admission) is bounded to at most thirty seconds.
+// execution (including slot admission) is bounded by pythonruntime.MaxTimeout.
 // Keep the HTTP response writable for a short grace after that overall budget.
-const elbInvocationBudget = 2*time.Minute + 30*time.Second
+const elbInvocationBudget = 2*time.Minute + pythonruntime.MaxTimeout
 const elbResponseGrace = 10 * time.Second
 
 var (
@@ -485,7 +485,7 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	return g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event, answer)
 }
 
-// lambdaAnswerDeadline bounds one function behind an HTTP address, and keeps the
+// lambdaAnswerDeadline bounds one function that an HTTP request waits for, and keeps the
 // connection writable until its answer or its refusal is out. The limit of the
 // server is shorter than the start of the interpreter and one invocation.
 func lambdaAnswerDeadline(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, error) {

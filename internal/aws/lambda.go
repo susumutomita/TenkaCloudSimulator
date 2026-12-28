@@ -74,6 +74,12 @@ func (s *LambdaStore) Close() error {
 func (s *LambdaStore) Python(ctx context.Context) (*pythonruntime.Runtime, error) {
 	return s.runner(ctx)
 }
+
+// lambdaTimeout reports whether a function may ask for this time limit.
+func lambdaTimeout(seconds int) bool {
+	return seconds >= 1 && seconds <= int(pythonruntime.MaxTimeout/time.Second)
+}
+
 func (s *LambdaStore) runner(request context.Context) (*pythonruntime.Runtime, error) {
 	s.mu.Lock()
 	if s.closed {
@@ -534,8 +540,8 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			if input.Timeout != nil {
 				timeout = *input.Timeout
 			}
-			if timeout < 1 || timeout > 30 {
-				invalid("Timeout must be 1–30 seconds.")
+			if !lambdaTimeout(timeout) {
+				invalid("Timeout must be 1–60 seconds.")
 				return
 			}
 			logGroup, e := lambdaLoggingConfig(input.LoggingConfig)
@@ -680,12 +686,18 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			invalid("Invocation payload must be JSON.")
 			return
 		}
-		runner, e := g.Lambdas.runner(r.Context())
+		ctx, cancel, e := lambdaAnswerDeadline(w, r)
 		if e != nil {
 			lambdaError(w, e)
 			return
 		}
-		result, e := g.runFunction(r.Context(), runner, f, g.savedInvocation(f, event, time.Duration(f.Timeout)*time.Second))
+		defer cancel()
+		runner, e := g.Lambdas.runner(ctx)
+		if e != nil {
+			lambdaError(w, e)
+			return
+		}
+		result, e := g.runFunction(ctx, runner, f, g.savedInvocation(f, event, time.Duration(f.Timeout)*time.Second))
 		if e != nil {
 			result.FunctionError = true
 			result.Payload, _ = json.Marshal(map[string]string{"errorType": "Runtime.SandboxError", "errorMessage": "Function execution stopped: time, memory, output, cancellation or sandbox limit."})

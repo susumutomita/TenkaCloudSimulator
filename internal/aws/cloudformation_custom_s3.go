@@ -86,6 +86,9 @@ func stackS3Writer(tx *s3RequestTx, bucket, key, version string, deleting bool) 
 	if !deleting && state == "Enabled" {
 		return &request, nil // A new immutable version cannot replace an old one.
 	}
+	if deleting && state == "" && version == "" {
+		return &request, nil // Without versioning nothing is hidden: a function can empty its bucket.
+	}
 	if err = s3Import(tx, bucket, key); err != nil {
 		return nil, err
 	}

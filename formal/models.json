@@ -20580,6 +20580,8 @@
       "limits": "Decision-source abstraction of the execution-role SDK bridge only: the decision depends on the saved role and never on the caller's session policy, identity or console/terminal boundary, and a canceled invocation dispatches nothing. Does not model IAM policy parsing or evaluation, SSM/S3 handlers, Go context implementation, WASI containment, timing, payload limits or a Go refinement. Native tests (lambda_bridge_test.go, lambda_bridge_cancel_test.go and the signed-session server test) establish the implementation properties.",
       "source_scope": [
         "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go",
+        "internal/aws/bridge/boto3.py",
         "internal/aws/lambda_bridge_test.go",
         "internal/aws/lambda_bridge_cancel_test.go",
         "internal/aws/lambda_http.go",
@@ -78558,7 +78560,7 @@
         "NativeOutlivesInstance",
         "InstanceStopsFirst"
       ],
-      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. Native resources that use the instance exist before it starts, which the model does not show. CFNCallbackLifecycle models callback identity and deadlines.",
+      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. An unversioned bucket, where a function may delete every object, has no hidden history and is outside the model. Native resources that use the instance exist before it starts, which the model does not show. CFNCallbackLifecycle models callback identity and deadlines.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
@@ -78576,7 +78578,8 @@
         "internal/aws/servicecatalog_stacks.go",
         "internal/server/server.go",
         "internal/aws/s3_versions.go",
-        "internal/aws/lambda_bridge.go"
+        "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go"
       ],
       "mutants": [
         {

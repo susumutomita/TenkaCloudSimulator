@@ -345,7 +345,7 @@ up to the last **4 KiB**. Logs can contain sensitive values. There is no
 CloudWatch delivery or persistent history; stdout then stderr is not chronological
 interleaving. Tail uses the existing `lambda:InvokeFunction` permission.
 
-Python 3.12 only, 128 MiB guest memory, 1–30 second timeout, and no arbitrary
+Python 3.12 only, 128 MiB guest memory, 1–60 second timeout, and no arbitrary
 network access. The empty role is enough for this example; S3/SSM calls need
 explicit role permissions. See [Lambda APIs, ZIP limits and SDK bridge](docs/lambda.md).
 
