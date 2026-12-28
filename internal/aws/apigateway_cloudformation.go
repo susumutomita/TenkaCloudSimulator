@@ -308,7 +308,7 @@ func claimStackAPI(tx *sql.Tx, record StackRecord, r StackResource) error {
 		}
 	}
 	_, err := tx.Exec("INSERT INTO aws_cfn_ownership VALUES(?,?,?,?)", stackResourceNamespace(record.Region, r.Type), r.Type, r.PhysicalID, record.ID)
-	return err
+	return stackConflict(err, "Resource belongs to an existing stack, including drifted resources.")
 }
 func stackAPIPermissionARN(region string, r StackResource, deleting bool) string {
 	path := "/restapis"

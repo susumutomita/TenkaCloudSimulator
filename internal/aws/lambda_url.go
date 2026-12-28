@@ -83,10 +83,12 @@ func deleteLambdaURL(ctx context.Context, db interface {
 	return n != 0, err
 }
 
-// lambdaURL finds a URL by its "id" or by its "function_name".
-func (s *LambdaStore) lambdaURL(ctx context.Context, region, column, value string) (LambdaURL, error) {
+// readLambdaURL finds a URL by its "id" or by its "function_name".
+func readLambdaURL(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, region, column, value string) (LambdaURL, error) {
 	u := LambdaURL{Region: region}
-	err := s.db.QueryRowContext(ctx, "SELECT id,function_name,created FROM aws_lambda_urls WHERE region=? AND "+column+"=?", region, value).Scan(&u.ID, &u.Function, &u.Created)
+	err := db.QueryRowContext(ctx, "SELECT id,function_name,created FROM aws_lambda_urls WHERE region=? AND "+column+"=?", region, value).Scan(&u.ID, &u.Function, &u.Created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, apiFailure("ResourceNotFoundException", "The resource you requested does not exist.")
 	}
@@ -101,7 +103,7 @@ func (g *Gateway) serveLambdaURLConfig(w http.ResponseWriter, r *http.Request, r
 		if !authorize("lambda:GetFunctionUrlConfig", resource) {
 			return
 		}
-		u, err := g.Lambdas.lambdaURL(r.Context(), region, "function_name", name)
+		u, err := readLambdaURL(r.Context(), g.Lambdas.db, region, "function_name", name)
 		if err != nil {
 			lambdaError(w, err)
 			return
@@ -183,9 +185,10 @@ func (g *Gateway) serveLambdaURL(w http.ResponseWriter, r *http.Request) {
 		refuse(400, "", "Use an HTTP method and /_lambda-url/{region}/{url-id}/{path}.")
 		return
 	}
-	u, err := g.Lambdas.lambdaURL(r.Context(), region, "id", id)
+	const missing = "This simulator has no such function URL."
+	u, err := readLambdaURL(r.Context(), g.Lambdas.db, region, "id", id)
 	if serviceMissing(err) {
-		refuse(404, "", "This simulator has no such function URL.")
+		refuse(404, "", missing)
 		return
 	}
 	if err != nil {
@@ -199,16 +202,30 @@ func (g *Gateway) serveLambdaURL(w http.ResponseWriter, r *http.Request) {
 	}
 	event, err := lambdaURLEvent(r, u, "/"+path, body, time.Now().UTC())
 	if err != nil {
-		refuse(400, "", "The request cannot form a local Lambda event of at most 256 KiB.")
+		refuse(400, "", "The request cannot form a local Lambda event: "+err.Error()+".")
 		return
 	}
-	result, err := g.runLambda(r.Context(), region, u.Function, event, lambdaBounds{}, func(tx *sql.Tx) error {
-		policy, _, err := lambdaPolicyRead(r.Context(), tx, region, u.Function)
+	ctx, cancel, err := lambdaAnswerDeadline(w, r)
+	if err != nil {
+		refuse(500, "", "Internal Server Error")
+		return
+	}
+	defer cancel()
+	result, err := g.runLambda(ctx, region, u.Function, event, lambdaBounds{}, func(tx *sql.Tx) error {
+		// The URL can be gone by the time the whole body is here.
+		if _, err := readLambdaURL(ctx, tx, region, "id", id); err != nil {
+			return err
+		}
+		policy, _, err := lambdaPolicyRead(ctx, tx, region, u.Function)
 		if err == nil && !lambdaPolicyAllowsURL(policy, region, u.Function) {
 			err = errLambdaURLForbidden
 		}
 		return err
 	})
+	if serviceMissing(err) {
+		refuse(404, "", missing)
+		return
+	}
 	if errors.Is(err, errLambdaURLForbidden) {
 		refuse(403, "AccessDeniedException", "Forbidden. The resource policy of the function must allow both lambda:InvokeFunctionUrl and lambda:InvokeFunction.")
 		return
@@ -248,7 +265,7 @@ func lambdaURLEvent(r *http.Request, u LambdaURL, path string, body []byte, now 
 	headers["host"], headers["x-forwarded-for"], headers["x-forwarded-proto"], headers["x-forwarded-port"] = u.domain(), forwardedFor(r, headers["x-forwarded-for"]), "https", "443"
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("the query needs & between its fields and valid percent-encoding")
 	}
 	event := map[string]any{"version": "2.0", "routeKey": "$default", "rawPath": path, "rawQueryString": r.URL.RawQuery, "headers": headers, "isBase64Encoded": false,
 		"requestContext": map[string]any{"accountId": "anonymous", "apiId": u.ID, "domainName": u.domain(), "domainPrefix": u.ID, "requestId": fmt.Sprintf("TCSIMURL%016x", sequence.Add(1)),
@@ -271,7 +288,7 @@ func lambdaURLEvent(r *http.Request, u LambdaURL, path string, body []byte, now 
 	}
 	data, err := json.Marshal(event)
 	if err != nil || len(data) > apirouting.MaxProxyEventBytes {
-		return nil, errors.New("the encoded event exceeds the local limit")
+		return nil, errors.New("it exceeds 256 KiB")
 	}
 	return data, nil
 }

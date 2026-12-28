@@ -3,6 +3,8 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,7 +26,7 @@ const functionURLTemplate = `Resources:
       Handler: index.handler
       Timeout: 10
       Role: !GetAtt Role.Arn
-      Code: {ZipFile: "def handler(event, context):\n  return event if event['rawPath'] == '/a%20b' else event['nothing']"}
+      Code: {ZipFile: "def handler(event, context):\n  import time\n  time.sleep(2 if event['rawPath'] == '/slow' else 0)\n  return event['nothing'] if event['rawPath'] == '/error' else event"}
   Url:
     Type: AWS::Lambda::Url
     Properties: {TargetFunctionArn: !GetAtt Function.Arn, AuthType: NONE}
@@ -101,6 +103,19 @@ func TestFunctionURLOfAStack(t *testing.T) {
 		t.Fatal("the answer of a function can run on the origin of the console", answer.Header())
 	}
 	send("GET", local+"/error", "", 502)
+	send("GET", local+"/?a=1;b=2", "", 400)
+	// The server gives up before a slow function does, except for its answer.
+	server := httptest.NewUnstartedServer(gateway)
+	server.Config.WriteTimeout = time.Second
+	server.Start()
+	defer server.Close()
+	slow, err := http.Get(server.URL + local + "/slow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slow.Body.Close(); slow.StatusCode != 200 {
+		t.Fatal(slow.Status)
+	}
 	configuration := lambdaURLAPI + "/" + name + "/url"
 	if !strings.Contains(send("GET", configuration, "", 200).Body.String(), record.Outputs["Url"]) {
 		t.Fatal("the API does not know the URL of the stack")
@@ -123,8 +138,24 @@ func TestFunctionURLOfAStack(t *testing.T) {
 		}
 	}
 	send("GET", local+"/a%20b", "", 200)
+	second, err := compileStack("us-east-1", "second", "Resources:\n  Url:\n    Type: AWS::Lambda::Url\n    Properties: {TargetFunctionArn: "+name+", AuthType: NONE}\n", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refused ssmFailure
+	if err = stacks.Create(second); !errors.As(err, &refused) || refused.code != "AlreadyExistsException" {
+		t.Fatal("two stacks own one function URL", err)
+	}
+	// A URL that goes away while the request arrives runs nothing.
+	late := httptest.NewRequest("POST", local+"/a%20b", readerFunc(func([]byte) (int, error) {
+		send("DELETE", configuration, "", 204)
+		return 0, io.EOF
+	})).WithContext(ctx)
+	w := httptest.NewRecorder()
+	if gateway.ServeHTTP(w, late); w.Code != 404 {
+		t.Fatal(w.Code, w.Body.String())
+	}
 	// A URL made by hand in place of the one of the stack is not the stack's to delete.
-	send("DELETE", configuration, "", 204)
 	send("POST", configuration, `{"AuthType":"NONE"}`, 201)
 	if err = stacks.Delete("us-east-1", record.ID); err == nil {
 		t.Fatal("the stack deleted a function URL that it did not create")
@@ -135,6 +166,10 @@ func TestFunctionURLOfAStack(t *testing.T) {
 	}
 	send("GET", local+"/a%20b", "", 404)
 }
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(data []byte) (int, error) { return f(data) }
 
 // Everyone may get nothing but a function URL, and only settings that the
 // simulator serves are stored.

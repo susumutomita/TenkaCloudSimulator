@@ -5,6 +5,7 @@ package aws
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 )
 
@@ -43,6 +44,15 @@ var iamBuiltinPolicies = [...]iamBuiltinPolicy{
 	{arn: iamSSMCoreARN, name: iamSSMCoreName, path: "/", key: iamSSMCoreKey, id: iamSSMCoreID, description: iamSSMCoreDescription, created: iamSSMCoreCreated, updated: iamSSMCoreUpdated, document: iamSSMCoreDocument, version: 2},
 	{arn: iamLambdaInsightsARN, name: iamLambdaInsightsName, path: "/", key: "/aws/" + iamLambdaInsightsName, id: "ANPA0000000000000002", description: "Policy required for the Lambda Insights Extension", created: "2020-10-07T19:27:00Z", updated: "2020-10-07T19:27:00Z", document: iamLambdaInsightsDocument, version: 1},
 	{arn: iamLambdaBasicARN, name: iamLambdaBasicName, path: "/service-role/", key: "/aws/" + iamLambdaBasicName, id: "ANPA0000000000000003", description: "Provides write permissions to CloudWatch Logs.", created: "2015-04-09T15:03:43Z", updated: "2015-04-09T15:03:43Z", document: iamLambdaBasicDocument, version: 1},
+}
+
+// ManagedPolicyPins lists the AWS-managed policies that a role can attach.
+func ManagedPolicyPins() []map[string]any {
+	pins := []map[string]any{}
+	for _, pin := range iamBuiltinPolicies {
+		pins = append(pins, map[string]any{"arn": pin.arn, "defaultVersionId": fmt.Sprintf("v%d", pin.version), "readOnly": true})
+	}
+	return pins
 }
 
 func iamBuiltinByARN(arn string) (iamBuiltinPolicy, bool) {

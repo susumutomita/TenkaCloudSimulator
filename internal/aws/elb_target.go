@@ -461,16 +461,27 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	return g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event, answer)
 }
 
+// lambdaAnswerDeadline bounds one function behind an HTTP address, and keeps the
+// connection writable until its answer or its refusal is out. The limit of the
+// server is shorter than the start of the interpreter and one invocation.
+func lambdaAnswerDeadline(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, error) {
+	deadline := time.Now().Add(elbInvocationBudget)
+	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	return ctx, cancel, nil
+}
+
 // serveLambdaTarget runs the function registered with a target group under one
 // response deadline and writes its answer. When it wrote nothing it returns
 // the status and the reason of the refusal, which the calling service words. A
 // positive answer bounds the function, not the start of its interpreter.
 func (g *Gateway) serveLambdaTarget(w http.ResponseWriter, r *http.Request, region, principal, targetGroup, function string, event []byte, answer time.Duration) (int, string) {
-	deadline := time.Now().Add(elbInvocationBudget)
-	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+	ctx, cancel, err := lambdaAnswerDeadline(w, r)
+	if err != nil {
 		return 500, "The response deadline could not be configured."
 	}
-	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	payload, err := g.invokeLambdaTarget(ctx, region, principal, targetGroup, function, event, 0, answer)
 	if errors.Is(err, errELBInternal) {
