@@ -44,6 +44,12 @@ func (f boundedFD) wait(events int16) error {
 			if p[0].Revents&unix.POLLNVAL != 0 {
 				return unix.EBADF
 			}
+			// While the host has not opened its side of the port, poll reports a
+			// hangup at once and a write still gets EAGAIN. Without this pause the
+			// relay would use a whole CPU until someone starts a session.
+			if events == unix.POLLOUT && p[0].Revents == unix.POLLHUP {
+				time.Sleep(time.Duration(ms) * time.Millisecond)
+			}
 			return nil
 		}
 	}
