@@ -220,11 +220,10 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	}
 	handoff.expires = expires
 	handoff.ctx, handoff.cancel = context.WithDeadline(context.Background(), expires)
-	// A new sign-in of the browser leaves a terminal in another tab open. A
-	// sign-out ends it too.
+	// A new sign-in of the browser leaves a terminal in another tab open. The end of
+	// the new one, by sign-out or in time, ends it too.
 	if old, ok := a.boundBrowsers[oldHash]; ok {
-		own := handoff.cancel
-		handoff.cancel = func() { old.cancel(); own() }
+		context.AfterFunc(handoff.ctx, old.cancel)
 	}
 	delete(a.browsers, oldHash)
 	delete(a.boundBrowsers, oldHash)

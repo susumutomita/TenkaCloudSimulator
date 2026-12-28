@@ -327,23 +327,47 @@ func TestConsoleInstanceSessionStartsTerminalWithoutPastedCode(t *testing.T) {
 		}
 		return ws
 	}
-	w := f.issue(`{"InstanceId":"` + instanceID + `","Region":"us-east-1"}`)
-	var again struct{ Code string }
-	_ = json.Unmarshal(w.Body.Bytes(), &again)
-	r := httptest.NewRequest("POST", "http://127.0.0.1:4566/_simulator/login", strings.NewReader("handoff="+again.Code))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.Header.Set("Origin", "http://127.0.0.1:4566")
-	r.AddCookie(f.cookie)
-	login := handoffRequest(f.a, r)
-	if login.Code != 303 {
-		t.Fatal("second sign-in", login.Code)
+	again := func(lifetime time.Duration) *http.Cookie {
+		w := f.issue(`{"InstanceId":"` + instanceID + `","Region":"us-east-1"}`)
+		var out struct{ Code string }
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		f.a.mu.Lock()
+		for key, handoff := range f.a.handoffs {
+			bind := handoff.bind
+			handoff.bind = func(r *http.Request) (*http.Request, aws.SDKIdentity, error) {
+				r, identity, err := bind(r)
+				identity.Expires = time.Now().Add(lifetime)
+				return r, identity, err
+			}
+			f.a.handoffs[key] = handoff
+		}
+		f.a.mu.Unlock()
+		r := httptest.NewRequest("POST", "http://127.0.0.1:4566/_simulator/login", strings.NewReader("handoff="+out.Code))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", "http://127.0.0.1:4566")
+		r.AddCookie(f.cookie)
+		login := handoffRequest(f.a, r)
+		if login.Code != 303 {
+			t.Fatal("second sign-in", login.Code)
+		}
+		return login.Result().Cookies()[0]
 	}
+	ended := func(ws *wsConn, reason string) {
+		if m, err := ws.next(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("terminal open after "+reason, m, err)
+		}
+	}
+	second := again(time.Hour)
 	_ = ws.sendJSON(map[string]string{"type": "input", "data": base64.StdEncoding.EncodeToString([]byte("w\n"))})
 	ws.expectOutput(t, "echo:w\n")
-	signOut(login.Result().Cookies()[0])
-	if m, err := ws.next(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatal("terminal open after the sign-out", m, err)
-	}
+	signOut(second)
+	ended(ws, "the sign-out")
+	f.login()
+	flow.cookie = f.cookie
+	// So does the end of a shorter second sign-in, without any further request.
+	ws = resumed()
+	again(200 * time.Millisecond)
+	ended(ws, "the end of the second sign-in")
 	f.login()
 	flow.cookie = f.cookie
 	resumed()

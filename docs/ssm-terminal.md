@@ -24,7 +24,10 @@ and original participant session. It cannot call generic AWS or identity APIs.
 Role deletion, policy changes, session expiration and target replacement remain
 subject to native authority checks. Sign out, in both entries, revokes the
 cookie and disconnects the open terminals of the browser. Disconnect/sign-out does not claim guest
-PTY termination; use Terminate for that operation.
+PTY termination; use Terminate for that operation. A new console handoff in the
+same browser leaves a terminal of the console alone; the end of the new sign-in, by
+sign-out or in time, disconnects it too, also when a third one has replaced it. A
+sign-in with a token, or a new pasted code, disconnects the terminal of the old one.
 
 AWS allows several sessions on one instance. The relay in the guest has one
 channel, so the Simulator serves one session per instance at a time:
