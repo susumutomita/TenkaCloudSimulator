@@ -39,6 +39,7 @@ type EC2InstanceRuntimeConfig struct {
 	SessionImageSHA256 string // Explicit reviewed relay-image pin; empty disables guest PTY channel.
 	ImageIDs           []string
 	OnReady            func(*EC2VMProbeLaunch) error
+	InstanceAPI        *InstanceAPI // what the guests may call; nil gives them no credentials
 }
 type EC2InstancePlan struct {
 	runtime                                                                              *EC2InstanceRuntime
@@ -363,7 +364,7 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	entry.coordinator = coordinator
 	r.mu.Unlock()
 	deadline, _ := r.config.Lifetime.Deadline()
-	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, deadline)
+	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, r.config.InstanceAPI, r.db, deadline)
 	if e != nil {
 		b.SealNIC()
 		return nil, e

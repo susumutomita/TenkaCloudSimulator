@@ -8,6 +8,9 @@ answers such requests with what the image builder recorded:
   offline_web.py STORE         answers from STORE; anything else is a 504
   offline_web.py STORE RELAY   fetches through repo_relay.py and fills STORE
 
+A request to AWS is neither recorded nor kept: in the guest the simulator answers
+it at the metadata address. The recording has no AWS, so it stops there.
+
 curl, git and dockerd reach it through HTTPS_PROXY. It ends their TLS with
 certificates of a CA that the builder creates for this one image, so only
 programs that use the guest's own trust store accept it: not containers.
@@ -18,6 +21,7 @@ answer: method, URL, Range and body select it. Answers to dockerd of more than
 import hashlib
 import http.client
 import http.server
+import io
 import json
 import os
 import pathlib
@@ -34,6 +38,8 @@ PORT = 3128
 LAYER = 4 << 20
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection',
        'te', 'trailer', 'transfer-encoding', 'upgrade', 'set-cookie'}
+AWS = '.amazonaws.com'
+METADATA = '169.254.169.254:80'
 LABEL = re.compile(r'[a-z0-9-]{1,63}')
 
 
@@ -78,11 +84,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     origin = ''  # https://host of the tunnel that this connection opened
     store = relay = certificates = None
+    aws = METADATA
 
     def do_CONNECT(self):
         host, _, port = self.path.rpartition(':')
         if self.origin or port != '443' or not is_host_name(host):
             self.send_error(403, 'only https on port 443 is kept')
+            return
+        if self.relay is not None and host.endswith(AWS):
+            (self.store / 'aws-called').write_text(host)
+            self.send_error(403, 'the recording has no AWS')
             return
         context = self.certificates.context(host)
         self.send_response(200, 'Connection established')
@@ -96,12 +107,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.origin:
             self.connection.close()
 
+    def content(self):
+        if 'chunked' not in self.headers.get('Transfer-Encoding', '').lower():
+            return self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        chunks = []
+        while size := int(self.rfile.readline(1024).split(b';')[0], 16):
+            chunks.append(self.rfile.read(size))
+            self.rfile.readline(1024)
+        while self.rfile.readline(65536).strip():
+            pass
+        return b''.join(chunks)
+
+    def call_aws(self, body):
+        """The simulator answers under the name that the client signed as its host."""
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP | {'expect'}}
+        connection = http.client.HTTPConnection(self.aws, timeout=90)
+        try:
+            connection.request(self.command, self.path, body or None, headers)
+            response = connection.getresponse()
+            data = response.read()
+        except (OSError, http.client.HTTPException) as error:
+            self.log_message('AWS request failed: %r', error)
+            self.send_error(502, 'the simulator did not answer')
+            return
+        finally:
+            connection.close()
+        kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
+        self.reply(response.status, kept, io.BytesIO(data), len(data))
+
     def answer(self):
         url = self.origin + self.path
-        if not self.origin and urllib.parse.urlsplit(url).scheme != 'http' or 'chunked' in self.headers.get('Transfer-Encoding', ''):
+        if not self.origin and urllib.parse.urlsplit(url).scheme != 'http':
             self.send_error(400)
             return
-        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        body = self.content()
+        if self.origin.endswith(AWS):
+            self.call_aws(body)
+            return
         key = hashlib.sha256(json.dumps([self.command, url, self.headers.get('Range'), hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
         if self.relay is not None and not self.record(url, body, key):
             return

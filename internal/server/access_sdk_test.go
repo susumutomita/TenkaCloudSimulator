@@ -126,6 +126,41 @@ func TestAccessSDKWrapperIdentityAndIsolation(t *testing.T) {
 	}
 }
 
+func TestAVirtualMachineHasOnlyTheSignatureOfARoleSession(t *testing.T) {
+	operator := strings.Repeat("d", 64)
+	var principal string
+	calls := 0
+	a, err := NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		principal = r.Header.Get("X-Simulator-Principal") + " " + r.Header.Get("X-Simulator-Access-Role")
+	}), operator, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "web", RoleARN: "arn:aws:iam::000000000000:role/web", RoleID: "generation", SessionName: "i-test", Duration: time.Hour, Validate: func(context.Context) error { return nil }, Snapshot: func(context.Context) (core.Policy, error) { return core.Policy{}, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := func(service string) *http.Request {
+		return accessSDKRequest(c.AccessKeyID, c.SecretAccessKey, c.SessionToken, service, "")
+	}
+	token := httptest.NewRequest("GET", "http://s3.amazonaws.com/", nil)
+	token.Header.Set("X-Simulator-Token", operator)
+	page := role("sts")
+	page.URL.Path = "/_simulator/v1/console-handoffs"
+	for name, r := range map[string]*http.Request{
+		"role": role("ssm"), "operator key": accessSDKRequest("TCSIMOPERATOR", operator, "", "ssm", ""),
+		"access token": token, "own page": page, "other identity": accessSDKRequest(c.AccessKeyID, c.SecretAccessKey, c.SessionToken, "sts", "other"),
+	} {
+		calls = 0
+		w := httptest.NewRecorder()
+		a.serveInstance(w, r)
+		if admitted := name == "role"; admitted != (calls == 1) || admitted != (w.Code == 200) || admitted && principal != "web participant" {
+			t.Fatal(name, w.Code, calls, principal)
+		}
+	}
+}
+
 func TestAccessSDKWrapperFailuresAreTypedAndDoNotFallBack(t *testing.T) {
 	operator := strings.Repeat("c", 64)
 	calls := 0

@@ -58,6 +58,7 @@ RELAY_SUM = 'test/battle/image/session-relay.sum'
 RELAY_UNIT = 'guest/ssm-relay/tenkacloud-session-relay.service'
 OVERLAY_TOOL = 'scripts/guest-image/session-overlay.py'
 RELAY_PORT = 8099
+HOST, HOST_RULE = '[a-z0-9.-]+', 'only a name in lower case on the usual port works'
 # Where the start script of an exercise may fetch from through its proxy; --host adds one.
 WEB_HOSTS = ('api.github.com', 'auth.docker.io', 'cdn.amazonlinux.com', 'codeload.github.com',
              'docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com', 'files.pythonhosted.org', 'ghcr.io', 'github.com',
@@ -179,7 +180,8 @@ def boot(command, console, done, relay, timeout, **kwargs):
         relay_process.terminate()
         relay_process.wait(timeout=30)
     if refused := refused_hosts(relay[1]) - earlier:
-        log('the script asked for hosts that are not allowed; add them if it needs them: ' + ' '.join(f'--host {host}' for host in sorted(refused)))
+        log('the script asked for hosts that are not allowed; add them if it needs them: '
+            + ' '.join(f'--host {host}' if re.fullmatch(HOST, host) else f'({host} cannot be allowed: {HOST_RULE})' for host in sorted(refused)))
     if not finished:
         if console.exists():
             print('\n'.join(console.read_text(errors='replace').splitlines()[-150:]), flush=True)
@@ -296,8 +298,8 @@ def main():
     if args.host and not args.exercise:
         parser.error('--host is for the script of --exercise')
     for host in args.host:
-        if not re.fullmatch('[a-z0-9.-]+', host):
-            parser.error(f'--host {host}: give a name in lower case, without a scheme or a port')
+        if not re.fullmatch(HOST, host):
+            parser.error(f'--host {host}: {HOST_RULE}')
     if args.overlay_only and (args.qemu or args.exercise):
         parser.error('--qemu and --exercise are not used with --overlay-only')
     exercise = pathlib.Path(args.exercise).read_bytes() if args.exercise else None

@@ -7826,7 +7826,8 @@
         "internal/server/access.go",
         "internal/server/access_sdk.go",
         "internal/aws/s3.go",
-        "internal/aws/s3_native_signature.go"
+        "internal/aws/s3_native_signature.go",
+        "internal/aws/ec2_instance_api.go"
       ],
       "mutants": [
         {
@@ -17539,19 +17540,21 @@
       "id": "InstanceMetadataTokens",
       "model": "formal/InstanceMetadataTokens.tla",
       "config": "formal/InstanceMetadataTokens.cfg",
-      "bounds": "One instance-owned token slot (abstracts capacity eight), one request, one foreign token, time 0..2, lifetime2, TTL1or2. Every finite interleaving; no depth cutoff. Issue/read checks linearize at request admission, not response emission.",
+      "bounds": "One instance-owned token slot (abstracts capacity 4096), one request, one foreign token, a role that is absent, untrusted or trusted, time 0..2, lifetime2, TTL1or2. Every finite interleaving; no depth cutoff. Issue/read checks linearize at request admission, not response emission.",
       "source_scope": [
         "internal/aws/ec2_metadata_service_unix.go",
-        "internal/aws/ec2_instance_alias.go"
+        "internal/aws/ec2_instance_alias.go",
+        "internal/aws/ec2_instance_api.go"
       ],
       "properties": [
         "TypeOK",
         "TokenAdmission",
         "InstanceBoundRead",
         "NoCredentials",
+        "NoSignedDocument",
         "BoundedExpiry"
       ],
-      "limits": "Token identity is symbolic and belongs to exactly one private service map; random-byte uniqueness, TCP isolation, HTTP parsing and actual context-clock semantics are assumptions. local alias is data only, not routing authority. Four metadata fields only; credentials/signatures unsupported. Already admitted in-flight response may race Close; model does not falsely claim synchronous cancellation retracts it. Slot1 abstracts bounded quota, not full eight-entry eviction. Not a Go refinement or physical network proof.",
+      "limits": "Token identity is symbolic and belongs to exactly one private service map; random-byte uniqueness, TCP isolation, HTTP parsing and actual context-clock semantics are assumptions. local alias is data only, not routing authority. Four metadata fields, and credentials whose content and issuer are STSSessionLifecycle; signed documents unsupported. Already admitted in-flight response may race Close; model does not falsely claim synchronous cancellation retracts it. Slot1 abstracts the bounded quota; which token of a full map goes is not modeled. Not a Go refinement or physical network proof.",
       "mutants": [
         {
           "id": "ForeignToken",
@@ -17580,8 +17583,30 @@
           "expect_invariant": "InstanceBoundRead",
           "edits": [
             {
-              "old": "path \\in {\"instance\",\"alias\",\"ip\",\"region\"}",
-              "new": "path \\in {\"instance\",\"alias\",\"ip\",\"region\",\"credentials\"}",
+              "old": " /\\ path \\in Paths(role)\n",
+              "new": " /\\ path \\in Paths(role) \\cup {\"credentials\"}\n",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "UntrustedRole",
+          "expect_invariant": "NoCredentials",
+          "edits": [
+            {
+              "old": "IF role=\"trusted\" THEN",
+              "new": "IF role#\"none\" THEN",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "SignedDocument",
+          "expect_invariant": "NoSignedDocument",
+          "edits": [
+            {
+              "old": "Paths(role) == {\"instance\",\"alias\",\"ip\",\"region\"}",
+              "new": "Paths(role) == {\"instance\",\"alias\",\"ip\",\"region\",\"signature\"}",
               "count": 1
             }
           ]
@@ -17657,8 +17682,8 @@
           "expect_invariant": "InstanceBoundRead",
           "edits": [
             {
-              "old": "Read(token,methodOK,path) == /\\ ~s.closed",
-              "new": "Read(token,methodOK,path) == /\\ TRUE",
+              "old": "Read(token,methodOK,path,role) == /\\ ~s.closed",
+              "new": "Read(token,methodOK,path,role) == /\\ TRUE",
               "count": 1
             }
           ]

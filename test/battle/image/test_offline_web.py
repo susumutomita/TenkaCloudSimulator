@@ -113,6 +113,36 @@ class OfflineWebTests(unittest.TestCase):
             answers = list(clients.map(lambda _: self.get('tools.example.com', '/small'), range(80)))
         self.assertEqual(set(answers), {(200, 'kept folded', b'https://tools.example.com/small')})
 
+    def test_aws_is_the_simulator_in_the_guest_and_nothing_in_the_recording(self):
+        class Simulator(http.server.BaseHTTPRequestHandler):
+            def do_PUT(self):
+                body = self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(200)
+                self.send_header('X-Seen', f'{self.headers["Host"]}{self.path} {body.decode()} {self.headers["Transfer-Encoding"]}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        simulator = serve(Simulator)
+        self.addCleanup(simulator.server_close)
+        self.addCleanup(simulator.shutdown)
+        self.handler.aws = '127.0.0.1:%d' % simulator.server_address[1]
+        trust = ssl.create_default_context(cafile=str(self.store / 'ca.pem'))
+        connection = http.client.HTTPSConnection(*self.proxy, context=trust, timeout=20)
+        connection.set_tunnel('backup.s3.us-east-1.amazonaws.com', 443)
+        connection.request('PUT', '/a%20b?x-id=PutObject', iter([b'seed ', b'data']), encode_chunked=True)  # as the AWS CLI does
+        answer = connection.getresponse()
+        self.assertEqual((answer.status, answer.getheader('X-Seen')), (200, 'backup.s3.us-east-1.amazonaws.com/a%20b?x-id=PutObject seed data None'))
+        connection.close()
+        self.assertEqual({path.name for path in self.store.iterdir()}, {'ca.pem', 'ca.key'})
+
+        self.handler.relay = '127.0.0.1:9'
+        with self.assertRaisesRegex(OSError, '403'):
+            self.get('sts.us-east-1.amazonaws.com', '/')
+        self.assertEqual((self.store / 'aws-called').read_text(), 'sts.us-east-1.amazonaws.com')
+
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443',
                        'a-.example.com:443', 'a..example.com:443', 'A.example.com:443'):

@@ -789,7 +789,7 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 		w.WriteHeader(200)
 	case "GET", "HEAD":
 		mode := r.Header.Get("x-amz-checksum-mode")
-		if mode != "" && mode != "ENABLED" {
+		if mode != "" && !strings.EqualFold(mode, "ENABLED") { // The AWS CRT client writes it in lower case.
 			fail(w, r, "InvalidArgument", "x-amz-checksum-mode must be ENABLED.")
 			return
 		}

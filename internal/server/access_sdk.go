@@ -57,6 +57,37 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 	return request, identity.Principal, true
 }
 
+// ServeInstances opens the AWS API to the virtual machines of this simulator.
+func (a *Access) ServeInstances(api *aws.InstanceAPI) {
+	api.Admit(a.sdk, http.HandlerFunc(a.serveInstance))
+}
+
+// serveInstance answers a request from inside a virtual machine. Such a request
+// names an AWS endpoint as its host, so it does not pass ServeHTTP: it has no
+// page, access token, cookie or operator key, only the signature of a role session.
+func (a *Access) serveInstance(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasPrefix(r.URL.Path, "/_simulator/") || !strings.Contains(r.Header.Get("Authorization"), " Credential=TCSIMASIA") {
+		sdkAuthenticationError(w, r, aws.ErrInstanceCaller)
+		return
+	}
+	request, identity, err := a.sdk.AuthenticateRouted(r, nil)
+	if refusal := (aws.Refusal{}); errors.As(err, &refusal) {
+		refusal.Write(w, r)
+		return
+	}
+	if err != nil {
+		sdkAuthenticationError(w, r, err)
+		return
+	}
+	request, ok := withPrincipal(request, identity.Principal)
+	if !ok {
+		sdkAuthenticationError(w, r, aws.ErrInstanceCaller)
+		return
+	}
+	a.next.ServeHTTP(w, a.sdk.WithCloud9SessionLookup(request))
+}
+
 func sdkAuthenticationError(w http.ResponseWriter, r *http.Request, err error) {
 	if aws.RefuseSignedS3(w, r, err) {
 		return

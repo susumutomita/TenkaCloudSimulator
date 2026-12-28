@@ -1,8 +1,8 @@
-"""Change the public access block of a bucket and read an object with a role session, as the AWS CLI does.
+"""Use a bucket with a role session, as the AWS CLI does.
 
 The SDK has no access token of the simulator: its signature is all that
-identifies it. The role reaches the bucket of its policy with three operations.
-Another bucket, any other operation, another team and a deleted role are refused.
+identifies it. The policy of the role decides each operation on its own bucket.
+Another bucket, another team and a deleted role are refused.
 """
 import json
 import tempfile
@@ -40,10 +40,23 @@ def check(team, player):
         refused('AccessDenied', lambda: player.get_public_access_block(Bucket=bucket), 403)
         refused('AccessDenied', lambda: player.put_public_access_block(Bucket=bucket, PublicAccessBlockConfiguration=OPEN), 403)
         refused('AccessDenied', lambda: player.get_object(Bucket=bucket, Key=KEYS[0]), 403)
-    # The policy allows every S3 action on the bucket: these are refused because the simulator does not serve them to a signature.
-    for call in (lambda: player.put_object(Bucket='records', Key='new', Body=b'x'), lambda: player.delete_public_access_block(Bucket='records'),
-                 lambda: player.list_objects_v2(Bucket='records'), lambda: player.get_object(Bucket='records', Key=KEYS[0], VersionId='null')):
-        refused('NotImplemented', call, 501)
+        refused('AccessDenied', lambda: player.put_object(Bucket=bucket, Key='new', Body=b'x'), 403)
+        refused('AccessDenied', lambda: player.list_objects_v2(Bucket=bucket), 403)
+    # What `aws s3 cp`, `ls` and `rm` call.
+    key = 'new/a b+c 日本.txt'
+    player.put_object(Bucket='records', Key=key, Body=b'content', ContentType='text/plain', Metadata={'by': 'player'})
+    assert player.head_object(Bucket='records', Key=key)['Metadata'] == {'by': 'player'}
+    listed = player.list_objects_v2(Bucket='records', Prefix='new/', Delimiter='/')
+    assert [(entry['Key'], entry['Size']) for entry in listed['Contents']] == [(key, 7)]
+    player.copy_object(Bucket='records', Key='new/copy', CopySource={'Bucket': 'records', 'Key': key})
+    refused('AccessDenied', lambda: player.copy_object(Bucket='records', Key='new/stolen', CopySource={'Bucket': 'private', 'Key': KEYS[0]}), 403)
+    for name in (key, 'new/copy'):
+        assert player.get_object(Bucket='records', Key=name)['Body'].read() == b'content'
+        player.delete_object(Bucket='records', Key=name)
+    assert 'Contents' not in player.list_objects_v2(Bucket='records', Prefix='new/')
+    refused('AccessDenied', player.list_buckets, 403)
+    # The policy allows every S3 action on the bucket, and the simulator has no bucket policies.
+    refused('NotImplemented', lambda: player.get_bucket_policy(Bucket='records'), 501)
 
 
 def main():
@@ -68,6 +81,8 @@ def main():
             refused('AccessDenied', lambda: reader.get_public_access_block(Bucket='records'), 403)
             # As in AWS, only a role that may list the bucket learns that a key is absent.
             refused('AccessDenied', lambda: reader.get_object(Bucket='records', Key='reports/absent'), 403)
+            refused('AccessDenied', lambda: reader.put_object(Bucket='records', Key='reports/new', Body=b'x'), 403)
+            refused('AccessDenied', lambda: reader.delete_object(Bucket='records', Key=KEYS[0]), 403)
 
             refused('SignatureDoesNotMatch', lambda: signed(team, 's3', access[0], '0' * 64, access[2]).get_object(Bucket='records', Key=KEYS[0]), 403)
             refused('InvalidAccessKeyId', lambda: signed(other, 's3', *access).get_object(Bucket='records', Key=KEYS[0]), 403)
@@ -88,7 +103,7 @@ def main():
         finally:
             other.stop()
             team.stop()
-    print('Signed S3 role: public access block, object reads, another bucket, other operations, another team, deleted role and restart passed.')
+    print('Signed S3 role: public access block, objects, lists, another bucket, a smaller policy, another team, deleted role and restart passed.')
 
 
 if __name__ == '__main__':

@@ -5,8 +5,10 @@ package aws
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -17,8 +19,10 @@ import (
 )
 
 // This bounded instance metadata subset runs on the actual private userspace TCP
-// listener. It issues instance-local IMDSv2 tokens, not AWS IAM credentials.
-// IAM credential/identity-signature endpoints remain unsupported, not simulated.
+// listener. It issues instance-local IMDSv2 tokens, and behind them temporary
+// credentials for the role of the instance profile. The proxy of a guest sends
+// requests to AWS endpoint names here too. The signed identity documents remain
+// unsupported, not simulated.
 type ec2MetadataService struct {
 	*guesttcp.Listener
 	server *http.Server
@@ -30,18 +34,22 @@ type ec2MetadataService struct {
 	owner  EC2GuestOwner
 	ip     string
 	hops   uint8 // HttpPutResponseHopLimit
+	api    *InstanceAPI
+	role   *instanceRole
 }
+
+const metadataTokens = 4096 // each call of the AWS CLI asks for one, valid for 6 hours
 
 type metadataConnection struct{}
 
-func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, hops uint8, deadline time.Time) (*ec2MetadataService, error) {
+func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, hops uint8, api *InstanceAPI, db *sql.DB, deadline time.Time) (*ec2MetadataService, error) {
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	l, e := guesttcp.NewListenerUntil(ctx, guesttcp.ListenConfig{LocalIP: d.Passive.LocalIP, PeerIP: d.Passive.PeerIP, LocalMAC: d.Passive.LocalMAC, PeerMAC: d.Passive.PeerMAC, LocalPort: d.Passive.LocalPort}, deadline)
 	if e != nil {
 		cancel()
 		return nil, e
 	}
-	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String(), hops: hops}
+	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String(), hops: hops, api: api, role: &instanceRole{api: api, db: db, owner: o}}
 	s.server = &http.Server{Handler: s, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, IdleTimeout: 2 * time.Second, MaxHeaderBytes: 8192,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			return context.WithValue(ctx, metadataConnection{}, c)
@@ -62,6 +70,9 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "instance unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	if s.api.serve(w, r, s.owner.Instance) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/latest/api/token" {
 		ttl, e := strconv.Atoi(r.Header.Get("X-aws-ec2-metadata-token-ttl-seconds"))
@@ -77,15 +88,17 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			expires = d
 		}
 		s.mu.Lock()
+		first := ""
 		for k, v := range s.tokens {
 			if !time.Now().Before(v) {
 				delete(s.tokens, k)
+			} else if first == "" || v.Before(s.tokens[first]) {
+				first = k
 			}
 		}
-		if len(s.tokens) >= 8 {
-			s.mu.Unlock()
-			http.Error(w, "token capacity", http.StatusServiceUnavailable)
-			return
+		if len(s.tokens) >= metadataTokens {
+			// A client that kept the token which ends first gets a 401 and asks again.
+			delete(s.tokens, first)
 		}
 		s.tokens[token] = expires
 		s.mu.Unlock()
@@ -120,8 +133,15 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/latest/meta-data/placement/region":
 		value = s.owner.Region
 	default:
-		http.NotFound(w, r)
-		return
+		var err error
+		if value, err = s.role.answer(r.Context(), r.URL.Path); errors.Is(err, errNoInstanceRole) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			slog.Error("The credentials of an instance could not be issued", "instance", s.owner.Instance, "error", err)
+			http.Error(w, "credentials unavailable", http.StatusInternalServerError)
+			return
+		}
 	}
 	_, _ = w.Write([]byte(value))
 }

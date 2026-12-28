@@ -6276,14 +6276,17 @@ class FormalGateTests(unittest.TestCase):
                                                    'AllowedWitness'],
                                     'source_scope': ['internal/core/policy_conditions.go',
                                                      'internal/core/policy.go']},
-         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity eight), '
-                                              'one request, one foreign token, time 0..2, lifetime2, '
+         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
+                                              'one request, one foreign token, a role that is absent, untrusted or '
+                                              'trusted, time 0..2, lifetime2, '
                                               'TTL1or2. Every finite interleaving; no depth cutoff. '
                                               'Issue/read checks linearize at request admission, not '
                                               'response emission.',
                                     'mutants': ['ForeignToken',
                                                 'ExpiredToken',
                                                 'CredentialEndpoint',
+                                                'UntrustedRole',
+                                                'SignedDocument',
                                                 'WrongReadMethod',
                                                 'WrongTokenMethod',
                                                 'InvalidTTL',
@@ -6296,9 +6299,11 @@ class FormalGateTests(unittest.TestCase):
                                                    'TokenAdmission',
                                                    'InstanceBoundRead',
                                                    'NoCredentials',
+                                                   'NoSignedDocument',
                                                    'BoundedExpiry'],
                                     'source_scope': ['internal/aws/ec2_metadata_service_unix.go',
-                                                     'internal/aws/ec2_instance_alias.go']},
+                                                     'internal/aws/ec2_instance_alias.go',
+                                                     'internal/aws/ec2_instance_api.go']},
          'NativeCommandIssuer': {'bounds': 'Three disjoint finite scenarios: one parent '
                                            'intent/token/worker with two delivery opportunities and a '
                                            'single crash/restart, two lease incarnations and three reply '

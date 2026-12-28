@@ -70,7 +70,7 @@ func newWithBattleRuntime(path string, options ProviderConfig, origin string, cl
 		if e != nil {
 			return e
 		}
-		config.OnReady = registry.RegisterProviderReceipt
+		config.OnReady, config.InstanceAPI = registry.RegisterProviderReceipt, options.InstanceAPI
 		runtime, e = aws.NewEC2InstanceRuntime(db, network, config)
 		if e != nil {
 			return e

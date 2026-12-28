@@ -19,7 +19,10 @@ install_offline_web() { # DIR [RELAY]
   mkdir -p /etc/tenkacloud /etc/systemd/system/{docker,cloud-final}.service.d
   for name in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do echo "$name=http://127.0.0.1:3128"; done > /etc/tenkacloud/offline-web.env
   for name in NO_PROXY no_proxy; do echo "$name=localhost,127.0.0.1,169.254.169.254,10.0.2.2"; done >> /etc/tenkacloud/offline-web.env
+  echo AWS_CA_BUNDLE=/etc/pki/tls/certs/ca-bundle.crt >> /etc/tenkacloud/offline-web.env   # the AWS SDKs may bring their own
   sed 's/^/export /' /etc/tenkacloud/offline-web.env > /etc/profile.d/tenkacloud-offline-web.sh
+  mkdir -p /etc/systemd/system.conf.d   # for the services that the start script makes
+  (echo '[Manager]'; sed 's/.*/DefaultEnvironment="&"/' /etc/tenkacloud/offline-web.env) > /etc/systemd/system.conf.d/tenkacloud-offline-web.conf
   cat > /etc/systemd/system/tenkacloud-offline-web.service <<UNIT
 [Unit]
 Description=Recorded web answers for the start script of the exercise
@@ -53,7 +56,12 @@ record_exercise() {
   systemctl start tenkacloud-offline-web
   echo keepcache=1 >> /etc/dnf/dnf.conf
   sed -i 's/^enabled *= *1/enabled=0/' $(ls /etc/yum.repos.d/*.repo | grep -v tenkacloud-builder)
-  (set -a; . /etc/tenkacloud/offline-web.env; set +a; cd /; exec bash /root/exercise.sh)
+  # No AWS here, and never that of this machine: a script that calls it stops, and
+  # what it fetches from the Internet after that call is not recorded.
+  ip route add unreachable 169.254.169.254
+  (set -a; . /etc/tenkacloud/offline-web.env; AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none; set +a; cd /; exec bash /root/exercise.sh) ||
+    { test -f /mnt/web/aws-called && echo "RECORDER-AWS the script stopped at its call to $(cat /mnt/web/aws-called)"; }
+  rm -f /mnt/web/aws-called
   find /var/cache/dnf -name '*.rpm' -exec cp -v {} /mnt/rpm/ \;
   if systemctl is-active -q docker; then
     docker image ls --digests

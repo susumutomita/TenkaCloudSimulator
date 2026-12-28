@@ -209,8 +209,12 @@ runner when it is started with the input `exercise`. Its log and files are publi
 so give it made-up parameters only.
 
 So the exercise starts with its unchanged UserData, and the guest still has no
-route to the Internet. The limits follow from that:
+route to the Internet. A request to AWS is not recorded: in the guest the simulator
+answers it for the [role of the instance](../../docs/ec2-instance-role.md). The
+limits follow from that:
 
+- The recording has no AWS and no instance metadata. A script that stops at its first
+  call to AWS is recorded up to there, so it must fetch from the Internet before it.
 - The bundle fits the parameters it was recorded with. A UserData that clones
   `main` gets the commit of the day of the recording.
 - Only the start script is recorded. A program that a container downloads when it
