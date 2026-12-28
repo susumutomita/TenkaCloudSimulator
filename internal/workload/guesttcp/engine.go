@@ -37,6 +37,8 @@ var (
 	ErrClosed   = errors.New("private TCP engine closed")
 	ErrConfig   = errors.New("invalid private TCP binding")
 	ErrCapacity = errors.New("private TCP capacity exhausted")
+	// ErrExchangeBudget ends one exchange that carried too many frames or bytes.
+	ErrExchangeBudget = errors.New("private TCP exchange budget exhausted")
 	// Used only for deliberate child retirement after a definitive connect refusal.
 	errProbePeerRefused = errors.New("private TCP peer refused connection")
 	slots               = make(chan struct{}, 8)
@@ -94,20 +96,40 @@ func New(c Config) (*Engine, error) {
 	if !c.LocalIP.Is4() || !c.PeerIP.Is4() || !c.LocalIP.IsGlobalUnicast() || !c.PeerIP.IsGlobalUnicast() || c.LocalIP == c.PeerIP || c.Port == 0 || !validMAC(c.LocalMAC) || !validMAC(c.PeerMAC) || c.LocalMAC == c.PeerMAC {
 		return nil, ErrConfig
 	}
+	workers, err := reserveEngine()
+	if err != nil {
+		return nil, err
+	}
+	return newReserved(c, workers)
+}
+
+// reserveEngine takes the shared stack slot and workers of one Engine. A caller
+// that consumes something of its own for an Engine reserves first, so that a full
+// process costs it nothing. newReserved takes the reservation over.
+func reserveEngine() (workers int, err error) {
 	select {
 	case slots <- struct{}{}:
 	default:
-		return nil, ErrCapacity
+		return 0, ErrCapacity
 	}
-	workers := runtime.GOMAXPROCS(0)
+	workers = runtime.GOMAXPROCS(0)
 	workerBudget.Lock()
+	defer workerBudget.Unlock()
 	if workers > maxWorkers || workerBudget.used > maxWorkers-workers {
-		workerBudget.Unlock()
 		<-slots
-		return nil, ErrCapacity
+		return 0, ErrCapacity
 	}
 	workerBudget.used += workers
+	return workers, nil
+}
+func releaseEngine(workers int) {
+	workerBudget.Lock()
+	workerBudget.used -= workers
 	workerBudget.Unlock()
+	<-slots
+}
+
+func newReserved(c Config, workers int) (*Engine, error) {
 	lifetime, stopLifetime := context.WithTimeout(context.Background(), MaxLifetime)
 	ctx, cancel := context.WithCancelCause(lifetime)
 	e := &Engine{config: c, ctx: ctx, cancel: cancel, stopLifetime: stopLifetime, workers: workers}
@@ -356,10 +378,7 @@ func (e *Engine) closeWithCause(cause error) {
 		e.dial.Wait()
 		e.link.Close()
 		e.stack.Destroy()
-		workerBudget.Lock()
-		workerBudget.used -= e.workers
-		workerBudget.Unlock()
-		<-slots
+		releaseEngine(e.workers)
 	})
 }
 

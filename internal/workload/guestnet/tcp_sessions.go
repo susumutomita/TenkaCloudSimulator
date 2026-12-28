@@ -14,7 +14,7 @@ const (
 	ProbeSourcePort         uint16 = 40000
 	MaxProbeSessionLifetime        = 10 * time.Second
 	MaxNICSessionLifetime          = 24 * time.Hour
-	probeQueueSize                 = 16
+	probeQueueSize                 = 64
 	// TupleQuarantine is TCP's 2*MSL reuse rule: a retired tuple is offered to
 	// a new session only after its previous session drained and this long has
 	// passed, so a stale guest retransmission cannot reach the new exchange.
@@ -54,8 +54,9 @@ type ProbeNIC struct {
 // tombstone, even after cancellation. Up to eight sessions (including unfinished
 // cleanup) may coexist. Every incoming/outgoing attempt consumes the frame/byte
 // budget of the session incarnation that owns the tuple, including retired
-// traffic; reuse starts a fresh budget. Malformed, unowned or overflowing input
-// revokes the registry. Quarantined retired tuples are discarded, never
+// traffic; reuse starts a fresh budget. Malformed or unowned input and an
+// exhausted budget revoke the registry. A frame that finds the queue of its
+// session full is dropped, as on any network: TCP sends it again. Quarantined retired tuples are discarded, never
 // delivered to a new session.
 // There is no OS attachment, ARP/IMDS routing, policy decision or physical drain
 // evidence here. A future persistent NIC owner must compose these independently.
@@ -307,8 +308,8 @@ func (r *TCPProbeSessions) accountLocked(s *TCPProbeSession, n int) error {
 }
 
 // RouteIncoming copies one parsed guest reply into its sole active session.
-// false,nil means a valid exact retired tuple was discarded. Unknown tuples,
-// malformed packets and queue overflow terminate admission for the registry.
+// false,nil means a frame was discarded: its tuple is retired, or its queue is
+// full. Unknown tuples and malformed packets terminate admission for the registry.
 // The physical owner must authorize delivery separately; matching bytes are not
 // a permit. Callers must not mutate frame concurrently with this method.
 func (r *TCPProbeSessions) RouteIncoming(frame []byte) (bool, error) {
@@ -355,8 +356,7 @@ func (r *TCPProbeSessions) RouteIncoming(frame []byte) (bool, error) {
 	case s.incoming <- owned:
 		return true, nil
 	default:
-		r.closeLocked()
-		return false, ErrProbeCapacity
+		return false, nil
 	}
 }
 

@@ -209,8 +209,9 @@ A stack can have one `AWS::EC2::Instance`. `t3.micro`, `t3.small` and
 `t3.medium` get 1, 2 and 4 GiB of memory, each with one emulated CPU.
 `MetadataOptions` accepts `HttpTokens: required`, `HttpEndpoint: enabled` and an
 `HttpPutResponseHopLimit` from 1 to 64; without it the limit is 2. As in AWS, the
-limit applies to the answer that carries the token, so with 1 a container behind
-the instance's own bridge never receives one.
+limit applies to the answer that carries the token, and here also to later answers
+on the same connection. So with 1 a container behind the instance's own bridge
+never receives a token.
 
 The public DNS name `{instance-id}.simulator.invalid` has no address. To reach a
 web server of the guest, send the same HTTP request to
@@ -219,7 +220,8 @@ web server of the guest, send the same HTTP request to
 /_simulator/providers/aws/_ec2/{region}/{instance-id}/{port}/{path}
 ```
 
-with the usual `X-Simulator-Token`. Method, path, query, body and ordinary
+with the usual `X-Simulator-Token` and GET, HEAD, POST, PUT, PATCH, DELETE or
+OPTIONS. Method, path, query, body and ordinary
 headers reach the guest; the token, cookies and `X-Simulator-*` do not. The guest
 sees the DNS name and port as `Host` and `198.51.100.2` as the client. Reachable
 are 80, 8080 and up to six more ports that a security group of the instance opens
@@ -227,10 +229,16 @@ as a single TCP port, and only while a rule allows that client address. A closed
 port answers 504, as a dropped packet would end; a port without a listener
 answers 502.
 
-A request may have 256 KiB, an answer 1 MiB, and one exchange eight seconds. The
-answer keeps its status and body but is an `application/octet-stream` download
-without `Set-Cookie`, because it shares the origin of the simulator. A scoring
-host or an SDK can use it; it is not a browser view of the site.
+A request may have 256 KiB, an answer 512 KiB, and one exchange eight seconds and
+about 4,000 packets. An instance takes at most 1,024 connections in four minutes,
+the probes of its own scoring included, and seven at once; more of them wait and
+get 504 in the end. A host with more than four CPU cores takes fewer at once.
+
+The answer keeps its status and body but is an `application/octet-stream` download,
+because it shares the origin of the simulator. Of the other headers only
+`Content-Language`, `ETag` and `X-App-*` are returned, so not `Set-Cookie`,
+`Location` or `Content-Type`. A scoring host or an SDK can use it; it is not a
+browser view of the site.
 
 Use only an independently trusted bundle. The manifest SHA-256 and archive/file
 hash checks establish integrity, not vendor authenticity or containment. Loading

@@ -33,11 +33,17 @@ func TestEC2WebPassesPlainHTTP(t *testing.T) {
 			_, _ = w.Write(make([]byte, ec2WebAnswer+1))
 			return
 		}
+		if r.URL.Path == "/status" {
+			c, _, _ := w.(http.Hijacker).Hijack()
+			_, _ = io.WriteString(c, "HTTP/1.1 099 Odd\r\nContent-Length: 0\r\n\r\n")
+			_ = c.Close()
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Set-Cookie", "session=guest")
 		w.WriteHeader(418)
-		_, _ = io.WriteString(w, strings.Join([]string{r.Method, r.Host, r.RequestURI, r.Header.Get("Content-Type"), r.Header.Get("X-Simulator-Token"), r.Header.Get("Cookie"), string(body)}, "|"))
+		_, _ = io.WriteString(w, strings.Join([]string{r.Method, r.Host, r.RequestURI, r.Header.Get("Content-Type"), r.Header.Get("X-Simulator-Token"), r.Header.Get("Cookie"), strings.Join(r.TransferEncoding, ""), string(body)}, "|"))
 	}))
 	defer site.Close()
 	gateway := &Gateway{Stacks: &StackStore{instanceRuntime: dialedInstanceRuntime{address: site.Listener.Addr().String()}}}
@@ -52,11 +58,14 @@ func TestEC2WebPassesPlainHTTP(t *testing.T) {
 	}
 	const instance = "/_ec2/ap-northeast-1/i-0123456789abcdef0/"
 	w := call("POST", instance+"8080/api/v1/a%2Fb?x=1&x=2", `{"a":1}`)
-	if want := `POST|i-0123456789abcdef0.simulator.invalid:8080|/api/v1/a%2Fb?x=1&x=2|application/json|||{"a":1}`; w.Code != 418 || w.Body.String() != want {
+	if want := `POST|i-0123456789abcdef0.simulator.invalid:8080|/api/v1/a%2Fb?x=1&x=2|application/json||||{"a":1}`; w.Code != 418 || w.Body.String() != want {
 		t.Fatal(w.Code, w.Body)
 	}
 	if h := w.Header(); h.Get("Set-Cookie") != "" || h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") == "" {
 		t.Fatal(h)
+	}
+	if w = call("POST", instance+"8080/", ""); !strings.HasSuffix(w.Body.String(), "|/|application/json||||") {
+		t.Fatal(w.Body)
 	}
 	if w = call("GET", instance+"8080", ""); !strings.HasPrefix(w.Body.String(), "GET|i-0123456789abcdef0.simulator.invalid:8080|/|") {
 		t.Fatal(w.Body)
@@ -66,6 +75,7 @@ func TestEC2WebPassesPlainHTTP(t *testing.T) {
 		status               int
 	}{
 		{"GET", instance + "8080/large", "", 502},
+		{"GET", instance + "8080/status", "", 502},
 		{"POST", instance + "8080/", strings.Repeat("a", 256<<10+1), 413},
 		{"GET", instance + "22/", "", 504},
 		{"GET", "/_ec2/ap-northeast-1/i-00000000000000000/8080/", "", 404},

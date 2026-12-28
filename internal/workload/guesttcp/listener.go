@@ -405,7 +405,7 @@ type listenerConnection struct {
 }
 
 // SetHopLimit is for a service whose answers must not travel past a number of
-// hosts, such as the containers of the peer. Zero restores the normal limit.
+// hosts, such as the containers of the peer. It applies to every later frame.
 func (c *listenerConnection) SetHopLimit(hops uint8) {
 	c.owner.mu.Lock()
 	defer c.owner.mu.Unlock()

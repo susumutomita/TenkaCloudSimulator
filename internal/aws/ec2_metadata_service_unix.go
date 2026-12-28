@@ -63,10 +63,6 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	limit, _ := r.Context().Value(metadataConnection{}).(interface{ SetHopLimit(uint8) })
-	if limit != nil {
-		limit.SetHopLimit(0)
-	}
 	if r.URL.Path == "/latest/api/token" {
 		ttl, e := strconv.Atoi(r.Header.Get("X-aws-ec2-metadata-token-ttl-seconds"))
 		if r.Method != "PUT" || r.Header.Get("X-Forwarded-For") != "" || e != nil || ttl < 1 || ttl > 21600 {
@@ -93,7 +89,9 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.tokens[token] = expires
 		s.mu.Unlock()
-		if limit != nil {
+		// It stays for the rest of the connection: TCP may have to send the token
+		// again after the next request has arrived.
+		if limit, ok := r.Context().Value(metadataConnection{}).(interface{ SetHopLimit(uint8) }); ok {
 			limit.SetHopLimit(s.hops)
 		}
 		w.Header().Set("X-aws-ec2-metadata-token-ttl-seconds", strconv.Itoa(ttl))

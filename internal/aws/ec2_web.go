@@ -23,7 +23,7 @@ const ec2WebPath = "/_ec2/"
 
 const (
 	ec2WebTimeout = guesttcp.DialLifetime // of one exchange with the guest
-	ec2WebAnswer  = 1 << 20
+	ec2WebAnswer  = 512 << 10
 )
 
 var (
@@ -72,7 +72,10 @@ func (g *Gateway) serveEC2Web(w http.ResponseWriter, r *http.Request) {
 		refuse(400, "The request headers cannot be passed on.")
 		return
 	}
-	body := http.MaxBytesReader(w, r.Body, apirouting.MaxProxyEventBytes)
+	body := io.Reader(http.NoBody)
+	if r.ContentLength != 0 {
+		body = http.MaxBytesReader(w, r.Body, apirouting.MaxProxyEventBytes)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), ec2WebTimeout)
 	defer cancel()
 	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2]), RawQuery: r.URL.RawQuery, Path: "/"}
@@ -122,11 +125,14 @@ func (g *Gateway) serveEC2Web(w http.ResponseWriter, r *http.Request) {
 		}
 		refuse(504, message)
 		return
+	case errors.Is(err, guesttcp.ErrExchangeBudget), len(data) > ec2WebAnswer:
+		refuse(502, "The answer of the instance has more than 512 KiB, or the exchange took more than about 4,000 packets.")
+		return
 	case err != nil:
 		refuse(502, "The instance refused the connection, or broke it off.")
 		return
-	case len(data) > ec2WebAnswer:
-		refuse(502, "The answer of the instance has more than 1 MiB.")
+	case response.StatusCode < 200:
+		refuse(502, "The instance answered with an invalid status, or wants to change the protocol.")
 		return
 	}
 	for name, values := range apirouting.DownloadHeaders(apirouting.ProxyResponse{MultiValueHeaders: response.Header}) {

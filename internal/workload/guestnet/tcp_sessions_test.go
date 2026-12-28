@@ -377,7 +377,7 @@ func TestProbeSessionsOutliveTupleRangeAcrossQuarantineWindows(t *testing.T) {
 }
 
 func TestProbeSessionsRejectCrossSessionOutputAndUnownedInput(t *testing.T) {
-	for _, kind := range []string{"other output", "other peer", "other service", "unallocated", "malformed", "overflow"} {
+	for _, kind := range []string{"other output", "other peer", "other service", "unallocated", "malformed"} {
 		t.Run(kind, func(t *testing.T) {
 			r := probeRegistry(t)
 			a, b := openProbe(t, r, 80), openProbe(t, r, 8080)
@@ -400,13 +400,6 @@ func TestProbeSessionsRejectCrossSessionOutputAndUnownedInput(t *testing.T) {
 				if kind == "malformed" {
 					frame[30] ^= 1
 				}
-				if kind == "overflow" {
-					for i := 0; i < probeQueueSize; i++ {
-						if accepted, err := r.RouteIncoming(frame); !accepted || err != nil {
-							t.Fatal(err)
-						}
-					}
-				}
 				if accepted, err := r.RouteIncoming(frame); accepted || err == nil {
 					t.Fatal("invalid input admitted", accepted, err)
 				}
@@ -418,6 +411,28 @@ func TestProbeSessionsRejectCrossSessionOutputAndUnownedInput(t *testing.T) {
 				t.Fatal("new work after terminal failure", err)
 			}
 		})
+	}
+}
+
+// A peer with many small segments fills a queue in ordinary use. Only the frames
+// that do not fit are lost, and they still count.
+func TestProbeSessionsFullQueueDropsTheFrame(t *testing.T) {
+	r := probeRegistry(t)
+	s := openProbe(t, r, 80)
+	frame := probeFrame(s, TCPFromPeer)
+	for i := range probeQueueSize + 3 {
+		if accepted, err := r.RouteIncoming(frame); accepted != (i < probeQueueSize) || err != nil {
+			t.Fatal(i, accepted, err)
+		}
+	}
+	if s.frames != probeQueueSize+3 {
+		t.Fatal(s.frames)
+	}
+	if _, err := s.ReadFrame(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if accepted, err := r.RouteIncoming(frame); !accepted || err != nil {
+		t.Fatal(accepted, err)
 	}
 }
 
