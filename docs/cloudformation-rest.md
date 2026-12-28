@@ -103,6 +103,8 @@ is atomic; cleanup runs in reverse dependency order. API children must belong to
 an API created in the same stack. Deployment ordering must be explicit where a
 reference alone cannot express dependency on methods. A template that declares
 unsupported fields fails rather than producing a partially represented resource.
+The section [`Metadata`](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/metadata-section-structure.html)
+of a template is an object that nothing reads; `GetTemplate` returns it as written.
 
 Per-row fingerprints protect native drift: changed/new/unowned API rows block
 DeleteStack; already removed unchanged owned rows do not strand cleanup. A
@@ -294,6 +296,10 @@ An `AWS::EC2::Instance` requires an operator-installed, qualified local runtime.
 Without one, creation is rejected before stack/network changes. It supports one
 instance per stack, a native same-stack instance profile, a pinned local image
 alias and unchanged bounded UserData. It does not download AMIs or launch AWS.
+`SubnetId` and `SecurityGroupIds` place it, or one entry of `NetworkInterfaces`
+with `DeviceIndex` 0, `SubnetId`, `GroupSet` and `AssociatePublicIpAddress`. The
+subnet decides about the public address, so `AssociatePublicIpAddress` has to agree
+with its `MapPublicIpOnLaunch`; the stack is refused otherwise.
 IAM admission checks the concrete image, instance, subnet, security groups and
 implicit local NIC/root-disk resource identities, plus the profile's actual role
 via `iam:PassRole`; tags require `ec2:CreateTags`. Implicit NIC/disk identities do

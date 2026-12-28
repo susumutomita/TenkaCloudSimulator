@@ -629,6 +629,7 @@
         "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
+        "internal/aws/s3_lifecycle.go",
         "internal/aws/s3_cloudformation.go"
       ],
       "mutants": [

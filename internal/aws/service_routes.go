@@ -397,9 +397,16 @@ func signedS3Request(r *http.Request) (string, bool) {
 	default:
 		return "", false
 	}
-	if values, ok := q["publicAccessBlock"]; ok {
+	for kind, actions := range map[string]map[string]string{
+		"publicAccessBlock": {"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"},
+		"lifecycle":         {"GET": "GetBucketLifecycleConfiguration", "PUT": "PutBucketLifecycleConfiguration", "DELETE": "DeleteBucketLifecycle"},
+	} {
+		values, ok := q[kind]
+		if !ok {
+			continue
+		}
 		// This is a bucket subresource, never an object or a list filter.
-		action := map[string]string{"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"}[r.Method]
+		action := actions[r.Method]
 		validID := len(q) == 1 || len(q) == 2 && len(q["x-id"]) == 1 && q.Get("x-id") == action
 		if !ValidBucket(bucket) || key != "" || action == "" || len(values) != 1 || values[0] != "" || !validID {
 			return "", false

@@ -11,6 +11,7 @@ The simulator accepts header-signed SigV4 requests on its path-style S3 endpoint
 | `ListObjects`, `ListObjectsV2`, `HeadBucket` | `s3:ListBucket` on the bucket |
 | `ListObjectVersions`, `GetBucketLocation` | `s3:ListBucketVersions`, `s3:GetBucketLocation` on the bucket |
 | `GetPublicAccessBlock`, `PutPublicAccessBlock`, `DeletePublicAccessBlock` | `s3:GetBucketPublicAccessBlock`, `s3:PutBucketPublicAccessBlock` on the bucket |
+| `GetBucketLifecycleConfiguration`, `PutBucketLifecycleConfiguration`, `DeleteBucketLifecycle` | `s3:GetLifecycleConfiguration`, `s3:PutLifecycleConfiguration` on the bucket |
 | The versioning and the tags of a bucket | `s3:GetBucketVersioning`, `s3:PutBucketVersioning`, `s3:GetBucketTagging`, `s3:PutBucketTagging` on the bucket |
 | `CreateBucket`, `DeleteBucket`, `ListBuckets` | `s3:CreateBucket`, `s3:DeleteBucket` on the bucket; `s3:ListAllMyBuckets` |
 

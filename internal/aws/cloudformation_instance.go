@@ -110,6 +110,12 @@ func validateStackInstancePlacement(ctx context.Context, tx *sql.Tx, record Stac
 	if _, err = owned("AWS::EC2::VPC", subnet.VPCID); err != nil {
 		return err
 	}
+	// The subnet decides about the public address of a local instance.
+	if interfaces, _ := instance.Properties["NetworkInterfaces"].([]any); len(interfaces) == 1 {
+		if public, err := networkBool(object(interfaces[0]), "AssociatePublicIpAddress", subnet.PublicIP); err != nil || public != subnet.PublicIP {
+			return ssmFailure{"ValidationError", "AssociatePublicIpAddress of a local instance must be the same as MapPublicIpOnLaunch of its subnet."}
+		}
+	}
 	groups, ok := instance.Properties["SecurityGroupIds"].([]any)
 	if !ok || len(groups) == 0 || len(groups) > 5 {
 		return invalid

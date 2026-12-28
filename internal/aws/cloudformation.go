@@ -663,7 +663,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		var wafRef string
 		var nativeIAM *stackNativeIAM
 		if kind == "AWS::EC2::Instance" {
-			physical, e = compileStackInstance(id, key, properties, attrs)
+			if e = stackInstanceInterface(properties); e == nil {
+				physical, e = compileStackInstance(id, key, properties, attrs)
+			}
 			if e != nil {
 				return fail(e.Error())
 			}

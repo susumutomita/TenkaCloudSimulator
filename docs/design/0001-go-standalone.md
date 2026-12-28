@@ -744,7 +744,9 @@ IAMはglobal namespaceなので、自動Role名はStack固有IDとlogical IDか�
 
 S3 version history/public-access-blockはAWS layerのaws_s3_versions/aws_s3_configに保存する。current-object viewは既存coreのobjectsと共有し、history/current/null置換・marker除去を単一transactionで更新する。GET時の旧状態importもtransaction内。config XMLの読込/検証は共有DB transactionより前で行い、遅い本文送信で他操作の接続を塞がない。bucket削除はcurrentだけでなく全history/markersを確認。provider-neutral coreへS3 versioningの分岐を持ち込まない。[保存・IAM・quota詳細](../s3.md)。
 
-S3のストレージクラスはAWS layerが版ごと・uploadごとに保存し、bucketのデフォルトは`aws_s3_config.default_storage_class`に置く（`STANDARD`か`INTELLIGENT_TIERING`、SQLiteのCHECK制約付き）。`PutObject`と`CreateMultipartUpload`は既存のIAM判定後、単一の`x-amz-storage-class`があればそれを、なければ同じwrite transaction内で読んだbucketのデフォルトを保存する。multipartは開始時に決めたクラスを結合まで保持する。デフォルトの変更は以後の省略時の書き込みだけに効き、既存の版とuploadは変えない。ListObjectsV2は現在のobjectとそのクラスを1つのtransactionで読む。既存DBには起動時に3列を`STANDARD`既定で追加する。provider中立coreにはクラスを持ち込まない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。クラスはラベルであり、lifecycleやアクセス階層は再現しない。
+S3のストレージクラスはAWS layerが版ごと・uploadごとに保存し、bucketのデフォルトは`aws_s3_config.default_storage_class`に置く（`STANDARD`か`INTELLIGENT_TIERING`、SQLiteのCHECK制約付き）。`PutObject`と`CreateMultipartUpload`は既存のIAM判定後、単一の`x-amz-storage-class`があればそれを、なければ同じwrite transaction内で読んだbucketのデフォルトを保存する。multipartは開始時に決めたクラスを結合まで保持する。デフォルトの変更は以後の省略時の書き込みだけに効き、既存の版とuploadは変えない。ListObjectsV2は現在のobjectとそのクラスを1つのtransactionで読む。既存DBには起動時に3列を`STANDARD`既定で追加する。provider中立coreにはクラスを持ち込まない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。クラスはラベルであり、別クラスへの移行やアクセス階層は再現しない。
+
+バケットのライフサイクルルールは`aws_s3_config.lifecycle`にJSONで置き、AWS layerが起動時と1分ごとに、バケット単位のtransactionで期限切れのオブジェクトを`DeleteObject`と同じ関数で消す。読めない設定は記録に残し、ほかのバケットの処理を止めない。API、CloudFormation、期限の処理は同じ列を使う。
 
 S3のチェックサム、ユーザーメタデータ、システムメタデータは、AWS layerが版ごと・uploadごとに1つのJSON列`attributes`へ、partのチェックサムは`aws_s3_parts.checksum`へ保存する。クライアントが送って照合できた値だけを保存し、以前のリリースの版や他サービスが書いた版には補わない。既存DBには起動時に空の既定値で列を追加し、provider中立coreには持ち込まない。`CopyObject`は読み込みと書き込みを、`DeleteObjects`は許可された全keyの削除を、それぞれ1つのwrite transactionで行う。権限はどちらもbucketやobjectの有無を読む前に判定し、`DeleteObjects`はkeyごとに判定する。[操作・制限の詳細](../s3.md#チェックサムとメタデータ)。
 

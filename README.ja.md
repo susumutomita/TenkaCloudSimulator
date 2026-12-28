@@ -77,7 +77,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 
 対応する操作と制限は各ガイドにまとめています。APIがあっても、画面・CloudFormation・Challengeのすべてに対応するとは限りません。
 
-- **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)）、
+- **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)、日数で削除する[ライフサイクルルール](docs/s3.md#ライフサイクルルール)）、
   [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)、
   [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)。
 - **関数・メッセージ：** [Lambda](docs/lambda.md)（API Gatewayを使わずに呼べる[関数URL](docs/lambda.md#関数url)を含む）、[API Gateway](docs/apigateway.md)、

@@ -377,3 +377,100 @@ func TestStackUserDataIsTheResolvedScriptOfTheInstance(t *testing.T) {
 		t.Fatalf("a template without an instance gave %q", script)
 	}
 }
+
+// A template can place the instance with its network interface, as with SubnetId
+// and SecurityGroupIds.
+func TestStackInstanceDeclaresItsNetworkInterface(t *testing.T) {
+	stack, _, old := networkFixture(t)
+	if err := stack.Delete(old.Region, old.Name); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/hello-world-battle-original.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	compile := func(interfaces any, extra map[string]any) (StackRecord, error) {
+		t.Helper()
+		var node yaml.Node
+		if err := yaml.Unmarshal(raw, &node); err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := taggedYAML(&node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		properties := object(object(object(object(decoded)["Resources"])["Ec2"])["Properties"])
+		delete(properties, "SubnetId")
+		delete(properties, "SecurityGroupIds")
+		properties["NetworkInterfaces"] = interfaces
+		for key, value := range extra {
+			properties[key] = value
+		}
+		body, err := json.Marshal(decoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compileStackWithParameters(old.Region, "interface", string(body), map[string]string{"NamePrefix": "tc-hello-team", "TenkaCloudAccountId": "000000000000", "ExternalId": "fixture-external-id-only"}, "CAPABILITY_NAMED_IAM", func(_ string, keys map[string]string) (map[string]string, error) {
+			values := map[string]string{}
+			for key := range keys {
+				values[key] = "ami-local-pinned"
+			}
+			return values, nil
+		})
+	}
+	ref := func(name string) any { return map[string]any{"Ref": name} }
+	with := func(changes map[string]any) []any {
+		one := map[string]any{"DeviceIndex": 0, "SubnetId": ref("PublicSubnet"), "GroupSet": []any{ref("Sg")}, "AssociatePublicIpAddress": true}
+		for key, value := range changes {
+			if one[key] = value; value == nil {
+				delete(one, key)
+			}
+		}
+		return []any{one}
+	}
+	for name, test := range map[string]struct {
+		interfaces any
+		extra      map[string]any
+	}{
+		"a list of none":           {[]any{}, nil},
+		"two interfaces":           {append(with(nil), with(nil)...), nil},
+		"another device":           {with(map[string]any{"DeviceIndex": 1}), nil},
+		"no device":                {with(map[string]any{"DeviceIndex": nil}), nil},
+		"no groups":                {with(map[string]any{"GroupSet": nil}), nil},
+		"an existing interface":    {with(map[string]any{"NetworkInterfaceId": "eni-1"}), nil},
+		"an address that is text":  {with(map[string]any{"AssociatePublicIpAddress": "yes"}), nil},
+		"a subnet of the instance": {with(nil), map[string]any{"SubnetId": ref("PublicSubnet")}},
+		"groups of the instance":   {with(map[string]any{"GroupSet": nil}), map[string]any{"SecurityGroupIds": []any{ref("Sg")}}},
+	} {
+		if _, err := compile(test.interfaces, test.extra); err == nil {
+			t.Errorf("a stack accepted %s", name)
+		}
+	}
+	for _, public := range []any{true, nil, false} {
+		record, err := compile(with(map[string]any{"AssociatePublicIpAddress": public, "DeleteOnTermination": true}), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attempt := &fixtureStackInstanceAttempt{started: make(chan struct{}), release: make(chan struct{})}
+		close(attempt.release)
+		stack.instanceRuntime = fixtureStackInstanceRuntime{attempt}
+		calls := map[string]bool{}
+		err = stack.createChecked(record, func(action, resource string) error { calls[action+" "+resource] = true; return nil })
+		// The subnet gives a public address, so an instance cannot do without one.
+		if public == false {
+			if err == nil || !strings.Contains(err.Error(), "MapPublicIpOnLaunch") {
+				t.Fatalf("an instance without a public address in a public subnet: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !calls["ec2:RunInstances "+networkARN(record.Region, "subnet", networkID(record, "PublicSubnet"))] || !calls["ec2:RunInstances "+networkARN(record.Region, "security-group", networkID(record, "Sg"))] {
+			t.Fatalf("the subnet and group were not checked: %v", calls)
+		}
+		if err = stack.Delete(record.Region, record.Name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

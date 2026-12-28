@@ -366,8 +366,10 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   S3 saves a bucket default storage class (`STANDARD` or `INTELLIGENT_TIERING`)
   that later `PutObject` and `CreateMultipartUpload` writes without
   `x-amz-storage-class` inherit; an explicit class of either kind wins. The class
-  is a saved label: lifecycle, access tiers and pricing are not simulated, and
-  archive classes and restore remain unsupported.
+  is a saved label: access tiers and pricing are not simulated, and archive
+  classes and restore remain unsupported. A
+  [lifecycle rule](docs/s3.md#ライフサイクルルール) removes objects under a prefix
+  after a number of days.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
   An AWS SDK works with its default checksum settings: the checksum, user metadata

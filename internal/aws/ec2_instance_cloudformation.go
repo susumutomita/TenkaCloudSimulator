@@ -43,10 +43,52 @@ func instanceMetadataHops(p map[string]any) (uint8, error) {
 	return uint8(hops), nil
 }
 
+// stackInstanceInterface reads the one network interface that a template declares
+// for an instance. Its subnet and groups take the place of SubnetId and
+// SecurityGroupIds; what stays in NetworkInterfaces is AssociatePublicIpAddress.
+func stackInstanceInterface(p map[string]any) error {
+	raw, given := p["NetworkInterfaces"]
+	if !given {
+		return nil
+	}
+	for _, key := range []string{"SubnetId", "SecurityGroupIds"} {
+		if _, both := p[key]; both {
+			return fmt.Errorf("an instance has either NetworkInterfaces or %s", key)
+		}
+	}
+	list, _ := raw.([]any)
+	if len(list) != 1 || object(list[0]) == nil {
+		return errors.New("a local instance has one entry in NetworkInterfaces")
+	}
+	rest := map[string]any{}
+	for key, value := range object(list[0]) {
+		text, _ := stackScalarText(value)
+		switch {
+		case key == "SubnetId":
+			p["SubnetId"] = value
+		case key == "GroupSet":
+			p["SecurityGroupIds"] = value
+		case key == "AssociatePublicIpAddress":
+			rest[key] = value
+		case key == "DeviceIndex" && text == "0", key == "DeleteOnTermination" && (value == true || text == "true"):
+		default:
+			return fmt.Errorf("a local instance does not support this value of NetworkInterfaces.%s: it has a new interface with DeviceIndex 0", key)
+		}
+	}
+	if _, indexed := object(list[0])["DeviceIndex"]; !indexed {
+		return errors.New("NetworkInterfaces requires DeviceIndex")
+	}
+	if _, err := networkBool(rest, "AssociatePublicIpAddress", false); err != nil {
+		return err
+	}
+	p["NetworkInterfaces"] = []any{rest}
+	return nil
+}
+
 func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
 	for key := range p {
 		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
+		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions", "NetworkInterfaces":
 		default:
 			return "", fmt.Errorf("unsupported EC2 instance property %s", key)
 		}
