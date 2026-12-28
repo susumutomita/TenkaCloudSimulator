@@ -485,3 +485,29 @@ func TestListenerCumulativeWireBudgetsIncludeOutput(t *testing.T) {
 		})
 	}
 }
+
+type addressedConnection struct {
+	net.Conn
+	peer net.TCPAddr
+}
+
+func (c addressedConnection) RemoteAddr() net.Addr { return &c.peer }
+
+// Only the answers of the chosen connection get the limit, with a valid checksum.
+func TestListenerHopLimitOfOneConnection(t *testing.T) {
+	l, c := newListenerForTest(t), listenConfig()
+	limited := &listenerConnection{raw: addressedConnection{peer: net.TCPAddr{Port: 41000}}, owner: l}
+	limited.SetHopLimit(1)
+	for port, want := range map[uint16]byte{41000: 1, 41001: 64} {
+		if err := l.Inject(listenFrame(c, port, 123, 2)); err != nil {
+			t.Fatal(err)
+		}
+		frame, err := l.ReadFrame(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, err := guestnet.ParseTCPFrame(frame); err != nil || p.DestinationPort != port || frame[22] != want {
+			t.Fatal(p, frame[22], err)
+		}
+	}
+}

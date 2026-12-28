@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestbundle"
@@ -46,10 +47,22 @@ type Record struct {
 	SeedSHA256         string            `json:"seedSha256"`
 }
 
+const defaultMemoryMiB = 1024
+
 type Prepared struct {
 	network                       *guestseed.IPv4Network
 	record                        Record
 	directory, emulator, firmware string
+	memoryMiB                     int // zero means the default of Invocation
+}
+
+// SetMemory gives the guest the memory of its instance type before launch.
+func (p *Prepared) SetMemory(mib int) error {
+	if mib < defaultMemoryMiB || mib > 4*defaultMemoryMiB {
+		return errors.New("guest memory must be 1024 to 4096 MiB")
+	}
+	p.memoryMiB = mib
+	return nil
 }
 
 func (p *Prepared) Record() Record    { return p.record }
@@ -74,8 +87,9 @@ type Invocation struct {
 func (p *Prepared) Invocation() Invocation {
 	root, _ := json.Marshal(map[string]any{"driver": "qcow2", "node-name": "root", "backing": nil, "file": map[string]any{"driver": "file", "filename": filepath.Join(p.directory, "root.qcow2")}})
 	seed, _ := json.Marshal(map[string]any{"driver": "raw", "node-name": "seed", "read-only": true, "file": map[string]any{"driver": "file", "filename": filepath.Join(p.directory, "seed.iso")}})
+	memory := max(p.memoryMiB, defaultMemoryMiB)
 	inv := Invocation{Executable: p.emulator, Env: []string{}, Args: []string{
-		"-no-user-config", "-nodefaults", "-machine", "pc,accel=tcg", "-cpu", "max", "-m", "1024", "-smp", "1", "-S",
+		"-no-user-config", "-nodefaults", "-machine", "pc,accel=tcg", "-cpu", "max", "-m", strconv.Itoa(memory), "-smp", "1", "-S",
 		"-uuid", p.record.UUID, "-L", filepath.Dir(p.firmware), "-bios", p.firmware, "-display", "none", "-vga", "none", "-monitor", "none", "-serial", "none", "-nic", "none", "-no-reboot",
 	}}
 	inv.Args = append(inv.Args, qemuSandboxArgs...)

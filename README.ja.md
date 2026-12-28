@@ -85,6 +85,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 - **認可・シークレット：** [IAM](docs/iam.md)、[native SDK / STS](docs/sts-native.md)、
   [Secrets Manager](docs/secrets-manager.md)、[KMS](docs/kms.md)。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
+  [仮想マシンの公開Webポートへの接続](docs/start.md#the-instance-and-its-public-ports)、
   [選択した VPC のリソースマップ（参照のみ）](docs/ec2-vpc-console.md#read-only-resource-map)、
   [VPC の DNS 設定](docs/ec2-vpc-dns-attributes.md)、
   [VPC への IPv4 ブロックの追加と、VPC・サブネットの IPv6 ブロック（SDK）](docs/ec2-vpc-addresses.md)、

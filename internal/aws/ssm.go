@@ -129,6 +129,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveLambdaURL(w, r)
 		return
 	}
+	if isEC2Web(r) {
+		g.serveEC2Web(w, r)
+		return
+	}
 	if isIAM(r) {
 		g.serveIAM(w, r)
 		return

@@ -6222,6 +6222,7 @@ class FormalGateTests(unittest.TestCase):
                                                      'internal/workload/qmp/protocol.go',
                                                      'internal/aws/cloudformation_instance.go',
                                                      'internal/aws/ec2_instance_cloudformation.go',
+                                                     'internal/aws/ec2_web.go',
                                                      'internal/aws/ec2_network.go',
                                                      'internal/aws/ec2_network_actor.go',
                                                      'internal/aws/ec2_network_cloudformation.go',

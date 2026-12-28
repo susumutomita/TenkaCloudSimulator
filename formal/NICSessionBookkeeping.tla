@@ -62,7 +62,7 @@ Receive(k, ok, size) ==
          accepted == fits /\ valid /\ ~d.sessions[k].closed /\ d.sessions[k].queued < MaxQueue
      IN /\ d' = IF ~fits \/ ~valid THEN CloseNIC(charged)
                 ELSE IF d.sessions[k].closed THEN charged
-                ELSE IF d.sessions[k].queued = MaxQueue THEN CloseNIC(charged)
+                ELSE IF d.sessions[k].queued = MaxQueue THEN charged \* Dropped; TCP sends it again.
                 ELSE [charged EXCEPT !.sessions[k].queued = @ + 1]
         /\ Record("receive", k, ok, size, accepted)
 

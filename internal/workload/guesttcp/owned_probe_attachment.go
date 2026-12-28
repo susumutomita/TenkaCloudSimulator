@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestnet"
+	"net"
 	"sync"
 	"time"
 )
@@ -111,6 +112,43 @@ func (h *OwnedProbeAttachment) ServiceTransferred() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.serviceTransferred
+}
+
+// DialLifetime is the longest use of a connection from Dial. It ends before the
+// session of the exchange does, which would revoke frames that are on their way.
+const DialLifetime = guestnet.MaxProbeSessionLifetime - 2*time.Second
+
+// Dial connects to one service port of the guest for one short exchange. It
+// counts against the same limits as the probes and waits for a free place, and
+// every frame passes the same owner and policy. The caller must close the result.
+//
+// A session that is revoked in the middle of a frame ends the whole NIC. So
+// neither ctx nor time revokes it: both close the exchange in the normal way.
+func (h *OwnedProbeAttachment) Dial(ctx context.Context, port uint16) (net.Conn, error) {
+	if h == nil || h.transport == nil {
+		return nil, ErrOwnedProbeSession
+	}
+	lifetime := h.transport.Lifetime()
+	exchange, err := h.transport.OpenProbe(lifetime, port)
+	for errors.Is(err, ErrCapacity) || errors.Is(err, guestnet.ErrProbeCapacity) {
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(err, ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+		exchange, err = h.transport.OpenProbe(lifetime, port)
+	}
+	if err != nil {
+		return nil, err
+	}
+	time.AfterFunc(DialLifetime, func() { _ = exchange.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = exchange.Close() })
+	defer stop()
+	conn, err := exchange.Dial(lifetime)
+	if err != nil {
+		return nil, errors.Join(err, ctx.Err(), exchange.Close())
+	}
+	return conn, nil
 }
 func (h *OwnedProbeAttachment) CloseContext(ctx context.Context) error {
 	if h == nil || nilInterface(ctx) {

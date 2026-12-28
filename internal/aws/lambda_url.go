@@ -230,7 +230,7 @@ func (g *Gateway) serveLambdaURL(w http.ResponseWriter, r *http.Request) {
 		refuse(403, "AccessDeniedException", "Forbidden. The resource policy of the function must allow both lambda:InvokeFunctionUrl and lambda:InvokeFunction.")
 		return
 	}
-	if errors.Is(err, errELBInternal) {
+	if err != nil && errors.Is(elbTargetError(err, errELBTargetFailed, errLambdaStopped), errELBInternal) {
 		refuse(500, "", "Internal Server Error")
 		return
 	}

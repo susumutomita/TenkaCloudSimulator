@@ -3,13 +3,18 @@ package guesttcp
 import (
 	"context"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestnet"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"io"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -240,4 +245,99 @@ func TestOwnedProbeAttachmentAdmissionExpiryAfterTransfer(t *testing.T) {
 	if e := h.CloseContext(ctx); e != nil {
 		t.Fatal("composed cleanup", e)
 	}
+}
+
+// More callers than places, callers that leave early, a silent service and answers
+// beyond every limit all end in their own exchange. None of them takes the NIC of
+// the guest with it, and waiting for a place uses no source port.
+func TestAttachmentDialKeepsTheNIC(t *testing.T) {
+	f := newProbeHTTPFixture(t, &probeHTTPMemoryOwner{}, t.Context(), persistentConfig(), func(c net.Conn, r probeHTTPRequest) {
+		if r.request.URL.Path == "/silent" {
+			_, _ = c.Read(make([]byte, 1))
+			return
+		}
+		if head, size := "HTTP/1.1 201 Created\r\n\r\n", 3<<20; r.request.URL.Path != "/" {
+			if r.request.URL.Path == "/length" {
+				head = fmt.Sprintf("HTTP/1.1 201 Created\r\nContent-Length: %d\r\n\r\n", size)
+			}
+			if _, err := io.WriteString(c, head); err != nil {
+				return
+			}
+			piece := make([]byte, 32<<10)
+			if r.request.URL.Path == "/pieces" {
+				size, piece = 16<<10, piece[:16]
+			}
+			for ; size > 0; size -= len(piece) {
+				if _, err := c.Write(piece); err != nil {
+					return
+				}
+			}
+			return
+		}
+		_, _ = io.WriteString(c, "HTTP/1.1 201 Created\r\nContent-Length: 5\r\n\r\nguest")
+	})
+	h := &OwnedProbeAttachment{transport: f.transport}
+	get := func(path string, timeout time.Duration) error {
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
+		defer cancel()
+		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080) }}
+		r, _ := http.NewRequestWithContext(ctx, "POST", "http://guest"+path, strings.NewReader("body"))
+		response, err := client.RoundTrip(r)
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			return err
+		}
+		if response.StatusCode != 201 || (string(body) != "guest" && len(body) != 16<<10) {
+			t.Error(response.StatusCode, len(body))
+		}
+		return nil
+	}
+	// The metadata service of a real guest holds a place as well.
+	workers, err := reserveEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(func() { releaseEngine(workers) })
+	defer release()
+	var callers sync.WaitGroup
+	for range 2 * guestnet.MaxActiveProbeSessions {
+		callers.Go(func() {
+			if err := get("/", 5*time.Second); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	callers.Wait()
+	next := persistentProbe(t, f.transport, t.Context(), 80)
+	if used := int(next.session.Route().LocalPort - guestnet.ProbeSourcePort); used != 2*guestnet.MaxActiveProbeSessions {
+		t.Error("source ports used:", used)
+	}
+	if err := next.Close(); err != nil {
+		t.Error(err)
+	}
+	for _, path := range []string{"/length", "/end"} {
+		if err := get(path, DialLifetime); !errors.Is(err, ErrExchangeBudget) {
+			t.Error(path, err)
+		}
+	}
+	// Lost frames cost time, so this answer may come too late, but nothing else.
+	if err := get("/pieces", 2*time.Second); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		t.Error(err)
+	}
+	for _, timeout := range []time.Duration{time.Microsecond, time.Millisecond, 100 * time.Millisecond} {
+		if err := get("/silent", timeout); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(timeout, err)
+		}
+	}
+	if _, err := h.Dial(t.Context(), 22); err == nil {
+		t.Error("connected to a port that is no service")
+	}
+	if err := get("/", 5*time.Second); err != nil {
+		t.Error(err)
+	}
+	assertProbeHTTPSharedLive(t, f)
 }
