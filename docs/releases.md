@@ -14,8 +14,7 @@ gh api -X POST repos/susumutomita/TenkaCloudSimulator/actions/workflows/release.
   -f ref=main -f 'inputs[version]=vX.Y.Z' -F 'inputs[publish]=true'
 ```
 
-The run takes the commit that `main` has at that moment and keeps it, whatever is
-merged meanwhile. A run that fails a check or is rejected leaves no tag. The rerun
+The run takes the commit that `main` has at that moment and keeps it when `main` moves. A run that fails a check or is rejected leaves no tag. The rerun
 rules below also apply; a repeated `publish` asks for the approval again and keeps
 the tag that it made. Existing
 releases are never overwritten; a retry after publication must be reviewed.
@@ -27,16 +26,20 @@ Do not select `publish` without explicit authorization for that version/source.
 Anyone who may write to the repository, a program included, can start the workflow. It
 publishes only after the owner has opened the run, compared version and commit, and pressed
 *Review deployments*, *release*, *Approve and deploy*. GitHub waits 30 days for that, but the
-built artifacts are kept for 14. While a run waits, the next one on `main` does not
-start; *Reject* ends it without a tag.
+built artifacts are kept for 14. Approve soon: GitHub may refuse to publish once `main` has
+changed a workflow file, as it did with v0.3.6 (see below). While a run waits, the next one
+on `main` does not start; *Reject* ends it without a tag.
 
 This needs one setting: in *Settings*, *Environments*, the environment `release` has the
 owner as its only *required reviewer*. *Prevent self-review* stays off, because the owner
 starts the run as well. Without that setting, the workflow refuses to publish.
 
 The approval guards this workflow and nothing else. Whoever may write to the repository
-can still make a tag and a release directly, past it. And a program that is signed in as the
-owner with full access, such as `gh` on the owner's own computer, can approve a run.
+can still make a tag and a release directly, past it. GitHub also runs the workflow file of
+the commit that it starts on, and one from before the approval does not ask: a tag pushed
+to such a commit, or a run on such a branch, still publishes at once. And a program that is
+signed in as the owner with full access, such as `gh` on the owner's own computer, can
+approve a run.
 
 ## Asset contract
 
@@ -94,7 +97,7 @@ gh run view <run> --json jobs --jq '.jobs[]
 
 If every line is a native smoke job that was cancelled with 0 steps, and no
 release or draft exists for the tag, `gh run rerun <run> --failed` repeats those
-jobs and publishes after they succeed. The tag, the commit and the built
+jobs. After they succeed, `publish` waits for the approval. The tag, the commit and the built
 artifacts stay the same. The command repeats every unsuccessful job, so do not
 use it when the list has another job: that failure is a defect to correct.
 

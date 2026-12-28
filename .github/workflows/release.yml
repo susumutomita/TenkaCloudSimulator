@@ -1,6 +1,6 @@
 name: Release standalone simulator
 run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
-# A pushed tag starts nothing: only a manual run publishes, after the owner approved it.
+# No tag starts this: only a manual run publishes, after the owner approved it.
 on:
   workflow_dispatch:
     inputs:

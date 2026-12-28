@@ -433,7 +433,9 @@ concurrency:
         self.assertEqual(job['publish'], self.RELEASE_PUBLISH)
         # No other job may take more than the read permission of the head, or
         # go on after a failed command.
-        self.assertIn('    permissions:\n      actions: read\n    steps:\n', job['permit'])
+        self.assertIn('    permissions:\n      actions: read\n    steps:\n'
+                      '      - name: Require the main branch and the approval of the owner\n'
+                      '        if: inputs.publish\n', job['permit'])
         self.assertEqual(text.count('permissions'), 3)
         self.assertNotIn('defaults', text)
         self.assertNotIn('continue-on-error', text)
@@ -477,6 +479,7 @@ concurrency:
                 ('publication of every manual run', publish_if, approval),
                 ('publication without the approval', approval, ''),
                 ('publication by a pushed tag', '  workflow_dispatch:\n', "  push:\n    tags: ['v*']\n  workflow_dispatch:\n"),
+                ('approval check switched off', '        if: inputs.publish\n', '        if: false\n'),
                 ('approval not checked first', '  build:\n    needs: permit\n', '  build:\n'),
                 ('tag moved', '            gh api "repos/$GH_REPO/git/refs" -f', '            gh api -X PATCH "repos/$GH_REPO/git/refs" -f'),
                 ('publication after a failure', publish_if, publish_if.replace('\n', ' && !cancelled()\n', 1))]:
@@ -498,7 +501,8 @@ concurrency:
         def permits(answer, branch='refs/heads/main'):
             env = {'PATH': os.environ['PATH'], 'ANSWER': json.dumps(answer), 'GITHUB_REF': branch,
                    'GITHUB_REPOSITORY': 'owner/repository', 'GITHUB_REPOSITORY_OWNER': 'owner'}
-            shell = ['bash', '-e', '-o', 'pipefail', '-c', 'gh() { printf %s "$ANSWER"; }\n' + script]
+            gh = 'gh() { [ "$*" = "api repos/owner/repository/environments/release" ] && printf %s "$ANSWER"; }\n'
+            shell = ['bash', '-e', '-o', 'pipefail', '-c', gh + script]
             return subprocess.run(shell, env=env, capture_output=True).returncode == 0
 
         def environment(reviewers=('owner',), prevented=False):
