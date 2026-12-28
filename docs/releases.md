@@ -1,27 +1,47 @@
 # Standalone binary releases
 
-Pushing an authorized `vX.Y.Z` tag runs the complete existing CI workflow
-(including browser/SDK, coverage, security and bounded formal checks), builds
-artifacts, then publishes them to a GitHub Release. Prerelease suffixes produce
+A manual run of `release.yml` on `main` runs the complete existing CI workflow
+(including browser/SDK, coverage, security and bounded formal checks) and builds
+artifacts. With `publish` selected it then waits for [the approval of the owner](#who-can-release),
+creates the `vX.Y.Z` tag and publishes the artifacts to a GitHub Release. Without
+`publish` it builds reviewable candidates only, on any branch. Prerelease suffixes produce
 prereleases. The separate publication job alone has `contents: write`. Publication also
 requires the reusable immutable-head Formal validation workflow, including its
-exact applicability and negative-control gates.
-Manual workflow runs build reviewable candidates without publishing, unless
-`publish` is selected. Then the run creates the tag itself after every check has
-passed, and publishes, so nobody has to push a tag or use the release page:
+exact applicability and negative-control gates. A pushed tag starts nothing.
 
 ```sh
 gh api -X POST repos/susumutomita/TenkaCloudSimulator/actions/workflows/release.yml/dispatches \
-  -f ref=<branch> -f 'inputs[version]=vX.Y.Z' -F 'inputs[publish]=true'
+  -f ref=main -f 'inputs[version]=vX.Y.Z' -F 'inputs[publish]=true'
 ```
 
-The run takes the commit that the branch has at that moment. Compare the run's
-`head_sha` with the approved commit and cancel the run if they differ. A run
-that fails a check leaves no tag. The rerun rules below also apply to these runs;
-a repeated `publish` keeps the tag that it made. Existing
+The run takes the commit that `main` has at that moment and keeps it, whatever is
+merged meanwhile. A run that fails a check or is rejected leaves no tag. The rerun
+rules below also apply; a repeated `publish` asks for the approval again and keeps
+the tag that it made. Existing
 releases are never overwritten; a retry after publication must be reviewed.
 The initial proposed stable version is `v0.1.0`; it is not a published release.
-Do not push a release tag or select `publish` without explicit authorization for that version/source.
+Do not select `publish` without explicit authorization for that version/source.
+
+## Who can release
+
+Only the owner of the repository. Anyone who may write to it, a program included,
+can start the workflow, but it publishes nothing until the owner opens the run, compares
+version and commit, and presses *Review deployments*, *release*, *Approve and deploy*.
+GitHub waits 30 days for that, but the built artifacts are kept for 14. While a run waits,
+the next one on `main` does not start; *Reject* ends it without a tag.
+
+These settings of the repository do that. The workflow refuses to publish if the
+first one is missing.
+
+| Where | What |
+| --- | --- |
+| *Settings*, *Environments*, `release` | The owner is the only required reviewer. *Prevent self-review* is off, because the owner starts the run as well. *Allow administrators to bypass* is off. Only the branch `main` may use it |
+| *Settings*, *Rules*, a ruleset for all tags | Nobody creates, moves or deletes a tag. Only *Deploy keys* may bypass it |
+| *Settings*, *Deploy keys* | One key with write access. Its private half is the secret `RELEASE_TAG_KEY` of the environment `release`, and nowhere else. A second key with write access could make tags too |
+| *Settings*, *General*, *Releases* | Published releases are immutable |
+
+They do not stop a program that is signed in as the owner with full access, such as
+`gh` on the owner's own computer: it can approve a run or change these settings.
 
 ## Asset contract
 
@@ -90,7 +110,7 @@ target commit has a workflow file that is on no branch with the same path and
 content: its `publish` still passed the commit as `--target`, and `main` had
 changed `ci.yml` after the tagged commit. After a branch had the `ci.yml` of the
 tag again, repeating `publish` succeeded. A rerun uses the workflow of the
-tag, so a correction on `main` does not reach an existing tag.
+commit that it started with, so a correction on `main` does not reach it.
 
 ## Prepare from a fixed source
 
@@ -113,10 +133,10 @@ Failed builds leave partial candidates that must not be published.
 Before publication, run `make before-commit`, `make test` and required repository acceptance
 gates on the exact release source, inspect the artifact BUILDINFO and checksums,
 and smoke-test each platform where possible. Review the normal CI and formal
-workflow for the exact source commit; the release workflow reuses CI rather than replacing its gates. Tag an approved commit without moving an existing tag. Publication checks the
+workflow for the exact source commit; the release workflow reuses CI rather than replacing its gates. Never move an existing tag. Publication checks the
 remote tag (including annotated tags) against the built source before draft
 creation, again before making it public and once more afterwards. This detects observed tag movement;
-repository tag protections remain an operator responsibility. If only the last
+the [ruleset for tags](#who-can-release) prevents it. If only the last
 check fails, the release is already public and a rerun cannot repair it: check
 the tag by hand, and return the release to draft if the tag is wrong.
 Upload the six files together to the matching GitHub Release only after approval.

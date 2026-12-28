@@ -299,8 +299,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('pull_request', workflow)
         self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
                       release_formal)
-        self.assertIn("if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)", workflow)
-        self.assertIn("      publish:\n        description: Create the tag and publish the release when every check has passed\n"
+        self.assertIn("      publish:\n        description: Create the tag and publish the release when every check has passed and the owner has approved it\n"
                       "        type: boolean\n        default: false\n", workflow)
         called_inputs = (ROOT / '.github/workflows/formal.yml').read_text().split(
             '\n  workflow_call:\n', 1)[1].split('\npermissions:', 1)[0]
@@ -316,6 +315,11 @@ class WorkflowTests(unittest.TestCase):
     # Between building a binary and publishing it, nothing but these parts of
     # release.yml checks it. They must match in full, so that a removed command,
     # an added `if:` or a changed runner is a change to this file too.
+    RELEASE_ON = """\
+on:
+  workflow_dispatch:
+    inputs:
+"""
     RELEASE_HEAD = """\
 permissions:
   contents: read
@@ -357,7 +361,8 @@ concurrency:
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
 """
     RELEASE_PUBLISH = r"""
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: inputs.publish
+    environment: release
     needs: [validate, formal, build, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: N
@@ -366,7 +371,7 @@ concurrency:
     steps:
       - uses: actions/checkout@V
         with:
-          persist-credentials: false
+          ssh-key: ${{ secrets.RELEASE_TAG_KEY }}
       - uses: actions/download-artifact@V
         with:
           name: simulator-release-${{ github.sha }}
@@ -375,14 +380,13 @@ concurrency:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
-          CREATE_TAG: ${{ inputs.publish }}
+          RELEASE_TAG: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
-          if [ "$CREATE_TAG" = true ] && ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
+            git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
           fi
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           cd release
@@ -415,16 +419,22 @@ concurrency:
         self.assertEqual([line for line in lines if re.match(r'\S', line)],
                          ['name: Release standalone simulator', 'on:', 'permissions:', 'concurrency:', 'jobs:'])
         head, jobs = text.split('\njobs:\n')
+        self.assertIn('\n' + self.RELEASE_ON, head)
+        self.assertEqual(re.findall(r'(?m)^  \w+:$', head), ['  workflow_dispatch:'])
         self.assertEqual(head[head.index('\npermissions:\n') + 1:] + '\n', self.RELEASE_HEAD)
         parts = re.split(r'(?m)^  (\S.*)\n', jobs)
         self.assertEqual(parts[0], '')
-        self.assertEqual(parts[1::2], ['validate:', 'formal:', 'build:', 'smoke:', 'publish:'])
+        self.assertEqual(parts[1::2], ['permit:', 'validate:', 'formal:', 'build:', 'smoke:', 'publish:'])
         job = {name[:-1]: body for name, body in zip(parts[1::2], parts[2::2])}
+        for name in ('validate', 'formal', 'build'):
+            self.assertTrue(job[name].startswith('    needs: permit\n'), name)
         self.assertEqual(job['smoke'], self.RELEASE_SMOKE)
         self.assertEqual(job['publish'], self.RELEASE_PUBLISH)
         # No other job may take more than the read permission of the head, or
         # go on after a failed command.
-        self.assertEqual(text.count('permissions'), 2)
+        self.assertIn('    permissions:\n      actions: read\n    steps:\n', job['permit'])
+        self.assertEqual(text.count('permissions'), 3)
+        self.assertEqual(text.count('secrets.'), 1)
         self.assertNotIn('defaults', text)
         self.assertNotIn('continue-on-error', text)
 
@@ -437,7 +447,8 @@ concurrency:
         enter_release = '          cd release\n'
         compare_upload = "          assert {a['name']: a['size'] for a in assets} == expected\n"
         publish_needs = '    needs: [validate, formal, build, smoke]\n'
-        publish_if = "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish)\n"
+        approval = '    environment: release\n'
+        publish_if = '    if: inputs.publish\n' + approval
         for name, before, after in [
                 ('binary not run', smoke_run, ''),
                 ('failed run ignored', smoke_run, smoke_run[:-1] + ' || true\n'),
@@ -463,9 +474,13 @@ concurrency:
                 ('binary replaced after the check', enter_release, enter_release + '          rm SHA256SUMS\n'),
                 ('uploaded files not compared', compare_upload, ''),
                 ('publication without the smoke job', publish_needs, '    needs: [validate, formal, build]\n'),
-                ('publication of every manual run', ' && inputs.publish)', ')'),
-                ('tag moved', '            gh api "repos/$GH_REPO/git/refs" -f', '            gh api -X PATCH "repos/$GH_REPO/git/refs" -f'),
-                ('publication after a failure', publish_if, publish_if[:-1] + ' && !cancelled()\n')]:
+                ('publication of every manual run', publish_if, approval),
+                ('publication without the approval', approval, ''),
+                ('publication by a pushed tag', '  workflow_dispatch:\n', "  push:\n    tags: ['v*']\n  workflow_dispatch:\n"),
+                ('key for tags in the build', '          RELEASE_VERSION:', '          KEY: ${{ secrets.RELEASE_TAG_KEY }}\n          RELEASE_VERSION:'),
+                ('approval not checked first', '  build:\n    needs: permit\n', '  build:\n'),
+                ('tag moved', '            git push origin "$GITHUB_SHA', '            git push --force origin "$GITHUB_SHA'),
+                ('publication after a failure', publish_if, publish_if.replace('\n', ' && !cancelled()\n', 1))]:
             with self.subTest(name):
                 self.assertEqual(workflow.count(before), 1)
                 with self.assertRaises(AssertionError):
@@ -475,6 +490,30 @@ concurrency:
         updated = re.sub(r'(actions/[\w-]+)@v[\d.]+', r'\1@v99.1', updated)
         self.assertNotEqual(updated, workflow)
         self.check_release_verification(updated)
+
+    def test_release_asks_the_owner_or_ends_at_its_start(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        job = workflow.split('\n  permit:\n', 1)[1].split('\n  validate:\n', 1)[0]
+        script = '\n'.join(line[10:] for line in job.split('        run: |\n', 1)[1].splitlines())
+
+        def permits(answer, branch='refs/heads/main'):
+            env = {'PATH': os.environ['PATH'], 'ANSWER': json.dumps(answer), 'GITHUB_REF': branch,
+                   'GITHUB_REPOSITORY': 'owner/repository', 'GITHUB_REPOSITORY_OWNER': 'owner'}
+            shell = ['bash', '-e', '-o', 'pipefail', '-c', 'gh() { printf %s "$ANSWER"; }\n' + script]
+            return subprocess.run(shell, env=env, capture_output=True).returncode == 0
+
+        def environment(reviewers=('owner',), bypass=False, prevented=False):
+            return {'can_admins_bypass': bypass, 'protection_rules': [
+                {'type': 'branch_policy'},
+                {'type': 'required_reviewers', 'prevent_self_review': prevented,
+                 'reviewers': [{'reviewer': {'login': login}} for login in reviewers]}]}
+        self.assertTrue(permits(environment()))
+        self.assertFalse(permits(environment(), 'refs/heads/change'))
+        for answer in ({'message': 'Not Found'}, {'can_admins_bypass': False, 'protection_rules': []},
+                       environment(bypass=True), environment(prevented=True),
+                       environment(['other']), environment(['owner', 'other'])):
+            with self.subTest(answer=answer):
+                self.assertFalse(permits(answer))
 
     def test_release_validation_still_runs_e2e(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
