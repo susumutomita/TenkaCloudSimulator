@@ -138,7 +138,10 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := compileELBInstanceStack(t, "internal-site", elbInstanceTemplate(t, nil))
+	record, err := compileELBInstanceStack(t, "internal-site", elbInstanceTemplate(t, func(r map[string]any) {
+		// A Network Load Balancer can use this group. Its name comes before the others.
+		r["AFront"] = map[string]any{"Type": stackTargetGroup, "Properties": map[string]any{"TargetType": "alb", "Protocol": "TCP", "Port": 80, "VpcId": map[string]any{"Ref": "Vpc"}}}
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +321,7 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	}
 	answers("/", 201)
 	h.ok("DeleteTargetGroup", outside[:2]...)
+	h.ok("RegisterTargets", append([]string{"TargetGroupArn", networkID(record, "AFront")}, outside[2:]...)...)
 	if err = stacks.Delete("us-east-1", "internal-site"); err != nil {
 		t.Fatal(err)
 	}
@@ -345,6 +349,9 @@ func TestStackLoadBalancerRefusesWhatTheAPIRefuses(t *testing.T) {
 		{"Unsupported request field: Extra", func(r map[string]any) { properties(r, "Balancer")["Extra"] = "x" }},
 		{"Unsupported request field: TargetGroupAttributes", func(r map[string]any) {
 			properties(r, "Group")["TargetGroupAttributes"] = []any{map[string]any{"Key": "stickiness.enabled", "Value": "true"}}
+		}},
+		{"unsupported property member", func(r map[string]any) {
+			properties(r, "Balancer")["Subnets"] = map[string]any{"member": map[string]any{"1": "subnet-1"}}
 		}},
 		{"unsupported property Matcher.HttpCode", func(r map[string]any) { properties(r, "Group")["Matcher.HttpCode"] = "200" }},
 		{"TLS", func(r map[string]any) { properties(r, "Group")["Protocol"] = "HTTPS" }},

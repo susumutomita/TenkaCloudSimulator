@@ -41,11 +41,11 @@ type FirewallVerdict struct {
 	Status                    int
 }
 
-// nfPath is the way to one address of the load balancer and back.
 // ELBNodeHost is the address of a load balancer in each of its subnets, counted from
 // the first. AWS reserves the first four, and an instance of a stack has the next one.
 const ELBNodeHost = 5
 
+// nfPath is the way to one address of the load balancer and back.
 type nfPath struct {
 	verdict FirewallVerdict
 	gates   []nfGate

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,9 @@ func stackELBAttribute(kind, field string) bool {
 	}[kind], field)
 }
 
+// A key with a dot, or the key member, would name another field of the request.
+var stackELBProperty = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
+
 // stackELBForm writes resolved properties as the members of a Query request.
 func stackELBForm(properties map[string]any) (*elbForm, error) {
 	values := url.Values{}
@@ -41,7 +45,7 @@ func stackELBForm(properties map[string]any) (*elbForm, error) {
 		switch v := value.(type) {
 		case map[string]any:
 			for key, item := range v {
-				if strings.Contains(key, ".") {
+				if !stackELBProperty.MatchString(key) {
 					return fmt.Errorf("unsupported property %s", key)
 				}
 				if err := add(strings.TrimPrefix(name+"."+key, "."), item); err != nil {
@@ -242,7 +246,11 @@ func deleteStackELB(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 	var err error
 	switch r.Type {
 	case stackLoadBalancer:
-		err = elbDeleteLoadBalancerTx(ctx, tx, region, r.PhysicalID, allow)
+		// The API can have registered it in a target group of the stack.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM aws_elb_targets WHERE function_arn=? AND target_group IN
+			(SELECT physical_id FROM aws_cfn_ownership WHERE stack_id=? AND kind=?)`, r.PhysicalID, record.ID, stackTargetGroup); err == nil {
+			err = elbDeleteLoadBalancerTx(ctx, tx, region, r.PhysicalID, allow)
+		}
 	case stackTargetGroup:
 		// The declared listeners are gone. The API can have given a load balancer of the
 		// stack another one, which goes with that load balancer.
