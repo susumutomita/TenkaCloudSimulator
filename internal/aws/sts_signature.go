@@ -20,7 +20,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing", "ec2"}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -65,8 +65,8 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	// This native credential surface is the exact subset needed by unchanged
 	// CloudFormation/SSM problems, the bounded Cognito metadata surface,
 	// participants using a problem's own Lambda function, reading the CloudTrail
-	// event history, and the web ACLs and load balancers of a problem. Other
-	// services fail closed.
+	// event history, and the web ACLs, load balancers, networks and instances of a
+	// problem. Other services fail closed.
 	serviceSupported := false
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]

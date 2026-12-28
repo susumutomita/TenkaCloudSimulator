@@ -20,7 +20,8 @@ and browser session authentication still applies. Selected exercise identities
 need the matching `ec2:DescribeInstances`, `ec2:DescribeVpcs`,
 `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups` `ec2:DescribeRouteTables` or `ec2:DescribeInternetGateways` action on `*`.
 One database/token authority per team is still required; exercise identities are
-not tenant isolation. Native STS session credentials are not supported here.
+not tenant isolation. [Role sessions](sts-native.md) sign their requests and need
+the same actions in the policy of their role.
 
 Only the documented selectors are supported: security groups and network ACLs
 accept IDs or `vpc-id`. Route tables accept an exact ID, a regional list or

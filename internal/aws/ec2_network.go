@@ -280,6 +280,14 @@ func (s EC2NetworkSnapshot) AllowsPrivateIngress(source EC2PrivateSource, port i
 	vpc, err := netip.ParsePrefix(s.VPCCIDR)
 	return err == nil && vpc.Contains(source.Address) && s.admits(source, port)
 }
+
+// allows decides on a connection to a port from source or, without one, from client.
+func (s EC2NetworkSnapshot) allows(client netip.Addr, port uint16, source *EC2PrivateSource) bool {
+	if source != nil {
+		return s.AllowsPrivateIngress(*source, int(port))
+	}
+	return s.AllowsIngress(client, int(port))
+}
 func (s EC2NetworkSnapshot) admits(source EC2PrivateSource, port int) bool {
 	if !source.Address.Is4() || port < 1 || port > 65535 {
 		return false
@@ -295,15 +303,25 @@ func (s EC2NetworkSnapshot) admits(source EC2PrivateSource, port int) bool {
 	return false
 }
 func (s *EC2NetworkStore) Snapshot(ctx context.Context, region, owner, subnetID string, groups []string) (EC2NetworkSnapshot, error) {
+	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return EC2NetworkSnapshot{}, e
+	}
+	defer tx.Rollback()
+	out, e := networkSnapshot(ctx, tx, region, owner, subnetID, groups)
+	if e == nil {
+		e = tx.Commit()
+	}
+	if e != nil {
+		return EC2NetworkSnapshot{}, e
+	}
+	return out, nil
+}
+func networkSnapshot(ctx context.Context, tx *sql.Tx, region, owner, subnetID string, groups []string) (EC2NetworkSnapshot, error) {
 	out := EC2NetworkSnapshot{}
 	if owner == "" || len(groups) == 0 || len(groups) > 5 {
 		return out, fmt.Errorf("network scope and security groups required")
 	}
-	tx, e := s.db.BeginTx(ctx, nil)
-	if e != nil {
-		return out, e
-	}
-	defer tx.Rollback()
 	all, e := networkList(ctx, tx, region, owner)
 	if e != nil {
 		return out, e
@@ -358,8 +376,5 @@ func (s *EC2NetworkStore) Snapshot(ctx context.Context, region, owner, subnetID 
 	}{all, out})
 	hash := sha256.Sum256(raw)
 	out.Seal = hex.EncodeToString(hash[:])
-	if e = tx.Commit(); e != nil {
-		return EC2NetworkSnapshot{}, e
-	}
 	return out, nil
 }

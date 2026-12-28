@@ -319,9 +319,10 @@ replay or adopt an unfinished launch. Cleanup requires retained runtime ownershi
 A `.simulator.invalid` hostname is a reserved local alias resolved only against an
 actual retained Host receipt, never public DNS or an external HTTP fallback.
 
-The current physical backend cannot refresh policy without replacing its guest
-channel. Therefore live SG/route mutations are rejected **before** changing state
-or sealing that backend. Stack deletion intentionally seals/joins the owner.
+The physical backend gets its ports and routes when the guest starts. Therefore live
+SG/route mutations are rejected **before** changing state or sealing that backend. The
+exception is `RevokeSecurityGroupIngress`, which [the running guest
+follows](ec2-vpc-security-group-rules.md#groups-of-a-cloudformation-stack). Stack deletion intentionally seals/joins the owner.
 Low-level policy/lease tests do not demonstrate live networking or guest recovery.
 The unchanged full Battle template remains a separate acceptance target: its
 participant policy conditions, Host registration, real nginx stop/recovery and

@@ -138,6 +138,9 @@ func (r *EC2InstanceRuntime) verifyGuestNetworkMembership(ctx context.Context, t
 		// This check applies equally to private subnets; no public route is needed.
 		nic, _, err := instanceNICDescriptor(owner, snapshot)
 		nic.Binding.BackendIncarnation = issuance.BackendIncarnation
+		// The ports are those of the rules when the machine started. A revoked rule
+		// closes its port in the policy, not in the NIC.
+		nic.Config.NIC.ServicePorts = resource.descriptor.Config.NIC.ServicePorts
 		if err != nil || !reflect.DeepEqual(nic, resource.descriptor) {
 			return errGuestLease
 		}

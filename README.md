@@ -421,7 +421,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [native IPv4 routes and atomic target replacement in the console and SDK](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached groups](docs/ec2-read-discovery.md#security-group-readback),
-  [security group rules for IPv4, IPv6, prefix lists and other groups, saved without filtering](docs/ec2-vpc-security-group-rules.md),
+  [security group rules for IPv4, IPv6, prefix lists and other groups, saved without filtering; the ingress rules of a CloudFormation stack filter, and can be revoked while its virtual machine runs](docs/ec2-vpc-security-group-rules.md),
   [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
   [network ACL rules for IPv4, IPv6 and ICMP, and saved native subnet associations](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),

@@ -1399,6 +1399,29 @@ REQUIRED_SOURCE_SCOPES['WAFRateLimit'] = {'internal/aws/wafv2_match.go',
  'internal/aws/wafv2_store.go',
  'internal/aws/wafv2_types.go'}
 
+# EC2 revokes an ingress rule of a stack while its virtual machine runs.
+BASE_MODELS.add('StackIngressRevocation')
+BASE_INVARIANTS['StackIngressRevocation'] = {'ChangeIsAlone', 'ConnectionNeedsRule', 'FailedChangesNothing',
+ 'NetworkSurvives', 'RevokedRuleIsGone', 'TypeOK'}
+REQUIRED_MUTANTS['StackIngressRevocation'] = {'AnswerWithoutChange',
+ 'ChangeDuringFrame',
+ 'DecideOnEachFrame',
+ 'DryRunChanges',
+ 'FrameBeforeLeaseFollows',
+ 'LeaseKeepsRule',
+ 'OpenFromStaleLease',
+ 'OpenWithoutRule'}
+REQUIRED_SOURCE_SCOPES['StackIngressRevocation'] = {'internal/aws/catalog/vpc_security_group_rules.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_endpoint_network.go',
+ 'internal/aws/ec2_guest_attachment.go',
+ 'internal/aws/ec2_network.go',
+ 'internal/aws/ec2_network_actor.go',
+ 'internal/aws/ec2_vm_nic_unix.go',
+ 'internal/workload/guesttcp/http_probe_observation.go',
+ 'internal/workload/guesttcp/owned_probe_attachment.go',
+ 'internal/workload/guesttcp/owned_probe_session.go'}
+
 # The DB instance of a stack is available when its virtual machine reports the engine.
 BASE_MODELS.add('RDSStackDatabase')
 BASE_INVARIANTS['RDSStackDatabase'] = {'AvailableIsReported', 'CompleteHasDatabase', 'NothingOutlivesStack',

@@ -27,6 +27,7 @@ import (
 // This memory-only owner verifies lifecycle and tuple binding. It does not
 // qualify a physical owner, implement provider policy or turn a status into a score.
 type probeHTTPMemoryOwner struct {
+	openExchanges
 	mu           sync.Mutex
 	revoked      bool
 	observations []ProbeHTTPObservation

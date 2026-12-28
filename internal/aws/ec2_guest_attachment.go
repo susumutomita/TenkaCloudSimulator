@@ -69,7 +69,7 @@ func (r *EC2GuestAttachmentReceipt) Scope() *guesttcp.HTTPProbeOperationScope {
 }
 
 // Dial connects to a service port of the attached guest for one short exchange.
-func (r *EC2GuestAttachmentReceipt) Dial(ctx context.Context, port uint16, opened func(client uint16) (closed func())) (net.Conn, error) {
+func (r *EC2GuestAttachmentReceipt) Dial(ctx context.Context, port uint16, opened func(client uint16) (closed func(), err error)) (net.Conn, error) {
 	if r == nil || r.entry == nil {
 		return nil, errGuestLease
 	}

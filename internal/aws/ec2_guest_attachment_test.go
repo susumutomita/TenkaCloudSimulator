@@ -61,6 +61,9 @@ func (r *attachmentMemoryResource) Stream() io.ReadWriteCloser {
 func (r *attachmentMemoryResource) Transact(_ context.Context, _ guesttcp.OwnedProbeAcceptance, f func() error) error {
 	return f()
 }
+func (r *attachmentMemoryResource) AdmitExchange(context.Context, uint16, uint16) (func(), error) {
+	return func() {}, nil
+}
 func (r *attachmentMemoryResource) PersistentDescriptor() guesttcp.OwnedProbeDescriptor {
 	return r.descriptor
 }

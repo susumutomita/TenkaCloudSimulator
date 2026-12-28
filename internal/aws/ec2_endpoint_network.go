@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -14,6 +15,19 @@ import (
 // stores. gateway is read per request because it is composed after the catalog.
 func EC2Network(gateway func() *Gateway) *catalog.EC2Network {
 	return &catalog.EC2Network{LoadBalancer: ec2EndpointBalancer, Place: ec2EndpointPlace, Refer: ec2EndpointRefer, Tags: ec2NativeTagged,
+		RevokeIngress: func(ctx context.Context, region, group string, rules []catalog.EC2SecurityGroupRule, dry bool) ([]catalog.EC2SecurityGroupRule, error) {
+			g := gateway()
+			if g == nil || g.Stacks == nil {
+				return nil, errors.New("the store of the stacks is not available")
+			}
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			removed, err := (&EC2NetworkStore{g.Stacks.db}).RevokeIngress(ctx, region, group, rules, dry)
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = &catalog.EC2NetworkProblem{Code: "IncorrectState", Message: "The virtual machine of the stack did not take a packet for 10 seconds, and its network cannot change before. Read the rules of the group and repeat the request."}
+			}
+			return removed, err
+		},
 		Forward: func(w http.ResponseWriter, r *http.Request, region, balancer string, port int, path string) (int, string) {
 			found := elbAnyARNPattern.FindStringSubmatch(balancer)
 			if g := gateway(); g != nil && found != nil {

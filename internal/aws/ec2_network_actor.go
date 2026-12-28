@@ -1,11 +1,17 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // Actors are shared by constructors using the same authoritative *sql.DB.
@@ -76,7 +82,8 @@ func (s *EC2NetworkStore) Lease(ctx context.Context, region, owner, subnet strin
 }
 
 // LeaseFixedPolicy is mandatory for a live backend that cannot refresh policy
-// without killing the guest. Policy updates reject before any revocation/write;
+// without killing the guest. Policy updates reject before any revocation/write,
+// except RevokeIngress, which the lease follows;
 // intentional owner deletion still seals and joins the actual NIC.
 func (s *EC2NetworkStore) LeaseFixedPolicy(ctx context.Context, region, owner, subnet string, groups []string, sealNIC func()) (*EC2NetworkLease, error) {
 	return s.lease(ctx, region, owner, subnet, groups, sealNIC, true)
@@ -138,6 +145,97 @@ func (l *EC2NetworkLease) Transact(ctx context.Context, fn func(EC2NetworkSnapsh
 		return fmt.Errorf("network lease sealed")
 	}
 	return fn(current)
+}
+
+// RevokeIngress removes rules of a security group that a stack owns and returns them
+// as they were. Unlike the other mutations it leaves a running machine its network:
+// the change waits for the frame that is on its way, and the lease of the machine
+// follows the new rules from the next frame on. A lease can only lose rules here,
+// because the ports of a machine are fixed when it starts. The caller has
+// authorized the request. dry makes every check and changes nothing.
+//
+// A connection that is open goes on, see ec2VMNICResource.admit.
+func (s *EC2NetworkStore) RevokeIngress(ctx context.Context, region, id string, revoked []catalog.EC2SecurityGroupRule, dry bool) ([]catalog.EC2SecurityGroupRule, error) {
+	gone := &catalog.EC2NetworkProblem{Code: "InvalidGroup.NotFound", Message: "The security group '" + id + "' does not exist"}
+	var owner string
+	if err := s.db.QueryRowContext(ctx, "SELECT stack_id FROM aws_ec2_network_resources WHERE region=? AND id=? AND kind=?", region, id, ec2SecurityGroupKind).Scan(&owner); errors.Is(err, sql.ErrNoRows) {
+		return nil, gone
+	} else if err != nil {
+		return nil, err
+	}
+	if owner == ec2NativeOwner {
+		return nil, fmt.Errorf("the catalog keeps the rules of the security group %s", id)
+	}
+	a := networkActor(s.db, region, owner)
+	if !dry {
+		if err := a.lock(ctx); err != nil {
+			return nil, err
+		}
+		defer a.gate.Unlock()
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	group, err := networkRead(ctx, tx, region, id)
+	if errors.Is(err, sql.ErrNoRows) { // The stack went while the change waited.
+		return nil, gone
+	} else if err != nil || group.StackID != owner {
+		return nil, errors.Join(err, fmt.Errorf("the security group %s changed its owner", id))
+	}
+	var removed []catalog.EC2SecurityGroupRule
+	for _, rule := range revoked {
+		same := func(r EC2IngressRule) bool {
+			return !rule.Egress && r.Protocol == rule.Protocol && int64(r.FromPort) == rule.From && int64(r.ToPort) == rule.To && cmp.Or(r.Group, r.CIDR) == rule.Source
+		}
+		at := slices.IndexFunc(group.Ingress, same)
+		if at < 0 {
+			return nil, &catalog.EC2NetworkProblem{Code: "InvalidPermission.NotFound", Message: "The specified rule does not exist in this security group."}
+		}
+		rule.Description = group.Ingress[at].Description
+		// A template can hold the rule twice. EC2 has it once.
+		removed, group.Ingress = append(removed, rule), slices.DeleteFunc(group.Ingress, same)
+	}
+	if dry {
+		return removed, nil
+	}
+	group.Revision++
+	if err = networkWrite(ctx, tx, group, false); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	leases := slices.Collect(maps.Keys(a.leases))
+	a.mu.Unlock()
+	follow := map[*EC2NetworkLease]EC2NetworkSnapshot{}
+	for _, l := range leases {
+		if follow[l], err = networkSnapshot(ctx, tx, l.snapshot.Region, l.snapshot.StackID, l.snapshot.SubnetID, l.snapshot.SecurityGroupIDs); err != nil {
+			return nil, err
+		}
+	}
+	// A commit whose outcome is unknown leaves the leases with the old state: if the
+	// change is there after all, they admit nothing more.
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	for l, snapshot := range follow {
+		l.snapshot = snapshot
+	}
+	return removed, nil
+}
+
+// lock takes the gate alone, or gives up with ctx: a frame that the machine does not
+// take can hold the gate until its network is closed.
+func (a *ec2NetworkActor) lock(ctx context.Context) error {
+	locked := make(chan struct{})
+	go func() { a.gate.Lock(); close(locked) }()
+	select {
+	case <-locked:
+		return nil
+	case <-ctx.Done():
+		go func() { <-locked; a.gate.Unlock() }()
+		return ctx.Err()
+	}
 }
 
 // ChangeIngress is trusted provider mutation, not a public IAM bypass. Callers
