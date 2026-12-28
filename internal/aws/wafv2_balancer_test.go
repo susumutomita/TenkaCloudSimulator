@@ -407,6 +407,13 @@ func TestStackWebACLOfALoadBalancer(t *testing.T) {
 	}); err != nil || !slices.Equal(actions, []string{"elasticloadbalancing:CreateWebACLAssociation"}) {
 		t.Fatal(actions, err)
 	}
+	// Whoever replaces the declared association has to remove theirs first.
+	h.wafOK("DisassociateWebACL", map[string]any{"ResourceArn": balancer}, nil)
+	h.wafOK("AssociateWebACL", map[string]any{"WebACLArn": limit, "ResourceArn": balancer}, nil)
+	if err = checkStackFree(t.Context(), h.store.Database(), record); err == nil || !strings.Contains(err.Error(), "changed ownership") {
+		t.Fatal(err)
+	}
+	h.wafOK("DisassociateWebACL", map[string]any{"ResourceArn": balancer}, nil)
 	if err = stacks.Delete("us-east-1", "site"); err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +422,7 @@ func TestStackWebACLOfALoadBalancer(t *testing.T) {
 	balancer, limit = networkID(record, "Balancer"), networkID(record, "Limit")
 	h.wafOK("AssociateWebACL", map[string]any{"WebACLArn": limit, "ResourceArn": foreign.LoadBalancerArn}, nil)
 	h.wafOK("AssociateWebACL", map[string]any{"WebACLArn": limit, "ResourceArn": balancer}, nil)
-	if err = stacks.Delete("us-east-1", "site"); err == nil || !strings.Contains(err.Error(), "Disassociate the Web ACL") {
+	if err = stacks.Delete("us-east-1", "site"); err == nil || !strings.Contains(err.Error(), limit+" is in use by "+foreign.LoadBalancerArn) {
 		t.Fatal("the stack removed a web ACL that protects a load balancer of another owner", err)
 	}
 	if associated(balancer) != limit || associated(foreign.LoadBalancerArn) != limit {

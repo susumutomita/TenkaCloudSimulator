@@ -215,19 +215,31 @@ func stackELBError(err error) error {
 	return err
 }
 
-// checkStackELBFree refuses to delete a stack while a resource outside it uses one of
-// its load balancers or target groups. DeleteStack asks before its instance stops.
-func checkStackELBFree(ctx context.Context, q elbQuery, record StackRecord) error {
+// checkStackFree refuses to delete a stack while a resource outside it uses one of its
+// load balancers, target groups or web ACLs. DeleteStack asks before its instance stops.
+func checkStackFree(ctx context.Context, q elbQuery, record StackRecord) error {
 	for _, r := range record.Resources {
-		query := map[string]string{
-			stackTargetGroup: "SELECT load_balancer FROM aws_elb_listeners WHERE target_group=?",
-			stackLoadBalancer: `SELECT target_group FROM aws_elb_targets WHERE function_arn=?1 UNION ALL SELECT owner FROM aws_ec2_endpoint_refs WHERE balancer=?1
-				UNION ALL SELECT id FROM aws_cloudfront_vpc_origins WHERE alb=?1`,
-		}[r.Type]
+		var err error
+		query, id := "", r.PhysicalID
+		switch r.Type {
+		case stackTargetGroup:
+			query = "SELECT load_balancer FROM aws_elb_listeners WHERE target_group=?"
+		case stackLoadBalancer:
+			query = `SELECT target_group FROM aws_elb_targets WHERE function_arn=?1 UNION ALL SELECT owner FROM aws_ec2_endpoint_refs WHERE balancer=?1
+				UNION ALL SELECT id FROM aws_cloudfront_vpc_origins WHERE alb=?1`
+		case stackWebACL:
+			query = "SELECT resource_arn FROM aws_wafv2_balancer_associations WHERE acl_id=?1 UNION ALL SELECT api_id FROM aws_wafv2_associations WHERE acl_id=?1"
+			id, _, err = wafACLParts(record.Region, id)
+		case stackWebACLAssociation:
+			_, err = stackWAFBinding(ctx, q, record, r)
+		}
+		if err != nil {
+			return err
+		}
 		if query == "" {
 			continue
 		}
-		users, err := elbStrings(ctx, q, query, r.PhysicalID)
+		users, err := elbStrings(ctx, q, query, id)
 		if err != nil {
 			return err
 		}

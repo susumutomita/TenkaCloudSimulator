@@ -212,17 +212,17 @@ func stackWAFError(err error) error {
 	return err
 }
 
-func stackWAFBinding(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) (bool, error) {
+func stackWAFBinding(ctx context.Context, q wafQuery, record StackRecord, r StackResource) (bool, error) {
 	target, err := wafResourceOf(record.Region, r.PhysicalID)
 	if err != nil {
 		return false, err
 	}
-	acl, _, err := wafProtecting(ctx, tx, record.Region, target)
+	acl, _, err := wafProtecting(ctx, q, record.Region, target)
 	if err != nil || acl == nil {
 		return false, err
 	}
 	var owned bool
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+target.bindings()+" WHERE region=? AND resource_arn=? AND stack_id=?)",
+	err = q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+target.bindings()+" WHERE region=? AND resource_arn=? AND stack_id=?)",
 		record.Region, r.PhysicalID, record.ID).Scan(&owned)
 	if err == nil && (!owned || acl.ARN != stringValue(r.Properties["WebACLArn"])) {
 		return false, ssmFailure{"ValidationError", "The Web ACL association changed ownership."}
