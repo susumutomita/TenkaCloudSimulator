@@ -181,7 +181,7 @@ func createStackELB(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_cfn_ownership(namespace,kind,physical_id,stack_id) VALUES(?,?,?,?)",
 		stackResourceNamespace(record.Region, r.Type), r.Type, r.PhysicalID, record.ID); err != nil {
-		return err
+		return stackConflict(err, r.PhysicalID+" already belongs to a stack.")
 	}
 	allow := func(string, string) error { return nil } // stackELBPermissions decided.
 	var arn string

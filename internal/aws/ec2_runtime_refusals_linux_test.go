@@ -99,6 +99,7 @@ func TestEC2InstancePrepareRefusesUnboundedProperties(t *testing.T) {
 	}
 	small := runtimeResource("Profile")
 	small.Properties["InstanceType"] = "t3.small"
+	small.Properties["NetworkInterfaces"] = []any{map[string]any{"AssociatePublicIpAddress": true}} // what the template leaves of it
 	if _, e = r.Prepare(ctx, stack, small); e != nil {
 		t.Fatal(e)
 	}

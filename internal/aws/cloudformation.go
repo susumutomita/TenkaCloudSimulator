@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -1486,6 +1487,8 @@ func cfnError(w http.ResponseWriter, err error) {
 		if code == "NotImplemented" {
 			status = 501
 		}
+	} else {
+		slog.Error("A CloudFormation request failed inside the simulator", "error", err)
 	}
 	w.Header().Set("Content-Type", "text/xml")
 	w.WriteHeader(status)

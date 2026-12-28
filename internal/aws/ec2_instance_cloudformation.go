@@ -85,13 +85,21 @@ func stackInstanceInterface(p map[string]any) error {
 	return nil
 }
 
-func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
+// checkInstanceProperties is for the template and for the launch.
+func checkInstanceProperties(p map[string]any) error {
 	for key := range p {
 		switch key {
 		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions", "NetworkInterfaces":
 		default:
-			return "", fmt.Errorf("unsupported EC2 instance property %s", key)
+			return fmt.Errorf("unsupported EC2 instance property %s", key)
 		}
+	}
+	return nil
+}
+
+func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
+	if err := checkInstanceProperties(p); err != nil {
+		return "", err
 	}
 	for _, key := range []string{"ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "UserData"} {
 		v, ok := p[key].(string)

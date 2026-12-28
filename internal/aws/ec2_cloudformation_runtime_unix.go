@@ -117,12 +117,8 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 		return nil, errGuestLease
 	}
 	p := resource.Properties
-	for key := range p {
-		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
-		default:
-			return nil, fmt.Errorf("unsupported EC2 instance property %s", key)
-		}
+	if err := checkInstanceProperties(p); err != nil {
+		return nil, err
 	}
 	str := func(key string) (string, error) {
 		s, ok := p[key].(string)
