@@ -1009,7 +1009,7 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 	}
 	health := ELBTargetHealth{Target: function, State: state, Reason: reason, Description: description, Port: tg.Port}
 	if instance, port, ok := elbInstanceTarget(function); ok {
-		health.Target, health.Port = instance, port
+		health.Target, health.Port = instance, int(port)
 	}
 	switch {
 	case len(tg.LoadBalancerARNs) == 0:

@@ -33,13 +33,19 @@ var elbInstancePattern = regexp.MustCompile(`^(i-[0-9a-f]{17})(?::([1-9][0-9]{0,
 
 // elbInstanceTarget reads a registered instance: its ID and the port on it. The
 // port is 0 when the caller of the API left it out.
-func elbInstanceTarget(target string) (string, int, bool) {
+func elbInstanceTarget(target string) (string, uint16, bool) {
 	parts := elbInstancePattern.FindStringSubmatch(target)
 	if parts == nil {
 		return "", 0, false
 	}
-	port, _ := strconv.Atoi(parts[2])
-	return parts[1], port, true
+	if parts[2] == "" {
+		return parts[1], 0, true
+	}
+	port, err := strconv.ParseUint(parts[2], 10, 16)
+	if err != nil {
+		return "", 0, false
+	}
+	return parts[1], uint16(port), true
 }
 
 // elbInstanceHealth are the documented defaults for instance targets. Health
@@ -287,7 +293,7 @@ func (g *Gateway) checkInstanceTarget(ctx context.Context, region string, check 
 		if err != nil {
 			return err
 		}
-		exchange.host = netip.AddrPortFrom(address, uint16(exchange.port)).String()
+		exchange.host = netip.AddrPortFrom(address, exchange.port).String()
 		exchange.source, err = elbNode(ctx, tx, region, balancer, exchange.instance)
 		return err
 	}()

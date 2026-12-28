@@ -48,7 +48,7 @@ func isEC2Web(r *http.Request) bool {
 // instanceExchange is one plain HTTP request to a port of an instance.
 type instanceExchange struct {
 	region, instance          string
-	port                      int
+	port                      uint16
 	source                    *EC2PrivateSource // nil for a client outside the VPC
 	method, path, query, host string            // path is escaped and starts with /
 	header                    http.Header
@@ -98,7 +98,7 @@ func (g *Gateway) askInstance(parent context.Context, q instanceExchange, limit 
 	transport := &http.Transport{
 		DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 32 << 10,
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
-			return dialer.DialInstance(ctx, q.region, q.instance, uint16(q.port), q.source)
+			return dialer.DialInstance(ctx, q.region, q.instance, q.port, q.source)
 		},
 	}
 	defer transport.CloseIdleConnections()
@@ -154,7 +154,7 @@ func (g *Gateway) serveEC2Web(w http.ResponseWriter, r *http.Request) {
 		path += parts[3]
 	}
 	answer, err := g.askInstance(r.Context(), instanceExchange{
-		region: parts[0], instance: parts[1], port: int(port), method: r.Method, path: path, query: r.URL.RawQuery,
+		region: parts[0], instance: parts[1], port: uint16(port), method: r.Method, path: path, query: r.URL.RawQuery,
 		host: net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2]), header: r.Header, body: body,
 	}, ec2WebTimeout)
 	switch {
