@@ -799,9 +799,10 @@ or a value counts as one that Tenka prepared. So does one that Tenka cannot read
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
-stack with [a container image](#run-functions-with-a-container-image), or with a
-CodeBuild project whose numbers or booleans come from parameters, if it states the
-value of a parameter.
+stack with [a container image](#run-functions-with-a-container-image), a CodeBuild
+project whose numbers or booleans come from parameters, a table with an index helper,
+or [REST API methods](#change-the-responses-of-a-method-that-exists), if it states
+the value of a parameter.
 To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
 `AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.
@@ -1094,22 +1095,34 @@ The first such update adds the resource `<logical ID of the API>TenkaResponses` 
 emulator. For the emulator's CloudFormation each method keeps the responses of its
 creation. The extra resource stays until the API ends.
 
-A deployment is a copy of the methods. CloudFormation makes the deployment of the template
-before the methods have their new responses, so the extra resource makes another one and
-gives it to the stage. Its description ends with the ID of the deployment that it stands
-for. This has the following effects:
+A deployment captures the methods at creation. CloudFormation creates new deployments
+before the helper changes the responses. The helper therefore takes a new snapshot for
+each new deployment after applying the responses. All stages that use that deployment
+share the snapshot, even if a stage is added later. Changing a response without creating
+a deployment leaves the stage responses unchanged.
 
-- A stage serves the new responses at the end of the update. If the template keeps its
-  deployment, the stage keeps the earlier responses, as in AWS.
-- The stage reports another deployment ID than the stack.
-- The stack keeps the first deployment of each stage as a resource, although the template
-  does not have it any more.
-- A rollback returns the responses and the deployment of the stage.
+- The stage can report a different deployment ID from the stack. The description of
+  the snapshot identifies the original deployment and its generation.
+- The stack keeps the first deployment of each stage even when the template removes
+  it. Tenka resolves its parameters and conditions against the previous stack. If a
+  reference still needs a name that the new template removes, the update is refused.
+- The helper retains the previous snapshots for rollback. If the update reaches the
+  helper, rollback restores the earlier responses and stage deployments. If another
+  method fails **before** the helper runs, the emulator can reset integration responses
+  when it rolls back an integration change such as `RequestTemplates`. The deployed
+  stage still serves its previous snapshot. An update with a new deployment reapplies
+  the responses.
 
 The API must be in the same template, and the method must name it with `Ref`. Tenka leaves
-every other method to the emulator. An update is refused if a deployment creates the stage
-itself with `StageName`. Give the stage a resource of the type `AWS::ApiGateway::Stage`.
-The changed methods of one API can have up to 256 KiB.
+every other method to the emulator. Give each stage its own `AWS::ApiGateway::Stage`
+resource. Tenka refuses an inline `StageName` on a deployment or a canary deployment.
+Use `Ref` or `Fn::GetAtt` with `DeploymentId` for the stage. Tenka can select a branch of
+`Fn::If` for the deployment or the integration when the condition is known. An unresolved
+deployment or managed integration stops preparation.
+
+A parameter change with `UsePreviousTemplate` can trigger the same preparation. If
+the prepared template changes and exceeds 51,200 bytes, send it with `TemplateURL`.
+The helper properties for one API can have up to 256 KiB.
 
 If a policy gives whole methods to Tenka, as below, it changes their responses there.
 

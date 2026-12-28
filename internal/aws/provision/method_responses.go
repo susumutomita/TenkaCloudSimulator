@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,6 +68,8 @@ func refusesResponses(kept, wanted map[string]any) bool {
 type keptStages struct {
 	stages      map[string]map[string]any // what the helper gets for each of them, by logical ID
 	deployments map[string]any            // the resources that only the emulator still needs
+	snapshots   map[string]any            // the deployments in the caller's template
+	generation  string                    // last generation issued, even if its deployments are gone
 }
 
 // KeepResponses returns the REST APIs whose helper changes the responses of methods, for
@@ -90,7 +93,7 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 	})
 	err = t.each([]string{methodType}, func(id, kind string, _, properties map[string]any) error {
 		before, api := fields(old[id]), parentAPI(properties)
-		if before["Type"] != kind || fields(t.resources[api])["Type"] != restAPIType || computed(fields(properties["Integration"])) {
+		if before["Type"] != kind || fields(t.resources[api])["Type"] != restAPIType {
 			return nil // The emulator creates it, or Tenka cannot tell whose API it is.
 		}
 		present, _ := was.fixed(before["Properties"]).(map[string]any)
@@ -99,10 +102,22 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		if fields(helped(api)["Methods"])[id] == nil && !refusesResponses(kept, responseProperties(wanted)) {
 			return nil
 		}
-		for _, name := range references(kept) {
-			if old[name] != nil && t.resources[name] == nil {
-				return fmt.Errorf("the emulator still reads the resource %s for the first responses of %s. Keep %[1]s in the template, or give %[2]s another logical ID", name, id)
+		if computed(fields(present["Integration"])) || computed(fields(wanted["Integration"])) {
+			return errors.New("tenka cannot determine Integration for a method whose responses it manages")
+		}
+		if err := t.checkKept(was, kept, "first responses of "+id); err != nil {
+			return err
+		}
+		// Select only the outer branch. Leave references inside it for CloudFormation.
+		for {
+			branch, ok := now.branch(fields(properties["Integration"]))
+			if !ok {
+				break
 			}
+			properties["Integration"] = branch
+		}
+		if referred(properties["Integration"]) == noValue {
+			delete(properties, "Integration")
 		}
 		t.kept[id] = kept
 		if !slices.Contains(changed, api) {
@@ -111,63 +126,157 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		return nil
 	})
 	for _, api := range changed {
-		err = errors.Join(err, t.free(api+MethodResponsesSuffix), t.keepStages(api, old, fields(helped(api)["Stages"])))
+		err = errors.Join(err, t.free(api+MethodResponsesSuffix), t.keepStages(api, now, was, helped(api)))
 	}
 	return changed, err
 }
 
-// keepStages finds the deployment that each stage of an API has for the emulator. It
-// stays the first one, and the helper gives the stage every later one.
-//
-// CloudFormation takes a deployment before the methods have their responses, so no stage
-// may use it. The helper cannot come before the deployment either: The emulator deletes
-// what an update removes before it goes on with the resources that wait for a custom
-// resource. A stage among them would end with its old deployment.
-func (t *Template) keepStages(api string, old, helped map[string]any) error {
-	kept := keptStages{map[string]map[string]any{}, map[string]any{}}
-	t.gateways[api] = kept
-	return t.each([]string{gatewayDeploymentType, gatewayStageType}, func(id, kind string, _, properties map[string]any) error {
-		next := referred(properties["DeploymentId"])
-		switch {
-		case parentAPI(properties) != api:
-			return nil
-		case kind == gatewayDeploymentType && properties["StageName"] != nil:
-			return errors.New("tenka cannot change the responses of methods for a stage that a deployment creates. Give the stage a resource of its own")
-		case kind == gatewayDeploymentType || fields(t.resources[next])["Type"] != gatewayDeploymentType:
-			return nil // The template does not say what the stage serves.
+// checkKept checks references left after evaluating the previous stack's values.
+func (t *Template) checkKept(was Values, value any, what string) error {
+	for _, name := range references(value) {
+		for section, kind := range map[string]string{"Resources": "resource", "Parameters": "parameter"} {
+			if fields(was.template.document[section])[name] != nil && fields(t.document[section])[name] == nil {
+				return fmt.Errorf("the emulator still reads the %s %s for the %s. Keep %[2]s in the template", kind, name, what)
+			}
 		}
-		first, last := next, "" // for a new stage
-		before := fields(fields(old[id])["Properties"])
-		if name := referred(before["DeploymentId"]); fields(old[id])["Type"] == kind && fields(old[name])["Type"] == gatewayDeploymentType {
-			first, last = name, name
+	}
+	var check func(any) error
+	check = func(value any) error {
+		switch v := value.(type) {
+		case map[string]any:
+			if branches := conditional(v); branches != nil {
+				name, _ := branches[0].(string)
+				if fields(t.document["Conditions"])[name] == nil {
+					return fmt.Errorf("cannot resolve condition %s for the %s", name, what)
+				}
+			}
+			for _, item := range v {
+				if err := check(item); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, item := range v {
+				if err := check(item); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	return check(value)
+}
+
+func (v Values) stageDeployment(api string, properties map[string]any) (string, error) {
+	target := v.fixed(properties["DeploymentId"])
+	if target == nil || referred(target) == noValue {
+		return "", nil
+	}
+	id := referred(target)
+	if name, attr := attributeOf(target); attr == "DeploymentId" {
+		id = name
+	}
+	resource := fields(v.template.resources[id])
+	if resource["Type"] != gatewayDeploymentType || parentAPI(fields(resource["Properties"])) != api {
+		return "", errors.New("tenka cannot resolve DeploymentId to a deployment of this REST API. Use Ref or Fn::GetAtt with DeploymentId")
+	}
+	return id, nil
+}
+
+// keepStages pins each stage to its first deployment for CloudFormation. The helper
+// runs last: making a deployment depend on it lets the emulator delete the old
+// deployment and its stage before it finishes the update.
+func (t *Template) keepStages(api string, now, was Values, helped map[string]any) error {
+	last, _ := helped["Generation"].(string)
+	kept := keptStages{stages: map[string]map[string]any{}, deployments: map[string]any{}, snapshots: map[string]any{}, generation: last}
+	old := was.template.resources
+	previous := fields(helped["Deployments"])
+	// Earlier helpers described copies only on stages. Keep serving those
+	// copies when an existing stack receives its first update with this format.
+	legacy := map[string]bool{}
+	if previous == nil {
+		for _, stage := range fields(was.fixed(helped["Stages"])) {
+			if name := referred(fields(stage)["Deployment"]); name != "" {
+				legacy[name] = true
+			}
+		}
+	}
+	// Advance only when adding a deployment. Hashing the set of current
+	// deployments alone would repeat a key after removing and adding A twice.
+	generation := sha256.Sum256([]byte(last))
+	err := t.each([]string{gatewayDeploymentType, gatewayStageType}, func(id, kind string, _, properties map[string]any) error {
+		if parentAPI(properties) != api {
+			return nil
+		}
+		if kind == gatewayDeploymentType {
+			if properties["StageName"] != nil {
+				return errors.New("tenka cannot change the responses of methods for a stage that a deployment creates. Give the stage a resource of its own")
+			}
+			// Count only deployments in the caller's template. A pinned deployment
+			// can disappear and return with the same physical ID many times.
+			entry := map[string]any{"Id": map[string]any{"Ref": id}}
+			prior := fields(was.fixed(previous[id]))
+			switch {
+			case prior["Snapshot"] != nil:
+				entry["Snapshot"] = prior["Snapshot"]
+			case legacy[id]:
+				entry["Snapshot"] = "legacy"
+			case previous != nil && prior["Id"] == nil || fields(old[id])["Type"] != kind:
+				kept.generation = fmt.Sprintf("%x", generation[:12])
+				entry["Snapshot"] = kept.generation
+			}
+			kept.snapshots[id] = entry
+			return nil
+		}
+		canary := fields(now.fixed(properties["CanarySetting"]))
+		if canary["DeploymentId"] != nil || computed(canary) && referred(canary) != noValue {
+			return errors.New("tenka cannot change method responses for a stage with a CanarySetting deployment")
+		}
+		next, err := now.stageDeployment(api, properties)
+		if err != nil || next == "" {
+			return err
+		}
+		first := next
+		before := fields(old[id])
+		if before["Type"] == kind {
+			name, err := was.stageDeployment(api, fields(before["Properties"]))
+			if err != nil {
+				return err
+			}
+			if name != "" {
+				first = name
+			}
 		}
 		own := map[string]any{"StageName": map[string]any{"Ref": id}, "First": map[string]any{"Ref": first}}
-		earlier := fields(helped[id])
-		if branches, _ := earlier["Fn::If"].([]any); len(branches) == 3 {
-			earlier = fields(branches[1])
-		}
-		given := earlier["Deployment"]
-		if name := referred(given); name != "" {
-			last = name
-		}
-		switch {
-		case next != last:
+		if first != next {
 			own["Deployment"] = map[string]any{"Ref": next}
-		case given != nil:
-			own["Deployment"] = given
 		}
 		kept.stages[id] = own
 		if t.resources[first] == nil {
-			kept.deployments[first] = old[first]
+			deployment := fields(was.fixed(old[first]))
+			delete(deployment, "DependsOn")
+			if name, ok := deployment["Condition"].(string); ok {
+				if holds, known := was.condition(name); known && holds {
+					delete(deployment, "Condition")
+				} else if fields(t.document["Conditions"])[name] == nil {
+					return fmt.Errorf("cannot resolve condition %s for the first deployment %s", name, first)
+				}
+			}
+			if err := t.checkKept(was, deployment, "first deployment "+first); err != nil {
+				return err
+			}
+			kept.deployments[first] = deployment
 		}
 		return nil
 	})
+	t.gateways[api] = kept
+	return err
 }
 
 // keepResponses moves the responses of the methods of an API to its helper, which works
 // after everything that CloudFormation changes in the API.
 func (t *Template) keepResponses(api, topic string) map[string]any {
-	methods, stages, after := map[string]any{}, map[string]any{}, []any{}
+	methods, stages, deployments, after := map[string]any{}, map[string]any{}, map[string]any{}, []any{}
 	_ = t.each([]string{methodType, gatewayDeploymentType, gatewayStageType}, func(id, kind string, resource, properties map[string]any) error {
 		if parentAPI(properties) != api {
 			return nil
@@ -176,6 +285,8 @@ func (t *Template) keepResponses(api, topic string) map[string]any {
 		place, own := methods, map[string]any(nil)
 		if kind == methodType && t.kept[id] != nil {
 			own = t.keepMethod(id, properties)
+		} else if kind == gatewayDeploymentType {
+			place, own = deployments, fields(t.gateways[api].snapshots[id])
 		} else if own = t.gateways[api].stages[id]; own != nil {
 			place, properties["DeploymentId"] = stages, own["First"]
 		}
@@ -189,13 +300,11 @@ func (t *Template) keepResponses(api, topic string) map[string]any {
 		return nil
 	})
 	for id, deployment := range t.gateways[api].deployments {
-		// Its other references are gone, and it needs nobody any more.
-		own := maps.Clone(fields(deployment))
-		delete(own, "DependsOn")
-		t.resources[id] = own
+		t.resources[id] = deployment
 	}
 	return map[string]any{"Type": MethodResponsesType, "DependsOn": after, "Properties": map[string]any{
 		"ServiceToken": topic, "RestApiId": map[string]any{"Ref": api}, "Methods": methods, "Stages": stages,
+		"Deployments": deployments, "Generation": t.gateways[api].generation,
 	}}
 }
 
@@ -230,6 +339,7 @@ type GatewayResponses struct {
 	RestApiID string
 	Methods   []MethodResponses
 	Stages    []StageDeployment
+	Snapshots map[string]string // physical deployment ID to generation, for copies only
 }
 
 // MethodResponses are the responses of one method.
@@ -278,6 +388,22 @@ func ParseMethodResponses(data []byte) (result GatewayResponses, err error) {
 		}
 		result.Methods = append(result.Methods, one)
 	}
+	result.Snapshots = map[string]string{}
+	deployments := fields(properties["Deployments"])
+	for _, entry := range deployments {
+		own := fields(entry)
+		id, _ := own["Id"].(string)
+		if !methodID.MatchString(id) {
+			return result, invalid
+		}
+		if raw, exists := own["Snapshot"]; exists {
+			generation, ok := raw.(string)
+			if !ok || !methodID.MatchString(generation) {
+				return result, invalid
+			}
+			result.Snapshots[id] = generation
+		}
+	}
 	stated = fields(properties["Stages"])
 	for _, id := range slices.Sorted(maps.Keys(stated)) {
 		var one StageDeployment
@@ -287,6 +413,9 @@ func ParseMethodResponses(data []byte) (result GatewayResponses, err error) {
 			if !methodID.MatchString(*value) && (name != "Deployment" || own[name] != nil) {
 				return result, invalid
 			}
+		}
+		if deployments == nil && one.Deployment != "" {
+			result.Snapshots[one.Deployment] = "legacy"
 		}
 		result.Stages = append(result.Stages, one)
 	}

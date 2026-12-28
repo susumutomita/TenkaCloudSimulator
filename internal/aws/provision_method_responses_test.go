@@ -210,16 +210,16 @@ func TestTheResponsesOfMethodsFollowTheirStack(t *testing.T) {
 			"400/400", "200,500/200,500", "200,400/200,400"},
 		{"a third deployment", "Update", tableUpdate, two, same, "third", "", made, "400/400", "200,500/200,500", "400/400"},
 		{"its rollback", "Update", tableRollback, one, two, "", "",
-			[]string{"PUT " + read + "/responses/200", "PUT " + read + "/integration/responses/200", "DELETE " + send + "/integration/responses/500", "DELETE " + send + "/responses/500", "PATCH /stages/prod"},
+			[]string{"PUT " + read + "/responses/200", "PUT " + read + "/integration/responses/200", "DELETE " + send + "/integration/responses/500", "DELETE " + send + "/responses/500", "PATCH /stages/prod", "DELETE /deployments/tenka4"},
 			"200,400/200,400", "200/200", "200,400/200,400"},
 		{"a fourth deployment", "Update", tableUpdate, three, one, "fourth", "second,third",
 			append([]string{"DELETE " + read + "/integration/responses/200", "DELETE " + read + "/responses/200", "PUT " + send + "/responses/500", "PUT " + send + "/integration/responses/500"},
-				append(made, "DELETE /deployments/tenka2", "DELETE /deployments/tenka4")...),
+				made...),
 			"400/400", "200,500/200,500", "400/400"},
 		{"the end of the API", "Delete", "DELETE_IN_PROGRESS", three, nil, "", "", nil, "400/400", "200,500/200,500", "400/400"},
 		{"the rollback of the first change", "Delete", tableRollback, three, nil, "", "",
 			[]string{"DELETE " + read + "/integration/responses/400", "DELETE " + read + "/responses/400", "PUT " + read + "/responses/200", "PUT " + read + "/integration/responses/200",
-				"DELETE " + send + "/integration/responses/500", "DELETE " + send + "/responses/500", "PATCH /stages/prod", "DELETE /deployments/tenka6"},
+				"DELETE " + send + "/integration/responses/500", "DELETE " + send + "/responses/500", "PATCH /stages/prod", "DELETE /deployments/tenka6", "DELETE /deployments/tenka2"},
 			"200/200", "200/200", "200/200"},
 	} {
 		if step.adds != "" {
@@ -283,5 +283,89 @@ func TestAStackNeedsThePermissionToChangeResponses(t *testing.T) {
 	refused = "apigateway:PATCH " + arn + harborAPI + "/stages/prod"
 	if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || slices.Contains(c.asked, "POST /deployments") {
 		t.Errorf("%+v after %q", got, c.asked)
+	}
+}
+
+func TestPreviousTemplateChangesMethodResponses(t *testing.T) {
+	c := newGatewayCloud(t)
+	routes := typedRoutes(t, c.fakeEmulator, []string{provision.MethodResponsesType})
+	c.parameters = "<member><ParameterKey>Code</ParameterKey><ParameterValue>200</ParameterValue></member>"
+	const source = `{"Parameters":{"Code":{"Type":"String"}},"Conditions":{"Ok":{"Fn::Equals":[{"Ref":"Code"},"200"]}},"Resources":{"Api":{"Type":"AWS::ApiGateway::RestApi"},"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":{"Fn::If":["Ok","200","400"]}}]}}}}`
+	send := func(code string) {
+		t.Helper()
+		form := updateStack("")
+		form.Del("TemplateBody")
+		form.Set("UsePreviousTemplate", "true")
+		form.Set("Parameters.member.1.ParameterKey", "Code")
+		form.Set("Parameters.member.1.ParameterValue", code)
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	c.template = source
+	send("400")
+	if !strings.Contains(c.stack.Get("TemplateBody"), "ApiTenkaResponses") {
+		t.Error("parameter change bypassed the helper")
+	}
+	c.template = strings.Replace(source, `"Resources"`, `"Metadata":{"Note":"`+strings.Repeat("a", inlineTemplateLimit)+`"},"Resources"`, 1)
+	send("200")
+	if c.stack.Get("UsePreviousTemplate") != "true" || c.stack.Has("TemplateBody") {
+		t.Error("rewrote unchanged template")
+	}
+}
+
+func TestInvalidResponsesCanRollBack(t *testing.T) {
+	c := newGatewayCloud(t)
+	channel := wafChannel(t, c.wafCloud)
+	good := harborMethods("", nil)
+	bad := harborMethods("", map[string][2][]string{harborRead: {{"400"}, {"200"}}})
+	object(object(object(bad["Methods"])["MethodGET"])["Wanted"])["MethodResponses"] = []any{}
+	for _, step := range []struct {
+		kind, status string
+		next, old    map[string]any
+		want         string
+	}{
+		{"Update", tableUpdate, bad, good, "FAILED"},
+		{"Update", tableRollback, good, bad, "SUCCESS"},
+		{"Delete", tableRollback, bad, nil, "SUCCESS"},
+	} {
+		if got := c.send(t, channel, step.kind, step.status, step.next, step.old); got.Status != step.want || len(c.asked) != 0 {
+			t.Errorf("%s %s: %+v %v", step.kind, step.status, got, c.asked)
+		}
+	}
+}
+
+func TestDeploymentSnapshotsFollowCreation(t *testing.T) {
+	c := newGatewayCloud(t)
+	channel := wafChannel(t, c.wafCloud)
+	c.deploy("first", "A")
+	c.stages["prod"] = "first"
+	var last map[string]any
+	for i, step := range []struct{ id, snapshot, code, served string }{
+		{"first", "", "400", "200"},
+		{"c", "c1", "400", "400"},
+		{"first", "a1", "401", "401"},
+		{"c", "c2", "402", "402"},
+		{"first", "a2", "403", "403"},
+		{"first", "a2", "404", "403"},
+	} {
+		if step.id == "c" {
+			c.deploy("c", "C")
+		}
+		next := harborMethods(step.id, map[string][2][]string{harborRead: {{step.code}, {"200"}}})
+		target := map[string]any{"Id": step.id}
+		if step.snapshot != "" {
+			target["Snapshot"] = step.snapshot
+		}
+		next["Deployments"] = map[string]any{"Target": target}
+		kind := "Update"
+		if i == 0 {
+			kind = "Create"
+		}
+		got := c.send(t, channel, kind, tableUpdate, next, last)
+		if got.Status != "SUCCESS" || c.snapshots[c.stages["prod"]] != step.served+"/"+step.served || len(c.deployments) > 4 {
+			t.Errorf("step %d: %+v served %s, deployments %v", i, got, c.snapshots[c.stages["prod"]], c.deployments)
+		}
+		last = next
 	}
 }

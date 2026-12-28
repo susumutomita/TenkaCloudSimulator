@@ -111,11 +111,11 @@ func TestAStageKeepsItsFirstDeploymentForTheEmulator(t *testing.T) {
 		"the same later deployment": {with("200", out("A"), out("B"), on("A", ""), helped(`{"Deployment":{"Ref":"B"}}`)), with("400", out("B"), on("B", "")),
 			`{"Prod":{"Deployment":{"Ref":"B"},"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["B","Prod","Read"]`, "A"},
 		"the first deployment after others": {with("200", out("A"), out("B"), on("A", ""), helped(`{"Deployment":{"Ref":"B"}}`)), with("400", out("A"), on("A", "")),
-			`{"Prod":{"Deployment":{"Ref":"A"},"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["A","Prod","Read"]`, ""},
+			`{"Prod":{"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["A","Prod","Read"]`, ""},
 		"no more change of a response": {with("200", out("A"), on("A", ""), helped(`{}`)), with("200", out("B"), on("B", "")),
 			`{"Prod":{"Deployment":{"Ref":"B"},"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["B","Prod","Read"]`, "A"},
 		"a new stage": {with("200", out("A")), with("400", out("A"), on("A", "")),
-			`{"Prod":{"Deployment":{"Ref":"A"},"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["A","Prod","Read"]`, ""},
+			`{"Prod":{"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}}}`, "A", `["A","Prod","Read"]`, ""},
 		"a stage with a condition": {with("200", out("A"), out("B"), on("A", open), helped(`{"Fn::If":["Open",{"Deployment":{"Ref":"B"}},{"Ref":"AWS::NoValue"}]}`)), with("400", out("B"), on("B", open)),
 			`{"Prod":{"Fn::If":["Open",{"Deployment":{"Ref":"B"},"First":{"Ref":"A"},"StageName":{"Ref":"Prod"}},{"Ref":"AWS::NoValue"}]}}`, "A", `["B","Prod","Read"]`, "A"},
 	} {
@@ -194,5 +194,101 @@ func TestAnAPIWithAHelperStaysWithTenka(t *testing.T) {
 		if !next.Succeeds() || (err == nil) != (test.refusal == "") || err != nil && !strings.HasPrefix(err.Error(), test.refusal) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestConditionalGatewayUpdate(t *testing.T) {
+	const api = `"Api":{"Type":"AWS::ApiGateway::RestApi"},"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":"CODE"}],"Integration":{"Fn::If":["Open",{"Type":"MOCK","IntegrationResponses":[{"StatusCode":"CODE"}]},{"Ref":"AWS::NoValue"}]}}}`
+	const stage = `,"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":TARGET}}`
+	const deployment = `,"B":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}`
+	old := strings.ReplaceAll(api, "CODE", "200") + strings.Replace(deployment, `"B"`, `"A"`, 1) + strings.Replace(stage, "TARGET", `{"Fn::GetAtt":"A.DeploymentId"}`, 1) + `,"ApiTenkaResponses":{"Type":"Custom::TenkaMethodResponses","Properties":{"Methods":{"Read":{}}}}`
+	next := strings.ReplaceAll(api, "CODE", "400") + deployment + strings.Replace(stage, "TARGET", `{"Fn::If":["Open",{"Fn::GetAtt":["B","DeploymentId"]},{"Ref":"A"}]}`, 1)
+	resources, err := withResponsesOf(t, old, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := fields(fields(resources["ApiTenkaResponses"])["Properties"])
+	prod := fields(fields(helper["Stages"])["Prod"])
+	if referred(prod["First"]) != "A" || referred(prod["Deployment"]) != "B" {
+		t.Errorf("stage: %v", prod)
+	}
+	wanted := fields(fields(fields(helper["Methods"])["Read"])["Wanted"])
+	if got, _ := json.Marshal(wanted[integrationResponses]); string(got) != `[{"StatusCode":"400"}]` {
+		t.Errorf("responses: %s", got)
+	}
+	for why, bad := range map[string]string{
+		"Integration":   strings.Replace(next, "Open", "Unknown", 1),
+		"DeploymentId":  strings.ReplaceAll(next, `["Open",{"Fn::GetAtt"`, `["Unknown",{"Fn::GetAtt"`),
+		"CanarySetting": strings.Replace(next, `"DeploymentId":`, `"CanarySetting":{"DeploymentId":{"Ref":"B"}},"DeploymentId":`, 1),
+	} {
+		if _, err := withResponsesOf(t, old, bad); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+}
+
+func TestRetainedDeploymentUsesPreviousValues(t *testing.T) {
+	const before = `{"Parameters":{"Name":{"Type":"String","Default":"original"}},"Conditions":{"Live":{"Fn::Equals":["a","a"]}},"Resources":{`
+	const api = `"Api":{"Type":"AWS::ApiGateway::RestApi"},"ApiTenkaResponses":{"Type":"Custom::TenkaMethodResponses","Properties":{}},"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":{"Ref":"A"}}},"A":{"Type":"AWS::ApiGateway::Deployment","Condition":"Live","Properties":{"RestApiId":{"Ref":"Api"},"Description":{"Ref":"Name"}}}}}`
+	const next = `{"Resources":{"Api":{"Type":"AWS::ApiGateway::RestApi"},"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":{"Ref":"B"}}},"B":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}}}`
+	for _, hidden := range [][]string{nil, {"Name"}} {
+		old := parse(t, before+api)
+		template := parse(t, next)
+		changed, err := template.KeepResponses(template.Values(nil, nil), old.Values(nil, hidden))
+		if hidden != nil {
+			if err == nil || !strings.Contains(err.Error(), "Name") {
+				t.Errorf("missing parameter: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := template.Render(Types, nil, changed, "topic", "s", "key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := fields(fields(decoded(t, body)["Resources"])["A"])
+		if first["Condition"] != nil || fields(first["Properties"])["Description"] != "original" {
+			t.Errorf("retained %v", first)
+		}
+	}
+}
+
+func TestDeploymentReintroducedWithSamePhysicalID(t *testing.T) {
+	const resources = `"Api":{"Type":"AWS::ApiGateway::RestApi"},"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":"CODE"}]}},"TARGET":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}},"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":{"Ref":"TARGET"}}}`
+	with := func(id, code string) string {
+		return strings.NewReplacer("TARGET", id, "CODE", code).Replace(resources)
+	}
+	previous := with("A", "200")
+	seen := map[string]bool{}
+	c := ""
+	for _, id := range []string{"C", "A", "C", "A"} {
+		next := with(id, "400")
+		// C stays in the template when A returns. Its original snapshot
+		// cannot distinguish the first return to A from the second.
+		if id == "A" {
+			next += `,"C":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}`
+		}
+		current, err := withResponsesOf(t, previous, next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		helper := fields(fields(current["ApiTenkaResponses"])["Properties"])
+		targets := fields(helper["Deployments"])
+		key, _ := fields(targets[id])["Snapshot"].(string)
+		if id == "C" && c != "" {
+			if key != c || targets["A"] != nil {
+				t.Fatalf("changed C or retained A: %v", targets)
+			}
+		} else if key == "" || id == "A" && seen[key] {
+			t.Fatalf("stale snapshot for %s: %v", id, targets)
+		}
+		if id == "C" {
+			c = key
+		}
+		seen[key] = true
+		body, _ := json.Marshal(current)
+		previous = string(body[1 : len(body)-1])
 	}
 }
