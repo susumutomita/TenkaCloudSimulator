@@ -6394,8 +6394,9 @@ class FormalGateTests(unittest.TestCase):
          'ParticipantSessionLifecycle': {'bounds': 'One session with two driver generations, one Resume '
                                                    'per generation, two-valued identity/role/target/origin '
                                                    'witnesses, one-use expiring tokens, three '
-                                                   'independently draining guest tasks, Boolean reviewed '
-                                                   'image pin/private channel/explicit opt-in and '
+                                                   'independently draining guest tasks, one old relay '
+                                                   'process that may outlive an unconfirmed end, Boolean '
+                                                   'reviewed image pin/private channel/explicit opt-in and '
                                                    'independent exclusive overlay packaging verdicts. No '
                                                    'pruning constraints or fairness.',
                                          'mutants': ['MissingImagePin',
@@ -6423,7 +6424,9 @@ class FormalGateTests(unittest.TestCase):
                                                      'ExitOnUncertainClose',
                                                      'TerminalBeforeJoin',
                                                      'FabricatedExit',
-                                                     'FreshBeforeJoin'],
+                                                     'FreshBeforeJoin',
+                                                     'GreetingOfOldRelay',
+                                                     'TakeInstanceInUse'],
                                          'properties': ['TypeOK',
                                                         'PreparedEvidence',
                                                         'PreparationOptIn',
@@ -6441,6 +6444,8 @@ class FormalGateTests(unittest.TestCase):
                                                         'GuestDrainEvidence',
                                                         'TerminalEvidence',
                                                         'FreshEvidence',
+                                                        'OneShell',
+                                                        'UseKeepsInstance',
                                                         'RevokeIsNotExit'],
                                          'source_scope': ['guest/ssm-relay/io_linux.go',
                                                           'guest/ssm-relay/main_linux.go',
@@ -6448,6 +6453,7 @@ class FormalGateTests(unittest.TestCase):
                                                           'internal/aws/ec2_session_backend_unix.go',
                                                           'internal/aws/ssm_session_auth.go',
                                                           'internal/aws/ssm_sessions.go',
+                                                          'internal/aws/ssm_sessions_end.go',
                                                           'internal/aws/ssm_sessions_native.go',
                                                           'internal/aws/ssm_sessions_shutdown.go',
                                                           'internal/aws/ssm_sessions_state.go',

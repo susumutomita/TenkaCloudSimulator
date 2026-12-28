@@ -24,7 +24,9 @@ test('no automatic reconnect, stale output discarded and explicit resume rotates
 });
 test('bounded input/output and no send before ready',async()=>{
  const f=fixture();await f.client.start('i-12345678');assert.throws(()=>f.client.input('x'));const ws=f.sockets[0];ws.onopen();ws.onmessage({data:'{"type":"ready"}'});
- assert.throws(()=>f.client.input('x'.repeat(8193)));assert.throws(()=>f.client.resize(301,80));ws.onmessage({data:'{"type":"output","data":"!"}'});assert.equal(f.client.phase,'disconnected');
+ assert.throws(()=>f.client.input('x'.repeat(8193)));assert.throws(()=>f.client.resize(301,80));
+ const frame=JSON.stringify({type:'output',data:btoa('x'.repeat(8192))});for(let i=0;i<256;i++)ws.onmessage({data:frame});assert.equal(f.client.phase,'open'); // 2 MiB
+ ws.onmessage({data:'{"type":"output","data":"!"}'});assert.equal(f.client.phase,'disconnected');
 });
 
 function deferredFixture() {

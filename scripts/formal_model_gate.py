@@ -2539,8 +2539,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
  'ParticipantSessionLifecycle': {'bounds': 'One session with two driver generations, one Resume '
                                            'per generation, two-valued identity/role/target/origin '
                                            'witnesses, one-use expiring tokens, three '
-                                           'independently draining guest tasks, Boolean reviewed '
-                                           'image pin/private channel/explicit opt-in and '
+                                           'independently draining guest tasks, one old relay '
+                                           'process that may outlive an unconfirmed end, Boolean '
+                                           'reviewed image pin/private channel/explicit opt-in and '
                                            'independent exclusive overlay packaging verdicts. No '
                                            'pruning constraints or fairness.',
                                  'mutants': ['MissingImagePin',
@@ -2568,7 +2569,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'ExitOnUncertainClose',
                                              'TerminalBeforeJoin',
                                              'FabricatedExit',
-                                             'FreshBeforeJoin'],
+                                             'FreshBeforeJoin',
+                                             'GreetingOfOldRelay',
+                                             'TakeInstanceInUse'],
                                  'properties': ['TypeOK',
                                                 'PreparedEvidence',
                                                 'PreparationOptIn',
@@ -2586,6 +2589,8 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                                 'GuestDrainEvidence',
                                                 'TerminalEvidence',
                                                 'FreshEvidence',
+                                                'OneShell',
+                                                'UseKeepsInstance',
                                                 'RevokeIsNotExit'],
                                  'source_scope': ['guest/ssm-relay/io_linux.go',
                                                   'guest/ssm-relay/main_linux.go',
@@ -2593,6 +2598,7 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                                   'internal/aws/ec2_session_backend_unix.go',
                                                   'internal/aws/ssm_session_auth.go',
                                                   'internal/aws/ssm_sessions.go',
+                                                  'internal/aws/ssm_sessions_end.go',
                                                   'internal/aws/ssm_sessions_native.go',
                                                   'internal/aws/ssm_sessions_shutdown.go',
                                                   'internal/aws/ssm_sessions_state.go',
@@ -2713,6 +2719,8 @@ BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'
                                 'INVARIANT GuestDrainEvidence\n'
                                 'INVARIANT TerminalEvidence\n'
                                 'INVARIANT FreshEvidence\n'
+                                'INVARIANT OneShell\n'
+                                'INVARIANT UseKeepsInstance\n'
                                 'INVARIANT RevokeIsNotExit\n',
  'TerminalClientEpoch': 'INIT Init\n'
                         'NEXT Next\n'
@@ -3492,13 +3500,24 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                                   'expect_invariant': 'TerminalEvidence',
                                   'id': 'FabricatedExit'},
                                  {'edits': [{'count': 1,
-                                             'new': 'FreshGuard == d.phase = "closing" /\\ d.exit '
-                                                    '/\\ d.clean /\\ ~d.closed',
-                                             'old': 'FreshGuard == d.phase = "terminated" /\\ '
-                                                    'd.exit /\\ d.joins /\\ d.clean /\\ '
+                                             'new': 'FreshGuard == d.phase = "closing" /\\ '
+                                                    '~d.closed',
+                                             'old': 'FreshGuard == d.phase \\in '
+                                                    '{"terminated","ended"} /\\ d.joins /\\ '
                                                     '~d.closed'}],
                                   'expect_invariant': 'FreshEvidence',
-                                  'id': 'FreshBeforeJoin'}],
+                                  'id': 'FreshBeforeJoin'},
+                                 {'edits': [{'count': 1,
+                                             'new': 'GreetingGuard == TRUE',
+                                             'old': 'GreetingGuard == ~d.oldRelay'}],
+                                  'expect_invariant': 'OneShell',
+                                  'id': 'GreetingOfOldRelay'},
+                                 {'edits': [{'count': 1,
+                                             'new': 'GiveWayGuard == d.phase = "active"',
+                                             'old': 'GiveWayGuard == d.phase = "active" /\\ '
+                                                    '~(d.channel /\\ d.live)'}],
+                                  'expect_invariant': 'UseKeepsInstance',
+                                  'id': 'TakeInstanceInUse'}],
  'TerminalClientEpoch': [{'edits': [{'count': 1,
                                      'new': 'd.pending="receipt" /\\ TRUE',
                                      'old': 'd.pending="receipt" /\\ ReceiptCurrent'}],

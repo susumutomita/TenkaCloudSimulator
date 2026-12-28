@@ -121,6 +121,10 @@ func (h terminalHandler) control(w http.ResponseWriter, r *http.Request, scope t
 		http.Error(w, "Unsupported terminal action", 400)
 		return
 	}
+	if errors.Is(err, aws.ErrSSMSessionBusy) {
+		http.Error(w, "Another terminal is open on this instance", http.StatusLocked)
+		return
+	}
 	if err != nil {
 		// The participant sees only the generic refusal; the operator log keeps the cause.
 		slog.Error("terminal operation refused or outcome unknown", "action", action, "error", err)

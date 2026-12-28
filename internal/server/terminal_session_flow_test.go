@@ -247,9 +247,6 @@ func startFlowSession(t *testing.T, f *terminalFlow) aws.SSMSessionResponse {
 func TestTerminalParticipantSessionRoundTrip(t *testing.T) {
 	f := newTerminalFlow(t)
 	started := startFlowSession(t, f)
-	if code, _ := f.control("StartSession", `{"Target":"i-12345678"}`); code != 409 {
-		t.Fatal("second session on a busy target accepted", code)
-	}
 	ws, status := f.dial(started.SessionID, nil)
 	if !strings.Contains(status, "101") {
 		t.Fatal("upgrade refused:", status)
@@ -268,6 +265,9 @@ func TestTerminalParticipantSessionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.expectOutput(t, "resized")
+	if code, _ := f.control("StartSession", `{"Target":"i-12345678"}`); code != http.StatusLocked {
+		t.Fatal("second session beside a terminal in use", code)
+	}
 	// A one-use token cannot open a second channel.
 	ws2, _ := f.dial(started.SessionID, nil)
 	_ = ws2.sendJSON(map[string]string{"type": "open", "token": started.TokenValue})

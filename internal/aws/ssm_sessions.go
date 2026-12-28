@@ -46,6 +46,8 @@ type ssmLiveSession struct {
 	tokenUsed      bool
 	generation     uint64
 	channelCancel  context.CancelFunc
+	attached       bool      // A browser or an SDK client holds the data channel.
+	detachedAt     time.Time // Since when nobody holds it.
 	state          string
 }
 type SSMSessionResponse struct {
@@ -60,6 +62,10 @@ func NewSSMSessionStore(db *sql.DB, backend SSMSessionBackend, streamBaseURL str
 		return nil, fmt.Errorf("configured private guest backend and channel URL required")
 	}
 	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS aws_ssm_sessions(id TEXT PRIMARY KEY,region TEXT NOT NULL,stack_id TEXT NOT NULL,instance_id TEXT NOT NULL,owner_tag TEXT NOT NULL,owner_ref TEXT NOT NULL,state TEXT NOT NULL,expires INTEGER NOT NULL)`); err != nil {
+		return nil, err
+	}
+	// The channels of an earlier process ended with it.
+	if _, err = db.Exec(`UPDATE aws_ssm_sessions SET state='failed' WHERE state NOT IN ('terminated','failed')`); err != nil {
 		return nil, err
 	}
 	return &SSMSessionStore{db: db, backend: backend, base: strings.TrimRight(streamBaseURL, "/"), entries: map[string]*ssmLiveSession{}}, nil
@@ -100,35 +106,18 @@ func (s *SSMSessionStore) Start(r *http.Request, region, targetID, document stri
 	var id guestsession.ID
 	_, _ = rand.Read(id[:])
 	sid := caller.identity.UserID + "-" + hex.EncodeToString(id[:8])
-	deadline := time.Now().Add(15 * time.Minute)
+	// Session Manager sets no maximum duration of its own by default, so the
+	// session lasts as long as the sign-in that opened it.
+	deadline := time.Now().Add(guestsession.MaxLifetime)
 	if caller.identity.Expires.Before(deadline) {
 		deadline = caller.identity.Expires
 	}
 	lifetime, cancel := context.WithDeadline(context.Background(), deadline)
 	entry := &ssmLiveSession{id: sid, region: region, owner: caller, target: target, cancelLifetime: cancel, deadline: deadline, state: "starting"}
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
+	if err = s.admit(entry); err != nil {
 		cancel()
-		return out, fmt.Errorf("session store shutting down")
+		return out, err
 	}
-	for _, other := range s.entries {
-		other.mu.Lock()
-		busy := other.target == target && other.state != "terminated"
-		other.mu.Unlock()
-		if busy {
-			s.mu.Unlock()
-			cancel()
-			return out, fmt.Errorf("target already has a retained session")
-		}
-	}
-	if len(s.entries) >= 100 {
-		s.mu.Unlock()
-		cancel()
-		return out, fmt.Errorf("local session quota reached")
-	}
-	s.entries[sid] = entry
-	s.mu.Unlock()
 	err = s.reserve(r.Context(), entry)
 	if err != nil {
 		cancel()
@@ -147,56 +136,43 @@ func (s *SSMSessionStore) Start(r *http.Request, region, targetID, document stri
 	if err == nil {
 		err = driver.Open(r.Context(), id, 24, 80)
 	}
+	if err == nil {
+		err = caller.authorizeAll(r.Context(), permissions, "")
+	}
+	if err == nil {
+		out, err = s.connect(r.Context(), entry)
+	}
 	if err != nil {
-		if driver != nil {
-			_ = driver.Close()
+		// What is left of a start that failed must not keep the instance busy. An
+		// end that cannot be confirmed now is tried again by the next start.
+		entry.mu.Lock()
+		if entry.state != "shutdown" {
+			entry.close()
 		}
-		cancel()
-		entry.mu.Lock()
-		entry.state = "failed"
 		entry.mu.Unlock()
-		_ = s.transition(context.Background(), entry, "starting", "failed")
-		return out, err
+		_ = s.end(entry)
+		return SSMSessionResponse{}, err
 	}
-	if err = caller.authorizeAll(r.Context(), permissions, ""); err != nil {
-		_ = driver.Close()
-		cancel()
-		entry.mu.Lock()
-		entry.state = "failed"
-		entry.mu.Unlock()
-		_ = s.transition(context.Background(), entry, "starting", "failed")
-		return out, err
-	}
+	return out, nil
+}
+
+// connect publishes a session whose guest shell is ready.
+func (s *SSMSessionStore) connect(ctx context.Context, entry *ssmLiveSession) (SSMSessionResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		driver.Revoke()
-		cancel()
-		return out, fmt.Errorf("session store shutting down")
+		return SSMSessionResponse{}, fmt.Errorf("session store shutting down")
 	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if !driver.Active() {
-		cancel()
-		entry.state = "failed"
-		_ = s.transition(context.Background(), entry, "starting", "failed")
-		return out, fmt.Errorf("guest session ended during start")
+	if !entry.driver.Active() {
+		return SSMSessionResponse{}, fmt.Errorf("guest session ended during start")
+	}
+	if err := s.transition(ctx, entry, "starting", "connected"); err != nil {
+		return SSMSessionResponse{}, err
 	}
 	entry.state = "connected"
-	if err = s.transition(r.Context(), entry, "starting", "connected"); err != nil {
-		_ = driver.Close()
-		cancel()
-		entry.state = "failed"
-		return out, err
-	}
-	response, err := s.rotateToken(entry)
-	if err != nil {
-		_ = driver.Close()
-		cancel()
-		entry.state = "failed"
-		_ = s.transition(context.Background(), entry, "connected", "failed")
-	}
-	return response, err
+	return s.rotateToken(entry)
 }
 func (s *SSMSessionStore) rotateToken(entry *ssmLiveSession) (SSMSessionResponse, error) {
 	var raw [32]byte
@@ -208,6 +184,7 @@ func (s *SSMSessionStore) rotateToken(entry *ssmLiveSession) (SSMSessionResponse
 	if entry.deadline.Before(entry.tokenExpires) {
 		entry.tokenExpires = entry.deadline
 	}
+	entry.attached, entry.detachedAt = false, time.Now()
 	return SSMSessionResponse{SessionID: entry.id, StreamURL: s.base + "/" + url.PathEscape(entry.id), TokenValue: token}, nil
 }
 func (s *SSMSessionStore) owned(r *http.Request, region, id, action string) (*ssmLiveSession, error) {
@@ -242,11 +219,7 @@ func (s *SSMSessionStore) Resume(r *http.Request, region, id string) (SSMSession
 	// Close admission before joining the old reader. Otherwise a new token user
 	// could enter after cancellation and indefinitely hold the reader gate.
 	entry.state = "resuming"
-	entry.tokenUsed = true
-	entry.generation++
-	if entry.channelCancel != nil {
-		entry.channelCancel()
-	}
+	entry.revokeChannel()
 	entry.mu.Unlock()
 	entry.channelGate.Lock()
 	defer entry.channelGate.Unlock()
@@ -256,7 +229,7 @@ func (s *SSMSessionStore) Resume(r *http.Request, region, id string) (SSMSession
 		return SSMSessionResponse{}, fmt.Errorf("session admission revoked during resume")
 	}
 	if entry.driver == nil || !entry.driver.Active() {
-		entry.state = "failed"
+		entry.state = "connected"
 		return SSMSessionResponse{}, fmt.Errorf("session cannot be resumed")
 	}
 	if err = entry.owner.authorize(r.Context(), "ssm:ResumeSession", sessionARN(region, id), entry.owner.identity.UserID); err != nil {
@@ -272,39 +245,13 @@ func (s *SSMSessionStore) Terminate(r *http.Request, region, id string) error {
 		return err
 	}
 	entry.mu.Lock()
-	if entry.state != "connected" {
+	if entry.state != "connected" && entry.state != "closing" { // "closing": an end that was not completed.
 		entry.mu.Unlock()
 		return fmt.Errorf("session is not connected")
 	}
-	if err = s.transition(r.Context(), entry, "connected", "closing"); err != nil {
-		entry.mu.Unlock()
-		return err
-	}
-	entry.state = "closing"
-	entry.generation++
-	if entry.channelCancel != nil {
-		entry.channelCancel()
-	}
+	entry.close()
 	entry.mu.Unlock()
-	entry.channelGate.Lock()
-	defer entry.channelGate.Unlock()
-	if entry.driver == nil {
-		return fmt.Errorf("session has no actual guest channel")
-	}
-	if err = entry.driver.Terminate(r.Context()); err != nil {
-		return err
-	}
-	entry.cancelLifetime()
-	if err = entry.driver.WaitCleanup(r.Context()); err != nil {
-		return err
-	}
-	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	if err = s.transition(r.Context(), entry, "closing", "terminated"); err != nil {
-		return err
-	}
-	entry.state = "terminated"
-	return nil
+	return s.finish(r.Context(), entry)
 }
 
 // Channel is authenticated by a single-use short-lived token and then checks the
@@ -346,6 +293,7 @@ func (s *SSMSessionStore) OpenDataChannel(r *http.Request, id, token string) (*S
 	entry.tokenUsed = true
 	channelCtx, cancel := context.WithCancel(ctx)
 	entry.channelCancel = cancel
+	entry.attached = true
 	return &SSMSessionChannel{entry: entry, generation: entry.generation, ctx: channelCtx}, nil
 }
 func (c *SSMSessionChannel) checked(action func(*guestsession.Driver) error) error {
@@ -397,8 +345,9 @@ func (c *SSMSessionChannel) Close() error {
 	e := c.entry
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.generation == c.generation && e.channelCancel != nil {
+	if e.generation == c.generation && e.attached {
 		e.channelCancel()
+		e.attached, e.detachedAt = false, time.Now()
 	}
 	return nil
 }

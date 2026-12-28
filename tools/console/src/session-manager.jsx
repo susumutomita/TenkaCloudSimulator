@@ -24,7 +24,7 @@ export default function SessionManager({scope}) {
   useEffect(()=>{
     let active=true;
     const connection=createTerminalClient({request:fetch,socket:url=>new WebSocket(url),origin:location.origin,
-      onOutput:text=>{if(active)setOutput(old=>(old+text).slice(-1048576));},onState:value=>{if(active)setPhase(value);}});
+      onOutput:text=>{if(active)setOutput(old=>(old+text).slice(-262144));},onState:value=>{if(active)setPhase(value);}});
     client.current=connection;
     return()=>{active=false;connection.dispose();client.current=null;};
   },[]);

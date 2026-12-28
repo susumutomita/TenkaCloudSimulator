@@ -53,6 +53,9 @@ func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inven
 }
 
 type consoleHandoff struct {
+	// ctx ends an open terminal with the sign-in of the browser.
+	ctx         context.Context
+	cancel      context.CancelFunc
 	scope       consoleScope
 	expires     time.Time
 	destination string
@@ -161,6 +164,7 @@ func (a *Access) pruneConsoleSessions(now time.Time) {
 	}
 	for key, s := range a.boundBrowsers {
 		if !now.Before(s.expires) {
+			s.cancel() // Also for a longer sign-in that this one replaced.
 			delete(a.boundBrowsers, key)
 		}
 	}
@@ -198,10 +202,9 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	random := make([]byte, 32)
 	_, _ = rand.Read(random)
 	token := hex.EncodeToString(random)
-	expires := a.now().Add(15 * time.Minute)
-	if identity.Expires.Before(expires) {
-		expires = identity.Expires
-	}
+	// The sign-in lasts as long as the session that issued the code, as a console
+	// sign-in of an AWS federation does. Each request checks that session again.
+	expires := identity.Expires
 	a.mu.Lock()
 	a.pruneConsoleSessions(a.now())
 	oldHash := [32]byte{}
@@ -215,8 +218,15 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Browser-session limit reached", 429)
 		return
 	}
-	a.revokeBrowser(r)
 	handoff.expires = expires
+	handoff.ctx, handoff.cancel = context.WithDeadline(context.Background(), expires)
+	// A new sign-in of the browser leaves a terminal in another tab open. The end of
+	// the new one, by sign-out or in time, ends it too.
+	if old, ok := a.boundBrowsers[oldHash]; ok {
+		context.AfterFunc(handoff.ctx, old.cancel)
+	}
+	delete(a.browsers, oldHash)
+	delete(a.boundBrowsers, oldHash)
 	a.boundBrowsers[sha256.Sum256([]byte(token))] = handoff
 	a.mu.Unlock()
 	http.SetCookie(w, a.browserCookie(r, token, expires))
@@ -237,6 +247,7 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 		return r, "", false, false
 	}
 	if !a.now().Before(session.expires) {
+		session.cancel()
 		a.mu.Lock()
 		delete(a.boundBrowsers, key)
 		a.mu.Unlock()
@@ -267,6 +278,10 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 	}
 	request = request.WithContext(context.WithValue(request.Context(), consoleScopeKey{}, session.scope))
 	if session.scope.InstanceID != "" {
+		ctx, cancel := context.WithCancel(request.Context())
+		stop := context.AfterFunc(session.ctx, cancel)
+		context.AfterFunc(ctx, func() { stop() }) // The server ends ctx with the request.
+		request = request.WithContext(ctx)
 		// The terminal handler accepts only this Access-created target; the
 		// original participant session and boundary are enforced again by the store.
 		request = request.WithContext(context.WithValue(request.Context(), terminalScopeKey{}, terminalScope{Target: session.scope.InstanceID, Region: session.scope.Region}))

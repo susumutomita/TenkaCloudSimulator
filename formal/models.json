@@ -18330,7 +18330,7 @@
       "id": "ParticipantSessionLifecycle",
       "model": "formal/ParticipantSessionLifecycle.tla",
       "config": "formal/ParticipantSessionLifecycle.cfg",
-      "bounds": "One session with two driver generations, one Resume per generation, two-valued identity/role/target/origin witnesses, one-use expiring tokens, three independently draining guest tasks, Boolean reviewed image pin/private channel/explicit opt-in and independent exclusive overlay packaging verdicts. No pruning constraints or fairness.",
+      "bounds": "One session with two driver generations, one Resume per generation, two-valued identity/role/target/origin witnesses, one-use expiring tokens, three independently draining guest tasks, one old relay process that may outlive an unconfirmed end, Boolean reviewed image pin/private channel/explicit opt-in and independent exclusive overlay packaging verdicts. No pruning constraints or fairness.",
       "properties": [
         "TypeOK",
         "PreparedEvidence",
@@ -18349,6 +18349,8 @@
         "GuestDrainEvidence",
         "TerminalEvidence",
         "FreshEvidence",
+        "OneShell",
+        "UseKeepsInstance",
         "RevokeIsNotExit"
       ],
       "limits": "Bounded authority/lifecycle composition only; assumes trusted immutable auth/policy decisions, atomic DB CAS/one-use claims, authentic correlated protocol evidence, reliable owned runtime witnesses, bundle hash validation and exclusive packaging filesystem inputs. Does not prove Go/SQL/JSON/WebSocket/cryptography/OS/PTY/systemd refinement or real process cleanup, full ConsoleHandoff/BrowserSessions subcontracts, numeric timeout/quotas or liveness.",
@@ -18359,6 +18361,7 @@
         "internal/aws/ec2_session_backend_unix.go",
         "internal/aws/ssm_session_auth.go",
         "internal/aws/ssm_sessions.go",
+        "internal/aws/ssm_sessions_end.go",
         "internal/aws/ssm_sessions_native.go",
         "internal/aws/ssm_sessions_shutdown.go",
         "internal/aws/ssm_sessions_state.go",
@@ -18659,12 +18662,34 @@
           "id": "FreshBeforeJoin",
           "edits": [
             {
-              "old": "FreshGuard == d.phase = \"terminated\" /\\ d.exit /\\ d.joins /\\ d.clean /\\ ~d.closed",
-              "new": "FreshGuard == d.phase = \"closing\" /\\ d.exit /\\ d.clean /\\ ~d.closed",
+              "old": "FreshGuard == d.phase \\in {\"terminated\",\"ended\"} /\\ d.joins /\\ ~d.closed",
+              "new": "FreshGuard == d.phase = \"closing\" /\\ ~d.closed",
               "count": 1
             }
           ],
           "expect_invariant": "FreshEvidence"
+        },
+        {
+          "id": "GreetingOfOldRelay",
+          "edits": [
+            {
+              "old": "GreetingGuard == ~d.oldRelay",
+              "new": "GreetingGuard == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneShell"
+        },
+        {
+          "id": "TakeInstanceInUse",
+          "edits": [
+            {
+              "old": "GiveWayGuard == d.phase = \"active\" /\\ ~(d.channel /\\ d.live)",
+              "new": "GiveWayGuard == d.phase = \"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseKeepsInstance"
         }
       ]
     },

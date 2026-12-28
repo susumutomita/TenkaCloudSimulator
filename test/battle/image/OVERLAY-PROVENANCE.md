@@ -15,14 +15,13 @@ source revisions recorded in its artifact. With the same compiler and flags:
 | main94a0ae2 and lock6233bc7 | 931a371af27390aec9f64aa06ff5e3b90ada70efecfd8354dcd4bcb1a8eabad5 | 22993580ff7a55b918bd062269a192dc647172e6dd906e6fd93bb7d15e4528eb |
 | main241cb37 and lockdad073d | 26fb67b5b69a602f8d25f366866d245c03199de88c4bd3c964b34cb59607595b | f553a660f9cd672dc30867b90f28c283e565ad9bf7ee98a30a255e1fc3a789d9 |
 
-The relay now in use differs from the second row by one source change: it rests
-while no session is open (`guest/ssm-relay/io_linux.go`). It was built twice from
-a clean worktree at revision 97acccd99f947f4843f5f11621bb88f0d0a2e951 with the
-same compiler, flags and module graph:
+Two later source changes led to the relay now in use. Each was built twice from a
+clean worktree with the same compiler, flags and module graph:
 
-| Source | Relay SHA256 | Overlay SHA256 |
-| --- | --- | --- |
-| 97acccd | 5bf449cd4bd83ce6639572593256a0555cb22334a09e5bb5f5dccdffdb46cdde | 7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2 |
+| Source | Change | Relay SHA256 | Overlay SHA256 |
+| --- | --- | --- | --- |
+| 97acccd99f947f4843f5f11621bb88f0d0a2e951 | The relay rests while no session is open (`io_linux.go`). | 5bf449cd4bd83ce6639572593256a0555cb22334a09e5bb5f5dccdffdb46cdde | 7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2 |
+| 4741292d83737e3e89bc7532cd7c597ada62337e | The shell finds `/usr/local/bin`, the time limit counts from the start of a session, input and output have no total limit, a long paste is written in parts, a closed channel is noticed while a program leaves its input unread, and the unit has no start limit. | ceb06fbe7f50df45ffd3ee64903cdf63233e9920982466f576428cce29c3f093 | e898588dc4a0ab27a78f75dc7b175c9f9eaaa12aed553c7b42d08274095864d4 |
 
 The lock introduction does not change either artifact of the comparison run. The gVisor repair in
 #492 requires the root module's `go` directive to rise from1.26.0 to1.26.3.

@@ -407,6 +407,11 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   ([native signed S3](docs/design/native-s3-signed-role.md)), except when S3 is left to
   the AWS Emulator. A virtual machine gets the
   [credentials of its instance role](docs/ec2-instance-role.md).
+  A participant's console sign-in from a handoff code lasts
+  [as long as the session that issued the code](docs/console-sessions.md).
+- **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console. One
+  session at a time per machine; `StartSession` ends an earlier session whose page is gone, and is
+  refused with `TargetNotConnected` while its page is open.
 - **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
   [EC2/VPC discovery and VPC create/delete](docs/ec2-read-discovery.md),
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),

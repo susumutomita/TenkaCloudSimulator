@@ -22,10 +22,26 @@ The resulting HttpOnly, SameSite=Strict cookie is separate from the existing
 parameter-console cookie. It authenticates only this terminal's target, region
 and original participant session. It cannot call generic AWS or identity APIs.
 Role deletion, policy changes, session expiration and target replacement remain
-subject to native authority checks. Sign out revokes the terminal cookie and
-cancels its active channel consumers. Disconnect/sign-out does not claim guest
-PTY termination; use Terminate for that operation. Uncertain cleanup remains
-retained rather than silently replaced.
+subject to native authority checks. Sign out, in both entries, revokes the
+cookie and disconnects the open terminals of the browser. Disconnect/sign-out does not claim guest
+PTY termination; use Terminate for that operation. A new console handoff in the
+same browser leaves a terminal of the console alone; the end of the new sign-in, by
+sign-out or in time, disconnects it too, also when a third one has replaced it. A
+sign-in with a token, or a new pasted code, disconnects the terminal of the old one.
+
+AWS allows several sessions on one instance. The relay in the guest has one
+channel, so the Simulator serves one session per instance at a time:
+
+| Earlier session on the instance | A new Start |
+| --- | --- |
+| Its page is open | refused with `TargetNotConnected`; the terminal page says that another terminal is open |
+| Its page was closed or lost its connection | ends it and starts, at once for the same participant session, and 10 seconds later for another one. A connection that breaks without a close is noticed after at most 60 seconds |
+| `exit` in the shell, an expired sign-in, or a fault of the channel | starts |
+
+A session lasts as long as the sign-in that opened it. When the guest does not
+confirm the end of a shell, the session is recorded as `failed` instead of
+`terminated`, and the relay ends the shell because its channel closed. A channel
+that the Simulator could not close keeps the instance busy until it is closed.
 
 The browser explicitly starts or resumes a session. A one-time data-channel
 token is sent in the first WebSocket frame, never in the URL. The server verifies
@@ -36,7 +52,8 @@ binary wire protocol. The native session control operations and browser-specific
 control route use the same session store and policy checks.
 
 The browser displays output as inert text, not HTML or ANSI terminal commands.
-Input is bounded to 8 KiB per message, resize to 300 rows by 500 columns, and
-browser output retention to 1 MiB. Fragmented, unmasked or oversized WebSocket
+Input is bounded to 8 KiB per message and resize to 300 rows by 500 columns. The
+page keeps the last 256 KiB of the output. A program that prints faster than the page
+reads waits, as in front of any terminal. Fragmented, unmasked or oversized WebSocket
 messages are refused. Idle channels disconnect and require explicit resume; no
 automatic Start retry can create another guest PTY after an uncertain response.
