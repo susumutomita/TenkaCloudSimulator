@@ -1377,6 +1377,7 @@ func TestScalableTargetTags(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newDeploymentStage(t)
+			s.channel.deadline = 3 * time.Second
 			s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", test.target), "ScaleTenkaTags": listed(provision.TagsType, strings.ToUpper(test.kind)+"_IN_PROGRESS", "")}
 			request := map[string]any{"RequestType": test.kind, "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags",
 				"ResourceType": provision.TagsType, "ResourceProperties": test.properties}

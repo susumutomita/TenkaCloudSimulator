@@ -54,8 +54,9 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource == 
 // access identity in a bucket policy, the path in an API Gateway permission,
 // updates of a stack with long API paths, function URLs, the builds that a state
 // machine starts, published versions of managed rule groups, the logging of a web
-// ACL, the pipelines of Tenka's CodePipeline and their notification rules, and
-// numbers in a CodeBuild project that a template states as text.
+// ACL, the pipelines of Tenka's CodePipeline and their notification rules, numbers in
+// a CodeBuild project that a template states as text, record sets that share a name,
+// and changes of the indexes of a table.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
@@ -64,7 +65,8 @@ when {
    ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
    ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
    ResourceType::"AWS::WAFv2::LoggingConfiguration", ResourceType::"AWS::CodePipeline::Pipeline",
-   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project"].contains(resource)
+   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project",
+   ResourceType::"AWS::Route53::RecordSet", ResourceType::"AWS::DynamoDB::Table"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
@@ -74,5 +76,6 @@ when {
    ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
    ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
    ResourceType::"AWS::WAFv2::LoggingConfiguration", ResourceType::"AWS::CodePipeline::Pipeline",
-   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project"].contains(resource)
+   ResourceType::"AWS::CodeStarNotifications::NotificationRule", ResourceType::"AWS::CodeBuild::Project",
+   ResourceType::"AWS::Route53::RecordSet", ResourceType::"AWS::DynamoDB::Table"].contains(resource)
 };

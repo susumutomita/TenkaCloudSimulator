@@ -438,7 +438,9 @@ valid Cedar.
 ## Fill gaps in emulator stacks
 
 The AWS Emulator can own CloudFormation and still lack something a template
-needs. Let Tenka `provision` the affected type:
+needs. If a template names a hosted zone that the account has in AWS,
+[state its ID](#hosted-zones-that-exist-already). For everything else, let Tenka
+`provision` the affected type:
 
 | Type | What Tenka supplies |
 |---|---|
@@ -468,6 +470,8 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::CodePipeline::Pipeline` | A pipeline of [Tenka's CodePipeline](aws-codepipeline.md) |
 | `AWS::CodeStarNotifications::NotificationRule` | [Notifications of a pipeline](aws-codepipeline.md#events-and-notifications), because the emulator has no such service |
 | `AWS::CodeBuild::Project` | Numbers and booleans in place of text, for example from a parameter, which the emulator refuses |
+| `AWS::Route53::RecordSet` | [Another spelling of the name](#records-with-the-same-name) for an `AAAA` record next to an `A` record, and for every other pair with the same name |
+| `AWS::DynamoDB::Table` that exists | [Changes of its global secondary indexes](#change-the-indexes-of-a-table-that-exists), which the emulator's CloudFormation refuses although its DynamoDB API can make them |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -768,6 +772,7 @@ permissions.
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
+| Changed indexes of a table | `dynamodb:UpdateTable` on the table |
 | Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
 | Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
@@ -798,8 +803,9 @@ value of a parameter.
 To change the owner of `AWS::Lambda::Url`, `AWS::WAFv2::LoggingConfiguration`,
 `AWS::CodePipeline::Pipeline` or `AWS::CodeStarNotifications::NotificationRule`,
 create the stack again.
-`AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
-stack. With another owner, the next update is refused.
+`AWS::WAFv2::WebACL` and `AWS::DynamoDB::Table` stay with Tenka once an update has
+changed the settings of a web ACL or the indexes of a table. With another owner, the
+next update of the stack is refused.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -808,11 +814,55 @@ reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
-resources, or has a bucket deployment, a web ACL or a user pool that can lack an
-MFA property. A simulator without these statements does it for every update that
+resources, or has a bucket deployment, a web ACL, a table or a user pool that can lack
+an MFA property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Hosted zones that exist already
+
+Amazon Route 53 chooses the ID of a hosted zone. A template that names a zone of
+your AWS account therefore fails in the emulator with `NoSuchHostedZone`, and you
+cannot create a zone with that ID. State the zone at the start of the simulator:
+
+```sh
+--hosted-zone Z0123456789EXAMPLE=apps.example.com
+```
+
+The flag can be repeated. It needs `route53` and `cloudformation` in the AWS Emulator
+and a policy that lets Tenka provision a type. At the first use, Tenka creates a
+public hosted zone with this name in the emulator, which gives it another ID. Tenka
+then translates between both:
+
+| Place | ID |
+| --- | --- |
+| Template and parameter values of `CreateStack`, `UpdateStack` and `CreateChangeSet` | The stated ID becomes the emulator's, wherever it is a whole word |
+| Request for Route 53 | The stated ID becomes the emulator's, in the path, the query and the body |
+| Answer of Route 53 | The emulator's ID becomes the stated one, unless the request names the emulator's |
+| `GetTemplate` | Your own text |
+
+Everything that comes from a template, such as an environment variable, an output, a
+parameter in Systems Manager or the resource of an IAM policy, therefore has the emulator's ID. A
+request with it works, too. Policies that you write without CloudFormation, and requests
+that a function sends to the emulator, must name the emulator's ID.
+Tenka creates no records in the zone apart from those that Route 53 itself makes. The
+name does not resolve outside the simulator.
+
+### Records with the same name
+
+The emulator's CloudFormation takes the name of a record set for its whole identity. A
+stack with an `A` and an `AAAA` record of the same name therefore fails with `already
+exists in stack`. Amazon Route 53 does not distinguish upper and lower case, so Tenka
+changes the case of some letters, for example `Portal.example.com`. Which ones depends
+only on `Type` and `SetIdentifier`. An `A` or `CNAME` record without `SetIdentifier`
+keeps its spelling.
+
+Route 53 stores and returns the name in lower case. `GetTemplate` returns the original
+text. The physical ID of the resource and its `Ref` have the changed spelling. The
+emulator still refuses two records of one stack that have the same name, type and
+`SetIdentifier` in different hosted zones, and records whose name comes only from a
+parameter or another resource.
 
 ### Token endpoints of user pool domains
 
@@ -983,6 +1033,26 @@ refused, and the web ACL stays as it is:
 
 A change that somebody makes through the WAF API stays until the next update that
 changes the settings in the template. That update replaces it.
+
+### Change the indexes of a table that exists
+
+The emulator's CloudFormation creates a table with its global secondary indexes and
+refuses every later change of them. If a policy gives `AWS::DynamoDB::Table` to Tenka, an
+update can create, delete and change an index. The table and its items stay.
+
+The first such update adds the resource `<logical ID>TenkaIndexes` of the type
+`Custom::TenkaTableIndexes`. It changes the indexes through the DynamoDB API of the
+emulator. For the emulator's CloudFormation the table keeps the indexes of its creation.
+The table waits for the extra resource, so whatever depends on it finds the new indexes
+active. The extra resource stays until the table ends, also if the first indexes come
+back.
+
+- As in AWS, one update can create or delete one index of a table, and it can change
+  only the capacity of an index that stays.
+- `AttributeDefinitions` moves together with the indexes. `ContributorInsightsSpecification`
+  and `ResourcePolicy` of an index cannot change. Such an update is refused.
+- An update that changes the key, the name or the local secondary indexes of a table
+  replaces it. The emulator does that alone.
 
 ### Update stacks with long API paths
 
@@ -1624,11 +1694,23 @@ is sent, without a buffer. Native operations keep their own limits.
 
 | Limit of a delegated request | Value |
 | --- | --- |
-| Content for S3 | None. Tenka passes it on while it checks the signed hash |
+| Content for S3 | None. Tenka passes it on while it checks the signed hash. [Objects of more than 16 MiB](#large-objects) are stored in parts |
 | Content for Lambda | 96 MiB |
 | Content for other services | 16 MiB |
 | Time for S3, Lambda and Step Functions | 15 minutes |
 | Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
+
+#### Large objects
+
+Amazon S3 accepts an object of up to 5 GiB in one `PutObject` request. The AWS
+Emulator refuses every request with more than 16 MiB. Tenka stores a larger object
+with a multipart upload and answers as `PutObject` does. The object appears only
+when all of the content has arrived and has the signed hash. Two things differ from one
+request: the `ETag` is the one of a multipart upload, and an event has the name
+`ObjectCreated:CompleteMultipartUpload`. A request with a checksum, a `Content-MD5`
+header or a customer-provided encryption key stays one request, which the emulator
+refuses with HTTP 413. So does one part of more than 16 MiB. The generated SDK
+profile adds no checksum.
 
 Use header SigV4 in a region that the simulator supports. A presigned URL has
 no such header, so Tenka does not forward one. Tenka refuses the following
@@ -1874,6 +1956,13 @@ statement covers every user pool of the Region, Tenka repeats it for these names
 Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
 some pools applies to the parts of every pool. If a `Deny` stops the permissions for
 Amazon Cognito as above, Tenka repeats nothing.
+
+New resources of AWS WAF are a similar case. AWS checks the creation of a web ACL on
+`arn:aws:wafv2:<region>:<account>:<scope>/webacl/<name>/<ID>`. The AWS Emulator uses
+`arn:aws:wafv2:<region>:<account>:web-acl/<name>`. So a role that may only create web
+ACLs with certain names gets `AccessDenied`. If a statement covers the ARN whatever
+the ID is, Tenka repeats it for the emulator's name. It does the same for IP sets,
+regex pattern sets and rule groups. The template must state the name.
 
 Three differences remain while a stack changes:
 

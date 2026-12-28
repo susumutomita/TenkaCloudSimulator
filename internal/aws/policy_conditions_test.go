@@ -147,6 +147,11 @@ Resources:
   ProdDesk: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !Ref Prod}}
 `
 	)
+	const (
+		gate    = "Resources:\n  Gate: {Type: AWS::WAFv2::WebACL, Properties: {Name: gate, Scope: CLOUDFRONT}}\n"
+		ownGate = `"Resource":["arn:aws:wafv2:us-east-1:000000000000:global/webacl/gate/*"]`
+		named   = `Resource "arn:aws:wafv2:us-east-1:000000000000:web-acl/gate"`
+	)
 	untagged := strings.ReplaceAll(libraryTemplate, "{team: !Ref Team}", "{}")
 	untagged = strings.ReplaceAll(untagged, "{Key: team, Value: !Ref Team}", "")
 	other := strings.ReplaceAll(libraryTemplate, "Default: books", "Default: films")
@@ -210,6 +215,14 @@ Resources:
 			statement("Allow", `"cognito-idp:UpdateUserPoolClient"`, `"Resource":["arn:aws:cognito-idp:*:*:userpool/*"],`+existing)},
 			[]string{`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:UpdateUserPoolClient`,
 				`Allow Resource ["arn:aws:cognito-idp:*:*:userpool/*"]: cognito-idp:UpdateUserPoolClient`}},
+		"a new web ACL has another name in the emulator": {"", gate + "  Hosts: {Type: AWS::WAFv2::IPSet, Properties: {Name: hosts, Scope: REGIONAL}}\n", []string{
+			statement("Allow", `"wafv2:CreateWebACL"`, ownGate), statement("Allow", `"wafv2:CreateIPSet"`, `"Resource":"arn:aws:wafv2:us-east-1:*:regional/ipset/*"`),
+			statement("Deny", `"wafv2:TagResource"`, `"Resource":"arn:aws:wafv2:us-east-1:000000000000:global/webacl/gate/0*"`)},
+			[]string{"Allow " + named + ": wafv2:CreateWebACL", `Allow Resource "arn:aws:wafv2:us-east-1:000000000000:ip-set/hosts": wafv2:CreateIPSet`, "Deny " + named + ": wafv2:TagResource"}},
+		"a new web ACL that the role may not create": {"", gate, []string{
+			statement("Allow", `"wafv2:CreateWebACL"`, `"Resource":["arn:aws:wafv2:us-east-1:000000000000:global/webacl/door/*","arn:aws:wafv2:us-east-1:000000000000:regional/webacl/gate/*"]`)}, nil},
+		"a web ACL that exists has its ARN": {gate, gate, []string{statement("Allow", `"wafv2:UpdateWebACL"`, ownGate)}, nil},
+		"a web ACL that loses its name":     {gate, strings.Replace(gate, "Name: gate, ", "", 1), []string{statement("Allow", `"wafv2:UpdateWebACL"`, ownGate)}, nil},
 		"all actions of a service": {"", libraryTemplate, []string{
 			statement("Allow", `"logs:*"`, logs+`,`+fresh)},
 			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},

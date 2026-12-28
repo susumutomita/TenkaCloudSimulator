@@ -265,6 +265,30 @@ func (routes *ServiceRoutes) forwardRole(w http.ResponseWriter, r *http.Request,
 		return true
 	}
 	defer leavePage()
+	if grant.secret != "" && tooLarge(r, sig) {
+		if verifyRelayed(r, sig, grant.secret, time.Now()) != nil {
+			return deny()
+		}
+		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
+			return routes.emulator.relayInParts(ctx, r, sig, grant.signer)
+		})
+	}
+	if zones := routes.zonesFor(sig.service); zones != nil && grant.secret != "" {
+		body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
+		if err != nil || int64(len(body)) > relayedLimit(sig.service) || !grant.verify(r, sig, body, time.Now()) {
+			return deny()
+		}
+		answer, local, body, leave, err := zones.enter(ctx, w, r, body)
+		if err == nil {
+			sig, err = signAgain(local, sig, grant.signer, body)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return true
+		}
+		defer leave()
+		w, r = answer, local
+	}
 	interpreted := slices.Contains(interpretedServices, sig.service)
 	repeatable, changesCode := routes.standIns.repeatable(r, sig, grant), routes.provisioner.changesCode(r, sig.service)
 	if !interpreted && !repeatable && !changesCode && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {

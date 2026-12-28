@@ -645,6 +645,9 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	operator := roleGrant{signer: signer{routes.emulator.key, routes.emulator.secret, ""}}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
 		return routes.finish(w, r, s, operator, nil, func() (*http.Response, error) {
+			if tooLarge(r, s) {
+				return routes.emulator.relayInParts(ctx, r, s, operator.signer)
+			}
 			return routes.emulator.relay(ctx, r, s, &operator.signer, payload, r.Body, r.ContentLength)
 		})
 	}
@@ -657,6 +660,15 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if err != nil || int64(len(body)) > relayedLimit(s.service) {
 		http.Error(w, "Invalid local request", 400)
 		return true
+	}
+	if zones := routes.zonesFor(s.service); zones != nil {
+		answer, local, changed, leave, err := zones.enter(ctx, w, r, body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return true
+		}
+		defer leave()
+		w, r, body = answer, local, changed
 	}
 	var stack url.Values
 	if s.service == "cloudformation" {

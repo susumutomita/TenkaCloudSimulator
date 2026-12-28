@@ -219,6 +219,10 @@ it controls the container engine.** The simulator prints what it chose, and
 option that you give wins, for example `--build-privileged=false`. See
 [the list of choices](docs/aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
 
+A template can name a Route 53 hosted zone that your AWS account already has. Give the
+simulator that zone with `--hosted-zone <hosted zone ID>=<domain name>`. See
+[hosted zones that exist already](docs/aws-service-routing.md#hosted-zones-that-exist-already).
+
 The AWS Emulator ignores most policy statements that have a condition, so it can
 refuse a role that AWS allows to create a stack. Tenka can
 [evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies).

@@ -50,6 +50,7 @@ type stackProvisioner struct {
 	hosts    map[string]functionHost // that functions may reach
 	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
 	images   *FunctionContainers     // nil if nobody runs container images
+	zones    *hostedZones            // nil if the operator states none
 
 	supplying gate
 	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
@@ -246,6 +247,9 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if err != nil {
 		return nil, nil, err
 	}
+	if body, err = s.zones.localizeParameters(ctx, form, body); err != nil {
+		return nil, nil, ssmFailure{"ValidationError", err.Error()}
+	}
 	input, reused := inputOf(form), reusesTemplate(form)
 	var present []byte
 	if reused && input.update && len(input.given) != 0 {
@@ -287,12 +291,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 }
 
 // previousTemplate returns the caller's own template of a stack and the prepared
-// one that the stack has, if that has the stand-in of a container image or typed
-// values of a build project. Both hold the values that the parameters had, so other
-// ones need another template. It returns nothing for every other stack.
+// one that the stack has, if that has the stand-in of a container image, typed values
+// of a build project or the helper of a table. All hold the values that the parameters
+// had, so other ones need another template. It returns nothing for every other stack.
 func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
-	images, projects := s.images != nil && s.egress != nil, s.provisions(stackProject)
-	if !images && !projects {
+	images, projects, tables := s.images != nil && s.egress != nil, s.provisions(stackProject), s.provisions(stackTable)
+	if !images && !projects && !tables {
 		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
@@ -305,7 +309,7 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
-	if !images || !template.HasStandIns() {
+	if (!images || !template.HasStandIns()) && (!tables || !template.Has(provision.TableIndexesType)) {
 		if !projects || !sealed || !template.Has(stackProject) {
 			return nil, nil, nil
 		}
@@ -315,7 +319,7 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return source, present, nil
 	}
 	if !sealed {
-		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+		return nil, nil, errors.New("the parameters can change a function with a container image or the indexes of a table, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
 	}
 	return source, present, nil
 }
@@ -443,7 +447,12 @@ func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region s
 
 // render returns nil when the emulator can use the template as it is.
 func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
-	template, err := provision.Parse(source, region)
+	local, err := s.zones.localize(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	zoned := !bytes.Equal(local, source)
+	template, err := provision.Parse(local, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
 	}
@@ -451,6 +460,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		// The emulator refuses it too, and owns the error.
 		return nil, nil
 	}
+	template.Keep(source)
 	if err := template.CheckMetadata(); err != nil {
 		return nil, err
 	}
@@ -544,7 +554,14 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
-	if !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
+	if present != nil {
+		changed, err := s.keepIndexes(ctx, region, stack, template, present, input)
+		if err != nil {
+			return nil, err
+		}
+		custom = append(custom, changed...)
+	}
+	if !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
 		if present == nil || !deep {
 			return nil, nil
 		}

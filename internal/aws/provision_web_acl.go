@@ -76,22 +76,32 @@ func (s *stackProvisioner) parameters(ctx context.Context, region, stack string)
 	return values, hidden, nil
 }
 
-// keepWebACLs returns the web ACLs whose settings the update changes. The
-// emulator takes the value that a parameter has now, if the request does not
-// state another one.
-func (s *stackProvisioner) keepWebACLs(ctx context.Context, region, stack string, template *provision.Template, present []byte, input stackInput) ([]string, error) {
+// values returns what an update changes the values of a stack to, and those that it has
+// now. The emulator takes the value that a parameter has now, if the request does not
+// state another one. There are none if Tenka cannot read the present template: Render
+// did not write it, and the emulator owns the error.
+func (s *stackProvisioner) values(ctx context.Context, region, stack string, template *provision.Template, present []byte, input stackInput) (now, was *provision.Values, err error) {
 	old, err := provision.Parse(present, region)
 	if err != nil {
-		return nil, nil // Render did not write it, and the emulator owns the error.
+		return nil, nil, nil
 	}
 	values, hidden, err := s.parameters(ctx, region, stack)
 	if err != nil {
+		return nil, nil, err
+	}
+	before := old.Values(values, hidden)
+	maps.Copy(values, input.given)
+	after := template.Values(values, hidden)
+	return &after, &before, nil
+}
+
+// keepWebACLs returns the web ACLs whose settings the update changes.
+func (s *stackProvisioner) keepWebACLs(ctx context.Context, region, stack string, template *provision.Template, present []byte, input stackInput) ([]string, error) {
+	now, was, err := s.values(ctx, region, stack, template, present, input)
+	if was == nil {
 		return nil, err
 	}
-	was := old.Values(values, hidden)
-	maps.Copy(values, input.given)
-	now := template.Values(values, hidden)
-	return template.KeepWebACLs(now, was, func() (map[string]string, error) {
+	return template.KeepWebACLs(*now, *was, func() (map[string]string, error) {
 		account, err := s.emulator.account(ctx, region)
 		if err != nil {
 			return nil, err
@@ -256,7 +266,7 @@ func (c *provisionChannel) webACLSettings(ctx context.Context, region string, re
 		return provision.NewFault(changesACL, changedACL, "it is not the ARN of a web ACL in this Region")
 	}
 	scope, name, id := wafScopes[arn[2]], arn[3], arn[4]
-	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.WebACLSettingsSuffix), stackWebACL, name+"|"+id+"|"+scope); err != nil {
+	if err := c.owns(ctx, region, request, strings.TrimSuffix(request.LogicalResourceId, provision.WebACLSettingsSuffix), stackWebACL, name+"|"+id+"|"+scope); err != nil {
 		return about(changesACL, changedACL, err)
 	}
 	read := func() (settings map[string]any, token string, err error) {

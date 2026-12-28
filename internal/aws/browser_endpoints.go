@@ -179,7 +179,7 @@ func (b *BrowserEndpoints) Names() []string {
 
 func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if id := b.sites[r.Host]; id != "" && r.TLS != nil && r.TLS.ServerName == r.Host {
-		b.emulator.site(id).ServeHTTP(w, r)
+		b.emulator.site(r.Host, id).ServeHTTP(w, r)
 		return
 	}
 	h := browserroute.Handler{

@@ -542,8 +542,11 @@ addresses. The names of REST APIs, of the sign-in domains of user pools and of
 [distributions](aws-service-routing.md#names-of-distributions) resolve to the
 loopback interface. So do the addresses `https://127.0.0.1:<port>` of the
 viewers, of the sign-in with SAML and of the local Entra directory, unless a program
-in the build already uses the port. The simulator looks for new names every few
-seconds during a build. Requests of a page and the steps of a sign-in that a browser
+in the build already uses the port. The name `cognito-idp.us-east-1.amazonaws.com`
+does as soon as a user pool exists. It serves the two documents of each pool,
+`openid-configuration` and `jwks.json` under `/<user pool ID>/.well-known/`, and not
+the API of Amazon Cognito. The simulator looks for new names every few seconds during
+a build. Requests of a page and the steps of a sign-in that a browser
 takes go through the [browser endpoints](aws-service-routing.md#isolated-browser-endpoints).
 All other requests go to the AWS Emulator as they are. A request to a sign-in domain
 can have at most 64 KiB. It waits up to 25 seconds while a

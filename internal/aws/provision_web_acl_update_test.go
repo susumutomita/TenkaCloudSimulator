@@ -156,7 +156,12 @@ func (c *aclCloud) change(t *testing.T, channel *provisionChannel, kind, status,
 
 func (c *aclCloud) send(t *testing.T, channel *provisionChannel, status string, request map[string]any) customResponse {
 	t.Helper()
-	for name, value := range map[string]string{"ResponseURL": "https://" + c.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": gateHelper, "ResourceType": provision.WebACLSettingsType} {
+	return c.sendAs(t, channel, status, provision.WebACLSettingsType, gateHelper, request)
+}
+
+func (c *aclCloud) sendAs(t *testing.T, channel *provisionChannel, status, kind, logical string, request map[string]any) customResponse {
+	t.Helper()
+	for name, value := range map[string]string{"ResponseURL": "https://" + c.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": logical, "ResourceType": kind} {
 		request[name] = value
 	}
 	message, _ := json.Marshal(sealed(request))

@@ -99,7 +99,7 @@ func (c *wafCloud) ask(t *testing.T, channel *provisionChannel, kind, status, ph
 
 func wafChannel(t *testing.T, c *wafCloud) *provisionChannel {
 	channel := provisioningRoutes(t, c.fakeEmulator).provisioner.channel
-	channel.patience = time.Second
+	channel.patience, channel.deadline = time.Second, 3*time.Second
 	return channel
 }
 
