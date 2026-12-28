@@ -77,8 +77,8 @@ func (s *WAFStore) overRate(ctx context.Context, region, acl, token, rule string
 	}
 	defer tx.Rollback()
 	present := s.slot()
-	// The web ACL can have changed or gone since it was read for this request,
-	// which then counts for no rule of today.
+	// The web ACL can have changed or gone since it was read for this request, which
+	// then counts for no rule of today, and is not judged by the counts of one.
 	var requests int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO aws_wafv2_rates(region,acl_id,rule,address,slot,requests)
  SELECT region,id,?,?,?,1 FROM aws_wafv2_acls WHERE region=? AND id=? AND lock_token=?
@@ -97,7 +97,8 @@ func (s *WAFStore) overRate(ctx context.Context, region, acl, token, rule string
 	}
 	first, last := rate.slots(present)
 	var seen int64
-	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(sum(requests),0) FROM aws_wafv2_rates WHERE region=? AND acl_id=? AND rule=? AND address=? AND slot BETWEEN ? AND ?", region, acl, rule, key, first, last).Scan(&seen); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(sum(requests),0) FROM aws_wafv2_rates WHERE region=? AND acl_id=? AND rule=? AND address=? AND slot BETWEEN ? AND ? AND EXISTS(SELECT 1 FROM aws_wafv2_acls WHERE region=? AND id=? AND lock_token=?)",
+		region, acl, rule, key, first, last, region, acl, token).Scan(&seen); err != nil {
 		return false, err
 	}
 	return seen > rate.Limit, tx.Commit()

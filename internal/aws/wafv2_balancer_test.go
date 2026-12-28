@@ -255,8 +255,18 @@ func TestWAFRateCountsAreBounded(t *testing.T) {
 	}
 	count(token, "192.0.2.2", 0)
 	count(token, "192.0.2.1", 2)
+	if _, err := h.store.Database().Exec("UPDATE aws_wafv2_rates SET requests=11 WHERE address='192.0.2.1'"); err != nil {
+		t.Fatal(err)
+	}
 	*at = at.Add(wafRateSlot)
 	count(token, "192.0.2.2", 1)
+	// A request that read the ACL before a change is not judged by the counts after it.
+	for token, want := range map[string]bool{token: true, wafNewID(): false} {
+		over, err := store.overRate(t.Context(), wafTestRegion, made.ID, token, acl.Rules[0].Name, *rate, WAFTraffic{Client: netip.MustParseAddr("192.0.2.1")})
+		if err != nil || over != want {
+			t.Fatal(over, want, err)
+		}
+	}
 }
 
 // A participant changes only the web ACL of the load balancer that its policy
