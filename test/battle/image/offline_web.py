@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""The web of one start script, kept inside the guest image.
+
+A guest has no route to the Internet, but the start script of an exercise often
+clones a repository and downloads tools. This proxy on the guest's own loopback
+answers such requests with what the image builder recorded:
+
+  offline_web.py STORE         answers from STORE; anything else is a 504
+  offline_web.py STORE RELAY   fetches through repo_relay.py and fills STORE
+
+curl, git and dockerd reach it through HTTPS_PROXY. It ends their TLS with
+certificates of a CA that the builder creates for this one image, so only
+programs that use the guest's own trust store accept it: not containers.
+STORE/ca.pem and STORE/ca.key are that CA. The same request gets the same
+answer: method, URL, Range and body select it. Answers to dockerd of more than
+4 MiB are not kept, because the layers are in dockerd's own storage.
+"""
+import hashlib
+import http.client
+import http.server
+import json
+import pathlib
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.parse
+
+PORT = 3128
+LAYER = 4 << 20
+HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection',
+       'te', 'trailer', 'transfer-encoding', 'upgrade', 'set-cookie'}
+HOST = re.compile(r'(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+
+
+class Certificates:
+    """One key, and one certificate for each host that a client asks for."""
+
+    def __init__(self, store):
+        self.ca, self.lock, self.contexts = store, threading.Lock(), {}
+        self.work = pathlib.Path(tempfile.mkdtemp(prefix='offline-web-'))
+        self.openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'host.key')
+
+    def openssl(self, *arguments):
+        subprocess.run(['openssl', *arguments], cwd=self.work, check=True, capture_output=True)
+
+    def context(self, host):
+        with self.lock:
+            if host not in self.contexts:
+                (self.work / 'extensions').write_text(
+                    f'subjectAltName=DNS:{host}\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid\n')
+                self.openssl('req', '-new', '-key', 'host.key', '-subj', '/CN=offline-web', '-out', 'host.csr')
+                self.openssl('x509', '-req', '-in', 'host.csr', '-CA', str(self.ca / 'ca.pem'), '-CAkey', str(self.ca / 'ca.key'),
+                             '-set_serial', str(len(self.contexts) + 2), '-days', '3650', '-extfile', 'extensions', '-out', 'host.pem')
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(self.work / 'host.pem', self.work / 'host.key')
+                self.contexts[host] = context
+            return self.contexts[host]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    origin = ''  # https://host of the tunnel that this connection opened
+    store = relay = certificates = None
+
+    def do_CONNECT(self):
+        host, _, port = self.path.rpartition(':')
+        if self.origin or port != '443' or not HOST.fullmatch(host):
+            self.send_error(403, 'only https on port 443 is kept')
+            return
+        context = self.certificates.context(host)
+        self.send_response(200, 'Connection established')
+        self.end_headers()
+        self.connection = context.wrap_socket(self.connection, server_side=True)
+        self.rfile, self.wfile = self.connection.makefile('rb', self.rbufsize), self.connection.makefile('wb', self.wbufsize)
+        self.origin, self.close_connection = f'https://{host}', False
+
+    def finish(self):
+        super().finish()
+        if self.origin:
+            self.connection.close()
+
+    def answer(self):
+        url = self.origin + self.path
+        if not self.origin and urllib.parse.urlsplit(url).scheme != 'http' or 'chunked' in self.headers.get('Transfer-Encoding', ''):
+            self.send_error(400)
+            return
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        key = hashlib.sha256(json.dumps([self.command, url, self.headers.get('Range'), hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
+        if self.relay is not None:
+            self.record(url, body, key)
+        try:
+            kept = json.loads((self.store / f'{key}.json').read_text())
+        except FileNotFoundError:
+            if self.relay is None:
+                self.log_message('not recorded: %s %s', self.command, url)
+                self.send_error(504, 'not recorded in this image')
+            return
+        with open(self.store / f'{key}.body', 'rb') as source:
+            self.reply(kept['status'], kept['headers'], source, (self.store / f'{key}.body').stat().st_size)
+
+    do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = answer
+
+    def reply(self, status, headers, source, size):
+        self.send_response_only(status)
+        for name, value in headers:
+            if name.lower() != 'content-length' or self.command == 'HEAD':
+                self.send_header(name, value)
+        if self.command != 'HEAD' and status not in (204, 304):
+            self.send_header('Content-Length', str(size))
+        self.end_headers()
+        if self.command != 'HEAD':
+            shutil.copyfileobj(source, self.wfile, 1 << 20)
+
+    def record(self, url, body, key):
+        """Keeps the answer, or passes a layer on; the caller then sends what was kept."""
+        connection = http.client.HTTPConnection(self.relay, timeout=600)
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+        connection.request(self.command, url, body or None, headers)
+        response = connection.getresponse()
+        kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
+        docker = re.match(r'(docker|buildkit|containerd)/', self.headers.get('User-Agent', '')) is not None
+        if docker and self.command == 'GET' and (response.length or 0) > LAYER:
+            self.reply(response.status, kept, response, response.length)
+        else:
+            with open(self.store / f'{key}.body', 'wb') as out:
+                shutil.copyfileobj(response, out, 1 << 20)
+            (self.store / f'{key}.json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
+        connection.close()
+
+
+def main():
+    Handler.store = pathlib.Path(sys.argv[1]).resolve()
+    Handler.relay = sys.argv[2] if len(sys.argv) > 2 else None
+    Handler.certificates = Certificates(Handler.store)
+    http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
+
+
+if __name__ == '__main__':
+    main()

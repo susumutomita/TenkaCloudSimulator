@@ -6,7 +6,84 @@
 # Set these three values for the image release and relay overlay being built:
 RELAY=http://10.0.2.2:8099   # repo_relay.py on the builder host, reached through QEMU user networking
 GUID=707b7dfd96f868bd1650473d34d918a106283766d54260bc446abe9beefb6523   # mirror.list GUID of AL2023 2023.12.20261112
-OVERLAY_SHA256=f553a660f9cd672dc30867b90f28c283e565ad9bf7ee98a30a255e1fc3a789d9   # session-overlay.py receipt
+OVERLAY_SHA256=7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2   # session-overlay.py receipt
+CARGO=/dev/vdc   # build_bundle.py --exercise adds this disk: empty in a first boot, filled in the second
+WEB=/var/local/tenkacloud-offline-web
+
+# An exercise whose start script needs the Internet gets the answers from
+# offline_web.py. DIR holds its code, its CA and the recorded answers.
+install_offline_web() { # DIR [RELAY]
+  install -D -m 0755 $1/offline_web.py /usr/libexec/tenkacloud-offline-web
+  install -m 0644 $1/ca.pem /etc/pki/ca-trust/source/anchors/tenkacloud-offline-web.pem
+  update-ca-trust
+  mkdir -p /etc/tenkacloud /etc/systemd/system/{docker,cloud-final}.service.d
+  for name in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do echo "$name=http://127.0.0.1:3128"; done > /etc/tenkacloud/offline-web.env
+  for name in NO_PROXY no_proxy; do echo "$name=localhost,127.0.0.1,169.254.169.254,10.0.2.2"; done >> /etc/tenkacloud/offline-web.env
+  sed 's/^/export /' /etc/tenkacloud/offline-web.env > /etc/profile.d/tenkacloud-offline-web.sh
+  cat > /etc/systemd/system/tenkacloud-offline-web.service <<UNIT
+[Unit]
+Description=Recorded web answers for the start script of the exercise
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/libexec/tenkacloud-offline-web $1 ${2:-}
+ExecStartPost=/usr/bin/timeout 60 /bin/bash -c 'until (: </dev/tcp/127.0.0.1/3128) 2>/dev/null; do sleep 0.2; done'
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target
+UNIT
+  tee /etc/systemd/system/{docker,cloud-final}.service.d/tenkacloud-offline-web.conf <<UNIT
+[Unit]
+Wants=tenkacloud-offline-web.service
+After=tenkacloud-offline-web.service
+[Service]
+EnvironmentFile=/etc/tenkacloud/offline-web.env
+UNIT
+  systemctl daemon-reload
+}
+
+# Runs the exercise's own start script once, in a copy of the image that is thrown
+# away, and keeps on the cargo disk what the script got from outside: packages,
+# web answers, and the images and build cache of Docker without its containers.
+record_exercise() {
+  mkfs.xfs -q -L tc-exercise $CARGO
+  mount $CARGO /mnt
+  mkdir /mnt/web /mnt/rpm
+  for name in offline_web.py ca.pem ca.key; do curl -fsS -o /mnt/web/$name $RELAY/local/$name; done
+  curl -fsS -o /root/exercise.sh $RELAY/local/exercise.sh
+  install_offline_web /mnt/web ${RELAY#http://}
+  systemctl start tenkacloud-offline-web
+  echo keepcache=1 >> /etc/dnf/dnf.conf
+  sed -i 's/^enabled *= *1/enabled=0/' $(ls /etc/yum.repos.d/*.repo | grep -v tenkacloud-builder)
+  (set -a; . /etc/tenkacloud/offline-web.env; set +a; cd /; exec bash /root/exercise.sh)
+  find /var/cache/dnf -name '*.rpm' -exec cp -v {} /mnt/rpm/ \;
+  if systemctl is-active -q docker; then
+    docker image ls --digests
+    docker ps -aq | xargs -r docker rm -f -v
+    docker volume prune -af
+    docker network prune -f
+    systemctl stop docker.socket docker containerd
+    for state in docker containerd; do
+      test ! -d /var/lib/$state || tar -C /var/lib --xattrs --xattrs-include='*' -cf /mnt/$state.tar $state
+    done
+  fi
+  journalctl -u tenkacloud-offline-web -o cat | tail -40
+  systemctl stop tenkacloud-offline-web
+  du -sh /mnt/*
+  umount /mnt
+}
+
+finish() { # MESSAGE
+  sync
+  echo "$1 $(date -u +%FT%TZ)"
+  exit 0
+}
+
+power_off() {
+  # Close the pipe and let the console writer drain before the guest powers off.
+  exec >/dev/null 2>&1
+  wait "$CONSOLE" || true
+  poweroff
+}
+
 main() {
   # serial-getty@ttyS0 can start while this runs and hang up every descriptor
   # already open on the port, so a descriptor opened here once loses the rest of
@@ -16,6 +93,7 @@ main() {
     printf '%s\n' "$line" 2>/dev/null >/dev/ttyS0 || true
   done) 2>&1
   CONSOLE=$!
+  trap power_off EXIT
   set -eux
   echo "BUILDER-START $(date -u +%FT%TZ)"
   OFFLINE=/var/local/tenkacloud-offline-repo
@@ -40,6 +118,10 @@ enabled=1
 gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-amazon-linux-2023
 REPO
+  if [ -b $CARGO ] && ! blkid $CARGO; then
+    record_exercise
+    finish RECORDER-DONE
+  fi
   DNF="dnf --disablerepo=* --enablerepo=tenkacloud-builder --setopt=install_weak_deps=False"
 
   # Control-plane prerequisite: the private QGA channel (analogous to a preinstalled agent).
@@ -61,6 +143,18 @@ REPO
   $DNF install -y --downloadonly --downloaddir=/root/offline-download nginx python3
   cp -v /root/offline-download/*.rpm $OFFLINE/
   rm -rf /root/offline-download
+  if [ -b $CARGO ]; then
+    mount -o ro $CARGO /mnt
+    cp -v /mnt/rpm/*.rpm $OFFLINE/
+    for state in docker containerd; do
+      test ! -f /mnt/$state.tar || tar -C /var/lib --xattrs --xattrs-include='*' -xpf /mnt/$state.tar
+    done
+    cp -r /mnt/web $WEB
+    chmod 0700 $WEB
+    umount /mnt
+    install_offline_web $WEB
+    systemctl enable tenkacloud-offline-web
+  fi
   rpm -K $OFFLINE/*.rpm
   createrepo_c $OFFLINE
   ls -la $OFFLINE
@@ -105,11 +199,6 @@ REPO
   cat /etc/hostname || true
   rm -f /etc/hostname
   cloud-init clean --logs
-  sync
-  echo "BUILDER-DONE $(date -u +%FT%TZ)"
-  # Close the pipe and let the console writer drain before the guest powers off.
-  exec >/dev/null 2>&1
-  wait "$CONSOLE" || true
-  poweroff
+  finish BUILDER-DONE
 }
 main

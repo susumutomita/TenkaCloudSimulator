@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go.yaml.in/yaml/v3"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -357,5 +358,21 @@ func TestStackInstanceOriginalFullTemplatePersistenceLifecycle(t *testing.T) {
 	var networkRows, claims int
 	if err = stack.db.QueryRow("SELECT (SELECT count(*) FROM aws_ec2_network_resources),(SELECT count(*) FROM aws_cfn_ownership)").Scan(&networkRows, &claims); err != nil || networkRows != 0 || claims != 0 {
 		t.Fatalf("cleanup incomplete: %d %d %v", networkRows, claims, err)
+	}
+}
+
+// An image builder runs this script to record what the guest will ask for.
+func TestStackUserDataIsTheResolvedScriptOfTheInstance(t *testing.T) {
+	raw, err := os.ReadFile("testdata/hello-world-battle-original.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parameters := map[string]string{"NamePrefix": "tc-hello-team", "TenkaCloudAccountId": "000000000000", "ExternalId": "external-id-1234"}
+	script, err := StackUserData(string(raw), parameters)
+	if err != nil || !strings.HasPrefix(string(script), "#!/bin/bash\n") || !strings.Contains(string(script), "Environment=NAME_PREFIX=tc-hello-team\n") {
+		t.Fatalf("script %q: %v", script, err)
+	}
+	if script, err = StackUserData(networkTemplate(t), parameters); err == nil {
+		t.Fatalf("a template without an instance gave %q", script)
 	}
 }

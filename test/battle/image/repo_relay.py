@@ -5,6 +5,9 @@ GET /cdn/<path>   -> streams https://cdn.amazonlinux.com/<path> fetched through
                      the host's configured HTTPS proxy with TLS verification on.
 GET /local/<name> -> serves one of the regular files that were in the local
                      directory when the relay started.
+<method> https://… -> with the argument --any-url, for the boot that records an
+                     exercise: passes the request to that URL in the same way
+                     and returns the answer, a redirect included.
 
 Every upstream fetch is appended to a provenance log with its SHA-256. RPM
 signatures are still verified inside the guest (gpgcheck=1) with the key that
@@ -29,6 +32,15 @@ for entry in os.scandir(local_dir):
     if entry.is_file(follow_symlinks=False):
         with open(entry.path, 'rb') as source:
             LOCAL_FILES[entry.name] = source.read()
+ANY_URL = sys.argv[4:] == ['--any-url']
+
+
+class KeepRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+exact = urllib.request.build_opener(urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context), KeepRedirect())
 opener = urllib.request.build_opener(urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context))
 
 
@@ -43,7 +55,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(log_path, 'a') as log:
             log.write(json.dumps(entry, sort_keys=True) + '\n')
 
+    def pass_on(self):
+        if not ANY_URL or not self.path.startswith(('https://', 'http://')):
+            self.send_error(404)
+            return
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        request = urllib.request.Request(self.path, body or None, method=self.command)
+        for name, value in self.headers.items():
+            if name.lower() not in ('host', 'connection', 'content-length'):
+                request.add_unredirected_header(name, value)
+        try:
+            response = exact.open(request, timeout=600)
+        except urllib.error.HTTPError as error:
+            response = error  # An answer like any other: a redirect or a refusal.
+        except Exception as error:  # transport failure is reported, never masked
+            self.record({'url': self.path, 'error': type(error).__name__})
+            self.send_error(502)
+            return
+        digest, size = hashlib.sha256(), 0
+        with response:
+            self.send_response_only(response.status)
+            for name, value in response.headers.items():
+                if name.lower() not in ('connection', 'transfer-encoding'):
+                    self.send_header(name, value)
+            self.end_headers()
+            while chunk := response.read(1 << 20):
+                self.wfile.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        self.record({'method': self.command, 'url': self.path, 'status': response.status, 'sha256': digest.hexdigest(), 'bytes': size})
+
+    do_HEAD = do_POST = do_PUT = do_DELETE = pass_on
+
     def do_GET(self):
+        if self.path.startswith(('https://', 'http://')):
+            self.pass_on()
+            return
         path = self.path.split('?', 1)[0]
         if '..' in path or '\\' in path:
             self.send_error(400)
