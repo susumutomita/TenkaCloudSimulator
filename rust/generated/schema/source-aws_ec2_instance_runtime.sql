@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS aws_ec2_instance_runtime(region TEXT NOT NULL,stack_id TEXT NOT NULL,instance TEXT NOT NULL,plan TEXT NOT NULL,state TEXT NOT NULL,PRIMARY KEY(region,instance),UNIQUE(region,stack_id));

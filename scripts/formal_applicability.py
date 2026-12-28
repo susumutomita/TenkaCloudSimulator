@@ -80,7 +80,7 @@ NONFORMAL = {
                      'internal/aws/testdata/dynamodb_size_sdk.py'],
     'build-metadata': ['Makefile', '.gitignore', '.gitattributes', '.github/CODEOWNERS', '.github/dependabot.yml',
                        'rust/Cargo.toml', 'rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/rustfmt.toml', 'rust/deny.toml',
-                       'rust/crates/*/Cargo.toml',
+                       'rust/crates/*/Cargo.toml', 'rust/generated/**',
                        '.github/PULL_REQUEST_TEMPLATE.md'],
 }
 

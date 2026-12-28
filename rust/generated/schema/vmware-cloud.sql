@@ -1,0 +1,3 @@
+CREATE TABLE vmware_cloud_organization(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, account TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE vmware_cloud_sddcs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, deleted TEXT, document TEXT NOT NULL);
+CREATE TABLE vmware_cloud_tasks(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, document TEXT NOT NULL);

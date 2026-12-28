@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS aws_ec2_vm_nic_launches(account TEXT NOT NULL,region TEXT NOT NULL,instance TEXT NOT NULL,record TEXT NOT NULL,profile_name TEXT NOT NULL,profile_id TEXT NOT NULL,PRIMARY KEY(account,region,instance));

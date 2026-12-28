@@ -1,6 +1,9 @@
+mod diff;
 mod providers;
+mod schema;
 mod simulator;
 mod source;
+mod whole;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -15,6 +18,25 @@ use source::Repo;
 
 #[derive(Parser)]
 enum Command {
+    /// Compare the CLI, HTTP surfaces and fresh SQLite schemas of two simulators.
+    Whole {
+        #[arg(long)]
+        left: PathBuf,
+        #[arg(long)]
+        right: PathBuf,
+    },
+    /// Export Go SQLite definitions or verify a previous export.
+    Schema {
+        #[arg(long)]
+        binary: PathBuf,
+        /// Go source tree matching --binary, for operation-specific DDL.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        #[arg(long, required_unless_present = "check", conflicts_with = "check")]
+        out: Option<PathBuf>,
+        #[arg(long, required_unless_present = "out")]
+        check: Option<PathBuf>,
+    },
     /// List the features of a Go checkout and its matching executable.
     Inventory {
         #[arg(long)]
@@ -132,12 +154,37 @@ fn manual(repo: &Repo, inventory: &mut Inventory) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let Command::Inventory {
-        repo,
-        binary,
-        out,
-        check,
-    } = Command::parse();
+    match Command::parse() {
+        Command::Whole { left, right } => whole::compare(
+            &left.canonicalize().context("--left")?,
+            &right.canonicalize().context("--right")?,
+        ),
+        Command::Schema {
+            binary,
+            repo,
+            out,
+            check,
+        } => schema::export(
+            &binary.canonicalize().context("--binary")?,
+            &repo,
+            out.as_deref(),
+            check.as_deref(),
+        ),
+        Command::Inventory {
+            repo,
+            binary,
+            out,
+            check,
+        } => inventory(repo, binary, out, check),
+    }
+}
+
+fn inventory(
+    repo: PathBuf,
+    binary: PathBuf,
+    out: Option<PathBuf>,
+    check: Option<PathBuf>,
+) -> Result<()> {
     let repo = Repo::open(repo)?;
     let mut inventory = Inventory::default();
     manual(&repo, &mut inventory)?;
