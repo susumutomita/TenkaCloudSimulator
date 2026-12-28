@@ -75,7 +75,7 @@ func newInstanceConsole(t *testing.T, backend aws.SSMSessionBackend) *instanceCo
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "viewer", RoleARN: "arn:aws:iam::000000000000:role/viewer", RoleID: "original", SessionName: "console", Duration: 15 * time.Minute, Validate: func(context.Context) error {
+	creds, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "viewer", RoleARN: "arn:aws:iam::000000000000:role/viewer", RoleID: "original", SessionName: "console", Duration: time.Hour, Validate: func(context.Context) error {
 		if !valid {
 			return fmt.Errorf("revoked")
 		}
@@ -107,6 +107,9 @@ func (f *instanceConsole) login() {
 		f.t.Fatal("instance handoff login", login.Code, login.Header())
 	}
 	f.cookie = login.Result().Cookies()[0]
+	if left := time.Until(f.cookie.Expires); left < 59*time.Minute || left > time.Hour {
+		f.t.Fatal("the sign-in does not last as long as the session", left)
+	}
 }
 
 func (f *instanceConsole) do(method, path string, headers map[string]string, body string) *httptest.ResponseRecorder {
@@ -303,7 +306,7 @@ func TestConsoleInstanceSessionStartsTerminalWithoutPastedCode(t *testing.T) {
 	}
 	ws.expectOutput(t, "echo:id\n")
 	// A second sign-in of the same browser leaves the open terminal alone, and
-	// signing out ends it.
+	// signing out of that one ends it.
 	signOut := func(cookie *http.Cookie) {
 		r := httptest.NewRequest("POST", "http://127.0.0.1:4566/_simulator/logout", nil)
 		r.AddCookie(cookie)
@@ -337,9 +340,7 @@ func TestConsoleInstanceSessionStartsTerminalWithoutPastedCode(t *testing.T) {
 	}
 	_ = ws.sendJSON(map[string]string{"type": "input", "data": base64.StdEncoding.EncodeToString([]byte("w\n"))})
 	ws.expectOutput(t, "echo:w\n")
-	flow.cookie = login.Result().Cookies()[0]
-	ws = resumed()
-	signOut(flow.cookie)
+	signOut(login.Result().Cookies()[0])
 	if m, err := ws.next(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal("terminal open after the sign-out", m, err)
 	}

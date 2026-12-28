@@ -15,7 +15,8 @@ Native SSM lifecycle responses alone do not establish AWS CLI Session Manager
 plugin compatibility. Guest UUID, session identity, sequence, payload, dimensions,
 and a 12-hour lifetime are enforced. The host ends a session earlier, with the
 sign-in of the participant. Input and output have no total limit: a guest that prints
-faster than the host reads waits, and so does a paste that the program does not read. The shell finds the commands in `/usr/local/bin`
+faster than the host reads waits. A paste that the program does not read waits too;
+once the buffers on the way are full, the host ends the session after 5 seconds. The shell finds the commands in `/usr/local/bin`
 and `/usr/local/sbin`, where problem authors install theirs. A channel closure
 kills the attached guest PTY process group, not the host or VM, also while a
 program leaves its input unread. Reopening and

@@ -53,8 +53,7 @@ func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inven
 }
 
 type consoleHandoff struct {
-	// ctx ends an open terminal when the participant signs out, at the latest
-	// with the participant's own session. The browser session is shorter.
+	// ctx ends an open terminal with the sign-in of the browser.
 	ctx         context.Context
 	cancel      context.CancelFunc
 	scope       consoleScope
@@ -202,10 +201,9 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	random := make([]byte, 32)
 	_, _ = rand.Read(random)
 	token := hex.EncodeToString(random)
-	expires := a.now().Add(15 * time.Minute)
-	if identity.Expires.Before(expires) {
-		expires = identity.Expires
-	}
+	// The sign-in lasts as long as the session that issued the code, as a console
+	// sign-in of an AWS federation does. Each request checks that session again.
+	expires := identity.Expires
 	a.mu.Lock()
 	a.pruneConsoleSessions(a.now())
 	oldHash := [32]byte{}
@@ -219,11 +217,16 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Browser-session limit reached", 429)
 		return
 	}
-	// A new sign-in is no sign-out: a terminal in another tab goes on.
+	handoff.expires = expires
+	handoff.ctx, handoff.cancel = context.WithDeadline(context.Background(), expires)
+	// A new sign-in of the browser leaves a terminal in another tab open. A
+	// sign-out ends it too.
+	if old, ok := a.boundBrowsers[oldHash]; ok {
+		own := handoff.cancel
+		handoff.cancel = func() { old.cancel(); own() }
+	}
 	delete(a.browsers, oldHash)
 	delete(a.boundBrowsers, oldHash)
-	handoff.expires = expires
-	handoff.ctx, handoff.cancel = context.WithDeadline(context.Background(), identity.Expires)
 	a.boundBrowsers[sha256.Sum256([]byte(token))] = handoff
 	a.mu.Unlock()
 	http.SetCookie(w, a.browserCookie(r, token, expires))

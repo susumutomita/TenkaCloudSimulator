@@ -93,6 +93,8 @@ func (e *ssmLiveSession) giveWay(caller ssmSessionCaller, now time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch e.state {
+	case "terminated", "failed": // It ended while the caller looked at it.
+		return true
 	case "closing": // An earlier end left the channel open.
 	case "connected":
 		// A shell that ended itself, reached its time limit or failed is over.
