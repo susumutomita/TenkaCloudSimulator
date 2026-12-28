@@ -629,6 +629,7 @@
         "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
+        "internal/aws/s3_lifecycle.go",
         "internal/aws/s3_cloudformation.go"
       ],
       "mutants": [
@@ -2138,7 +2139,11 @@
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go",
-        "internal/aws/cloudwatch_logs_delete_stream.go"
+        "internal/aws/cloudwatch_logs_delete_stream.go",
+        "internal/aws/cloudwatch_logs_retention.go",
+        "internal/aws/cloudwatch_logs_cloudformation.go",
+        "internal/aws/lambda_cloudformation.go",
+        "internal/aws/lambda_logs.go"
       ],
       "mutants": [
         {
@@ -20575,6 +20580,8 @@
       "limits": "Decision-source abstraction of the execution-role SDK bridge only: the decision depends on the saved role and never on the caller's session policy, identity or console/terminal boundary, and a canceled invocation dispatches nothing. Does not model IAM policy parsing or evaluation, SSM/S3 handlers, Go context implementation, WASI containment, timing, payload limits or a Go refinement. Native tests (lambda_bridge_test.go, lambda_bridge_cancel_test.go and the signed-session server test) establish the implementation properties.",
       "source_scope": [
         "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go",
+        "internal/aws/bridge/boto3.py",
         "internal/aws/lambda_bridge_test.go",
         "internal/aws/lambda_bridge_cancel_test.go",
         "internal/aws/lambda_http.go",
@@ -78536,7 +78543,7 @@
       "id": "CFNCustomResourceStack",
       "model": "formal/CFNCustomResourceStack.tla",
       "config": "formal/CFNCustomResourceStack.cfg",
-      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history.",
+      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history. The stack has no instance or one, whose start and stop can fail, and the process that holds it can end at any time.",
       "properties": [
         "TypeOK",
         "CreateRunsOnce",
@@ -78548,13 +78555,19 @@
         "AcceptedAnswerIsUsed",
         "OnlyConfirmedHistory",
         "RemovalIsAtomic",
-        "NoHistoryLeft"
+        "NoHistoryLeft",
+        "InstanceStartsLast",
+        "NativeOutlivesInstance",
+        "InstanceStopsFirst"
       ],
-      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. CFNCallbackLifecycle models callback identity and deadlines.",
+      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. An unversioned bucket, where a function may delete every object, has no hidden history and is outside the model. Native resources that use the instance exist before it starts, which the model does not show. CFNCallbackLifecycle models callback identity and deadlines.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
         "internal/aws/cloudformation_custom_run.go",
+        "internal/aws/cloudformation_custom_instance.go",
+        "internal/aws/cloudformation_custom_instance_test.go",
+        "internal/aws/cloudformation_instance.go",
         "internal/aws/cloudformation_custom_s3.go",
         "internal/aws/cloudformation_custom_s3_test.go",
         "internal/aws/cloudformation_custom_test.go",
@@ -78565,7 +78578,8 @@
         "internal/aws/servicecatalog_stacks.go",
         "internal/server/server.go",
         "internal/aws/s3_versions.go",
-        "internal/aws/lambda_bridge.go"
+        "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go"
       ],
       "mutants": [
         {
@@ -78704,6 +78718,77 @@
             }
           ],
           "expect_invariant": "NoHistoryLeft"
+        },
+        {
+          "id": "StartBeforeCustomResources",
+          "edits": [
+            {
+              "old": "    /\\ \\A r \\in Resources : res[r] = \"COMPLETE\"\n    /\\ vm' = IF known",
+              "new": "    /\\ vm' = IF known",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStartsLast"
+        },
+        {
+          "id": "CompleteWithoutInstance",
+          "edits": [
+            {
+              "old": "    /\\ vm \\in {\"NONE\", \"LIVE\"}\n",
+              "new": "    /\\ vm \\in {\"NONE\", \"WAITING\", \"LIVE\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "FailedStartGoesOn",
+          "edits": [
+            {
+              "old": "IF ~ready /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "new": "IF ~ready /\\ ~known /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "RemoveUnderInstance",
+          "edits": [
+            {
+              "old": "    /\\ status \\in Removing /\\ Idle /\\ Off\n    /\\ \\A r \\in Resources",
+              "new": "    /\\ status \\in Removing /\\ Idle\n    /\\ \\A r \\in Resources",
+              "count": 1
+            },
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ (Off \\/ retain) /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeOutlivesInstance"
+        },
+        {
+          "id": "CleanUpUnderInstance",
+          "edits": [
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
+        },
+        {
+          "id": "AssumeStoppedAfterRestart",
+          "edits": [
+            {
+              "old": "vm = \"LIVE\" /\\ (gone => known)",
+              "new": "vm = \"LIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
         }
       ]
     },

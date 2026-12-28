@@ -188,7 +188,7 @@ func TestEveryAdvertisedOperationHasWireCoverage(t *testing.T) {
 	if err := json.Unmarshal(status(t, s, "GET", "/_simulator/v1/capabilities", "", 200, nil), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	expected := "ListBuckets,CreateBucket,HeadBucket,GetBucketLocation,DeleteBucket,ListObjects,ListObjectsV2,PutObject,GetObject,HeadObject,CopyObject,DeleteObject,DeleteObjects,GetBucketVersioning,PutBucketVersioning,ListObjectVersions,GetPublicAccessBlock,PutPublicAccessBlock,DeletePublicAccessBlock,GetBucketTagging,PutBucketTagging,DeleteBucketTagging,GetBucketDefaultStorageClass,PutBucketDefaultStorageClass,CreateMultipartUpload,UploadPart,ListParts,ListMultipartUploads,CompleteMultipartUpload,AbortMultipartUpload"
+	expected := "ListBuckets,CreateBucket,HeadBucket,GetBucketLocation,DeleteBucket,ListObjects,ListObjectsV2,PutObject,GetObject,HeadObject,CopyObject,DeleteObject,DeleteObjects,GetBucketVersioning,PutBucketVersioning,ListObjectVersions,GetPublicAccessBlock,PutPublicAccessBlock,DeletePublicAccessBlock,GetBucketTagging,PutBucketTagging,DeleteBucketTagging,GetBucketDefaultStorageClass,PutBucketDefaultStorageClass,GetBucketLifecycleConfiguration,PutBucketLifecycleConfiguration,DeleteBucketLifecycle,CreateMultipartUpload,UploadPart,ListParts,ListMultipartUploads,CompleteMultipartUpload,AbortMultipartUpload"
 	if strings.Join(manifest.Operations, ",") != expected {
 		t.Fatal("Update lifecycle conformance when capabilities change")
 	}

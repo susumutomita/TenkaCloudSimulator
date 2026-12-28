@@ -56,6 +56,7 @@ type Gateway struct {
 	QueueFanout            SNSQueueFanout
 	Secrets                *SecretStore
 	CloudWatchLogs         *CloudWatchLogsStore
+	FunctionLogs           *CloudWatchLogsStore // of Lambda functions, see LocalFunctionLog
 	CloudWatchMetrics      *cloudwatchmetrics.Store
 	KMS                    *KMSStore
 	APIGateway             *APIGatewayStore
@@ -102,7 +103,7 @@ func fail(w http.ResponseWriter, r *http.Request, code, message string) {
 	switch code {
 	case "InternalError":
 		status = 500
-	case "NoSuchBucket", "NoSuchKey", "NoSuchVersion", "NoSuchUpload", "NoSuchPublicAccessBlockConfiguration", "NoSuchTagSet":
+	case "NoSuchBucket", "NoSuchKey", "NoSuchVersion", "NoSuchUpload", "NoSuchPublicAccessBlockConfiguration", "NoSuchTagSet", "NoSuchLifecycleConfiguration":
 		status = 404
 	case "BucketNotEmpty", "BucketAlreadyExists", "BucketAlreadyOwnedByYou", "ConditionalRequestConflict":
 		status = 409
@@ -281,7 +282,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch k {
-		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "marker", "delete", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging", "default-storage-class":
+		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "marker", "delete", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging", "default-storage-class", "lifecycle":
 		default:
 			fail(w, r, "NotImplemented", "Unsupported S3 query: "+k)
 			return
@@ -418,7 +419,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		g.deleteObjects(w, r, name, decide)
 		return
 	}
-	for _, kind := range []string{"versioning", "publicAccessBlock", "versions", "tagging", "default-storage-class"} {
+	for _, kind := range []string{"versioning", "publicAccessBlock", "versions", "tagging", "default-storage-class", "lifecycle"} {
 		if r.URL.Query().Has(kind) {
 			allowed := map[string]bool{kind: true, "x-id": true}
 			if kind == "versions" {
@@ -438,6 +439,8 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			}
 			if kind == "tagging" {
 				g.bucketTags(w, r, name)
+			} else if kind == "lifecycle" {
+				g.bucketLifecycle(w, r, name)
 			} else if kind == "versions" {
 				g.listVersions(w, r, name)
 			} else {
@@ -931,6 +934,12 @@ func permission(r *http.Request) (string, string) {
 			return "s3:GetBucketDefaultStorageClass", resource
 		}
 		return "s3:PutBucketDefaultStorageClass", resource
+	}
+	if r.URL.Query().Has("lifecycle") {
+		if r.Method == "GET" {
+			return "s3:GetLifecycleConfiguration", resource
+		}
+		return "s3:PutLifecycleConfiguration", resource
 	}
 	if r.URL.Query().Has("location") {
 		return "s3:GetBucketLocation", resource

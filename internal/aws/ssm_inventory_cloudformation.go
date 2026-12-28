@@ -55,7 +55,11 @@ func retireStackInventory(ctx context.Context, tx *sql.Tx, record StackRecord, r
 	}
 	// This reuses the canonical record/profile/physical-ID/CFN-claim checks but
 	// intentionally does not require 'ready' after positive physical containment.
-	if _, err = managedInstanceTags(ctx, tx, lease); err != nil {
+	status := "CREATE_COMPLETE"
+	if hasStackCustom(record) {
+		status = record.Status // A driver saves the removal before it removes anything.
+	}
+	if _, err = stackInstanceTags(ctx, tx, lease, status); err != nil {
 		return proof, err
 	}
 	current, canonical, err := guestLeaseRead(ctx, tx, lease.Owner)

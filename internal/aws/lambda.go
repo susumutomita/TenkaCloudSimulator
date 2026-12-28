@@ -26,6 +26,7 @@ import (
 
 type LambdaFunction struct {
 	Name, Region, Role, Handler, Description, Modified, Revision string
+	LogGroup                                                     string // or "" for /aws/lambda/<name>
 	Timeout                                                      int
 	Code                                                         []byte
 	Environment                                                  map[string]string
@@ -73,6 +74,12 @@ func (s *LambdaStore) Close() error {
 func (s *LambdaStore) Python(ctx context.Context) (*pythonruntime.Runtime, error) {
 	return s.runner(ctx)
 }
+
+// lambdaTimeout reports whether a function may ask for this time limit.
+func lambdaTimeout(seconds int) bool {
+	return seconds >= 1 && seconds <= int(pythonruntime.MaxTimeout/time.Second)
+}
+
 func (s *LambdaStore) runner(request context.Context) (*pythonruntime.Runtime, error) {
 	s.mu.Lock()
 	if s.closed {
@@ -222,7 +229,7 @@ func lambdaARN(region, name string) string {
 }
 func lambdaConfiguration(f LambdaFunction) map[string]any {
 	hash := sha256.Sum256(f.Code)
-	return map[string]any{"FunctionName": f.Name, "FunctionArn": lambdaARN(f.Region, f.Name), "Runtime": "python3.12", "Role": f.Role, "Handler": f.Handler, "CodeSize": len(f.Code), "Description": f.Description, "Timeout": f.Timeout, "MemorySize": 128, "LastModified": f.Modified, "CodeSha256": base64.StdEncoding.EncodeToString(hash[:]), "Version": "$LATEST", "RevisionId": f.Revision, "State": "Active", "LastUpdateStatus": "Successful", "PackageType": "Zip", "Environment": map[string]any{"Variables": f.Environment}}
+	return map[string]any{"FunctionName": f.Name, "FunctionArn": lambdaARN(f.Region, f.Name), "Runtime": "python3.12", "Role": f.Role, "Handler": f.Handler, "CodeSize": len(f.Code), "Description": f.Description, "Timeout": f.Timeout, "MemorySize": 128, "LastModified": f.Modified, "CodeSha256": base64.StdEncoding.EncodeToString(hash[:]), "Version": "$LATEST", "RevisionId": f.Revision, "State": "Active", "LastUpdateStatus": "Successful", "PackageType": "Zip", "LoggingConfig": map[string]any{"LogFormat": "Text", "LogGroup": functionLogGroup(f)}, "Environment": map[string]any{"Variables": f.Environment}}
 }
 func lambdaJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -487,6 +494,8 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			Environment  *struct{ Variables map[string]string }
 			Tags         map[string]string
 			RevisionId   string
+
+			LoggingConfig map[string]any
 		}
 		data, e := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 384<<10))
 		if e != nil {
@@ -506,7 +515,7 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 		}
 		allowed := map[string]bool{"ZipFile": true, "RevisionId": true}
 		if creating {
-			allowed = map[string]bool{"FunctionName": true, "Runtime": true, "Role": true, "Handler": true, "Description": true, "Timeout": true, "MemorySize": true, "PackageType": true, "Code": true, "Environment": true, "Tags": true}
+			allowed = map[string]bool{"FunctionName": true, "Runtime": true, "Role": true, "Handler": true, "Description": true, "Timeout": true, "MemorySize": true, "PackageType": true, "Code": true, "Environment": true, "Tags": true, "LoggingConfig": true}
 		}
 		for key, value := range fields {
 			if !allowed[key] || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
@@ -531,11 +540,16 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			if input.Timeout != nil {
 				timeout = *input.Timeout
 			}
-			if timeout < 1 || timeout > 30 {
-				invalid("Timeout must be 1–30 seconds.")
+			if !lambdaTimeout(timeout) {
+				invalid("Timeout must be 1–60 seconds.")
 				return
 			}
-			f = LambdaFunction{Name: name, Region: region, Role: input.Role, Handler: input.Handler, Description: input.Description, Timeout: timeout, Code: input.Code.ZipFile, Environment: map[string]string{}, Tags: input.Tags}
+			logGroup, e := lambdaLoggingConfig(input.LoggingConfig)
+			if e != nil {
+				invalid(e.Error() + ".")
+				return
+			}
+			f = LambdaFunction{Name: name, Region: region, LogGroup: logGroup, Role: input.Role, Handler: input.Handler, Description: input.Description, Timeout: timeout, Code: input.Code.ZipFile, Environment: map[string]string{}, Tags: input.Tags}
 			if input.Environment != nil {
 				f.Environment = input.Environment.Variables
 			}
@@ -672,12 +686,18 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			invalid("Invocation payload must be JSON.")
 			return
 		}
-		runner, e := g.Lambdas.runner(r.Context())
+		ctx, cancel, e := lambdaAnswerDeadline(w, r)
 		if e != nil {
 			lambdaError(w, e)
 			return
 		}
-		result, e := runner.Run(r.Context(), pythonruntime.Invocation{Exchange: g.lambdaExchange(f, region), Modules: lambdaSDKFiles(), Code: f.Code, Handler: f.Handler, Event: event, Environment: f.Environment, Context: map[string]string{"function_name": f.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(region, name)}, Timeout: time.Duration(f.Timeout) * time.Second})
+		defer cancel()
+		runner, e := g.Lambdas.runner(ctx)
+		if e != nil {
+			lambdaError(w, e)
+			return
+		}
+		result, e := g.runFunction(ctx, runner, f, g.savedInvocation(f, event, time.Duration(f.Timeout)*time.Second))
 		if e != nil {
 			result.FunctionError = true
 			result.Payload, _ = json.Marshal(map[string]string{"errorType": "Runtime.SandboxError", "errorMessage": "Function execution stopped: time, memory, output, cancellation or sandbox limit."})

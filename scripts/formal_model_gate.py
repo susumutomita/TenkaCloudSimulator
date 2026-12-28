@@ -2079,7 +2079,7 @@ REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'] = {'internal/aws/lambda_source.go'}
 BASE_MODELS.add('LambdaExecutionRoleBridge')
 BASE_INVARIANTS['LambdaExecutionRoleBridge'] = {'TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched'}
 REQUIRED_MUTANTS['LambdaExecutionRoleBridge'] = {'InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel'}
-REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
+REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_s3.go', 'internal/aws/bridge/boto3.py', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
 
 class GateError(ValueError):
     pass
@@ -16565,6 +16565,7 @@ BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
     'AcceptedAnswerIsUsed',
     'OnlyConfirmedHistory', 'RemovalIsAtomic', 'NoHistoryLeft',
+    'InstanceStartsLast', 'NativeOutlivesInstance', 'InstanceStopsFirst',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
@@ -16572,11 +16573,16 @@ REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
     'UnstartedCreateGoesOn',
     'LetOneMarkerCoverBothOwners', 'ClearHistoryBeforeCommit', 'IgnoreForeignHistory',
+    'StartBeforeCustomResources', 'CompleteWithoutInstance', 'FailedStartGoesOn',
+    'RemoveUnderInstance', 'CleanUpUnderInstance', 'AssumeStoppedAfterRestart',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',
     'internal/aws/cloudformation_custom.go',
     'internal/aws/cloudformation_custom_run.go',
+    'internal/aws/cloudformation_custom_instance.go',
+    'internal/aws/cloudformation_custom_instance_test.go',
+    'internal/aws/cloudformation_instance.go',
     'internal/aws/cloudformation_custom_test.go',
     'internal/aws/cloudformation_events.go',
     'internal/aws/cloudformation_validate.go',
@@ -16588,6 +16594,7 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation_custom_s3_test.go',
     'internal/aws/s3_versions.go',
     'internal/aws/lambda_bridge.go',
+    'internal/aws/lambda_bridge_s3.go',
 }
 BASE_MODELS.add('NetworkSecurityManager')
 BASE_INVARIANTS['NetworkSecurityManager'] = {

@@ -2238,7 +2238,7 @@ class FormalGateTests(unittest.TestCase):
         # Independent expectations, not copied from the gate's required maps.
         properties = ['TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched']
         mutants = ['InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel']
-        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go',
+        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_s3.go', 'internal/aws/bridge/boto3.py', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go',
                  'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go',
                  'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py', 'internal/aws/apirouting/response.go']
         self.assertEqual(set(entry['properties']), set(properties))

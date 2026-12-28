@@ -29559,7 +29559,7 @@
       "format": "esm"
     },
     "src/lambda.jsx": {
-      "bytes": 28611,
+      "bytes": 28664,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -35783,7 +35783,7 @@
       "format": "esm"
     },
     "src/cloudwatch-logs.jsx": {
-      "bytes": 18897,
+      "bytes": 19110,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -63936,7 +63936,7 @@
           "bytesInOutput": 1900
         },
         "src/lambda.jsx": {
-          "bytesInOutput": 27626
+          "bytesInOutput": 27700
         },
         "node_modules/@cloudscape-design/components/checkbox/index.js": {
           "bytesInOutput": 237
@@ -64230,7 +64230,7 @@
           "bytesInOutput": 3263
         },
         "src/cloudwatch-logs.jsx": {
-          "bytesInOutput": 17975
+          "bytesInOutput": 18177
         },
         "node_modules/@cloudscape-design/components/date-range-picker/index.js": {
           "bytesInOutput": 5258
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5744407
+      "bytes": 5744683
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

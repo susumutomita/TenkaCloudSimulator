@@ -23,13 +23,13 @@ func (d s3DeleteRequest) permission(bucket string) (string, string) {
 
 type s3DeletedObject struct {
 	Key                   string
-	VersionId             string `xml:",omitempty"`
-	DeleteMarker          bool   `xml:",omitempty"`
-	DeleteMarkerVersionId string `xml:",omitempty"`
+	VersionId             string `xml:",omitempty" json:",omitempty"`
+	DeleteMarker          bool   `xml:",omitempty" json:",omitempty"`
+	DeleteMarkerVersionId string `xml:",omitempty" json:",omitempty"`
 }
 type s3DeleteError struct {
 	Key       string
-	VersionId string `xml:",omitempty"`
+	VersionId string `xml:",omitempty" json:",omitempty"`
 	Code      string
 	Message   string
 }
@@ -60,7 +60,7 @@ func (s *S3Store) DeleteObjects(ctx context.Context, bucket string, objects []s3
 			return nil, nil, err
 		}
 		before := *rows
-		v, err := s3DeleteTx(tx, bucket, state, object.key, object.version, rows)
+		v, err := s3DeleteRequestTx(tx, bucket, state, object.key, object.version, rows)
 		if err != nil {
 			if core.Code(err) == "InternalError" {
 				return nil, nil, err

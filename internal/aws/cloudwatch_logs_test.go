@@ -307,7 +307,7 @@ func TestLogsIngestPartialTimeRejectionValidationAndAtomicFailures(t *testing.T)
 	day := int64(24 * time.Hour / time.Millisecond)
 	rejected, err := s.PutEvents(ctx, "us-east-1", "group", "stream", []LogsInputEvent{{now - 14*day - 1, "old"}, {now, "accepted"}, {now + int64(2*time.Hour/time.Millisecond) + 1, "future"}})
 	logsMust(t, err)
-	if rejected == nil || rejected.TooOld == nil || *rejected.TooOld != 0 || rejected.TooNew == nil || *rejected.TooNew != 2 {
+	if rejected == nil || rejected.TooOld == nil || *rejected.TooOld != 1 || rejected.TooNew == nil || *rejected.TooNew != 2 {
 		t.Fatal(rejected)
 	}
 	for name, batch := range map[string][]LogsInputEvent{"empty": {}, "order": {{now, "a"}, {now - 1, "b"}}, "span": {{now - 2*day, "a"}, {now, "b"}}, "negative": {{-1, "a"}}, "empty-message": {{now, ""}}, "size": {{now, strings.Repeat("x", 1048576)}}, "invalid-utf8": {{now, string([]byte{255})}}} {

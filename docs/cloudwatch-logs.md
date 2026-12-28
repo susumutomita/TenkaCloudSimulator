@@ -11,10 +11,10 @@ For the separate native custom metric ingestion and statistics workflow, see
 [CloudWatch custom metrics](cloudwatch-metrics.md).
 
 This increment adds CloudWatch **Logs**, not CloudWatch metrics or alarms. Its API
-and console use provider-owned SQLite tables. It does not deliver Lambda logs
-automatically, provision an agent, enable a Challenge problem, or claim visual
+and console use provider-owned SQLite tables. [Lambda functions](#lambda-functions)
+write their output here. It does not provision an agent or claim visual
 parity with an authenticated AWS console. The Cloudscape console calls the same
-existing seven native operations; DeleteLogStream is additionally available through native SDK/API as SDK clients.
+existing seven native operations; DeleteLogStream and the retention operations are additionally available through native SDK/API as SDK clients.
 
 ## Native protocol and supported operations
 
@@ -31,6 +31,8 @@ of the simulator's four supported regions.
 | DescribeLogGroups | logGroupNamePrefix, logGroupClass=STANDARD, limit, nextToken | `*` |
 | DeleteLogGroup | logGroupName | group ARN |
 | DeleteLogStream | logGroupName, logStreamName | stream ARN |
+| PutRetentionPolicy | logGroupName, retentionInDays | group ARN |
+| DeleteRetentionPolicy | logGroupName | group ARN |
 | CreateLogStream | logGroupName, logStreamName | stream ARN |
 | DescribeLogStreams | logGroupName, logStreamNamePrefix, orderBy, descending, limit, nextToken | group ARN |
 | PutLogEvents | logGroupName, logStreamName, logEvents, optional ignored sequenceToken | stream ARN |
@@ -63,9 +65,8 @@ Stored-byte/event/stream quota is released immediately. SQL/cascade failures or
 cancellation roll back and do not acknowledge deletion. Host-owned SQL damage is
 reported as a sanitized 500, not as a missing resource or successful cleanup.
 
-This addition has no new service dependency or console button. Retention,
-metrics/alarms and automatic Lambda delivery remain unsupported. AWS's general
-rate limits and concurrent-update error taxonomy are not simulated.
+This addition has no new service dependency or console button. Metrics/alarms
+remain unsupported. AWS's general rate limits and concurrent-update error taxonomy are not simulated.
 
 Primary contracts checked 2026-11-10:
 [DeleteLogStream](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DeleteLogStream.html)
@@ -103,7 +104,7 @@ logs.delete_log_group(logGroupName="/aws/example")
 Group names use the AWS ASCII character set and cannot start with `aws/` (the
 usual `/aws/` prefix is valid). Stream names contain 1–512 Unicode characters and
 exclude `:`, `*` and, as a documented simulator restriction, NUL. Groups are
-STANDARD with no expiry. KMS, tags, deletion protection, retention APIs, other
+STANDARD. KMS, tags, deletion protection, other
 classes, identifiers/ARN selectors, linked accounts, data protection/unmask,
 filters, subscriptions, Insights queries and exports are rejected or unsupported.
 
@@ -111,8 +112,9 @@ PutLogEvents accepts 1–10000 events, at most 1048576 bytes calculated as UTF-8
 message bytes plus 26 bytes per event. Each message is nonempty. Events within a
 batch must be chronological. Events older than 14 days or more than two hours in
 the future are individually rejected with `rejectedLogEventsInfo`; valid events
-are inserted atomically and may span at most 24 hours. No retention rejection
-field is fabricated because retention is unavailable. The deprecated
+are inserted atomically and may span at most 24 hours. Events that are already
+older than the [retention](#retention) of the group are left out in the same way,
+with `expiredLogEventEndIndex`. The deprecated
 sequenceToken is ignored, including intentionally incorrect tokens. Repeating a
 batch therefore inserts duplicates, matching current AWS behavior. The entire
 request fails without inserting valid events if structural/order/size/span,
@@ -214,6 +216,59 @@ uses the same component and leaves out the controls that write.
 At a narrow viewport the event table scrolls inside its own container; the page
 itself does not overflow. Message columns retain a readable minimum width.
 
+## Retention
+
+[`PutRetentionPolicy`](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html)
+takes the days that AWS lists, from 1 to 3653. `DescribeLogGroups` and the console
+show them, and a group without a policy keeps its events. The simulator removes
+older events when it starts and then every minute; AWS usually needs up to 72
+hours. The age counts from the timestamp of the event. Empty log streams stay.
+
+## Log groups of a CloudFormation stack
+
+`AWS::Logs::LogGroup` takes `LogGroupName`, `RetentionInDays` and the class
+`STANDARD`. Without a name the stack makes one. `Ref` is the name, and
+`Fn::GetAtt` has `Arn`, which ends in `:*` as on AWS. The caller needs
+`logs:CreateLogGroup`, `logs:PutRetentionPolicy` when it sets the days, and
+`logs:DeleteLogGroup`. A stack refuses a name that exists, and deletes its group
+with all events. The name identifies a group, so this includes a group that
+somebody, or a run of a function, created again under it. Tags, KMS keys, data protection and other properties are refused.
+
+## Lambda functions
+
+Every run of a [Lambda function](lambda.md) writes what it printed, whatever
+started it. The log needs the permissions of the execution role, as on AWS:
+
+- `logs:CreateLogGroup` while the group does not exist
+- `logs:CreateLogStream` while the stream does not exist
+- `logs:PutLogEvents`
+
+Without them the function runs in the same way and has no log. The group is
+`/aws/lambda/<function>`, or the `LogGroup` of the function's `LoggingConfig`.
+One stream holds one revision of the function for one day and one process of the
+simulator: `<year>/<month>/<day>/[$LATEST]<32 digits>`, and
+`<year>/<month>/<day>/<function>[$LATEST][<32 digits>]` in a
+[group that the function names](https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs-loggroups.html).
+
+The events are `START`, one event for each line that is not empty, `END` and
+`REPORT` in the text format. They are written when the run ends:
+
+- Standard output comes before standard error, and both have the time of the end.
+- `REPORT` has no `Max Memory Used`, because the simulator does not measure it.
+- An exception adds `[ERROR] <type>: <message>` without its traceback.
+- A run at its time limit adds `Task timed out after … seconds`.
+- A run also ends when its caller stops waiting, for example API Gateway after 29
+  seconds. The log then has `Simulator: the caller stopped waiting after … seconds`.
+  On AWS the function goes on.
+- A run has at most its first 1,000 lines and 64 KiB; one more event says so.
+
+All functions together keep their newest 20,000 events, 16 MiB and 200 streams,
+which leaves most of the store to the team. They create groups only while the
+simulator has fewer than 50. When CloudWatch Logs is delegated to another backend,
+functions have no log. As on AWS, a function whose role lacks a permission has no
+log and nothing tells why. Any other log that cannot be stored is a line in the
+output of the simulator. It never changes the answer of the function.
+
 ## Integration and validation boundary
 
 This slice normally incorporates main `fcf8e702b45953cdeeba49883a238e638af725e8`
@@ -228,8 +283,7 @@ parsing or complete AWS console fidelity.
 The protocol reference retains all sixty-one main OpenAPI operation IDs and
 adds seven named Logs root-POST examples with typed request schemas and required
 JSON1.1 target/service headers. Capabilities expose exactly seven native Logs
-operations. Retention policies, metrics/alarms, CloudFormation Logs resources,
-Lambda automatic delivery and additional Challenge workloads remain unsupported.
+operations. Metrics/alarms remain unsupported.
 
 All twenty-six main mandatory Conformance method bodies remain unchanged; the
 Logs SDK and console wrappers add two mandatory cases. The original Logs SDK,

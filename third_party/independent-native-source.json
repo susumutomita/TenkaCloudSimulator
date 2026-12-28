@@ -36,11 +36,12 @@
     },
     {
       "path": "internal/aws/cloudwatch_logs_store.go",
-      "sha256": "e680a0ad44291cc8b76a97fd155a0e4f028e01ec1d6c4b4d5cbbc76ce2d93d9c",
+      "sha256": "4b6cf2250dba4c899818cfd603b208133cf1b7700d7f8de2b87338cd7918f45f",
       "status": "accepted",
       "historicalManifest": "third_party/kumo-cloudwatch-logs.json",
       "publicReferences": [
         "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html",
         "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/Welcome.html"
       ]
     },

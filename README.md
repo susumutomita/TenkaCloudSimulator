@@ -341,11 +341,11 @@ def lambda_handler(event, context):
 
 Tail is **off by default**. For the API, explicitly send `X-Amz-Log-Type: Tail`
 with synchronous Invoke; `X-Amz-Log-Result` contains base64-encoded output,
-up to the last **4 KiB**. Logs can contain sensitive values. There is no
-CloudWatch delivery or persistent history; stdout then stderr is not chronological
-interleaving. Tail uses the existing `lambda:InvokeFunction` permission.
+up to the last **4 KiB**. Logs can contain sensitive values. Every run also writes
+its output to [CloudWatch Logs](docs/cloudwatch-logs.md#lambda-functions); stdout then
+stderr is not chronological interleaving. Tail uses the existing `lambda:InvokeFunction` permission.
 
-Python 3.12 only, 128 MiB guest memory, 1–30 second timeout, and no arbitrary
+Python 3.12 only, 128 MiB guest memory, 1–60 second timeout, and no arbitrary
 network access. The empty role is enough for this example; S3/SSM calls need
 explicit role permissions. See [Lambda APIs, ZIP limits and SDK bridge](docs/lambda.md).
 
@@ -366,8 +366,10 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   S3 saves a bucket default storage class (`STANDARD` or `INTELLIGENT_TIERING`)
   that later `PutObject` and `CreateMultipartUpload` writes without
   `x-amz-storage-class` inherit; an explicit class of either kind wins. The class
-  is a saved label: lifecycle, access tiers and pricing are not simulated, and
-  archive classes and restore remain unsupported.
+  is a saved label: access tiers and pricing are not simulated, and archive
+  classes and restore remain unsupported. A
+  [lifecycle rule](docs/s3.md#ライフサイクルルール) removes objects under a prefix
+  after a number of days.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
   An AWS SDK works with its default checksum settings: the checksum, user metadata
@@ -382,7 +384,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md)
   ([view the saved deployment for a REST stage](docs/apigateway.md#console-and-evidence)),
   [SQS](docs/sqs.md), [SNS](docs/sns.md) ([Standard topic creation in the console](docs/sns.md#standard-topics-in-the-console), local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
-  [CloudWatch Logs](docs/cloudwatch-logs.md), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
+  [CloudWatch Logs](docs/cloudwatch-logs.md) with retention and the [output of Lambda functions](docs/cloudwatch-logs.md#lambda-functions), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
   A Lambda function can have a public [function URL](docs/lambda.md#関数url) without API Gateway: create it with the SDK or `AWS::Lambda::Url`, grant everyone its two actions, and call it on the simulator's own port.
   When a REST stage passes `/feed/` to a Lambda proxy through `/{proxy+}`, the function receives `feed/` in `pathParameters.proxy`. This also applies to [calls from another Lambda](docs/lambda.md#関数内http).
 - [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.

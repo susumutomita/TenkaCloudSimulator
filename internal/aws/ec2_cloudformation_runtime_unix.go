@@ -117,12 +117,8 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 		return nil, errGuestLease
 	}
 	p := resource.Properties
-	for key := range p {
-		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
-		default:
-			return nil, fmt.Errorf("unsupported EC2 instance property %s", key)
-		}
+	if err := checkInstanceProperties(p); err != nil {
+		return nil, err
 	}
 	str := func(key string) (string, error) {
 		s, ok := p[key].(string)
@@ -472,6 +468,16 @@ func (r *EC2InstanceRuntime) Seal(ctx context.Context, region, stackID, instance
 	}
 	return errors.Join(journalErr, ErrEC2GuestAttachmentPending)
 }
+
+// reserved reports whether a launch of the instance got as far as a machine needs.
+func (r *EC2InstanceRuntime) reserved(instance string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.retained[instance] != nil
+}
+
+// WaitCleanup returns nil when no process of the instance exists any more, or
+// when its launch ended without one.
 func (r *EC2InstanceRuntime) WaitCleanup(ctx context.Context, region, stackID, instance string) error {
 	_ = r.Seal(ctx, region, stackID, instance)
 	r.mu.Lock()
@@ -492,13 +498,16 @@ func (r *EC2InstanceRuntime) WaitCleanup(ctx context.Context, region, stackID, i
 		return receipt.WaitCleanup(ctx)
 	}
 	if backend == nil {
-		return ErrEC2GuestAttachmentPending
+		return nil
 	}
 	backend.mu.Lock()
-	process := backend.process
+	process, running := backend.process, backend.running
 	backend.mu.Unlock()
-	if process == nil {
+	switch {
+	case running:
 		return ErrEC2GuestAttachmentPending
+	case process == nil:
+		return nil // Its start keeps every process that it may have made.
 	}
 	return process.WaitCleanup(ctx)
 }

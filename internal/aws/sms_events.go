@@ -47,7 +47,7 @@ func (s *CloudWatchLogsStore) putRoleEvent(ctx context.Context, tx *sql.Tx, regi
 		}
 	}
 	now := s.now().UnixMilli()
-	plan, err := planLogsIngest([]LogsInputEvent{{Timestamp: now, Message: event}}, now)
+	plan, err := planLogsIngest([]LogsInputEvent{{Timestamp: now, Message: event}}, now, 0)
 	if err == nil {
 		err = s.ingestTx(ctx, tx, region, group, stream, plan, now)
 	}

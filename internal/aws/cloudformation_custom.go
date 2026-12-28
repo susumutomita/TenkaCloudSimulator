@@ -86,29 +86,53 @@ func (record *StackRecord) know(value any, values stackValues) (err error) {
 	return err
 }
 
-// checkStackCustomUse refuses the compositions that the simulator cannot order:
-// native resources are created together, before any function runs.
+// checkStackCustomUse refuses the compositions that the simulator cannot order.
+// It creates the native resources together, then runs the functions one after the
+// other, and starts the instance last.
 func checkStackCustomUse(resources map[string]any) error {
 	custom := func(key string) bool { return stackCustomKind(stringValue(object(resources[key])["Type"])) }
 	keys := slices.Sorted(maps.Keys(resources))
 	if !slices.ContainsFunc(keys, custom) {
 		return nil
 	}
+	needs := map[string]map[string]bool{}
 	for _, key := range keys {
-		if custom(key) {
-			continue
-		}
-		raw := object(resources[key])
-		if raw["Type"] == "AWS::EC2::Instance" {
-			return errors.New("A stack with a custom resource cannot declare AWS::EC2::Instance in the simulator.")
-		}
-		needs, err := stackDependencies(raw, resources)
-		if err != nil {
+		var err error
+		if needs[key], err = stackDependencies(object(resources[key]), resources); err != nil {
 			return err
 		}
-		for _, name := range slices.Sorted(maps.Keys(needs)) {
+	}
+	seen := map[string]bool{} // resources that do not need the instance
+	var needsInstance func(string) bool
+	needsInstance = func(key string) bool {
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+		for name := range needs[key] {
+			if object(resources[name])["Type"] == "AWS::EC2::Instance" || needsInstance(name) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, key := range keys {
+		raw := object(resources[key])
+		switch {
+		case custom(key):
+			if needsInstance(key) {
+				return fmt.Errorf("The custom resource %s needs the instance. In the simulator an AWS::EC2::Instance starts after all custom resources of its stack.", key)
+			}
+			continue
+		case raw["Type"] == "AWS::EC2::Instance":
+			if usesStackCustom(raw["Properties"], resources) {
+				return fmt.Errorf("%s uses a value of a custom resource. In the simulator an instance can only wait for a custom resource, with DependsOn.", key)
+			}
+			continue
+		}
+		for _, name := range slices.Sorted(maps.Keys(needs[key])) {
 			if custom(name) {
-				return fmt.Errorf("%s depends on the custom resource %s. In the simulator only other custom resources and Outputs can use a custom resource.", key, name)
+				return fmt.Errorf("%s depends on the custom resource %s. In the simulator only other custom resources, an instance and Outputs can use a custom resource.", key, name)
 			}
 		}
 	}

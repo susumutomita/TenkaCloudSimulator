@@ -70,7 +70,7 @@ The simulator ignores trailing slashes when choosing a deployed route. Once a te
 | `/files/{rest+}` | `/files/` | No match |
 | `/files/{id}` | `/files/42/` | `id` is `42` |
 
-The function executes in the fixed CPython/WASI sandbox with its saved execution role and the existing bounded S3/SSM bridge. The provider does not call a user-selected URL or grant a guest-selected identity. Function code, service resource permission and execution-role trust are captured in one database transaction before execution. Integration execution has a 29-second deadline. Function timeout and sandbox limits still apply.
+The function executes in the fixed CPython/WASI sandbox with its saved execution role and the existing bounded S3/SSM bridge. The provider does not call a user-selected URL or grant a guest-selected identity. Function code, service resource permission and execution-role trust are captured in one database transaction before execution. Integration execution has a 29-second deadline. A function that is still running then is stopped, unlike on AWS, and [its log](cloudwatch-logs.md) says so. Function timeout and sandbox limits still apply.
 
 ## Resource permissions and safe responses
 

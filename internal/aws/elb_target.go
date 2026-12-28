@@ -27,9 +27,9 @@ import (
 const elbEventBytes = apirouting.MaxProxyEventBytes
 
 // Runtime initialization is bounded to two minutes by LambdaStore.runner;
-// execution (including slot admission) is bounded to at most thirty seconds.
+// execution (including slot admission) is bounded by pythonruntime.MaxTimeout.
 // Keep the HTTP response writable for a short grace after that overall budget.
-const elbInvocationBudget = 2*time.Minute + 30*time.Second
+const elbInvocationBudget = 2*time.Minute + pythonruntime.MaxTimeout
 const elbResponseGrace = 10 * time.Second
 
 var (
@@ -315,7 +315,7 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 	}
 	run := g.savedInvocation(saved, event, timeout)
 	run.Answer, run.Background = bounds.answer, bounds.background
-	result, err := runner.Run(guest, run)
+	result, err := g.runFunction(guest, runner, saved, run)
 	if errors.Is(err, pythonruntime.ErrAnswer) || err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return none, errELBTargetTimeout // The caller's limit, not the function's own timeout.
 	}
@@ -343,7 +343,10 @@ func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (
 
 // savedInvocation runs a saved function under its own execution role.
 func (g *Gateway) savedInvocation(saved LambdaFunction, event []byte, timeout time.Duration) pythonruntime.Invocation {
-	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name)}, Timeout: timeout}
+	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Timeout: timeout, Context: map[string]string{
+		"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name), "memory_limit_in_mb": "128",
+		"aws_request_id": functionRequestID(), "log_group_name": functionLogGroup(saved), "log_stream_name": functionLogStream(saved, time.Now()),
+	}}
 }
 
 func elbPlainError(w http.ResponseWriter, status int, reason string) {
@@ -482,7 +485,7 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	return g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event, answer)
 }
 
-// lambdaAnswerDeadline bounds one function behind an HTTP address, and keeps the
+// lambdaAnswerDeadline bounds one function that an HTTP request waits for, and keeps the
 // connection writable until its answer or its refusal is out. The limit of the
 // server is shorter than the start of the interpreter and one invocation.
 func lambdaAnswerDeadline(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, error) {

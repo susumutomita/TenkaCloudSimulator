@@ -99,6 +99,7 @@ func TestEC2InstancePrepareRefusesUnboundedProperties(t *testing.T) {
 	}
 	small := runtimeResource("Profile")
 	small.Properties["InstanceType"] = "t3.small"
+	small.Properties["NetworkInterfaces"] = []any{map[string]any{"AssociatePublicIpAddress": true}} // what the template leaves of it
 	if _, e = r.Prepare(ctx, stack, small); e != nil {
 		t.Fatal(e)
 	}
@@ -231,12 +232,17 @@ func TestEC2InstanceRuntimeSealRequiresTheRetainedOwner(t *testing.T) {
 		t.Fatal("in-flight launch reported settled before it finished", e)
 	}
 	close(r.retained["i-retained"].done)
-	if e = r.WaitCleanup(ctx, b.owner.Region, b.owner.Deployment, "i-retained"); !errors.Is(e, ErrEC2GuestAttachmentPending) {
-		t.Fatal("launch without a backend reported clean", e)
+	if e = r.WaitCleanup(ctx, b.owner.Region, b.owner.Deployment, "i-retained"); e != nil {
+		t.Fatal("a launch that ended before its machine cannot be removed", e)
 	}
 	r.retained["i-retained"].backend = b
+	b.running = true
 	if e = r.WaitCleanup(ctx, b.owner.Region, b.owner.Deployment, "i-retained"); !errors.Is(e, ErrEC2GuestAttachmentPending) {
-		t.Fatal("backend without a process reported clean", e)
+		t.Fatal("a backend at work reported clean", e)
+	}
+	b.running = false
+	if e = r.WaitCleanup(ctx, b.owner.Region, b.owner.Deployment, "i-retained"); e != nil {
+		t.Fatal("a start without a process cannot be removed", e)
 	}
 	stuck, cancelStuck := context.WithCancel(ctx)
 	cancelStuck()
@@ -270,4 +276,41 @@ func TestInstanceNICDescriptorRequiresIPv4SubnetAndGateway(t *testing.T) {
 			t.Fatalf("invalid network %+v accepted", s)
 		}
 	}
+}
+
+// A launch can fail before a machine exists. The real runtime proves that, so the
+// stack rolls back and nothing stays behind.
+func TestStackWithoutAMachineRollsBack(t *testing.T) {
+	b, _, _, _, _, _, ctx := vmBackendFixture(t)
+	configure := func(t *testing.T, directory string) (*customInstance, *EC2InstanceRuntime) {
+		i := &customInstance{customStacks: newCustomStacks(t, ":memory:")}
+		db := i.g.Store.Database()
+		network, err := NewEC2NetworkStore(db)
+		i.check(err)
+		r, err := NewEC2InstanceRuntime(db, network, EC2InstanceRuntimeConfig{Lifetime: ctx, Bundle: b.bundle, Layout: b.layout, Directory: directory, ImageIDs: []string{"ami-local"}, OnReady: func(*EC2VMProbeLaunch) error { return nil }})
+		i.check(err)
+		i.check(i.g.Stacks.ConfigureInstanceRuntime(r))
+		i.id = i.createFrom(customInstanceTemplate, "both", "none", "60").ID
+		return i, r
+	}
+	for name, directory := range map[string]string{"the emulator is no program": b.directory, "no directory": b.directory + "/missing"} {
+		t.Run(name, func(t *testing.T) {
+			i, r := configure(t, directory)
+			if saved := i.drive(stackRun{}, "SUCCESS"); saved.Status != "ROLLBACK_COMPLETE" || len(saved.Resources) != 0 {
+				t.Error(saved.Status, saved.StatusReason, i.statuses(i.id, "Node"))
+			}
+			i.check(r.Shutdown(ctx))
+		})
+	}
+	// DeleteStack cancels a launch that has reserved nothing yet.
+	i, _ := configure(t, b.directory)
+	value, _ := i.g.Stacks.instanceAttempts.Load(i.id)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := value.(*stackInstanceAttempt).attempt.Launch(cancelled); err == nil {
+		t.Fatal("a cancelled launch succeeded")
+	}
+	record, err := stackByID(ctx, i.g.Store.Database(), i.id)
+	i.check(err)
+	i.check(i.g.Stacks.sealStackInstance(ctx, *record))
 }

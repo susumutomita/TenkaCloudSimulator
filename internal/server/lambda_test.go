@@ -131,7 +131,7 @@ func TestLambdaValidationAndServiceDispatch(t *testing.T) {
 	s := instance(t)
 	lambdaRole(t, s)
 	source := "def handler(event, context): return {}"
-	for _, change := range []func(map[string]any){func(m map[string]any) { m["FunctionName"] = "bad/name" }, func(m map[string]any) { m["Runtime"] = "nodejs24.x" }, func(m map[string]any) { m["Role"] = "arn:aws:iam::123456789012:role/executor" }, func(m map[string]any) { m["Role"] = "arn:aws:iam::000000000000:role/missing" }, func(m map[string]any) { m["MemorySize"] = 256 }, func(m map[string]any) { m["Timeout"] = 0 }, func(m map[string]any) { m["Timeout"] = 31 }, func(m map[string]any) { m["PackageType"] = "Image" }, func(m map[string]any) { m["Code"] = map[string]string{"S3Bucket": "not-fetched"} }, func(m map[string]any) { m["Code"] = map[string]string{"ZipFile": "not-base64"} }, func(m map[string]any) { m["Description"] = strings.Repeat("x", 257) }, func(m map[string]any) {
+	for _, change := range []func(map[string]any){func(m map[string]any) { m["FunctionName"] = "bad/name" }, func(m map[string]any) { m["Runtime"] = "nodejs24.x" }, func(m map[string]any) { m["Role"] = "arn:aws:iam::123456789012:role/executor" }, func(m map[string]any) { m["Role"] = "arn:aws:iam::000000000000:role/missing" }, func(m map[string]any) { m["MemorySize"] = 256 }, func(m map[string]any) { m["Timeout"] = 0 }, func(m map[string]any) { m["Timeout"] = 61 }, func(m map[string]any) { m["PackageType"] = "Image" }, func(m map[string]any) { m["Code"] = map[string]string{"S3Bucket": "not-fetched"} }, func(m map[string]any) { m["Code"] = map[string]string{"ZipFile": "not-base64"} }, func(m map[string]any) { m["Description"] = strings.Repeat("x", 257) }, func(m map[string]any) {
 		m["Environment"] = map[string]any{"Variables": map[string]string{"BAD=KEY": "x"}}
 	}, func(m map[string]any) {
 		m["Environment"] = map[string]any{"Variables": map[string]string{"TOO_LONG": strings.Repeat("x", 4097)}}
@@ -140,7 +140,9 @@ func TestLambdaValidationAndServiceDispatch(t *testing.T) {
 		change(input)
 		lambdaCall(t, s, "POST", functionRoot, input, 400, nil)
 	}
-	lambdaCall(t, s, "POST", functionRoot, lambdaInput(t, "sample", source), 201, nil)
+	sample := lambdaInput(t, "sample", source)
+	sample["Timeout"] = 60
+	lambdaCall(t, s, "POST", functionRoot, sample, 201, nil)
 	defaults := lambdaInput(t, "defaults", source)
 	delete(defaults, "Timeout")
 	delete(defaults, "Environment")
@@ -311,7 +313,7 @@ func TestLambdaLogTailCapabilitiesPreserveInstanceProfiles(t *testing.T) {
 	for key, want := range map[string]any{
 		"request": "explicit synchronous LogType=Tail only", "maxBytes": float64(4096),
 		"encoding": "base64 of raw bytes; UTF-8 may be split", "ordering": "stdout then stderr, not interleaved",
-		"internalFrames": false, "cloudWatchDelivery": false, "persistence": false,
+		"internalFrames": false, "cloudWatchDelivery": true, "persistence": false,
 	} {
 		if got, present := tail[key]; !present || got != want {
 			t.Errorf("Lambda tail capability %s = %v (present=%v), want %v", key, got, present, want)
