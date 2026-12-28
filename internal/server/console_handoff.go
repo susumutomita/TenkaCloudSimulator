@@ -164,6 +164,7 @@ func (a *Access) pruneConsoleSessions(now time.Time) {
 	}
 	for key, s := range a.boundBrowsers {
 		if !now.Before(s.expires) {
+			s.cancel() // Also for a longer sign-in that this one replaced.
 			delete(a.boundBrowsers, key)
 		}
 	}
@@ -247,6 +248,7 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 		return r, "", false, false
 	}
 	if !a.now().Before(session.expires) {
+		session.cancel()
 		a.mu.Lock()
 		delete(a.boundBrowsers, key)
 		a.mu.Unlock()
