@@ -134,8 +134,9 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 	var p iamManagedRecord
 	name, e := iamManagedARNName(arn)
 	pin, builtin := iamBuiltinByARN(arn)
+	path := "/"
 	if builtin {
-		name, e = pin.key, nil
+		name, path, e = pin.key, pin.path, nil
 	}
 	if e != nil {
 		return p, e
@@ -160,7 +161,7 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 		return p, iamManagedBad()
 	}
 	p.UpdateDate, e = time.Parse(time.RFC3339Nano, updated)
-	if e != nil || deleted != 0 || !(iamManagedName.MatchString(p.PolicyName) || builtin && p.PolicyName == pin.key) || !iamManagedID.MatchString(p.PolicyID) || p.Path != "/" || !iamManagedText(p.Description, 1000) || p.UpdateDate.Before(p.CreateDate) || p.defaultNumber < 1 || p.next <= p.defaultNumber {
+	if e != nil || deleted != 0 || !(iamManagedName.MatchString(p.PolicyName) || builtin && p.PolicyName == pin.key) || !iamManagedID.MatchString(p.PolicyID) || p.Path != path || !iamManagedText(p.Description, 1000) || p.UpdateDate.Before(p.CreateDate) || p.defaultNumber < 1 || p.next <= p.defaultNumber {
 		return p, iamManagedBad()
 	}
 	rows, e := tx.QueryContext(ctx, `SELECT version_number,document,created FROM aws_iam_managed_policy_versions WHERE policy_name=? AND policy_id=? ORDER BY version_number`, p.PolicyName, p.PolicyID)

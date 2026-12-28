@@ -422,6 +422,8 @@ Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licenses
 
 API Gateway REST の外部入口と Lambda 内の HTTP 呼び出しは、同じデプロイ済みルートを選ぶ。末尾の `/` は選択時のセグメント数に含めず、`{proxy+}` のように残りのパスを受け取る変数にだけ、元の個数のまま渡す。`/files/{id}` に対する `/files/42/` の `id` は `42`、`/files/{rest+}` に対する `/files/a/b/` の `rest` は `a/b/` になる。[REST イベントの仕様](../apigateway.md#rest-proxy-paths)。
 
+[Lambda の関数 URL](../lambda.md#関数url)は、関数の行を外部キーで参照する SQLite の1行である。関数を消すと URL も消える。AWS と同じ形の URL を返すが、応答するのはシミュレーター自身のポートの `/_lambda-url/{region}/{id}/` だけで、通常のローカル認証も要る。URL、resource policy、関数、実行ロールを確かめてから、他のローカルのサービスと同じ処理で関数を実行する。resource policy の `Principal: "*"` は、関数 URL に限った2つの許可だけを受け付ける。署名を検証しない `AWS_IAM` は、認可を装わないように作成時に拒否する。
+
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 
 [AWS Auto Scaling Plans のコンソール](../autoscaling-plans.md)は選択リージョンの共有 JSON API でプランを作成し、既存の DynamoDB テーブルに対する読み込みまたは書き込みの容量範囲を更新する。プラン状態は Scaling Plans から、実際の両方の容量は DynamoDB DescribeTable から読み戻す。プランの削除後もテーブルと容量は維持される。

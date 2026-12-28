@@ -199,6 +199,13 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			} else {
 				actions = []string{"lambda:AddPermission"}
 			}
+		case stackLambdaURL:
+			resource = r.PhysicalID
+			if deleting {
+				actions = []string{"lambda:DeleteFunctionUrlConfig"}
+			} else {
+				actions = []string{"lambda:CreateFunctionUrlConfig"}
+			}
 		case stackWebACL, stackWebACLAssociation:
 			if err := stackWAFPermissions(r, deleting, authorize); err != nil {
 				return err

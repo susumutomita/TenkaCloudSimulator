@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -13,10 +14,31 @@ import (
 )
 
 type LambdaPermissionStore struct{ db *sql.DB }
+
+// LambdaPrincipal is one service, or everyone, which a policy writes as "*".
+type LambdaPrincipal map[string]string
+
+var everyone = LambdaPrincipal{"AWS": "*"}
+
+func (p LambdaPrincipal) MarshalJSON() ([]byte, error) {
+	if p["AWS"] == "*" {
+		return []byte(`"*"`), nil
+	}
+	return json.Marshal(map[string]string(p))
+}
+
+func (p *LambdaPrincipal) UnmarshalJSON(data []byte) error {
+	if string(data) == `"*"` {
+		*p = everyone
+		return nil
+	}
+	return json.Unmarshal(data, (*map[string]string)(p))
+}
+
 type LambdaResourceStatement struct {
 	Sid       string                       `json:"Sid"`
 	Effect    string                       `json:"Effect"`
-	Principal map[string]string            `json:"Principal"`
+	Principal LambdaPrincipal              `json:"Principal"`
 	Action    string                       `json:"Action"`
 	Resource  string                       `json:"Resource"`
 	Condition map[string]map[string]string `json:"Condition"`
@@ -79,22 +101,62 @@ func (s *LambdaPermissionStore) Policy(ctx context.Context, region, name string)
 	return lambdaPolicyRead(ctx, s.db, region, name)
 }
 func (s *LambdaPermissionStore) Add(ctx context.Context, region, name, sid, principal, action, source, revision string) (LambdaResourceStatement, error) {
+	return s.add(ctx, region, name, sid, lambdaGrant{Principal: principal, Action: action, SourceARN: source}, revision)
+}
+func (s *LambdaPermissionStore) add(ctx context.Context, region, name, sid string, grant lambdaGrant, revision string) (LambdaResourceStatement, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return LambdaResourceStatement{}, err
 	}
 	defer tx.Rollback()
-	result, err := addTx(ctx, tx, region, name, sid, principal, action, source, revision)
+	result, err := addTx(ctx, tx, region, name, sid, grant, revision)
 	if err != nil {
 		return LambdaResourceStatement{}, err
 	}
 	return result, tx.Commit()
 }
-func addTx(ctx context.Context, tx *sql.Tx, region, name, sid, principal, action, source, revision string) (LambdaResourceStatement, error) {
-	var err error
-	local := lambdaServiceSources[principal]
-	if !lambdaStatementID.MatchString(sid) || local == nil || !local(region, source) || action != "lambda:InvokeFunction" {
-		return LambdaResourceStatement{}, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway, Elastic Load Balancing target group, VPC Lattice target group or AWS IoT rule SourceArn and InvokeFunction permission.")
+
+// lambdaGrant is what a statement lets one principal do with a function.
+type lambdaGrant struct {
+	Principal, Action, SourceARN, FunctionURLAuthType string
+	InvokedViaFunctionURL                             bool
+}
+
+// statement admits two kinds of grant: a service invokes the function for one
+// local source, or everyone uses the URL of the function. A public URL needs a
+// statement for each of its two actions.
+// https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html
+func (g lambdaGrant) statement(region, name, sid string) (LambdaResourceStatement, error) {
+	statement := LambdaResourceStatement{Sid: sid, Effect: "Allow", Action: g.Action, Resource: lambdaARN(region, name), Condition: map[string]map[string]string{}}
+	if !lambdaStatementID.MatchString(sid) {
+		return statement, apiFailure("InvalidParameterValueException", "Use a statement ID of 1 to 100 letters, digits, hyphens and underscores.")
+	}
+	if g.Principal == "*" {
+		if g.SourceARN != "" || g.FunctionURLAuthType != "" && g.FunctionURLAuthType != "NONE" ||
+			!(g.Action == "lambda:InvokeFunctionUrl" && g.FunctionURLAuthType == "NONE" && !g.InvokedViaFunctionURL || g.Action == "lambda:InvokeFunction" && g.InvokedViaFunctionURL) {
+			return statement, apiFailure("InvalidParameterValueException", "Everyone may only use a function URL: lambda:InvokeFunctionUrl with FunctionUrlAuthType NONE, or lambda:InvokeFunction with InvokedViaFunctionUrl.")
+		}
+		statement.Principal = everyone
+		if g.FunctionURLAuthType != "" {
+			statement.Condition["StringEquals"] = map[string]string{"lambda:FunctionUrlAuthType": g.FunctionURLAuthType}
+		}
+		if g.InvokedViaFunctionURL {
+			statement.Condition["Bool"] = map[string]string{"lambda:InvokedViaFunctionUrl": "true"}
+		}
+		return statement, nil
+	}
+	local := lambdaServiceSources[g.Principal]
+	if local == nil || !local(region, g.SourceARN) || g.Action != "lambda:InvokeFunction" || g.FunctionURLAuthType != "" || g.InvokedViaFunctionURL {
+		return statement, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway, Elastic Load Balancing target group, VPC Lattice target group or AWS IoT rule SourceArn and InvokeFunction permission.")
+	}
+	statement.Principal = LambdaPrincipal{"Service": g.Principal}
+	statement.Condition["ArnLike"] = map[string]string{"AWS:SourceArn": g.SourceARN}
+	return statement, nil
+}
+func addTx(ctx context.Context, tx *sql.Tx, region, name, sid string, grant lambdaGrant, revision string) (LambdaResourceStatement, error) {
+	statement, err := grant.statement(region, name, sid)
+	if err != nil {
+		return LambdaResourceStatement{}, err
 	}
 	policy, current, err := lambdaPolicyRead(ctx, tx, region, name)
 	if err != nil {
@@ -111,7 +173,6 @@ func addTx(ctx context.Context, tx *sql.Tx, region, name, sid, principal, action
 	if len(policy.Statement) >= 20 {
 		return LambdaResourceStatement{}, apiFailure("PolicyLengthExceededException", "Local resource policy supports at most20statements.")
 	}
-	statement := LambdaResourceStatement{Sid: sid, Effect: "Allow", Principal: map[string]string{"Service": principal}, Action: action, Resource: lambdaARN(region, name), Condition: map[string]map[string]string{"ArnLike": {"AWS:SourceArn": source}}}
 	policy.Statement = append(policy.Statement, statement)
 	data, _ := json.Marshal(policy)
 	if len(data) > 20<<10 {
@@ -203,6 +264,16 @@ func lambdaPolicyAllows(policy LambdaResourcePolicy, region, name, principal, so
 		}
 	}
 	return false
+}
+
+// lambdaPolicyAllowsURL reports whether everyone may use the URL of the function.
+func lambdaPolicyAllowsURL(policy LambdaResourcePolicy, region, name string) bool {
+	allowed := func(action string) bool {
+		return slices.ContainsFunc(policy.Statement, func(s LambdaResourceStatement) bool {
+			return s.Effect == "Allow" && s.Principal["AWS"] == "*" && s.Action == action && s.Resource == lambdaARN(region, name)
+		})
+	}
+	return allowed("lambda:InvokeFunctionUrl") && allowed("lambda:InvokeFunction")
 }
 
 // lambdaPolicyAllowsELB requires an exact concrete target group source and a

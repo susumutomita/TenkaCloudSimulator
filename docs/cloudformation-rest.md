@@ -95,7 +95,8 @@ remain supported. This slice adds exactly:
 | AWS::ApiGateway::Method | NONE, supported HTTP method, optional greedy-proxy binding, POST AWS_PROXY local Lambda integration; no API keys |
 | AWS::ApiGateway::Deployment | RestApiId/Description; explicit DependsOn on methods; immutable snapshot |
 | AWS::ApiGateway::Stage | RestApiId/DeploymentId/StageName/Variables; Ref gives stage name |
-| AWS::Lambda::Permission | Local function name/ARN, lambda:InvokeFunction, apigateway.amazonaws.com, bounded same-region/account execute-api SourceArn |
+| AWS::Lambda::Permission | Local function name/ARN and the same grants as [AddPermission](apigateway.md#resource-permissions-and-safe-responses): a local service with its bounded SourceArn, or everyone for a function URL |
+| AWS::Lambda::Url | TargetFunctionArn, AuthType NONE, InvokeMode BUFFERED; Ref and GetAtt FunctionArn give the function ARN, GetAtt FunctionUrl the [URL](lambda.md#関数url) |
 
 Native API/CFN use the same transaction-aware primitives and SQLite rows. Create
 is atomic; cleanup runs in reverse dependency order. API children must belong to
@@ -106,8 +107,9 @@ unsupported fields fails rather than producing a partially represented resource.
 Per-row fingerprints protect native drift: changed/new/unowned API rows block
 DeleteStack; already removed unchanged owned rows do not strand cleanup. A
 missing stack grant may be cleaned up without deleting another statement added
-to the same function policy. An altered replacement grant is preserved and blocks
-cleanup. Store/SQL read failures are not interpreted as missing resources.
+to the same function policy. An altered replacement grant, or another function URL in
+place of the one of the stack, is preserved and blocks cleanup. Store/SQL read
+failures are not interpreted as missing resources.
 
 The caller still needs cloudformation actions and underlying API Gateway
 POST/PUT/DELETE, Lambda AddPermission/RemovePermission, Lambda Create/Delete,
@@ -120,7 +122,7 @@ instance profile; persisted legacy records are never migrated. The bounded
 new zero-inline service-trust roles and AWS::IAM::InstanceProfile with Ref/Arn.
 Native compositions share IAM GetRole/ListRoles/GetInstanceProfile state;
 legacy identities remain absent from those native views. Native compositions can
-attach the exact pinned AmazonSSMManagedInstanceCore v2 builtin; legacy references
+attach one of the [pinned builtins](iam-ssm-managed-policy.md); legacy references
 remain metadata-only. No general AWS-managed policy catalog is provided.
 API Gateway, Lambda and SSM resources continue to
 share their actual native SQLite state and existing console views.

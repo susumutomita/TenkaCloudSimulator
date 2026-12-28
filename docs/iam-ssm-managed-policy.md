@@ -1,12 +1,12 @@
 # Pinned AmazonSSMManagedInstanceCore policy
 
-This increment supports exactly
-`arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore` through native IAM
+The simulator supports `arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore` and
+[two other AWS-managed policies](#the-other-pins) through native IAM
 GetPolicy, GetPolicyVersion, ListPolicyVersions, AttachRolePolicy,
 DetachRolePolicy and ListAttachedRolePolicies. It is not an AWS policy catalog.
 ListPolicies continues to require Scope=Local and returns customer policies only;
 AWS/All/default scope, user/group attachments and other AWS-managed ARNs remain
-unsupported. The two legacy CFN metadata-only ARNs are unchanged.
+unsupported. A CFN role with an inline policy still keeps its legacy metadata-only ARNs.
 
 ## Source and immutable pin
 
@@ -28,6 +28,16 @@ service APIs. The remaining 23 action strings do not implement or enable their
 APIs. GetParametersByPath, PutParameter, SendCommand and StartSession are not
 granted by this document. Missing APIs still return explicit unsupported errors.
 Inline/customer-managed explicit Deny retains priority over builtin Allow.
+
+## The other pins
+
+`CloudWatchLambdaInsightsExecutionRolePolicy` v1 and
+`service-role/AWSLambdaBasicExecutionRole` v1 follow the same rules. The second
+allows `logs:CreateLogGroup`, `logs:CreateLogStream` and `logs:PutLogEvents` on
+`*`; its path is `/service-role/`. A CloudFormation role without inline policies
+attaches it. A role with one inline policy keeps the established legacy form, in
+which this ARN is only metadata. Attaching it does not deliver the output of a
+function to CloudWatch Logs.
 
 ## State, compatibility and limits
 
@@ -57,7 +67,7 @@ Builtin storage does not grant roles permissions until attachment.
 
 The existing native CFN role selection is unchanged: active profile composition
 or a new zero-inline service-trust role. Such a role may request an empty managed
-list or exactly this one ARN. Unknown/empty ARN strings, duplicates, other
+list or exactly one pinned ARN. Unknown/empty ARN strings, duplicates, other
 policies and unsupported shapes are rejected. Legacy one-inline forms stay
 legacy; this change does not promote metadata into grants.
 

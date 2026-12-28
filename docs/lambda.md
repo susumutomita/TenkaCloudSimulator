@@ -10,10 +10,16 @@ LambdaのPython 3.12関数を、埋込CPython 3.12.16/WASIで実際に実行す�
 | --- | --- | --- |
 | CreateFunction | POST /2015-03-31/functions | lambda:CreateFunction + iam:PassRole |
 | ListFunctions | GET /2015-03-31/functions | lambda:ListFunctions on * |
+| GetFunction | GET /2015-03-31/functions/{name} | lambda:GetFunction |
 | GetFunctionConfiguration | GET /2015-03-31/functions/{name}/configuration | lambda:GetFunctionConfiguration |
 | UpdateFunctionCode | PUT /2015-03-31/functions/{name}/code | lambda:UpdateFunctionCode |
 | Invoke | POST /2015-03-31/functions/{name}/invocations | lambda:InvokeFunction |
 | DeleteFunction | DELETE /2015-03-31/functions/{name} | lambda:DeleteFunction |
+| AddPermission / GetPolicy | POST / GET /2015-03-31/functions/{name}/policy | lambda:AddPermission / lambda:GetPolicy |
+| RemovePermission | DELETE /2015-03-31/functions/{name}/policy/{StatementId} | lambda:RemovePermission |
+| CreateFunctionUrlConfig / GetFunctionUrlConfig / DeleteFunctionUrlConfig | POST / GET / DELETE /2021-10-31/functions/{name}/url | 同名の lambda: action |
+
+GetFunctionは`Configuration`と`Tags`を返す。ZIPをダウンロードする`Code.Location`は発行しないため、`Code`を返さない。resource policyで許可できる相手は、[API Gateway等のローカルのサービス](apigateway.md#resource-permissions-and-safe-responses)と、[関数URL](#関数url)を使う全員だけ。
 
 関数ARNはAWS形式の `arn:aws:lambda:<region>:000000000000:function:<name>`。native nameまたは同一region/accountの非修飾ARNを使用する。各関数の実ARNを評価し、Create/PassRoleは同一policy snapshotを使う。IAM trust/AssumeRoleの再現ではない。execution roleは既存local identityのみで、権限のないサービス接続を自動追加しない。
 
@@ -34,7 +40,7 @@ Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・res
 - 初回は固定interpreterをGo内でcompileする。待機は関数の実行時間とは別で、最大2分またはrequest/終了cancelまで。固定モジュールのJIT自体は終了後に後処理する場合があるが、終了処理は待たず、閉じたstoreへruntimeを公開しない。guestは終了後に開始しない。通常の実行ごとに独立したcold sandboxを作り、module globalsや/tmpのwarm保持は実装しない。
 - 標準ライブラリはソースで同梱しているため、そのままでは実行のたびに、importするモジュールのcompileが必要になる。そこでprocessごとに1回、よく使うモジュールを同じ固定interpreterのsandboxでbytecodeにし、読取専用のstdlibの`__pycache__`に加える。このsandboxに渡すのは標準ライブラリだけで、関数のcode・event・環境変数・資格情報は渡さない。印字の上限は8 MiBで、想定した名前のbytecode以外が1行でもあれば全体を使わない。準備（最大1分）は最初の関数の制限時間と重ならないよう、その関数が終わってから始める。関数の実行はこの準備を待たず、間に合わないとき・失敗したとき・一覧にないモジュールは、これまでどおりソースから読み込む。関数のcode自体と`requirements`等のモジュールは毎回compileする。
 - ホストfilesystem、process作成、socket、ホストenvironmentを渡さない。読取専用のstdlib・当該ZIPと固定のlocal SDK shimを提供する。日時は実時計、sleepは期限で中断できる相対時刻待機。外部native extension、ctypes/SSL、pip install、upstream boto3 package、任意networkは利用不可。
-- Versions/aliases、async/Event、CloudWatch Logsへの自動配送、client context、layers/images、VPC、KMS、resource policy/Function URL、source-download URL、UpdateFunctionConfiguration、GetFunction等は未対応。未知fieldsを黙って受理しない。
+- Versions/aliases、async/Event、CloudWatch Logsへの自動配送、client context、layers/images、VPC、KMS、source-download URL、UpdateFunctionConfiguration等は未対応。未知fieldsを黙って受理しない。
 
 CPythonは変更していない。WASIの絶対時刻poll非対応に合わせ、configureのclock_nanosleep検出を無効にして標準nanosleep fallbackを使用する。stdlibは517ファイルの選択subset。原文license、ソースcommentの権利表示、WASI libc/LLVM/SQLiteの通知と固定commit/hashを同梱する。[再構築](../tools/python/README.md)。
 
@@ -58,11 +64,26 @@ Test の「このテストのログ末尾を取得」を明示的に選ぶと、
 
 AWS::Lambda::FunctionのPython3.12/Code.ZipFile inline sourceに対応する。handlerはindex.function、memory128MiB、timeout1–30秒。FunctionName/Description/Role/Environment.Variables/TagsとRef/Arnを扱い、実ZIPをnative Lambdaと同じSQLiteへ保存する。S3 package/image/layers/architecture選択/versions/alias、UpdateStackは未対応。保存済みphysical IDを改名しない。
 
-CFN呼出者はStack操作に加えlambda:CreateFunction、実行roleのiam:PassRole、tag付きならlambda:TagResourceを必要とする。削除はlambda:DeleteFunctionを必要とする。execution roleは既存local identityまたは同stackで先行作成されたroleで、managed AWSLambdaBasicExecutionRole ARNはmetadataのみ。CloudWatchへの実通信や権限追加はない。関数内SDK bridgeは下記の許可操作に限定する。
+CFN呼出者はStack操作に加えlambda:CreateFunction、実行roleのiam:PassRole、tag付きならlambda:TagResourceを必要とする。削除はlambda:DeleteFunctionを必要とする。execution roleは既存local identityまたは同stackで先行作成されたroleで、managed AWSLambdaBasicExecutionRole ARNは、inline policyのないroleでは[固定したv1](iam-ssm-managed-policy.md)を付ける。inline policyを1つ持つ従来形式のroleではmetadataのみ。どちらもCloudWatch Logsへの自動配送はしない。関数内SDK bridgeは下記の許可操作に限定する。
 
 DependsOnのlogical ID文字列/配列とRef/GetAtt/Subを統合した順序で作成し、依存元から逆順に削除する。未知ID/型/cycleは変更前に拒否。function/code/role/stack/ownershipは単一transactionで保存・削除し、失敗時は全体rollback。Lambdaのclaim namespaceはlambda:<region>とし、未対応の古いreaderがrole fallbackで誤削除できないようにする。SQLiteを古い実行ファイルと共有・downgradeする運用はサポートしない。
 
 [公式Lambda CFN](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-lambda-function.html)、[DependsOnと削除順](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-dependson.html)を参照した限定実装。既存問題の実採点完了を意味しない。
+
+## 関数URL
+
+関数ごとに1つ、AWSと同じ形のURL`https://{id}.lambda-url.{region}.on.aws/`を作れる。AWSのドメインへは接続しない。同じ要求を、このシミュレーターの`/_lambda-url/{region}/{id}/{path}`へ、通常の`X-Simulator-Token`またはブラウザcookieを付けて送る。
+
+- 対応するのは`AuthType: NONE`と`InvokeMode: BUFFERED`だけ。署名を検証する`AWS_IAM`、`RESPONSE_STREAM`、`Cors`、alias、UpdateFunctionUrlConfig、ListFunctionUrlConfigsは拒否する。
+- 呼び出せるのは、関数のresource policyが全員（`Principal: "*"`）に2つのactionを許可している間だけ。`lambda:InvokeFunctionUrl`（`FunctionUrlAuthType: NONE`）と`lambda:InvokeFunction`（`InvokedViaFunctionUrl: true`）で、片方でも欠ければ403を返す。URLを作っても、これらの許可は自動では付かない。URL経由に限らない全員への許可は拒否する。
+- 関数はpayload format 2.0のeventを受け取る。同名のheaderとqueryは`,`でつなぐ。`text/*`、JSON、XML、JavaScript以外の本文はBase64にする。Cookie、`X-Simulator-*`、SigV4の`Authorization`は渡さない。
+- `statusCode`のないJSONを返すと、その全体が200の本文になる。`statusCode`を返す場合に使えるfieldは`headers`、`body`、`isBase64Encoded`、`cookies`で、それ以外や形の誤り、例外、timeoutは502になる。
+- 応答は[REST proxyと同じ制限](apigateway.md#resource-permissions-and-safe-responses)で返す。statusと本文は保つが、`Content-Type`は`application/octet-stream`の添付になり、`cookies`を含む大半のheaderは届かない。関数の出力を、consoleと同じoriginで動かさないため。eventと応答は256 KiBまで。
+- 関数を消すとURLも消える。作り直した同名の関数は、以前のURLも許可も引き継がない。存在しないURLはローカルのメッセージと404を返す。
+
+CloudFormationの`AWS::Lambda::Url`は`TargetFunctionArn`、`AuthType`、`InvokeMode`を受け付ける。`Ref`と`FunctionArn`は関数のARN、`FunctionUrl`はURLを返す。作成には`lambda:CreateFunctionUrlConfig`、削除には`lambda:DeleteFunctionUrlConfig`が要る。`AWS::Lambda::Permission`も同じ2つの許可を作れる。
+
+一次資料: [アクセス制御](https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html)、[要求と応答の形式](https://docs.aws.amazon.com/lambda/latest/dg/urls-invocation.html)、[CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-lambda-url.html)。実AWSとの比較は未実施。
 
 ## 関数内の限定ローカルSDK
 

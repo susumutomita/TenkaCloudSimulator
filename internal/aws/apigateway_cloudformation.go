@@ -13,7 +13,7 @@ import (
 )
 
 func stackAPIKind(kind string) bool {
-	return strings.HasPrefix(kind, "AWS::ApiGateway::") || kind == "AWS::Lambda::Permission"
+	return strings.HasPrefix(kind, "AWS::ApiGateway::") || kind == "AWS::Lambda::Permission" || kind == stackLambdaURL
 }
 func stackGeneratedID(stack, logical string) string {
 	sum := sha256.Sum256([]byte(stack + "\x00" + logical))
@@ -26,7 +26,8 @@ func compileStackAPI(region, stackID, logical, kind string, p map[string]any, at
 		"AWS::ApiGateway::Method":     {"RestApiId", "ResourceId", "HttpMethod", "AuthorizationType", "ApiKeyRequired", "RequestParameters", "Integration"},
 		"AWS::ApiGateway::Deployment": {"RestApiId", "Description"},
 		"AWS::ApiGateway::Stage":      {"RestApiId", "DeploymentId", "StageName", "Variables"},
-		"AWS::Lambda::Permission":     {"FunctionName", "Action", "Principal", "SourceArn"},
+		"AWS::Lambda::Permission":     {"FunctionName", "Action", "Principal", "SourceArn", "FunctionUrlAuthType", "InvokedViaFunctionUrl"},
+		stackLambdaURL:                {"TargetFunctionArn", "AuthType", "InvokeMode"},
 	}
 	allowed, ok := fields[kind]
 	if !ok {
@@ -95,11 +96,47 @@ func compileStackAPI(region, stackID, logical, kind string, p map[string]any, at
 		}
 	case "AWS::Lambda::Permission":
 		name := stackPermissionFunction(region, stringValue(p["FunctionName"]))
-		if !lambdaName.MatchString(name) || stringValue(p["Action"]) != "lambda:InvokeFunction" || stringValue(p["Principal"]) != "apigateway.amazonaws.com" || !localAPISource(region, stringValue(p["SourceArn"])) {
+		grant, err := stackLambdaGrant(p)
+		if err == nil {
+			_, err = grant.statement(region, name, id)
+		}
+		if err != nil || !lambdaName.MatchString(name) {
 			return "", fmt.Errorf("unsupported Lambda permission")
 		}
+	case stackLambdaURL:
+		name := stackPermissionFunction(region, stringValue(p["TargetFunctionArn"]))
+		if _, text := p["InvokeMode"].(string); !lambdaName.MatchString(name) || p["InvokeMode"] != nil && !text {
+			return "", fmt.Errorf("a function URL needs the unqualified name or ARN of a local function, and text properties")
+		}
+		if err := checkLambdaURL(stringValue(p["AuthType"]), stringValue(p["InvokeMode"])); err != nil {
+			return "", err
+		}
+		id = lambdaARN(region, name)
+		attrs[logical+".FunctionArn"] = id
+		attrs[logical+".FunctionUrl"] = LambdaURL{ID: stackLambdaURLID(stackID, logical), Region: region}.address()
 	}
 	return id, nil
+}
+
+const stackLambdaURL = "AWS::Lambda::Url"
+
+func stackLambdaURLID(stack, logical string) string {
+	sum := sha256.Sum256([]byte(stack + "\x00" + logical + "/url"))
+	return hex.EncodeToString(sum[:16])
+}
+func stackLambdaGrant(p map[string]any) (lambdaGrant, error) {
+	grant := lambdaGrant{Principal: stringValue(p["Principal"]), Action: stringValue(p["Action"]), SourceARN: stringValue(p["SourceArn"]), FunctionURLAuthType: stringValue(p["FunctionUrlAuthType"])}
+	for key, value := range p {
+		_, valid := value.(string)
+		if key == "InvokedViaFunctionUrl" {
+			grant.InvokedViaFunctionURL = value == true || value == "true"
+			valid = grant.InvokedViaFunctionURL || value == false || value == "false"
+		}
+		if !valid {
+			return grant, fmt.Errorf("invalid %s", key)
+		}
+	}
+	return grant, nil
 }
 func stackPermissionFunction(region, name string) string {
 	return strings.TrimPrefix(name, "arn:aws:lambda:"+region+":000000000000:function:")
@@ -194,7 +231,14 @@ func createStackAPI(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 		_, err = createStageTx(ctx, tx, record.Region, api, stringValue(p["StageName"]), stringValue(p["DeploymentId"]), variables)
 		return err
 	case "AWS::Lambda::Permission":
-		_, err := addTx(ctx, tx, record.Region, stackPermissionFunction(record.Region, stringValue(p["FunctionName"])), r.PhysicalID, stringValue(p["Principal"]), stringValue(p["Action"]), stringValue(p["SourceArn"]), "")
+		grant, err := stackLambdaGrant(p)
+		if err != nil {
+			return err
+		}
+		_, err = addTx(ctx, tx, record.Region, stackPermissionFunction(record.Region, stringValue(p["FunctionName"])), r.PhysicalID, grant, "")
+		return err
+	case stackLambdaURL:
+		_, err := createLambdaURLTx(ctx, tx, record.Region, stackPermissionFunction(record.Region, r.PhysicalID), stackLambdaURLID(record.ID, r.LogicalID))
 		return err
 	}
 	return fmt.Errorf("unsupported API resource")
@@ -202,7 +246,7 @@ func createStackAPI(ctx context.Context, tx *sql.Tx, record StackRecord, r Stack
 func deleteStackAPI(ctx context.Context, tx *sql.Tx, region string, r StackResource) error {
 	p := r.Properties
 	api := stringValue(p["RestApiId"])
-	if r.Type != "AWS::Lambda::Permission" {
+	if r.Type != "AWS::Lambda::Permission" && r.Type != stackLambdaURL {
 		parent := api
 		if r.Type == "AWS::ApiGateway::RestApi" {
 			parent = r.PhysicalID
@@ -244,12 +288,15 @@ func deleteStackAPI(ctx context.Context, tx *sql.Tx, region string, r StackResou
 			return nil
 		}
 		return err
+	case stackLambdaURL:
+		_, err := deleteLambdaURL(ctx, tx, region, stackPermissionFunction(region, r.PhysicalID))
+		return err
 	}
 	return fmt.Errorf("unsupported API resource")
 }
 
 func claimStackAPI(tx *sql.Tx, record StackRecord, r StackResource) error {
-	if r.Type != "AWS::ApiGateway::RestApi" && r.Type != "AWS::Lambda::Permission" {
+	if r.Type != "AWS::ApiGateway::RestApi" && r.Type != "AWS::Lambda::Permission" && r.Type != stackLambdaURL {
 		found := false
 		for _, parent := range record.Resources {
 			if parent.Type == "AWS::ApiGateway::RestApi" && parent.PhysicalID == stringValue(r.Properties["RestApiId"]) {
@@ -261,7 +308,7 @@ func claimStackAPI(tx *sql.Tx, record StackRecord, r StackResource) error {
 		}
 	}
 	_, err := tx.Exec("INSERT INTO aws_cfn_ownership VALUES(?,?,?,?)", stackResourceNamespace(record.Region, r.Type), r.Type, r.PhysicalID, record.ID)
-	return err
+	return stackConflict(err, "Resource belongs to an existing stack, including drifted resources.")
 }
 func stackAPIPermissionARN(region string, r StackResource, deleting bool) string {
 	path := "/restapis"
@@ -329,6 +376,17 @@ func stackAPIHash(tx *sql.Tx, region string, r StackResource) (string, error) {
 		if !found {
 			return "", nil
 		}
+	} else if r.Type == stackLambdaURL {
+		// A URL that replaced the one of the stack has another ID and is not its own.
+		var id string
+		err := tx.QueryRow("SELECT id FROM aws_lambda_urls WHERE region=? AND function_name=?", region, stackPermissionFunction(region, r.PhysicalID)).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		h.Write([]byte(id))
 	} else {
 		return "", nil
 	}

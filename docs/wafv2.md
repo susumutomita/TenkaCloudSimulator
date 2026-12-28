@@ -7,7 +7,8 @@ CreateWebACL, GetWebACL, UpdateWebACL, DeleteWebACL, ListWebACLs,
 AssociateWebACL, DisassociateWebACL, GetWebACLForResource,
 ListResourcesForWebACL and ListTagsForResource. Use `Scope: REGIONAL` where the
 native API requires it. SDKs use dummy TCSIM credentials plus the local access
-token. Native STS credentials for this service are not supported.
+token, or sign with [native STS credentials](sts-native.md): the operator's, or
+those of an assumed role, whose policy then decides each operation.
 
 Rules run by ascending unique priority. Count continues; the first matching
 Allow or Block terminates; otherwise the default Allow/Block action applies.
