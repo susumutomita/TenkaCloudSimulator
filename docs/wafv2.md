@@ -123,9 +123,10 @@ present LockToken and removes the ACL also after UpdateWebACL changed its rules.
 This follows the published resource schema, in which `Name`, `Id` and `Scope`
 identify the ACL and the delete handler calls GetWebACL and DeleteWebACL. An ACL
 that somebody deleted and created again under the same name has another ID, and
-DeleteStack leaves it. DeleteStack refuses while the ACL is associated with a stage
-or a load balancer outside the stack: it asks before it stops the instance of the
-stack or calls the functions of custom resources, and removes nothing. When
+DeleteStack leaves it. DeleteStack refuses while the ACL has an association that the
+stack does not declare, with a load balancer outside the stack or with any stage: it
+asks before it stops the instance of the stack or calls the functions of custom
+resources, and removes nothing. When
 somebody associated the ACL with a load balancer of the same stack, DeleteStack
 removes all three, whatever the order: it deletes both resources in one step.
 AWS WAF refuses to delete an ACL as long as the association exists. An association

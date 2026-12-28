@@ -215,8 +215,9 @@ func stackELBError(err error) error {
 	return err
 }
 
-// checkStackFree refuses to delete a stack while a resource outside it uses one of its
-// load balancers, target groups or web ACLs. DeleteStack asks before its instance stops.
+// checkStackFree refuses to delete a stack while something that it does not declare
+// uses one of its load balancers, target groups or web ACLs, and would survive it.
+// DeleteStack asks before its instance stops.
 func checkStackFree(ctx context.Context, q elbQuery, record StackRecord) error {
 	for _, r := range record.Resources {
 		var err error
@@ -228,7 +229,7 @@ func checkStackFree(ctx context.Context, q elbQuery, record StackRecord) error {
 			query = `SELECT target_group FROM aws_elb_targets WHERE function_arn=?1 UNION ALL SELECT owner FROM aws_ec2_endpoint_refs WHERE balancer=?1
 				UNION ALL SELECT id FROM aws_cloudfront_vpc_origins WHERE alb=?1`
 		case stackWebACL:
-			query = "SELECT resource_arn FROM aws_wafv2_balancer_associations WHERE acl_id=?1 UNION ALL SELECT api_id FROM aws_wafv2_associations WHERE acl_id=?1"
+			query = "SELECT resource_arn FROM aws_wafv2_balancer_associations WHERE acl_id=?1 UNION ALL SELECT resource_arn FROM aws_wafv2_associations WHERE acl_id=?1"
 			id, _, err = wafACLParts(record.Region, id)
 		case stackWebACLAssociation:
 			_, err = stackWAFBinding(ctx, q, record, r)
@@ -245,7 +246,7 @@ func checkStackFree(ctx context.Context, q elbQuery, record StackRecord) error {
 		}
 		for _, user := range users {
 			if !slices.ContainsFunc(record.Resources, func(own StackResource) bool { return own.PhysicalID == user }) {
-				return ssmFailure{"ValidationError", r.PhysicalID + " is in use by " + user + ", which the stack does not own. Delete or detach that first."}
+				return ssmFailure{"ValidationError", r.PhysicalID + " is in use by " + user + ", and this stack does not declare that use. Delete or detach that first."}
 			}
 		}
 	}
