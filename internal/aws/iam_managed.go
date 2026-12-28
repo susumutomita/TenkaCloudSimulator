@@ -20,7 +20,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// Customer policies and one pinned read-only AWS-managed policy share aggregation.
+// Customer policies and the pinned read-only AWS-managed policies share aggregation.
 type IAMManagedPolicy struct {
 	PolicyName       string    `xml:"PolicyName"`
 	PolicyID         string    `xml:"PolicyId"`
