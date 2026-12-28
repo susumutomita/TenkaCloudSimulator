@@ -472,7 +472,11 @@ func TestDelegationTypesFollowThePolicy(t *testing.T) {
 			}
 		}
 	}
-	if types, err := DelegationTypes(browser); err != nil || !slices.Equal(types, provision.Types) {
+	// Only a policy of the operator gives these types to Tenka, see "Fill gaps
+	// in emulator stacks" in docs/aws-service-routing.md.
+	explicit := []string{"AWS::ApiGateway::Method"}
+	most := slices.DeleteFunc(slices.Clone(provision.Types), func(kind string) bool { return slices.Contains(explicit, kind) })
+	if types, err := DelegationTypes(browser); err != nil || !slices.Equal(types, most) {
 		t.Errorf("default policy for browsers: %v %v", types, err)
 	}
 	role := `forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -493,7 +497,7 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		}
 	}
 	// The names of distributions need routes for browsers.
-	most := slices.DeleteFunc(slices.Clone(provision.Types), func(kind string) bool { return kind == "AWS::CloudFront::Distribution" })
+	most = slices.DeleteFunc(most, func(kind string) bool { return kind == "AWS::CloudFront::Distribution" })
 	if types, err := DelegationTypes(sample); err != nil || !slices.Equal(types, most) {
 		t.Errorf("default policy: %v %v", types, err)
 	}
