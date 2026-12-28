@@ -158,6 +158,10 @@ func (c PolicyConditions) validate() error {
 				if strings.Contains(strings.ReplaceAll(strings.ToLower(v), "${aws:userid}", ""), "${") {
 					return fmt.Errorf("unsupported policy variable")
 				}
+				// A value of another form never matches, and a Deny with it never applies.
+				if parts := strings.SplitN(v, ":", 6); strings.HasPrefix(op, "Arn") && (len(parts) != 6 || strings.Contains(strings.Join(parts[:5], ""), "$")) {
+					return fmt.Errorf("%s needs an ARN of six parts, each of which can have wildcards", op)
+				}
 			}
 		}
 	}

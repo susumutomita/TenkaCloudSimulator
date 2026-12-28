@@ -53,12 +53,12 @@ func compileStackManagedPolicy(stackName, stackID, logical, capability string, p
 	return iamManagedPrefix + name, &stackNativeIAM{}, err
 }
 
-func createStackManagedPolicy(ctx context.Context, tx *sql.Tx, r *StackResource) error {
+func createStackManagedPolicy(ctx context.Context, tx *sql.Tx, stackID string, r *StackResource) error {
 	document, err := json.Marshal(r.Properties["PolicyDocument"])
 	if err != nil {
 		return err
 	}
-	policy, err := iamCreateManagedPolicyTx(ctx, tx, strings.TrimPrefix(r.PhysicalID, iamManagedPrefix), "/", stringValue(r.Properties["Description"]), string(document))
+	policy, err := iamCreateManagedPolicyTx(ctx, tx, strings.TrimPrefix(r.PhysicalID, iamManagedPrefix), "/", stringValue(r.Properties["Description"]), string(document), stackID)
 	r.NativeIAM.Generation = policy.PolicyID
 	return err
 }

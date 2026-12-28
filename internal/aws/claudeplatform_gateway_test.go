@@ -198,6 +198,19 @@ func TestClaudePlatformAuthorizesBeforeLookup(t *testing.T) {
 	h.allow("tagged", tagged)
 	h.allow("unknown-user", tagged+`,{"Effect":"Deny","Action":"aws-external-anthropic:GetWorkspace","Resource":"*","Condition":{"StringLike":{"aws:userid":"*:guest"}}}`)
 	h.allow("unknown-owner", tagged+`,{"Effect":"Deny","Action":"aws-external-anthropic:GetWorkspace","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Environment":"${aws:userid}"}}}`)
+	bounded := func(name, boundary string) {
+		policy, err := core.ParseRolePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + tagged + `],"Boundary":[` + boundary + `]}`))
+		if err == nil {
+			err = h.gateway.Identities.Set(name, policy)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	bounded("bounded", tagged)
+	bounded("bounded-unknown-user", tagged+`,{"Effect":"Deny","Action":"aws-external-anthropic:GetWorkspace","Resource":"*","Condition":{"StringLike":{"aws:userid":"*"}}}`)
+	h.send(200, "bounded", "GET", claudeWorkspaces+"/"+id, "")
+	h.send(403, "bounded-unknown-user", "GET", claudeWorkspaces+"/"+id, "")
 	h.send(200, "tagged", "GET", claudeWorkspaces+"/"+id, "")
 	h.send(200, "tagged", "GET", "/v1/files", "", "Anthropic-Workspace-Id", id)
 	h.send(403, "tagged", "GET", claudeWorkspaces+"/wrkspc_absent", "")

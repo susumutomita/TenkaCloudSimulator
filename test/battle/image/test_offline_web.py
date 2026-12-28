@@ -20,7 +20,7 @@ class Relay(http.server.BaseHTTPRequestHandler):
         self.seen.append((self.path, self.headers.get('Range')))
         body = self.path.encode() * (1 if 'small' in self.path else 200_000)
         self.send_response_only(206 if self.headers.get('Range') else 200)
-        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Content-Length', str(len(body) + ('/cut' in self.path)))
         self.send_header('X-Origin', 'kept')
         self.end_headers()
         self.wfile.write(body)
@@ -83,6 +83,16 @@ class OfflineWebTests(unittest.TestCase):
         self.assertEqual(self.get('tools.example.com', '/small', Range='bytes=4-')[0], 504)
         self.assertEqual(self.get('images.example.com', '/layer')[0], 504)
         self.assertEqual(len(Relay.seen), 3)
+
+    def test_a_download_that_ends_early_is_an_error_and_is_not_kept(self):
+        relay = serve(Relay)
+        self.addCleanup(relay.server_close)
+        self.addCleanup(relay.shutdown)
+        self.handler.relay = '127.0.0.1:%d' % relay.server_address[1]
+        self.assertEqual(self.get('tools.example.com', '/cut/small')[0], 502)
+        with self.assertRaises(http.client.IncompleteRead):
+            self.get('images.example.com', '/cut', **{'User-Agent': 'docker/25.0'})
+        self.assertEqual(list(self.store.glob('*.json')), [])
 
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443'):

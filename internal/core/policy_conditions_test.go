@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -199,11 +198,12 @@ func TestPolicyConditionWithPartlyKnownRequest(t *testing.T) {
 	}{
 		{"both terms", pinned, values, nil, "allowed"},
 		{"other policy", pinned, PolicyContext{"iam:PolicyARN": "arn:aws:iam::aws:policy/Admin", "iam:PermissionsBoundary": boundary}, nil, "implicitDeny"},
-		{"wildcard stays in its part", strings.ReplaceAll(pinned, "arn:aws:iam::aws:policy/service-role/*", "arn:*/service-role/Basic"), values, nil, "implicitDeny"},
 		{"no boundary", pinned, PolicyContext{"iam:PolicyARN": values["iam:PolicyARN"]}, []string{"iam:PermissionsBoundary"}, "implicitDeny"},
 		{"unknown boundary", pinned, PolicyContext{"iam:PolicyARN": values["iam:PolicyARN"]}, nil, "implicitDeny"},
 		{"unknown key in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, nil, "explicitDeny"},
 		{"absent key in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, []string{"aws:resourcetag/locked"}, "allowed"},
+		{"absent family in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, []string{"aws:resourcetag/"}, "allowed"},
+		{"other family in a deny", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}}`, values, []string{"aws:requesttag/"}, "explicitDeny"},
 		{"known key rules a deny out", pinned + `,{"Effect":"Deny",` + request + `,"Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes","iam:PermissionsBoundary":"arn:other"}}}`, values, nil, "allowed"},
 	} {
 		p, err := ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + c.statements + `]}`))
@@ -212,6 +212,33 @@ func TestPolicyConditionWithPartlyKnownRequest(t *testing.T) {
 		}
 		if got := EvaluateKnown(p, "iam:AttachRolePolicy", "arn:aws:iam::000000000000:role/team-exec", c.values, c.absent...); got != c.want {
 			t.Errorf("%s: got %s want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// The boundary of a role grants nothing, and what it does not allow has its own
+// decision, because a resource policy that names the role cannot allow it.
+func TestPolicyBoundaryDecision(t *testing.T) {
+	const allow, deny = `{"Effect":"Allow","Action":"*","Resource":"*"}`, `{"Effect":"Deny","Action":"*","Resource":"*","Condition":{"StringLike":{"aws:userid":"*"}}}`
+	const other = `{"Effect":"Allow","Action":"sqs:*","Resource":"*"}`
+	for _, c := range []struct{ statements, boundary, want string }{
+		{allow, allow, "allowed"},
+		{other, allow, "implicitDeny"},
+		{allow, other, BoundaryDeny},
+		{other, other, BoundaryDeny},
+		{allow, allow + "," + deny, "explicitDeny"},
+		{allow + "," + deny, other, "explicitDeny"},
+	} {
+		document := []byte(`{"Version":"2012-10-17","Statement":[` + c.statements + `],"Boundary":[` + c.boundary + `]}`)
+		if _, err := ParsePolicy(document); err == nil {
+			t.Fatal("the document of a user has a Boundary")
+		}
+		p, err := ParseRolePolicy(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Evaluate(p, "s3:GetObject", "arn:aws:s3:::bucket/key"); got != c.want || Evaluate(p.About("s3:GetObject"), "s3:GetObject", "arn:aws:s3:::bucket/key") != got {
+			t.Errorf("%s within %s: got %s want %s", c.statements, c.boundary, got, c.want)
 		}
 	}
 }

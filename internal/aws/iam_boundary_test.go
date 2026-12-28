@@ -36,10 +36,10 @@ func TestIAMRoleBoundaryLimitsWhatTheRoleMayDo(t *testing.T) {
 	may("s3:GetObject", object, "implicitDeny") // a boundary grants nothing
 	p.call("PutRolePolicy", "", url.Values{"RoleName": {"Bounded"}, "PolicyName": {"all"}, "PolicyDocument": {wide}}, 200, "")
 	may("s3:GetObject", object, "allowed")
-	may("sqs:SendMessage", queue, "implicitDeny")
+	may("sqs:SendMessage", queue, core.BoundaryDeny)
 
 	p.call("CreatePolicyVersion", "", url.Values{"PolicyArn": {limit.Arn}, "PolicyDocument": {boundaryDocument(`{"Effect":"Allow","Action":"sqs:*","Resource":"*"}`)}, "SetAsDefault": {"true"}}, 200, "v2")
-	may("s3:GetObject", object, "implicitDeny")
+	may("s3:GetObject", object, core.BoundaryDeny)
 	may("sqs:SendMessage", queue, "allowed")
 	p.call("DeletePolicyVersion", "", url.Values{"PolicyArn": {limit.Arn}, "VersionId": {"v1"}}, 200, "")
 	p.call("DeletePolicy", "", arn, 409, "DeleteConflict")
@@ -55,7 +55,7 @@ func TestIAMRoleBoundaryLimitsWhatTheRoleMayDo(t *testing.T) {
 		p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"Bounded"}, "PermissionsBoundary": {boundary}}, status, code)
 	}
 	p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"Bounded"}, "PermissionsBoundary": {limit.Arn}}, 200, "")
-	may("s3:GetObject", object, "implicitDeny")
+	may("s3:GetObject", object, core.BoundaryDeny)
 	p.call("DeleteRolePolicy", "", url.Values{"RoleName": {"Bounded"}, "PolicyName": {"all"}}, 200, "")
 	p.call("DeleteRole", "", url.Values{"RoleName": {"Bounded"}}, 200, "")
 	p.call("DeletePolicy", "", arn, 200, "")
@@ -155,11 +155,24 @@ func TestStackManagedPolicyIsAPolicyOfItsStack(t *testing.T) {
 	}
 	p.call("GetPolicy", "", url.Values{"PolicyArn": {arn}}, 200, "What the roles of a team may do")
 	p.call("DeleteRole", "", url.Values{"RoleName": {"Bounded"}}, 200, "")
+	// The stack keeps the name of a policy that someone else deletes.
+	p.call("DeletePolicy", "", url.Values{"PolicyArn": {arn}}, 200, "")
+	taken := url.Values{"PolicyName": {"Stack-Limit"}, "PolicyDocument": {managedQueryAllow}}
+	p.call("CreatePolicy", "", taken, 409, "EntityAlreadyExists")
 	if err = stacks.Delete(record.Region, record.ID); err != nil {
 		t.Fatal(err)
 	}
 	p.call("GetPolicy", "", url.Values{"PolicyArn": {arn}}, 404, "NoSuchEntity")
-	if err = stacks.Create(cfnIAMCompile(t, boundaryTemplate)); err != nil {
-		t.Fatal("the name is free again", err)
+	p.call("CreatePolicy", "", taken, 200, "")
+
+	// A boundary that someone sets on the role of a stack does not stop its deletion.
+	role := cfnIAMCompile(t, cfnProfileTemplate)
+	if err = stacks.Create(role); err != nil {
+		t.Fatal(err)
+	}
+	p.call("PutRolePermissionsBoundary", "", url.Values{"RoleName": {"NativeRole"}, "PermissionsBoundary": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "")
+	p.call("GetPolicy", "", url.Values{"PolicyArn": {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}}, 200, "<PermissionsBoundaryUsageCount>1</PermissionsBoundaryUsageCount>")
+	if err = stacks.Delete(role.Region, role.ID); err != nil {
+		t.Fatal(err)
 	}
 }

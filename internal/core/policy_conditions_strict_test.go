@@ -23,6 +23,9 @@ func TestPolicyConditionDecoderRefusesMalformedShapes(t *testing.T) {
 		`{"StringEquals"`,
 		`{"StringEquals":{"aws:userid":"` + strings.Repeat("x", 1025) + `"}}`,
 		`{"StringEquals":{"aws:userid":"a\u0000"}}`,
+		`{"ArnLike":{"iam:PolicyARN":"*"}}`,
+		`{"ArnEquals":{"iam:PolicyARN":"arn:aws:iam::*"}}`,
+		`{"ArnLike":{"iam:PolicyARN":"arn:aws:iam::${aws:userid}:policy/a"}}`,
 		`{"StringEquals":{"aws:userid":"a"},"StringLike":{"aws:userid":"b"},"StringNotEquals":{"aws:userid":"c"}}`,
 	} {
 		var c PolicyConditions

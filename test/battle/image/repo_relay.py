@@ -17,8 +17,10 @@ import hashlib
 import http.server
 import json
 import os
+import shutil
 import ssl
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -72,18 +74,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.record({'url': self.path, 'error': type(error).__name__})
             self.send_error(502)
             return
-        digest, size = hashlib.sha256(), 0
-        with response:
+        digest, size, source, length = hashlib.sha256(), 0, response, response.headers.get('Content-Length')
+        with response, tempfile.TemporaryFile() as whole:
+            if length is None and self.command != 'HEAD':
+                # This answer goes out without chunks, so only its length tells the
+                # client that it is complete. Read it to its end first.
+                try:
+                    shutil.copyfileobj(response, whole, 1 << 20)
+                except Exception as error:
+                    self.record({'url': self.path, 'error': type(error).__name__})
+                    self.send_error(502)
+                    return
+                source, length = whole, whole.tell()
+                whole.seek(0)
             self.send_response_only(response.status)
             for name, value in response.headers.items():
-                if name.lower() not in ('connection', 'transfer-encoding'):
+                if name.lower() not in ('connection', 'transfer-encoding', 'content-length'):
                     self.send_header(name, value)
+            if length is not None:
+                self.send_header('Content-Length', str(length))
             self.end_headers()
-            while chunk := response.read(1 << 20):
+            while chunk := source.read(1 << 20):
                 self.wfile.write(chunk)
                 digest.update(chunk)
                 size += len(chunk)
-        self.record({'method': self.command, 'url': self.path, 'status': response.status, 'sha256': digest.hexdigest(), 'bytes': size})
+        entry = {'method': self.command, 'url': self.path, 'status': response.status, 'sha256': digest.hexdigest(), 'bytes': size}
+        if self.command != 'HEAD' and response.status not in (204, 304) and size != int(length):
+            entry['error'] = 'short'
+        self.record(entry)
 
     do_HEAD = do_POST = do_PUT = do_DELETE = pass_on
 

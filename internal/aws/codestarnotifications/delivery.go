@@ -37,7 +37,7 @@ func ownerPolicy(ctx context.Context, tx *sql.Tx, rule, owner string) (Decision,
 	if err != nil {
 		return nil, false, err
 	}
-	p, err := core.ParsePolicy(raw)
+	p, err := core.ParseRolePolicy(raw)
 	if err != nil {
 		return nil, false, err
 	}

@@ -158,29 +158,42 @@ func EvaluateWithContext(policy Policy, action, resource string, values PolicyCo
 }
 
 // EvaluateKnown is for a provider that knows some keys of a request: those in
-// values, and those in absent, which the request does not have. Any other key is
-// unknown.
+// values, and those in absent, which the request does not have. A name in absent
+// that ends with a slash, such as aws:ResourceTag/, stands for every key that
+// begins with it and is not in values. Any other key is unknown.
 func EvaluateKnown(policy Policy, action, resource string, values PolicyContext, absent ...string) string {
 	return evaluate(policy, action, resource, values, func(key string) bool {
 		_, found := contextValue(values, key)
-		return found || slices.ContainsFunc(absent, func(name string) bool { return strings.EqualFold(name, key) })
+		return found || slices.ContainsFunc(absent, func(name string) bool {
+			return strings.EqualFold(name, key) || strings.HasSuffix(name, "/") && len(key) > len(name) && strings.EqualFold(name, key[:len(name)])
+		})
 	})
 }
+
+// BoundaryDeny is the decision for an action that the permissions boundary of a
+// role neither allows nor denies. Only a resource policy that names everyone can
+// still allow it; one that names the role cannot, unlike after implicitDeny.
+// https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+const BoundaryDeny = "boundaryDeny"
 
 // evaluate decides each statement by itself. One whose action, resource or known
 // condition keys do not fit does not apply, whatever else it contains. If it may
 // apply but an unknown key or an unsupported part decides that, an Allow grants
 // nothing and a Deny is an explicit deny. So an allowed request is allowed for
-// every value of what is unknown. The caller may combine the decision with a grant
-// from elsewhere, such as a resource policy, which only an explicit deny stops.
+// every value of what is unknown. The caller may combine implicitDeny with a grant
+// from elsewhere, such as a resource policy. An explicit deny stops every grant.
 func evaluate(policy Policy, action, resource string, values PolicyContext, known func(string) bool) string {
 	decision := decide(policy.Statement, action, resource, values, known)
-	if policy.Boundary != nil && decision != "explicitDeny" {
-		if limit := decide(policy.Boundary, action, resource, values, known); limit != "allowed" {
-			return limit
-		}
+	if policy.Boundary == nil || decision == "explicitDeny" {
+		return decision
 	}
-	return decision
+	switch decide(policy.Boundary, action, resource, values, known) {
+	case "allowed":
+		return decision
+	case "explicitDeny":
+		return "explicitDeny"
+	}
+	return BoundaryDeny
 }
 
 // About keeps the statements that can apply to one action. It is for a caller that

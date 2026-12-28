@@ -90,14 +90,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
         key = hashlib.sha256(json.dumps([self.command, url, self.headers.get('Range'), hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
-        if self.relay is not None:
-            self.record(url, body, key)
+        if self.relay is not None and not self.record(url, body, key):
+            return
         try:
             kept = json.loads((self.store / f'{key}.json').read_text())
         except FileNotFoundError:
-            if self.relay is None:
-                self.log_message('not recorded: %s %s', self.command, url)
-                self.send_error(504, 'not recorded in this image')
+            self.log_message('not recorded: %s %s', self.command, url)
+            self.send_error(504, 'not recorded in this image')
             return
         with open(self.store / f'{key}.body', 'rb') as source:
             self.reply(kept['status'], kept['headers'], source, (self.store / f'{key}.body').stat().st_size)
@@ -116,20 +115,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
             shutil.copyfileobj(source, self.wfile, 1 << 20)
 
     def record(self, url, body, key):
-        """Keeps the answer, or passes a layer on; the caller then sends what was kept."""
+        """Keeps the answer and returns true, or answers by itself: with a layer, or
+        with a 502 if the relay ended before the length that it promised."""
         connection = http.client.HTTPConnection(self.relay, timeout=600)
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
         connection.request(self.command, url, body or None, headers)
         response = connection.getresponse()
         kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
         docker = re.match(r'(docker|buildkit|containerd)/', self.headers.get('User-Agent', '')) is not None
-        if docker and self.command == 'GET' and (response.length or 0) > LAYER:
+        layer = docker and self.command == 'GET' and (response.length or 0) > LAYER
+        if layer:
             self.reply(response.status, kept, response, response.length)
         else:
             with open(self.store / f'{key}.body', 'wb') as out:
                 shutil.copyfileobj(response, out, 1 << 20)
-            (self.store / f'{key}.json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
+        complete = response.length == 0  # what is left; None if the relay named no length
         connection.close()
+        if layer:
+            self.close_connection = self.close_connection or not complete
+        elif complete:
+            (self.store / f'{key}.json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
+        else:
+            self.send_error(502, 'the relay ended early')
+        return complete and not layer
 
 
 def main():

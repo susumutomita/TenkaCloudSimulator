@@ -223,7 +223,7 @@ func iamManagedRead(ctx context.Context, tx *sql.Tx, arn string) (iamManagedReco
 	if p.AttachmentCount > 1000 {
 		return p, iamManagedBad()
 	}
-	if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_iam_role_boundaries WHERE policy_name=?`, p.PolicyName).Scan(&p.BoundaryUsage); e != nil {
+	if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_iam_role_boundaries WHERE policy_name=?`, iamManagedKey(p)).Scan(&p.BoundaryUsage); e != nil {
 		return p, e
 	}
 	if builtin {
@@ -250,13 +250,13 @@ func (s *IAMRoleStore) CreateManagedPolicy(ctx context.Context, name, path, desc
 		return IAMManagedPolicy{}, e
 	}
 	defer tx.Rollback()
-	p, e := iamCreateManagedPolicyTx(ctx, tx, name, path, description, document)
+	p, e := iamCreateManagedPolicyTx(ctx, tx, name, path, description, document, "")
 	if e != nil {
 		return p, e
 	}
 	return p, tx.Commit()
 }
-func iamCreateManagedPolicyTx(ctx context.Context, tx *sql.Tx, name, path, description, document string) (IAMManagedPolicy, error) {
+func iamCreateManagedPolicyTx(ctx context.Context, tx *sql.Tx, name, path, description, document, stackID string) (IAMManagedPolicy, error) {
 	if !iamManagedName.MatchString(name) || !iamManagedText(description, 1000) {
 		return IAMManagedPolicy{}, ssmFailure{"InvalidInput", "Use a valid customer policy name and description."}
 	}
@@ -281,6 +281,9 @@ func iamCreateManagedPolicyTx(ctx context.Context, tx *sql.Tx, name, path, descr
 		return IAMManagedPolicy{}, e
 	}
 	existing := e == nil
+	if e = iamStackNameAvailable(ctx, tx, stackManagedPolicy, iamManagedPrefix+name, stackID); e != nil {
+		return IAMManagedPolicy{}, e
+	}
 	var total int
 	if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_iam_managed_policies WHERE name NOT LIKE '/%'`).Scan(&total); e != nil {
 		return IAMManagedPolicy{}, e

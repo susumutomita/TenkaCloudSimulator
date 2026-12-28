@@ -251,7 +251,7 @@ func createStackIAM(tx *sql.Tx, record StackRecord, r *StackResource) error {
 		return err
 	}
 	if r.Type == stackManagedPolicy {
-		if err := createStackManagedPolicy(ctx, tx, r); err != nil {
+		if err := createStackManagedPolicy(ctx, tx, record.ID, r); err != nil {
 			return err
 		}
 	} else if r.Type == "AWS::IAM::Role" {
@@ -374,6 +374,7 @@ func stackIAMFingerprint(tx *sql.Tx, r StackResource) (string, string, bool, err
 		if role.RoleName != r.PhysicalID || role.RoleID != r.NativeIAM.Generation {
 			return "", "", false, iamManagedBad()
 		}
+		role.PermissionsBoundary = "" // set by others; deleting the role removes it
 		metadata = role
 		rowsQuery = "SELECT name,document FROM aws_iam_role_policies WHERE role_name=? ORDER BY name"
 		if err = tx.QueryRow("SELECT deleted FROM aws_iam_roles WHERE name=?", r.PhysicalID).Scan(&deleted); err != nil {

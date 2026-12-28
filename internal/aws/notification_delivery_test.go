@@ -512,9 +512,13 @@ func TestNotificationTargetStatusUsesCurrentCreatorPolicyBeforeAnyEvent(t *testi
 	f.createResources()
 	const owner = "notification-manager"
 	ids := core.NewIdentities(f.team)
-	set := func(effect string) {
+	set := func(effect string, boundary ...string) {
 		t.Helper()
-		doc, err := core.ParsePolicy([]byte(fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":%q,"Action":"sqs:SendMessage","Resource":"*"}]}`, effect)))
+		document := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":%q,"Action":"sqs:SendMessage","Resource":"*"}]`, effect)
+		for _, action := range boundary {
+			document += fmt.Sprintf(`,"Boundary":[{"Effect":"Allow","Action":%q,"Resource":"*"}]`, action)
+		}
+		doc, err := core.ParseRolePolicy([]byte(document + "}"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -543,7 +547,9 @@ func TestNotificationTargetStatusUsesCurrentCreatorPolicyBeforeAnyEvent(t *testi
 	expect("ACTIVE")
 	set("Deny")
 	expect("UNREACHABLE")
-	set("Allow")
+	set("Allow", "sns:*")
+	expect("UNREACHABLE")
+	set("Allow", "sqs:*")
 	expect("ACTIVE")
 	if err := ids.Delete(owner); err != nil {
 		t.Fatal(err)
