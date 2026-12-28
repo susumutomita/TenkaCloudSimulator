@@ -90,7 +90,7 @@ class RelayTrustTests(unittest.TestCase):
                 connection.close()
             self.assertEqual(answers, [(200, '5'), (502, None), (403, None), (403, None), (404, None)])
             self.assertEqual(build_bundle.refused_hosts(Path(directory) / 'provenance.jsonl'),
-                             [f'{named}@localhost', 'localhost:%d' % upstream.server_address[1]])
+                             {f'{named}@localhost', 'localhost:%d' % upstream.server_address[1]})
 
     def test_invalid_explicit_ca_fails_instead_of_disabling_tls(self):
         with tempfile.TemporaryDirectory() as directory:

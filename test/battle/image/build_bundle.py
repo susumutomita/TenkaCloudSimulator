@@ -15,8 +15,8 @@ This automates the procedure in ../README.md, with nothing left to fill in by ha
 3. Boot ONE copy of the image with QEMU user networking and a NoCloud seed whose
    user-data is the unchanged builder-user-data.sh, through repo_relay.py.
    With --exercise, an earlier boot of a copy that is thrown away runs SCRIPT, the
-   start script of one exercise, with the network of this machine. The script
-   reaches the package and image sites in WEB_HOSTS and each --host. The prepared
+   start script of one exercise, with the network of this machine. What asks its
+   proxy, so not a container, reaches only WEB_HOSTS and each --host. The prepared
    image then holds its packages, web answers and Docker images, so the same
    script runs without the Internet.
 4. Pack the emulator found on this machine, its firmware and modules, and the
@@ -58,8 +58,9 @@ RELAY_SUM = 'test/battle/image/session-relay.sum'
 RELAY_UNIT = 'guest/ssm-relay/tenkacloud-session-relay.service'
 OVERLAY_TOOL = 'scripts/guest-image/session-overlay.py'
 RELAY_PORT = 8099
-# Where the start script of an exercise may fetch from; --host adds one.
-WEB_HOSTS = ('auth.docker.io', 'cdn.amazonlinux.com', 'codeload.github.com', 'files.pythonhosted.org', 'ghcr.io', 'github.com',
+# Where the start script of an exercise may fetch from through its proxy; --host adds one.
+WEB_HOSTS = ('api.github.com', 'auth.docker.io', 'cdn.amazonlinux.com', 'codeload.github.com',
+             'docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com', 'files.pythonhosted.org', 'ghcr.io', 'github.com',
              'nodejs.org', 'objects.githubusercontent.com', 'pkg-containers.githubusercontent.com', 'production.cloudflare.docker.com',
              'production.cloudfront.docker.com', 'public.ecr.aws', 'pypi.org', 'raw.githubusercontent.com', 'registry-1.docker.io',
              'registry.npmjs.org', 'release-assets.githubusercontent.com')
@@ -161,6 +162,7 @@ def authority_command(directory):
 
 def boot(command, console, done, relay, timeout, **kwargs):
     """One boot with repo_relay.py beside it; the script inside must report that it finished."""
+    earlier = refused_hosts(relay[1])
     relay_process = subprocess.Popen([sys.executable, '-I', str(HERE / 'repo_relay.py'), *relay])
     try:
         time.sleep(1)
@@ -176,8 +178,8 @@ def boot(command, console, done, relay, timeout, **kwargs):
     finally:
         relay_process.terminate()
         relay_process.wait(timeout=30)
-    if refused := refused_hosts(relay[1]):
-        log('the script asked for hosts that are not allowed; add them if it needs them: ' + ' '.join(f'--host {host}' for host in refused))
+    if refused := refused_hosts(relay[1]) - earlier:
+        log('the script asked for hosts that are not allowed; add them if it needs them: ' + ' '.join(f'--host {host}' for host in sorted(refused)))
     if not finished:
         if console.exists():
             print('\n'.join(console.read_text(errors='replace').splitlines()[-150:]), flush=True)
@@ -188,7 +190,7 @@ def refused_hosts(provenance):
     """The hosts that repo_relay.py refused, from its log."""
     path = pathlib.Path(provenance)
     entries = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-    return sorted({entry['refused'] for entry in entries if 'refused' in entry})
+    return {entry['refused'] for entry in entries if 'refused' in entry}
 
 
 def qcow2_header_length(path):
@@ -286,13 +288,16 @@ def main():
     parser.add_argument('--exercise', metavar='SCRIPT',
                         help='start script of one exercise (its rendered UserData) that must later run without the Internet')
     parser.add_argument('--host', action='append', default=[], metavar='NAME',
-                        help='one more host, NAME or NAME:PORT, that the script of --exercise may fetch from')
+                        help='one more host, such as tools.example.com, that the script of --exercise may fetch from')
     parser.add_argument('--cpus', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--keep-work', action='store_true')
     args = parser.parse_args()
 
     if args.host and not args.exercise:
         parser.error('--host is for the script of --exercise')
+    for host in args.host:
+        if not re.fullmatch('[a-z0-9.-]+', host):
+            parser.error(f'--host {host}: give a name in lower case, without a scheme or a port')
     if args.overlay_only and (args.qemu or args.exercise):
         parser.error('--qemu and --exercise are not used with --overlay-only')
     exercise = pathlib.Path(args.exercise).read_bytes() if args.exercise else None

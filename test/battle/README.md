@@ -182,10 +182,12 @@ python3 test/battle/image/build_bundle.py --out /abs/problem-bundle --exercise /
 1. The first command prints the UserData as the simulator will hand it to the guest.
 2. A copy of the image boots with this machine's network, runs that script and is
    thrown away. What the script got from outside stays: RPMs, HTTP(S) answers, and
-   the images and build cache of Docker, without its containers and volumes. The
-   script can fetch from GitHub, Docker Hub and the usual package sites
-   (`WEB_HOSTS` in `build_bundle.py`). Any other host gets a 403: the build prints
-   its name, and `--host NAME` allows it.
+   the images and build cache of Docker, without its containers and volumes. Its
+   proxy fetches from GitHub, Docker Hub and the usual package sites (`WEB_HOSTS` in
+   `build_bundle.py`). It answers 403 for any other host, then and in the finished
+   image: the build prints the name, and `--host NAME` allows it. This list is no
+   wall around the script: a container, and so a `RUN` step of an image build, does
+   not use the proxy and has the network of this machine.
 3. The image of the bundle gets these. `image/offline_web.py` answers the same
    requests on the guest's loopback, where `HTTPS_PROXY` of cloud-init, dockerd and
    login shells points. A request that was not recorded gets a 504.

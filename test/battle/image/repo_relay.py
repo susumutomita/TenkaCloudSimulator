@@ -59,6 +59,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             log.write(json.dumps(entry, sort_keys=True) + '\n')
 
     def pass_on(self):
+        if '://' not in self.path:
+            self.send_error(404)
+            return
         # As with the local files, the request only selects one of the origins named at startup.
         scheme, _, rest = self.path.partition('://')
         host, _, path = rest.partition('/')
