@@ -16,9 +16,11 @@ function node(localName, content=[], namespaceURI=ns) {
   return {localName,namespaceURI,children,textContent:Array.isArray(content) ? content.map(n=>n.textContent).join('') : content};
 }
 const tag = (key,value) => node('item',[node('key',key),node('value',value)]);
+const item = fields => node('item',Object.entries(fields).map(([name,text])=>node(name,text)));
 const inbound = (cidr='192.0.2.128/25',from='8000',to='8001',protocol='tcp') => node('item',[
-  node('ipProtocol',protocol),node('fromPort',from),node('toPort',to),node('ipRanges',[node('item',[node('cidrIp',cidr)])]),
+  node('ipProtocol',protocol),node('fromPort',from),node('toPort',to),node('ipRanges',[item(typeof cidr==='string'?{cidrIp:cidr}:cidr)]),
 ]);
+const admitted = (group,extra=[]) => node('item',[node('ipProtocol','tcp'),node('fromPort','80'),node('toPort','80'),node('groups',[item(group)]),...extra]);
 const row = ({group=groupId('c'),vpc=selected.id, description='Web <local> & 学習', rules=[inbound()], tags=[tag('A','\r\n\t値'),tag('Z','')], extra=[]}={}) => node('item',[
   node('ownerId','000000000000'),node('groupId',group),node('groupDescription',description),node('vpcId',vpc),
   node('ipPermissions',rules),...(tags===null?[]:[node('tagSet',tags)]),...extra,
@@ -44,14 +46,16 @@ test('native projection filters exact selected VPC and preserves persisted TCP r
   const doc = response([row({}),row({group:groupId('d'),vpc:ignored.id,description:'Not this VPC'}),
     row({group:groupId('e'),description:'No rules',rules:[],tags:null})]);
   assert.deepEqual(parseEC2SecurityGroups(doc, selected.id),[
-    {id:groupId('c'),vpc:selected.id,description:'Web <local> & 学習',ingress:[{from:8000,to:8001,cidr:'192.0.2.128/25'}],
+    {id:groupId('c'),vpc:selected.id,description:'Web <local> & 学習',ingress:[{from:8000,to:8001,source:'192.0.2.128/25',description:''}],
       tags:[{key:'A',value:'\r\n\t値'},{key:'Z',value:''}]},
     {id:groupId('e'),vpc:selected.id,description:'No rules',ingress:[],tags:[]},
   ]);
   assert.deepEqual(parseEC2SecurityGroups(response([]),selected.id),[]);
   assert.deepEqual(parseEC2SecurityGroups(response([row({vpc:ignored.id})]),selected.id),[]);
   const edges = parseEC2SecurityGroups(response([row({rules:[inbound('0.0.0.0/0','1','1'),inbound('203.0.113.27/32','65535','65535')]})]),selected.id);
-  assert.deepEqual(edges[0].ingress,[{from:1,to:1,cidr:'0.0.0.0/0'},{from:65535,to:65535,cidr:'203.0.113.27/32'}]);
+  assert.deepEqual(edges[0].ingress,[{from:1,to:1,source:'0.0.0.0/0',description:''},{from:65535,to:65535,source:'203.0.113.27/32',description:''}]);
+  const described = parseEC2SecurityGroups(response([row({rules:[inbound({cidrIp:'0.0.0.0/0',description:'web'}),admitted({userId:'000000000000',groupId:groupId('d'),description:'balancer'})]})]),selected.id);
+  assert.deepEqual(described[0].ingress,[{from:8000,to:8001,source:'0.0.0.0/0',description:'web'},{from:80,to:80,source:groupId('d'),description:'balancer'}]);
 });
 
 test('wrong shape, claim or bounds produce errors instead of partial or valid empty responses', () => {
@@ -67,6 +71,8 @@ test('wrong shape, claim or bounds produce errors instead of partial or valid em
     response([row({description:''})]),response([row({extra:[node('ipPermissionsEgress')]})]),
     response([row({tags:[tag('repeat','one'),tag('repeat','two')]})]),
     response([row({tags:[node('item',[node('key','missing-value')]) ]})]),
+    response([row({rules:[admitted({userId:'000000000000',groupId:'sg-short'})]})]),response([row({rules:[admitted({userId:'111111111111',groupId:groupId('d')})]})]),
+    response([row({rules:[admitted({userId:'000000000000',groupId:groupId('d')},[node('ipRanges',[item({cidrIp:'0.0.0.0/0'})])])]})]),
     response([row({rules:[inbound('192.0.2.129/25')]})]),
     response([row({rules:[inbound('192.0.2.128/25','0','33')]})]),
     response([row({rules:[inbound('192.0.2.128/25','8001','8000')]})]),

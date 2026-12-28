@@ -39,7 +39,7 @@ export function SecurityGroupDetails({group}) {
   return <SpaceBetween size="m">
     <div><Box variant="h4">{t('Description', '説明')}</Box>{wrap(group.description)}</div>
     <div><Box variant="h4">{inbound}</Box>{group.ingress.length
-      ? <ul aria-label={inbound}>{group.ingress.map(({from,to,cidr}, index) => <li key={index}>{wrap('TCP '+(from===to ? from : from+'–'+to)+' · '+cidr)}</li>)}</ul>
+      ? <ul aria-label={inbound}>{group.ingress.map(({from,to,source,description}, index) => <li key={index}>{wrap('TCP '+(from===to ? from : from+'–'+to)+' · '+source+(description&&' · '+description))}</li>)}</ul>
       : <Box color="text-body-secondary">{t('No inbound rules are recorded.', '受信ルールは記録されていません。')}</Box>}</div>
     <SecurityGroupTags tags={group.tags}/>
   </SpaceBetween>;
