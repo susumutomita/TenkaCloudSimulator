@@ -116,27 +116,34 @@ func (b *EC2VMBackend) Dispatch(ctx context.Context, i guestlease.Intent) (guest
 	b.mu.Unlock()
 	if acquire {
 		prepared, e := b.prepare(ctx, i)
-		if e != nil {
+		// No process has seen the files before the registration below.
+		unused := func(e error) (guestlease.Disposition, error) {
+			if prepared != nil {
+				e = errors.Join(e, prepared.Discard())
+			}
 			return b.finish(i, guestlease.Unknown, e)
 		}
+		if e != nil {
+			return unused(e)
+		}
 		if !prepared.MatchesNIC(b.descriptor.Config.NIC, b.descriptor.ARP) {
-			return b.finish(i, guestlease.Unknown, errGuestLease)
+			return unused(errGuestLease)
 		}
 		rawPrepared, encodeErr := json.Marshal(prepared.Record())
 		if encodeErr != nil {
-			return b.finish(i, guestlease.Unknown, encodeErr)
+			return unused(encodeErr)
 		}
 		persisted, writeErr := b.db.ExecContext(ctx, `UPDATE aws_ec2_vm_backend_intents SET prepared=? WHERE account=? AND region=? AND instance=? AND intent=? AND prepared IS NULL`, string(rawPrepared), b.owner.Account, b.owner.Region, b.owner.Instance, string(raw))
 		if writeErr != nil {
-			return b.finish(i, guestlease.Unknown, writeErr)
+			return unused(writeErr)
 		}
 		count, writeErr := persisted.RowsAffected()
 		if writeErr != nil || count != 1 {
-			return b.finish(i, guestlease.Unknown, errors.Join(writeErr, errGuestLease))
+			return unused(errors.Join(writeErr, errGuestLease))
 		}
 		var verified string
 		if writeErr = b.db.QueryRowContext(ctx, `SELECT prepared FROM aws_ec2_vm_backend_intents WHERE account=? AND region=? AND instance=? AND intent=?`, b.owner.Account, b.owner.Region, b.owner.Instance, string(raw)).Scan(&verified); writeErr != nil || verified != string(rawPrepared) {
-			return b.finish(i, guestlease.Unknown, errors.Join(writeErr, errGuestLease))
+			return unused(errors.Join(writeErr, errGuestLease))
 		}
 		// Register preparation before launch and retain every returned process before
 		// a readiness wait. There is never a restart fallback or second launch.

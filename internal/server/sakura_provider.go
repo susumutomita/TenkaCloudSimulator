@@ -83,6 +83,7 @@ type ProviderConfig struct {
 	closeInstances     func() error
 	battleCapabilities http.Handler
 	terminalSessions   http.Handler
+	cloudShell         *cloudShellHandler
 	commandAPI         func() *aws.SSMCommandAPI
 	CloudStorage       CloudStorageConfig
 	SakuraDisks        *sakura.Config

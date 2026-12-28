@@ -44,7 +44,8 @@ type EC2InstanceRuntimeConfig struct {
 type EC2InstancePlan struct {
 	runtime                                                                              *EC2InstanceRuntime
 	canonical                                                                            string
-	stack                                                                                StackRecord // as prepared, for its DB instance
+	stack                                                                                StackRecord   // as prepared, for its DB instance
+	shell                                                                                *shellMachine // of AWS CloudShell, which has no stack
 	StackID, Region, LogicalID, InstanceID, SubnetID, ProfileName, ImageID, InstanceType string
 	SecurityGroupIDs                                                                     []string
 	UserData                                                                             []byte
@@ -209,7 +210,7 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 		// every guest launch cause. The instance ID is server-generated and launch
 		// errors come from the VM runtime, not from request headers.
 		if resultErr != nil {
-			slog.Error("Battle guest launch failed", "instance", instance, "seconds", time.Since(started).Seconds(), "error", resultErr)
+			slog.Error("Guest launch failed", "instance", instance, "seconds", time.Since(started).Seconds(), "error", resultErr)
 		}
 	}()
 	captured := *plan
@@ -262,23 +263,25 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 		return nil, ErrEC2GuestAttachmentPending
 	}
 	owner := EC2GuestOwner{Account: "000000000000", Region: plan.Region, Instance: plan.InstanceID, Deployment: plan.StackID, ProfileName: plan.ProfileName}
-	tx, e := r.db.BeginTx(ctx, nil)
-	if e != nil {
-		return nil, e
-	}
-	profile, e := iamProfileRead(ctx, tx, plan.ProfileName, false)
-	if e != nil {
-		tx.Rollback()
-		return nil, e
-	}
-	owner.ProfileID = profile.InstanceProfileID
-	if e = tx.Commit(); e != nil {
-		return nil, e
+	if plan.shell == nil {
+		tx, e := r.db.BeginTx(ctx, nil)
+		if e != nil {
+			return nil, e
+		}
+		profile, e := iamProfileRead(ctx, tx, plan.ProfileName, false)
+		if e != nil {
+			tx.Rollback()
+			return nil, e
+		}
+		owner.ProfileID = profile.InstanceProfileID
+		if e = tx.Commit(); e != nil {
+			return nil, e
+		}
 	}
 	var backend *EC2VMBackend
 	var gate sync.Mutex
 	sealed := false
-	network, e := r.network.LeaseFixedPolicy(ctx, plan.Region, plan.StackID, plan.SubnetID, plan.SecurityGroupIDs, func() {
+	seal := func() {
 		gate.Lock()
 		sealed = true
 		b := backend
@@ -286,7 +289,13 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 		if b != nil {
 			b.SealNIC()
 		}
-	})
+	}
+	var network *EC2NetworkLease
+	if plan.shell != nil {
+		network, e = r.network.LeaseIsolated(plan.Region, plan.StackID, seal)
+	} else {
+		network, e = r.network.LeaseFixedPolicy(ctx, plan.Region, plan.StackID, plan.SubnetID, plan.SecurityGroupIDs, seal)
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -363,7 +372,7 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	r.mu.Unlock()
 	deadline, _ := r.config.Lifetime.Deadline()
 	engine := newStackEngine(r.db, r.network, plan.stack, EC2PrivateSource{Address: descriptor.Config.NIC.PeerIP, Groups: plan.SecurityGroupIDs})
-	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, r.config.InstanceAPI, r.db, engine, deadline)
+	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, r.config.InstanceAPI, r.db, engine, plan.shell, deadline)
 	if e != nil {
 		b.SealNIC()
 		return nil, e
@@ -387,11 +396,13 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	if wasSealed || !receipt.Ready() {
 		return receipt, ErrEC2GuestAttachmentPending
 	}
-	if e = engine.wait(ctx, passive.Lifetime()); e != nil {
-		_ = receipt.Seal(ctx)
-		return receipt, e
+	if e = engine.wait(ctx, passive.Lifetime()); e == nil {
+		e = plan.shell.wait(ctx, passive.Lifetime())
 	}
-	if e = r.config.OnReady(receipt); e != nil {
+	if e == nil && plan.shell == nil {
+		e = r.config.OnReady(receipt)
+	}
+	if e != nil {
 		_ = receipt.Seal(ctx)
 		return receipt, e
 	}
@@ -496,8 +507,13 @@ func (r *EC2InstanceRuntime) WaitCleanup(ctx context.Context, region, stackID, i
 	r.mu.Lock()
 	receipt, backend := entry.receipt, entry.backend
 	r.mu.Unlock()
-	if receipt != nil {
+	if receipt != nil && entry.plan.shell == nil {
 		return receipt.WaitCleanup(ctx)
+	}
+	if receipt != nil {
+		if err := receipt.waitShellEnd(ctx); err != nil {
+			return err
+		}
 	}
 	if backend == nil {
 		return nil

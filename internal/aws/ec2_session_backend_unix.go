@@ -78,7 +78,10 @@ func (b *CanonicalSSMSessionBackend) current(e *ec2InstanceRuntimeEntry, t SSMSe
 	return !b.runtime.shutting && b.runtime.retained[t.InstanceID] == e && !e.sealed && e.plan.Region == t.Region && e.plan.StackID == t.StackID && e.receipt != nil && e.receipt.Ready()
 }
 func (b *CanonicalSSMSessionBackend) ResolveSessionTarget(ctx context.Context, region, id string) (SSMSessionTarget, error) {
-	_, t, err := b.target(ctx, region, id)
+	e, t, err := b.target(ctx, region, id)
+	if err == nil && e.plan.shell != nil { // Session Manager does not know this machine.
+		return SSMSessionTarget{}, ErrEC2GuestAttachmentPending
+	}
 	return t, err
 }
 func (b *CanonicalSSMSessionBackend) OpenSessionChannel(ctx context.Context, target SSMSessionTarget) (driver *guestsession.Driver, err error) {

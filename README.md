@@ -409,6 +409,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [credentials of its instance role](docs/ec2-instance-role.md).
   A participant's console sign-in from a handoff code lasts
   [as long as the session that issued the code](docs/console-sessions.md).
+- **CloudShell:** a [shell in a virtual machine](docs/cloudshell.md) with an AWS CLI that is
+  signed in with the participant's role. The calls exist; the console page is still to come.
 - **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console. One
   session at a time per machine; `StartSession` ends an earlier session whose page is gone, and is
   refused with `TargetNotConnected` while its page is open.

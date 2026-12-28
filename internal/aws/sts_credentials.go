@@ -71,12 +71,13 @@ func SDKPolicyFromContext(ctx context.Context) (core.Policy, bool) {
 	return p, ok
 }
 
-// boundConsole reports whether a browser session is bound to one SSM parameter
-// or one instance. It may reach no other service.
+// boundConsole reports whether a browser session is bound to one SSM parameter,
+// one instance or CloudShell. It may reach no other service.
 func boundConsole(ctx context.Context) bool {
 	_, parameter := ctx.Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary)
 	_, instance := ctx.Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary)
-	return parameter || instance
+	shell, _ := ctx.Value(consoleShellBoundaryKey{}).(bool)
+	return parameter || instance || shell
 }
 
 // sdkDecision consumes the policy from the same snapshot as role-generation validation.
@@ -90,6 +91,9 @@ func (g *Gateway) sdkDecisionKnown(r *http.Request, principal, action, resource 
 	// An instance console session reaches EC2 discovery and the terminal store
 	// through their own checks; it never obtains a generic native decision.
 	if _, ok := r.Context().Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary); ok {
+		return "implicitDeny", nil
+	}
+	if shell, _ := r.Context().Value(consoleShellBoundaryKey{}).(bool); shell {
 		return "implicitDeny", nil
 	}
 	if resourceLimit, ok := r.Context().Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary); ok {
@@ -168,21 +172,13 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	if err := input.Validate(ctx); err != nil {
 		return STSCredentials{}, err
 	}
-	key := randomCredential(16)
-	secret := randomCredential(32)
-	token := randomCredential(32)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	for key, session := range a.sessions {
-		if !now.Before(session.credentials.Expiration) {
-			delete(a.sessions, key)
-		}
+	if err := a.room(now); err != nil {
+		return STSCredentials{}, err
 	}
-	if len(a.sessions) >= 1000 {
-		return STSCredentials{}, fmt.Errorf("local STS session limit reached")
-	}
-	credentials := STSCredentials{"TCSIMASIA" + key, secret, token, now.Add(input.Duration)}
+	credentials := newSTSCredentials(now.Add(input.Duration))
 	identity := SDKIdentity{Principal: input.Principal, ARN: "arn:aws:sts::000000000000:assumed-role/" + input.Principal + "/" + input.SessionName, Account: "000000000000", UserID: input.RoleID + ":" + input.SessionName, Expires: credentials.Expiration}
 	// This check under the lock is the issuance decision. Later cancellation does not revoke an issued session.
 	if err := ctx.Err(); err != nil {
@@ -190,6 +186,24 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	}
 	a.sessions[credentials.AccessKeyID] = sdkSession{credentials, identity, input.Validate, input.Snapshot}
 	return credentials, nil
+}
+
+func newSTSCredentials(expires time.Time) STSCredentials {
+	return STSCredentials{"TCSIMASIA" + randomCredential(16), randomCredential(32), randomCredential(32), expires}
+}
+
+// room forgets the sessions that expired and refuses one more than the limit. The
+// caller holds a.mu.
+func (a *STSAuthority) room(now time.Time) error {
+	for key, session := range a.sessions {
+		if !now.Before(session.credentials.Expiration) {
+			delete(a.sessions, key)
+		}
+	}
+	if len(a.sessions) >= 1000 {
+		return fmt.Errorf("local STS session limit reached")
+	}
+	return nil
 }
 
 // lookup returns the live session of a local access key, or the operator's own

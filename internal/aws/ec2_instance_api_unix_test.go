@@ -108,6 +108,8 @@ func TestInstanceRoleReachesItsBucketFromTheGuest(t *testing.T) {
 	}{
 		{"upload with a trailer", instanceRequest(credentials, "PUT", "https://backup.s3.us-east-1.amazonaws.com/a%20b.sql", unsignedTrailer, framed, trailer), 200, ""},
 		{"read by path", instanceRequest(credentials, "GET", "https://s3.us-east-1.amazonaws.com/backup/a%20b.sql", empty, "", nil), 200, "seed data"},
+		{"read at the metadata address", instanceRequest(credentials, "GET", "http://169.254.169.254/backup/a%20b.sql", empty, "", nil), 200, "seed data"},
+		{"unsigned at the metadata address", httptest.NewRequest("GET", "http://169.254.169.254/backup/a%20b.sql", nil), 401, ""},
 		{"read by host", instanceRequest(credentials, "GET", "https://backup.s3.amazonaws.com/a%20b.sql", empty, "", nil), 200, "seed data"},
 		{"read by the AWS CLI", instanceRequest(credentials, "GET", "https://backup.s3.us-east-1.amazonaws.com/a%20b.sql", unsignedPayload, "", crt), 200, "seed data"},
 		{"upload in parts", instanceRequest(credentials, "POST", "https://backup.s3.us-east-1.amazonaws.com/x?uploads", unsignedPayload, "", nil), 200, "<UploadId>"},

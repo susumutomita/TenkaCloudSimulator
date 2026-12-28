@@ -138,6 +138,11 @@ type wsConn struct {
 
 func (f *terminalFlow) dial(id string, header map[string]string) (*wsConn, string) {
 	f.t.Helper()
+	return f.dialPath("/_simulator/v1/terminal-channel/"+id, header)
+}
+
+func (f *terminalFlow) dialPath(path string, header map[string]string) (*wsConn, string) {
+	f.t.Helper()
 	conn, err := net.Dial("tcp", strings.TrimPrefix(f.server.URL, "http://"))
 	if err != nil {
 		f.t.Fatal(err)
@@ -154,7 +159,7 @@ func (f *terminalFlow) dial(id string, header map[string]string) (*wsConn, strin
 			h[k] = v
 		}
 	}
-	req := "GET /_simulator/v1/terminal-channel/" + id + " HTTP/1.1\r\n"
+	req := "GET " + path + " HTTP/1.1\r\n"
 	for k, v := range h {
 		req += k + ": " + v + "\r\n"
 	}

@@ -86,6 +86,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
 - **認可・シークレット：** [IAM](docs/iam.md)（参加者にロールを作らせる問題で使う[アクセス許可の境界](docs/iam.md#アクセス許可の境界)を含む）、[native SDK / STS](docs/sts-native.md)、
   [Secrets Manager](docs/secrets-manager.md)、[KMS](docs/kms.md)。
   参加者がコードで入るコンソールへのサインインは、[コードを発行したセッションが終わるまで](docs/console-sessions.md)続きます。
+- **CloudShell：** [仮想マシンのシェル](docs/cloudshell.md)。AWS CLI が、参加者のロールでサインイン済みです。
+  呼び出しはできていますが、コンソールの画面はこれからです。
 - **Session Manager：** コンソールで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
   `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、

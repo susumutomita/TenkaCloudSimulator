@@ -1399,6 +1399,39 @@ REQUIRED_SOURCE_SCOPES['WAFRateLimit'] = {'internal/aws/wafv2_match.go',
  'internal/aws/wafv2_store.go',
  'internal/aws/wafv2_types.go'}
 
+# AWS CloudShell has one machine, for the person who opened it.
+BASE_MODELS.add('CloudShellEnvironment')
+BASE_INVARIANTS['CloudShellEnvironment'] = {'CredentialsEnd',
+ 'NothingLeft',
+ 'OneMachine',
+ 'OnlyTheOpener',
+ 'TypeOK',
+ 'UseKeepsMachine'}
+REQUIRED_MUTANTS['CloudShellEnvironment'] = {'AttachToAnother',
+ 'CallWithoutPermission',
+ 'CleanLeavesFiles',
+ 'CredentialsOutliveMachine',
+ 'CredentialsOutliveSignIn',
+ 'IssueWithoutPermission',
+ 'JoinAnother',
+ 'StartWhileAlive',
+ 'StopAnother',
+ 'TakeWhileInUse',
+ 'UseWithoutCheck'}
+REQUIRED_SOURCE_SCOPES['CloudShellEnvironment'] = {'internal/aws/cloudshell.go',
+ 'internal/aws/cloudshell_machine_unix.go',
+ 'internal/aws/cloudshell_setup.sh',
+ 'internal/aws/cloudshell_terminal.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_instance_api.go',
+ 'internal/aws/ec2_metadata_service_unix.go',
+ 'internal/aws/ec2_network_actor.go',
+ 'internal/aws/sts_credentials.go',
+ 'internal/aws/sts_terminal_binding.go',
+ 'internal/server/cloudshell.go',
+ 'internal/server/console_handoff.go',
+ 'internal/workload/guestvm/prepare.go'}
+
 # EC2 revokes an ingress rule of a stack while its virtual machine runs.
 BASE_MODELS.add('StackIngressRevocation')
 BASE_INVARIANTS['StackIngressRevocation'] = {'ChangeIsAlone', 'ConnectionNeedsRule', 'FailedChangesNothing',

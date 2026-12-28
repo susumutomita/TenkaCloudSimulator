@@ -53,9 +53,9 @@ func newWithBattleRuntime(path string, options ProviderConfig, origin string, cl
 	options.instanceStackLaunchConfigured = func() (string, bool) {
 		return defaultImage, runtime.ConfiguredForStackLaunch()
 	}
-	terminal := &terminalHandler{}
+	terminal, shell := &terminalHandler{}, &cloudShellHandler{}
 	if config.SessionImageSHA256 != "" {
-		options.terminalSessions = terminal
+		options.terminalSessions, options.cloudShell = terminal, shell
 	}
 	options.configureInstances = func(db *sql.DB, stacks *aws.StackStore) (setupErr error) {
 		defer func() {
@@ -105,6 +105,7 @@ func newWithBattleRuntime(path string, options ProviderConfig, origin string, cl
 			if err != nil {
 				return err
 			}
+			shell.shell = aws.NewCloudShell(config.Lifetime, runtime)
 		}
 		registry.mu.Lock()
 		registry.driver = runtime
@@ -116,7 +117,12 @@ func newWithBattleRuntime(path string, options ProviderConfig, origin string, cl
 		if runtime == nil {
 			return nil
 		}
-		var sessionErr error
+		var shellErr, sessionErr error
+		if shell.shell != nil {
+			shellCtx, shellCancel := context.WithTimeout(context.Background(), 8*time.Second)
+			shellErr = shell.shell.Shutdown(shellCtx)
+			shellCancel()
+		}
 		if terminal.store != nil {
 			sessionCtx, sessionCancel := context.WithTimeout(context.Background(), 8*time.Second)
 			sessionErr = terminal.store.Shutdown(sessionCtx)
@@ -124,7 +130,7 @@ func newWithBattleRuntime(path string, options ProviderConfig, origin string, cl
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		return errors.Join(sessionErr, runtime.Shutdown(ctx))
+		return errors.Join(shellErr, sessionErr, runtime.Shutdown(ctx))
 	}
 	options.battleCapabilities = registry
 	return NewWithProviders(path, options)

@@ -14,7 +14,7 @@ import (
 func TestCanonicalMetadataIdentityMemoryOnly(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	service := &ec2MetadataService{ctx: ctx, owner: leaseOwner(), ip: "10.99.1.4", tokens: map[string]time.Time{}}
+	service := &ec2MetadataService{ctx: ctx, owner: leaseOwner(), ip: "10.99.1.4", role: (*instanceRole)(nil), tokens: map[string]time.Time{}}
 	request := func(method, path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("X-aws-ec2-metadata-token", token)

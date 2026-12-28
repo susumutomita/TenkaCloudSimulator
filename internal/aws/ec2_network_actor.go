@@ -35,6 +35,7 @@ type EC2NetworkLease struct {
 	sealed      atomic.Bool
 	sealNIC     func()
 	fixedPolicy bool
+	isolated    bool // In no VPC, so the snapshot never changes.
 }
 
 func networkActor(db *sql.DB, region, owner string) *ec2NetworkActor {
@@ -108,6 +109,20 @@ func (s *EC2NetworkStore) lease(ctx context.Context, region, owner, subnet strin
 	a.leases[l] = struct{}{}
 	return l, nil
 }
+
+// LeaseIsolated is the network of a machine that is in no VPC. No connection to it
+// opens, because no rule admits one, and it reaches only its metadata address.
+func (s *EC2NetworkStore) LeaseIsolated(region, owner string, sealNIC func()) (*EC2NetworkLease, error) {
+	if sealNIC == nil {
+		return nil, fmt.Errorf("actual NIC seal callback required")
+	}
+	l := &EC2NetworkLease{store: s, actor: networkActor(s.db, region, owner), sealNIC: sealNIC, isolated: true,
+		snapshot: EC2NetworkSnapshot{Region: region, StackID: owner, SubnetCIDR: "10.130.0.0/24", GatewayIPv4: "10.130.0.1"}}
+	l.actor.mu.Lock()
+	defer l.actor.mu.Unlock()
+	l.actor.leases[l] = struct{}{}
+	return l, nil
+}
 func (l *EC2NetworkLease) Close() {
 	if l.sealed.CompareAndSwap(false, true) {
 		l.sealNIC()
@@ -133,6 +148,9 @@ func (l *EC2NetworkLease) Transact(ctx context.Context, fn func(EC2NetworkSnapsh
 	}
 	if l.sealed.Load() {
 		return fmt.Errorf("network lease sealed")
+	}
+	if l.isolated {
+		return fn(l.snapshot)
 	}
 	current, e := l.store.Snapshot(ctx, l.snapshot.Region, l.snapshot.StackID, l.snapshot.SubnetID, l.snapshot.SecurityGroupIDs)
 	if e != nil {

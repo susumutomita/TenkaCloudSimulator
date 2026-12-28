@@ -26,6 +26,7 @@ type consoleScope struct {
 	ParameterName       string `json:"parameterName,omitempty"`
 	InventoryInstanceID string `json:"inventoryInstanceId,omitempty"`
 	InstanceID          string `json:"instanceId,omitempty"`
+	CloudShell          bool   `json:"cloudShell,omitempty"`
 	Region              string `json:"region"`
 }
 
@@ -60,6 +61,7 @@ type consoleHandoff struct {
 	expires     time.Time
 	destination string
 	bind        func(*http.Request) (*http.Request, aws.SDKIdentity, error)
+	shell       func(r *http.Request, alive context.Context) *http.Request
 }
 
 // A handoff is a short-lived, one-use reference to the original STS session.
@@ -72,6 +74,7 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	// Each handoff retains just one explicit service and target.
 	var input struct {
 		ParameterName, InstanceId, InventoryInstanceId *string
+		CloudShell                                     bool
 		Region                                         string
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
@@ -87,6 +90,9 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 			count++
 		}
 	}
+	if input.CloudShell {
+		count++
+	}
 	if count != 1 {
 		http.Error(w, "Invalid console destination", 400)
 		return
@@ -97,7 +103,14 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	var scope consoleScope
 	var bind func(*http.Request) (*http.Request, aws.SDKIdentity, error)
 	var err error
-	if input.InventoryInstanceId != nil {
+	if input.CloudShell {
+		if !regionOK {
+			http.Error(w, "Invalid console destination", 400)
+			return
+		}
+		scope = consoleScope{CloudShell: true, Region: input.Region}
+		bind, err = a.sdk.ConsoleShellBinding(r, input.Region)
+	} else if input.InventoryInstanceId != nil {
 		runtime, ok := a.next.(*managedInventoryHandler)
 		if !ok || !regionOK || !consoleInstancePattern.MatchString(*input.InventoryInstanceId) {
 			http.Error(w, "Managed inventory destination unavailable", 400)
@@ -129,6 +142,13 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid participant session", 401)
 		return
 	}
+	// As on every page of the AWS console, CloudShell is there beside the destination.
+	// It acts only as the role that signed this request.
+	shell, err := a.sdk.CloudShellBinding(r, input.Region)
+	if err != nil {
+		http.Error(w, "Participant STS credentials required", 403)
+		return
+	}
 	random := make([]byte, 32)
 	_, _ = rand.Read(random)
 	code := hex.EncodeToString(random)
@@ -143,6 +163,9 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	if scope.InventoryInstanceID != "" {
 		destination = "/_simulator/console/#/ssm-inventory?" + url.Values{"region": {input.Region}}.Encode()
 	}
+	if scope.CloudShell {
+		destination = "/_simulator/console/#/cloudshell?" + url.Values{"region": {input.Region}}.Encode()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pruneConsoleSessions(now)
@@ -150,7 +173,7 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Console-handoff limit reached", 429)
 		return
 	}
-	a.handoffs[sha256.Sum256([]byte(code))] = consoleHandoff{expires: expires, destination: destination, bind: bind, scope: scope}
+	a.handoffs[sha256.Sum256([]byte(code))] = consoleHandoff{expires: expires, destination: destination, bind: bind, shell: shell, scope: scope}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"Code": code, "ExpiresAt": expires.Format(time.RFC3339)})
 }
@@ -262,7 +285,11 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 	// The embedded reference is static documentation, not an API grant. Its
 	// same-origin request client still passes through the scoped native checks.
 	allowed := r.Method == "GET" && (r.URL.Path == "/_simulator/v1/capabilities" || strings.HasPrefix(r.URL.Path, "/_simulator/console/") || strings.HasPrefix(r.URL.Path, "/_simulator/docs/"))
-	if session.scope.InventoryInstanceID != "" {
+	if cloudShellRequestAllowed(r) {
+		allowed = true
+	} else if session.scope.CloudShell {
+		// Nothing more: the AWS CLI in the shell signs its own requests.
+	} else if session.scope.InventoryInstanceID != "" {
 		allowed = allowed || inventoryConsoleRequestAllowed(r, session.scope.Region)
 	} else if session.scope.InstanceID != "" {
 		allowed = allowed || instanceConsoleRequestAllowed(r)
@@ -277,11 +304,17 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 		return r, identity.Principal, false, true
 	}
 	request = request.WithContext(context.WithValue(request.Context(), consoleScopeKey{}, session.scope))
-	if session.scope.InstanceID != "" {
+	shell := strings.HasPrefix(r.URL.Path, cloudShellPath)
+	if session.scope.InstanceID != "" || shell {
 		ctx, cancel := context.WithCancel(request.Context())
 		stop := context.AfterFunc(session.ctx, cancel)
 		context.AfterFunc(ctx, func() { stop() }) // The server ends ctx with the request.
 		request = request.WithContext(ctx)
+	}
+	if shell {
+		request = session.shell(request, session.ctx)
+	}
+	if session.scope.InstanceID != "" {
 		// The terminal handler accepts only this Access-created target; the
 		// original participant session and boundary are enforced again by the store.
 		request = request.WithContext(context.WithValue(request.Context(), terminalScopeKey{}, terminalScope{Target: session.scope.InstanceID, Region: session.scope.Region}))

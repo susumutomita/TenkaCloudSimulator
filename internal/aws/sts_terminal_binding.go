@@ -42,6 +42,28 @@ func checkTerminalBoundary(r *http.Request, region, target string) error {
 	return nil
 }
 
+type consoleShellBoundaryKey struct{}
+
+// ConsoleShellBinding authorizes a browser console session that has only CloudShell.
+// The session reaches no AWS API by itself: the AWS CLI in the shell signs its own
+// requests, and the role decides on each of them.
+func (a *STSAuthority) ConsoleShellBinding(r *http.Request, region string) (func(*http.Request) (*http.Request, SDKIdentity, error), error) {
+	caller, err := bindSSMSessionCaller(r)
+	if err != nil || caller.authority != a || region == "" {
+		return nil, fmt.Errorf("participant STS session required")
+	}
+	return func(request *http.Request) (*http.Request, SDKIdentity, error) {
+		policy, err := caller.snapshot(request.Context())
+		if err != nil {
+			return nil, SDKIdentity{}, err
+		}
+		ctx := context.WithValue(request.Context(), sdkIdentityContextKey{}, caller.identity)
+		ctx = context.WithValue(ctx, sdkPolicyContextKey{}, policy)
+		ctx = context.WithValue(ctx, consoleShellBoundaryKey{}, true)
+		return request.Clone(ctx), caller.identity, nil
+	}, nil
+}
+
 type consoleInstanceBoundaryKey struct{}
 type consoleInstanceBoundary struct{ region, instance string }
 

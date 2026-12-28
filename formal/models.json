@@ -82826,6 +82826,159 @@
           "expect_invariant": "NetworkSurvives"
         }
       ]
+    },
+    {
+      "id": "CloudShellEnvironment",
+      "model": "formal/CloudShellEnvironment.tla",
+      "config": "formal/CloudShellEnvironment.cfg",
+      "bounds": "Two people with different roles, three machines one after another, one sign-in and one permission for each person, one set of credentials for each person. All finite schedules, no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "OneMachine",
+        "OnlyTheOpener",
+        "CredentialsEnd",
+        "UseKeepsMachine",
+        "NothingLeft"
+      ],
+      "limits": "The order of starts, stops, sign-ins, pages and credentials only. A request, a check of the policy and a cleanup are atomic steps. Assumes that a stop is reported only when the process, the network and the directory of the machine are gone, which the Go implementation takes from the runtime. Output that a page already has, times (idle, return after a reload, 12 hours), the scrollback, several pages of one person and the content of the machine are not modelled. No liveness, no refinement of Go.",
+      "source_scope": [
+        "internal/aws/cloudshell.go",
+        "internal/aws/cloudshell_machine_unix.go",
+        "internal/aws/cloudshell_setup.sh",
+        "internal/aws/cloudshell_terminal.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_instance_api.go",
+        "internal/aws/ec2_metadata_service_unix.go",
+        "internal/aws/ec2_network_actor.go",
+        "internal/aws/sts_credentials.go",
+        "internal/aws/sts_terminal_binding.go",
+        "internal/server/cloudshell.go",
+        "internal/server/console_handoff.go",
+        "internal/workload/guestvm/prepare.go"
+      ],
+      "mutants": [
+        {
+          "id": "StartWhileAlive",
+          "edits": [
+            {
+              "old": "state = \"none\" /\\ started < Starts",
+              "new": "state \\in {\"none\", \"stopping\"} /\\ started < Starts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneMachine"
+        },
+        {
+          "id": "CleanLeavesFiles",
+          "edits": [
+            {
+              "old": "/\\ alive' = {} /\\ traces' = {} /\\ pages' = {}",
+              "new": "/\\ alive' = {} /\\ traces' = traces /\\ pages' = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeft"
+        },
+        {
+          "id": "AttachToAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ state = \"running\" /\\ owner = p\n             /\\ pages",
+              "new": "May(p) /\\ state = \"running\"\n             /\\ pages",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "UseWithoutCheck",
+          "edits": [
+            {
+              "old": "p \\in pages /\\ state = \"running\" /\\ May(p)",
+              "new": "p \\in pages /\\ state = \"running\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "JoinAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ Up /\\ owner = p\n           /\\ granted",
+              "new": "May(p) /\\ Up\n           /\\ granted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "StopAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ Up /\\ owner = p\n              /\\ Halt",
+              "new": "May(p) /\\ Up\n              /\\ Halt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "TakeWhileInUse",
+          "edits": [
+            {
+              "old": "owner # p /\\ ~InUse",
+              "new": "owner # p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseKeepsMachine"
+        },
+        {
+          "id": "CredentialsOutliveSignIn",
+          "edits": [
+            {
+              "old": "issued' = issued \\ {p} /\\ Quiet",
+              "new": "issued' = issued /\\ Quiet",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "CredentialsOutliveMachine",
+          "edits": [
+            {
+              "old": "granted' = {} /\\ issued' = {}",
+              "new": "granted' = {} /\\ issued' = issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "IssueWithoutPermission",
+          "edits": [
+            {
+              "old": "p \\in granted /\\ May(p)",
+              "new": "p \\in granted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "CallWithoutPermission",
+          "edits": [
+            {
+              "old": "p \\in issued /\\ May(p)",
+              "new": "p \\in issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        }
+      ]
     }
   ]
 }

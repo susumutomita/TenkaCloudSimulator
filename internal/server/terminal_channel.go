@@ -204,7 +204,36 @@ func (t *terminalWire) send(value any) error {
 	}
 	return t.sendFrame(websocket.Text, raw)
 }
+
+// terminalPeer is the shell behind one WebSocket.
+type terminalPeer interface {
+	Next() ([]byte, error)
+	Input([]byte) error
+	Resize(rows, cols uint16) error
+	Close() error
+}
+
+// terminalOpening is the first frame of the browser.
+type terminalOpening struct {
+	Type, Token string
+	Rows, Cols  uint16
+}
+
+func terminalSize(rows, cols uint16) bool {
+	return rows >= 1 && rows <= 300 && cols >= 1 && cols <= 500
+}
+
 func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id string) {
+	h.serve(w, r, func(ctx context.Context, first terminalOpening) (terminalPeer, error) {
+		if len(first.Token) < 16 || len(first.Token) > 4096 || first.Rows != 0 || first.Cols != 0 {
+			return nil, errors.New("invalid opening")
+		}
+		return h.store.OpenDataChannel(r.WithContext(ctx), id, first.Token)
+	})
+}
+
+// serve connects the browser with the shell that open returns for the first frame.
+func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func(context.Context, terminalOpening) (terminalPeer, error)) {
 	if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") == "" || websocket.Check(r) != nil {
 		http.Error(w, "Unsupported terminal upgrade", 400)
 		return
@@ -230,15 +259,15 @@ func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id stri
 	if err != nil || !terminalJSON(raw) {
 		return
 	}
-	var first struct{ Type, Token string }
+	var first terminalOpening
 	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.DisallowUnknownFields()
-	if d.Decode(&first) != nil || first.Type != "open" || len(first.Token) < 16 || len(first.Token) > 4096 {
+	if d.Decode(&first) != nil || first.Type != "open" {
 		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	channel, err := h.store.OpenDataChannel(r.WithContext(ctx), id, first.Token)
+	channel, err := open(ctx, first)
 	first.Token = ""
 	if err != nil {
 		return
@@ -335,7 +364,7 @@ func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id stri
 				return
 			}
 		case "resize":
-			if frame.Data != nil || frame.Rows == nil || frame.Cols == nil || *frame.Rows < 1 || *frame.Rows > 300 || *frame.Cols < 1 || *frame.Cols > 500 {
+			if frame.Data != nil || frame.Rows == nil || frame.Cols == nil || !terminalSize(*frame.Rows, *frame.Cols) {
 				return
 			}
 			if channel.Resize(*frame.Rows, *frame.Cols) != nil {

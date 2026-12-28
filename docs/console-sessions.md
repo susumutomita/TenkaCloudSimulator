@@ -82,8 +82,9 @@ Cloudscape Parameter Store console without exposing its operator token. Sign
 credentials, service `sts`, and `Content-Type: application/json`. The exact body
 is `{"ParameterName":"/practice/own","Region":"us-east-1"}`, or
 `{"InstanceId":"i-0123456789abcdef0","Region":"us-east-1"}` for an EC2 instance
-(see below). Exactly one of `ParameterName` and `InstanceId` is required, together
-with `Region`; giving both, neither, or an unknown field fails with 400. The response is `{"Code":"…","ExpiresAt":"…"}`.
+(see below), or `{"CloudShell":true,"Region":"us-east-1"}` for
+[CloudShell](cloudshell.md) alone. Exactly one of them is required, together
+with `Region`; giving two, none, or an unknown field fails with 400. The response is `{"Code":"…","ExpiresAt":"…"}`.
 The code is a 256-bit random, single-use reference, valid for at most 60 seconds
 and never beyond the original STS expiry. Issuance is capped at 1000 outstanding
 codes per process. No operator, legacy participant token, or unsigned request
@@ -109,6 +110,10 @@ receive native STS issuing authority or become a legacy access-token session.
 Concurrent work already authorized may finish after revocation, as for the
 existing browser path. An open terminal of the [instance entry](ssm-terminal.md)
 is checked at every message and ends with the sign-out.
+
+Each of these sign-ins may also open [CloudShell](cloudshell.md) in its region, if the
+role has the actions of `cloudshell`. The shell has the permissions of the role, not
+the narrower ones of the page.
 
 This first handoff surface permits only `GetParameter` and `PutParameter` on
 the exact bound parameter name and region, plus its account/parameter ARN,
