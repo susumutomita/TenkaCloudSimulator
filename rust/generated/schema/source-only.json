@@ -1,0 +1,128 @@
+[
+  {
+    "file": "source-aws_ec2_instance_runtime.sql",
+    "source": "internal/aws/ec2_cloudformation_runtime_unix.go",
+    "tables": [
+      "aws_ec2_instance_runtime"
+    ],
+    "when": "--battle-runtime-config with pinned VM assets"
+  },
+  {
+    "file": "source-aws_canonical_commands.sql",
+    "source": "internal/aws/ec2_command_backend_unix.go",
+    "tables": [
+      "aws_canonical_commands"
+    ],
+    "when": "--battle-runtime-config with pinned VM assets"
+  },
+  {
+    "file": "source-aws_ssm_commands.sql",
+    "source": "internal/aws/ssm_commands.go",
+    "tables": [
+      "aws_ssm_commands",
+      "aws_ssm_command_tokens",
+      "aws_ssm_command_pages"
+    ],
+    "when": "--battle-runtime-config with pinned VM assets"
+  },
+  {
+    "file": "source-aws_ssm_native_command_pages.sql",
+    "source": "internal/aws/ssm_commands_native_state.go",
+    "tables": [
+      "aws_ssm_native_command_pages"
+    ],
+    "when": "--battle-runtime-config with pinned VM assets"
+  },
+  {
+    "file": "source-aws_ssm_sessions.sql",
+    "source": "internal/aws/ssm_sessions.go",
+    "tables": [
+      "aws_ssm_sessions"
+    ],
+    "when": "--battle-runtime-config with sessionImageSHA256"
+  },
+  {
+    "file": "source-aws_ec2_vm_backend_intents.sql",
+    "source": "internal/aws/ec2_vm_backend_unix.go",
+    "tables": [
+      "aws_ec2_vm_backend_intents"
+    ],
+    "when": "EC2 stack launch with Battle runtime"
+  },
+  {
+    "file": "source-aws_ec2_guest_leases.sql",
+    "source": "internal/aws/ec2_guest_lease.go",
+    "tables": [
+      "aws_ec2_guest_leases"
+    ],
+    "when": "EC2 stack launch with Battle runtime"
+  },
+  {
+    "file": "source-aws_ec2_guest_attachments.sql",
+    "source": "internal/aws/ec2_guest_attachment.go",
+    "tables": [
+      "aws_ec2_guest_attachments"
+    ],
+    "when": "EC2 stack launch with Battle runtime"
+  },
+  {
+    "file": "source-aws_ec2_vm_nic_launches.sql",
+    "source": "internal/aws/ec2_vm_nic_unix.go",
+    "tables": [
+      "aws_ec2_vm_nic_launches"
+    ],
+    "when": "EC2 guest NIC reservation"
+  },
+  {
+    "file": "source-aws_ssm_inventory.sql",
+    "source": "internal/aws/ssm_inventory_store.go",
+    "tables": [
+      "aws_ssm_inventory"
+    ],
+    "when": "SSM PutInventory for a leased guest"
+  },
+  {
+    "file": "source-aws_catalog_owned_postgres.sql",
+    "source": "internal/aws/catalog/rds_owned_runtime_linux_amd64.go",
+    "tables": [
+      "aws_catalog_owned_postgres"
+    ],
+    "when": "--rds-private-postgres-topology with --rds-owned-postgres-config and a PostgreSQL bundle"
+  },
+  {
+    "file": "source-aws_cur_artifacts.sql",
+    "source": "internal/aws/cost_usage_reports.go",
+    "tables": [
+      "aws_cur_artifacts"
+    ],
+    "when": "DeliverCURReport"
+  },
+  {
+    "file": "source-aws_kms_aliases.sql",
+    "source": "internal/aws/kms_aliases.go",
+    "tables": [
+      "aws_kms_aliases",
+      "aws_kms_alias_state"
+    ],
+    "when": "KMS alias operation (newKMSAliasStoreTx)"
+  },
+  {
+    "file": "source-aws_pipeline_notices.sql",
+    "source": "internal/aws/pipeline_notices.go",
+    "tables": [
+      "aws_pipeline_notices"
+    ],
+    "when": "ConfigurePipelineEvents with native CodePipeline and AWS Emulator Events"
+  },
+  {
+    "file": "source-entra_directory.sql",
+    "source": "internal/azure/entragraph/state.go",
+    "tables": [
+      "entra_directory",
+      "entra_saml",
+      "entra_claims",
+      "entra_claim_refs"
+    ],
+    "when": "entragraph.Open on a dedicated directory database"
+  }
+]

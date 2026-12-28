@@ -1,10 +1,10 @@
-//! Read only the two instances started here. The Go process binds its own free
+//! Read only the instances started here. The Go process binds its own free
 //! port and prints the endpoint after it has created the private token file.
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -78,43 +78,92 @@ impl Process {
     }
 }
 
-struct Simulator<'a> {
+pub const DELEGATION: &[&str] = &["--print-aws-delegation", "--aws-emulator-dir", "empty"];
+
+pub struct Client<'a> {
+    http: &'a ureq::Agent,
+    port: u16,
+    token: &'a str,
+    interrupted: &'a AtomicBool,
+}
+
+impl Client<'_> {
+    pub fn get(&self, path: &str) -> Result<ureq::http::Response<ureq::Body>> {
+        ensure!(!self.interrupted.load(Ordering::Relaxed), "interrupted");
+        self.http
+            .get(format!("http://127.0.0.1:{}{path}", self.port))
+            .header("X-Simulator-Token", self.token)
+            .call()
+            .with_context(|| format!("GET {path}"))
+    }
+}
+
+pub struct Simulator<'a> {
     binary: &'a Path,
     interrupted: Arc<AtomicBool>,
     http: ureq::Agent,
 }
 
-impl Simulator<'_> {
+impl<'a> Simulator<'a> {
+    pub fn new(binary: &'a Path) -> Result<Self> {
+        let interrupted = Arc::new(AtomicBool::new(false));
+        for signal in [SIGINT, SIGTERM, SIGHUP] {
+            signal_hook::flag::register(signal, interrupted.clone())?;
+        }
+        let http = ureq::Agent::config_builder()
+            .proxy(None)
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build()
+            .into();
+        Ok(Self {
+            binary,
+            interrupted,
+            http,
+        })
+    }
+
     fn command(&self, dir: &Path) -> Command {
         let mut cmd = Command::new(self.binary);
         cmd.current_dir(dir).stdin(Stdio::null());
         cmd
     }
 
-    fn output(&self, args: &[&str]) -> Result<String> {
+    pub fn capture(&self, args: &[&str]) -> Result<Output> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join("output");
-        // Go's flag package prints --help on stderr.
-        let output = File::create(&path)?;
+        fs::create_dir(dir.path().join("empty"))?;
+        let stdout = dir.path().join("stdout");
+        let stderr = dir.path().join("stderr");
+        // Capture separately, without blocking on full pipes. Some subcommands
+        // report --help as a usage error and write it to stderr.
         let mut process = Process(
             self.command(dir.path())
                 .args(args)
-                .stderr(output.try_clone()?)
-                .stdout(output)
+                .stdout(File::create(&stdout)?)
+                .stderr(File::create(&stderr)?)
                 .spawn()?,
         );
-        process
-            .finish(&self.interrupted)
-            .with_context(|| args[0].to_owned())?;
-        Ok(fs::read_to_string(path)?)
+        let status = process.wait_for(&self.interrupted, |child| Ok(child.try_wait()?))?;
+        Ok(Output {
+            status,
+            stdout: fs::read(stdout)?,
+            stderr: fs::read(stderr)?,
+        })
     }
 
-    fn read<const N: usize>(
+    fn output(&self, args: &[&str]) -> Result<String> {
+        let output = self.capture(args)?;
+        ensure!(output.status.success(), "{}: {}", args[0], output.status);
+        Ok(String::from_utf8([output.stdout, output.stderr].concat())?)
+    }
+
+    pub fn with_server<T>(
         &self,
         dir: &Path,
         options: &[&str],
-        paths: [&str; N],
-    ) -> Result<[Value; N]> {
+        visit: impl FnOnce(&Client) -> Result<T>,
+    ) -> Result<T> {
         let log = dir.join("startup");
         let mut process = Process(
             self.command(dir)
@@ -141,46 +190,44 @@ impl Simulator<'_> {
             Ok(port.map(str::parse::<u16>).transpose()?)
         })?;
         let token = fs::read_to_string(dir.join("token"))?;
-        let mut results = [const { Value::Null }; N];
-        for (path, result) in paths.into_iter().zip(&mut results) {
-            ensure!(!self.interrupted.load(Ordering::Relaxed), "interrupted");
-            let response = self
-                .http
-                .get(format!("http://127.0.0.1:{port}/_simulator/v1/{path}"))
-                .header("X-Simulator-Token", token.trim())
-                .call()
-                .with_context(|| format!("GET {path}"))?;
-            ensure!(
-                response.status() == 200,
-                "GET {path}: {}",
-                response.status()
-            );
-            *result = serde_json::from_reader(BufReader::new(response.into_body().into_reader()))
-                .with_context(|| format!("GET {path}"))?;
-        }
+        let result = visit(&Client {
+            http: &self.http,
+            port,
+            token: token.trim(),
+            interrupted: &self.interrupted,
+        })?;
         // Let Go flush and close SQLite before reading the schema.
         kill_process(Pid::from_child(&process.0), Signal::TERM)?;
         process.finish(&self.interrupted)?;
-        Ok(results)
+        Ok(result)
+    }
+
+    fn read<const N: usize>(
+        &self,
+        dir: &Path,
+        options: &[&str],
+        paths: [&str; N],
+    ) -> Result<[Value; N]> {
+        self.with_server(dir, options, |client| {
+            let mut results = [const { Value::Null }; N];
+            for (path, result) in paths.into_iter().zip(&mut results) {
+                let response = client.get(&format!("/_simulator/v1/{path}"))?;
+                ensure!(
+                    response.status() == 200,
+                    "GET {path}: {}",
+                    response.status()
+                );
+                *result =
+                    serde_json::from_reader(BufReader::new(response.into_body().into_reader()))
+                        .with_context(|| format!("GET {path}"))?;
+            }
+            Ok(results)
+        })
     }
 }
 
 pub fn describe(binary: &Path) -> Result<Snapshot> {
-    let interrupted = Arc::new(AtomicBool::new(false));
-    for signal in [SIGINT, SIGTERM, SIGHUP] {
-        signal_hook::flag::register(signal, interrupted.clone())?;
-    }
-    let http = ureq::Agent::config_builder()
-        .proxy(None)
-        .max_redirects(0)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into();
-    let simulator = Simulator {
-        binary,
-        interrupted,
-        http,
-    };
+    let simulator = Simulator::new(binary)?;
     let dir = tempfile::tempdir()?;
     let [capabilities, gcp, azure] = simulator.read(
         dir.path(),
@@ -207,7 +254,7 @@ pub fn describe(binary: &Path) -> Result<Snapshot> {
         tables: names("table")?,
         triggers: names("trigger")?,
         help: simulator.output(&["--help"])?,
-        delegation: simulator.output(&["--print-aws-delegation", "--aws-emulator-dir", "."])?,
+        delegation: simulator.output(DELEGATION)?,
     })
 }
 
