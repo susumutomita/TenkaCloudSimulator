@@ -28,13 +28,6 @@ const (
 	functionLogLines   = 1000 // of one run
 )
 
-// functionStreams are the names that only functionLog gives.
-var functionStreams = func() [2]string {
-	day := strings.Repeat("[0-9]", 4) + "/[0-9][0-9]/[0-9][0-9]/"
-	environment := strings.Repeat("[0-9a-f]", 32)
-	return [2]string{day + "[[]$LATEST]" + environment, day + "*[[]$LATEST][[]" + environment + "]"}
-}()
-
 // functionProcess tells the runs of this process from those before a restart.
 var functionProcess = rand.Text()
 
@@ -91,7 +84,7 @@ func (g *Gateway) runFunction(ctx context.Context, runner *pythonruntime.Runtime
 	if g.FunctionLogs == nil || g.Identities == nil || started.IsZero() {
 		return result, err
 	}
-	events := functionLogLinesOf(run, result, err, started, time.Now())
+	events := functionLogLinesOf(run, result, err, ctx.Err() != nil, started, time.Now())
 	// The caller may be gone, and its identity must not stand in for the role.
 	own, cancel := context.WithTimeout(executionRoleContext{context.WithoutCancel(ctx)}, 5*time.Second)
 	defer cancel()
@@ -112,7 +105,7 @@ func (g *Gateway) runFunction(ctx context.Context, runner *pythonruntime.Runtime
 
 // functionLogLinesOf returns the log of one run in Lambda's text format. The
 // report leaves out the memory that the function used, which is not measured.
-func functionLogLinesOf(run pythonruntime.Invocation, result pythonruntime.Result, failed error, started, ended time.Time) []LogsInputEvent {
+func functionLogLinesOf(run pythonruntime.Invocation, result pythonruntime.Result, failed error, left bool, started, ended time.Time) []LogsInputEvent {
 	id := run.Context["aws_request_id"]
 	events := []LogsInputEvent{{Timestamp: started.UnixMilli(), Message: "START RequestId: " + id + " Version: $LATEST"}}
 	add := func(message string) {
@@ -137,6 +130,9 @@ func functionLogLinesOf(run pythonruntime.Invocation, result pythonruntime.Resul
 		add(fmt.Sprintf("Simulator: the log has at most the first %d lines and %d bytes of one run.", functionLogLines, pythonruntime.MaxLogBytes))
 	}
 	switch {
+	case failed != nil && left:
+		// AWS lets the function go on. Its own time limit is not what ended it.
+		add(fmt.Sprintf("Simulator: the caller stopped waiting after %.2f seconds, which stopped the function.", ended.Sub(started).Seconds()))
 	case errors.Is(failed, context.DeadlineExceeded):
 		add(fmt.Sprintf("%s %s Task timed out after %.2f seconds", ended.UTC().Format("2006-01-02T15:04:05.000Z"), id, ended.Sub(started).Seconds()))
 	case failed != nil:
@@ -169,19 +165,25 @@ func (s *CloudWatchLogsStore) putFunctionLog(ctx context.Context, region, group,
 	}
 	target := logsStreamARN(region, group, stream)
 	if !hasGroup {
-		if groups >= functionLogGroups || !allowed("logs:CreateLogGroup", logsGroupARN(region, group)) {
+		if !allowed("logs:CreateLogGroup", logsGroupARN(region, group)) {
 			return nil
+		}
+		if groups >= functionLogGroups {
+			return fmt.Errorf("functions create log groups only below %d in the simulator", functionLogGroups)
 		}
 		if err = s.createCatalogEntry(ctx, tx, region, group, nil); err != nil {
 			return err
 		}
 	}
 	if !hasStream && allowed("logs:CreateLogStream", target) {
-		if _, err = tx.ExecContext(ctx, `DELETE FROM aws_logs_streams WHERE rowid IN (SELECT rowid FROM aws_logs_streams
- WHERE name GLOB ? OR name GLOB ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`, functionStreams[0], functionStreams[1], functionLogStreams-1); err != nil {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM aws_logs_streams WHERE (region,group_name,name) IN (SELECT region,group_name,name
+ FROM aws_logs_function_streams ORDER BY id DESC LIMIT -1 OFFSET ?)`, functionLogStreams-1); err != nil {
 			return err
 		}
 		if err = s.createCatalogEntry(ctx, tx, region, group, &stream); err != nil {
+			return err
+		}
+		if err = logsExactlyOne(tx.ExecContext(ctx, "INSERT INTO aws_logs_function_streams(region,group_name,name) VALUES(?,?,?)", region, group, stream)); err != nil {
 			return err
 		}
 		hasStream = true
@@ -202,11 +204,15 @@ func (s *CloudWatchLogsStore) ingestFunctionLog(ctx context.Context, tx *sql.Tx,
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM aws_logs_events WHERE id IN (SELECT id FROM (SELECT id,
  row_number() OVER newest AS events, sum(length(CAST(message AS BLOB))) OVER newest AS bytes
- FROM aws_logs_events WHERE stream_name GLOB ? OR stream_name GLOB ? WINDOW newest AS (ORDER BY id DESC)) WHERE events>? OR bytes>?)`,
-		functionStreams[0], functionStreams[1], functionLogEvents-len(events), functionLogBytes-plan.bytes); err != nil {
+ FROM aws_logs_function_events JOIN aws_logs_events USING(id) WINDOW newest AS (ORDER BY id DESC)) WHERE events>? OR bytes>?)`,
+		functionLogEvents-len(events), functionLogBytes-plan.bytes); err != nil {
 		return err
 	}
-	return s.ingestTx(ctx, tx, region, group, stream, plan, now)
+	if err = s.ingestTx(ctx, tx, region, group, stream, plan, now); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO aws_logs_function_events(id) SELECT id FROM aws_logs_events ORDER BY id DESC LIMIT ?", len(plan.accepted))
+	return err
 }
 
 // lambdaLoggingConfig reads a LoggingConfig. Only the text format is supported.

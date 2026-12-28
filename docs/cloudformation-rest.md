@@ -301,7 +301,8 @@ alias and unchanged bounded UserData. It does not download AMIs or launch AWS.
 `SubnetId` and `SecurityGroupIds` place it, or one entry of `NetworkInterfaces`
 with `DeviceIndex` 0, `SubnetId`, `GroupSet` and `AssociatePublicIpAddress`. The
 subnet decides about the public address, so `AssociatePublicIpAddress` has to agree
-with its `MapPublicIpOnLaunch`; the stack is refused otherwise.
+with its `MapPublicIpOnLaunch`; the stack is refused otherwise. `DeleteOnTermination`
+can only be `true`: the interface goes with the instance.
 IAM admission checks the concrete image, instance, subnet, security groups and
 implicit local NIC/root-disk resource identities, plus the profile's actual role
 via `iam:PassRole`; tags require `ec2:CreateTags`. Implicit NIC/disk identities do

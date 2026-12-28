@@ -36,7 +36,7 @@
     },
     {
       "path": "internal/aws/cloudwatch_logs_store.go",
-      "sha256": "a2fe5c9eab7a243f35aa2c22da3c2a57a29719e690f41f72515aea0a9d2feb82",
+      "sha256": "4b6cf2250dba4c899818cfd603b208133cf1b7700d7f8de2b87338cd7918f45f",
       "status": "accepted",
       "historicalManifest": "third_party/kumo-cloudwatch-logs.json",
       "publicReferences": [

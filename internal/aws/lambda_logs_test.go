@@ -219,13 +219,16 @@ func TestFunctionLogsLeaveTheStoreToTheTeam(t *testing.T) {
 	ctx := context.Background()
 	all := func(string, string) bool { return true }
 	stream := func(i int) string { return fmt.Sprintf("2026/12/28/[$LATEST]%032x", i) }
-	put := func(group, stream string, messages ...string) {
-		t.Helper()
+	putTo := func(group, stream string, messages ...string) error {
 		events := make([]LogsInputEvent, len(messages))
 		for i, message := range messages {
 			events[i] = LogsInputEvent{Timestamp: x.logs.now().UnixMilli(), Message: message}
 		}
-		if err := x.logs.putFunctionLog(ctx, "us-east-1", group, stream, events, all); err != nil {
+		return x.logs.putFunctionLog(ctx, "us-east-1", group, stream, events, all)
+	}
+	put := func(group, stream string, messages ...string) {
+		t.Helper()
+		if err := putTo(group, stream, messages...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -236,8 +239,9 @@ func TestFunctionLogsLeaveTheStoreToTheTeam(t *testing.T) {
 		}
 		return n
 	}
-	seedLogs(t, x.logs, "team", "[$LATEST]mine")
-	if _, err := x.logs.PutEvents(ctx, "us-east-1", "team", "[$LATEST]mine", []LogsInputEvent{{x.logs.now().UnixMilli(), "team"}}); err != nil {
+	mine := stream(1 << 20) // The team can choose the name of a function's stream.
+	seedLogs(t, x.logs, "team", mine)
+	if _, err := x.logs.PutEvents(ctx, "us-east-1", "team", mine, []LogsInputEvent{{x.logs.now().UnixMilli(), "team"}}); err != nil {
 		t.Fatal(err)
 	}
 	for i := range functionLogStreams + 1 {
@@ -261,12 +265,31 @@ func TestFunctionLogsLeaveTheStoreToTheTeam(t *testing.T) {
 	for i := count("SELECT count(*) FROM aws_logs_groups"); i < functionLogGroups; i++ {
 		put(fmt.Sprintf("/aws/lambda/tide-%d", i), stream(i), "one")
 	}
-	put("/aws/lambda/one-more", stream(9), "one")
+	if err := putTo("/aws/lambda/one-more", stream(9), "one"); err == nil {
+		t.Fatal("nothing tells why this function has no log")
+	}
 	if n := count("SELECT count(*) FROM aws_logs_groups"); n != functionLogGroups {
 		t.Fatalf("functions created groups up to %d", n)
 	}
-	// A store that cannot be written does not change the answer.
+	// The time limit of a function is not the patience of its caller.
+	x.clear()
 	x.allow(functionLogPolicy)
+	if w := x.create("swell", "while True: pass", ""); w.Code != http.StatusCreated {
+		t.Fatalf("CreateFunction: %d %s", w.Code, w.Body)
+	}
+	if runner, err := x.g.Lambdas.runner(ctx); err != nil {
+		t.Fatal(err)
+	} else if f, err := x.g.Lambdas.get("us-east-1", "swell"); err != nil {
+		t.Fatal(err)
+	} else {
+		short, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		_, _ = x.g.runFunction(short, runner, f, x.g.savedInvocation(f, []byte("{}"), 3*time.Second))
+	}
+	if _, messages := x.events(); len(messages) != 4 || !strings.HasPrefix(messages[1], "Simulator: the caller stopped waiting after 1.") {
+		t.Fatalf("%q", messages)
+	}
+	// A store that cannot be written does not change the answer.
 	if w := x.create("tide", "return 'answer'", ""); w.Code != http.StatusCreated {
 		t.Fatalf("CreateFunction: %d %s", w.Code, w.Body)
 	}

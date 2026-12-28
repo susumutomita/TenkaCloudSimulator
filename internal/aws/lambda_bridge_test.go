@@ -311,6 +311,9 @@ func TestLambdaListsAndDeletesObjects(t *testing.T) {
 		if _, err = s.Put("versions-test", fmt.Sprintf("z%02d%s", i, strings.Repeat("&", 1000)), "text/plain", nil, "", ""); err != nil {
 			t.Fatal(err)
 		}
+		if _, err = s.Put("versions-test", fmt.Sprintf("y%02d%s", i, strings.Repeat(`\`, 1000)), "text/plain", nil, "", ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	gateway := &Gateway{Store: db, S3: s, Identities: identities}
 	invoke := gateway.lambdaExchange(LambdaFunction{Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/executor"}, "us-east-1")
@@ -330,7 +333,9 @@ func TestLambdaListsAndDeletesObjects(t *testing.T) {
 		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[{"Key":"own/a<b>&c","VersionId":"null"},{"Key":"private"}]}}`,
 			`{"result":{"Deleted":[{"Key":"own/a<b>&c","VersionId":"null"}],"Errors":[{"Key":"private","Code":"AccessDenied","Message":"Access Denied"}],"ResponseMetadata":{"HTTPStatusCode":200}}}`},
 		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"own/"}`, `"Contents":[{"Key":"own/sub/c",`},
+		{"DeleteObjects", `{"Bucket":"versions-test","Delete":{"Objects":[{"Key":"own/\u0001"}]}}`, `"code":"InvalidRequest"`},
 		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"z"}`, `"IsTruncated":true,"KeyCount":6,`},
+		{"ListObjectsV2", `{"Bucket":"versions-test","Prefix":"y"}`, `"IsTruncated":true,"KeyCount":12,`}, // shorter in XML than in JSON
 	} {
 		got, err := invoke(t.Context(), json.RawMessage(`{"service":"s3","operation":"`+tc.op+`","parameters":`+tc.parameters+`}`))
 		if err != nil || !strings.Contains(string(got), tc.want) || len(got) > 64<<10 {

@@ -52,7 +52,7 @@ func stackInstanceTags(ctx context.Context, tx *sql.Tx, lease EC2GuestLease, sta
 		return nil, err
 	}
 	var record StackRecord
-	if len(raw) > 2<<20 || json.Unmarshal([]byte(raw), &record) != nil || ssmEncode(record) != raw || record.ID != lease.Owner.Deployment || record.Region != lease.Owner.Region || record.Status != status {
+	if len(raw) > stackDocumentBytes || json.Unmarshal([]byte(raw), &record) != nil || ssmEncode(record) != raw || record.ID != lease.Owner.Deployment || record.Region != lease.Owner.Region || record.Status != status {
 		return nil, ErrSSMCommandInvalid
 	}
 	var found *StackResource

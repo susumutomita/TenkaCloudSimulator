@@ -37,12 +37,16 @@ func bridgeResult(result any) json.RawMessage {
 	return bytes.TrimSuffix(body.Bytes(), []byte{'\n'})
 }
 
+// capabilityBytes bounds an answer for a function. With its envelope it has to
+// stay below the 64 KiB of one exchange.
+const capabilityBytes = 48 << 10
+
 type capabilityResponse struct {
 	header   http.Header
 	code     int
 	body     bytes.Buffer
 	exceeded bool
-	limit    int // of the body in bytes, 48 KiB by default
+	limit    int // of the body in bytes, capabilityBytes by default
 }
 
 func (w *capabilityResponse) Header() http.Header { return w.header }
@@ -55,7 +59,7 @@ func (w *capabilityResponse) Write(p []byte) (int, error) {
 	if w.code == 0 {
 		w.code = 200
 	}
-	if len(p) > cmp.Or(w.limit, 48<<10)-w.body.Len() {
+	if len(p) > cmp.Or(w.limit, capabilityBytes)-w.body.Len() {
 		w.exceeded = true
 		return 0, http.ErrContentLength
 	}

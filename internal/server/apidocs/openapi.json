@@ -386,7 +386,7 @@
                 },
                 "LogsDeleteRetentionPolicy": {
                   "summary": "DeleteRetentionPolicy \u2014 X-Amz-Target: Logs_20140328.DeleteRetentionPolicy; service=logs",
-                  "description": "Static template, not saved state. Create the group first; the simulator removes older events within a minute.",
+                  "description": "Static template, not saved state. Create the group first; its events then stay.",
                   "value": {
                     "logGroupName": "/aws/reference-example"
                   },

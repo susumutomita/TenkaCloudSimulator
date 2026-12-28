@@ -34,10 +34,6 @@ func (g *Gateway) lambdaS3Bucket(ctx context.Context, headers http.Header, opera
 		g.serveS3(w, r)
 		return w
 	}
-	answer := func(w *capabilityResponse, result map[string]any) json.RawMessage {
-		result["ResponseMetadata"] = map[string]int{"HTTPStatusCode": w.code}
-		return bridgeResult(result)
-	}
 	if operation == "DeleteObjects" {
 		var input struct {
 			Bucket string
@@ -53,9 +49,15 @@ func (g *Gateway) lambdaS3Bucket(ctx context.Context, headers http.Header, opera
 		if decoder.Decode(&input) != nil || !ValidBucket(input.Bucket) {
 			return invalid("DeleteObjects takes Bucket and Delete with Objects (Key, VersionId) and Quiet.")
 		}
+		for _, object := range input.Delete.Objects {
+			// XML would carry another character in its place, and name another object.
+			if !validText(object.Key) || object.VersionId != nil && !validText(*object.VersionId) {
+				return invalid("An object key or version ID has a control character.")
+			}
+		}
 		document, err := xml.Marshal(input.Delete)
 		if err != nil {
-			return invalid("An object key cannot be written as XML.")
+			return bridgeFailure("ServiceException", "The request cannot be written.", 500)
 		}
 		sum := sha256.Sum256(document)
 		headers.Set("X-Amz-Checksum-Sha256", base64.StdEncoding.EncodeToString(sum[:]))
@@ -78,7 +80,7 @@ func (g *Gateway) lambdaS3Bucket(ctx context.Context, headers http.Header, opera
 		if len(output.Errors) != 0 {
 			result["Errors"] = output.Errors
 		}
-		return answer(w, result)
+		return s3BridgeResult(w, result)
 	}
 	var input struct {
 		Bucket, Prefix, Delimiter, ContinuationToken, StartAfter string
@@ -99,15 +101,23 @@ func (g *Gateway) lambdaS3Bucket(ctx context.Context, headers http.Header, opera
 	} else if input.MaxKeys != nil && *input.MaxKeys > 1000 {
 		return bridgeFailure("InvalidArgument", "max-keys must be between 0 and 1000.", 400)
 	}
-	query.Set("max-keys", strconv.Itoa(page))
-	w := serve(http.MethodGet, input.Bucket, query, nil, 0)
-	for ; w.exceeded && page > 1; w = serve(http.MethodGet, input.Bucket, query, nil, 0) {
-		page /= 2 // Long keys: S3 may also answer with fewer than it was asked for.
+	for ; ; page /= 2 { // Long keys: S3 may also answer with fewer than it was asked for.
 		query.Set("max-keys", strconv.Itoa(page))
+		w := serve(http.MethodGet, input.Bucket, query, nil, 0)
+		if !w.exceeded || page <= 1 {
+			if w.code >= 300 {
+				return s3BridgeFailure(w)
+			}
+			// A key can also be longer in JSON than it was in XML.
+			if result := lambdaListing(w); len(result) <= capabilityBytes || page <= 1 {
+				return result
+			}
+		}
 	}
-	if w.code >= 300 {
-		return s3BridgeFailure(w)
-	}
+}
+
+// lambdaListing is a page of ListObjectsV2 in the form of the SDK.
+func lambdaListing(w *capabilityResponse) json.RawMessage {
 	var output struct {
 		Name, Prefix, Delimiter, ContinuationToken, NextContinuationToken, StartAfter string
 		KeyCount                                                                      int
@@ -130,7 +140,12 @@ func (g *Gateway) lambdaS3Bucket(ctx context.Context, headers http.Header, opera
 	if len(output.CommonPrefixes) != 0 {
 		result["CommonPrefixes"] = output.CommonPrefixes
 	}
-	return answer(w, result)
+	return s3BridgeResult(w, result)
+}
+
+func s3BridgeResult(w *capabilityResponse, result map[string]any) json.RawMessage {
+	result["ResponseMetadata"] = map[string]int{"HTTPStatusCode": w.code}
+	return bridgeResult(result)
 }
 
 func s3BridgeFailure(w *capabilityResponse) json.RawMessage {

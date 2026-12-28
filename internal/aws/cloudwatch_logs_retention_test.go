@@ -65,7 +65,7 @@ func TestLogGroupsKeepEventsForTheirRetention(t *testing.T) {
 	put := func(first int64) string {
 		return call("PutLogEvents", fmt.Sprintf(`{"logGroupName":"group","logStreamName":"stream","logEvents":[{"timestamp":%d,"message":"expired"},{"timestamp":%d,"message":"edge"}]}`, first, first+1), 200)
 	}
-	if answer := put(now.UnixMilli() - 3*day); !strings.Contains(answer, `"expiredLogEventEndIndex":0`) || strings.Contains(answer, "tooOld") || messages("group") != "edge " {
+	if answer := put(now.UnixMilli() - 3*day); !strings.Contains(answer, `"expiredLogEventEndIndex":1`) || strings.Contains(answer, "tooOld") || messages("group") != "edge " {
 		t.Fatalf("ingestion: %s, stored %q", answer, messages("group"))
 	}
 	call("DeleteRetentionPolicy", `{"logGroupName":"group"}`, 200)

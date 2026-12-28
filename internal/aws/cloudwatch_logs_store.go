@@ -208,6 +208,8 @@ CREATE TABLE IF NOT EXISTS aws_logs_groups(region TEXT NOT NULL,name TEXT NOT NU
 CREATE TABLE IF NOT EXISTS aws_logs_streams(region TEXT NOT NULL,group_name TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(region,group_name,name),FOREIGN KEY(region,group_name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS aws_logs_events(id INTEGER PRIMARY KEY AUTOINCREMENT,region TEXT NOT NULL,group_name TEXT NOT NULL,stream_name TEXT NOT NULL,timestamp INTEGER NOT NULL,ingested INTEGER NOT NULL,message TEXT NOT NULL,FOREIGN KEY(region,group_name,stream_name) REFERENCES aws_logs_streams(region,group_name,name) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS aws_logs_retention(region TEXT NOT NULL,name TEXT NOT NULL,days INTEGER NOT NULL CHECK(days>0),PRIMARY KEY(region,name),FOREIGN KEY(region,name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_logs_function_streams(id INTEGER PRIMARY KEY AUTOINCREMENT,region TEXT NOT NULL,group_name TEXT NOT NULL,name TEXT NOT NULL,UNIQUE(region,group_name,name),FOREIGN KEY(region,group_name,name) REFERENCES aws_logs_streams(region,group_name,name) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_logs_function_events(id INTEGER PRIMARY KEY REFERENCES aws_logs_events(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS aws_logs_event_order ON aws_logs_events(region,group_name,stream_name,timestamp,id);`)
 	if err != nil {
 		return nil, err
@@ -397,15 +399,13 @@ func planLogsIngest(events []LogsInputEvent, now, kept int64) (logsIngestPlan, e
 	end := first + sort.Search(len(events)-first, func(i int) bool { return events[first+i].Timestamp > newest })
 	plan.accepted = slices.Clone(events[first:end])
 	if old > 0 {
-		lastOld := old - 1
-		plan.rejected = &LogsRejected{TooOld: &lastOld}
+		plan.rejected = &LogsRejected{TooOld: &old} // The end index is exclusive.
 	}
 	if first > old {
 		if plan.rejected == nil {
 			plan.rejected = &LogsRejected{}
 		}
-		lastExpired := first - 1
-		plan.rejected.Expired = &lastExpired
+		plan.rejected.Expired = &first
 	}
 	if end < len(events) {
 		if plan.rejected == nil {

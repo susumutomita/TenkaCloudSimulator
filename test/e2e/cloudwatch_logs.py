@@ -123,7 +123,7 @@ def run():
                 assert first.describe_log_groups()["logGroups"][0]["retentionInDays"] == 1
                 rejected = first.put_log_events(logGroupName=group, logStreamName=stream,
                                                 logEvents=[{"timestamp": now - 2 * 86400000, "message": "expired"}])
-                assert rejected["rejectedLogEventsInfo"] == {"expiredLogEventEndIndex": 0}
+                assert rejected["rejectedLogEventsInfo"] == {"expiredLogEventEndIndex": 1}
                 first.delete_retention_policy(logGroupName=group)
                 assert "retentionInDays" not in first.describe_log_groups()["logGroups"][0]
                 assert first.describe_log_streams(logGroupName=group)["logStreams"][0]["logStreamName"] == stream
@@ -162,7 +162,7 @@ def run():
                     {"timestamp": now - 15 * 86400000, "message": "old"},
                     {"timestamp": now + 2, "message": "accepted"},
                     {"timestamp": now + 3 * 3600000, "message": "future"}])["rejectedLogEventsInfo"]
-                assert rejected == {"tooOldLogEventEndIndex": 0, "tooNewLogEventStartIndex": 2}, rejected
+                assert rejected == {"tooOldLogEventEndIndex": 1, "tooNewLogEventStartIndex": 2}, rejected
                 second.delete_log_group(logGroupName=group)
                 assert second.describe_log_groups()["logGroups"] == []
                 error("ResourceNotFoundException", lambda: second.get_log_events(

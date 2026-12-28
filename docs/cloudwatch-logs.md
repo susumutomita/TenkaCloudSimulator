@@ -256,13 +256,17 @@ The events are `START`, one event for each line that is not empty, `END` and
 - `REPORT` has no `Max Memory Used`, because the simulator does not measure it.
 - An exception adds `[ERROR] <type>: <message>` without its traceback.
 - A run at its time limit adds `Task timed out after … seconds`.
+- A run also ends when its caller stops waiting, for example API Gateway after 29
+  seconds. The log then has `Simulator: the caller stopped waiting after … seconds`.
+  On AWS the function goes on.
 - A run has at most its first 1,000 lines and 64 KiB; one more event says so.
 
 All functions together keep their newest 20,000 events, 16 MiB and 200 streams,
 which leaves most of the store to the team. They create groups only while the
 simulator has fewer than 50. When CloudWatch Logs is delegated to another backend,
-functions have no log. A log that cannot be stored never changes the answer of the
-function; the output of the simulator says why.
+functions have no log. As on AWS, a function whose role lacks a permission has no
+log and nothing tells why. Any other log that cannot be stored is a line in the
+output of the simulator. It never changes the answer of the function.
 
 ## Integration and validation boundary
 
