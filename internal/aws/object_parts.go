@@ -62,7 +62,7 @@ func storeParts(send objectSend, id string, content io.Reader, size int64) ([]by
 		Part    []part
 	}{}
 	for number := 1; size > 0; number++ {
-		data := make([]byte, min(size, objectPart))
+		data := make([]byte, objectPart)[:min(size, objectPart)]
 		if _, err := io.ReadFull(content, data); err != nil {
 			return nil, 0, fmt.Errorf("the content of the object is incomplete: %w", err)
 		}

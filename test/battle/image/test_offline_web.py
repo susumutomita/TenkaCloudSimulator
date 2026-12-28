@@ -118,9 +118,10 @@ class OfflineWebTests(unittest.TestCase):
             def do_PUT(self):
                 body = self.rfile.read(int(self.headers['Content-Length']))
                 self.send_response(200)
-                self.send_header('X-Seen', f'{self.headers["Host"]}{self.path} {body.decode()} {self.headers["Transfer-Encoding"]}')
-                self.send_header('Content-Length', '0')
+                seen = f'{self.headers["Host"]}{self.path} {body.decode()} {self.headers["Transfer-Encoding"]}'.encode()
+                self.send_header('Content-Length', str(len(seen)))
                 self.end_headers()
+                self.wfile.write(seen)
 
             def log_message(self, *_):
                 pass
@@ -135,7 +136,7 @@ class OfflineWebTests(unittest.TestCase):
         signed = {'Authorization': 'AWS4-HMAC-SHA256 Credential=x'}
         connection.request('PUT', '/a%20b?x-id=PutObject', iter([b'seed ', b'data']), signed, encode_chunked=True)  # as the AWS CLI does
         answer = connection.getresponse()
-        self.assertEqual((answer.status, answer.getheader('X-Seen')), (200, 'backup.s3.us-east-1.amazonaws.com/a%20b?x-id=PutObject seed data None'))
+        self.assertEqual((answer.status, answer.read()), (200, b'backup.s3.us-east-1.amazonaws.com/a%20b?x-id=PutObject seed data None'))
         connection.close()
         self.assertEqual({path.name for path in self.store.iterdir()}, {'ca.pem', 'ca.key'})
 

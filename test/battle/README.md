@@ -174,13 +174,15 @@ cannot do so in the guest. `build_bundle.py --exercise SCRIPT` makes a bundle fo
 one such exercise:
 
 ```sh
-go run ./tools/stack-user-data /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml \
+go run ./tools/stack-user-data exercise /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml \
   NamePrefix=tc-problem-team1 Other=value > /tmp/start.sh
 python3 test/battle/image/build_bundle.py --out /abs/problem-bundle --exercise /tmp/start.sh
 ```
 
 1. The first command prints the UserData as the simulator will hand it to the guest
-   in a stack called `exercise`, the name that `exercise.py` uses below.
+   in a stack called `exercise`, the name that `exercise.py` uses below. If an address
+   that the script fetches contains `AWS::StackName`, only a stack with the recorded
+   name gets the answer.
 2. A copy of the image boots with this machine's network, runs that script and is
    thrown away. What the script got from outside stays: RPMs, HTTP(S) answers, and
    the images and build cache of Docker, without its containers and volumes. Its
