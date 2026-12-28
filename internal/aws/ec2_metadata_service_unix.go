@@ -31,6 +31,7 @@ type ec2MetadataService struct {
 	done   chan struct{}
 	mu     sync.Mutex
 	tokens map[string]time.Time
+	issued []string // the same tokens, the oldest first
 	owner  EC2GuestOwner
 	ip     string
 	hops   uint8 // HttpPutResponseHopLimit
@@ -88,19 +89,12 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			expires = d
 		}
 		s.mu.Lock()
-		first := ""
-		for k, v := range s.tokens {
-			if !time.Now().Before(v) {
-				delete(s.tokens, k)
-			} else if first == "" || v.Before(s.tokens[first]) {
-				first = k
-			}
+		s.tokens[token], s.issued = expires, append(s.issued, token)
+		if len(s.issued) > metadataTokens {
+			// A client that still has the oldest token gets a 401 and asks again.
+			delete(s.tokens, s.issued[0])
+			s.issued = s.issued[1:]
 		}
-		if len(s.tokens) >= metadataTokens {
-			// A client that kept the token which ends first gets a 401 and asks again.
-			delete(s.tokens, first)
-		}
-		s.tokens[token] = expires
 		s.mu.Unlock()
 		// It stays for the rest of the connection: TCP may have to send the token
 		// again after the next request has arrived.

@@ -6,9 +6,9 @@ The simulator accepts header-signed SigV4 requests on its path-style S3 endpoint
 | --- | --- |
 | `GetObject`, `HeadObject` | `s3:GetObject`, or `s3:GetObjectVersion` with a `versionId`, on the object |
 | `PutObject`, and the multipart upload except its lists | `s3:PutObject` on the object; `s3:AbortMultipartUpload` to abort |
-| `CopyObject` | `s3:PutObject` on the new object and `s3:GetObject` on the source |
+| `CopyObject` | `s3:PutObject` on the new object and, as for `GetObject`, the read action on the source |
 | `DeleteObject` | `s3:DeleteObject`, or `s3:DeleteObjectVersion` with a `versionId`, on the object |
-| `ListObjectsV2`, `HeadBucket` | `s3:ListBucket` on the bucket |
+| `ListObjects`, `ListObjectsV2`, `HeadBucket` | `s3:ListBucket` on the bucket |
 | `ListObjectVersions`, `GetBucketLocation` | `s3:ListBucketVersions`, `s3:GetBucketLocation` on the bucket |
 | `GetPublicAccessBlock`, `PutPublicAccessBlock`, `DeletePublicAccessBlock` | `s3:GetBucketPublicAccessBlock`, `s3:PutBucketPublicAccessBlock` on the bucket |
 | The versioning and the tags of a bucket | `s3:GetBucketVersioning`, `s3:PutBucketVersioning`, `s3:GetBucketTagging`, `s3:PutBucketTagging` on the bucket |
@@ -18,21 +18,18 @@ These are the operations that the operator has with `--aws-route s3=tenka`. `aws
 
 A path that ends with `/` after the bucket name, as the AWS SDK for JavaScript v3 sends it (`/<bucket>/?publicAccessBlock`), names the bucket too, and the decision is the same.
 
-Two independent checks remain. The signature identifies the role session. The native S3 handler then evaluates the exact operation and the bucket or object against the policy of that role, read together with its role generation. The role needs an explicit allow: a new role reaches nothing. The native S3 store has no bucket policies, so the policy of the role is the only one. A request never becomes the operator and never falls back to the identity store of the access tokens. The change is made in the same store that the console, the SDK with an access token and CloudFormation use, and [CloudTrail](../aws-cloudtrail.md#native-calls) records it.
+Two independent checks remain. The signature identifies the role session. The native S3 handler then evaluates the exact operation and the bucket or object against the policy of that role, read together with its role generation. The role needs an explicit allow: a new role reaches nothing. The native S3 store has no bucket policies, so the policy of the role is the only one. A request never becomes the operator and never falls back to the identity store of the access tokens. The change is made in the same store that the console, the SDK with an access token and CloudFormation use, and [CloudTrail](../aws-cloudtrail.md#native-calls) lists which of them it records.
 
-Every other S3 operation stays with the access tokens, also when the policy of the role allows it: `DeleteObjects`, `ListObjects`, the lists of a multipart upload and the default storage class. Presigned URLs are refused like a request without a token.
+Every other S3 operation stays with the access tokens, also when the policy of the role allows it: `DeleteObjects`, the lists of a multipart upload and the default storage class. Presigned URLs are refused like a request without a token.
 
 ## What the signature has to cover
 
 - `host`, `x-amz-date`, every other `x-amz-` header of the request, and the session token of a role session. Only `x-amz-content-sha256` may be left out of the signed headers, because the hash is part of the signature itself.
-- The body. The simulator hashes what it received, up to 16 MiB; an object holds 8 MiB. Signed chunks are refused, and so is a body of a request that has none, with `SignatureDoesNotMatch`. A signature may leave out the hash only over TLS and from a virtual machine, as the AWS clients do there:
-
-- `UNSIGNED-PAYLOAD`, which `aws s3 cp`, `mv` and `rm` send.
-- `STREAMING-UNSIGNED-PAYLOAD-TRAILER`, an upload in [chunks without signatures](https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming-trailers.html) with a checksum after them. The simulator verifies the checksum before it saves the object.
+- The body. The simulator hashes what it received, up to 16 MiB; an object holds 8 MiB. Signed chunks are refused, and so is a body of a request that has none, with `SignatureDoesNotMatch`. A signature may leave out the hash only over TLS and from a virtual machine, as the AWS clients do there. `aws s3 cp`, `mv` and `rm` send `UNSIGNED-PAYLOAD`. The SDKs send an upload in [chunks without signatures](https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming-trailers.html) with a checksum after them (`STREAMING-UNSIGNED-PAYLOAD-TRAILER`), which the simulator verifies before it saves the object.
 - The path in the one encoding that [SigV4 signs for S3](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html): every byte except `/`, letters, digits and `-._~` is escaped once, in upper case. The path is not normalized. A path with `//` or with a `.` or `..` part is refused, so what was signed and what is authorized are always the same object.
 - The time, within 5 minutes of the clock of the simulator.
 
-An `X-Simulator-` header, a repeated query parameter and an unknown query parameter are refused. The signature covers the host, so a bucket in the name of the host (`<bucket>.s3.<region>.amazonaws.com`) works only where such names lead to the simulator: inside a virtual machine.
+An `X-Simulator-` header, a repeated query parameter and an unknown query parameter are refused. The signature covers the host, so a bucket in the name of the host (`<bucket>.s3.<region>.amazonaws.com`) works only where such names lead to the simulator: inside a virtual machine. Dual-stack and FIPS names work there too, and access points are refused.
 
 ## Errors
 

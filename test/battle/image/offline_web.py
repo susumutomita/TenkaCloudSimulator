@@ -8,8 +8,8 @@ answers such requests with what the image builder recorded:
   offline_web.py STORE         answers from STORE; anything else is a 504
   offline_web.py STORE RELAY   fetches through repo_relay.py and fills STORE
 
-A request to AWS is neither recorded nor kept: in the guest the simulator answers
-it at the metadata address. The recording has no AWS, so it stops there.
+A signed request to AWS is neither recorded nor kept: in the guest the simulator
+answers it at the metadata address. In the recording it is refused.
 
 curl, git and dockerd reach it through HTTPS_PROXY. It ends their TLS with
 certificates of a CA that the builder creates for this one image, so only
@@ -91,10 +91,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.origin or port != '443' or not is_host_name(host):
             self.send_error(403, 'only https on port 443 is kept')
             return
-        if self.relay is not None and host.endswith(AWS):
-            (self.store / 'aws-called').write_text(host)
-            self.send_error(403, 'the recording has no AWS')
-            return
         context = self.certificates.context(host)
         self.send_response(200, 'Connection established')
         self.end_headers()
@@ -141,9 +137,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(400)
             return
         body = self.content()
-        if self.origin.endswith(AWS):
-            self.call_aws(body)
+        # Public downloads have names of AWS too; only a call of its API is signed.
+        called = self.store / 'aws-called'
+        if self.origin.endswith(AWS) and self.headers.get('Authorization', '').startswith('AWS4-HMAC-SHA256 '):
+            if self.relay is None:
+                self.call_aws(body)
+                return
+            called.write_text(self.origin.removeprefix('https://'))
+            self.send_error(403, 'the recording has no AWS')
             return
+        if self.relay is not None:
+            called.unlink(missing_ok=True)  # The script went on after that call.
         key = hashlib.sha256(json.dumps([self.command, url, self.headers.get('Range'), hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
         if self.relay is not None and not self.record(url, body, key):
             return

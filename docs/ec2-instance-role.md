@@ -47,5 +47,7 @@ an image without that proxy, or in a container, which does not use it. See
 ## Not supported
 
 - The signed instance identity document, and IMDSv1.
+- More than about 20 MiB in a minute through this address, both directions together.
+  What is above it waits for the next minute, so a large `aws s3 sync` can time out.
 - `<bucket>.s3.<region>.amazonaws.com` on the loopback address of the simulator.
 - Services that role sessions cannot call, such as `ec2`: the answer is an error.

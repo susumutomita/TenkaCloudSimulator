@@ -111,6 +111,8 @@ func TestInstanceRoleReachesItsBucketFromTheGuest(t *testing.T) {
 		{"read by host", instanceRequest(credentials, "GET", "https://backup.s3.amazonaws.com/a%20b.sql", empty, "", nil), 200, "seed data"},
 		{"read by the AWS CLI", instanceRequest(credentials, "GET", "https://backup.s3.us-east-1.amazonaws.com/a%20b.sql", unsignedPayload, "", crt), 200, "seed data"},
 		{"upload in parts", instanceRequest(credentials, "POST", "https://backup.s3.us-east-1.amazonaws.com/x?uploads", unsignedPayload, "", nil), 200, "<UploadId>"},
+		{"read by a dual-stack host", instanceRequest(credentials, "GET", "https://backup.s3.dualstack.us-east-1.amazonaws.com/a%20b.sql", empty, "", nil), 200, "seed data"},
+		{"another kind of S3 host", instanceRequest(credentials, "GET", "https://reports.s3-accesspoint.us-east-1.amazonaws.com/backup/a%20b.sql", empty, "", nil), 501, "NotImplemented"},
 		{"another bucket", instanceRequest(credentials, "GET", "https://private.s3.amazonaws.com/a%20b.sql", empty, "", nil), 403, "AccessDenied"},
 		{"an action outside the policy", instanceRequest(credentials, "DELETE", "https://backup.s3.amazonaws.com/a%20b.sql", empty, "", nil), 403, "AccessDenied"},
 		{"changed content", instanceRequest(credentials, "PUT", "https://backup.s3.amazonaws.com/x", unsignedTrailer, strings.Replace(framed, "seed", "sEed", 1), trailer), 400, "BadDigest"},
@@ -131,7 +133,7 @@ func TestInstanceRoleReachesItsBucketFromTheGuest(t *testing.T) {
 		}
 	}
 
-	// The credentials follow the role: its trust, its replacement and the profile.
+	// The credentials follow the role: its trust and the profile.
 	if err := f.iam.UpdateTrust(t.Context(), "web", emrSvcTrust); err != nil {
 		t.Fatal(err)
 	}
@@ -150,14 +152,17 @@ func TestInstanceRoleReachesItsBucketFromTheGuest(t *testing.T) {
 
 func TestMetadataTokensStayBounded(t *testing.T) {
 	service := &ec2MetadataService{ctx: context.Background(), tokens: map[string]time.Time{}}
+	last := ""
 	for i := range metadataTokens + 2 {
 		r := httptest.NewRequest("PUT", "/latest/api/token", nil)
-		r.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", fmt.Sprint(100+i%2))
+		r.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", fmt.Sprint(21600-i)) // so the newest ends first
 		w := httptest.NewRecorder()
 		service.ServeHTTP(w, r)
 		token, _ := io.ReadAll(w.Body)
-		if _, kept := service.tokens[string(token)]; w.Code != 200 || !kept || len(service.tokens) > metadataTokens {
-			t.Fatal(i, w.Code, kept, len(service.tokens))
+		_, kept := service.tokens[string(token)]
+		if _, before := service.tokens[last]; w.Code != 200 || !kept || i > 0 && !before || len(service.tokens) > metadataTokens {
+			t.Fatal(i, w.Code, kept, before, len(service.tokens))
 		}
+		last = string(token)
 	}
 }

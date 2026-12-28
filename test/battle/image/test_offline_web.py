@@ -132,16 +132,24 @@ class OfflineWebTests(unittest.TestCase):
         trust = ssl.create_default_context(cafile=str(self.store / 'ca.pem'))
         connection = http.client.HTTPSConnection(*self.proxy, context=trust, timeout=20)
         connection.set_tunnel('backup.s3.us-east-1.amazonaws.com', 443)
-        connection.request('PUT', '/a%20b?x-id=PutObject', iter([b'seed ', b'data']), encode_chunked=True)  # as the AWS CLI does
+        signed = {'Authorization': 'AWS4-HMAC-SHA256 Credential=x'}
+        connection.request('PUT', '/a%20b?x-id=PutObject', iter([b'seed ', b'data']), signed, encode_chunked=True)  # as the AWS CLI does
         answer = connection.getresponse()
         self.assertEqual((answer.status, answer.getheader('X-Seen')), (200, 'backup.s3.us-east-1.amazonaws.com/a%20b?x-id=PutObject seed data None'))
         connection.close()
         self.assertEqual({path.name for path in self.store.iterdir()}, {'ca.pem', 'ca.key'})
 
-        self.handler.relay = '127.0.0.1:9'
-        with self.assertRaisesRegex(OSError, '403'):
-            self.get('sts.us-east-1.amazonaws.com', '/')
+        relay = serve(Relay)
+        self.addCleanup(relay.server_close)
+        self.addCleanup(relay.shutdown)
+        self.handler.relay = '127.0.0.1:%d' % relay.server_address[1]
+        self.assertEqual(self.get('sts.us-east-1.amazonaws.com', '/', **signed)[0], 403)
         self.assertEqual((self.store / 'aws-called').read_text(), 'sts.us-east-1.amazonaws.com')
+        # A download from a name of AWS is one like any other, and shows that the script went on.
+        download = self.get('awscli.amazonaws.com', '/small')
+        self.assertEqual((download[0], (self.store / 'aws-called').exists()), (200, False))
+        self.handler.relay = None
+        self.assertEqual(self.get('awscli.amazonaws.com', '/small'), download)
 
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443',

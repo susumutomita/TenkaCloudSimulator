@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,6 +48,10 @@ func (a *InstanceAPI) Admit(authority *STSAuthority, api http.Handler) {
 // ErrInstanceCaller refuses what a virtual machine sends without a role session.
 var ErrInstanceCaller = fmt.Errorf("%w: a virtual machine signs with a role session", errLocalKey)
 
+// instanceS3Host is an S3 endpoint that a guest can name, with its bucket.
+// https://docs.aws.amazon.com/general/latest/gr/s3.html
+var instanceS3Host = regexp.MustCompile(`^(?:([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.)?s3(?:-fips)?(?:\.dualstack)?(?:[.-][a-z0-9-]+)?\.amazonaws\.com$`)
+
 type instanceRequestKey struct{}
 
 // fromInstance reports a request that arrived on the private network of one
@@ -79,8 +84,10 @@ func (a *InstanceAPI) serve(w http.ResponseWriter, r *http.Request, instance str
 	control := http.NewResponseController(w)
 	_, _ = control.SetReadDeadline(deadline), control.SetWriteDeadline(deadline)
 	ctx := context.WithValue(r.Context(), instanceRequestKey{}, instance)
-	if parts := s3Host.FindStringSubmatch(host); parts != nil && parts[1] != "" {
+	if parts := instanceS3Host.FindStringSubmatch(host); parts != nil && parts[1] != "" {
 		ctx = context.WithValue(ctx, s3HostBucketKey{}, parts[1])
+	} else if parts == nil && RefuseSignedS3(w, r, errS3Unrouted) {
+		return true // An access point, for example: its path would be read as a bucket.
 	}
 	access.api.ServeHTTP(w, r.WithContext(ctx))
 	return true
