@@ -89,6 +89,9 @@ func reDocumentRow(resourceType string, arn func(region, id string) string) func
 	}
 }
 
+// reARN is for rows whose identifier is the ARN.
+func reARN(_, arn string) string { return arn }
+
 var reInventorySources = []reInventorySource{
 	{table: "aws_s3_tags", query: `SELECT b.name, b.region, t.document FROM buckets b LEFT JOIN aws_s3_tags t ON t.bucket=b.name ORDER BY b.name`,
 		row: func(scan func(...any) error) (catalog.InventoryResource, bool, error) {
@@ -163,9 +166,9 @@ var reInventorySources = []reInventorySource{
 	reSimple("aws_ssm_parameters", `SELECT region, name FROM aws_ssm_parameters`, "ssm:parameter", func(region, name string) string {
 		return fmt.Sprintf("arn:aws:ssm:%s:000000000000:parameter/%s", region, trimParameterSlash(name))
 	}),
-	{table: "aws_elb_load_balancers", query: "SELECT region, arn FROM aws_elb_load_balancers WHERE " + elbApplicationRows, row: reARNRow("elasticloadbalancing:loadbalancer/app")},
-	{table: "aws_elb_load_balancers", query: `SELECT region, arn FROM aws_elb_load_balancers WHERE instr(arn,':loadbalancer/net/')>0`, row: reARNRow("elasticloadbalancing:loadbalancer/net")},
-	{table: "aws_elb_target_groups", query: `SELECT region, arn FROM aws_elb_target_groups`, row: reARNRow("elasticloadbalancing:targetgroup")},
+	{table: "aws_elb_load_balancers", query: "SELECT region, arn, document FROM aws_elb_load_balancers WHERE " + elbApplicationRows, row: reDocumentRow("elasticloadbalancing:loadbalancer/app", reARN)},
+	{table: "aws_elb_load_balancers", query: `SELECT region, arn, document FROM aws_elb_load_balancers WHERE instr(arn,':loadbalancer/net/')>0`, row: reDocumentRow("elasticloadbalancing:loadbalancer/net", reARN)},
+	{table: "aws_elb_target_groups", query: `SELECT region, arn, document FROM aws_elb_target_groups`, row: reDocumentRow("elasticloadbalancing:targetgroup", reARN)},
 	reSimple("aws_route53_zones", `SELECT '', id FROM aws_route53_zones`, "route53:hostedzone", func(_, id string) string {
 		return "arn:aws:route53:::hostedzone/" + id
 	}),
@@ -175,7 +178,7 @@ var reInventorySources = []reInventorySource{
 	{table: "aws_apigateway_apis", query: `SELECT region, id, document FROM aws_apigateway_apis`, row: reDocumentRow("apigateway:restapis", func(region, id string) string {
 		return "arn:aws:apigateway:" + region + "::/restapis/" + id
 	})},
-	{table: "aws_cfn_stacks", query: `SELECT region, id, document FROM aws_cfn_stacks`, row: reDocumentRow("cloudformation:stack", func(_, id string) string { return id })},
+	{table: "aws_cfn_stacks", query: `SELECT region, id, document FROM aws_cfn_stacks`, row: reDocumentRow("cloudformation:stack", reARN)},
 	{table: "aws_cognito_user_pools", query: `SELECT region, 'arn:aws:cognito-idp:' || region || ':' || account || ':userpool/' || pool_id FROM aws_cognito_user_pools`, row: reARNRow("cognito-idp:userpool")},
 	reSimple("aws_cloudwatch_alarms", `SELECT region, name FROM aws_cloudwatch_alarms`, "cloudwatch:alarm", func(region, name string) string {
 		return "arn:aws:cloudwatch:" + region + ":000000000000:alarm:" + name

@@ -60,7 +60,7 @@ curl -i -H "X-Simulator-Token: $TOKEN" -H "X-Simulator-Source-Address: 203.0.113
 
 A request to the [data plane of the load balancer](elb.md#data-plane) comes from your own computer. Two optional headers say what the client of the exercise has instead: `X-Simulator-Source-Address`, an IPv4 address and port outside the VPC, and `X-Simulator-Host`, a name. The rules and the target see them (`x-forwarded-for`, `host`). Without them the address is `127.0.0.1`.
 
-The simulator reads both ways in the stored route tables, then evaluates the TCP connection and the HTTP request with the [rules below](#order-of-evaluation). It does this before the listener answers and outside any database transaction. A load balancer has an address in each of its subnets, and the simulator uses the fifth one of the subnet, such as `10.0.1.4`: AWS [reserves the first four](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html). A client tries the next address when one does not answer, so the request arrives if the way through any zone lets it pass.
+The simulator reads both ways in the stored route tables, then evaluates the TCP connection and the HTTP request with the [rules below](#order-of-evaluation). It does this before the listener answers and outside any database transaction. A load balancer has an address in each of its subnets, and the simulator uses the sixth one of the subnet, such as `10.0.1.5`: AWS [reserves the first four](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html). A client tries the next address when one does not answer, so the request arrives if the way through any zone lets it pass.
 
 `X-Simulator-Network-Firewall` in the answer has the verdict and the address:
 

@@ -1175,6 +1175,9 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 	if err = s.checkPolicyOwner(captured[0]); err != nil {
 		return err
 	}
+	if err = checkStackELBFree(ctx, s.db, captured[0]); err != nil {
+		return err
+	}
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)
 	cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
 	cancelCleanup()
@@ -1324,7 +1327,7 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 		} else if stackAPIKind(r.Type) {
 			err = deleteStackAPI(context.Background(), tx, record.Region, r)
 		} else if stackELBKind(r.Type) {
-			err = deleteStackELB(ctx, tx, record.Region, r)
+			err = deleteStackELB(ctx, tx, record, r)
 		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
 			err = deleteStackWAF(ctx, tx, record, r)
 		} else if r.Type == stackVpcOrigin {

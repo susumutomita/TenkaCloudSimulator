@@ -41,6 +41,9 @@ func stackELBForm(properties map[string]any) (*elbForm, error) {
 		switch v := value.(type) {
 		case map[string]any:
 			for key, item := range v {
+				if strings.Contains(key, ".") {
+					return fmt.Errorf("unsupported property %s", key)
+				}
 				if err := add(strings.TrimPrefix(name+"."+key, "."), item); err != nil {
 					return err
 				}
@@ -208,15 +211,45 @@ func stackELBError(err error) error {
 	return err
 }
 
+// checkStackELBFree refuses to delete a stack while a resource outside it uses one of
+// its load balancers or target groups. DeleteStack asks before its instance stops.
+func checkStackELBFree(ctx context.Context, q elbQuery, record StackRecord) error {
+	for _, r := range record.Resources {
+		query := map[string]string{
+			stackTargetGroup: "SELECT load_balancer FROM aws_elb_listeners WHERE target_group=?",
+			stackLoadBalancer: `SELECT target_group FROM aws_elb_targets WHERE function_arn=?1 UNION ALL SELECT owner FROM aws_ec2_endpoint_refs WHERE balancer=?1
+				UNION ALL SELECT id FROM aws_cloudfront_vpc_origins WHERE alb=?1`,
+		}[r.Type]
+		if query == "" {
+			continue
+		}
+		users, err := elbStrings(ctx, q, query, r.PhysicalID)
+		if err != nil {
+			return err
+		}
+		for _, user := range users {
+			if !slices.ContainsFunc(record.Resources, func(own StackResource) bool { return own.PhysicalID == user }) {
+				return ssmFailure{"ValidationError", r.PhysicalID + " is in use by " + user + ", which the stack does not own. Delete or detach that first."}
+			}
+		}
+	}
+	return nil
+}
+
 // deleteStackELB tolerates a resource that an API call has deleted already.
-func deleteStackELB(ctx context.Context, tx *sql.Tx, region string, r StackResource) error {
-	allow := func(string, string) error { return nil }
+func deleteStackELB(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) error {
+	region, allow := record.Region, func(string, string) error { return nil }
 	var err error
 	switch r.Type {
 	case stackLoadBalancer:
 		err = elbDeleteLoadBalancerTx(ctx, tx, region, r.PhysicalID, allow)
 	case stackTargetGroup:
-		err = elbDeleteTargetGroupTx(ctx, tx, region, r.PhysicalID, allow)
+		// The declared listeners are gone. The API can have given a load balancer of the
+		// stack another one, which goes with that load balancer.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM aws_elb_listeners WHERE target_group=? AND load_balancer IN
+			(SELECT physical_id FROM aws_cfn_ownership WHERE stack_id=? AND kind=?)`, r.PhysicalID, record.ID, stackLoadBalancer); err == nil {
+			err = elbDeleteTargetGroupTx(ctx, tx, region, r.PhysicalID, allow)
+		}
 	default:
 		var failure elbFailure
 		if err = elbDeleteListenerTx(ctx, tx, region, r.PhysicalID, allow); errors.As(err, &failure) && failure.code == "ListenerNotFound" {

@@ -25,6 +25,12 @@ type guardedInstanceRuntime struct {
 	network *EC2NetworkStore
 	record  StackRecord
 	web     string
+	attempt *fixtureStackInstanceAttempt
+}
+
+func (r *guardedInstanceRuntime) PrepareStackInstance(context.Context, StackRecord, StackResource) (StackInstanceAttempt, error) {
+	r.attempt = newStartedInstance()
+	return r.attempt, nil
 }
 
 func (r *guardedInstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16, source *EC2PrivateSource) (net.Conn, error) {
@@ -45,9 +51,13 @@ func (r *guardedInstanceRuntime) DialInstance(ctx context.Context, region, insta
 type startedInstanceRuntime struct{}
 
 func (startedInstanceRuntime) PrepareStackInstance(context.Context, StackRecord, StackResource) (StackInstanceAttempt, error) {
+	return newStartedInstance(), nil
+}
+
+func newStartedInstance() *fixtureStackInstanceAttempt {
 	attempt := &fixtureStackInstanceAttempt{started: make(chan struct{}), release: make(chan struct{})}
 	close(attempt.release)
-	return attempt, nil
+	return attempt
 }
 
 const elbInstanceResources = `
@@ -148,7 +158,8 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 		}
 	}))
 	defer web.Close()
-	if err = stacks.ConfigureInstanceRuntime(&guardedInstanceRuntime{startedInstanceRuntime{}, network, record, web.Listener.Addr().String()}); err != nil {
+	runtime := &guardedInstanceRuntime{network: network, record: record, web: web.Listener.Addr().String()}
+	if err = stacks.ConfigureInstanceRuntime(runtime); err != nil {
 		t.Fatal(err)
 	}
 	if err = stacks.Create(record); err != nil {
@@ -297,6 +308,16 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	}
 	answers("/", 201) // Tags leave the rest of the documents as it was.
 
+	// Another load balancer uses this one: the refusal comes before the instance stops.
+	h.ok("CreateListener", "LoadBalancerArn", balancer.LoadBalancerArn, "Port", "8081", "Protocol", "HTTP", "DefaultActions.member.1.Type", "forward", "DefaultActions.member.1.TargetGroupArn", group)
+	outside := []string{"TargetGroupArn", elbDecode(t, h.ok("CreateTargetGroup", "Name", "outside", "Protocol", "TCP", "Port", "80", "TargetType", "alb", "VpcId", networkID(record, "Vpc"))).TargetGroups[0].TargetGroupArn, "Targets.member.1.Id", balancer.LoadBalancerArn}
+	h.ok("RegisterTargets", outside...)
+	var refused ssmFailure
+	if err = stacks.Delete("us-east-1", "internal-site"); !errors.As(err, &refused) || !strings.Contains(refused.message, outside[1]) || runtime.attempt.sealed.Load() {
+		t.Fatal("a load balancer in use", err)
+	}
+	answers("/", 201)
+	h.ok("DeleteTargetGroup", outside[:2]...)
 	if err = stacks.Delete("us-east-1", "internal-site"); err != nil {
 		t.Fatal(err)
 	}
@@ -325,6 +346,7 @@ func TestStackLoadBalancerRefusesWhatTheAPIRefuses(t *testing.T) {
 		{"Unsupported request field: TargetGroupAttributes", func(r map[string]any) {
 			properties(r, "Group")["TargetGroupAttributes"] = []any{map[string]any{"Key": "stickiness.enabled", "Value": "true"}}
 		}},
+		{"unsupported property Matcher.HttpCode", func(r map[string]any) { properties(r, "Group")["Matcher.HttpCode"] = "200" }},
 		{"TLS", func(r map[string]any) { properties(r, "Group")["Protocol"] = "HTTPS" }},
 		{"can only register an instance", func(r map[string]any) {
 			properties(r, "Group")["Targets"] = []any{map[string]any{"Id": lambdaARN("us-east-1", "fn")}}

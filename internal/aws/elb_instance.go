@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guesttcp"
 )
 
@@ -209,16 +211,16 @@ func elbNode(ctx context.Context, tx *sql.Tx, region, balancer, instance string)
 	if err != nil {
 		return nil, err
 	}
-	address, err := subnetAddress(subnet, elbNodeHost)
+	address, err := subnetAddress(subnet, catalog.ELBNodeHost)
 	if err != nil {
 		return nil, err
 	}
 	return &EC2PrivateSource{Address: address, Groups: lb.SecurityGroups}, nil
 }
 
-// A local instance and a node of a load balancer have fixed addresses in their
-// subnets, after the ones that AWS reserves.
-const ec2InstanceHost, elbNodeHost = 4, 5
+// ec2InstanceHost is the address of a local instance in its subnet, counted from the
+// first. See catalog.ELBNodeHost for the one of a load balancer.
+const ec2InstanceHost = 4
 
 func subnetAddress(subnet EC2NetworkResource, host int) (netip.Addr, error) {
 	prefix, err := netip.ParsePrefix(subnet.CIDR)

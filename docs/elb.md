@@ -155,7 +155,7 @@ group. `InvalidTarget` is the answer for any other instance.
 - Only a load balancer of the [same stack](#cloudformation) reaches the instance: one
   that `CreateLoadBalancer` makes cannot use the subnets of a stack.
 - The [ports and limits of an instance](start.md#the-instance-and-its-public-ports)
-  apply: 80, 8080 and up to six more ports that a rule opens as a single port, eight seconds for an exchange, and an
+  apply: 80, 8080 and up to six more ports that a rule opens as a single port, eight seconds for an exchange (also when `HealthCheckTimeoutSeconds` is longer), and an
   answer of at most 512 KiB. Longer answers, and answers that change the protocol
   such as WebSocket, are 502. An instance that does not run is 503, and one that does
   not answer in time is 504.
