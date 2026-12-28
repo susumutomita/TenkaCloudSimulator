@@ -9,8 +9,10 @@ release or another manual run only. Node/npm, Python/Chromium/SDK and Java are d
 the resulting statically linked executable does not require them at runtime.
 
 The release candidate (`release.yml`: five builds and native starts) and the Battle rehearsal
-on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50 minutes) run by hand only, and
-[publishing a candidate needs the approval of the owner](releases.md#the-approval). The Sakura SDK acceptance runs for changes to that provider.
+on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50 minutes) run by hand only.
+[Publishing a candidate needs the approval of the owner](releases.md#the-approval). With its input
+`exercise` the rehearsal records and starts one exercise that needs the Internet instead (see
+`test/battle/README.md`). The Sakura SDK acceptance runs for changes to that provider.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.

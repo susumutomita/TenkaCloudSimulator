@@ -299,6 +299,7 @@ func TestNativeOperationsReportEveryStorageFault(t *testing.T) {
 			"200 iam CreatePolicyVersion PolicyArn=$policy SetAsDefault=true PolicyDocument=" + allow,
 			"200 iam SetDefaultPolicyVersion PolicyArn=$policy VersionId=v1",
 			"200 iam AttachRolePolicy RoleName=walk PolicyArn=$policy",
+			"200 iam PutRolePermissionsBoundary RoleName=walk PermissionsBoundary=$policy", "200 iam DeleteRolePermissionsBoundary RoleName=walk",
 			"200 iam CreateInstanceProfile InstanceProfileName=walk", "200 iam AddRoleToInstanceProfile InstanceProfileName=walk RoleName=walk",
 			"200 iam GetRole RoleName=walk", "200 iam ListRoles", "200 iam GetRolePolicy RoleName=walk PolicyName=inline", "200 iam ListRolePolicies RoleName=walk",
 			"200 iam GetPolicy PolicyArn=$policy", "200 iam GetPolicyVersion PolicyArn=$policy VersionId=v2", "200 iam ListPolicies Scope=Local", "200 iam ListPolicyVersions PolicyArn=$policy",

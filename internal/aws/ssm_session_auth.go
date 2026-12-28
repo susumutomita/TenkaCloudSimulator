@@ -78,13 +78,13 @@ func (c ssmSessionCaller) authorizeAll(ctx context.Context, permissions []ssmSes
 		return err
 	}
 	values := core.PolicyContext{"aws:userid": c.identity.UserID}
-	// Only a server-created retained session record supplies this tag. EC2
-	// DescribeInstances does not support ResourceTag; no such key is invented.
+	// Only a server-created retained session record supplies this tag. The tags of
+	// an instance are not read here, so a condition on them is unknown.
 	if sessionOwnerTag != "" {
 		values["ssm:resourceTag/aws:ssmmessages:session-id"] = sessionOwnerTag
 	}
 	for _, permission := range permissions {
-		if core.EvaluateWithContext(policy, permission.action, permission.resource, values) != "allowed" {
+		if core.EvaluateKnown(policy, permission.action, permission.resource, values) != "allowed" {
 			return ssmFailure{"AccessDeniedException", "The participant policy does not allow this session action."}
 		}
 	}

@@ -81,7 +81,7 @@ func emrCopy(ctx context.Context, tx *sql.Tx, c catalog.EMRCopy) (catalog.EMRCop
 	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
 	var policy core.Policy
 	if err == nil {
-		policy, err = core.ParsePolicy([]byte(document))
+		policy, err = core.ParseRolePolicy([]byte(document))
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, emrDenied("The instance profile role has no permissions.")

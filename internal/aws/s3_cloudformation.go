@@ -147,6 +147,9 @@ func stackResourceNamespace(region, kind string) string {
 	if kind == "AWS::IAM::InstanceProfile" {
 		return "iam-instance-profile"
 	}
+	if kind == stackManagedPolicy {
+		return "iam-managed-policy"
+	}
 	if kind == "AWS::IAM::Role" || kind == "AWS::S3::Bucket" {
 		return ""
 	}
@@ -250,6 +253,11 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 						return err
 					}
 				}
+			}
+		case stackManagedPolicy:
+			resource, actions = r.PhysicalID, []string{"iam:CreatePolicy"}
+			if deleting {
+				actions = []string{"iam:DeletePolicy"}
 			}
 		case "AWS::IAM::Role":
 			resource = "arn:aws:iam::000000000000:role/" + r.PhysicalID

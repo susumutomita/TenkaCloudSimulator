@@ -167,6 +167,59 @@ of the copy prepares it:
    installs the relay overlay, checks that `dnf` resolves nginx offline and that
    nginx is **not** preinstalled, cleans cloud-init state and powers off.
 
+### An exercise that needs the Internet at start
+
+A UserData that clones a repository, downloads a tool or builds container images
+cannot do so in the guest. `build_bundle.py --exercise SCRIPT` makes a bundle for
+one such exercise:
+
+```sh
+go run ./tools/stack-user-data /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml \
+  NamePrefix=tc-problem-team1 Other=value > /tmp/start.sh
+python3 test/battle/image/build_bundle.py --out /abs/problem-bundle --exercise /tmp/start.sh
+```
+
+1. The first command prints the UserData as the simulator will hand it to the guest.
+2. A copy of the image boots with this machine's network, runs that script and is
+   thrown away. What the script got from outside stays: RPMs, HTTP(S) answers, and
+   the images and build cache of Docker, without its containers and volumes. Its
+   proxy fetches from GitHub, Docker Hub and the usual package sites (`WEB_HOSTS` in
+   `build_bundle.py`). It answers 403 for any other host, then and in the finished
+   image: the build prints the name, and `--host NAME` allows it. This list is no
+   wall around the script: a container, and so a `RUN` step of an image build, does
+   not use the proxy and has the network of this machine.
+3. The image of the bundle gets these. `image/offline_web.py` answers the same
+   requests on the guest's loopback, where `HTTPS_PROXY` of cloud-init, dockerd and
+   login shells points. A request that was not recorded gets a 504.
+
+`exercise.py` then deploys the unchanged template with that bundle and waits until
+the instance answers. Use the parameters of the recording:
+
+```sh
+python3 test/battle/exercise.py --binary "$PWD/dist/tenkacloud-simulator" --bundle /abs/problem-bundle \
+  --template /abs/TenkaCloudChallenge/battles/PROBLEM/template.yaml --work /tmp/ex/r1 --get 80/ \
+  NamePrefix=tc-problem-team1 Other=value
+```
+
+It checks that each `--get` answered 200 once through its published port, and the
+cleanup. It does not see whether the start script ended without an error, so name a
+page that only a finished start answers. It does not play the exercise or score it.
+The `battle-hosts` workflow does both steps on a GitHub
+runner when it is started with the input `exercise`. Its log and files are public,
+so give it made-up parameters only.
+
+So the exercise starts with its unchanged UserData, and the guest still has no
+route to the Internet. The limits follow from that:
+
+- The bundle fits the parameters it was recorded with. A UserData that clones
+  `main` gets the commit of the day of the recording.
+- Only the start script is recorded. A program that a container downloads when it
+  starts is not, because a container does not use the proxy. Download it while the
+  image is built. A participant's own `docker pull` fails too.
+- The answers are kept as they came. Do not record a script that sends secrets.
+- The recording takes the time of the original start under TCG, and the unpacked
+  bundle must stay under 4 GiB.
+
 The disk digest in the packed manifest is the session image pin the runtime
 requires. This procedure establishes integrity of the inputs it names, not an
 independent review of the resulting image.

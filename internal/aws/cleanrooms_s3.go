@@ -54,7 +54,7 @@ func LocalCleanRoomsS3(ctx context.Context, tx *sql.Tx, req catalog.CleanRoomsS3
 		if err != nil {
 			return nil, err
 		}
-		if policy, err = core.ParsePolicy([]byte(document)); err != nil {
+		if policy, err = core.ParseRolePolicy([]byte(document)); err != nil {
 			return fail("RESOURCE_ACCESS_DENIED", "The policy of role %s cannot be evaluated.", name)
 		}
 	}

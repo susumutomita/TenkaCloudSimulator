@@ -419,3 +419,24 @@ func TestBoundedFDHonorsCancellationAndDeadlines(t *testing.T) {
 		t.Fatal("read from invalid fd succeeded")
 	}
 }
+
+// A virtio port whose host side is not open yet answers poll with a hangup and a
+// write with EAGAIN. The read end of a closed pipe answers poll the same way.
+func TestBoundedFDPausesWhileTheHostSideIsNotOpen(t *testing.T) {
+	var p [2]int
+	if err := unix.Pipe2(p[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(p[0]) })
+	unix.Close(p[1])
+	port := boundedFD{ctx: context.Background(), fd: p[0]}
+	started := time.Now()
+	if err := port.wait(unix.POLLOUT); err != nil || time.Since(started) < 50*time.Millisecond {
+		t.Fatalf("wait to write returned after %v: %v", time.Since(started), err)
+	}
+	// A reader must see the hangup without the pause: it is the end of the session.
+	started = time.Now()
+	if err := port.wait(unix.POLLIN); err != nil || time.Since(started) >= 50*time.Millisecond {
+		t.Fatalf("wait to read returned after %v: %v", time.Since(started), err)
+	}
+}

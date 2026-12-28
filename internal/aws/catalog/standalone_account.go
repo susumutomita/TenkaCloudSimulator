@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // Copy a recorded local origin if one exists. On legacy databases the scalar
@@ -49,7 +51,7 @@ func (q *request) authorizeAlternateContact(legacyARN string) error {
 	action := "account:" + q.op.action()
 	current, legacy := decide(action, q.accountARN()), decide(action, legacyARN)
 	for _, decision := range []string{current, legacy} {
-		if decision != "allowed" && decision != "implicitDeny" {
+		if decision != "allowed" && decision != "implicitDeny" && decision != core.BoundaryDeny {
 			return q.checkDecision(decision)
 		}
 	}

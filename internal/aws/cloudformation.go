@@ -756,6 +756,12 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 				return fail(e.Error())
 			}
 			attrs[key+".Arn"] = iamInstanceProfileARN + physical
+		} else if kind == stackManagedPolicy {
+			physical, nativeIAM, e = compileStackManagedPolicy(name, id, key, capabilities, properties)
+			if e != nil {
+				return fail(e.Error())
+			}
+			attrs[key+".PolicyArn"] = physical
 		} else {
 			physical = stackIAMRolePhysicalName(name, id, key, properties)
 			attrs[key+".Arn"] = "arn:aws:iam::000000000000:role/" + physical

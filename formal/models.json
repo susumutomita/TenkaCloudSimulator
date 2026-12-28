@@ -3139,6 +3139,7 @@
       ],
       "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate.",
       "source_scope": [
+        "internal/aws/iam_boundary.go",
         "internal/aws/iam_managed.go",
         "internal/aws/iam_roles.go",
         "internal/aws/iam_managed_query.go",
@@ -9623,6 +9624,7 @@
       ],
       "limits": "Requested-state transaction specification, not a Go refinement proof. Abstract canonical names/trust/action admission, set-valued policy semantics, SQL transaction isolation and one fault at a time; no parser/ARN proof, arbitrary interleavings, crashes, EC2/SSM/Battle execution or full legacy CFN semantics. See docs/formal-cfn-native-iam-transaction.md.",
       "source_scope": [
+        "internal/aws/iam_policy_cloudformation.go",
         "internal/aws/iam_cloudformation.go",
         "internal/aws/cloudformation.go",
         "internal/aws/iam_roles.go",
@@ -16882,6 +16884,7 @@
         "internal/workload/qmp/protocol.go",
         "internal/aws/cloudformation_instance.go",
         "internal/aws/ec2_instance_cloudformation.go",
+        "tools/stack-user-data/main.go",
         "internal/aws/ec2_web.go",
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_network_actor.go",

@@ -15,7 +15,7 @@ func sessionAuthFixture(t *testing.T) (*http.Request, *STSAuthority, SDKIdentity
 	now := time.Unix(1800000000, 0)
 	id := SDKIdentity{Principal: "viewer", ARN: "arn:aws:sts::000000000000:assumed-role/viewer/alice", Account: "000000000000", UserID: "ROLE:alice", Expires: now.Add(time.Hour)}
 	key := "TCSIM-test-session"
-	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ssm:StartSession","Resource":"arn:aws:ec2:us-east-1:000000000000:instance/i-own"},{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:us-east-1:000000000000:session/*","Condition":{"StringLike":{"ssm:resourceTag/aws:ssmmessages:session-id":"${aws:userid}*"}}},{"Effect":"Allow","Action":"ssmmessages:OpenDataChannel","Resource":"arn:aws:ssm:us-east-1:000000000000:session/${aws:userid}-*"},{"Effect":"Allow","Action":"ec2:DescribeInstances","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/TenkaCloud:NamePrefix":"team"}}}]}`))
+	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ssm:StartSession","Resource":["arn:aws:ec2:us-east-1:000000000000:instance/i-own","arn:aws:ec2:us-east-1:000000000000:instance/i-locked"]},{"Effect":"Deny","Action":"ssm:StartSession","Resource":"arn:aws:ec2:us-east-1:000000000000:instance/i-locked","Condition":{"StringEquals":{"aws:ResourceTag/locked":"yes"}}},{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:us-east-1:000000000000:session/*","Condition":{"StringLike":{"ssm:resourceTag/aws:ssmmessages:session-id":"${aws:userid}*"}}},{"Effect":"Allow","Action":"ssmmessages:OpenDataChannel","Resource":"arn:aws:ssm:us-east-1:000000000000:session/${aws:userid}-*"},{"Effect":"Allow","Action":"ec2:DescribeInstances","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/TenkaCloud:NamePrefix":"team"}}}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +87,7 @@ func TestSessionAuthPolicyContextIsBounded(t *testing.T) {
 	}{
 		{"ssm:StartSession", "arn:aws:ec2:us-east-1:000000000000:instance/i-own", "", true},
 		{"ssm:StartSession", "arn:aws:ec2:us-east-1:000000000000:instance/i-peer", "", false},
+		{"ssm:StartSession", "arn:aws:ec2:us-east-1:000000000000:instance/i-locked", "", false}, // its tags are not read
 		{"ssm:TerminateSession", "arn:aws:ssm:us-east-1:000000000000:session/one", "ROLE:alice", true},
 		{"ssm:TerminateSession", "arn:aws:ssm:us-east-1:000000000000:session/one", "ROLE:bob", false},
 		{"ssm:TerminateSession", "arn:aws:ssm:us-east-1:000000000000:session/one", "", false},

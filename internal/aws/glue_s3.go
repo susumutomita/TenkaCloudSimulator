@@ -55,7 +55,7 @@ func LocalGlueObject(ctx context.Context, tx *sql.Tx, req catalog.GlueObjectRequ
 	if err != nil {
 		return nil, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return deny("The policy of job role %s cannot be evaluated.", name)
 	}

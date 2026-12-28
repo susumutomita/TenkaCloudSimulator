@@ -72,7 +72,7 @@ func omicsRoleAllows(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectReq
 	object := "arn:aws:s3:::" + req.Bucket + "/" + req.Key
 	allowed := false
 	for _, document := range documents {
-		policy, err := core.ParsePolicy([]byte(document))
+		policy, err := core.ParseRolePolicy([]byte(document))
 		if err != nil {
 			return omicsProblem("The role %s has an unreadable policy.", req.RoleARN)
 		}

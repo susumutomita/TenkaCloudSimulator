@@ -117,7 +117,7 @@ func (e *Engine) openSearchDecide(r *http.Request, target openSearchTarget, prin
 	arn := openSearchDomainARN(target.region, e.cfg.Account, target.domain)
 	resource := arn + "/" + strings.Join(target.path, "/")
 	identity, err := e.cfg.Authorize(r.Context(), principal, action, resource)
-	if err != nil || identity != "allowed" && identity != "implicitDeny" {
+	if err != nil || identity != "allowed" && !identityOpen(identity) {
 		return identity, "IAM", err // a denied caller learns nothing about the domain
 	}
 	seq, stored, err := openSearchDomainRecord(e.store.db, target.region, target.domain)
@@ -133,7 +133,7 @@ func (e *Engine) openSearchDecide(r *http.Request, target openSearchTarget, prin
 		statements, _ = openSearchPolicy(text, arn)
 	}
 	address, _, _ := net.SplitHostPort(r.RemoteAddr)
-	policy := latticeDecide(statements, e.cfg.Account, principal, action, resource, map[string]string{
+	policy := latticeDecide(beyondBoundary(identity, statements), e.cfg.Account, principal, action, resource, map[string]string{
 		"aws:securetransport": strconv.FormatBool(r.TLS != nil), "aws:sourceip": address})
 	decision, source = combinedDecision(identity, policy), "IAM"
 	if decision != identity {

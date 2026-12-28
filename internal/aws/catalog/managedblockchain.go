@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // Amazon Managed Blockchain control plane for Hyperledger Fabric: networks,
@@ -98,7 +100,7 @@ func (q *request) mbAuthorizeAny(arns ...string) error {
 		switch decision {
 		case "allowed":
 			allowed = true
-		case "implicitDeny":
+		case "implicitDeny", core.BoundaryDeny:
 		default:
 			return q.checkDecision(decision)
 		}

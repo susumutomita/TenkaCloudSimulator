@@ -384,7 +384,11 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 		if parameterBound {
 			decision = "implicitDeny"
 		} else if sessionPolicy || principal != core.Administrator {
-			decision = core.Evaluate(policy, action, resource)
+			var values core.PolicyContext
+			if action == "iam:PassRole" {
+				values = passedTo("lambda")
+			}
+			decision = core.EvaluateKnown(policy, action, resource, withCaller(r.Context(), values))
 		}
 		w.Header().Set("X-Simulator-IAM-Decision", decision)
 		if decision != "allowed" {

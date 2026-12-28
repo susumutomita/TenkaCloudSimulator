@@ -173,7 +173,8 @@ func (g *Gateway) serveIAMManaged(w http.ResponseWriter, r *http.Request, action
 	if principal == "" {
 		principal = core.Administrator
 	}
-	decision, err := g.sdkDecision(r, principal, "iam:"+action, resource)
+	values, absent := iamConditions(action, "", arn, role)
+	decision, err := g.sdkDecisionKnown(r, principal, "iam:"+action, resource, values, absent...)
 	if err != nil {
 		iamError(w, err)
 		return

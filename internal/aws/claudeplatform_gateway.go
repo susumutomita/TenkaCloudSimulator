@@ -234,7 +234,12 @@ func (g *Gateway) claudeAuthorize(w http.ResponseWriter, r *http.Request, princi
 	return func(action, resource string, tags map[string]string) error {
 		decision := "allowed"
 		if principal != core.Administrator {
-			decision = core.EvaluateWithContext(policy, claudeplatform.Service+":"+action, resource, claudePolicyContext(policy, tags))
+			values := core.PolicyContext{}
+			for key, value := range tags {
+				values["aws:ResourceTag/"+key] = value
+			}
+			// This service knows the tags of the workspace, and no other key.
+			decision = core.EvaluateKnown(policy, claudeplatform.Service+":"+action, resource, values, "aws:ResourceTag/")
 		}
 		w.Header().Set("X-Simulator-IAM-Decision", decision)
 		if decision == "allowed" {
@@ -243,30 +248,6 @@ func (g *Gateway) claudeAuthorize(w http.ResponseWriter, r *http.Request, princi
 		return claudeplatform.Fault{Status: http.StatusForbidden, Type: "permission_error",
 			Message: "IAM evaluation: " + decision + " for " + principal + " (" + claudeplatform.Service + ":" + action + " on " + resource + ")."}
 	}, nil
-}
-
-// claudePolicyContext gives the workspace tags to the policy conditions. It is
-// nil when the policy needs any other value, such as aws:userid. This service
-// does not know it, and nil makes such a policy grant nothing and keep its Deny.
-func claudePolicyContext(policy core.Policy, tags map[string]string) core.PolicyContext {
-	variable := func(text string) bool { return strings.Contains(text, "${") }
-	for _, statement := range policy.Statement {
-		for _, terms := range statement.Condition {
-			for key, wanted := range terms {
-				if !strings.HasPrefix(strings.ToLower(key), "aws:resourcetag/") || slices.ContainsFunc(wanted, variable) {
-					return nil
-				}
-			}
-		}
-		if slices.ContainsFunc(statement.Resource, variable) {
-			return nil
-		}
-	}
-	values := core.PolicyContext{}
-	for key, value := range tags {
-		values["aws:ResourceTag/"+key] = value
-	}
-	return values
 }
 
 func claudeQuery(raw string, allowed []string) (url.Values, error) {

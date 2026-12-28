@@ -63,7 +63,7 @@ func dmsPolicy(ctx context.Context, tx *sql.Tx, roleARN string) (core.Policy, er
 	if err != nil {
 		return none, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return none, dmsProblem("The policy of the service access role %s cannot be evaluated.", roleARN)
 	}

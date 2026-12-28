@@ -118,7 +118,11 @@ func (g *Gateway) serveIAMInstanceProfiles(w http.ResponseWriter, r *http.Reques
 		principal = core.Administrator
 	}
 	allow := func(action, resource string) bool {
-		decision, err := g.sdkDecision(r, principal, action, resource)
+		var values core.PolicyContext
+		if action == "iam:PassRole" {
+			values = passedTo("ec2")
+		}
+		decision, err := g.sdkDecisionKnown(r, principal, action, resource, values)
 		if err != nil {
 			fail(err)
 			return false
