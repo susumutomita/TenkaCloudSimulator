@@ -352,3 +352,29 @@ func TestNetworkSecurityManagerTakesBackItsWebACLs(t *testing.T) {
 		t.Fatal("a stage was deleted under the web ACL of the customer")
 	}
 }
+
+// The service keeps a web ACL of its own that somebody gave to a load balancer.
+// It is deleted at the first evaluation after the load balancer let go of it.
+func TestNetworkSecurityManagerKeepsAWebACLInUse(t *testing.T) {
+	n := newNSMTest(t)
+	if _, err := NewELBStore(n.waf.db); err != nil {
+		t.Fatal(err)
+	}
+	const balancer = "arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web/0123456789abcdef"
+	if _, err := n.waf.db.Exec("INSERT INTO aws_elb_load_balancers VALUES(?,?,'web','{}')", balancer, wafTestRegion); err != nil {
+		t.Fatal(err)
+	}
+	deployment := n.deploy("block", n.policy("block", 1, "OVERRIDE_ASSOCIATION", true, n.visibility, n.action("Block")))
+	made := n.decides(n.prod, "BLOCK")
+	n.associate(balancer, made.ARN)
+	n.remove("deployments", deployment)
+	n.decides(n.prod, "none")
+	n.evaluate()
+	n.decides(balancer, "BLOCK")
+	n.left(made.ARN)
+	if err := n.waf.Disassociate(t.Context(), wafTestRegion, balancer); err != nil {
+		t.Fatal(err)
+	}
+	n.evaluate()
+	n.left()
+}

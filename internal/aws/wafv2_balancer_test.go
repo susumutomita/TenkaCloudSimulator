@@ -1,10 +1,12 @@
 package aws
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -193,6 +195,18 @@ func TestWAFFiltersALoadBalancerByContentAndFailsClosed(t *testing.T) {
 			t.Fatal(len(body), w.Code, w.Body)
 		}
 	}
+	// A Network Load Balancer has no web ACL; the one behind it decides.
+	nlb := elbDecode(t, h.ok("CreateLoadBalancer", "Name", "front", "Type", "network", "Scheme", "internal", "Subnets.member.1", h.network.a)).LoadBalancers[0].LoadBalancerArn
+	group := elbDecode(t, h.ok("CreateTargetGroup", "Name", "to-web", "TargetType", "alb", "Protocol", "TCP", "Port", "80", "VpcId", h.network.vpc)).TargetGroups[0].TargetGroupArn
+	h.ok("CreateListener", "LoadBalancerArn", nlb, "Protocol", "TCP", "Port", "80", "DefaultActions.member.1.Type", "forward", "DefaultActions.member.1.TargetGroupArn", group)
+	front := strings.Replace(path, "/web/", "/front/", 1)
+	if w := h.traffic("POST", front, attack, nil); w.Code != 503 {
+		t.Fatal("a network load balancer without a target", w.Code, w.Body)
+	}
+	h.ok("RegisterTargets", "TargetGroupArn", group, "Targets.member.1.Id", lb.LoadBalancerArn, "Targets.member.1.Port", "80")
+	if w := h.traffic("POST", front, attack, nil); w.Code != 403 {
+		t.Fatal("the web ACL behind a network load balancer", w.Code, w.Body)
+	}
 	if _, err = h.store.Database().Exec("UPDATE aws_wafv2_acls SET document='{}'"); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +218,45 @@ func TestWAFFiltersALoadBalancerByContentAndFailsClosed(t *testing.T) {
 			t.Fatal(arn, w.Code)
 		}
 	}
+}
+
+// A request that read an older version of the web ACL counts for no rule, and a
+// slot holds a limited number of addresses, of which each goes on counting.
+func TestWAFRateCountsAreBounded(t *testing.T) {
+	h, _, at := newWAFBalancer(t)
+	store := h.gateway.WAF
+	acl := wafTestACL()
+	rate := &WAFRateBased{Limit: 10, AggregateKeyType: "IP"}
+	acl.Rules[0].Statement = WAFStatement{RateBasedStatement: rate}
+	made, err := store.Create(t.Context(), wafTestRegion, acl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := store.Get(t.Context(), wafTestRegion, made.ID, made.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rate.EvaluationWindowSec = &wafRateWindows[0]
+	count := func(token, client string, want int) {
+		t.Helper()
+		if _, err := store.overRate(t.Context(), wafTestRegion, made.ID, token, acl.Rules[0].Name, *rate, WAFTraffic{Client: netip.MustParseAddr(client)}); err != nil {
+			t.Fatal(err)
+		}
+		var requests int
+		if err := h.store.Database().QueryRow("SELECT COALESCE(sum(requests),0) FROM aws_wafv2_rates WHERE address=?", client).Scan(&requests); err != nil || requests != want {
+			t.Fatal(client, requests, want, err)
+		}
+	}
+	count(wafNewID(), "192.0.2.1", 0)
+	count(token, "192.0.2.1", 1)
+	if _, err := h.store.Database().Exec(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<?)
+ INSERT INTO aws_wafv2_rates SELECT ?,?,?,'filler-'||i,?,1 FROM n`, wafRateAddresses, wafTestRegion, made.ID, acl.Rules[0].Name, store.slot()); err != nil {
+		t.Fatal(err)
+	}
+	count(token, "192.0.2.2", 0)
+	count(token, "192.0.2.1", 2)
+	*at = at.Add(wafRateSlot)
+	count(token, "192.0.2.2", 1)
 }
 
 // A participant changes only the web ACL of the load balancer that its policy
@@ -255,6 +308,37 @@ func TestWAFLoadBalancerPermissions(t *testing.T) {
 		}
 		h.principal = ""
 		h.wafOK("DisassociateWebACL", read, nil)
+	}
+	h.ok("DeleteLoadBalancer", "LoadBalancerArn", other)
+	for _, operation := range []string{"GetWebACLForResource", "DisassociateWebACL"} {
+		if w := h.waf(operation, map[string]any{"ResourceArn": other}); w.Code != 400 || !strings.Contains(w.Body.String(), "WAFNonexistentItemException") {
+			t.Fatal(operation, "of a load balancer that is gone", w.Code, w.Body)
+		}
+	}
+
+	// A console session that is bound to one parameter or one instance reaches
+	// neither service, whatever the identity behind it may do.
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		want int
+	}{
+		{"unbound", t.Context(), 200},
+		{"parameter", context.WithValue(t.Context(), consoleParameterBoundaryKey{}, consoleParameterBoundary{}), 403},
+		{"instance", context.WithValue(t.Context(), consoleInstanceBoundaryKey{}, consoleInstanceBoundary{region: wafTestRegion, instance: "i-00000000"}), 403},
+	} {
+		waf := httptest.NewRequestWithContext(c.ctx, "POST", "http://127.0.0.1/", strings.NewReader(`{"Scope":"REGIONAL"}`))
+		waf.Header.Set("X-Amz-Target", "AWSWAF_20190729.ListWebACLs")
+		elb := httptest.NewRequestWithContext(c.ctx, "POST", "http://127.0.0.1/", strings.NewReader("Action=DescribeLoadBalancers&Version=2015-12-01"))
+		elb.Header.Set("X-Simulator-Service", "elasticloadbalancing")
+		elb.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for _, r := range []*http.Request{waf, elb} {
+			w := httptest.NewRecorder()
+			h.gateway.ServeHTTP(w, r)
+			if w.Code != c.want {
+				t.Fatal(c.name, r.Header, w.Code, w.Body)
+			}
+		}
 	}
 }
 

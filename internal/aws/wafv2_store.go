@@ -292,6 +292,22 @@ func (r wafResource) permits(change string, authorize func(string, string) bool)
 	return authorize("elasticloadbalancing:"+change+"WebACLAssociation", r.arn) || authorize("elasticloadbalancing:SetWebACL", r.arn)
 }
 
+// exists returns an error unless the simulator has the resource.
+func (r wafResource) exists(ctx context.Context, q wafQuery, region string) error {
+	statement, arguments := "SELECT count(*) FROM aws_apigateway_stages WHERE region=? AND api_id=? AND name=?", []any{region, r.api, r.stage}
+	if r.balancer() {
+		statement, arguments = "SELECT count(*) FROM aws_elb_load_balancers WHERE region=? AND arn=?", []any{region, r.arn}
+	}
+	var n int
+	if e := q.QueryRowContext(ctx, statement, arguments...).Scan(&n); e != nil {
+		return e
+	}
+	if n == 0 {
+		return ssmFailure{"WAFNonexistentItemException", "The resource does not exist."}
+	}
+	return nil
+}
+
 var wafStage = regexp.MustCompile(`^arn:aws:apigateway:([a-z0-9-]+)::/restapis/([a-z0-9]{10})/stages/([A-Za-z0-9_-]{1,128})$`)
 
 func wafStageParts(region, arn string) (string, string, error) {
@@ -324,22 +340,12 @@ func AssociateWebACLTx(ctx context.Context, tx *sql.Tx, region, resource, arn st
 	if _, _, e = wafRead(ctx, tx, region, id, name); e != nil {
 		return e
 	}
-	var n int
+	if e = target.exists(ctx, tx, region); e != nil {
+		return e
+	}
 	if target.balancer() {
-		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_elb_load_balancers WHERE region=? AND arn=?", region, resource).Scan(&n); e != nil {
-			return e
-		}
-		if n != 1 {
-			return ssmFailure{"WAFNonexistentItemException", "Application Load Balancer does not exist."}
-		}
 		_, e = tx.ExecContext(ctx, "INSERT INTO aws_wafv2_balancer_associations(region,resource_arn,acl_id) VALUES(?,?,?) ON CONFLICT(region,resource_arn) DO UPDATE SET acl_id=excluded.acl_id", region, resource, id)
 		return e
-	}
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_apigateway_stages WHERE region=? AND api_id=? AND name=?", region, target.api, target.stage).Scan(&n); e != nil {
-		return e
-	}
-	if n != 1 {
-		return ssmFailure{"WAFNonexistentItemException", "API Gateway stage does not exist."}
 	}
 	_, e = tx.ExecContext(ctx, "INSERT INTO aws_wafv2_associations(region,resource_arn,acl_id,api_id,stage_name) VALUES(?,?,?,?,?) ON CONFLICT(region,resource_arn) DO UPDATE SET acl_id=excluded.acl_id", region, resource, id, target.api, target.stage)
 	return e
@@ -468,6 +474,9 @@ func (s *WAFStore) resourceOperation(ctx context.Context, region, resource strin
 		return nil, ssmFailure{"AccessDeniedException", "Reading the Web ACL of the load balancer is not allowed."}
 	} else if (acl != nil || !target.balancer()) && !authorize("wafv2:GetWebACL", arn) {
 		return nil, ssmFailure{"AccessDeniedException", "Web ACL read is not allowed."}
+	}
+	if e = target.exists(ctx, tx, region); e != nil {
+		return nil, e
 	}
 	return acl, tx.Commit()
 }

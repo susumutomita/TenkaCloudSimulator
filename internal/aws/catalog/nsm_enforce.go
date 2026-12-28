@@ -42,7 +42,8 @@ type StageFirewalls interface {
 	Update(ctx context.Context, tx *sql.Tx, region, acl string, settings map[string]any, whole bool) (exists bool, err error)
 	// Associate takes the web ACL away when acl is "".
 	Associate(ctx context.Context, tx *sql.Tx, region, stage, acl string) error
-	Delete(ctx context.Context, tx *sql.Tx, region, acl string) error
+	// Delete leaves a web ACL alone that a resource still uses.
+	Delete(ctx context.Context, tx *sql.Tx, region, acl string) (gone bool, err error)
 }
 
 // nsmCheck validates a description. What can't be enforced here is refused when
@@ -343,8 +344,12 @@ func (q *request) nsmEvaluate(tx *sql.Tx) ([]nsmStage, error) {
 		if used[acl] {
 			continue
 		}
-		if err := firewalls.Delete(q.ctx, tx, q.region, acl); err != nil {
+		// A load balancer can have the web ACL. The service keeps it then and
+		// tries again at the next evaluation.
+		if gone, err := firewalls.Delete(q.ctx, tx, q.region, acl); err != nil {
 			return nil, err
+		} else if !gone {
+			continue
 		}
 		if _, err := tx.Exec("DELETE FROM aws_nsm_web_acls WHERE region=? AND policies=?", q.region, key); err != nil {
 			return nil, err

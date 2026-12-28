@@ -161,13 +161,18 @@ func (StageFirewalls) Associate(ctx context.Context, tx *sql.Tx, region, stage, 
 	return AssociateWebACLTx(ctx, tx, region, stage, arn)
 }
 
-// Delete removes a web ACL that no stage uses. One that is gone stays gone.
-func (StageFirewalls) Delete(ctx context.Context, tx *sql.Tx, region, arn string) error {
+// Delete removes a web ACL unless a resource uses it, such as a load balancer
+// that somebody associated. It reports whether the web ACL is gone.
+func (StageFirewalls) Delete(ctx context.Context, tx *sql.Tx, region, arn string) (bool, error) {
 	acl, token, err := wafByARN(ctx, tx, region, arn)
 	if err != nil || acl == nil {
-		return err
+		return err == nil, err
 	}
-	return DeleteWebACLTx(ctx, tx, region, acl.ID, acl.Name, token)
+	err = DeleteWebACLTx(ctx, tx, region, acl.ID, acl.Name, token)
+	if refusal := (ssmFailure{}); errors.As(err, &refusal) && refusal.code == "WAFAssociatedItemException" {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // wafByARN reads a web ACL with its lock token, or nil when it doesn't exist.
