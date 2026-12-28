@@ -57,7 +57,7 @@ func TestSessionNextStartOnTheSameInstance(t *testing.T) {
 			_ = open(t, s, r, first).Close()
 		}},
 		"closed tab, silent guest": {state: "failed", before: func(t *testing.T, s *SSMSessionStore, r *http.Request, b *memorySessionBackend, first SSMSessionResponse) {
-			b.noExit = true
+			b.noExit.Store(true)
 			_ = open(t, s, r, first).Close()
 		}},
 		"just closed by another participant": {other: true, busy: true, before: func(t *testing.T, s *SSMSessionStore, r *http.Request, _ *memorySessionBackend, first SSMSessionResponse) {
@@ -66,6 +66,32 @@ func TestSessionNextStartOnTheSameInstance(t *testing.T) {
 		"closed by another participant": {other: true, state: "terminated", before: func(t *testing.T, s *SSMSessionStore, r *http.Request, _ *memorySessionBackend, first SSMSessionResponse) {
 			_ = open(t, s, r, first).Close()
 			longAgo(s, first)
+		}},
+		"page left while it reconnected": {state: "terminated", before: func(t *testing.T, s *SSMSessionStore, r *http.Request, _ *memorySessionBackend, first SSMSessionResponse) {
+			channel, e := open(t, s, r, first), s.entries[first.SessionID]
+			authority, _ := STSAuthorityFromContext(r.Context())
+			key, _ := r.Context().Value(sdkSessionKeyContextKey{}).(string)
+			authority.mu.Lock()
+			session := authority.sessions[key]
+			session.validate = func(ctx context.Context) error { return ctx.Err() }
+			authority.sessions[key] = session
+			authority.mu.Unlock()
+			ctx, leave := context.WithCancel(r.Context())
+			e.channelGate.RLock() // Input that is still on its way.
+			done := make(chan error)
+			go func() {
+				_, err := s.Resume(r.WithContext(ctx), "us-east-1", first.SessionID)
+				done <- err
+			}()
+			for !e.isIn("resuming") {
+				time.Sleep(time.Millisecond)
+			}
+			leave()
+			e.channelGate.RUnlock()
+			if err := <-done; err == nil {
+				t.Fatal("resumed for a page that has gone")
+			}
+			_ = channel.Close()
 		}},
 		"exit in the shell": {state: "terminated", before: func(t *testing.T, s *SSMSessionStore, r *http.Request, _ *memorySessionBackend, first SSMSessionResponse) {
 			channel := open(t, s, r, first)
@@ -108,7 +134,7 @@ func TestSessionNextStartOnTheSameInstance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			b.noExit = false
+			b.noExit.Store(false)
 			channel := open(t, s, next, second)
 			if err = channel.Input([]byte("hello")); err != nil {
 				t.Fatal(err)
@@ -160,4 +186,28 @@ func TestSessionQuotaCountsOnlyLiveSessions(t *testing.T) {
 	if s.entries["over-0"] != nil || len(s.entries) != ssmSessionQuota {
 		t.Fatal("the oldest session was not the one forgotten", len(s.entries))
 	}
+	// A shell that ended itself on another instance makes room too.
+	for id, e := range s.entries {
+		if e.driver == nil {
+			e.state = "starting"
+			continue
+		}
+		e.driver.Revoke()
+		for e.driver.Active() {
+			time.Sleep(time.Millisecond)
+		}
+		e.target.InstanceID = "i-other"
+		if _, err = s.db.Exec(`UPDATE aws_ssm_sessions SET instance_id='i-other' WHERE id=?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.Start(r, "us-east-1", "i-own", ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *ssmLiveSession) isIn(state string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.state == state
 }

@@ -29,16 +29,18 @@ func (s *SSMSessionStore) admit(entry *ssmLiveSession) error {
 			s.mu.Unlock()
 			return fmt.Errorf("session store shutting down")
 		}
+		s.forgetOldest()
+		full := len(s.entries) >= ssmSessionQuota
 		var earlier *ssmLiveSession
 		for _, other := range s.entries {
-			if other.target == entry.target && !other.over() {
+			if other.target == entry.target && !other.over() || full && other.ended() {
 				earlier = other
 				break
 			}
 		}
 		if earlier == nil {
 			defer s.mu.Unlock()
-			if s.forgetOldest(); len(s.entries) >= ssmSessionQuota {
+			if full {
 				return fmt.Errorf("local session quota reached")
 			}
 			s.entries[entry.id] = entry
@@ -78,6 +80,14 @@ func (e *ssmLiveSession) over() bool {
 	return e.state == "terminated" || e.state == "failed"
 }
 
+// ended reports a shell that is over, for example after exit, and that no new
+// session on its instance has finished yet.
+func (e *ssmLiveSession) ended() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.state == "connected" && e.driver != nil && !e.driver.Active()
+}
+
 // giveWay closes the session for a new one of caller, unless it is still in use.
 func (e *ssmLiveSession) giveWay(caller ssmSessionCaller, now time.Time) bool {
 	e.mu.Lock()
@@ -100,9 +110,16 @@ func (e *ssmLiveSession) giveWay(caller ssmSessionCaller, now time.Time) bool {
 // close ends the admission of data channels. The caller holds e.mu.
 func (e *ssmLiveSession) close() {
 	e.state = "closing"
+	e.revokeChannel()
+}
+
+// revokeChannel detaches the data channel and its token. The caller holds e.mu.
+func (e *ssmLiveSession) revokeChannel() {
 	e.tokenUsed = true
 	e.generation++
-	e.attached = false
+	if e.attached {
+		e.attached, e.detachedAt = false, time.Now()
+	}
 	if e.channelCancel != nil {
 		e.channelCancel()
 	}

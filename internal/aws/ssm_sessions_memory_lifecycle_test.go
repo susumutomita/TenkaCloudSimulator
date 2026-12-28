@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ type memorySessionBackend struct {
 	target     SSMSessionTarget
 	resolveErr error
 	nilDriver  bool
-	noExit     bool // The guest does not answer Close.
+	noExit     atomic.Bool // The guest does not answer Close.
 	opens      int
 	peers      []net.Conn
 }
@@ -64,7 +65,7 @@ func (b *memorySessionBackend) OpenSessionChannel(ctx context.Context, _ SSMSess
 			case guestsession.Resize:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: []byte("resized")})
 			case guestsession.Close:
-				if b.noExit {
+				if b.noExit.Load() {
 					continue
 				}
 				_ = codec.Write(guestsession.Frame{Kind: guestsession.Exit, Session: f.Session, Payload: make([]byte, 4)})

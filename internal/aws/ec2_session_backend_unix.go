@@ -191,7 +191,7 @@ const sessionRelayNotice = time.Second
 // join returns nil when this side of an earlier attempt is closed and its reader
 // has stopped. The exit of the guest's shell may be unconfirmed: the relay ends
 // the shell when the channel closes, systemd starts it again, and only a new
-// process sends Hello with sequence 0, which guestsession.New demands first.
+// process begins with Hello as its first frame, which guestsession.New demands.
 func (b *CanonicalSSMSessionBackend) join(ctx context.Context, prior *canonicalSessionAttempt) error {
 	select {
 	case <-prior.done:

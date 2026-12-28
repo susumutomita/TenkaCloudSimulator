@@ -13065,12 +13065,12 @@
       "format": "esm"
     },
     "src/ssm-terminal-client.mjs": {
-      "bytes": 6334,
+      "bytes": 6167,
       "imports": [],
       "format": "esm"
     },
     "src/ssm-terminal.jsx": {
-      "bytes": 4218,
+      "bytes": 4217,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -32457,7 +32457,7 @@
       "format": "esm"
     },
     "src/session-manager.jsx": {
-      "bytes": 6336,
+      "bytes": 6335,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -62727,10 +62727,10 @@
           "bytesInOutput": 5439
         },
         "src/ssm-terminal.jsx": {
-          "bytesInOutput": 3476
+          "bytesInOutput": 3475
         },
         "src/ssm-terminal-client.mjs": {
-          "bytesInOutput": 4202
+          "bytesInOutput": 4119
         },
         "src/login.jsx": {
           "bytesInOutput": 15627
@@ -64125,7 +64125,7 @@
           "bytesInOutput": 20065
         },
         "src/session-manager.jsx": {
-          "bytesInOutput": 4846
+          "bytesInOutput": 4845
         },
         "src/session-manager-state.mjs": {
           "bytesInOutput": 304
@@ -66363,7 +66363,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5744796
+      "bytes": 5744711
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

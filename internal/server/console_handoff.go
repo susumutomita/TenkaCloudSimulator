@@ -53,6 +53,10 @@ func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inven
 }
 
 type consoleHandoff struct {
+	// ctx ends an open terminal when the participant signs out, at the latest
+	// with the participant's own session. The browser session is shorter.
+	ctx         context.Context
+	cancel      context.CancelFunc
 	scope       consoleScope
 	expires     time.Time
 	destination string
@@ -215,8 +219,11 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Browser-session limit reached", 429)
 		return
 	}
-	a.revokeBrowser(r)
+	// A new sign-in is no sign-out: a terminal in another tab goes on.
+	delete(a.browsers, oldHash)
+	delete(a.boundBrowsers, oldHash)
 	handoff.expires = expires
+	handoff.ctx, handoff.cancel = context.WithDeadline(context.Background(), identity.Expires)
 	a.boundBrowsers[sha256.Sum256([]byte(token))] = handoff
 	a.mu.Unlock()
 	http.SetCookie(w, a.browserCookie(r, token, expires))
@@ -267,6 +274,10 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 	}
 	request = request.WithContext(context.WithValue(request.Context(), consoleScopeKey{}, session.scope))
 	if session.scope.InstanceID != "" {
+		ctx, cancel := context.WithCancel(request.Context())
+		stop := context.AfterFunc(session.ctx, cancel)
+		context.AfterFunc(ctx, func() { stop() }) // The server ends ctx with the request.
+		request = request.WithContext(ctx)
 		// The terminal handler accepts only this Access-created target; the
 		// original participant session and boundary are enforced again by the store.
 		request = request.WithContext(context.WithValue(request.Context(), terminalScopeKey{}, terminalScope{Target: session.scope.InstanceID, Region: session.scope.Region}))

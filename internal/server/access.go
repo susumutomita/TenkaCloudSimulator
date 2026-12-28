@@ -127,11 +127,16 @@ func (a *Access) browserCookie(r *http.Request, token string, expires time.Time)
 	return &http.Cookie{Name: a.cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, Expires: expires}
 }
 
-// revokeBrowser requires a.mu to be held.
+// revokeBrowser signs the browser of r out and ends its open terminals. It
+// requires a.mu to be held.
 func (a *Access) revokeBrowser(r *http.Request) {
 	if cookie, err := r.Cookie(a.cookie); err == nil {
-		delete(a.browsers, sha256.Sum256([]byte(cookie.Value)))
-		delete(a.boundBrowsers, sha256.Sum256([]byte(cookie.Value)))
+		key := sha256.Sum256([]byte(cookie.Value))
+		delete(a.browsers, key)
+		if session, ok := a.boundBrowsers[key]; ok {
+			session.cancel()
+		}
+		delete(a.boundBrowsers, key)
 	}
 }
 

@@ -219,11 +219,7 @@ func (s *SSMSessionStore) Resume(r *http.Request, region, id string) (SSMSession
 	// Close admission before joining the old reader. Otherwise a new token user
 	// could enter after cancellation and indefinitely hold the reader gate.
 	entry.state = "resuming"
-	entry.tokenUsed = true
-	entry.generation++
-	if entry.channelCancel != nil {
-		entry.channelCancel()
-	}
+	entry.revokeChannel()
 	entry.mu.Unlock()
 	entry.channelGate.Lock()
 	defer entry.channelGate.Unlock()

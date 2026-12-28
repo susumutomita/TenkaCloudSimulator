@@ -107,7 +107,8 @@ policy snapshot. Role deletion/recreation, permission changes, process restart,
 expiry and browser logout retain their original effects. A browser does not
 receive native STS issuing authority or become a legacy access-token session.
 Concurrent work already authorized may finish after revocation, as for the
-existing browser path.
+existing browser path. An open terminal of the [instance entry](ssm-terminal.md)
+is checked at every message, ends with a sign-out and goes on after the 15 minutes.
 
 This first handoff surface permits only `GetParameter` and `PutParameter` on
 the exact bound parameter name and region, plus its account/parameter ARN,

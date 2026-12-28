@@ -22,7 +22,6 @@ import (
 )
 
 const device = "/dev/virtio-ports/org.tenkacloud.session.0"
-const maxInputBytes = 4 << 20
 
 // The host closes the channel when the sign-in of the participant expires. This is
 // the longest session of an IAM role, for a host that does not close it.
@@ -93,6 +92,13 @@ func run() error {
 		// may have waited for the host for a long time.
 		limit := time.AfterFunc(sessionLimit, cancel)
 		defer limit.Stop()
+		// The reader of the port stands still while the program in the terminal
+		// does not take its input, so it cannot notice that the host has gone.
+		go func() {
+			if (boundedFD{ctx: ctx, fd: portFD}).waitHangup() == nil {
+				cancel()
+			}
+		}()
 		if err = servePTY(ctx, stopRead, codec, frame); err != nil {
 			return err
 		}
@@ -172,7 +178,6 @@ func servePTY(ctx context.Context, stopRead context.CancelFunc, codec *guestsess
 	}()
 	inputDone := make(chan error, 1)
 	go func() {
-		total := 0
 		for {
 			frame, e := codec.Read()
 			if e != nil {
@@ -185,15 +190,13 @@ func servePTY(ctx context.Context, stopRead context.CancelFunc, codec *guestsess
 			}
 			switch frame.Kind {
 			case guestsession.Input:
-				total += len(frame.Payload)
-				if total > maxInputBytes {
-					inputDone <- fmt.Errorf("guest input bound")
-					return
-				}
-				var n int
-				n, e = stream.Write(frame.Payload)
-				if e == nil && n != len(frame.Payload) {
-					e = io.ErrShortWrite
+				// A terminal takes only as much of a long paste as fits into its buffer.
+				for rest := frame.Payload; len(rest) > 0 && e == nil; {
+					var n int
+					if n, e = stream.Write(rest); n == 0 && e == nil {
+						e = io.ErrShortWrite
+					}
+					rest = rest[max(n, 0):]
 				}
 			case guestsession.Resize:
 				e = resize(frame.Payload)

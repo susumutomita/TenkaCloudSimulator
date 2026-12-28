@@ -1,6 +1,5 @@
 // Simulator-specific bounded terminal transport; not the AWS session-manager-plugin protocol.
 const maxInput = 8192;
-const maxOutput = 1024 * 1024;
 function encode(bytes) { let text = ''; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); }
 function decode(text) {
   if (typeof text !== 'string' || text.length > 10924 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) throw Error('Invalid terminal output.');
@@ -9,7 +8,7 @@ function decode(text) {
   return bytes;
 }
 export function createTerminalClient({request, socket, origin, onOutput, onState}) {
-  let session = null, channel = null, phase = 'idle', busy = false, output = 0, revision = 0, disposed = false, operationEpoch = 0;
+  let session = null, channel = null, phase = 'idle', busy = false, revision = 0, disposed = false, operationEpoch = 0;
   const decoder = new TextDecoder();
   const state = next => { if (!disposed) { phase = next; onState(next); } };
   const available = () => { if (disposed) throw Error('Terminal client disposed; remote outcome may be unknown.'); };
@@ -43,9 +42,7 @@ export function createTerminalClient({request, socket, origin, onOutput, onState
         const frame=JSON.parse(event.data);
         if(frame.type==='ready'&&Object.keys(frame).length===1&&phase==='connecting'){state('open');return;}
         if(frame.type!=='output'||Object.keys(frame).sort().join(',')!=='data,type'||phase!=='open')throw Error('Invalid terminal frame.');
-        const bytes=decode(frame.data); output+=bytes.length;
-        if(output>maxOutput)throw Error('Terminal output limit reached.');
-        onOutput(decoder.decode(bytes,{stream:true}));
+        onOutput(decoder.decode(decode(frame.data),{stream:true}));
       }catch{disconnect();state('disconnected');}
     };
     ws.onerror=()=>{if(active()){disconnect();state('disconnected');}};
