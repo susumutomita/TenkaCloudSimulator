@@ -78,19 +78,21 @@ func (g *Gateway) serveEC2Web(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), ec2WebTimeout)
 	defer cancel()
-	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2]), RawQuery: r.URL.RawQuery, Path: "/"}
-	if len(parts) == 4 {
-		if target.Path, err = url.PathUnescape("/" + parts[3]); err != nil {
-			refuse(400, "The path has an invalid escape.")
-			return
-		}
-		target.RawPath = "/" + parts[3]
-	}
-	request, err := http.NewRequestWithContext(ctx, r.Method, target.String(), body)
+	// No address in the request can lead anywhere: the dialer knows only instances.
+	request, err := http.NewRequestWithContext(ctx, r.Method, "http://instance.simulator.invalid/", body)
 	if err != nil {
 		refuse(400, "The request cannot be passed on.")
 		return
 	}
+	if len(parts) == 4 {
+		if request.URL.Path, err = url.PathUnescape("/" + parts[3]); err != nil {
+			refuse(400, "The path has an invalid escape.")
+			return
+		}
+		request.URL.RawPath = "/" + parts[3]
+	}
+	request.URL.RawQuery = r.URL.RawQuery
+	request.Host = net.JoinHostPort(EC2InstancePublicDNSName(parts[1]), parts[2])
 	request.ContentLength = r.ContentLength
 	request.Header = http.Header{"User-Agent": nil} // Only what the caller sent.
 	for name, values := range headers {

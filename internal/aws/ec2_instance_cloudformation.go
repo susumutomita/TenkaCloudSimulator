@@ -27,13 +27,13 @@ func instanceMetadataHops(p map[string]any) (uint8, error) {
 	if !ok {
 		return 0, errors.New("MetadataOptions must be an object")
 	}
-	hops := 2
+	hops := uint64(2)
 	for key, value := range fields {
 		var err error
 		switch {
 		case key == "HttpTokens" && value == "required", key == "HttpEndpoint" && value == "enabled", key == "HttpProtocolIpv6" && value == "disabled", key == "InstanceMetadataTags" && value == "disabled":
 		case key == "HttpPutResponseHopLimit":
-			if hops, err = strconv.Atoi(fmt.Sprint(value)); err != nil || hops < 1 || hops > 64 {
+			if hops, err = strconv.ParseUint(fmt.Sprint(value), 10, 8); err != nil || hops < 1 || hops > 64 {
 				return 0, errors.New("HttpPutResponseHopLimit must be a whole number from 1 to 64")
 			}
 		default:
