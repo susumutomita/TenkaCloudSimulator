@@ -41,7 +41,7 @@ var LocalForecastS3 = &catalog.ForecastObjects{
 		if err != nil {
 			return nil, err
 		}
-		policy, err := core.ParsePolicy([]byte(document))
+		policy, err := core.ParseRolePolicy([]byte(document))
 		if err != nil {
 			return nil, err
 		}

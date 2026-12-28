@@ -396,6 +396,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
   [IAM access-key metadata](docs/iam.md#ユーザーとアクセスキーのメタデータ) supports listing
   keys and changing their saved status. It does not issue usable credentials.
+  A role can have a [permissions boundary](docs/iam.md#アクセス許可の境界), so an
+  exercise can let participants create roles within a limit.
   A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.

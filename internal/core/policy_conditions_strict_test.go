@@ -23,6 +23,9 @@ func TestPolicyConditionDecoderRefusesMalformedShapes(t *testing.T) {
 		`{"StringEquals"`,
 		`{"StringEquals":{"aws:userid":"` + strings.Repeat("x", 1025) + `"}}`,
 		`{"StringEquals":{"aws:userid":"a\u0000"}}`,
+		`{"ArnLike":{"iam:PolicyARN":"*"}}`,
+		`{"ArnEquals":{"iam:PolicyARN":"arn:aws:iam::*"}}`,
+		`{"ArnLike":{"iam:PolicyARN":"arn:aws:iam::${aws:userid}:policy/a"}}`,
 		`{"StringEquals":{"aws:userid":"a"},"StringLike":{"aws:userid":"b"},"StringNotEquals":{"aws:userid":"c"}}`,
 	} {
 		var c PolicyConditions
@@ -34,6 +37,12 @@ func TestPolicyConditionDecoderRefusesMalformedShapes(t *testing.T) {
 	if err := c.UnmarshalJSON([]byte(`{"StringEquals":{"aws:userid":"a"},"StringLike":{"aws:ResourceTag/team":["blue","red*"]}}`)); err != nil || len(c) != 2 {
 		t.Fatalf("two-operator condition refused: %v %v", c, err)
 	}
+}
+
+// matches evaluates conditions against a complete context.
+func (c PolicyConditions) matches(values PolicyContext) bool {
+	met, evaluated := c.evaluate(values, func(string) bool { return true })
+	return met && evaluated
 }
 
 func TestPolicyConditionsMatchOnlyWhenValidAndUnambiguous(t *testing.T) {

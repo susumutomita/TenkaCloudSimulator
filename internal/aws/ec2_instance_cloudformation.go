@@ -129,3 +129,28 @@ func stackInstancePermissions(record StackRecord, r StackResource, deleting bool
 	}
 	return nil
 }
+
+// StackUserData returns the decoded UserData of the one instance in a template,
+// with the parameters and functions resolved. It creates nothing.
+func StackUserData(template string, parameters map[string]string) ([]byte, error) {
+	record, err := compileStackWithResolvers("ap-northeast-1", "tc-user-data", template, parameters, "CAPABILITY_NAMED_IAM",
+		func(_ string, keys map[string]string) (map[string]string, error) {
+			values := map[string]string{}
+			for name, key := range keys {
+				if !strings.HasPrefix(key, "/aws/service/ami-") {
+					return nil, fmt.Errorf("parameter %s reads %s, which is only known in a running simulator", name, key)
+				}
+				values[name] = "ami-00000000000000000"
+			}
+			return values, nil
+		}, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, resource := range record.Resources {
+		if encoded, ok := resource.Properties["UserData"].(string); ok && resource.Type == "AWS::EC2::Instance" {
+			return base64.StdEncoding.Strict().DecodeString(encoded)
+		}
+	}
+	return nil, errors.New("the template has no AWS::EC2::Instance with UserData")
+}

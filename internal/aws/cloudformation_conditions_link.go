@@ -37,7 +37,7 @@ func stackConditionalLinks(value any, resources map[string]any, refs map[string]
 			if stackWAFAttribute(kind, field) || kind == stackVpcOrigin && (field == "Arn" || field == "Id") {
 				valid = true
 			}
-			if kind == stackTaskDefinition && field == "TaskDefinitionArn" || kind == stackLambdaURL && (field == "FunctionUrl" || field == "FunctionArn") {
+			if kind == stackTaskDefinition && field == "TaskDefinitionArn" || kind == stackManagedPolicy && field == "PolicyArn" || kind == stackLambdaURL && (field == "FunctionUrl" || field == "FunctionArn") {
 				valid = true
 			}
 			if stackNetworkAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {

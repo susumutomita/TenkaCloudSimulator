@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // Amazon Simple Workflow Service: domains, workflow and activity types, tags,
@@ -370,7 +372,7 @@ func (q *request) swfEvaluate(view swfPolicy, action, resource string) (string, 
 		switch decision {
 		case "allowed":
 			allowed = true
-		case "implicitDeny":
+		case "implicitDeny", core.BoundaryDeny:
 		default:
 			return decision, nil
 		}

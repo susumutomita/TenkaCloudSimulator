@@ -47,29 +47,14 @@ func transferDenied(message string) *catalog.TransferRefusal {
 // transferDecision answers as core.Evaluate does, but compares the actions of
 // the policy with an action only once: a directory asks about many keys.
 func transferDecision(policy core.Policy) func(action, resource string) bool {
-	everything := core.StringList{"*"}
-	allows := func(action, resource string, statements ...core.Statement) bool {
-		return core.Evaluate(core.Policy{Statement: statements}, action, resource) == "allowed"
-	}
-	relevant := map[string][]core.Statement{}
+	relevant := map[string]core.Policy{}
 	return func(action, resource string) bool {
-		statements, known := relevant[action]
+		about, known := relevant[action]
 		if !known {
-			// A statement that core cannot evaluate voids every other, also one
-			// that allows this action.
-			whole := []core.Statement{{Effect: "Allow", Action: core.StringList{action}, Resource: everything}}
-			for _, s := range policy.Statement {
-				whole = append(whole, core.Statement{Effect: "Allow", Action: s.Action, Resource: s.Resource, Condition: s.Condition})
-				if allows(action, "", core.Statement{Effect: "Allow", Action: s.Action, Resource: everything}) {
-					statements = append(statements, core.Statement{Effect: s.Effect, Action: core.StringList{action}, Resource: s.Resource})
-				}
-			}
-			if !allows(action, "", whole...) {
-				statements = nil
-			}
-			relevant[action] = statements
+			about = policy.About(action)
+			relevant[action] = about
 		}
-		return allows(action, resource, statements...)
+		return core.Evaluate(about, action, resource) == "allowed"
 	}
 }
 

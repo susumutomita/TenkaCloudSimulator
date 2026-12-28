@@ -50,7 +50,7 @@ func (routes *ServiceRoutes) codeBuildRolePolicy(ctx context.Context, tx *sql.Tx
 	if err != nil {
 		return nil, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return nil, nil
 	}

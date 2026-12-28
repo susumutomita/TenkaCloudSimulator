@@ -47,7 +47,7 @@ func LocalA2IOutput(ctx context.Context, tx *sql.Tx, req catalog.A2IOutput) erro
 	if err != nil {
 		return err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return refuse("The policy of the flow definition role %s cannot be evaluated.", req.Role)
 	}
