@@ -69,13 +69,13 @@ def verify_served_reference(endpoint, token, sdk):
     validate_reference_contract(spec)
     assert not any("logs" in path.lower() for path in spec["paths"]), "Do not invent a Logs URL"
     examples = spec["paths"]["/"]["post"]["requestBody"]["content"]["application/x-amz-json-1.1"]["examples"]
-    required = {"CreateLogGroup", "DescribeLogGroups", "DeleteLogGroup", "CreateLogStream", "DeleteLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents"}
+    required = {"CreateLogGroup", "DescribeLogGroups", "DeleteLogGroup", "PutRetentionPolicy", "DeleteRetentionPolicy", "CreateLogStream", "DeleteLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents"}
     capabilities = read("/_simulator/v1/capabilities")["services"]["logs"]
     assert set(capabilities["operations"]) == required
-    assert all(capabilities[feature] is False for feature in ("metrics", "alarms", "cloudFormation", "automaticLambdaDelivery"))
+    assert not capabilities["metrics"] and not capabilities["alarms"] and capabilities["cloudFormation"] and capabilities["automaticLambdaDelivery"]
     # Use the actual served static examples, replacing the documented timestamp
     # template with the current clock. A static example is not preexisting state.
-    for op in ("CreateLogGroup", "DescribeLogGroups", "CreateLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents", "DeleteLogStream", "DeleteLogGroup"):
+    for op in ("CreateLogGroup", "PutRetentionPolicy", "DescribeLogGroups", "DeleteRetentionPolicy", "CreateLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents", "DeleteLogStream", "DeleteLogGroup"):
         body = json.loads(json.dumps(examples["Logs" + op]["value"]))
         if op == "PutLogEvents":
             assert body["logEvents"][0]["timestamp"] == 0
@@ -87,13 +87,15 @@ def verify_served_reference(endpoint, token, sdk):
             assert response.status == 200
             raw = response.read()
             result = json.loads(raw) if raw else None
-        if op in ("CreateLogGroup", "CreateLogStream", "DeleteLogStream", "DeleteLogGroup"):
+        if op in ("CreateLogGroup", "PutRetentionPolicy", "DeleteRetentionPolicy", "CreateLogStream", "DeleteLogStream", "DeleteLogGroup"):
             assert result is None, "Native Logs control success has an empty body"
+        if op == "DescribeLogGroups":
+            assert [item["retentionInDays"] for item in result["logGroups"]] == [7]
         if op == "GetLogEvents":
             assert [item["message"] for item in result["events"]] == ["reference-native-bytes"]
             assert sdk.get_log_events(logGroupName=body["logGroupName"], logStreamName=body["logStreamName"], startFromHead=True)["events"] == result["events"]
     assert sdk.describe_log_groups()["logGroups"] == []
-    return {"servedOpenAPI": True, "operationIDsPreserved": 67, "pathsPreserved": 36, "sharedRootExamplesExecuted": 8,
+    return {"servedOpenAPI": True, "operationIDsPreserved": 67, "pathsPreserved": 36, "sharedRootExamplesExecuted": 10,
             "staticTimestampExplicitlyReplaced": True, "SDKSameSQLiteBytes": True, "cleanup": "DELETED"}
 
 
@@ -117,6 +119,13 @@ def run():
                                        logEvents=[{"timestamp": now, "message": value},
                                                   {"timestamp": now + 1, "message": value + "-next"}])
                 assert first.describe_log_groups()["logGroups"][0]["logGroupName"] == group
+                first.put_retention_policy(logGroupName=group, retentionInDays=1)
+                assert first.describe_log_groups()["logGroups"][0]["retentionInDays"] == 1
+                rejected = first.put_log_events(logGroupName=group, logStreamName=stream,
+                                                logEvents=[{"timestamp": now - 2 * 86400000, "message": "expired"}])
+                assert rejected["rejectedLogEventsInfo"] == {"expiredLogEventEndIndex": 0}
+                first.delete_retention_policy(logGroupName=group)
+                assert "retentionInDays" not in first.describe_log_groups()["logGroups"][0]
                 assert first.describe_log_streams(logGroupName=group)["logStreams"][0]["logStreamName"] == stream
                 page = first.get_log_events(logGroupName=group, logStreamName=stream,
                                             startFromHead=True, limit=1)
@@ -200,7 +209,7 @@ def run():
 
         counts = {key: sum(item[key] for _, item in audit) for key in ("calls", "sends", "responses")}
         operations = {name for _, item in audit for name in item["operations"]}
-        required = {"CreateLogGroup", "DescribeLogGroups", "DeleteLogGroup", "CreateLogStream", "DeleteLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents"}
+        required = {"CreateLogGroup", "DescribeLogGroups", "DeleteLogGroup", "PutRetentionPolicy", "DeleteRetentionPolicy", "CreateLogStream", "DeleteLogStream", "DescribeLogStreams", "PutLogEvents", "GetLogEvents"}
         assert operations == required, operations
         assert counts["calls"] > 0 and counts["calls"] == counts["sends"] == counts["responses"], counts
         print(json.dumps({"nativeSDK": "boto3 " + boto3.__version__, "operations": sorted(operations), "counts": counts,

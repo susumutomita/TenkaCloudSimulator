@@ -22,7 +22,7 @@ func compileStackFunction(region, stack, stackID, logical string, properties map
 	fail := func(message string) (LambdaFunction, error) { return f, ssmFailure{"ValidationError", message} }
 	for key := range properties {
 		switch key {
-		case "FunctionName", "Description", "Runtime", "Handler", "Timeout", "MemorySize", "Role", "Environment", "Tags", "Code", "PackageType":
+		case "FunctionName", "Description", "Runtime", "Handler", "Timeout", "MemorySize", "Role", "Environment", "Tags", "Code", "PackageType", "LoggingConfig":
 		default:
 			return fail("Unsupported Lambda property: " + key)
 		}
@@ -67,6 +67,14 @@ func compileStackFunction(region, stack, stackID, logical string, properties map
 			return fail("Timeout must be 1–30 seconds.")
 		}
 		f.Timeout = timeout
+	}
+	if raw, exists := properties["LoggingConfig"]; exists {
+		config, valid := raw.(map[string]any)
+		group, err := lambdaLoggingConfig(config)
+		if !valid || err != nil {
+			return fail("LoggingConfig requires a valid LogGroup, and the LogFormat Text.")
+		}
+		f.LogGroup = group
 	}
 	if raw, exists := properties["MemorySize"]; exists && stringValue(raw) != "128" {
 		return fail("Only 128 MiB Lambda memory is supported.")

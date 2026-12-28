@@ -759,6 +759,12 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 				return StackRecord{}, e
 			}
 			attrs[key+".Arn"] = "arn:aws:s3:::" + physical
+		} else if kind == stackLogGroup {
+			physical, e = compileStackLogGroup(name, id, key, properties)
+			if e != nil {
+				return fail(key + ": " + e.Error())
+			}
+			attrs[key+".Arn"] = logsGroupARN(region, physical) + ":*"
 		} else if kind == "AWS::IAM::InstanceProfile" {
 			physical, nativeIAM, e = compileStackNativeIAM(name, id, key, kind, capabilities, properties)
 			if e != nil {
@@ -1015,6 +1021,9 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		if r.Type == "AWS::Lambda::Function" {
 			table, limit = "aws_lambda_functions", 100
 		}
+		if r.Type == stackLogGroup {
+			table, limit = "aws_logs_groups", 100
+		}
 		if r.Type == "AWS::IAM::Role" {
 			table, limit = "identity_policies", 1000
 			var reserved int
@@ -1050,6 +1059,8 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			if err == nil && custom {
 				err = bindStackBucket(ctx, tx, record, r.PhysicalID)
 			}
+		} else if r.Type == stackLogGroup {
+			err = createStackLogGroup(ctx, tx, record.Region, r)
 		} else if r.Type == "AWS::IAM::Role" {
 			_, err = tx.Exec("INSERT INTO identity_policies VALUES(?,?)", r.PhysicalID, stringValue(r.Properties["SimulatorPolicy"]))
 		} else {
@@ -1338,6 +1349,8 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 			_, err = tx.Exec("DELETE FROM aws_ssm_parameters WHERE region=? AND name=?", record.Region, r.PhysicalID)
 		} else if r.Type == "AWS::Lambda::Function" {
 			_, err = tx.Exec("DELETE FROM aws_lambda_functions WHERE region=? AND name=?", record.Region, r.PhysicalID)
+		} else if r.Type == stackLogGroup {
+			_, err = tx.Exec("DELETE FROM aws_logs_groups WHERE region=? AND name=?", record.Region, r.PhysicalID)
 		} else if r.Type == "AWS::S3::Bucket" {
 			err = removeStackBucket(tx, record.ID, r.PhysicalID)
 			if core.Code(err) == "NoSuchBucket" {
@@ -1399,6 +1412,8 @@ func checkStackRemoved(ctx context.Context, tx *sql.Tx, record StackRecord, inve
 			err = tx.QueryRow("SELECT count(*) FROM aws_cloudfront_vpc_origins WHERE id=?", resource.PhysicalID).Scan(&remaining)
 		case "AWS::SSM::Parameter":
 			err = tx.QueryRow("SELECT count(*) FROM aws_ssm_parameters WHERE region=? AND name=?", record.Region, resource.PhysicalID).Scan(&remaining)
+		case stackLogGroup:
+			err = tx.QueryRow("SELECT count(*) FROM aws_logs_groups WHERE region=? AND name=?", record.Region, resource.PhysicalID).Scan(&remaining)
 		case "AWS::S3::Bucket":
 			err = tx.QueryRow("SELECT count(*) FROM buckets WHERE name=?", resource.PhysicalID).Scan(&remaining)
 		default:

@@ -185,7 +185,8 @@ Delete, an omitted physical ID acknowledges the physical ID from the event.
 Data and NoEcho have no use there and are not sent. A handler that sends its own
 JSON may include them, or name another physical ID, as the AWS module does; the
 stack still deletes the ID that it asked for. On Create or Update an omitted ID
-uses the log stream name of the invocation.
+uses the log stream name of the invocation, which is that of the
+[function's log](cloudwatch-logs.md#lambda-functions) and can be the same for two requests.
 
 The callback store touches only its own SQLite rows. A terminal Delete response
 records the acknowledgement of the function. The stack checks the ownership and

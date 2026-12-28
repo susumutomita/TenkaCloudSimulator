@@ -105,6 +105,8 @@ reference alone cannot express dependency on methods. A template that declares
 unsupported fields fails rather than producing a partially represented resource.
 The section [`Metadata`](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/metadata-section-structure.html)
 of a template is an object that nothing reads; `GetTemplate` returns it as written.
+A stack can also have [log groups](cloudwatch-logs.md#log-groups-of-a-cloudformation-stack),
+and a function names one with `LoggingConfig`.
 
 Per-row fingerprints protect native drift: changed/new/unowned API rows block
 DeleteStack; already removed unchanged owned rows do not strand cleanup. A

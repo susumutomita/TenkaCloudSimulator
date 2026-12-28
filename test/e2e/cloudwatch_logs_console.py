@@ -252,10 +252,12 @@ def run():
             logs.delete_log_group(logGroupName="/aws/console-example")
             time.sleep(0.01)
             logs.create_log_group(logGroupName="/aws/console-example")
+            logs.put_retention_policy(logGroupName="/aws/console-example", retentionInDays=7)
             again = utc(logs.describe_log_groups()["logGroups"][0]["creationTime"])
             assert again != utc(group["creationTime"])
             page.get_by_role("button", name="Refresh CloudWatch Logs", exact=True).click()
             expect(details.locator("dt", has_text="Creation time (UTC)").locator("xpath=following-sibling::dd[1]")).to_have_text(again)
+            expect(details.locator("dt", has_text="Retention").locator("xpath=following-sibling::dd[1]")).to_have_text("7 days")
             # In a new tab a breadcrumb of this view opens the list of log groups.
             address = crumbs.get_by_role("link", name="Log management", exact=True).get_attribute("href")
             page.get_by_role("button", name="Create log stream", exact=True).click()

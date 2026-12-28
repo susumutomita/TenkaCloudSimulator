@@ -166,6 +166,12 @@
                     "$ref": "#/components/schemas/LogsDeleteLogGroupRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/LogsPutRetentionPolicyRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LogsDeleteRetentionPolicyRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/LogsCreateLogStreamRequest"
                   },
                   {
@@ -365,6 +371,27 @@
                   },
                   "x-request-schema": {
                     "$ref": "#/components/schemas/LogsDeleteLogGroupRequest"
+                  }
+                },
+                "LogsPutRetentionPolicy": {
+                  "summary": "PutRetentionPolicy \u2014 X-Amz-Target: Logs_20140328.PutRetentionPolicy; service=logs",
+                  "description": "Static template, not saved state. Create the group first; the simulator removes older events within a minute.",
+                  "value": {
+                    "logGroupName": "/aws/reference-example",
+                    "retentionInDays": 7
+                  },
+                  "x-request-schema": {
+                    "$ref": "#/components/schemas/LogsPutRetentionPolicyRequest"
+                  }
+                },
+                "LogsDeleteRetentionPolicy": {
+                  "summary": "DeleteRetentionPolicy \u2014 X-Amz-Target: Logs_20140328.DeleteRetentionPolicy; service=logs",
+                  "description": "Static template, not saved state. Create the group first; the simulator removes older events within a minute.",
+                  "value": {
+                    "logGroupName": "/aws/reference-example"
+                  },
+                  "x-request-schema": {
+                    "$ref": "#/components/schemas/LogsDeleteRetentionPolicyRequest"
                   }
                 },
                 "LogsCreateLogStream": {
@@ -4919,6 +4946,24 @@
                       128
                     ],
                     "default": 128
+                  },
+                  "LoggingConfig": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "LogFormat": {
+                        "type": "string",
+                        "enum": [
+                          "Text"
+                        ],
+                        "default": "Text"
+                      },
+                      "LogGroup": {
+                        "type": "string",
+                        "pattern": "^[.\\-_/#A-Za-z0-9]{1,512}$",
+                        "description": "Log group for the output of the function; /aws/lambda/<name> by default."
+                      }
+                    }
                   },
                   "PackageType": {
                     "type": "string",
@@ -19738,6 +19783,66 @@
           "logGroupName"
         ]
       },
+      "LogsPutRetentionPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "logGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^[.\\-_/#A-Za-z0-9]+$"
+          },
+          "retentionInDays": {
+            "type": "integer",
+            "enum": [
+              1,
+              3,
+              5,
+              7,
+              14,
+              30,
+              60,
+              90,
+              120,
+              150,
+              180,
+              365,
+              400,
+              545,
+              731,
+              1096,
+              1827,
+              2192,
+              2557,
+              2922,
+              3288,
+              3653
+            ]
+          }
+        },
+        "description": "Bounded PutRetentionPolicy JSON1.1 payload. Nulls/duplicate keys are rejected; complete byte/time/cross-field semantics are enforced by the native handler.",
+        "required": [
+          "logGroupName",
+          "retentionInDays"
+        ]
+      },
+      "LogsDeleteRetentionPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "logGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^[.\\-_/#A-Za-z0-9]+$"
+          }
+        },
+        "description": "Bounded DeleteRetentionPolicy JSON1.1 payload. Nulls/duplicate keys are rejected; complete byte/time/cross-field semantics are enforced by the native handler.",
+        "required": [
+          "logGroupName"
+        ]
+      },
       "LogsCreateLogStreamRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -19965,6 +20070,10 @@
         "type": "object",
         "properties": {
           "tooOldLogEventEndIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expiredLogEventEndIndex": {
             "type": "integer",
             "minimum": 0
           },

@@ -128,7 +128,7 @@ func (s *CloudWatchLogsStore) putFirewallLog(ctx context.Context, tx *sql.Tx, re
 	for i, message := range messages {
 		events[i] = LogsInputEvent{Timestamp: now, Message: message}
 	}
-	plan, err := planLogsIngest(events, now)
+	plan, err := planLogsIngest(events, now, 0)
 	if err == nil {
 		err = s.ingestTx(ctx, tx, region, group, stream, plan, now)
 	}

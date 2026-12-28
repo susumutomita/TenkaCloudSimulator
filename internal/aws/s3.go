@@ -56,6 +56,7 @@ type Gateway struct {
 	QueueFanout            SNSQueueFanout
 	Secrets                *SecretStore
 	CloudWatchLogs         *CloudWatchLogsStore
+	FunctionLogs           *CloudWatchLogsStore // of Lambda functions, see LocalFunctionLog
 	CloudWatchMetrics      *cloudwatchmetrics.Store
 	KMS                    *KMSStore
 	APIGateway             *APIGatewayStore

@@ -86,7 +86,7 @@ func TestLogsOriginalProtocolProjectionUsesSavedDataAndOptionalZero(t *testing.T
 }
 func TestLogsOriginalProtocolValuesRetainJSONRoundtrip(t *testing.T) {
 	zero, index := int64(0), 0
-	values := []any{LogsInputEvent{17, "literal +%/日本語"}, LogsEvent{17, "saved", 19, 0}, LogsGroup{"group", 0, "arn:*", "arn", "STANDARD", 0, 0}, LogsStream{"stream", 0, "arn", &zero, &zero, &zero, 0}, LogsStream{Name: "empty"}, LogsRejected{TooOld: &index, TooNew: &index}, LogsRejected{}}
+	values := []any{LogsInputEvent{17, "literal +%/日本語"}, LogsEvent{17, "saved", 19, 0}, LogsGroup{"group", 0, "arn:*", "arn", "STANDARD", 0, 0, 0}, LogsStream{"stream", 0, "arn", &zero, &zero, &zero, 0}, LogsStream{Name: "empty"}, LogsRejected{TooOld: &index, TooNew: &index}, LogsRejected{}}
 	for _, value := range values {
 		t.Run(fmt.Sprintf("%T-%v", value, reflect.ValueOf(value).NumField()), func(t *testing.T) {
 			data, e := json.Marshal(value)

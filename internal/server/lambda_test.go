@@ -311,7 +311,7 @@ func TestLambdaLogTailCapabilitiesPreserveInstanceProfiles(t *testing.T) {
 	for key, want := range map[string]any{
 		"request": "explicit synchronous LogType=Tail only", "maxBytes": float64(4096),
 		"encoding": "base64 of raw bytes; UTF-8 may be split", "ordering": "stdout then stderr, not interleaved",
-		"internalFrames": false, "cloudWatchDelivery": false, "persistence": false,
+		"internalFrames": false, "cloudWatchDelivery": true, "persistence": false,
 	} {
 		if got, present := tail[key]; !present || got != want {
 			t.Errorf("Lambda tail capability %s = %v (present=%v), want %v", key, got, present, want)

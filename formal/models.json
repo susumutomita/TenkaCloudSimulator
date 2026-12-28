@@ -2139,7 +2139,11 @@
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go",
-        "internal/aws/cloudwatch_logs_delete_stream.go"
+        "internal/aws/cloudwatch_logs_delete_stream.go",
+        "internal/aws/cloudwatch_logs_retention.go",
+        "internal/aws/cloudwatch_logs_cloudformation.go",
+        "internal/aws/lambda_cloudformation.go",
+        "internal/aws/lambda_logs.go"
       ],
       "mutants": [
         {

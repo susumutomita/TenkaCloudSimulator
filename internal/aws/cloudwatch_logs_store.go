@@ -53,6 +53,7 @@ type LogsGroup struct {
 	ARN, LogGroupARN, Class string
 	Bytes                   int64
 	Filters                 int
+	Retention               int // days, or 0 for events that never expire
 }
 type LogsStream struct {
 	Name                  string
@@ -61,7 +62,7 @@ type LogsStream struct {
 	First, Last, Ingested *int64
 	Bytes                 int64
 }
-type LogsRejected struct{ TooOld, TooNew *int }
+type LogsRejected struct{ TooOld, TooNew, Expired *int }
 
 // Output fields are selected deliberately: resource generations and SQL row IDs
 // are never wire fields. Optional timestamps/rejection indices preserve zero.
@@ -72,7 +73,11 @@ func (v LogsEvent) MarshalJSON() ([]byte, error) {
 	return json.Marshal(map[string]any{"timestamp": v.Timestamp, "message": v.Message, "ingestionTime": v.IngestionTime})
 }
 func (v LogsGroup) MarshalJSON() ([]byte, error) {
-	return json.Marshal(map[string]any{"logGroupName": v.Name, "creationTime": v.Created, "arn": v.ARN, "logGroupArn": v.LogGroupARN, "logGroupClass": v.Class, "storedBytes": v.Bytes, "metricFilterCount": v.Filters})
+	fields := map[string]any{"logGroupName": v.Name, "creationTime": v.Created, "arn": v.ARN, "logGroupArn": v.LogGroupARN, "logGroupClass": v.Class, "storedBytes": v.Bytes, "metricFilterCount": v.Filters}
+	if v.Retention != 0 {
+		fields["retentionInDays"] = v.Retention
+	}
+	return json.Marshal(fields)
 }
 func (v LogsStream) MarshalJSON() ([]byte, error) {
 	fields := map[string]any{"logStreamName": v.Name, "creationTime": v.Created, "arn": v.ARN, "storedBytes": v.Bytes}
@@ -94,6 +99,9 @@ func (v LogsRejected) MarshalJSON() ([]byte, error) {
 	}
 	if v.TooNew != nil {
 		fields["tooNewLogEventStartIndex"] = *v.TooNew
+	}
+	if v.Expired != nil {
+		fields["expiredLogEventEndIndex"] = *v.Expired
 	}
 	return json.Marshal(fields)
 }
@@ -199,6 +207,7 @@ func NewCloudWatchLogsStore(db *sql.DB) (*CloudWatchLogsStore, error) {
 CREATE TABLE IF NOT EXISTS aws_logs_groups(region TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(region,name));
 CREATE TABLE IF NOT EXISTS aws_logs_streams(region TEXT NOT NULL,group_name TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(region,group_name,name),FOREIGN KEY(region,group_name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS aws_logs_events(id INTEGER PRIMARY KEY AUTOINCREMENT,region TEXT NOT NULL,group_name TEXT NOT NULL,stream_name TEXT NOT NULL,timestamp INTEGER NOT NULL,ingested INTEGER NOT NULL,message TEXT NOT NULL,FOREIGN KEY(region,group_name,stream_name) REFERENCES aws_logs_streams(region,group_name,name) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_logs_retention(region TEXT NOT NULL,name TEXT NOT NULL,days INTEGER NOT NULL CHECK(days>0),PRIMARY KEY(region,name),FOREIGN KEY(region,name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS aws_logs_event_order ON aws_logs_events(region,group_name,stream_name,timestamp,id);`)
 	if err != nil {
 		return nil, err
@@ -362,7 +371,8 @@ type logsIngestPlan struct {
 	rejected *LogsRejected
 }
 
-func planLogsIngest(events []LogsInputEvent, now int64) (logsIngestPlan, error) {
+// Events before kept are older than the retention of the group.
+func planLogsIngest(events []LogsInputEvent, now, kept int64) (logsIngestPlan, error) {
 	var plan logsIngestPlan
 	if len(events) == 0 || len(events) > 10000 {
 		return plan, logsInvalid("A batch requires 1–10000 events.")
@@ -382,12 +392,20 @@ func planLogsIngest(events []LogsInputEvent, now int64) (logsIngestPlan, error) 
 	}
 	oldest := now - int64(14*24*time.Hour/time.Millisecond)
 	newest := now + int64(2*time.Hour/time.Millisecond)
-	first := sort.Search(len(events), func(i int) bool { return events[i].Timestamp >= oldest })
+	old := sort.Search(len(events), func(i int) bool { return events[i].Timestamp >= oldest })
+	first := old + sort.Search(len(events)-old, func(i int) bool { return events[old+i].Timestamp >= kept })
 	end := first + sort.Search(len(events)-first, func(i int) bool { return events[first+i].Timestamp > newest })
 	plan.accepted = slices.Clone(events[first:end])
-	if first > 0 {
-		lastOld := first - 1
+	if old > 0 {
+		lastOld := old - 1
 		plan.rejected = &LogsRejected{TooOld: &lastOld}
+	}
+	if first > old {
+		if plan.rejected == nil {
+			plan.rejected = &LogsRejected{}
+		}
+		lastExpired := first - 1
+		plan.rejected.Expired = &lastExpired
 	}
 	if end < len(events) {
 		if plan.rejected == nil {
@@ -412,16 +430,19 @@ func (s *CloudWatchLogsStore) PutEvents(ctx context.Context, region, group, stre
 		return nil, logsInvalid("Invalid log group or stream name.")
 	}
 	now := s.now().UnixMilli()
-	plan, err := planLogsIngest(events, now)
-	if err != nil {
-		return nil, err
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	kept, err := logsOldest(ctx, tx, region, group, now)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planLogsIngest(events, now, kept)
+	if err != nil {
+		return nil, err
+	}
 	if err = s.ingestTx(ctx, tx, region, group, stream, plan, now); err != nil {
 		return nil, err
 	}

@@ -850,6 +850,8 @@ CloudWatch metric alarms store one standard-resolution metric configuration and 
 
 The CloudWatch alarm console reads the configured series and evaluation minute through the native monitoring Query endpoint. The authenticated API reference uses the same endpoint for its five metric and alarm examples. CloudWatch Logs events remain independently sourced.
 
+Lambda関数の出力は、5つの起動経路（Invoke、API Gateway、Elastic Load Balancing、EventBridge Schedulerなどの内部実行、CloudFormationのカスタムリソース）が共有する`runFunction`が、実行の終了後に1つのtransactionでCloudWatch Logsへ書く。権限は保存済みのexecution roleだけで評価し、呼び出し元の識別情報を使わない。書き込みの失敗は関数の応答を変えない。関数が使える量には上限を設け、古い出力から消す。保存期間は`aws_logs_retention`に置き、起動時と1分ごとに期限切れのイベントを消す。ロググループを削除すると外部キーで保存期間も消える。
+
 ### Local Amplify applications
 
 The regional Cloudscape **Applications** pane uses the existing Amplify REST JSON `ListApps` and `GetApp` bindings, only for an authenticated operator selecting the local owner on numeric loopback. It projects selected app identity and configuration flags from the same native SQLite-backed resources used by SDK and Scalar calls. The pane does not grant authorization, write resources, display environment variables or credentials, or run a build, hosted site or deployment. [Console scope](../console.md#aws-amplify)

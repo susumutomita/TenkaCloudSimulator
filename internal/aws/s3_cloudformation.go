@@ -179,6 +179,9 @@ func stackResourceNamespace(region, kind string) string {
 	if stackNetworkKind(kind) {
 		return "ec2-network:" + region
 	}
+	if kind == stackLogGroup {
+		return "logs:" + region
+	}
 	if kind == "AWS::Lambda::Function" {
 		return "lambda:" + region
 	} // Older readers must fail ownership validation, never interpret a function as an IAM role.
@@ -278,6 +281,15 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 				actions = []string{"ssm:DeleteParameter"}
 			} else {
 				actions = []string{"ssm:PutParameter"}
+			}
+		case stackLogGroup:
+			resource = logsGroupARN(record.Region, r.PhysicalID)
+			actions = []string{"logs:CreateLogGroup"}
+			if _, ok := r.Properties["RetentionInDays"]; ok {
+				actions = append(actions, "logs:PutRetentionPolicy")
+			}
+			if deleting {
+				actions = []string{"logs:DeleteLogGroup"}
 			}
 		case "AWS::IAM::InstanceProfile":
 			if r.NativeIAM == nil {

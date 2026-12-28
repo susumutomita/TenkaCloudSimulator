@@ -29,9 +29,11 @@ InvokeはRequestResponseとDryRunのみ。Python例外はHTTP200 + `X-Amz-Functi
 
 同期Invokeで明示的に`X-Amz-Log-Type: Tail`を指定すると、`X-Amz-Log-Result`に実際に捕捉したguest出力の末尾最大4096 bytesをbase64で返す。省略または`None`では返さない。IAMは同じ`lambda:InvokeFunction`で、metadata読取権限やCloudWatch権限を付与しない。DryRunでのTail、async/Event、client contextは未対応として拒否する。ログに機密値が含まれる可能性があるため、要求・表示は明示的に行う。
 
-Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・result frameを除外する。stdoutの後にstderrを連結するため、両者の時系列順は再現しない。UTF-8文字の途中から始まる場合があり、表示側は不正な先頭bytesを置換して復号する。関数例外・timeout・sandbox失敗時も上限内で捕捉済みの出力のみを返す。guest内の未flush出力は回収できず、開始前の失敗には出力がない。AWSのSTART/END/REPORT行の生成、永続ログ保存、CloudWatch Logsへの自動配送は行わない。
+Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・result frameを除外する。stdoutの後にstderrを連結するため、両者の時系列順は再現しない。UTF-8文字の途中から始まる場合があり、表示側は不正な先頭bytesを置換して復号する。関数例外・timeout・sandbox失敗時も上限内で捕捉済みの出力のみを返す。guest内の未flush出力は回収できず、開始前の失敗には出力がない。Tailには、AWSと違ってSTART/END/REPORT行が入らない。
 
-空のInvoke bodyは`{}`として扱う。Create時のTagsは保存し、追加のlambda:TagResourceを要求する。Tagsの一覧/変更APIやtag条件のIAM評価は未対応。現在のcontextはfunction_name/function_version/invoked_function_arnのみ。
+空のInvoke bodyは`{}`として扱う。Create時のTagsは保存し、追加のlambda:TagResourceを要求する。Tagsの一覧/変更APIやtag条件のIAM評価は未対応。現在のcontextはfunction_name/function_version/invoked_function_arn/memory_limit_in_mb/aws_request_id/log_group_name/log_stream_nameのみ。
+
+実行ごとの出力は、START/END/REPORT行とともに[CloudWatch Logs](cloudwatch-logs.md#lambda-functions)へ書く。execution roleに`logs:CreateLogGroup`、`logs:CreateLogStream`、`logs:PutLogEvents`の権限が必要で、権限がなければ関数だけが動く。ロググループは`/aws/lambda/<関数名>`で、`LoggingConfig`の`LogGroup`で変えられる。`LogFormat`は`Text`だけを受け付ける。
 
 ## 制限と実行境界
 
@@ -40,7 +42,7 @@ Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・res
 - 初回は固定interpreterをGo内でcompileする。待機は関数の実行時間とは別で、最大2分またはrequest/終了cancelまで。固定モジュールのJIT自体は終了後に後処理する場合があるが、終了処理は待たず、閉じたstoreへruntimeを公開しない。guestは終了後に開始しない。通常の実行ごとに独立したcold sandboxを作り、module globalsや/tmpのwarm保持は実装しない。
 - 標準ライブラリはソースで同梱しているため、そのままでは実行のたびに、importするモジュールのcompileが必要になる。そこでprocessごとに1回、よく使うモジュールを同じ固定interpreterのsandboxでbytecodeにし、読取専用のstdlibの`__pycache__`に加える。このsandboxに渡すのは標準ライブラリだけで、関数のcode・event・環境変数・資格情報は渡さない。印字の上限は8 MiBで、想定した名前のbytecode以外が1行でもあれば全体を使わない。準備（最大1分）は最初の関数の制限時間と重ならないよう、その関数が終わってから始める。関数の実行はこの準備を待たず、間に合わないとき・失敗したとき・一覧にないモジュールは、これまでどおりソースから読み込む。関数のcode自体と`requirements`等のモジュールは毎回compileする。
 - ホストfilesystem、process作成、socket、ホストenvironmentを渡さない。読取専用のstdlib・当該ZIPと固定のlocal SDK shimを提供する。日時は実時計、sleepは期限で中断できる相対時刻待機。外部native extension、ctypes/SSL、pip install、upstream boto3 package、任意networkは利用不可。
-- Versions/aliases、async/Event、CloudWatch Logsへの自動配送、client context、layers/images、VPC、KMS、source-download URL、UpdateFunctionConfiguration等は未対応。未知fieldsを黙って受理しない。
+- Versions/aliases、async/Event、client context、layers/images、VPC、KMS、source-download URL、UpdateFunctionConfiguration等は未対応。未知fieldsを黙って受理しない。
 
 CPythonは変更していない。WASIの絶対時刻poll非対応に合わせ、configureのclock_nanosleep検出を無効にして標準nanosleep fallbackを使用する。stdlibは517ファイルの選択subset。原文license、ソースcommentの権利表示、WASI libc/LLVM/SQLiteの通知と固定commit/hashを同梱する。[再構築](../tools/python/README.md)。
 
@@ -52,7 +54,7 @@ Lambda→Functions→Create function（Author from scratch、Python 3.12、既�
 
 これはCode-OSS全体や拡張機能/ターミナルではない。monitoring、role自動作成等は未再現。実AWSログイン済み画面とのpixel一致は未検証。
 
-Test の「このテストのログ末尾を取得」を明示的に選ぶと、その同期呼び出しの実出力を表示する。既定では要求しない。選択解除、入力変更、新しい呼び出し、関数やサービスの移動で以前の表示を消し、遅れて返った別の呼び出し結果を破棄する。中断は表示と待機を取り消すもので、既に実行した関数の副作用を巻き戻す保証はない。CloudWatch の永続履歴や Monitor tab の対応を意味しない。
+Test の「このテストのログ末尾を取得」を明示的に選ぶと、その同期呼び出しの実出力を表示する。既定では要求しない。選択解除、入力変更、新しい呼び出し、関数やサービスの移動で以前の表示を消し、遅れて返った別の呼び出し結果を破棄する。中断は表示と待機を取り消すもので、既に実行した関数の副作用を巻き戻す保証はない。永続履歴は CloudWatch の画面で見る。Monitor tab には対応しない。
 
 実バイナリを空cwd/PATHで起動するE2Eは、ブラウザ作成/実行/ZIP更新/削除、SDKのcode hash/readback、参加者Invoke/metadata拒否、別processの同名関数とtoken分離を検証する。Go race testsはSQL/hashの実Python実行、host capability拒否、deadline/heap/output bounds、concurrent cold isolation、SQLite失敗rollback/破損fail-closedを検証する。
 

@@ -315,7 +315,7 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 	}
 	run := g.savedInvocation(saved, event, timeout)
 	run.Answer, run.Background = bounds.answer, bounds.background
-	result, err := runner.Run(guest, run)
+	result, err := g.runFunction(guest, runner, saved, run)
 	if errors.Is(err, pythonruntime.ErrAnswer) || err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return none, errELBTargetTimeout // The caller's limit, not the function's own timeout.
 	}
@@ -343,7 +343,10 @@ func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (
 
 // savedInvocation runs a saved function under its own execution role.
 func (g *Gateway) savedInvocation(saved LambdaFunction, event []byte, timeout time.Duration) pythonruntime.Invocation {
-	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name)}, Timeout: timeout}
+	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Timeout: timeout, Context: map[string]string{
+		"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name), "memory_limit_in_mb": "128",
+		"aws_request_id": functionRequestID(), "log_group_name": functionLogGroup(saved), "log_stream_name": functionLogStream(saved, time.Now()),
+	}}
 }
 
 func elbPlainError(w http.ResponseWriter, status int, reason string) {

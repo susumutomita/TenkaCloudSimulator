@@ -191,9 +191,6 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 	run := g.savedInvocation(call.function, call.event, time.Duration(call.function.Timeout)*time.Second)
 	run.Exchange = call.sink.Exchange(g.stackFunctionExchange(call.function, call.request))
 	run.Context["aws_request_id"] = call.request.InvocationID
-	// Handlers put this name in their answer. No such log stream exists here.
-	run.Context["log_group_name"] = "/aws/lambda/" + call.function.Name
-	run.Context["log_stream_name"] = "simulator/" + call.request.InvocationID
 	run.Background = true
 	// ServiceTimeout starts here, so a queue costs the function no time. Start
 	// refuses a request that DeleteStack cancelled in the meantime.
@@ -204,7 +201,7 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 		}
 		return err
 	}
-	result, err := runner.Run(ctx, run)
+	result, err := g.runFunction(ctx, runner, call.function, run)
 	switch {
 	case !end.started:
 	case errors.Is(err, context.DeadlineExceeded):
