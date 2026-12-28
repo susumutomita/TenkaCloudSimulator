@@ -3,7 +3,6 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -143,7 +142,7 @@ func stackTaggedYAMLNode(n *yaml.Node, depth int, nodes *int) (any, error) {
 		}
 		return stackTaggedYAMLNode(n.Content[0], depth+1, nodes)
 	}
-	if n.Tag == "!Equals" || n.Tag == "!Not" || n.Tag == "!And" || n.Tag == "!If" || n.Tag == "!Select" {
+	if n.Tag == "!Equals" || n.Tag == "!Not" || n.Tag == "!And" || n.Tag == "!If" || n.Tag == "!Select" || n.Tag == "!Join" || n.Tag == "!Split" {
 		if n.Kind != yaml.SequenceNode {
 			return nil, fmt.Errorf("intrinsic shorthand requires a sequence")
 		}
@@ -300,7 +299,7 @@ func (v stackValues) resolveNode(value any, depth int, nodes *int) (result any, 
 			}
 			return v.sub(source)
 		}
-		for _, key := range []string{"Fn::Select", "Fn::GetAZs", "Fn::Base64"} {
+		for _, key := range []string{"Fn::Select", "Fn::GetAZs", "Fn::Base64", "Fn::Join", "Fn::Split"} {
 			raw, ok := x[key]
 			if !ok {
 				continue
@@ -325,6 +324,22 @@ func (v stackValues) resolveNode(value any, depth int, nodes *int) (result any, 
 					return nil, fmt.Errorf("Base64 result exceeds local byte bound")
 				}
 				return base64.StdEncoding.EncodeToString([]byte(text)), nil
+			case "Fn::Join", "Fn::Split":
+				args := raw.([]any)
+				value, err := next(args[1])
+				if err != nil {
+					return nil, err
+				}
+				if key == "Fn::Join" {
+					return stackJoin(args[0].(string), value)
+				}
+				parts, err := stackSplit(args[0].(string), value)
+				for _, part := range parts {
+					if err == nil {
+						err = v.budget.text(part.(string))
+					}
+				}
+				return parts, err
 			case "Fn::GetAZs":
 				value, err := next(raw)
 				if err != nil {
@@ -533,9 +548,8 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		return fail(err.Error())
 	}
 	resources := object(template["Resources"])
-	bytes := make([]byte, 16)
-	_, _ = rand.Read(bytes)
-	id := fmt.Sprintf("arn:aws:cloudformation:%s:000000000000:stack/%s/%s", region, name, hex.EncodeToString(bytes))
+	// A UUID, because a template can take its first part for a short name.
+	id := "arn:aws:cloudformation:" + region + ":000000000000:stack/" + name + "/" + wafNewID()
 	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}, Template: body}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
 	attrs := map[string]string{}
@@ -714,6 +728,10 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 				}
 			}
 			physical = stringValue(properties["Name"])
+			if _, named := properties["Name"]; !named {
+				sum := sha256.Sum256([]byte(id + "\x00" + key))
+				physical = "CFN-" + key + "-" + hex.EncodeToString(sum[:6])
+			}
 			parameterType := stringValue(properties["Type"])
 			value := stringValue(properties["Value"])
 			if !validParameterName(physical) || parameterType != "String" && parameterType != "StringList" || len(value) == 0 || len(value) > 4096 {
@@ -851,6 +869,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			return fail(e.Error())
 		}
 		if usesStackCustom(projected, resources) {
+			if stackGivesList(projected) {
+				return fail("Outputs must resolve to strings.") // Before a function runs.
+			}
 			if e = record.know(projected, resolver); e != nil {
 				return fail(e.Error())
 			}

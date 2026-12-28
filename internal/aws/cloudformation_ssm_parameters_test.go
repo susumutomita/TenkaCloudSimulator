@@ -258,7 +258,7 @@ func TestStackSSMParameterExactARNPreflightAndRollback(t *testing.T) {
 	g := ssmValueGateway(t)
 	ssmValuePut(t, g, "ap-northeast-1", "/practice/image", "String", "ami-0123456789abcdef0")
 	ssmValuePut(t, g, "ap-northeast-1", "/practice/message", "String", "snapshot")
-	pattern := "arn:aws:cloudformation:ap-northeast-1:000000000000:stack/boundary/" + strings.Repeat("?", 32)
+	pattern := "arn:aws:cloudformation:ap-northeast-1:000000000000:stack/boundary/????????-????-????-????-????????????"
 	allow := core.Policy{Version: "2012-10-17", Statement: core.Statements{
 		{Effect: "Allow", Action: core.StringList{"cloudformation:CreateStack"}, Resource: core.StringList{pattern}},
 		{Effect: "Allow", Action: core.StringList{"ssm:GetParameters", "ssm:PutParameter"}, Resource: core.StringList{"*"}},

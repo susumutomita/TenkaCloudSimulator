@@ -34,7 +34,6 @@ func TestStackIntrinsicResolutionRefusesUnsupportedShapes(t *testing.T) {
 		"Select unknown":    map[string]any{"Fn::Select": []any{map[string]any{"Ref": "Missing"}, []any{"a"}}},
 		"Select null item":  map[string]any{"Fn::Select": []any{"0", []any{"a", nil}}},
 		"GetAZs non-string": map[string]any{"Fn::GetAZs": map[string]any{"Fn::Select": []any{"0", []any{[]any{"x"}}}}},
-		"unsupported Join":  map[string]any{"Fn::Join": []any{",", []any{"a"}}},
 		"nested unknown":    map[string]any{"Key": map[string]any{"Fn::FindInMap": []any{"M", "a", "b"}}},
 	} {
 		if got, err := resolve(in); err == nil {

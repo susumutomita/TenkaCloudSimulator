@@ -186,6 +186,9 @@ func compileStackCustom(region string, properties map[string]any, values stackVa
 	return custom, nil
 }
 
+// stackMasked stands for a value that a function answered with NoEcho.
+const stackMasked = "*****"
+
 // resolveDeferred resolves a value with the answers that the functions gave so
 // far. mask hides NoEcho values, for everything that a caller can read. limit
 // bounds this value within what is left for the stack.
@@ -205,7 +208,7 @@ func (record *StackRecord) resolveDeferred(value any, mask bool, limit stackBudg
 		refs[r.LogicalID] = r.PhysicalID
 		for name, text := range r.Custom.Attributes {
 			if mask && r.Custom.NoEcho {
-				text = "*****"
+				text = stackMasked
 			}
 			attrs[r.LogicalID+"."+name] = text
 		}
@@ -256,8 +259,13 @@ func (record *StackRecord) finishOutputs() error {
 		value := record.Deferred.Outputs[key]
 		if _, known := value.(string); !known {
 			var err error
-			if value, err = record.resolveDeferred(value, true, stackValuesBytes); err != nil {
-				return fmt.Errorf("Output %s: %w", key, err)
+			waiting := value
+			if value, err = record.resolveDeferred(waiting, true, stackValuesBytes); err != nil {
+				// Fn::Split finds no parts in a masked value. Mask the whole output then.
+				if _, err = record.resolveDeferred(waiting, false, stackValuesBytes); err != nil {
+					return fmt.Errorf("Output %s: %w", key, err)
+				}
+				value = stackMasked
 			}
 		}
 		text, ok := value.(string)

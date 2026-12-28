@@ -73,10 +73,14 @@ function result(doc, action) {
   if (root?.namespaceURI !== cfnNamespace || root.localName !== action + 'Response') invalid();
   return one(root, action + 'Result');
 }
-const stackPrefix = (region, stackName) => 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + stackName + '/';
+// The ID of a stack that was just created: its name and Region, and a UUID.
+export function isStackID(id, region, stackName) {
+  const prefix = 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + stackName + '/';
+  return id.startsWith(prefix) && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id.slice(prefix.length));
+}
 export function parseStackReceipt(doc, region, stackName) {
-  const stackId = value(result(doc, 'CreateStack'), 'StackId'), prefix = stackPrefix(region, stackName);
-  if (!stackId.startsWith(prefix) || !/^[0-9a-f]{32}$/.test(stackId.slice(prefix.length))) invalid();
+  const stackId = value(result(doc, 'CreateStack'), 'StackId');
+  if (!isStackID(stackId, region, stackName)) invalid();
   return stackId;
 }
 
@@ -134,8 +138,7 @@ export async function submitInstanceStack(request, region, form, {allowed, signa
 
 export async function confirmInstanceStack(request, region, receipt, {allowed, signal, parse} = {}) {
   if (allowed !== true || !regionNames.has(region)) throw Error('The instance stack readback is unavailable.');
-  const prefix = stackPrefix(region, receipt.stackName);
-  if (!receipt.stackId.startsWith(prefix) || !/^[0-9a-f]{32}$/.test(receipt.stackId.slice(prefix.length))) invalid();
+  if (!isStackID(receipt.stackId, region, receipt.stackName)) invalid();
   const doc = await queryDocument(request, region, 'cloudformation', new URLSearchParams({
     Action: 'DescribeStacks', Version: '2010-05-15', StackName: receipt.stackId,
   }), {signal, parse});

@@ -5,7 +5,7 @@ import {confirmInstanceStack, instanceStackLaunchAvailable, instanceStackLaunchV
 
 const settings = {stackName: 'local-instance', imageId: 'ami-0123456789abcdef0', acknowledge: true};
 const region = 'us-east-1';
-const id = 'arn:aws:cloudformation:us-east-1:000000000000:stack/local-instance/' + '0'.repeat(32);
+const id = 'arn:aws:cloudformation:us-east-1:000000000000:stack/local-instance/' + '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const i = 'i-0123456789abcdef0', v = 'vpc-0123456789abcdef0', s = 'subnet-0123456789abcdef0', g = 'sg-0123456789abcdef0';
 const cfn = 'http://cloudformation.amazonaws.com/doc/2010-05-15/';
 const ec2 = 'http://ec2.amazonaws.com/doc/2016-11-15/';
