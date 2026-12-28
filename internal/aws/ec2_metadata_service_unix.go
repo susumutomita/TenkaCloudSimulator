@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -28,17 +29,23 @@ type ec2MetadataService struct {
 	tokens map[string]time.Time
 	owner  EC2GuestOwner
 	ip     string
+	hops   uint8 // HttpPutResponseHopLimit
 }
 
-func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, deadline time.Time) (*ec2MetadataService, error) {
+type metadataConnection struct{}
+
+func newEC2MetadataService(parent context.Context, d guesttcp.OwnedProbeDescriptor, o EC2GuestOwner, hops uint8, deadline time.Time) (*ec2MetadataService, error) {
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	l, e := guesttcp.NewListenerUntil(ctx, guesttcp.ListenConfig{LocalIP: d.Passive.LocalIP, PeerIP: d.Passive.PeerIP, LocalMAC: d.Passive.LocalMAC, PeerMAC: d.Passive.PeerMAC, LocalPort: d.Passive.LocalPort}, deadline)
 	if e != nil {
 		cancel()
 		return nil, e
 	}
-	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String()}
-	s.server = &http.Server{Handler: s, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, IdleTimeout: 2 * time.Second, MaxHeaderBytes: 8192}
+	s := &ec2MetadataService{Listener: l, ctx: ctx, cancel: cancel, done: make(chan struct{}), tokens: map[string]time.Time{}, owner: o, ip: d.Config.NIC.PeerIP.String(), hops: hops}
+	s.server = &http.Server{Handler: s, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, IdleTimeout: 2 * time.Second, MaxHeaderBytes: 8192,
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, metadataConnection{}, c)
+		}}
 	go func() { defer close(s.done); _ = s.server.Serve(l) }()
 	return s, nil
 }
@@ -56,6 +63,10 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	limit, _ := r.Context().Value(metadataConnection{}).(interface{ SetHopLimit(uint8) })
+	if limit != nil {
+		limit.SetHopLimit(0)
+	}
 	if r.URL.Path == "/latest/api/token" {
 		ttl, e := strconv.Atoi(r.Header.Get("X-aws-ec2-metadata-token-ttl-seconds"))
 		if r.Method != "PUT" || r.Header.Get("X-Forwarded-For") != "" || e != nil || ttl < 1 || ttl > 21600 {
@@ -82,6 +93,9 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.tokens[token] = expires
 		s.mu.Unlock()
+		if limit != nil {
+			limit.SetHopLimit(s.hops)
+		}
 		w.Header().Set("X-aws-ec2-metadata-token-ttl-seconds", strconv.Itoa(ttl))
 		_, _ = w.Write([]byte(token))
 		return

@@ -4,14 +4,49 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
+
+// ec2InstanceMemory is the memory of the supported types in MiB. All of them run
+// on one emulated CPU.
+var ec2InstanceMemory = map[string]int{"t3.micro": 1024, "t3.small": 2048, "t3.medium": 4096}
+
+var errInstanceType = errors.New("a local instance supports InstanceType t3.micro, t3.small and t3.medium")
+
+// instanceMetadataHops reads MetadataOptions. Local metadata always requires a
+// token, as the Amazon Linux 2023 images do, and those start with two hops.
+func instanceMetadataHops(p map[string]any) (uint8, error) {
+	options, given := p["MetadataOptions"]
+	if !given {
+		return 2, nil
+	}
+	fields, ok := options.(map[string]any)
+	if !ok {
+		return 0, errors.New("MetadataOptions must be an object")
+	}
+	hops := 2
+	for key, value := range fields {
+		var err error
+		switch {
+		case key == "HttpTokens" && value == "required", key == "HttpEndpoint" && value == "enabled", key == "HttpProtocolIpv6" && value == "disabled", key == "InstanceMetadataTags" && value == "disabled":
+		case key == "HttpPutResponseHopLimit":
+			if hops, err = strconv.Atoi(fmt.Sprint(value)); err != nil || hops < 1 || hops > 64 {
+				return 0, errors.New("HttpPutResponseHopLimit must be a whole number from 1 to 64")
+			}
+		default:
+			return 0, fmt.Errorf("a local instance does not support this value of MetadataOptions.%s: metadata is served on IPv4, with a token and without tags", key)
+		}
+	}
+	return uint8(hops), nil
+}
 
 func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
 	for key := range p {
 		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData":
+		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
 		default:
 			return "", fmt.Errorf("unsupported EC2 instance property %s", key)
 		}
@@ -22,8 +57,11 @@ func compileStackInstance(stackID, logical string, p map[string]any, attrs map[s
 			return "", fmt.Errorf("instance requires %s", key)
 		}
 	}
-	if p["InstanceType"] != "t3.micro" && p["InstanceType"] != "t3.small" {
-		return "", fmt.Errorf("unsupported bounded instance type")
+	if _, ok := ec2InstanceMemory[p["InstanceType"].(string)]; !ok {
+		return "", errInstanceType
+	}
+	if _, err := instanceMetadataHops(p); err != nil {
+		return "", err
 	}
 	if _, err := networkTags(p["Tags"]); err != nil {
 		return "", err

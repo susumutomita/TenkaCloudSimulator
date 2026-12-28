@@ -13,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,7 @@ type EC2InstancePlan struct {
 	StackID, Region, LogicalID, InstanceID, SubnetID, ProfileName, ImageID, InstanceType string
 	SecurityGroupIDs                                                                     []string
 	UserData                                                                             []byte
+	MetadataHops                                                                         uint8
 }
 type EC2InstanceRuntime struct {
 	commandBackend *CanonicalSSMCommandBackend
@@ -115,7 +118,7 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 	p := resource.Properties
 	for key := range p {
 		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData":
+		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
 		default:
 			return nil, fmt.Errorf("unsupported EC2 instance property %s", key)
 		}
@@ -142,8 +145,12 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 	if e != nil {
 		return nil, e
 	}
-	if kind != "t3.micro" && kind != "t3.small" {
-		return nil, fmt.Errorf("unsupported instance type")
+	if _, ok := ec2InstanceMemory[kind]; !ok {
+		return nil, errInstanceType
+	}
+	hops, e := instanceMetadataHops(p)
+	if e != nil {
+		return nil, e
 	}
 	subnet, e := str("SubnetId")
 	if e != nil {
@@ -180,7 +187,7 @@ func (r *EC2InstanceRuntime) Prepare(ctx context.Context, stack StackRecord, res
 	if resource.PhysicalID != "" && resource.PhysicalID != id {
 		return nil, errGuestLease
 	}
-	plan := &EC2InstancePlan{StackID: stack.ID, Region: stack.Region, LogicalID: resource.LogicalID, InstanceID: id, SubnetID: subnet, ProfileName: profile, ImageID: image, InstanceType: kind, SecurityGroupIDs: groups, UserData: append([]byte(nil), userdata...)}
+	plan := &EC2InstancePlan{StackID: stack.ID, Region: stack.Region, LogicalID: resource.LogicalID, InstanceID: id, SubnetID: subnet, ProfileName: profile, ImageID: image, InstanceType: kind, SecurityGroupIDs: groups, UserData: append([]byte(nil), userdata...), MetadataHops: hops}
 	plan.runtime = r
 	canonical, err := json.Marshal(plan)
 	if err != nil {
@@ -306,6 +313,14 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 			return guestvm.PrepareWithNetworkAndSession(ctx, b.directory, b.bundle, b.layout, intent, b.userdata, b.network, r.config.SessionImageSHA256)
 		}
 	}
+	prepare := b.prepare
+	b.prepare = func(ctx context.Context, intent guestlease.Intent) (*guestvm.Prepared, error) {
+		prepared, err := prepare(ctx, intent)
+		if err == nil {
+			err = prepared.SetMemory(ec2InstanceMemory[plan.InstanceType])
+		}
+		return prepared, err
+	}
 	gate.Lock()
 	backend = b
 	wasSealed := sealed
@@ -348,7 +363,7 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 	entry.coordinator = coordinator
 	r.mu.Unlock()
 	deadline, _ := r.config.Lifetime.Deadline()
-	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, deadline)
+	passive, e := newEC2MetadataService(r.config.Lifetime, descriptor, owner, plan.MetadataHops, deadline)
 	if e != nil {
 		b.SealNIC()
 		return nil, e
@@ -393,6 +408,40 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 		return receipt, ErrEC2GuestAttachmentPending
 	}
 	return receipt, nil
+}
+
+// DialInstance is the way of an outsider to the public address of an instance.
+// The security groups decide before a frame leaves, and again for every frame.
+func (r *EC2InstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16) (net.Conn, error) {
+	r.mu.Lock()
+	entry := r.retained[instance]
+	var receipt *EC2VMProbeLaunch
+	var network *EC2NetworkLease
+	if entry != nil && entry.plan.Region == region && !entry.sealed {
+		receipt, network = entry.receipt, entry.network
+	}
+	r.mu.Unlock()
+	if !receipt.Ready() || network == nil {
+		return nil, ErrInstanceMissing
+	}
+	descriptor, err := receipt.Descriptor()
+	if err != nil {
+		return nil, err
+	}
+	allowed := false
+	if err = network.Transact(ctx, func(s EC2NetworkSnapshot) error {
+		allowed = s.AllowsIngress(descriptor.Config.NIC.LocalIP, int(port))
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if !allowed || !slices.Contains(descriptor.Config.NIC.ServicePorts, port) {
+		return nil, ErrInstancePortClosed
+	}
+	receipt.mu.Lock()
+	attachment := receipt.attachment
+	receipt.mu.Unlock()
+	return attachment.Dial(ctx, port)
 }
 func (r *EC2InstanceRuntime) Seal(ctx context.Context, region, stackID, instance string) error {
 	r.mu.Lock()
@@ -461,7 +510,13 @@ func instanceNICDescriptor(owner EC2GuestOwner, s EC2NetworkSnapshot) (guesttcp.
 	h := sha256.Sum256([]byte(owner.Deployment + "\x00" + owner.Instance))
 	mac := [6]byte{2, h[0], h[1], h[2], h[3], h[4]}
 	local := [6]byte{2, h[5], h[6], h[7], h[8], h[9]}
-	nic := guestnet.ProbeNIC{LocalIP: netip.MustParseAddr("198.51.100.2"), PeerIP: guest, LocalMAC: local, PeerMAC: mac, ServicePorts: []uint16{80, 8080}}
+	ports := []uint16{80, 8080}
+	for _, rule := range s.Ingress {
+		if port := uint16(rule.FromPort); rule.Protocol == "tcp" && rule.FromPort == rule.ToPort && len(ports) < guestnet.MaxTCPRoutes && !slices.Contains(ports, port) {
+			ports = append(ports, port)
+		}
+	}
+	nic := guestnet.ProbeNIC{LocalIP: netip.MustParseAddr("198.51.100.2"), PeerIP: guest, LocalMAC: local, PeerMAC: mac, ServicePorts: ports}
 	binding := guesttcp.HTTPProbeScopeBinding{Owner: sha256.Sum256([]byte(owner.Account)), Deployment: sha256.Sum256([]byte(owner.Deployment)), Lease: sha256.Sum256([]byte(owner.Instance)), BackendIncarnation: [32]byte{1}}
 	d := guesttcp.OwnedProbeDescriptor{Config: guesttcp.OwnedProbeConfig{NIC: nic, Paths: []string{"/", "/healthz"}, EvidenceLimit: 128}, Binding: binding, Services: []guesttcp.HTTPProbeService{{Name: "frontend", Port: 80, Path: "/"}, {Name: "api", Port: 8080, Path: "/healthz"}}, Passive: guestnet.TCPRoute{LocalIP: netip.MustParseAddr("169.254.169.254"), PeerIP: guest, LocalMAC: local, PeerMAC: mac, LocalPort: 80, AnyPeerPort: true}, ARP: &guestnet.ARPConfig{GuestIP: guest, GatewayIP: gateway, GuestMAC: mac, GatewayMAC: local}}
 	seed := guestseed.IPv4Network{MACAddress: fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]), Address: fmt.Sprintf("%s/%d", guest, prefix.Bits()), Gateway: gateway.String()}

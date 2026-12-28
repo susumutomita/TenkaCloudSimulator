@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
 	"reflect"
 	"sync"
 	"time"
@@ -65,6 +66,20 @@ func (r *EC2GuestAttachmentReceipt) Scope() *guesttcp.HTTPProbeOperationScope {
 	r.entry.mu.Lock()
 	defer r.entry.mu.Unlock()
 	return r.entry.scope
+}
+
+// Dial connects to a service port of the attached guest for one short exchange.
+func (r *EC2GuestAttachmentReceipt) Dial(ctx context.Context, port uint16) (net.Conn, error) {
+	if r == nil || r.entry == nil {
+		return nil, errGuestLease
+	}
+	r.entry.mu.Lock()
+	attachment, attached := r.entry.attachment, r.entry.scope != nil && !r.entry.sealed
+	r.entry.mu.Unlock()
+	if !attached {
+		return nil, ErrEC2GuestAttachmentPending
+	}
+	return attachment.Dial(ctx, port)
 }
 func (r *EC2GuestAttachmentReceipt) Ownership() (consumed, serviceTransferred, constructing bool) {
 	if r == nil || r.entry == nil {

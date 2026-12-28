@@ -203,6 +203,35 @@ responds, about a minute without hardware acceleration: give the client a longer
 read timeout and no automatic retry. [The local rehearsal](../test/battle/README.md)
 shows a working tree, image preparation and what stays on disk afterwards.
 
+#### The instance and its public ports
+
+A stack can have one `AWS::EC2::Instance`. `t3.micro`, `t3.small` and
+`t3.medium` get 1, 2 and 4 GiB of memory, each with one emulated CPU.
+`MetadataOptions` accepts `HttpTokens: required`, `HttpEndpoint: enabled` and an
+`HttpPutResponseHopLimit` from 1 to 64; without it the limit is 2. As in AWS, the
+limit applies to the answer that carries the token, so with 1 a container behind
+the instance's own bridge never receives one.
+
+The public DNS name `{instance-id}.simulator.invalid` has no address. To reach a
+web server of the guest, send the same HTTP request to
+
+```text
+/_simulator/providers/aws/_ec2/{region}/{instance-id}/{port}/{path}
+```
+
+with the usual `X-Simulator-Token`. Method, path, query, body and ordinary
+headers reach the guest; the token, cookies and `X-Simulator-*` do not. The guest
+sees the DNS name and port as `Host` and `198.51.100.2` as the client. Reachable
+are 80, 8080 and up to six more ports that a security group of the instance opens
+as a single TCP port, and only while a rule allows that client address. A closed
+port answers 504, as a dropped packet would end; a port without a listener
+answers 502.
+
+A request may have 256 KiB, an answer 1 MiB, and one exchange eight seconds. The
+answer keeps its status and body but is an `application/octet-stream` download
+without `Set-Cookie`, because it shares the origin of the simulator. A scoring
+host or an SDK can use it; it is not a browser view of the site.
+
 Use only an independently trusted bundle. The manifest SHA-256 and archive/file
 hash checks establish integrity, not vendor authenticity or containment. Loading
 configuration extracts verified assets but does not start a VM. A CloudFormation

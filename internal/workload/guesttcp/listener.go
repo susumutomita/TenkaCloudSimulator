@@ -13,6 +13,7 @@ import (
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/link/ethernet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/arp"
@@ -75,6 +76,7 @@ type Listener struct {
 	accepting     bool
 	ports         map[uint16]listenerAttempt
 	connections   map[*listenerConnection]struct{}
+	hops          map[uint16]uint8 // Hop limit of the answers, by peer port.
 	packets, size int
 }
 
@@ -117,7 +119,7 @@ func newListener(parent context.Context, c ListenConfig, deadline time.Time) (*L
 	workerBudget.Unlock()
 	ctx, cancel := context.WithDeadline(parent, expires)
 	l := &Listener{config: c, parent: parent, ctx: ctx, cancel: cancel, expires: expires,
-		workers: workers, reserved: true, ports: make(map[uint16]listenerAttempt), connections: make(map[*listenerConnection]struct{})}
+		workers: workers, reserved: true, ports: make(map[uint16]listenerAttempt), connections: make(map[*listenerConnection]struct{}), hops: make(map[uint16]uint8)}
 	l.stack = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{arp.NewProtocol, ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
 	l.link = channel.New(queueSize, guestnet.MaxFrameBytes, tcpip.LinkAddress(string(c.LocalMAC[:])))
 	if runtime.GOMAXPROCS(0) != workers {
@@ -340,6 +342,12 @@ func (l *Listener) ReadFrame(ctx context.Context) ([]byte, error) {
 		l.cancel()
 		return nil, guestnet.ErrPacket
 	}
+	if hops := l.hops[p.DestinationPort]; hops != 0 {
+		ip := header.IPv4(frame[header.EthernetMinimumSize:])
+		ip.SetTTL(hops)
+		ip.SetChecksum(0)
+		ip.SetChecksum(^ip.CalculateChecksum())
+	}
 	return frame, nil
 }
 
@@ -394,6 +402,16 @@ type listenerConnection struct {
 	once   sync.Once
 	closed bool // guarded by owner.mu
 	err    error
+}
+
+// SetHopLimit is for a service whose answers must not travel past a number of
+// hosts, such as the containers of the peer. Zero restores the normal limit.
+func (c *listenerConnection) SetHopLimit(hops uint8) {
+	c.owner.mu.Lock()
+	defer c.owner.mu.Unlock()
+	if peer, ok := c.raw.RemoteAddr().(*net.TCPAddr); ok {
+		c.owner.hops[uint16(peer.Port)] = hops
+	}
 }
 
 func (c *listenerConnection) Read(p []byte) (int, error)  { return c.raw.Read(p) }

@@ -3,13 +3,17 @@ package guesttcp
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestnet"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"io"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -240,4 +244,53 @@ func TestOwnedProbeAttachmentAdmissionExpiryAfterTransfer(t *testing.T) {
 	if e := h.CloseContext(ctx); e != nil {
 		t.Fatal("composed cleanup", e)
 	}
+}
+
+// More callers than places, callers that leave early and a silent service all end
+// in their own exchange. None of them takes the NIC of the guest with it.
+func TestAttachmentDialKeepsTheNIC(t *testing.T) {
+	f := newProbeHTTPFixture(t, &probeHTTPMemoryOwner{}, t.Context(), persistentConfig(), func(c net.Conn, r probeHTTPRequest) {
+		if r.request.URL.Path == "/silent" {
+			_, _ = c.Read(make([]byte, 1))
+			return
+		}
+		_, _ = io.WriteString(c, "HTTP/1.1 201 Created\r\nContent-Length: 5\r\n\r\nguest")
+	})
+	h := &OwnedProbeAttachment{transport: f.transport}
+	get := func(path string, timeout time.Duration) error {
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
+		defer cancel()
+		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080) }}
+		r, _ := http.NewRequestWithContext(ctx, "POST", "http://guest"+path, strings.NewReader("body"))
+		response, err := client.RoundTrip(r)
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		if body, err := io.ReadAll(response.Body); err != nil || response.StatusCode != 201 || string(body) != "guest" {
+			t.Error(response.StatusCode, string(body), err)
+		}
+		return nil
+	}
+	var callers sync.WaitGroup
+	for range 2 * guestnet.MaxActiveProbeSessions {
+		callers.Go(func() {
+			if err := get("/", 5*time.Second); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	callers.Wait()
+	for _, timeout := range []time.Duration{time.Microsecond, time.Millisecond, 100 * time.Millisecond} {
+		if err := get("/silent", timeout); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(timeout, err)
+		}
+	}
+	if _, err := h.Dial(t.Context(), 22); err == nil {
+		t.Error("connected to a port that is no service")
+	}
+	if err := get("/", 5*time.Second); err != nil {
+		t.Error(err)
+	}
+	assertProbeHTTPSharedLive(t, f)
 }
