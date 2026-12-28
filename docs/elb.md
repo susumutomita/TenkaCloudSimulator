@@ -99,7 +99,8 @@ ARNs of your disposable resources, removing listeners before target groups.
   (`TargetGroupAssociationLimit`); one in use by a listener cannot be deleted
   (`ResourceInUse`). Deleting a missing target group or load balancer succeeds.
 - **Tags** can be given to load balancers, target groups and listeners when they are
-  created, and changed later: up to 50 for each, without the `aws:` prefix. A tag
+  created, and changed later: up to 50 for each, without the `aws:` prefix. A create
+  request that returns an existing resource leaves the tags of that one alone. A tag
   call names up to 20 resources and changes all of them or none.
 - **Targets** of a `lambda` group are one unqualified same-region Lambda function ARN per target
   group (`TooManyTargets` otherwise). `AvailabilityZone` may only be `all`;
@@ -145,14 +146,16 @@ group. `InvalidTarget` is the answer for any other instance.
   the answer is 504 at once, without the wait of a dropped packet.
 - The program in the instance sees the address of the local host, `198.51.100.2`,
   as its peer. Use `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Port`,
-  which the load balancer sets, for the client.
-- Health checks are always on. Defaults: path `/`, interval 30 s, timeout 5 s, 5
-  healthy and 2 unhealthy results, code 200. Each one is a real request with the
+  which the load balancer sets, for the client. `X-Amzn-Trace-Id` is not added.
+- Health checks are always on and use the port of the target. Defaults: path `/`,
+  interval 30 s, timeout 5 s, 5 healthy and 2 unhealthy results, code 200. Each one is a real request with the
   user agent `ELB-HealthChecker/2.0` and the private address and port as `Host`. A
   port that is closed or silent counts as `Target.Timeout`, a refused connection as
   `Target.FailedHealthChecks`.
+- Only a load balancer of the [same stack](#cloudformation) reaches the instance: one
+  that `CreateLoadBalancer` makes cannot use the subnets of a stack.
 - The [ports and limits of an instance](start.md#the-instance-and-its-public-ports)
-  apply: 80, 8080 and up to six more ports, eight seconds for an exchange, and an
+  apply: 80, 8080 and up to six more ports that a rule opens as a single port, eight seconds for an exchange, and an
   answer of at most 512 KiB. Longer answers, and answers that change the protocol
   such as WebSocket, are 502. An instance that does not run is 503, and one that does
   not answer in time is 504.
@@ -250,7 +253,8 @@ function, the process invokes the function with the documented health check
 event (`GET` of `HealthCheckPath`, `user-agent: ELB-HealthChecker/2.0`) every
 `HealthCheckIntervalSeconds`, measured from the start of its previous check,
 one check at a time. A check succeeds when the
-response status matches the matcher. Consecutive results move the target
+response status matches the matcher. The first passed check makes a new target
+`healthy`; after that, consecutive results as many as the thresholds move it
 between `initial` (`Elb.InitialHealthChecking`), `healthy` and `unhealthy`
 with `Target.ResponseCodeMismatch` ("Health checks failed with these codes:
 [N]"), `Target.Timeout` (no answer within `HealthCheckTimeoutSeconds` when

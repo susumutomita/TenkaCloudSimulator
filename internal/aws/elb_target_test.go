@@ -200,7 +200,8 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 		t.Fatal("oversized event was not refused", got.Code)
 	}
 
-	// Health: thresholds of two consecutive results move between states.
+	// Health: the first passed check is enough for a new target; later two
+	// consecutive results move between states.
 	later := time.Now().Add(time.Hour)
 	run := func(at time.Time) {
 		t.Helper()
@@ -213,7 +214,6 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 		later = later.Add(time.Duration(seconds) * time.Second)
 		run(later)
 	}
-	run(later)
 	elbState(t, h.health(tg.TargetGroupArn), "initial", "Elb.InitialHealthChecking")
 	// What Global Accelerator reads about this load balancer follows the checks.
 	seen := func(healthy, observed bool) {
@@ -228,10 +228,10 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 		}
 	}
 	seen(false, false)
+	run(later)
 	if n, err := h.gateway.RunELBHealthChecks(ctx, elbAt(later), 4); err != nil || n != 0 {
 		t.Fatal("a check ran again before its interval", n, err)
 	}
-	step(30)
 	elbState(t, h.health(tg.TargetGroupArn), "healthy", "")
 	seen(true, true)
 	// Re-applying identical settings is not a change and keeps the health.

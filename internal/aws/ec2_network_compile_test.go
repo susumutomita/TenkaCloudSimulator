@@ -107,6 +107,7 @@ func TestCompileNetworkResourceRefusesUnboundedProperties(t *testing.T) {
 		{"port beyond range", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["ToPort"] = 70000 })},
 		{"ingress bad CIDR", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["CidrIp"] = "::/0" })},
 		{"ingress bad description", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["Description"] = 5 })},
+		{"ingress control character", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["Description"] = "bad \x01 byte" })},
 	}
 	for _, tc := range cases {
 		props := map[string]any{}

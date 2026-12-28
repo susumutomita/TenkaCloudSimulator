@@ -132,7 +132,7 @@ func networkRules(raw any) ([]EC2IngressRule, error) {
 			return nil, e
 		}
 		if desc, exists := p["Description"]; exists {
-			if rule.Description, ok = desc.(string); !ok || len(rule.Description) > 255 {
+			if rule.Description, ok = desc.(string); !ok || len(rule.Description) > 255 || !ec2SecurityGroupXMLText(rule.Description) {
 				return nil, fmt.Errorf("invalid ingress description")
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // elbTagLimit is the documented number of tags of one resource.
@@ -26,7 +27,7 @@ func elbFormTags(f *elbForm) (map[string]string, error) {
 		p := "Tags.member." + strconv.Itoa(i) + "."
 		key, _ := f.get(p + "Key")
 		value, _ := f.get(p + "Value")
-		if key == "" || len(key) > 128 || len(value) > 256 || !validText(key) || value != "" && !validText(value) || strings.HasPrefix(strings.ToLower(key), "aws:") {
+		if key == "" || utf8.RuneCountInString(key) > 128 || utf8.RuneCountInString(value) > 256 || !validText(key) || value != "" && !validText(value) || strings.HasPrefix(strings.ToLower(key), "aws:") {
 			return nil, elbInvalid("A tag needs a Key of 1 to 128 characters that does not begin with aws: and a Value of at most 256 characters.")
 		}
 		if _, duplicate := tags[key]; duplicate {

@@ -79,8 +79,8 @@ func elbTargetGroupNetwork(f *elbForm, tg *ELBTargetGroup) error {
 	if protocol, ok := f.get("HealthCheckProtocol"); ok && protocol != "HTTP" {
 		return elbConfig("Health checks use HTTP; the simulator has no TLS listener.")
 	}
-	if on, ok := f.get("HealthCheckPort"); ok && on != "traffic-port" && on != fmt.Sprint(port) {
-		return elbConfig("Health checks use the port of the target group (traffic-port).")
+	if on, ok := f.get("HealthCheckPort"); ok && on != "traffic-port" && (tg.Type == elbTargetInstance || on != fmt.Sprint(port)) {
+		return elbConfig("Health checks use the port of the target (traffic-port).")
 	}
 	if address, ok := f.get("IpAddressType"); ok && address != "ipv4" {
 		return elbConfig("Only the ipv4 address type is simulated.")
@@ -231,13 +231,17 @@ func subnetAddress(subnet EC2NetworkResource, host int) (netip.Addr, error) {
 
 // serveInstanceTarget passes one request to the registered instance. When it
 // wrote nothing it returns the status and reason of the load balancer's answer.
-func (g *Gateway) serveInstanceTarget(w http.ResponseWriter, r *http.Request, region string, route elbRoute, path string, body []byte) (int, string) {
+// A positive limit is the time that the caller of the load balancer waits.
+func (g *Gateway) serveInstanceTarget(w http.ResponseWriter, r *http.Request, region string, route elbRoute, path string, body []byte, limit time.Duration) (int, string) {
+	if limit <= 0 || limit > elbConnectTimeout {
+		limit = elbConnectTimeout
+	}
 	exchange := instanceExchange{region: region, method: r.Method, path: path, query: r.URL.RawQuery, host: r.Host, body: body, source: route.source, header: r.Header.Clone()}
 	exchange.header.Set("X-Forwarded-For", forwardedFor(r, strings.Join(r.Header.Values("X-Forwarded-For"), ", ")))
 	exchange.header.Set("X-Forwarded-Proto", "http")
 	exchange.header.Set("X-Forwarded-Port", strconv.Itoa(route.port))
 	exchange.instance, exchange.port, _ = elbInstanceTarget(route.target)
-	answer, err := g.askInstance(r.Context(), exchange, elbConnectTimeout)
+	answer, err := g.askInstance(r.Context(), exchange, limit)
 	switch {
 	case err == nil:
 		answer.write(w)
@@ -247,9 +251,9 @@ func (g *Gateway) serveInstanceTarget(w http.ResponseWriter, r *http.Request, re
 	case errors.Is(err, ErrInstanceMissing):
 		return 503, "The registered instance does not run."
 	case errors.Is(err, ErrInstancePortClosed):
-		return 504, "The instance did not answer: none of its security groups opens the port to the load balancer."
+		return 504, "The instance did not answer: none of its security groups opens this one port to the load balancer."
 	case errors.Is(err, context.DeadlineExceeded):
-		return 504, "The instance did not answer within " + elbConnectTimeout.String() + "."
+		return 504, "The instance did not answer within " + limit.String() + "."
 	case errors.Is(err, errInstanceAnswer), errors.Is(err, guesttcp.ErrExchangeBudget):
 		return 502, "The answer of the instance is not a complete HTTP answer of at most 512 KiB."
 	}

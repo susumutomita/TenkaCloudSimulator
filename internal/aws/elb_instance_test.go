@@ -128,7 +128,7 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := compileELBInstanceStack(t, "site", elbInstanceTemplate(t, nil))
+	record, err := compileELBInstanceStack(t, "internal-site", elbInstanceTemplate(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +140,8 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 			w.WriteHeader(500)
 		case r.URL.Path == "/large":
 			_, _ = w.Write(make([]byte, ec2WebAnswer+1))
+		case r.URL.Path == "/slow":
+			<-r.Context().Done()
 		case r.URL.Path != "/healthz":
 			w.WriteHeader(201)
 			_, _ = io.WriteString(w, strings.Join([]string{r.Method, r.Host, r.RequestURI, r.Header.Get("X-Forwarded-For"), r.Header.Get("X-Forwarded-Port"), r.Header.Get("X-Forwarded-Proto"), r.Header.Get("X-Simulator-Token"), string(body)}, "|"))
@@ -184,13 +186,19 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 		at = at.Add(30 * time.Second)
 		elbState(t, h.health(group), state, reason)
 	}
-	check("initial", "Elb.InitialHealthChecking")
+	elbState(t, h.health(group), "initial", "Elb.InitialHealthChecking")
 	check("healthy", "")
 	healthy = false
 	check("healthy", "")
 	check("unhealthy", "Target.ResponseCodeMismatch")
 	answers("/", 201) // With no healthy target the load balancer still uses all of them.
 	healthy = true
+	check("unhealthy", "Target.ResponseCodeMismatch") // Recovery needs both results.
+	check("healthy", "")
+	late := httptest.NewRequest("GET", "http://127.0.0.1/slow", nil)
+	if status, _ := h.gateway.answerELB(httptest.NewRecorder(), late, "us-east-1", balancer.LoadBalancerName, 80, "/slow", 50*time.Millisecond); status != 504 {
+		t.Fatal("the time that the caller waits was ignored", status)
+	}
 
 	// The group of the load balancer decides, not the client.
 	tx, err := db.Begin()
@@ -220,6 +228,7 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	answers("/", 504)
+	check("healthy", "")
 	check("unhealthy", "Target.Timeout")
 	set([]EC2IngressRule{{Protocol: "tcp", FromPort: 8080, ToPort: 8080, CIDR: "10.99.1.5/32"}}) // the node in the zone of the instance
 	answers("/", 201)
@@ -240,7 +249,7 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	// The API refuses an instance group that no local instance can serve.
 	for _, bad := range []struct{ code, name, value string }{
 		{"InvalidConfigurationRequest", "Protocol", "HTTPS"}, {"InvalidConfigurationRequest", "ProtocolVersion", "HTTP2"},
-		{"ValidationError", "VpcId", ""}, {"ValidationError", "Port", ""}, {"InvalidConfigurationRequest", "HealthCheckPort", "9"},
+		{"ValidationError", "VpcId", ""}, {"ValidationError", "Port", ""}, {"InvalidConfigurationRequest", "HealthCheckPort", "80"},
 	} {
 		fields := map[string]string{"Name": "bad", "Protocol": "HTTP", "Port": "80", "VpcId": h.network.vpc, bad.name: bad.value}
 		var pairs []string
@@ -288,7 +297,7 @@ func TestELBForwardsToAnInstanceOfItsStack(t *testing.T) {
 	}
 	answers("/", 201) // Tags leave the rest of the documents as it was.
 
-	if err = stacks.Delete("us-east-1", "site"); err != nil {
+	if err = stacks.Delete("us-east-1", "internal-site"); err != nil {
 		t.Fatal(err)
 	}
 	answers("/", 404)
@@ -313,6 +322,9 @@ func TestStackLoadBalancerRefusesWhatTheAPIRefuses(t *testing.T) {
 		change func(resources map[string]any)
 	}{
 		{"Unsupported request field: Extra", func(r map[string]any) { properties(r, "Balancer")["Extra"] = "x" }},
+		{"Unsupported request field: TargetGroupAttributes", func(r map[string]any) {
+			properties(r, "Group")["TargetGroupAttributes"] = []any{map[string]any{"Key": "stickiness.enabled", "Value": "true"}}
+		}},
 		{"TLS", func(r map[string]any) { properties(r, "Group")["Protocol"] = "HTTPS" }},
 		{"can only register an instance", func(r map[string]any) {
 			properties(r, "Group")["Targets"] = []any{map[string]any{"Id": lambdaARN("us-east-1", "fn")}}

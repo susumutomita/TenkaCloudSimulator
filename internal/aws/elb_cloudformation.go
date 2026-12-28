@@ -131,6 +131,9 @@ func readStackELB(region, stackName, stackID, logical, kind string, p map[string
 		if out.group, err = elbTargetGroupForm(form, region); err != nil {
 			return out, err
 		}
+		if err = form.finish(); err != nil {
+			return out, err
+		}
 		out.group.ID, out.group.ARN = id, elbTargetGroupARN(region, out.group.Name, id)
 		if form, err = stackELBForm(targets); err != nil {
 			return out, err
@@ -158,9 +161,10 @@ func readStackELB(region, stackName, stackID, logical, kind string, p map[string
 }
 
 // stackELBName is the generated name: parts of both names and a unique end, in
-// the 32 characters that a load balancer can have.
+// the 32 characters that a load balancer can have. A stack that is called
+// internal must not get the prefix that AWS reserves.
 func stackELBName(stack, logical, unique string) string {
-	return stack[:min(len(stack), 9)] + "-" + logical[:min(len(logical), 9)] + "-" + unique
+	return stack[:min(len(stack), 7)] + "-" + logical[:min(len(logical), 11)] + "-" + unique
 }
 
 func createStackELB(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) error {

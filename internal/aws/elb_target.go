@@ -461,7 +461,7 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 		return 503, "The target group has no registered targets."
 	}
 	if elbInstancePattern.MatchString(route.target) {
-		return g.serveInstanceTarget(w, r, region, route, path, body)
+		return g.serveInstanceTarget(w, r, region, route, path, body, answer)
 	}
 	event, err := elbBuildEvent(r, action.TargetGroupARN, path, route.port, body)
 	if err != nil {
@@ -616,7 +616,8 @@ func (s *ELBStore) dueChecks(ctx context.Context, now time.Time, limit int) ([]e
 }
 
 // recordCheck applies one result to the consecutive success/failure counters
-// with the configured thresholds, guarded by the snapshot epoch.
+// with the configured thresholds, guarded by the snapshot epoch. As in AWS, one
+// passed check is enough for a target that was just registered.
 func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Time, reason, description string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -635,7 +636,7 @@ func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Tim
 	// Below a threshold the previous state and its reason are retained.
 	if reason == "" {
 		successes, failures = successes+1, 0
-		if state == "healthy" || successes >= check.health.Healthy {
+		if state != "unhealthy" || successes >= check.health.Healthy {
 			state, currentReason, currentDescription = "healthy", "", ""
 		}
 	} else {
