@@ -2,9 +2,10 @@
 
 A draft pull request runs nothing. When it is marked ready for review, and on
 every push after that, it runs one job, `ci`, with one command,
-`make structure`; so does a push to main. The budget is two minutes. Tests, browsers, SDK scripts,
-coverage floors and the full set of finite models run for a release tag or a
-manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
+`make structure`; so does a push to main. The budget is two minutes. Beside it, and
+without holding the merge, `go-tests.yml` runs [the Go tests](#go-tests-of-a-pull-request).
+Browsers, SDK scripts, coverage floors and the full set of finite models run for a
+release tag or a manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
 
 The release candidate (`release.yml`: five builds and native starts) runs for a tag
@@ -51,14 +52,28 @@ shared handler instead of copies, a check of the specification at start, or a
 build that refuses the wrong shape. Such a rule costs no CI time and also holds
 for the next service. Write a test only for behavior that structure cannot hold,
 and keep it to one compact test per operation group. Do not add a suite, a
-coverage floor or another required job to the checks of a pull request, and do
+coverage floor or another job to the required checks of a pull request, and do
 not raise the time limit of the step.
 
 What this does not find: a change that compiles, starts and is wrong in behavior.
 The author runs the changed operations once against the built simulator and says
 so in the pull request; a release still needs a full run. Where another document
-says that CI or main CI runs a Go test, a catalog fixture, a browser check or an
-SDK script, it means a full run.
+says that CI or main CI runs a catalog fixture, a browser check or an SDK script, or
+a Go test with the race detector or a coverage floor, it means a full run.
+
+## Go tests of a pull request
+
+`go-tests.yml` runs every Go test once for each pull request that is ready for
+review, and again for every push after that, in eight jobs named `Go tests (…)`. They
+run without the race detector and measure no coverage, because a full run does both.
+`internal/server`, `internal/aws` and `internal/aws/catalog` are split by test name,
+and `rest` is every package that no other job names, so a new package needs no
+registration. When you name a package in a job, add it to `exclude` of `rest` as well.
+The jobs run at the same time, and the slowest one takes about 12 minutes.
+
+These jobs are not required checks: GitHub lets you merge while they run or after one
+failed. Read a failure before you merge. If the test also fails on main, say so in the
+pull request; otherwise fix the change or the expectation of the test.
 
 ## Full runs
 
