@@ -230,9 +230,10 @@ port answers 504, as a dropped packet would end; a port without a listener
 answers 502.
 
 A request may have 256 KiB, an answer 512 KiB, and one exchange eight seconds and
-about 4,000 packets. An instance takes at most 1,024 connections in four minutes,
-the probes of its own scoring included, and seven at once; more of them wait and
-get 504 in the end. A host with more than four CPU cores takes fewer at once.
+about 4,000 packets. An instance takes seven connections at once, 1,024 in four
+minutes and about 64 MiB or 57,000 packets in one minute, the probes of its own
+scoring included. More of them wait and get 504 in the end. A host with more than
+four CPU cores takes fewer at once.
 
 The answer keeps its status and body but is an `application/octet-stream` download,
 because it shares the origin of the simulator. Of the other headers only
