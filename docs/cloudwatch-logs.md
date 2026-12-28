@@ -231,7 +231,8 @@ hours. The age counts from the timestamp of the event. Empty log streams stay.
 `Fn::GetAtt` has `Arn`, which ends in `:*` as on AWS. The caller needs
 `logs:CreateLogGroup`, `logs:PutRetentionPolicy` when it sets the days, and
 `logs:DeleteLogGroup`. A stack refuses a name that exists, and deletes its group
-with all events. Tags, KMS keys, data protection and other properties are refused.
+with all events. The name identifies a group, so this includes a group that
+somebody, or a run of a function, created again under it. Tags, KMS keys, data protection and other properties are refused.
 
 ## Lambda functions
 
