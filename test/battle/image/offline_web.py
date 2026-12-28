@@ -127,15 +127,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if layer:
             self.reply(response.status, kept, response, response.length)
         else:
-            with open(self.store / f'{key}.body', 'wb') as out:
+            with tempfile.NamedTemporaryFile(dir=self.store, suffix='.part', delete=False) as out:
                 shutil.copyfileobj(response, out, 1 << 20)
         complete = response.length == 0  # what is left; None if the relay named no length
         connection.close()
         if layer:
             self.close_connection = self.close_connection or not complete
         elif complete:
+            pathlib.Path(out.name).replace(self.store / f'{key}.body')
             (self.store / f'{key}.json').write_text(json.dumps({'method': self.command, 'url': url, 'status': response.status, 'headers': kept}))
         else:
+            pathlib.Path(out.name).unlink()
             self.send_error(502, 'the relay ended early')
         return complete and not layer
 

@@ -374,7 +374,7 @@ func stackIAMFingerprint(tx *sql.Tx, r StackResource) (string, string, bool, err
 		if role.RoleName != r.PhysicalID || role.RoleID != r.NativeIAM.Generation {
 			return "", "", false, iamManagedBad()
 		}
-		role.PermissionsBoundary = "" // set by others; deleting the role removes it
+		role.PermissionsBoundary = "" // see withoutBoundary
 		metadata = role
 		rowsQuery = "SELECT name,document FROM aws_iam_role_policies WHERE role_name=? ORDER BY name"
 		if err = tx.QueryRow("SELECT deleted FROM aws_iam_roles WHERE name=?", r.PhysicalID).Scan(&deleted); err != nil {
@@ -435,6 +435,9 @@ func stackIAMFingerprint(tx *sql.Tx, r StackResource) (string, string, bool, err
 		var aggregate string
 		err = tx.QueryRow("SELECT document FROM identity_policies WHERE name=?", r.PhysicalID).Scan(&aggregate)
 		if err != nil && err != sql.ErrNoRows {
+			return "", "", false, err
+		}
+		if aggregate, err = withoutBoundary(aggregate); err != nil {
 			return "", "", false, err
 		}
 		parts = append(parts, aggregate)

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import unittest.mock
 
 import build_bundle
 import offline_web
@@ -14,13 +15,13 @@ import offline_web
 
 class Relay(http.server.BaseHTTPRequestHandler):
     """Stands in for repo_relay.py --any-url: the URL arrives as the request target."""
-    seen = []
+    seen, cut = [], False
 
     def do_GET(self):
         self.seen.append((self.path, self.headers.get('Range')))
         body = self.path.encode() * (1 if 'small' in self.path else 200_000)
         self.send_response_only(206 if self.headers.get('Range') else 200)
-        self.send_header('Content-Length', str(len(body) + ('/cut' in self.path)))
+        self.send_header('Content-Length', str(len(body) + ('/cut' in self.path or self.cut)))
         self.send_header('X-Origin', 'kept')
         self.end_headers()
         self.wfile.write(body)
@@ -92,7 +93,13 @@ class OfflineWebTests(unittest.TestCase):
         self.assertEqual(self.get('tools.example.com', '/cut/small')[0], 502)
         with self.assertRaises(http.client.IncompleteRead):
             self.get('images.example.com', '/cut', **{'User-Agent': 'docker/25.0'})
-        self.assertEqual(list(self.store.glob('*.json')), [])
+        self.assertEqual([path.name for path in self.store.iterdir() if path.suffix in ('.json', '.body', '.part')], [])
+        # An earlier complete answer stays when the same request is cut.
+        first = self.get('tools.example.com', '/small')
+        with unittest.mock.patch.object(Relay, 'cut', True):
+            self.assertEqual(self.get('tools.example.com', '/small')[0], 502)
+        self.handler.relay = None
+        self.assertEqual(self.get('tools.example.com', '/small'), first)
 
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443'):

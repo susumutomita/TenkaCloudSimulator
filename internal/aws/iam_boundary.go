@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -92,6 +93,22 @@ func iamBoundaryStatements(ctx context.Context, tx *sql.Tx, role IAMRole) (core.
 	at := slices.IndexFunc(policy.versions, func(v IAMManagedPolicyVersion) bool { return v.IsDefaultVersion })
 	document, err := core.ParsePolicy([]byte(policy.versions[at].Document))
 	return document.Statement, err
+}
+
+// withoutBoundary returns the saved policy of a role as it would be without the
+// boundary. A stack does not own a boundary that someone sets on its role: it is
+// no drift, and the deletion of the role removes it.
+func withoutBoundary(saved string) (string, error) {
+	if saved == "" {
+		return saved, nil
+	}
+	policy, err := core.ParseRolePolicy([]byte(saved))
+	if err != nil || policy.Boundary == nil {
+		return saved, err
+	}
+	policy.Boundary = nil
+	data, err := json.Marshal(policy)
+	return string(data), err
 }
 
 // iamBoundaryActions are the operations whose requests have the key

@@ -166,7 +166,9 @@ func TestStackManagedPolicyIsAPolicyOfItsStack(t *testing.T) {
 	p.call("CreatePolicy", "", taken, 200, "")
 
 	// A boundary that someone sets on the role of a stack does not stop its deletion.
-	role := cfnIAMCompile(t, cfnProfileTemplate)
+	role := cfnIAMCompile(t, strings.Replace(cfnProfileTemplate, "      RoleName: NativeRole\n", `      RoleName: NativeRole
+      Policies: [{PolicyName: own, PolicyDocument: {Version: '2012-10-17', Statement: [{Effect: Allow, Action: ['s3:GetObject', 's3:PutObject'], Resource: '*'}]}}]
+`, 1))
 	if err = stacks.Create(role); err != nil {
 		t.Fatal(err)
 	}

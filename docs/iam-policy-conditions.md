@@ -5,7 +5,7 @@ and `ArnLike` on these single-valued keys:
 
 | Key | Who supplies it |
 | --- | --- |
-| `aws:userid` | requests signed with a local key to IAM, STS, Lambda, S3, CloudWatch, Cognito, SimpleDB, Support, Session Manager and Run Command; no other service knows it |
+| `aws:userid` | requests signed with a local key to IAM, STS, Lambda, S3, CloudWatch, Cognito, SimpleDB, Support and Systems Manager, except `DeleteParameters`; no other service knows it |
 | `iam:PermissionsBoundary` | the IAM operations on the boundary, the inline policies and the attached policies of a role, and `CreateRole` |
 | `iam:PolicyARN` | `AttachRolePolicy` and `DetachRolePolicy` |
 | `iam:PassedToService` | `lambda:CreateFunction` and `AddRoleToInstanceProfile`, which pass a role |
