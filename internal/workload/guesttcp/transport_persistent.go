@@ -367,9 +367,17 @@ func (p *ProbeExchange) abort(err error, force bool) {
 		p.cancel()
 	}
 	p.mu.Unlock()
-	if revoke {
+	if revoke && (force || !p.refused()) {
 		p.session.Revoke()
 	}
+}
+
+// refused reports that the peer refused the connection. That is an ordinary end:
+// a repeated SYN may still be on its way out and a repeated refusal on its way in.
+// Neither has a purpose any more, so both are dropped and the tuple is retired
+// once they have settled.
+func (p *ProbeExchange) refused() bool {
+	return context.Cause(p.engine.ctx) == errProbePeerRefused
 }
 
 func (p *ProbeExchange) admission() error {
@@ -440,7 +448,12 @@ func (p *ProbeExchange) receive() error {
 		if !p.spend(len(frame)) {
 			return nil
 		}
-		if err = p.nic.base.commitLocalInjection(p.ctx, frame, func() error { return p.engine.Inject(frame) }); err != nil {
+		if err = p.nic.base.commitLocalInjection(p.ctx, frame, func() error {
+			if err := p.engine.Inject(frame); !p.refused() {
+				return err
+			}
+			return nil
+		}); err != nil {
 			if p.ctx.Err() == nil {
 				p.nic.base.beginClose()
 			}
@@ -454,10 +467,16 @@ func (p *ProbeExchange) receive() error {
 // Normal Close leaves the Engine live until selected writes have settled.
 func (p *ProbeExchange) writeFrame(ctx context.Context, owned []byte) error {
 	return p.nic.base.commitContext(ctx, ToGuest, owned, func() error {
+		if p.refused() {
+			return nil
+		}
 		if err := observationContextError(p.engine.ctx); err != nil {
 			return err
 		}
 		err := p.nic.base.encoder.WriteFrame(owned)
+		if p.refused() {
+			return err
+		}
 		return errors.Join(err, observationContextError(p.engine.ctx))
 	})
 }

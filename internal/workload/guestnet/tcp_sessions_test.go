@@ -445,9 +445,9 @@ func TestProbeSessionsRetiredTrafficUsesItsConnectionBudget(t *testing.T) {
 			retireProbe(t, s)
 			r.mu.Lock()
 			if kind == "frames" {
-				s.frames = maxSessionFrames - 1
+				s.frames = MaxSessionFrames - 1
 			} else {
-				s.bytes = maxSessionBytes - len(frame)
+				s.bytes = MaxSessionBytes - len(frame)
 			}
 			r.mu.Unlock()
 			if accepted, err := r.RouteIncoming(frame); accepted || err != nil {
@@ -464,7 +464,7 @@ func TestProbeSessionsBudgetIsPerConnectionNotPerNIC(t *testing.T) {
 	r := probeRegistry(t)
 	a := openProbe(t, r, 80)
 	r.mu.Lock()
-	a.frames = maxSessionFrames - 1
+	a.frames = MaxSessionFrames - 1
 	r.mu.Unlock()
 	b := openProbe(t, r, 8080)
 	// One exhausted connection does not consume another connection's budget.

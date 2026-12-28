@@ -491,13 +491,13 @@ func (t *Transport) account(n int) error {
 	return nil
 }
 
-// hasRoom reports whether the current window still holds the whole budgets of a
-// number of exchanges. Exchanges that are admitted this way cannot use it up.
+// hasRoom reports whether the current window still holds everything that the
+// registry can pass on for a number of exchanges, dropped frames included.
 func (t *Transport) hasRoom(exchanges int) bool {
 	t.budgetMu.Lock()
 	defer t.budgetMu.Unlock()
 	t.turnWindowLocked()
-	return t.packets+exchanges*maxFrames <= maxPersistentFrames && t.bytes+exchanges*maxBytes <= maxPersistentBytes
+	return t.packets+exchanges*guestnet.MaxSessionFrames <= maxPersistentFrames && t.bytes+exchanges*guestnet.MaxSessionBytes <= maxPersistentBytes
 }
 func (t *Transport) turnWindowLocked() {
 	if now := t.persistent.clock(); !now.Before(t.budgetWindow.Add(persistentBudgetWindow)) {

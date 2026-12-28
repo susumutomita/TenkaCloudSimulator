@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,7 @@ import (
 func TestPersistentClosedPeerProbeKeepsCancellationProvenance(t *testing.T) {
 	previous := runtime.GOMAXPROCS(4)
 	defer runtime.GOMAXPROCS(previous)
-	for _, mode := range []string{"refusal", "owner-revoked", "request-canceled"} {
+	for _, mode := range []string{"refusal", "refusal-again", "refusal-while-sending", "owner-revoked", "request-canceled"} {
 		t.Run(mode, func(t *testing.T) { checkPersistentClosedPeerProbe(t, mode) })
 	}
 }
@@ -38,18 +39,49 @@ func checkPersistentClosedPeerProbe(t *testing.T, mode string) {
 		release func()
 	}
 	seen := make(chan refusal, 1)
+	refused := strings.HasPrefix(mode, "refusal")
 	var once sync.Once
 	var h *OwnedProbeAttachment
+	// A slow peer gets a second SYN before its refusal arrives, and refuses twice.
+	var probe atomic.Pointer[ProbeExchange]
+	var syns, resets atomic.Int32
 	resource := &issuedPersistentMemory{&issuedMemoryResource{stream: local}, cfg}
 	resource.transaction = func(_ context.Context, a OwnedProbeAcceptance, apply func() error) error {
+		if f, err := guestnet.ParseTCPFrame(a.Frame); err == nil && a.Direction == ToGuest && f.DestinationPort == 8080 {
+			switch syns.Add(1) {
+			case 1:
+				h.transport.nic.mu.Lock()
+				for p := range h.transport.nic.probes {
+					probe.Store(p)
+				}
+				h.transport.nic.mu.Unlock()
+			case 2:
+				// The refusal ends the engine while this frame is on its way.
+				awaitSignal(t, probe.Load().ctx.Done(), "refused exchange closes")
+			}
+		}
 		if a.Direction == FromGuest && a.Observation == nil {
 			if f, err := guestnet.ParseTCPFrame(a.Frame); err == nil && f.SourcePort == 8080 && f.Flags&4 != 0 {
+				p := probe.Load()
+				switch n := resets.Add(1); {
+				case n == 1 && mode == "refusal-while-sending":
+					for sent := 0; sent < 2 && all.Err() == nil; time.Sleep(time.Millisecond) {
+						p.engine.mu.Lock()
+						sent = p.engine.packets
+						p.engine.mu.Unlock()
+					}
+				case n == 2:
+					// Its engine has ended, but nobody has closed the exchange yet.
+					p.mu.Lock()
+					defer p.mu.Unlock()
+					awaitSignal(t, p.engine.ctx.Done(), "first refusal")
+				}
 				once.Do(func() {
 					h.transport.nic.mu.Lock()
 					defer h.transport.nic.mu.Unlock()
 					for p := range h.transport.nic.probes {
 						release := func() {}
-						if mode != "refusal" {
+						if !refused {
 							// For the negative controls, hold only the test-owned
 							// engine cleanup join so real cancellation can occur
 							// after this refusal but before operation settlement.
@@ -123,6 +155,9 @@ func checkPersistentClosedPeerProbe(t *testing.T, mode string) {
 			p.DecRef()
 			if fields, err := guestnet.ParseTCPFrame(frame); err == nil && fields.SourcePort == 8080 && fields.Flags&4 != 0 {
 				stdRefusals.Add(1)
+				if mode == "refusal-again" && e.WriteFrame(frame) != nil {
+					return
+				}
 			}
 			if e.WriteFrame(frame) != nil {
 				return
@@ -166,7 +201,7 @@ func checkPersistentClosedPeerProbe(t *testing.T, mode string) {
 	if stdRefusals.Load() < 1 || wire.Result.Observation != nil {
 		t.Fatal("a closed service generated a successful observation or no peer replied")
 	}
-	if mode != "refusal" {
+	if !refused {
 		if wire.Result.Error != "canceled" || !errors.Is(s.ResultError, context.Canceled) {
 			t.Fatal("true cancellation did not win over the prior peer refusal")
 		}

@@ -22,8 +22,8 @@ const (
 	// Per-connection budgets cover one session incarnation, including late
 	// traffic to its retired tuple. They are twice the engine's own per-exchange
 	// frame/byte caps, so the engine stays the binding limit for live traffic.
-	maxSessionFrames = 8192
-	maxSessionBytes  = 2 << 20
+	MaxSessionFrames = 8192
+	MaxSessionBytes  = 2 << 20
 )
 
 var (
@@ -298,7 +298,7 @@ func (r *TCPProbeSessions) accountLocked(s *TCPProbeSession, n int) error {
 	if err := r.sizeLocked(n); err != nil {
 		return err
 	}
-	if s.frames >= maxSessionFrames || s.bytes > maxSessionBytes-n {
+	if s.frames >= MaxSessionFrames || s.bytes > MaxSessionBytes-n {
 		r.closeLocked()
 		return ErrProbeCapacity
 	}
