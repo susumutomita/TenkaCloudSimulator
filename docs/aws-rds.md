@@ -82,7 +82,7 @@ A stack can declare one PostgreSQL DB instance next to its `AWS::EC2::Instance` 
 
 | | In the simulator |
 | --- | --- |
-| Start | The DB instance is `creating` until PostgreSQL accepts connections. It then becomes `available` with its endpoint and the version that runs. PostgreSQL is ready before the UserData runs, and the stack is `CREATE_COMPLETE` only after that; as on AWS, it does not wait for the UserData. A machine that reports no PostgreSQL within two minutes of its start fails the stack; a [bundle](../test/battle/README.md#guest-image) built before PostgreSQL was part of it does so. |
+| Start | The DB instance is `creating` until PostgreSQL accepts connections. It then becomes `available` with its endpoint and the version that runs. PostgreSQL is ready before the UserData runs, and the stack is `CREATE_COMPLETE` only after that; as on AWS, it does not wait for the UserData. A machine that reports no PostgreSQL within two minutes after its guest agent answers fails the stack; a [bundle](../test/battle/README.md#guest-image) built before PostgreSQL was part of it does so. |
 | Sign-in | The master user signs in with the password over TLS. A connection without TLS is refused, as with [`rds.force_ssl`](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html) in PostgreSQL 15 on Amazon RDS. The certificate is self-signed, so `sslmode=verify-ca` and `verify-full` fail. The master user belongs to `rds_superuser`, can create roles and databases, and is no superuser. The roles `pg_execute_server_program`, `pg_read_server_files` and `pg_write_server_files` do not exist, so SQL reaches no file or program of the machine. |
 | Security groups | A connection works only when a rule of the security groups of the DB instance admits the instance. Otherwise it gets no answer and times out, as on AWS. The rules are read once, when the machine starts. |
 | Data | Data is in the disk of the machine and goes with the stack. `AllocatedStorage`, `StorageEncrypted`, `BackupRetentionPeriod`, `DBInstanceClass` and the other settings are recorded and have no effect. |
@@ -94,7 +94,7 @@ These templates are refused before anything is created:
 - an engine other than `postgres`, or an `EngineVersion` other than 15 and its minor versions
 - `PubliclyAccessible` left out or true. AWS decides by the subnets when it is left out, but outside the machine nothing reaches the database.
 - `MultiAZ` or `DeletionProtection` true, no `DBSubnetGroupName`, or not one to five different `VPCSecurityGroups` of the stack
-- a dynamic reference (`{{resolve:...}}`) in a property: pass the password in a parameter with `NoEcho`
+- a dynamic reference (`{{resolve:...}}`) in a property of the DB instance: pass the password in a parameter with `NoEcho`
 - no `DeletionPolicy`, or one other than `Delete`. AWS keeps a snapshot of a DB instance without a `DeletionPolicy`, and the simulator has no snapshot with data.
 - a DB subnet group with subnets of another stack or in a single Availability Zone
 - a custom resource that needs the DB instance, because custom resources run before the machine starts
