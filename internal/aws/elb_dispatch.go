@@ -98,8 +98,9 @@ func (g *Gateway) serveELB(w http.ResponseWriter, r *http.Request) {
 	if principal == "" {
 		principal = core.Administrator
 	}
-	var policy core.Policy
-	if principal != core.Administrator {
+	// A signed role session carries the policy snapshot it was validated with.
+	policy, session := SDKPolicyFromContext(r.Context())
+	if !session && principal != core.Administrator {
 		var found bool
 		policy, found, err = g.Identities.PolicyContext(r.Context(), principal)
 		if err != nil {
@@ -113,9 +114,12 @@ func (g *Gateway) serveELB(w http.ResponseWriter, r *http.Request) {
 	}
 	// One immutable caller policy is captured before parsing; every callback
 	// evaluates it, including authorization performed inside store transactions.
+	bound := boundConsole(r.Context())
 	authorize := func(action, resource string) error {
 		decision := "allowed"
-		if principal != core.Administrator {
+		if bound {
+			decision = "implicitDeny"
+		} else if session || principal != core.Administrator {
 			decision = core.Evaluate(policy, action, resource)
 		}
 		w.Header().Set("X-Simulator-IAM-Decision", decision)

@@ -31,13 +31,18 @@ func accessSDKRequest(key, secret, token, service, principal string) *http.Reque
 		r.Header.Set("Content-Type", "application/x-amz-json-1.1")
 		r.Header.Set("X-Amz-Target", "AmazonSSM.GetParameter")
 	}
+	if principal != "" {
+		r.Header.Set("X-Simulator-Principal", principal)
+	}
+	return signSDKRequest(r, body, key, secret, token, service)
+}
+
+// signSDKRequest signs a request with every header that it has.
+func signSDKRequest(r *http.Request, body, key, secret, token, service string) *http.Request {
 	now := time.Now().UTC()
 	r.Header.Set("X-Amz-Date", now.Format("20060102T150405Z"))
 	if token != "" {
 		r.Header.Set("X-Amz-Security-Token", token)
-	}
-	if principal != "" {
-		r.Header.Set("X-Simulator-Principal", principal)
 	}
 	names := []string{"host"}
 	for name := range r.Header {

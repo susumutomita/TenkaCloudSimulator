@@ -71,6 +71,14 @@ func SDKPolicyFromContext(ctx context.Context) (core.Policy, bool) {
 	return p, ok
 }
 
+// boundConsole reports whether a browser session is bound to one SSM parameter
+// or one instance. It may reach no other service.
+func boundConsole(ctx context.Context) bool {
+	_, parameter := ctx.Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary)
+	_, instance := ctx.Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary)
+	return parameter || instance
+}
+
 // sdkDecision consumes the policy from the same snapshot as role-generation validation.
 func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource string) (string, error) {
 	return g.sdkDecisionKnown(r, principal, action, resource, nil)

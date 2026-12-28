@@ -340,4 +340,4 @@ acceptance. Browser test deadlines, dependency inputs, Action pins, permissions,
 coverage floors and formal gates are unchanged. No package or browser cache,
 alternate download source, or host-validation bypass is introduced.
 
-The WAF increment registers ordered three-rule evaluation and five required sensitivity controls in `formal/models.json`. Count continues, first Allow/Block terminates, and live associations prevent ACL/stage deletion. See [the scope and limits](../formal/WAFRequestEvaluation.md); concrete SQLi matching and Go refinement are not proved.
+The WAF increment registers ordered three-rule evaluation and seven required sensitivity controls in `formal/models.json`. Count continues, first Allow/Block terminates, live associations prevent ACL/stage deletion, and a load balancer takes its association with it. `WAFRateLimit` checks how a rate-based rule counts and forgets requests. See [the scope and limits](../formal/WAFRequestEvaluation.md); concrete SQLi matching and Go refinement are not proved.

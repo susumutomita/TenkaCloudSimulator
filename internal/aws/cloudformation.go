@@ -1175,7 +1175,7 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 	if err = s.checkPolicyOwner(captured[0]); err != nil {
 		return err
 	}
-	if err = checkStackELBFree(ctx, s.db, captured[0]); err != nil {
+	if err = checkStackFree(ctx, s.db, captured[0]); err != nil {
 		return err
 	}
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)

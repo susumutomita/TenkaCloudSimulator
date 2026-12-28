@@ -219,7 +219,7 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 				actions = []string{"lambda:CreateFunctionUrlConfig"}
 			}
 		case stackWebACL, stackWebACLAssociation:
-			if err := stackWAFPermissions(r, deleting, authorize); err != nil {
+			if err := stackWAFPermissions(record.Region, r, deleting, authorize); err != nil {
 				return err
 			}
 			continue

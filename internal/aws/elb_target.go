@@ -450,6 +450,18 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	if err != nil {
 		return 413, "Request body exceeds the local limit of 256 KiB."
 	}
+	// Only an Application Load Balancer has a web ACL. The route ends at a Network
+	// Load Balancer when that one has no target to pass the request to.
+	if g.WAF != nil && elbLBARNPattern.MatchString(route.listener.LoadBalancerARN) {
+		client, _ := elbClient(r)
+		decision, err := g.WAF.Evaluate(r.Context(), region, route.listener.LoadBalancerARN, WAFTraffic{Path: path, Body: body, Client: client.Addr()})
+		if err != nil {
+			return 500, "The web ACL of the load balancer could not be evaluated."
+		}
+		if decision.Action == "BLOCK" {
+			return 403, "The web ACL of the load balancer blocks the request."
+		}
+	}
 	action := route.listener.Action
 	if action.Type == "fixed-response" {
 		status, _ := strconv.Atoi(action.FixedStatus)

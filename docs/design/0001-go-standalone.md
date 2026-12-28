@@ -864,7 +864,9 @@ The Kinesis 2013-12-02 JSON endpoint accepts six shard and record operations in 
 
 The AWS provider stores finite AVC/Matroska fragments in the same SQLite database as their stream. Each receipt binds the stream incarnation, fragment number, cursor, times and media bytes. The data endpoint comes from the accepted numeric-loopback socket. The standalone binary validates the container and emits original encoded frames with Kinesis metadata. Decoding and the producer SDK run in the client. [Media scope](../kinesis-video-media.md)
 
-CloudFormation はリージョン内の Web ACL と REST ステージの関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は、名前と ID が同じ ACL であることと関連付けの所有権を検証し、今の LockToken で消すので、作成後に規則を変えた ACL も消える。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
+Web ACL は REST ステージと Application Load Balancer を守る。関連付けは種類ごとの表に置き、ステージは関連付けがある間は消せず、ロードバランサーは関連付けと一緒に消える。レートベースのルールは、10 秒ごとの枠と接続元アドレスごとに要求数を SQLite に数え、終わった枠だけで次の 10 秒の扱いを決める。ルールを変えると数え直し、最長の期間を過ぎた枠は消す。[数え方と権限](../wafv2.md#rate-based-rules)
+
+CloudFormation はリージョン内の Web ACL と、REST ステージまたは Application Load Balancer への関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は、名前と ID が同じ ACL であることと関連付けの所有権を検証し、今の LockToken で消すので、作成後に規則を変えた ACL も消える。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
 
 Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
 

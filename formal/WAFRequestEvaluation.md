@@ -10,12 +10,12 @@ The actual evaluator sorts unique rule priorities ascending, skips nonmatches,
 records matching Count rules and continues, returns immediately on a matching
 Allow or Block rule, then uses the ACL default action if none terminates. With
 no associated ACL it allows and returns no terminating-rule metadata. Association
-creation requires an existing ACL and stage; ACL deletion checks associations,
+creation requires an existing ACL and stage or load balancer; ACL deletion checks associations,
 and the stage foreign key uses ON DELETE RESTRICT.
 
 ## State and bounds
 
-The config fixes three rules, one ACL and one stage. Initialization exhaustively
+The config fixes three rules, one ACL, one stage and one load balancer. Initialization exhaustively
 chooses all six unique priority permutations, all27 action assignments, all8
 match subsets, and both default actions:2592 configurations. Rules retain their
 configuration through the run. The lifecycle can create/delete the ACL or stage,
@@ -33,7 +33,8 @@ oracle.
 The checked invariants are:
 
 - `TypeOK`: finite domains, unique priorities and bounded request state.
-- `NoAssociationOrphans`: an association always has an existing ACL and stage.
+- `NoAssociationOrphans`: an association always has an existing ACL and
+  stage or load balancer.
 - `CountContinues`: an active request remains pending, has exactly the processed
   Count prefix, and has not skipped an earlier terminating rule.
 - `FirstTerminatingRuleWins`: a completed associated request contains exactly the
@@ -61,8 +62,8 @@ files below the configured report directory, runs one TLC worker with a 60s
 per-variant deadline, preserves complete logs, and removes temporary
 state files after completion. It performs no AWS/network/publication operations.
 
-Verified with TLC2.19 rev5a47802: baseline277728 states generated,
-70080 distinct, queue empty, depth12, all five invariants hold. Mutation controls:
+Verified with TLC2.19 rev5a47802: baseline 977472 states generated,
+182208 distinct, queue empty, all five invariants hold. Mutation controls:
 
 | Deliberate fault | Expected detector | Result |
 | --- | --- | --- |
@@ -71,11 +72,13 @@ Verified with TLC2.19 rev5a47802: baseline277728 states generated,
 | Default accepted before processing final rule | FirstTerminatingRuleWins | Detected |
 | Delete associated ACL | NoAssociationOrphans | Detected |
 | Delete associated stage | NoAssociationOrphans | Detected |
+| Delete the ACL of a load balancer | NoAssociationOrphans | Detected |
+| Delete a load balancer without its association | NoAssociationOrphans | Detected |
 
 A mutation must fail by the intended invariant; parsing errors or an empty action
 are not accepted as successful sensitivity controls. The runner checks mutation
 anchor uniqueness and removes `phase` from the Count mutant's UNCHANGED tuple so
-its bad action is reachable. The model and five controls are registered in `formal/models.json` and run by
+its bad action is reachable. The model and seven controls are registered in `formal/models.json` and run by
 the shared fail-closed checker alongside all current-main models. The state
 counts above are historical branch evidence; the integrated source requires a
 fresh complete formal run.
