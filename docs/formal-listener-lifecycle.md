@@ -5,39 +5,54 @@ logical stack/worker unit alongside one fixed external reservation. Successful
 constructor setup is abstracted. Constructor failure rollback, GOMAXPROCS
 changes, global mutex races and arbitrary peer configuration are not proved.
 
-Inject records first SYN sequence and retained port; same-sequence unsealed
-SYN retransmit is allowed, changed/reused/sealed SYN rejected. Data requires a
-retained attempt and seals it. Invalid flags/payload/tuple/parser outcomes and
-exhausted cumulative quota cancel admission. Input and output share counters;
-charged malformed attempts do not refund quota. Source tuple/parser behavior
-is supplied by bounded abstract event classes, not gVisor or byte proof.
+Inject gives a source port to a new attempt when its SYN arrives and the port is
+free. The first sequence number of an attempt is called 1; a changed SYN has another
+one. A repeated SYN of an attempt that has not gone on passes. Data requires a known
+attempt and seals it. Every other well-formed frame is dropped without an effect, and
+so is a frame beyond the budget of the window. Only invalid flags/payload/tuple/parser
+outcomes and an oversized frame cancel admission. Input and output share counters;
+charged malformed attempts do not refund quota. NextWindow empties them at any time.
+Source tuple/parser behavior is supplied by bounded abstract event classes, not gVisor
+or byte proof.
 
-Two modeled lifetime Accept invocations use distinct call IDs. At most one is
-pending inside the stack, but a failed raw return clears accepting before raw
-deadline/Close cleanup and WaitGroup.Done. Hence multiple retained cleanup
-debts can coexist even though only one pending Accept is allowed. A successful
-Accept publishes an owned wrapper only while active with a recorded peer port
-and free retained capacity; it seals that attempt. The stack's TCP uniqueness
-and remote-IP semantics are not inferred from the wrapper's port-only check.
+`tcp` holds the ports of which the stack still has an endpoint, or of which it may be
+about to have one after a SYN. TCPRelease is any reason to let go: a failed handshake,
+a reset by the peer or the end of a close. A port is held by `tcp` or by a connection
+whose Close has not returned (`open`). A held attempt that nobody closed is a session,
+and there is one at a time. Forget is the port table making room; the implementation
+does so only when its 256 entries are used.
 
-Connections remain in the ownership map after Close. Closed flag, timer reset call
-and raw Close return are separate transitions. Both successful and erroneous
-raw Close returns complete the join; neither proves physical cleanup.
-Listener Close first closes admission, then completes shutdown, waits all
-retained connections and Accept debts, destroys stack workers, and only then
-returns its own reservation. The external reservation is never reset.
-No reader WaitGroup is invented: ReadFrame's cancellation/check behavior is
+Two modeled Accept invocations use distinct call IDs. At most one is pending inside
+the stack, but a failed raw return clears accepting before raw deadline/Close cleanup
+and WaitGroup.Done. Hence multiple cleanup debts can coexist even though only one
+pending Accept is allowed. A successful Accept publishes an owned wrapper only while
+active, for a held port of a known attempt that is neither open nor closed, and with a
+free connection slot; it seals that attempt. A connection without such an attempt is
+closed, and the same call waits for the next one (`again`), because an error would end
+the service. The stack's TCP uniqueness and remote-IP semantics are not inferred from
+the wrapper's port-only check.
+
+A connection leaves the ownership map when its raw Close returned, with or without an
+error; its port stays with `tcp`. Closed flag, timer reset call and raw Close return are
+separate transitions. Both successful and erroneous raw Close returns complete the
+join; neither proves physical cleanup. Listener Close first closes admission, then
+completes shutdown, waits for all owned connections and Accept debts, destroys stack
+workers, and only then returns its own reservation. The external reservation is never
+reset. No reader WaitGroup is invented: ReadFrame's cancellation/check behavior is
 abstracted by Output, not modeled as a separately joined reader.
 
-Time advances once across fixed expiry; traffic never renews it. Deadline
-requests0/1/2 represent zero/at-expiry/beyond-expiry and clamp to fixed1.
-Actual capacities8sessions/8stacks/32workers/4096frames/1MiB are reduced to
-one retained port/connection,two call IDs,two frames/three units. This bounded
-instance is not a capacity-scaling or Go scheduling refinement.
+Time advances once across fixed expiry; traffic never renews it. After admission ended,
+time and TCPRelease no longer matter and stand still. Deadline requests0/1/2 represent
+zero/at-expiry/beyond-expiry and clamp to fixed1. Actual capacities8sessions/256ports/
+8stacks/32workers/24576frames/24MiB are reduced to one session and connection,two ports,
+two call IDs,two frames/three units. This bounded instance is not a capacity-scaling or
+Go scheduling refinement, and it proves no progress: that a dropped SYN is repeated and
+later admitted is TCP's part.
 
 Native correspondence: TestListenerMemoryConnectionsAndOwnedCleanup,
 TestListenerRejectsMalformedTuplesAndPortChurn,
 TestListenerAttemptAndAggregateBounds,
+TestListenerGivesPortsBack,
 TestListenerConfigurationSharedCapacityAndExpiry,
 TestListenerCloseRacesAcceptedIOAndDeadlines,
 TestListenerPendingReadCancellationAndAcceptCloseRace,
@@ -64,18 +79,11 @@ setter holding owner.mu and its interaction with Close is not refined by this
 atomic transition; native race tests remain required.
 
 
-Focused verification: an unseeded finite baseline and28semantic controls pass.
-Monotone independent safety monitors retain admission violations without
-storing irrelevant last-event history. First-sequence and ownership/accounting
-witnesses preserve the expected history; controls mutate the modeled
-implementation transitions, not these witnesses.
-
-Two initial attempts failed before usable checking: multiline UNCHANGED
-indentation caused a parse error; missing parentheses around a Boolean
-assignment left cancellation unconstrained. Both are retained. The first
-AcceptUnrecordedPort control expectation was too narrow: sealing an unknown
-port violates AttemptRetention before NoLateAdmission. The final expected
-property names that exact earlier safety breach; no invariant was removed or
-reordered. Final baseline and all28controls use identical final model bytes.
-This remains finite model evidence, not full repository acceptance or a proof
-of concrete gVisor implementation/physical cleanup.
+Focused verification: an unseeded finite baseline of 175401 distinct states and 36
+semantic controls pass. Monotone independent safety monitors retain admission
+violations without storing irrelevant last-event history. SpecOwned derives whose a
+port is from the connections, not from the port table; controls mutate the modeled
+implementation transitions, not these witnesses. Dropping an owner or accepting data
+of an unknown port violates AttemptRetention before NoLateAdmission, so the controls
+name that earlier breach. This remains finite model evidence, not full repository
+acceptance or a proof of concrete gVisor implementation/physical cleanup.

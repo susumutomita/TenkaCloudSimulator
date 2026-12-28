@@ -97,7 +97,7 @@ func TestPassiveBootDeadlineOriginalBoundAndIndependentParentExpiry(t *testing.T
 	}
 }
 
-func TestPassiveBootWindowRetainsListenerAttemptAndFrameBudgets(t *testing.T) {
+func TestPassiveBootWindowKeepsListenerSessionAndFrameBounds(t *testing.T) {
 	l, err := NewListenerUntil(context.Background(), listenConfig(), time.Now().Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -108,8 +108,8 @@ func TestPassiveBootWindowRetainsListenerAttemptAndFrameBudgets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := l.Inject(listenFrame(listenConfig(), 42000, 123, 2)); !errors.Is(err, ErrCapacity) {
-		t.Fatal("longer lifetime replenished retained attempts", err)
+	if err := l.Inject(listenFrame(listenConfig(), 42000, 123, 2)); err != nil || l.ports[42000] != nil {
+		t.Fatal("longer lifetime admitted more sessions at a time", err)
 	}
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
@@ -121,10 +121,10 @@ func TestPassiveBootWindowRetainsListenerAttemptAndFrameBudgets(t *testing.T) {
 	}
 	defer l.Close()
 	l.mu.Lock()
-	l.packets = maxFrames
+	l.window, l.packets = time.Now(), maxListenerFrames
 	l.mu.Unlock()
-	if err := l.Inject(listenFrame(listenConfig(), 41000, 123, 2)); !errors.Is(err, ErrCapacity) {
-		t.Fatal("longer lifetime bypassed cumulative frame budget", err)
+	if err := l.Inject(listenFrame(listenConfig(), 41000, 123, 2)); err != nil || l.ports[41000] != nil {
+		t.Fatal("longer lifetime bypassed the frame budget of a window", err)
 	}
 }
 

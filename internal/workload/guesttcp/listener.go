@@ -23,7 +23,19 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
-const maxListenerSessions = 8
+const (
+	maxListenerSessions = 8   // Connections and unfinished handshakes at a time.
+	maxListenerPorts    = 256 // The same with the closed ones that TCP has not let go.
+	// A new SYN is delivered on another goroutine, so its port is taken before
+	// the stack knows it.
+	listenerPortSettle = time.Second
+
+	// At most this many frames/bytes pass in each fixed listenerBudgetWindow. Two
+	// windows fit in one window of a persistent attachment, whose excess ends it.
+	maxListenerFrames    = 24576
+	maxListenerBytes     = 24 << 20
+	listenerBudgetWindow = time.Minute
+)
 
 // ListenConfig is immutable trusted configuration for one passive service and
 // one peer. Unlike Config.Port, LocalPort is the listening service's port.
@@ -35,25 +47,33 @@ type ListenConfig struct {
 	LocalPort         uint16
 }
 
+// listenerAttempt is one connection attempt from a source port of the peer.
 type listenerAttempt struct {
 	sequence uint32
-	sealed   bool
+	since    time.Time
+	sealed   bool  // The peer went on after its SYN.
+	open     bool  // Accepted, and its owner has not finished Close.
+	closed   bool  // Its owner began Close.
+	hops     uint8 // Hop limit of the answers, 0 for the default.
 }
 
 // Listener is a concrete passive gVisor stack, not an OS listener. Only bounded
 // IPv4/TCP frames for the configured pair are accepted. It has no host socket,
 // dialer, default route, DNS, forwarding, ARP handling or production attachment.
-// Its eight stack slots and 32-worker budget are shared with Engine. Eight
-// retained source-port attempts bound half-open, pending and accepted sessions;
-// closed ports are not reusable. A fresh SYN after a handshake/abort is rejected,
-// even on a previously used port. The listening backlog is explicitly eight.
+// Its eight stack slots and 32-worker budget are shared with Engine. At most eight
+// half-open, pending and accepted sessions exist at a time. A source port is used
+// again only when its connection was closed and the stack holds no endpoint of it.
+// A SYN beyond that is dropped, as by a full backlog, so the peer's TCP repeats it.
+// The listening backlog is explicitly eight.
 //
-// All input/output shares 4096 frames/1 MiB, a 16-frame queue, 16-KiB TCP buffers
-// per endpoint and an absolute ten-second default lifetime. NewListenerUntil
-// explicitly admits a fixed boot-service window of at most MaxPassiveLifetime.
-// An earlier parent deadline always wins; no traffic extends either deadline.
-// Invalid frames and exhausted budgets terminate admission. Only one Accept may
-// be pending. The caller owns application goroutines, which must remain bounded.
+// All input/output shares 24576 frames/24 MiB per one-minute window, a 16-frame
+// queue, 16-KiB TCP buffers per endpoint and an absolute ten-second default
+// lifetime. NewListenerUntil explicitly admits a fixed boot-service window of at
+// most MaxPassiveLifetime. An earlier parent deadline always wins; no traffic
+// extends either deadline. Frames beyond a window's budget are dropped. An invalid
+// frame terminates admission; a valid one without an admitted port is dropped,
+// because it can be the late end of a closed connection. Only one Accept may be
+// pending. The caller owns application goroutines, which must remain bounded.
 //
 // Inject/ReadFrame validate wire tuples, not physical identity or provider policy.
 // Returned frames are not dispatch permits. The future physical owner must fence
@@ -70,13 +90,14 @@ type Listener struct {
 	stack         *stack.Stack
 	link          *channel.Endpoint
 	listener      *gonet.TCPListener
+	passive       stack.TransportEndpoint // of listener
 	workers       int
 	reserved      bool
 	closed        bool
 	accepting     bool
-	ports         map[uint16]listenerAttempt
-	connections   map[*listenerConnection]struct{}
-	hops          map[uint16]uint8 // Hop limit of the answers, by peer port.
+	ports         map[uint16]*listenerAttempt
+	connections   map[*listenerConnection]struct{} // whose Close has not returned
+	window        time.Time                        // Start of the budget window that packets and size belong to.
 	packets, size int
 }
 
@@ -88,9 +109,9 @@ func NewListener(parent context.Context, c ListenConfig) (*Listener, error) {
 
 // NewListenerUntil explicitly admits a passive boot service until the trusted
 // owner's original absolute deadline, no more than MaxPassiveLifetime away.
-// The eight lifetime attempts and all cumulative quotas are unchanged, not
-// replenished over the longer window. This does not establish owner authority,
-// whole-boot success or a persistent, automatically renewed network service.
+// The bounds on sessions and on each budget window are the same as for a short one.
+// This does not establish owner authority, whole-boot success or a persistent,
+// automatically renewed network service.
 func NewListenerUntil(parent context.Context, c ListenConfig, deadline time.Time) (*Listener, error) {
 	return newListener(parent, c, deadline)
 }
@@ -119,7 +140,7 @@ func newListener(parent context.Context, c ListenConfig, deadline time.Time) (*L
 	workerBudget.Unlock()
 	ctx, cancel := context.WithDeadline(parent, expires)
 	l := &Listener{config: c, parent: parent, ctx: ctx, cancel: cancel, expires: expires,
-		workers: workers, reserved: true, ports: make(map[uint16]listenerAttempt), connections: make(map[*listenerConnection]struct{}), hops: make(map[uint16]uint8)}
+		workers: workers, reserved: true, ports: make(map[uint16]*listenerAttempt), connections: make(map[*listenerConnection]struct{})}
 	l.stack = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{arp.NewProtocol, ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
 	l.link = channel.New(queueSize, guestnet.MaxFrameBytes, tcpip.LinkAddress(string(c.LocalMAC[:])))
 	if runtime.GOMAXPROCS(0) != workers {
@@ -135,6 +156,14 @@ func newListener(parent context.Context, c ListenConfig, deadline time.Time) (*L
 	}
 	if err := l.stack.SetTransportProtocolOption(tcp.ProtocolNumber, &tcpip.TCPReceiveBufferSizeRangeOption{Min: 4096, Default: 16384, Max: 16384}); err != nil {
 		return fail(err)
+	}
+	// Both ends are in memory and in order, so no old segment is under way for long.
+	// A closed connection of a silent peer has to give its port back too.
+	timeWait, linger, retries := tcpip.TCPTimeWaitTimeoutOption(time.Second), tcpip.TCPLingerTimeoutOption(5*time.Second), tcpip.TCPMaxRetriesOption(8)
+	for _, option := range []tcpip.SettableTransportProtocolOption{&timeWait, &linger, &retries} {
+		if err := l.stack.SetTransportProtocolOption(tcp.ProtocolNumber, option); err != nil {
+			return fail(err)
+		}
 	}
 	if err := l.stack.CreateNIC(1, ethernet.New(l.link)); err != nil {
 		return fail(err)
@@ -167,6 +196,7 @@ func newListener(parent context.Context, c ListenConfig, deadline time.Time) (*L
 		return fail(err)
 	}
 	// gonet.ListenTCP uses backlog 4096; use its endpoint adapter instead.
+	l.passive, _ = ep.(stack.TransportEndpoint)
 	l.listener = gonet.NewTCPListener(l.stack, &queue, ep)
 	if !l.activeLocked() {
 		_ = l.Close()
@@ -198,36 +228,45 @@ func (l *Listener) Accept() (net.Conn, error) {
 	l.accepting = true
 	l.accepts.Add(1)
 	l.mu.Unlock()
-	raw, err := l.listener.Accept()
-	l.mu.Lock()
-	l.accepting = false
-	if err == nil {
-		remote, ok := raw.RemoteAddr().(*net.TCPAddr)
-		if !l.activeLocked() || !ok || remote.Port < 1 || remote.Port > 65535 {
-			err = ErrClosed
-		} else if len(l.connections) >= maxListenerSessions {
-			l.cancel()
-			err = ErrCapacity
-		} else if _, ok := l.ports[uint16(remote.Port)]; !ok {
-			err = ErrConfig
-		} else {
-			attempt := l.ports[uint16(remote.Port)]
-			attempt.sealed = true
-			l.ports[uint16(remote.Port)] = attempt
-			conn := &listenerConnection{raw: raw, owner: l}
-			l.connections[conn] = struct{}{}
-			l.mu.Unlock()
-			l.accepts.Done()
+	defer l.accepts.Done()
+	for {
+		raw, err := l.listener.Accept()
+		l.mu.Lock()
+		conn, err := l.registerLocked(raw, err)
+		l.accepting = conn == nil && err == nil
+		l.mu.Unlock()
+		if conn != nil {
 			return conn, nil
 		}
+		if raw != nil {
+			_ = raw.SetDeadline(time.Time{})
+			_ = raw.Close()
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
-	l.mu.Unlock()
-	if raw != nil {
-		_ = raw.SetDeadline(time.Time{})
-		_ = raw.Close()
+}
+
+// registerLocked owns an accepted connection. Without a connection or an error the
+// caller must close raw and wait for the next one: a service ends with its Accept.
+func (l *Listener) registerLocked(raw net.Conn, err error) (*listenerConnection, error) {
+	if err != nil {
+		return nil, err
 	}
-	l.accepts.Done()
-	return nil, err
+	remote, ok := raw.RemoteAddr().(*net.TCPAddr)
+	if !l.activeLocked() || !ok || remote.Port < 1 || remote.Port > 65535 {
+		return nil, ErrClosed
+	}
+	port := uint16(remote.Port)
+	attempt := l.ports[port]
+	if attempt == nil || attempt.open || attempt.closed || !l.heldLocked(port, attempt) || len(l.connections) >= maxListenerSessions {
+		return nil, nil
+	}
+	attempt.sealed, attempt.open = true, true
+	conn := &listenerConnection{raw: raw, owner: l, attempt: attempt}
+	l.connections[conn] = struct{}{}
+	return conn, nil
 }
 
 func (l *Listener) Addr() net.Addr {
@@ -247,8 +286,12 @@ func (l *Listener) Lifetime() context.Context {
 	return l.ctx
 }
 
+// accountLocked charges one frame, or reports that the window has no room for it.
 func (l *Listener) accountLocked(n int) bool {
-	if n < guestnet.MinFrameBytes || n > guestnet.MaxFrameBytes || l.packets >= maxFrames || l.size > maxBytes-n {
+	if now := time.Now(); !now.Before(l.window.Add(listenerBudgetWindow)) {
+		l.window, l.packets, l.size = now, 0, 0
+	}
+	if l.packets >= maxListenerFrames || l.size > maxListenerBytes-n {
 		return false
 	}
 	l.packets++
@@ -256,9 +299,44 @@ func (l *Listener) accountLocked(n int) bool {
 	return true
 }
 
+// heldLocked reports whether a port still belongs to its last attempt.
+func (l *Listener) heldLocked(port uint16, attempt *listenerAttempt) bool {
+	if attempt.open || time.Since(attempt.since) < listenerPortSettle {
+		return true
+	}
+	found := l.stack.FindTransportEndpoint(ipv4.ProtocolNumber, tcp.ProtocolNumber, stack.TransportEndpointID{
+		LocalPort: l.config.LocalPort, LocalAddress: tcpip.AddrFrom4(l.config.LocalIP.As4()),
+		RemotePort: port, RemoteAddress: tcpip.AddrFrom4(l.config.PeerIP.As4())}, 1)
+	return found != nil && found != l.passive
+}
+
+// admitLocked gives a source port to a new attempt if it is free and fewer than
+// eight others are in use.
+func (l *Listener) admitLocked(port uint16, sequence uint32) bool {
+	if attempt := l.ports[port]; attempt != nil && l.heldLocked(port, attempt) {
+		return false
+	}
+	delete(l.ports, port)
+	sessions := 0
+	for other, attempt := range l.ports {
+		// A free port stays known while there is room: the stack resets a connection
+		// that it no longer has, and a dropped frame would let the peer wait instead.
+		if held := l.heldLocked(other, attempt); held && !attempt.closed {
+			sessions++
+		} else if !held && len(l.ports) >= maxListenerPorts {
+			delete(l.ports, other)
+		}
+	}
+	if sessions >= maxListenerSessions || len(l.ports) >= maxListenerPorts {
+		return false
+	}
+	l.ports[port] = &listenerAttempt{sequence: sequence, since: time.Now()}
+	return true
+}
+
 // Inject copies an admissible frame before passing it to the TCP implementation.
-// The first packet on a new source port must be a payload-free SYN. Retained
-// attempt records reject source-port reuse, including after connection close.
+// The first packet on a new source port must be a payload-free SYN. A frame that no
+// admitted attempt can use is dropped without an error; see Listener.
 func (l *Listener) Inject(frame []byte) error {
 	if l == nil {
 		return ErrClosed
@@ -269,8 +347,11 @@ func (l *Listener) Inject(frame []byte) error {
 		return ErrClosed
 	}
 	fail := func(err error) error { l.cancel(); return err }
-	if !l.accountLocked(len(frame)) {
+	if len(frame) < guestnet.MinFrameBytes || len(frame) > guestnet.MaxFrameBytes {
 		return fail(ErrCapacity)
+	}
+	if !l.accountLocked(len(frame)) {
+		return nil
 	}
 	p, err := guestnet.ParseTCPFrame(frame)
 	if err != nil {
@@ -280,23 +361,19 @@ func (l *Listener) Inject(frame []byte) error {
 	if p.SourceMAC != c.PeerMAC || p.DestinationMAC != c.LocalMAC || p.SourceIP != c.PeerIP || p.DestinationIP != c.LocalIP || p.DestinationPort != c.LocalPort {
 		return fail(guestnet.ErrPacket)
 	}
-	attempt, seen := l.ports[p.SourcePort]
+	attempt := l.ports[p.SourcePort]
 	if p.Flags&2 != 0 {
-		if p.Flags&(1|4|16) != 0 || p.PayloadLength != 0 || seen && (attempt.sealed || attempt.sequence != p.Sequence) {
+		if p.Flags&(1|4|16) != 0 || p.PayloadLength != 0 {
 			return fail(guestnet.ErrPacket)
 		}
-		if !seen {
-			if len(l.ports) >= maxListenerSessions {
-				return fail(ErrCapacity)
-			}
-			l.ports[p.SourcePort] = listenerAttempt{sequence: p.Sequence}
+		repeated := attempt != nil && !attempt.sealed && attempt.sequence == p.Sequence
+		if !repeated && !l.admitLocked(p.SourcePort, p.Sequence) {
+			return nil
 		}
+	} else if attempt == nil {
+		return nil
 	} else {
-		if !seen {
-			return fail(guestnet.ErrPacket)
-		}
 		attempt.sealed = true
-		l.ports[p.SourcePort] = attempt
 	}
 	pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(append([]byte(nil), frame...))})
 	l.link.InjectInbound(0, pkt)
@@ -318,33 +395,47 @@ func (l *Listener) ReadFrame(ctx context.Context) ([]byte, error) {
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 	defer cancel()
-	pkt := l.link.ReadContext(call)
-	if pkt == nil {
-		return nil, ErrClosed
+	for {
+		pkt := l.link.ReadContext(call)
+		if pkt == nil {
+			return nil, ErrClosed
+		}
+		frame, err := l.output(ctx, pkt)
+		pkt.DecRef()
+		if frame != nil || err != nil {
+			return frame, err
+		}
 	}
-	defer pkt.DecRef()
+}
+
+// output checks and copies one frame of the stack. It returns nothing for a frame
+// beyond the budget and for one whose port was given back, which the peer's TCP
+// treats as lost.
+func (l *Listener) output(ctx context.Context, pkt *stack.PacketBuffer) ([]byte, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.activeLocked() || ctx.Err() != nil {
 		return nil, ErrClosed
 	}
 	if !l.accountLocked(pkt.Size()) {
-		l.cancel()
-		return nil, ErrCapacity
+		return nil, nil
 	}
 	view := pkt.ToView()
 	defer view.Release()
 	frame := append([]byte(nil), view.AsSlice()...)
 	p, err := guestnet.ParseTCPFrame(frame)
 	c := l.config
-	_, admitted := l.ports[p.DestinationPort]
-	if err != nil || !admitted || p.SourceMAC != c.LocalMAC || p.DestinationMAC != c.PeerMAC || p.SourceIP != c.LocalIP || p.DestinationIP != c.PeerIP || p.SourcePort != c.LocalPort {
+	if err != nil || p.SourceMAC != c.LocalMAC || p.DestinationMAC != c.PeerMAC || p.SourceIP != c.LocalIP || p.DestinationIP != c.PeerIP || p.SourcePort != c.LocalPort {
 		l.cancel()
 		return nil, guestnet.ErrPacket
 	}
-	if hops := l.hops[p.DestinationPort]; hops != 0 {
+	attempt := l.ports[p.DestinationPort]
+	if attempt == nil {
+		return nil, nil
+	}
+	if attempt.hops != 0 {
 		ip := header.IPv4(frame[header.EthernetMinimumSize:])
-		ip.SetTTL(hops)
+		ip.SetTTL(attempt.hops)
 		ip.SetChecksum(0)
 		ip.SetChecksum(^ip.CalculateChecksum())
 	}
@@ -397,11 +488,11 @@ func (l *Listener) Close() error {
 }
 
 type listenerConnection struct {
-	raw    net.Conn
-	owner  *Listener
-	once   sync.Once
-	closed bool // guarded by owner.mu
-	err    error
+	raw     net.Conn
+	owner   *Listener
+	attempt *listenerAttempt // guarded by owner.mu
+	once    sync.Once
+	err     error
 }
 
 // SetHopLimit is for a service whose answers must not travel past a number of
@@ -409,9 +500,7 @@ type listenerConnection struct {
 func (c *listenerConnection) SetHopLimit(hops uint8) {
 	c.owner.mu.Lock()
 	defer c.owner.mu.Unlock()
-	if peer, ok := c.raw.RemoteAddr().(*net.TCPAddr); ok {
-		c.owner.hops[uint16(peer.Port)] = hops
-	}
+	c.attempt.hops = hops
 }
 
 func (c *listenerConnection) Read(p []byte) (int, error)  { return c.raw.Read(p) }
@@ -421,10 +510,15 @@ func (c *listenerConnection) RemoteAddr() net.Addr        { return c.raw.RemoteA
 func (c *listenerConnection) Close() error {
 	c.once.Do(func() {
 		c.owner.mu.Lock()
-		c.closed = true
+		c.attempt.closed = true
 		c.owner.mu.Unlock()
 		_ = c.raw.SetDeadline(time.Time{})
 		c.err = c.raw.Close()
+		// Only now is the slot free. Listener.Close waits for a Close under way.
+		c.owner.mu.Lock()
+		c.attempt.open = false
+		delete(c.owner.connections, c)
+		c.owner.mu.Unlock()
 	})
 	return c.err
 }
@@ -440,7 +534,7 @@ func (c *listenerConnection) SetWriteDeadline(t time.Time) error {
 func (c *listenerConnection) setDeadline(t time.Time, set func(time.Time) error) error {
 	c.owner.mu.Lock()
 	defer c.owner.mu.Unlock()
-	if c.closed || !c.owner.activeLocked() {
+	if c.attempt.closed || !c.owner.activeLocked() {
 		return ErrClosed
 	}
 	if t.IsZero() || t.After(c.owner.expires) {

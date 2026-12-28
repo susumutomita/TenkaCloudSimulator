@@ -68,8 +68,10 @@ shares an attachment budget of 65536 frames and 64 MiB per fixed one-minute
 window. Exceeding a window's budget ends the attachment; the next window starts
 fresh, so a long attachment is not limited by its total traffic. The registry,
 Engine and passive service retain their independent budgets. No counter resets
-when a probe closes. An IMDS service retains its existing eight lifetime TCP
-attempts and token namespace; this multiplexer does not replenish either.
+when a probe closes. An IMDS service serves eight TCP sessions at a time and
+24576 frames and 24 MiB per minute. It drops what is beyond that, so that the
+programs of a guest cannot end the attachment with their requests. This
+multiplexer changes neither these bounds nor the token namespace.
 
 ## Compatibility and remaining integration
 

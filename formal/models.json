@@ -14939,6 +14939,7 @@
       "config": "formal/ListenerLifecycle.cfg",
       "properties": [
         "AttemptRetention",
+        "SessionBound",
         "OwnerRetention",
         "OnePendingAccept",
         "BudgetAccounting",
@@ -14957,14 +14958,14 @@
         "go.mod",
         "go.sum"
       ],
-      "bounds": "One constructed listener, one fixed external worker reservation, two lifetime Accept calls, one retained connection/port capacity, two source ports/sequences, two frames/three byte units, absolute deadline1; finite unseeded lifecycle.",
-      "limits": "Abstract local callback/packet contracts, not gVisor TCP/byte parser/physical authority proof. Runtime capacities8/32/4096/1MiB not arithmetic-refined. Construction failures/global cross-instance reservation races and ReadFrame context cancellation internals excluded; no invented reader join. Accepted raw close return may be error and does not prove physical cleanup.",
+      "bounds": "One constructed listener, one fixed external worker reservation, two Accept calls that own at most one connection each, one session at a time, two source ports with a first and one other sequence number, two frames/three byte units per budget window with any number of windows, absolute deadline1; finite unseeded lifecycle.",
+      "limits": "Abstract local callback/packet contracts, not gVisor TCP/byte parser/physical authority proof. Runtime capacities8sessions/256ports/8stacks/32workers/24576frames/24MiB per minute not arithmetic-refined. When TCP lets a port go is an arbitrary event, not derived from its timers. Construction failures/global cross-instance reservation races and ReadFrame context cancellation internals excluded; no invented reader join. Accepted raw close return may be error and does not prove physical cleanup. Safety only: that a dropped SYN is repeated and later admitted is not proved.",
       "mutants": [
         {
           "id": "ParallelAccept",
           "edits": [
             {
-              "old": "/\\ Active /\\ Pending = {} /\\ calls[j] = \"unused\"",
+              "old": "/\\ Active /\\ Accepting = {} /\\ calls[j] = \"unused\"",
               "new": "/\\ Active /\\ calls[j] = \"unused\"",
               "count": 1
             }
@@ -14975,8 +14976,8 @@
           "id": "LateAcceptStart",
           "edits": [
             {
-              "old": "/\\ Active /\\ Pending = {} /\\ calls[j] = \"unused\"",
-              "new": "/\\ phase = \"ready\" /\\ Pending = {} /\\ calls[j] = \"unused\"",
+              "old": "/\\ Active /\\ Accepting = {} /\\ calls[j] = \"unused\"",
+              "new": "/\\ phase = \"ready\" /\\ Accepting = {} /\\ calls[j] = \"unused\"",
               "count": 1
             }
           ],
@@ -14986,8 +14987,8 @@
           "id": "LateAcceptPublish",
           "edits": [
             {
-              "old": "ok == Active /\\ rawOK",
-              "new": "ok == rawOK",
+              "old": "ends == ~Active \\/ ~rawOK",
+              "new": "ends == ~rawOK",
               "count": 1
             }
           ],
@@ -14997,18 +14998,40 @@
           "id": "AcceptUnrecordedPort",
           "edits": [
             {
-              "old": "ok == Active /\\ rawOK /\\ p \\in attempts",
-              "new": "ok == Active /\\ rawOK",
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\notin open \\cup closed /\\ Cardinality(Owned) < 1",
               "count": 1
             }
           ],
           "expect_invariant": "AttemptRetention"
         },
         {
+          "id": "AcceptReleasedPort",
+          "edits": [
+            {
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Cardinality(Owned) < 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "AcceptSecondConnection",
+          "edits": [
+            {
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerRetention"
+        },
+        {
           "id": "ForgetAttempt",
           "edits": [
             {
-              "old": "attempts' = IF ok THEN attempts \\cup {p} ELSE attempts",
+              "old": "attempts' = IF new THEN attempts \\cup {p} ELSE attempts",
               "new": "attempts' = attempts",
               "count": 1
             }
@@ -15049,11 +15072,22 @@
           "expect_invariant": "BudgetAccounting"
         },
         {
+          "id": "IgnoreFrameBudget",
+          "edits": [
+            {
+              "old": "fits == ~oversized /\\ frames < 2 /\\ bytes+size <= 3",
+              "new": "fits == ~oversized /\\ bytes+size <= 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BudgetAccounting"
+        },
+        {
           "id": "AcceptBadSYNFlags",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-payload\",\"bad-tuple\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15063,8 +15097,8 @@
           "id": "AcceptSYNPayload",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-flags\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15074,8 +15108,8 @@
           "id": "AcceptBadTuple",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15085,8 +15119,8 @@
           "id": "AllowChangedSYN",
           "edits": [
             {
-              "old": "THEN p \\notin sealed /\\ sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
-              "new": "THEN p \\notin sealed",
+              "old": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed /\\ sequences[p] = Sequence(k)",
+              "new": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed",
               "count": 1
             }
           ],
@@ -15096,30 +15130,63 @@
           "id": "AllowSealedSYN",
           "edits": [
             {
-              "old": "THEN p \\notin sealed /\\ sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
-              "new": "THEN sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
+              "old": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed /\\ sequences[p] = Sequence(k)",
+              "new": "repeated == k # \"data\" /\\ p \\in attempts /\\ sequences[p] = Sequence(k)",
               "count": 1
             }
           ],
           "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "ReuseHeldPort",
+          "edits": [
+            {
+              "old": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p) /\\ Cardinality(Sessions \\ {p}) < 1",
+              "new": "fresh == k # \"data\" /\\ ~repeated /\\ Cardinality(Sessions \\ {p}) < 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "IgnoreOpenConnection",
+          "edits": [
+            {
+              "old": "Held(p) == p \\in tcp \\cup open",
+              "new": "Held(p) == p \\in tcp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttemptRetention"
+        },
+        {
+          "id": "IgnoreSessionBound",
+          "edits": [
+            {
+              "old": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p) /\\ Cardinality(Sessions \\ {p}) < 1",
+              "new": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SessionBound"
         },
         {
           "id": "UnrecordedData",
           "edits": [
             {
-              "old": "IF k = \"data\" THEN p \\in attempts",
-              "new": "IF k = \"data\" THEN TRUE",
+              "old": "(k = \"data\" /\\ p \\in attempts))",
+              "new": "k = \"data\")",
               "count": 1
             }
           ],
-          "expect_invariant": "NoLateAdmission"
+          "expect_invariant": "AttemptRetention"
         },
         {
           "id": "DestroyWithAcceptDebt",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Owned = {} /\\ ~destroyed",
               "count": 1
             }
           ],
@@ -15129,7 +15196,7 @@
           "id": "DestroyWithConnectionDebt",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
               "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ ~destroyed",
               "count": 1
             }
@@ -15140,8 +15207,41 @@
           "id": "DestroyBeforeShutdown",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "IgnoreRegisteredAcceptJoin",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Debts: calls[j] # \"registered\"} = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "IgnoreUnownedCloseJoin",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Debts: calls[j] # \"again\"} = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "ClosedFlagIsNotReturn",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ (\\A j \\in Owned: conns[j] # \"open\") /\\ ~destroyed",
               "count": 1
             }
           ],
@@ -15184,8 +15284,8 @@
           "id": "SkipConnectionTimer",
           "edits": [
             {
-              "old": "/\\ conns[j] = \"reset-attempted\"\n /\\ conns'",
-              "new": "/\\ conns[j] = \"closed-flag\"\n /\\ conns'",
+              "old": " /\\ conns[j] = \"reset-attempted\"\n /\\ conns'",
+              "new": " /\\ conns[j] = \"closed-flag\"\n /\\ conns'",
               "count": 1
             }
           ],
@@ -15203,11 +15303,22 @@
           "expect_invariant": "BoundedDeadline"
         },
         {
-          "id": "ForgetWrapperOnCloseError",
+          "id": "KeepWrapperOnCloseError",
           "edits": [
             {
-              "old": "IF error THEN \"returned-error\" ELSE \"returned-ok\"",
-              "new": "IF error THEN \"absent\" ELSE \"returned-ok\"",
+              "old": "![j] = \"returned\"]\n /\\ open'",
+              "new": "![j] = IF error THEN \"reset-attempted\" ELSE \"returned\"]\n /\\ open'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerRetention"
+        },
+        {
+          "id": "ForgetWrapperBeforeClose",
+          "edits": [
+            {
+              "old": "![j] = \"closed-flag\"] /\\ closed'",
+              "new": "![j] = \"returned\"] /\\ closed'",
               "count": 1
             }
           ],
@@ -15217,8 +15328,8 @@
           "id": "ForgetPortOnConnectionClose",
           "edits": [
             {
-              "old": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"]\n /\\ UNCHANGED <<phase,cancelled,now,attempts,sequences,firstSequences,sealed,everPorts,frames,bytes,\n                chargedFrames,chargedBytes,calls,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
-              "new": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ attempts' = {}\n /\\ UNCHANGED <<phase,cancelled,now,sequences,firstSequences,sealed,everPorts,frames,bytes,\n                chargedFrames,chargedBytes,calls,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "old": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ closed' = closed \\cup {port[j]}\n /\\ UNCHANGED <<phase,cancelled,now,attempts,sequences,firstSequences,sealed,tcp,open,frames,bytes,\n                chargedFrames,chargedBytes,calls,port,everConns,returnedConns,resetCalls,resetConns,\n                deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "new": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ closed' = closed \\cup {port[j]} /\\ attempts' = {}\n /\\ UNCHANGED <<phase,cancelled,now,sequences,firstSequences,sealed,tcp,open,frames,bytes,\n                chargedFrames,chargedBytes,calls,port,everConns,returnedConns,resetCalls,resetConns,\n                deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
               "count": 1
             }
           ],
@@ -15228,41 +15339,19 @@
           "id": "ResetBudgetOnClose",
           "edits": [
             {
-              "old": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,everPorts,frames,bytes,chargedFrames,\n                chargedBytes,calls,conns,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
-              "new": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE /\\ frames' = 0 /\\ bytes' = 0\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,everPorts,chargedFrames,\n                chargedBytes,calls,conns,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "old": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,tcp,open,closed,frames,bytes,chargedFrames,\n                chargedBytes,calls,conns,port,everConns,returnedConns,resetCalls,resetConns,deadlines,\n                shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "new": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE /\\ frames' = 0 /\\ bytes' = 0\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,tcp,open,closed,chargedFrames,\n                chargedBytes,calls,conns,port,everConns,returnedConns,resetCalls,resetConns,deadlines,\n                shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
               "count": 1
             }
           ],
           "expect_invariant": "BudgetAccounting"
         },
         {
-          "id": "IgnoreRegisteredAcceptJoin",
-          "edits": [
-            {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Jobs: calls[j] \\in {\"pending\",\"cleanup\",\"reset-attempted\"}} = {} /\\ Owned = Returned /\\ ~destroyed",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "JoinBeforeDestroy"
-        },
-        {
-          "id": "ClosedFlagIsNotReturn",
-          "edits": [
-            {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ (\\A j \\in Owned: conns[j] # \"open\") /\\ ~destroyed",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "JoinBeforeDestroy"
-        },
-        {
           "id": "RewriteFirstSequence",
           "edits": [
             {
-              "old": "sequences' = IF ok /\\ p \\notin attempts THEN [sequences EXCEPT ![p] = IF k = \"syn\" THEN 1 ELSE 2] ELSE sequences",
-              "new": "sequences' = IF ok THEN [sequences EXCEPT ![p] = 2] ELSE sequences",
+              "old": "sequences' = IF new THEN [sequences EXCEPT ![p] = 1] ELSE sequences\n",
+              "new": "sequences' = IF new THEN [sequences EXCEPT ![p] = 1] ELSE IF ok THEN [sequences EXCEPT ![p] = 2] ELSE sequences\n",
               "count": 1
             }
           ],
