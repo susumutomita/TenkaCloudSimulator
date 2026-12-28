@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -90,6 +91,16 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		s.tokens[token], s.issued = expires, append(s.issued, token)
+		if len(s.issued) > metadataTokens {
+			now := time.Now()
+			s.issued = slices.DeleteFunc(s.issued, func(t string) bool {
+				ended := !now.Before(s.tokens[t])
+				if ended {
+					delete(s.tokens, t)
+				}
+				return ended
+			})
+		}
 		if len(s.issued) > metadataTokens {
 			// A client that still has the oldest token gets a 401 and asks again.
 			delete(s.tokens, s.issued[0])

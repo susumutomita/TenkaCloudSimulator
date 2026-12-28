@@ -214,8 +214,11 @@ simulator answers it for the [role of the instance](../../docs/ec2-instance-role
 The limits follow from that:
 
 - The recording has no AWS and no instance metadata. A script that stops at a call to
-  AWS is recorded up to there, so it must fetch from the Internet before that call. One
-  that stops for another reason, such as a request to the metadata, is not recorded.
+  AWS is recorded up to there, so it must fetch from the Internet before that call. The
+  log then has a line with `RECORDER-AWS` and the name of the service: check that it is
+  the last call you expect. A script that goes on after a failed call and then stops
+  for another reason can look the same. A script that never called AWS and stops, for
+  example at a request to the metadata, is not recorded.
 - The bundle fits the parameters it was recorded with. A UserData that clones
   `main` gets the commit of the day of the recording.
 - Only the start script is recorded. A program that a container downloads when it

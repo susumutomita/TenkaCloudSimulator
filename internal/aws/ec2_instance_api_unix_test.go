@@ -151,18 +151,32 @@ func TestInstanceRoleReachesItsBucketFromTheGuest(t *testing.T) {
 }
 
 func TestMetadataTokensStayBounded(t *testing.T) {
-	service := &ec2MetadataService{ctx: context.Background(), tokens: map[string]time.Time{}}
-	last := ""
-	for i := range metadataTokens + 2 {
+	ctx, cancel := context.WithTimeout(t.Context(), 24*time.Hour)
+	defer cancel()
+	service := &ec2MetadataService{ctx: ctx, tokens: map[string]time.Time{}}
+	issue := func(ttl int) string {
 		r := httptest.NewRequest("PUT", "/latest/api/token", nil)
-		r.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", fmt.Sprint(21600-i)) // so the newest ends first
+		r.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", fmt.Sprint(ttl))
 		w := httptest.NewRecorder()
 		service.ServeHTTP(w, r)
 		token, _ := io.ReadAll(w.Body)
-		_, kept := service.tokens[string(token)]
-		if _, before := service.tokens[last]; w.Code != 200 || !kept || i > 0 && !before || len(service.tokens) > metadataTokens {
-			t.Fatal(i, w.Code, kept, before, len(service.tokens))
+		if _, kept := service.tokens[string(token)]; w.Code != 200 || !kept || len(service.tokens) > metadataTokens || len(service.issued) != len(service.tokens) {
+			t.Fatal(w.Code, kept, len(service.tokens), len(service.issued))
 		}
-		last = string(token)
+		return string(token)
+	}
+	kept := func(token string) bool { _, ok := service.tokens[token]; return ok }
+	oldest := issue(21600)
+	ended := issue(1)
+	last := ""
+	for i := range metadataTokens - 2 {
+		last = issue(21000 - i) // so the newest ends first
+	}
+	service.tokens[ended] = time.Now()
+	if issue(300); !kept(oldest) || kept(ended) {
+		t.Fatal("a live token went before one that has ended")
+	}
+	if issue(300); kept(oldest) || !kept(last) {
+		t.Fatal("the oldest token must go first")
 	}
 }
