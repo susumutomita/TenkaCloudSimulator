@@ -118,7 +118,7 @@ func (b *CanonicalSSMSessionBackend) OpenSessionChannel(ctx context.Context, tar
 		}
 	}
 	b.mu.Lock()
-	if b.closed || b.attempts[e] != prior || len(b.history) >= 8192 || (prior == nil && len(b.attempts) >= 1024) {
+	if b.closed || !b.current(e, target) || b.attempts[e] != prior || len(b.history) >= 8192 || (prior == nil && len(b.attempts) >= 1024) {
 		b.mu.Unlock()
 		stopOwner()
 		cancel()
@@ -231,6 +231,35 @@ func (b *CanonicalSSMSessionBackend) join(ctx context.Context, prior *canonicalS
 	}
 }
 
+// forget gives back the place of a sealed entry whose machine is gone for good, after
+// its last channel is closed and joined.
+func (b *CanonicalSSMSessionBackend) forget(ctx context.Context, e *ec2InstanceRuntimeEntry) error {
+	b.mu.Lock()
+	last := b.attempts[e]
+	b.mu.Unlock()
+	if last == nil {
+		return nil
+	}
+	select {
+	case <-last.done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	b.mu.Lock()
+	conn := last.conn
+	b.mu.Unlock()
+	if conn != nil {
+		if err := b.joined(ctx, last); err != nil {
+			return err
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.attempts, e)
+	b.history = slices.DeleteFunc(b.history, func(a *canonicalSessionAttempt) bool { return a == last })
+	return nil
+}
+
 // Close errors remain attached to the exact retained attempt; no failed close is
 // retried or converted into positive cleanup evidence. Reads discard output if
 // invalidation raced completion. In-flight writes may have partial effects.
@@ -284,34 +313,34 @@ func (b *CanonicalSSMSessionBackend) WaitCleanup(ctx context.Context) error {
 	b.mu.Unlock()
 	var result error
 	for _, a := range list {
-		select {
-		case <-a.done:
-		case <-ctx.Done():
-			return errors.Join(result, ctx.Err())
-		}
-		b.mu.Lock()
-		conn, driver, attemptErr := a.conn, a.driver, a.err
-		b.mu.Unlock()
-		if conn == nil {
-			if attemptErr != nil {
-				result = errors.Join(result, ErrEC2GuestAttachmentPending)
-			}
-			continue
-		}
-		select {
-		case <-conn.done:
-		case <-ctx.Done():
-			return errors.Join(result, ctx.Err())
-		}
-		result = errors.Join(result, conn.closeErr)
-		if driver != nil {
-			joined, ok := any(driver).(interface{ WaitCleanup(context.Context) error })
-			if !ok {
-				result = errors.Join(result, ErrEC2GuestAttachmentPending)
-			} else {
-				result = errors.Join(result, joined.WaitCleanup(ctx))
-			}
-		}
+		result = errors.Join(result, b.joined(ctx, a))
 	}
 	return result
+}
+
+// joined waits until the channel of an attempt is closed and its reader has stopped.
+func (b *CanonicalSSMSessionBackend) joined(ctx context.Context, a *canonicalSessionAttempt) error {
+	select {
+	case <-a.done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	b.mu.Lock()
+	conn, driver, attemptErr := a.conn, a.driver, a.err
+	b.mu.Unlock()
+	if conn == nil {
+		if attemptErr != nil {
+			return ErrEC2GuestAttachmentPending
+		}
+		return nil
+	}
+	select {
+	case <-conn.done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if driver == nil {
+		return conn.closeErr
+	}
+	return errors.Join(conn.closeErr, driver.WaitCleanup(ctx))
 }

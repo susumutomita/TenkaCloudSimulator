@@ -174,12 +174,16 @@ func (g *cloudShellGuest) Stop(ctx context.Context) error {
 		return fmt.Errorf("the machine of CloudShell still runs: %w", err)
 	}
 	g.runtime.mu.Lock()
-	backend := g.runtime.retained[id].backend
+	entry := g.runtime.retained[id]
+	backend := entry.backend
 	g.runtime.mu.Unlock()
 	if backend != nil && backend.Prepared() != nil {
 		if err := backend.Prepared().Discard(); err != nil {
 			return err
 		}
+	}
+	if err := g.sessions.forget(ctx, entry); err != nil {
+		return err
 	}
 	return g.runtime.forgetShells(ctx, id)
 }

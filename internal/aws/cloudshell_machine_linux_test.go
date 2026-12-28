@@ -2,11 +2,13 @@ package aws
 
 import (
 	"context"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestsession"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestvm"
 )
 
@@ -101,6 +103,23 @@ func TestCloudShellMachineIsNoInstanceAndLeavesNothing(t *testing.T) {
 		t.Fatal("ended before its stop")
 	default:
 	}
+	sessions.dial = func(context.Context, string, string) (net.Conn, error) {
+		host, guest := net.Pipe()
+		uuid := runtime.retained[id].backend.Prepared().Record().UUID
+		go func() {
+			defer guest.Close()
+			codec := guestsession.NewCodec(guest)
+			_ = codec.Write(guestsession.Frame{Kind: guestsession.Hello, Payload: []byte(uuid)})
+			if start, err := codec.Read(); err == nil {
+				_ = codec.Write(guestsession.Frame{Kind: guestsession.Ready, Session: start.Session})
+				_, _ = codec.Read()
+			}
+		}()
+		return host, nil
+	}
+	if _, err = machine.Open(ctx, 24, 80); err != nil || len(sessions.attempts) != 1 {
+		t.Fatal("no terminal", err)
+	}
 	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	if err = machine.Stop(short); err == nil {
@@ -118,6 +137,9 @@ func TestCloudShellMachineIsNoInstanceAndLeavesNothing(t *testing.T) {
 	<-machine.Ended()
 	if rows, directories := shellRemains(t, b); rows != 0 || len(directories) != 0 || runtime.reserved(id) {
 		t.Fatal("the machine left something", rows, directories)
+	}
+	if len(sessions.attempts) != 0 || len(sessions.history) != 0 {
+		t.Fatal("the machine still takes a place for terminals")
 	}
 }
 
