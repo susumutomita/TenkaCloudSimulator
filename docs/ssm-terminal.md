@@ -38,6 +38,8 @@ channel, so the Simulator serves one session per instance at a time:
 | Its page was closed or lost its connection | ends it and starts, at once for the same participant session, and 10 seconds later for another one. A connection that breaks without a close is noticed after at most 60 seconds |
 | `exit` in the shell, an expired sign-in, or a fault of the channel | starts |
 
+The shell is that of `root`. In AWS it is that of `ssm-user`, who may use `sudo`.
+
 A session lasts as long as the sign-in that opened it. When the guest does not
 confirm the end of a shell, the session is recorded as `failed` instead of
 `terminated`, and the relay ends the shell because its channel closed. A channel
@@ -46,10 +48,41 @@ that the Simulator could not close keeps the instance busy until it is closed.
 The browser explicitly starts or resumes a session. A one-time data-channel
 token is sent in the first WebSocket frame, never in the URL. The server verifies
 same-origin access and original participant identity before consuming it. Input,
-resize and output use a bounded Simulator-specific JSON WebSocket protocol. This
-is **not** compatible with the AWS `session-manager-plugin` or `ssmmessages`
-binary wire protocol. The native session control operations and browser-specific
-control route use the same session store and policy checks.
+resize and output use a bounded Simulator-specific JSON WebSocket protocol. The AWS
+CLI uses that of AWS ([below](#with-the-aws-cli)). Both use the same session store,
+policy checks and limits.
+
+## With the AWS CLI
+
+`aws ssm start-session --target <instance ID>` opens a shell with the unchanged AWS CLI
+and the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+of AWS. [CloudShell](cloudshell.md) has both, and needs no setting. On another computer,
+use the credentials of a role session, and name the host of the Simulator to the plugin,
+which otherwise connects only to names of AWS:
+
+```bash
+export AWS_ENDPOINT_URL=http://127.0.0.1:4566 AWS_SSM_PLUGIN_ADDITIONAL_STREAM_HOSTS=127.0.0.1
+aws ssm start-session --target i-0123456789abcdef0
+```
+
+- A signed `StartSession` or `ResumeSession` answers with the `StreamUrl`
+  `ws://<host of the request>/v1/data-channel/<session ID>?role=publish_subscribe`.
+- The plugin signs that request for `ssmmessages`. The role session must be the one that
+  started the session, and needs `ssmmessages:OpenDataChannel`. The token opens it once.
+  A plugin that does not sign is refused.
+- The messages are those of the
+  [published source of the plugin](https://github.com/aws/session-manager-plugin/tree/51c5a46755fc4c41e13e7fe30e0cc94008973c24/src).
+  After a broken connection the plugin resumes the session. As long as the shell runs,
+  no output is lost, repeated or put in another order. The same holds for what you typed,
+  but when you press a key while the connection is down, the plugin can end instead.
+- `exit` in the shell or `~.` ends the session.
+- Only the shell document works. Port forwarding, `AWS-StartInteractiveCommand`,
+  `AWS-StartSSHSession` and encryption with a KMS key do not.
+
+It was tried with version 1.2.936.0 of the plugin.
+
+## The terminal in the console
 
 The browser draws the output with [xterm.js](https://xtermjs.org/): colours, the cursor
 and full-screen programs work, and nothing in the output becomes HTML. A link in it does

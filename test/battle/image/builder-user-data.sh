@@ -181,6 +181,11 @@ REPO
     echo "guest-exec is filtered in this image release"; exit 1
   fi
   systemctl enable qemu-guest-agent || true
+  # AWS publishes the plugin outside of the repository. build_bundle.py has checked it.
+  curl -fsS -o /root/session-manager-plugin.rpm $RELAY/local/session-manager-plugin.rpm
+  rpm -i /root/session-manager-plugin.rpm
+  rm -f /root/session-manager-plugin.rpm
+  session-manager-plugin --version
   cat /usr/lib/udev/rules.d/*qemu-guest-agent* || true
   install_database
 

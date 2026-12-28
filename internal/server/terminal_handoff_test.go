@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -40,9 +41,10 @@ func signedTerminalHandoff(c aws.STSCredentials, body string) *http.Request {
 	return r
 }
 
-func terminalFixture(t *testing.T) (*Access, aws.STSCredentials, *bool) {
+func terminalFixture(t *testing.T) (*Access, aws.STSCredentials, *atomic.Bool) {
 	t.Helper()
-	valid := true
+	valid := new(atomic.Bool)
+	valid.Store(true)
 	a, e := NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := r.Context().Value(terminalScopeKey{}).(terminalScope); !ok {
 			w.WriteHeader(403)
@@ -54,7 +56,7 @@ func terminalFixture(t *testing.T) (*Access, aws.STSCredentials, *bool) {
 		t.Fatal(e)
 	}
 	c, e := a.sdk.Issue(aws.STSSessionRequest{Principal: "viewer", RoleARN: "arn:aws:iam::000000000000:role/viewer", RoleID: "original", SessionName: "terminal", Duration: 15 * time.Minute, Validate: func(context.Context) error {
-		if !valid {
+		if !valid.Load() {
 			return fmt.Errorf("revoked")
 		}
 		return nil
@@ -64,7 +66,7 @@ func terminalFixture(t *testing.T) (*Access, aws.STSCredentials, *bool) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	return a, c, &valid
+	return a, c, valid
 }
 func terminalCode(t *testing.T, a *Access, c aws.STSCredentials) string {
 	t.Helper()
@@ -109,7 +111,7 @@ func TestTerminalHandoffOneUseScopedAndRevoked(t *testing.T) {
 	if request("/").Code == 204 {
 		t.Fatal("generic authority widened")
 	}
-	*valid = false
+	valid.Store(false)
 	if request("/_simulator/v1/terminal-control").Code != 403 {
 		t.Fatal("role revocation ignored")
 	}

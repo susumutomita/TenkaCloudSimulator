@@ -88,7 +88,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
   参加者がコードで入るコンソールへのサインインは、[コードを発行したセッションが終わるまで](docs/console-sessions.md)続きます。
 - **CloudShell：** [ブラウザーで使うシェル](docs/cloudshell.md)。AWS CLI が、参加者のロールでサインイン済みです。
   仮想マシンの中で動くので、Battle ランタイムが必要です。
-- **Session Manager：** コンソールで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
+- **Session Manager：** コンソールか、`aws ssm start-session` と AWS のプラグインで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
   `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
   [仮想マシンの公開Webポートへの接続](docs/start.md#the-instance-and-its-public-ports)、

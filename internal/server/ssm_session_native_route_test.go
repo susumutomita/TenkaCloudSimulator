@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,16 +37,29 @@ func signedNativeSession(c aws.STSCredentials, target, body string) *http.Reques
 
 func signedJSON11Session(c aws.STSCredentials, service, target, body string) *http.Request {
 	r := httptest.NewRequest("POST", "http://127.0.0.1:4566/", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	r.Header.Set("X-Amz-Target", target)
+	signNative(r, c, service, "/", body)
+	return r
+}
+
+// signNative signs every header that r has. path is the canonical one.
+func signNative(r *http.Request, c aws.STSCredentials, service, path, body string) {
 	now := time.Now().UTC()
 	stamp := now.Format("20060102T150405Z")
-	r.Header.Set("Content-Type", "application/x-amz-json-1.1")
 	r.Header.Set("X-Amz-Date", stamp)
 	r.Header.Set("X-Amz-Security-Token", c.SessionToken)
-	r.Header.Set("X-Amz-Target", target)
-	names := "content-type;host;x-amz-date;x-amz-security-token;x-amz-target"
-	canonical := "content-type:application/x-amz-json-1.1\nhost:" + r.Host + "\nx-amz-date:" + stamp + "\nx-amz-security-token:" + c.SessionToken + "\nx-amz-target:" + target + "\n"
+	values := map[string]string{"host": r.Host}
+	for name := range r.Header {
+		values[strings.ToLower(name)] = r.Header.Get(name)
+	}
+	list, canonical := slices.Sorted(maps.Keys(values)), ""
+	for _, name := range list {
+		canonical += name + ":" + values[name] + "\n"
+	}
+	names := strings.Join(list, ";")
 	payload := sha256.Sum256([]byte(body))
-	digest := sha256.Sum256([]byte("POST\n/\n\n" + canonical + "\n" + names + "\n" + hex.EncodeToString(payload[:])))
+	digest := sha256.Sum256([]byte(r.Method + "\n" + path + "\n" + r.URL.RawQuery + "\n" + canonical + "\n" + names + "\n" + hex.EncodeToString(payload[:])))
 	scope := now.Format("20060102") + "/us-east-1/" + service + "/aws4_request"
 	mac := func(key []byte, value string) []byte {
 		h := hmac.New(sha256.New, key)
@@ -54,7 +69,6 @@ func signedJSON11Session(c aws.STSCredentials, service, target, body string) *ht
 	key := mac(mac(mac(mac([]byte("AWS4"+c.SecretAccessKey), now.Format("20060102")), "us-east-1"), service), "aws4_request")
 	sig := mac(key, "AWS4-HMAC-SHA256\n"+stamp+"\n"+scope+"\n"+hex.EncodeToString(digest[:]))
 	r.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", c.AccessKeyID, scope, names, sig))
-	return r
 }
 func TestTerminalNativeGatewayUsesVerifiedParticipant(t *testing.T) {
 	a, c, valid := terminalFixture(t)
@@ -79,12 +93,12 @@ func TestTerminalNativeGatewayUsesVerifiedParticipant(t *testing.T) {
 	if backend.calls != 1 || w.Code == 200 {
 		t.Fatalf("signed native dispatch did not reach refusing backend: calls=%d status=%d body=%s", backend.calls, w.Code, w.Body.String())
 	}
-	*valid = false
+	valid.Store(false)
 	w = request(signedNativeSession(c, "AmazonSSM.StartSession", `{"Target":"i-own"}`))
 	if w.Code != 403 || backend.calls != 1 {
 		t.Fatalf("revoked credential reached backend: %d calls=%d", w.Code, backend.calls)
 	}
-	*valid = true
+	valid.Store(true)
 	r = signedNativeSession(c, "AmazonSSM.StartSession", `{"Target":"i-own"}`)
 	r.Header.Set("X-Amz-Target", "AmazonSSM.TerminateSession")
 	w = request(r)

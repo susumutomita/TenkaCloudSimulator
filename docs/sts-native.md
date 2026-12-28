@@ -59,6 +59,11 @@ separate process, SQLite, endpoint, credential authority and host authorization.
 - Header-signed form POSTs at `/` for every
   [Elastic Load Balancing operation](elb.md) and every EC2 operation that the simulator
   serves, which the policy of the role session has to allow.
+- A header-signed GET of `/v1/data-channel/<session ID>?role=publish_subscribe` for
+  `ssmmessages`, which opens a WebSocket for the Session Manager plugin of AWS. Only the
+  role session that started the session may, with the one-use token of its answer and the
+  action `ssmmessages:OpenDataChannel`. A request with an `Origin` or with
+  the token of the Simulator is refused. See [the terminal with the AWS CLI](ssm-terminal.md#with-the-aws-cli).
 - Header-signed, path-style S3 requests that read, write, copy, list and delete
   objects, and some settings of a bucket. The policy of the role session has to
   allow each of them. See [native signed S3](design/native-s3-signed-role.md).
@@ -81,7 +86,7 @@ Unsigned payloads, presigned/query authentication of any request other than the
 `/mqtt` upgrade and the token above, other signing services, session policies/managed session
 policies, session tags, SourceIdentity, MFA, web identity and federation are not
 implemented. Unsupported fields fail instead of being ignored. AWS console
-federation and EC2/SSM shell sessions are not enabled by this work.
+federation is not enabled by this work.
 
 The server verifies the signature, body, timestamp, host, dispatch selectors and
 session token before accepting a request. A role's generation and current policy

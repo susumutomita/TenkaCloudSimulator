@@ -20,7 +20,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing", "ec2"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing", "ec2", dataChannelService}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -73,7 +73,7 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	}
 	forwarded := routes.delegated(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole)
 	routed := forwarded || routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
-	if r.URL.RawQuery != "" && parts[3] != "s3" && !forwarded && serviceSupported {
+	if r.URL.RawQuery != "" && parts[3] != "s3" && parts[3] != dataChannelService && !forwarded && serviceSupported {
 		return fail()
 	}
 	if parts[3] == "kms" && !forwarded && !kmsSignedDescribeRequest(r, parts[0]) {
@@ -117,7 +117,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	lambdaREST := s.service == "lambda"
 	// A native Lambda route keeps the existing function REST paths and limits.
 	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && !lambdaREST
-	query := ""
+	path, query := r.URL.EscapedPath(), ""
 	nativeS3 := s.service == "s3" && !routed
 	// signedS3Target checks the encoding of an object path itself.
 	if secret == "" || r.URL.RawPath != "" && s.service != "s3" || r.URL.User != nil {
@@ -149,6 +149,11 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		default:
 			return fail()
 		}
+	case s.service == dataChannelService:
+		if !dataChannelRequest(r) {
+			return fail()
+		}
+		path, query = signedTwice(path), dataChannelQuery
 	case (r.URL.Path != "/" && !handoff) || r.Method != "POST":
 		return fail()
 	case handoff:
@@ -278,7 +283,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	if supplied := r.Header.Get("X-Amz-Content-Sha256"); supplied != "" && supplied != payloadHash {
 		return fail()
 	}
-	expected := signatureMAC(s, secret, stamp, r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, names), payloadHash)
+	expected := signatureMAC(s, secret, stamp, r.Method, path, query, signedHeaderBlock(r, names), payloadHash)
 	provided, _ := hex.DecodeString(s.signature)
 	if !hmac.Equal(provided, expected) {
 		return fail()

@@ -27,6 +27,7 @@ const flowGuestUUID = "0123abcd-4567-89ab-cdef-0123456789ab"
 // acknowledge Resize, Exit on Close. It never runs a process.
 type flowBackend struct {
 	opened atomic.Int32
+	prompt string // what the shell prints first
 	closed chan struct{}
 }
 
@@ -50,6 +51,9 @@ func (b *flowBackend) OpenSessionChannel(ctx context.Context, _ aws.SSMSessionTa
 			switch f.Kind {
 			case guestsession.Start:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Ready, Session: f.Session})
+				if err == nil && b.prompt != "" {
+					err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: []byte(b.prompt)})
+				}
 			case guestsession.Input:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: append([]byte("echo:"), f.Payload...)})
 			case guestsession.Resize:

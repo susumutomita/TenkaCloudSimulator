@@ -48,6 +48,8 @@ type ssmLiveSession struct {
 	channelCancel  context.CancelFunc
 	attached       bool      // A browser or an SDK client holds the data channel.
 	detachedAt     time.Time // Since when nobody holds it.
+	stream         SSMDataStream
+	taking         chan ssmOutput // what the driver gives next; used under channelGate
 	state          string
 }
 type SSMSessionResponse struct {
@@ -113,7 +115,7 @@ func (s *SSMSessionStore) Start(r *http.Request, region, targetID, document stri
 		deadline = caller.identity.Expires
 	}
 	lifetime, cancel := context.WithDeadline(context.Background(), deadline)
-	entry := &ssmLiveSession{id: sid, region: region, owner: caller, target: target, cancelLifetime: cancel, deadline: deadline, state: "starting"}
+	entry := &ssmLiveSession{id: sid, region: region, owner: caller, target: target, cancelLifetime: cancel, deadline: deadline, stream: SSMDataStream{Held: make(chan struct{}, 1)}, state: "starting"}
 	if err = s.admit(entry); err != nil {
 		cancel()
 		return out, err
@@ -296,6 +298,11 @@ func (s *SSMSessionStore) OpenDataChannel(r *http.Request, id, token string) (*S
 	entry.attached = true
 	return &SSMSessionChannel{entry: entry, generation: entry.generation, ctx: channelCtx}, nil
 }
+
+// Context ends with the connection, with the session, and when a newer connection
+// replaces this one.
+func (c *SSMSessionChannel) Context() context.Context { return c.ctx }
+
 func (c *SSMSessionChannel) checked(action func(*guestsession.Driver) error) error {
 	e := c.entry
 	e.channelGate.RLock()
@@ -322,22 +329,44 @@ func (c *SSMSessionChannel) Resize(rows, cols uint16) error {
 	return c.checked(func(d *guestsession.Driver) error { return d.Resize(rows, cols) })
 }
 func (c *SSMSessionChannel) Next() ([]byte, error) {
-	var out []byte
+	var out ssmOutput
 	err := c.checked(func(d *guestsession.Driver) error {
-		var err error
-		out, err = d.Next(c.ctx)
+		e := c.entry
+		// The wait goes on when the connection ends. What arrives is for the next one.
+		if e.taking == nil {
+			taking := make(chan ssmOutput, 1)
+			go func() {
+				data, err := d.Next(context.Background())
+				taking <- ssmOutput{data, err}
+			}()
+			e.taking = taking
+		}
+		select {
+		case out = <-e.taking:
+		case <-c.ctx.Done():
+			return c.ctx.Err()
+		}
+		err := c.ctx.Err()
+		if err == nil {
+			err = e.owner.authorize(c.ctx, "ssmmessages:OpenDataChannel", sessionARN(e.region, e.id), e.owner.identity.UserID)
+		}
 		if err != nil {
+			e.taking <- out
 			return err
 		}
-		if err := c.ctx.Err(); err != nil {
-			return err
-		}
-		return c.entry.owner.authorize(c.ctx, "ssmmessages:OpenDataChannel", sessionARN(c.entry.region, c.entry.id), c.entry.owner.identity.UserID)
+		e.taking = nil
+		return out.err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	return out.data, nil
+}
+
+// ssmOutput is what the shell printed, or why nothing more comes.
+type ssmOutput struct {
+	data []byte
+	err  error
 }
 
 // Close detaches this consumer without terminating its retained guest PTY.

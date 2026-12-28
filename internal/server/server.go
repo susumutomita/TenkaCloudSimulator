@@ -715,6 +715,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			catalogEngine.ServeKubernetes(w, r)
 			return
 		}
+		if terminal, ok := options.terminalSessions.(*terminalHandler); ok && strings.HasPrefix(r.URL.Path, aws.DataChannelPath) {
+			terminal.serveDataChannel(w, r)
+			return
+		}
 		if !strings.HasPrefix(r.URL.Path, "/_simulator/") || strings.HasPrefix(r.URL.Path, provider.Prefix) {
 			registry.ServeHTTP(w, r)
 			return

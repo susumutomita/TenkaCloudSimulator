@@ -411,9 +411,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [as long as the session that issued the code](docs/console-sessions.md).
 - **CloudShell:** a [shell in the browser](docs/cloudshell.md) with an AWS CLI that is signed in
   with the participant's role. It runs in a virtual machine and needs the Battle runtime.
-- **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console. One
-  session at a time per machine; `StartSession` ends an earlier session whose page is gone, and is
-  refused with `TargetNotConnected` while its page is open.
+- **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console, or with
+  `aws ssm start-session` and the plugin of AWS. One session at a time per machine; `StartSession` ends
+  an earlier session whose page is gone, and is refused with `TargetNotConnected` while its page is open.
 - **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
   [EC2/VPC discovery and VPC create/delete](docs/ec2-read-discovery.md),
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
