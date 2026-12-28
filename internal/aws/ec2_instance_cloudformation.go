@@ -131,9 +131,11 @@ func stackInstancePermissions(record StackRecord, r StackResource, deleting bool
 }
 
 // StackUserData returns the decoded UserData of the one instance in a template,
-// with the parameters and functions resolved. It creates nothing.
+// with the parameters and functions resolved. It creates nothing. AWS::StackName is
+// the name that test/battle/exercise.py gives its stack, so that a recorded script
+// fetches the same addresses as the script that runs there.
 func StackUserData(template string, parameters map[string]string) ([]byte, error) {
-	record, err := compileStackWithResolvers("ap-northeast-1", "tc-user-data", template, parameters, "CAPABILITY_NAMED_IAM",
+	record, err := compileStackWithResolvers("ap-northeast-1", "exercise", template, parameters, "CAPABILITY_NAMED_IAM",
 		func(_ string, keys map[string]string) (map[string]string, error) {
 			values := map[string]string{}
 			for name, key := range keys {

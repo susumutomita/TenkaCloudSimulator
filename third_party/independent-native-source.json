@@ -46,7 +46,7 @@
     },
     {
       "path": "internal/aws/iam_roles.go",
-      "sha256": "9d1d111a49bcc450fba7dee62a8c2b17df6ed981c1e108650f9c6537cec1aeed",
+      "sha256": "c60f16928d9d042288af46dceaf0581fba92bdc5cbc1a8613a58172add13640d",
       "status": "accepted",
       "historicalManifest": "third_party/kumo-iam.json",
       "publicReferences": [

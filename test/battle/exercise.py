@@ -30,7 +30,7 @@ from botocore.config import Config  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 
 REGION = 'ap-northeast-1'
-STACK = 'exercise'
+STACK = 'exercise'  # aws.StackUserData resolves AWS::StackName to the same name.
 HOURS = 2
 
 

@@ -505,7 +505,7 @@ func iamSyncPolicy(ctx context.Context, tx *sql.Tx, name string) error {
 	if err != nil {
 		return err
 	}
-	p := core.Policy{Version: "2012-10-17"}
+	p := core.Policy{Version: "2012-10-17", Statement: core.Statements{}}
 	count := 0
 	for rows.Next() {
 		var data []byte
@@ -564,7 +564,7 @@ func iamSyncPolicy(ctx context.Context, tx *sql.Tx, name string) error {
 			return e
 		}
 	}
-	if len(p.Statement) == 0 {
+	if len(p.Statement) == 0 && p.Boundary == nil {
 		result, err := tx.ExecContext(ctx, "DELETE FROM identity_policies WHERE name=?", name)
 		if err != nil {
 			return err

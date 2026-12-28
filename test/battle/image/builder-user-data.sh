@@ -62,7 +62,7 @@ record_exercise() {
   (set -a; . /etc/tenkacloud/offline-web.env; AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none; set +a; cd /; exec bash /root/exercise.sh) ||
     { test -f /mnt/web/aws-called && echo "RECORDER-AWS the script stopped at its call to $(cat /mnt/web/aws-called)"; }
   rm -f /mnt/web/aws-called
-  find /var/cache/dnf -name '*.rpm' -exec cp -v {} /mnt/rpm/ \;
+  find /var/cache/dnf -name '*.rpm' -exec cp -v -t /mnt/rpm/ {} +
   if systemctl is-active -q docker; then
     docker image ls --digests
     docker ps -aq | xargs -r docker rm -f -v
@@ -153,7 +153,8 @@ REPO
   rm -rf /root/offline-download
   if [ -b $CARGO ]; then
     mount -o ro $CARGO /mnt
-    cp -v /mnt/rpm/*.rpm $OFFLINE/
+    # None, if the script installed nothing. With +, find fails when cp does.
+    find /mnt/rpm -name '*.rpm' -exec cp -v -t $OFFLINE/ {} +
     for state in docker containerd; do
       test ! -f /mnt/$state.tar || tar -C /var/lib --xattrs --xattrs-include='*' -xpf /mnt/$state.tar
     done
