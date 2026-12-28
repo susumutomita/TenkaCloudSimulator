@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source_revision": "97acccd99f947f4843f5f11621bb88f0d0a2e951",
+  "source_revision": "3c8ff1c709fb9a66d3597998bf3eca6e9767a7c4",
   "toolchain": "go1.26.11",
   "target": {
     "GOOS": "linux",
@@ -12,16 +12,16 @@
     "-trimpath",
     "-buildvcs=false"
   ],
-  "binary_sha256": "5bf449cd4bd83ce6639572593256a0555cb22334a09e5bb5f5dccdffdb46cdde",
-  "overlay_sha256": "7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2",
+  "binary_sha256": "fe2e96d15f47b91b2b11f9b07a78db47aac482ee2e2dbaff162621b3cb45f5bc",
+  "overlay_sha256": "e74268e5bcfce970ff938e84fa99d49e5977418460c7b25b7be4705f433fc934",
   "source_sha256": {
     "LICENSE": "1476f81dd9aa0aa3ec6589fd3eaf509fc1b584c0e1f581589735dc609aa7db81",
     "test/battle/image/session-relay.mod": "45ca3311750b5abaffdca174b483da2b7047834e85b582830badb1e7574f4d56",
     "test/battle/image/session-relay.sum": "e68499d806de877a1535ae951b3cb1a6aa1162587459eb9aa63d89f5467a4c3b",
     "guest/ssm-relay/io_linux.go": "29fcd56b40be83ea90ba1fcf782b399f27d0d97ed6194b52fa367757c0e5cf6f",
-    "guest/ssm-relay/main_linux.go": "ae7781748df76fd80a2aa445de55a9034e0a3b1f6b4da576eaf1f61e12e7493e",
-    "guest/ssm-relay/tenkacloud-session-relay.service": "2b1f22e662cf42c51f3423dd3052a8f13fdcb6a7156b0274da3962d69d5c4bf0",
-    "internal/workload/guestsession/driver.go": "bea1c39adf9e58479c78f4686f6685aac73603f2a29125af955385a0b684eb93",
+    "guest/ssm-relay/main_linux.go": "b0c7de7c657f12727b118ba4e0258b6c1fb2ff7da93fe31613a6ac9ff870f86e",
+    "guest/ssm-relay/tenkacloud-session-relay.service": "3290d8d8235c61be57a661a5f6f6b30207dece5258fa873085e0517200c29957",
+    "internal/workload/guestsession/driver.go": "05774236adb33e7625431ae32996766cb5059b0bbbe0b4fbb6089892651b0fd0",
     "internal/workload/guestsession/protocol.go": "41bbfc2a1a77799d995b22cd4670d5b7df94e8f656636b6985c9fbbaec7057d5",
     "scripts/guest-image/session-overlay.py": "175a66c5441d2e574816be5fc8b3600a3c69fd42cd0b49bd4b9e8523b510b7fc"
   },

@@ -6,7 +6,7 @@
 # Set these three values for the image release and relay overlay being built:
 RELAY=http://10.0.2.2:8099   # repo_relay.py on the builder host, reached through QEMU user networking
 GUID=707b7dfd96f868bd1650473d34d918a106283766d54260bc446abe9beefb6523   # mirror.list GUID of AL2023 2023.12.20261112
-OVERLAY_SHA256=7f557caae269cc006d9ca82af4c8948b8c6b949e569bae4c9dc658979f6159f2   # session-overlay.py receipt
+OVERLAY_SHA256=e74268e5bcfce970ff938e84fa99d49e5977418460c7b25b7be4705f433fc934   # session-overlay.py receipt
 CARGO=/dev/vdc   # build_bundle.py --exercise adds this disk: empty in a first boot, filled in the second
 WEB=/var/local/tenkacloud-offline-web
 

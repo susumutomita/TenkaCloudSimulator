@@ -86,7 +86,7 @@ func TestSessionNextStartOnTheSameInstance(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, r, b := memorySessionFixture(t)
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
 			defer cancel()
 			r = r.WithContext(ctx)
 			first, err := s.Start(r, "us-east-1", "i-own", "")

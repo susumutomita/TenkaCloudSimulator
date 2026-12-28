@@ -13,7 +13,7 @@ const (
 	// a page reload. After this time another participant may use the instance.
 	ssmSessionReturnTime = 10 * time.Second
 	// How long the end of a session waits for the guest to confirm it.
-	ssmSessionExitTime = 3 * time.Second
+	ssmSessionExitTime = 5 * time.Second
 )
 
 // ErrSSMSessionBusy refuses a session while another one is in use on the instance.
@@ -112,9 +112,7 @@ func (e *ssmLiveSession) close() {
 // fail to confirm the exit: its relay ends the shell when the channel closes, and
 // the backend opens the next channel only to a newly started relay.
 func (s *SSMSessionStore) end(e *ssmLiveSession) error {
-	ctx, cancel := context.WithTimeout(context.Background(), ssmSessionExitTime)
-	defer cancel()
-	if err := s.finish(ctx, e); err != nil && !e.over() {
+	if err := s.finish(context.Background(), e); err != nil && !e.over() {
 		return err
 	}
 	return nil
@@ -126,18 +124,23 @@ func (s *SSMSessionStore) end(e *ssmLiveSession) error {
 func (s *SSMSessionStore) finish(ctx context.Context, e *ssmLiveSession) error {
 	e.channelGate.Lock() // The canceled reader of the data channel has left.
 	defer e.channelGate.Unlock()
-	if e.over() {
-		return nil
-	}
 	e.mu.Lock()
-	driver := e.driver
+	driver, state := e.driver, e.state
 	e.mu.Unlock()
+	switch state { // Someone else finished it first.
+	case "terminated":
+		return nil
+	case "failed":
+		return fmt.Errorf("the guest did not confirm the end of the session")
+	}
 	outcome := "failed"
 	exit := fmt.Errorf("session has no actual guest channel")
 	if driver != nil {
-		if exit = driver.Terminate(ctx); exit == nil {
+		ask, stop := context.WithTimeout(ctx, ssmSessionExitTime)
+		if exit = driver.Terminate(ask); exit == nil {
 			outcome = "terminated"
 		}
+		stop()
 	}
 	e.cancelLifetime()
 	// The caller may have gone. What follows is local and does not wait for the guest.
