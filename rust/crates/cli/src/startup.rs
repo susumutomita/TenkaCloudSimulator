@@ -5,6 +5,7 @@ use tenka_simulator::schema;
 
 use crate::Options;
 mod validation;
+pub use validation::listen_host;
 
 use tenka_sim_rules::scope::{field as valid_field, owner};
 fn sakura(opts: &Options, unauthenticated: bool) -> Result<Option<schema::Sakura<'_>>> {

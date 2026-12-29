@@ -130,7 +130,7 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
 
 // Go splits host and port before validating optional services, and leaves
 // port lookup to the listener. Never resolve a hostname for admission.
-fn listen_host(address: &str) -> Result<&str> {
+pub fn listen_host(address: &str) -> Result<&str> {
     let invalid = |reason: &str| {
         if address.is_empty() {
             Error::msg(reason.to_owned())
@@ -356,6 +356,7 @@ fn signing_names_match_sdk_declarations() {
 fn listen_host_defers_port_resolution() {
     for (address, host) in [
         ("[::1]:http", "::1"),
+        ("[127.0.0.1]:0", "127.0.0.1"),
         ("[::ffff:127.0.0.1]:0", "::ffff:127.0.0.1"),
         ("127.0.0.1:", "127.0.0.1"),
         (":0", ""),
