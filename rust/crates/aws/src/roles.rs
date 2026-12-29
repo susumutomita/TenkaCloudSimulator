@@ -22,7 +22,25 @@ pub struct Error {
     pub message: String,
 }
 type Result<T> = std::result::Result<T, Error>;
-type Params = BTreeMap<String, String>;
+#[derive(Debug, Default)]
+pub struct Params {
+    fields: BTreeMap<String, String>,
+    invalid_description: bool,
+}
+impl std::ops::Deref for Params {
+    type Target = BTreeMap<String, String>;
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
+}
+impl From<BTreeMap<String, String>> for Params {
+    fn from(fields: BTreeMap<String, String>) -> Self {
+        Self {
+            fields,
+            invalid_description: false,
+        }
+    }
+}
 type Response = (Option<&'static str>, Result<Option<String>>);
 
 fn failure() -> Error {
@@ -125,8 +143,19 @@ pub fn query(
     action: &str,
     params: &Params,
 ) -> Response {
+    query_with_identity(db, host, principal, action, params, None)
+}
+
+fn query_with_identity(
+    db: &mut Connection,
+    host: &dyn Host,
+    principal: &str,
+    action: &str,
+    params: &Params,
+    proof: Option<&crate::sdk::Verified>,
+) -> Response {
     let mut decision = None;
-    let result = dispatch(db, host, principal, action, params, &mut decision);
+    let result = dispatch(db, host, principal, action, params, &mut decision, proof);
     (decision, result)
 }
 
@@ -137,6 +166,7 @@ fn dispatch(
     action: &str,
     params: &Params,
     header: &mut Option<&'static str>,
+    proof: Option<&crate::sdk::Verified>,
 ) -> Result<Option<String>> {
     let field = |key: &str| params.get(key).map(String::as_str).unwrap_or_default();
     let name = field("RoleName");
@@ -146,24 +176,28 @@ fn dispatch(
         name,
         params.get("PermissionsBoundary").map(String::as_str),
     )?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // Do not disclose a missing role before evaluating the caller's policy.
-    let lookup = (!matches!(action, "CreateRole" | "ListRoles")).then(|| get(db, name));
+    let lookup = (!matches!(action, "CreateRole" | "ListRoles")).then(|| get(&tx, name));
     let current = lookup.as_ref().and_then(|v| v.as_ref().ok());
     let resource = if name.is_empty() {
         "*".into()
     } else {
         current.map_or_else(|| format!("{}{name}", rules::PREFIX), Role::arn)
     };
-    let (values, absent) = rules::conditions(action, boundary, current.map_or("", |r| &r.boundary));
-    let decision = Identities::new(db)
-        .decision_known(
-            principal,
-            &format!("iam:{action}"),
-            &resource,
-            &values,
-            &absent,
-        )
-        .map_err(|_| failure())?;
+    let (mut values, absent) =
+        rules::conditions(action, boundary, current.map_or("", |r| &r.boundary));
+    if let Some(proof) = proof {
+        values.insert("aws:userid".into(), proof.caller().0.into());
+    }
+    let snapshot = match proof.and_then(|p| p.role()) {
+        Some(session) => session
+            .snapshot(&tx)
+            .filter(|_| session.expires() > host.unix_millis())
+            .ok_or_else(failure)?,
+        None => Identities::snapshot_in(&tx, principal).map_err(|_| failure())?,
+    };
+    let decision = snapshot.decision_known(&format!("iam:{action}"), &resource, &values, &absent);
     *header = Some(decision.as_str());
     if decision != Decision::Allowed {
         return Err(rules::Error::new(
@@ -181,7 +215,7 @@ fn dispatch(
                 rules::Error::new("NotImplemented", "Only root-path roles are supported.").into(),
             );
         }
-        let mut list = db.prepare(
+        let mut list = tx.prepare(
             "SELECT name,role_id,trust,created,description,duration
              FROM aws_iam_roles
              WHERE deleted=0 AND name>? COLLATE NOCASE
@@ -196,11 +230,14 @@ fn dispatch(
     if action == "GetRole" {
         return Ok(Some(xml::role(&expected.ok_or_else(failure)?)));
     }
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut response = None;
     if action == "CreateRole" {
         let desc = field("Description");
-        let duration = rules::duration(field("Path"), field("MaxSessionDuration"), desc)?;
+        let duration = rules::duration(
+            field("Path"),
+            field("MaxSessionDuration"),
+            (!params.invalid_description).then_some(desc),
+        )?;
         let mut role = store::create(
             &tx,
             host,

@@ -24,6 +24,15 @@ fn internal() -> Failure {
 // ParseQuery retains well-formed pairs even if a separate pair contains an
 // unescaped semicolon or malformed percent escape.
 fn query(raw: &str) -> Vec<(String, String)> {
+    // net/url counts empty and malformed fields before parsing any pair.
+    // Above the default limit ParseQuery returns an empty map and an error.
+    if raw
+        .match_indices('&')
+        .nth(rules::MAX_QUERY_FIELDS - 1)
+        .is_some()
+    {
+        return Vec::new();
+    }
     raw.split('&')
         .filter(|part| {
             !part.contains(';')
@@ -74,12 +83,12 @@ fn preflight(
     )
 }
 
-fn options(h: &HeaderMap) -> Result<(), Failure> {
+fn options(h: &HeaderMap, keys: &[String]) -> Result<(), Failure> {
     let headers: Vec<_> = h
         .keys()
         .map(|key| (key.as_str(), value(h, key.as_str())))
         .collect();
-    rules::options(&headers)
+    rules::options(&headers, keys)
 }
 
 struct Call<'a> {
@@ -103,7 +112,7 @@ impl Call<'_> {
             .decision(action, &resource);
         self.decision = Some(decision);
         rules::authorize(decision, self.principal, action)?;
-        options(self.request.headers())?;
+        options(self.request.headers(), &keys)?;
         self.op.check(self.name, &keys)?;
         let reply = match self.op {
             Operation::List => xml::list(state::list(&tx, host)?)?,

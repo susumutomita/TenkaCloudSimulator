@@ -1,6 +1,6 @@
 //! AWS Query wrapper for native IAM roles. Host/origin and simulator
 //! authentication precede this adapter. Only an IAM action may enter it.
-use super::{Connection, Error, Host, Params, Response, query, rules};
+use super::{Connection, Error, Host, Params, Response, query_with_identity, rules};
 use ::http::{Request, Response as Reply, Version, header};
 use rules::http as admission;
 use std::sync::atomic::AtomicU64;
@@ -21,10 +21,21 @@ fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
     }) {
         return Err(rules::Error::invalid("Malformed IAM Query body.").into());
     }
-    let mut params = Params::new();
+    let mut params = Params::default();
     let mut duplicate = false;
-    for (key, value) in form_urlencoded::parse(body).into_owned() {
+    for pair in body.split(|&b| b == b'&') {
+        let Some((key, value)) = form_urlencoded::parse(pair).into_owned().next() else {
+            continue;
+        };
+        // ParseQuery retains invalid UTF-8. Distinguish it from literal U+FFFD
+        // without rejecting the field before IAM evaluation and path checks.
+        if key == "Description" && value.contains(char::REPLACEMENT_CHARACTER) {
+            params.invalid_description = percent_encoding::percent_decode(pair)
+                .decode_utf8()
+                .is_err();
+        }
         params
+            .fields
             .entry(key)
             .and_modify(|_| duplicate = true)
             .or_insert(value);
@@ -140,7 +151,14 @@ pub fn handle(
             } else {
                 principal
             };
-            let result = query(db, host, principal, &action, &params);
+            let result = query_with_identity(
+                db,
+                host,
+                principal,
+                &action,
+                &params,
+                req.extensions().get(),
+            );
             render(&action, &id, result, req.version())
         }
     })
