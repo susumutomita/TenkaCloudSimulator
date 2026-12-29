@@ -12,6 +12,8 @@ use tenka_sim_rules::{
     ssm as rules,
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod commands;
 pub mod state;
 
 pub(crate) fn error(failure: Failure) -> Response<Vec<u8>> {

@@ -13301,7 +13301,19 @@
         "rust/crates/aws/src/ec2/command_journal/store.rs",
         "rust/crates/aws/src/ec2/command_journal/store/tests.rs",
         "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs",
-        "rust/crates/aws/src/ec2/command_journal/tests.rs"
+        "rust/crates/aws/src/ec2/command_journal/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/scope.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/native.rs",
+        "rust/crates/aws/src/ec2/lease.rs",
+        "rust/crates/aws/src/ec2/lease/database.rs",
+        "rust/crates/aws/src/ssm/commands.rs",
+        "rust/crates/aws/src/ssm/commands/tests.rs",
+        "rust/crates/aws/src/ssm/commands/tests/replay.rs",
+        "rust/crates/aws/src/ssm/commands/tests/source.jsonl",
+        "rust/crates/aws/src/ssm/commands/wire.rs",
+        "rust/crates/aws/src/ssm/commands/wire/tests.rs"
       ],
       "mutants": [
         {
@@ -21498,7 +21510,18 @@
         "rust/crates/guest/src/battle/instance/sessions/tests.rs",
         "rust/crates/aws/src/ec2/command_journal/store.rs",
         "rust/crates/aws/src/ec2/command_journal/store/tests.rs",
-        "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs"
+        "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/scope.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/native.rs",
+        "rust/crates/aws/src/ec2/lease/database.rs",
+        "rust/crates/aws/src/ssm/commands.rs",
+        "rust/crates/aws/src/ssm/commands/tests.rs",
+        "rust/crates/aws/src/ssm/commands/tests/replay.rs",
+        "rust/crates/aws/src/ssm/commands/tests/source.jsonl",
+        "rust/crates/aws/src/ssm/commands/wire.rs",
+        "rust/crates/aws/src/ssm/commands/wire/tests.rs"
       ],
       "mutants": [
         {
@@ -47298,7 +47321,22 @@
         "rust/crates/simulator/src/access.rs",
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/lib.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/store.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/scope.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/list/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/native.rs",
+        "rust/crates/aws/src/ec2/lease.rs",
+        "rust/crates/aws/src/ec2/lease/database.rs",
+        "rust/crates/aws/src/ssm/commands.rs",
+        "rust/crates/aws/src/ssm/commands/tests.rs",
+        "rust/crates/aws/src/ssm/commands/tests/replay.rs",
+        "rust/crates/aws/src/ssm/commands/tests/source.jsonl",
+        "rust/crates/aws/src/ssm/commands/wire.rs",
+        "rust/crates/aws/src/ssm/commands/wire/tests.rs"
       ],
       "mutants": [
         {

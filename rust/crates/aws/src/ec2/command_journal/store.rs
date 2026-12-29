@@ -1,8 +1,11 @@
 //! The command API's durable obligations. Only the original successful
 //! transaction may dispatch. Recovery observes the original tokens.
+mod list;
+mod native;
 #[cfg(test)]
 mod tests;
 use super::*;
+pub use list::{Filter, Summary};
 use std::{sync::Arc, time::Duration};
 use tenka_sim_core::{Host, id};
 use tenka_sim_guest::command::{DurableBackend, DurableState};
@@ -297,5 +300,13 @@ where
                 cause,
             }),
         }
+    }
+}
+impl<B> Store<B> {
+    pub(crate) fn database(&self) -> &Database {
+        &self.db
+    }
+    pub(crate) fn backend(&self) -> &B {
+        &self.backend
     }
 }

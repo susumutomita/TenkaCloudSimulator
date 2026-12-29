@@ -26,7 +26,7 @@ fn decode(raw: &str, lease: Option<String>) -> Result<Lease> {
     Ok(r)
 }
 
-pub(in crate::ec2) fn read(tx: &Transaction<'_>, owner: &Owner) -> Result<(Lease, String)> {
+pub(crate) fn read(tx: &Transaction<'_>, owner: &Owner) -> Result<(Lease, String)> {
     let (raw, lease): (String, Option<String>) = tx.query_row(
         "SELECT record,lease FROM aws_ec2_guest_leases WHERE account=? AND region=? AND instance=?",
         params![owner.account, owner.region, owner.instance],

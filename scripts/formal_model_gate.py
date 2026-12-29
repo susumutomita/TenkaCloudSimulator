@@ -22858,3 +22858,29 @@ for _scope in (
             'rust/crates/guest/src/battle/instance/backend/tests/mock.rs',
             'rust/crates/guest/src/qga/context.rs',
         })
+
+# SSM native command API, listing and page state
+for _scope in (
+    'NativeCommandIssuer',
+    'SSMDurableCommands',
+    'SSMInventorySnapshots',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/ec2/command_journal.rs',
+            'rust/crates/aws/src/ec2/command_journal/record.rs',
+            'rust/crates/aws/src/ec2/command_journal/store.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/list.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/list/scope.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/list/tests.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/native.rs',
+            'rust/crates/aws/src/ec2/lease.rs',
+            'rust/crates/aws/src/ec2/lease/database.rs',
+            'rust/crates/aws/src/ssm.rs',
+            'rust/crates/aws/src/ssm/commands.rs',
+            'rust/crates/aws/src/ssm/commands/tests.rs',
+            'rust/crates/aws/src/ssm/commands/tests/replay.rs',
+            'rust/crates/aws/src/ssm/commands/tests/source.jsonl',
+            'rust/crates/aws/src/ssm/commands/wire.rs',
+            'rust/crates/aws/src/ssm/commands/wire/tests.rs',
+        })

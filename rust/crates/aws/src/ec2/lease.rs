@@ -6,8 +6,9 @@ mod error;
 #[cfg(test)]
 mod tests;
 
+pub(super) use database::canonical;
+pub(crate) use database::read;
 use database::write;
-pub(super) use database::{canonical, read};
 pub use error::{Error, Result};
 use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};

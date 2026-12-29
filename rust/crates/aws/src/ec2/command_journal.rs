@@ -1,6 +1,7 @@
 //! Durable command snapshots. A transaction never crosses a live owner
 //! lookup, guest operation or asynchronous wait.
 mod record;
+pub(crate) use record::valid_id;
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -14,8 +15,8 @@ use tenka_sim_guest::{
     qga::Context,
 };
 
-const INVALID: &str = "invalid or unavailable durable SSM command";
-const UNKNOWN: &str = "SSM command outcome requires reconciliation; do not resubmit";
+pub(crate) const INVALID: &str = "invalid or unavailable durable SSM command";
+pub(crate) const UNKNOWN: &str = "SSM command outcome requires reconciliation; do not resubmit";
 const MAX_BYTES: usize = 2_097_152;
 
 pub fn initialize(db: &Database) -> Result<()> {
