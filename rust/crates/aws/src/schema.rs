@@ -15,6 +15,7 @@ pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    crate::sqs::store::check(tx).map_err(|e| e.1)?;
     tx.execute(
         "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,?)",
         [rules::NEXT_SEQUENCE],

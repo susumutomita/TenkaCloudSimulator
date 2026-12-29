@@ -462,6 +462,7 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
+                            capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["ssm"] =
                                 tenka_sim_aws::documents::ssm_capabilities(types);
@@ -575,6 +576,15 @@ impl<H: Host> Simulator<H> {
                     let Ok(mut db) = self._state.lock() else {
                         return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
                     };
+                    if actor.console_scope.is_none() && tenka_sim_aws::sqs::matches(&request) {
+                        drop(db);
+                        return Self::service_headers(tenka_sim_aws::sqs::handle(
+                            &self._state,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        ));
+                    }
                     let session = request.extensions().get::<tenka_sim_aws::sdk::Session>();
                     if let Some(reply) = tenka_sim_aws::query::sts(
                         &mut db,

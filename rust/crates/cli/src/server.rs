@@ -136,6 +136,11 @@ async fn dispatch(
         } else {
             (256 << 10) + 1
         }
+    } else if parts.headers.get("x-amz-target").is_some_and(|h| {
+        h.as_bytes()
+            .starts_with(tenka_sim_rules::sqs::TARGET.as_bytes())
+    }) {
+        tenka_sim_rules::sqs::REQUEST_LIMIT + 1
     } else if tenka_sim_rules::logs::matches(
         parts
             .headers
@@ -215,7 +220,32 @@ async fn dispatch(
     let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
         Ok(Ok(bytes)) => {
             full_input = bytes.len() == limit;
-            sim.handle(Request::from_parts(parts, bytes))
+            let mut req = Request::from_parts(parts, bytes);
+            if req
+                .headers()
+                .get("x-amz-target")
+                .is_some_and(|h| h == "AmazonSQS.ReceiveMessage")
+            {
+                // A disconnected client drops this guard even while the blocking job is polling.
+                struct Cancel(Arc<std::sync::atomic::AtomicBool>);
+                impl Drop for Cancel {
+                    fn drop(&mut self) {
+                        self.0.store(true, std::sync::atomic::Ordering::Release)
+                    }
+                }
+                let cancel = Cancel(Arc::default());
+                req.extensions_mut().insert(cancel.0.clone());
+                tokio::task::spawn_blocking(move || sim.handle(req))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Response::builder()
+                            .status(500)
+                            .body(Vec::new())
+                            .expect("static queue error")
+                    })
+            } else {
+                sim.handle(req)
+            }
         }
         other => {
             let mut reply = Response::default();
