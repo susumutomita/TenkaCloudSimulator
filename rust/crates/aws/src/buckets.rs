@@ -47,89 +47,39 @@ fn preflight(
     params: &[(String, String)],
 ) -> Result<Vec<String>, Failure> {
     let auth = value(h, "authorization");
-    if !auth.is_empty()
-        && !String::from_utf8_lossy(auth)
+    let authorization = String::from_utf8_lossy(auth);
+    let credential = (!auth.is_empty()).then(|| {
+        authorization
             .split_once("Credential=")
-            .is_some_and(|(_, s)| s.starts_with("TCSIM"))
-    {
-        return Err(Failure::new(
-            "AccessDenied",
-            "Use simulator-only TCSIM credentials. AWS signature verification and sessions are unsupported.",
-        ));
-    }
-    if !value(h, "x-amz-security-token").is_empty()
-        || params
-            .iter()
-            .find(|(k, _)| k == "X-Amz-Credential")
-            .is_some_and(|(_, v)| !v.is_empty())
-    {
-        return Err(Failure::unsupported(
-            "Session tokens and presigned requests are not supported.",
-        ));
-    }
-    let mut keys = Vec::new();
-    for (key, _) in params {
-        if params.iter().filter(|(k, _)| k == key).nth(1).is_some() {
-            return Err(Failure::new(
-                "InvalidArgument",
-                "Duplicate query parameters are unsupported.",
-            ));
-        }
-        rules::query_key(key)?;
-        keys.push(key.clone());
-    }
-    if h.get_all("content-encoding").iter().any(|v| {
-        v.as_bytes()
-            .split(|b| *b == b',')
-            .any(|s| s.trim_ascii().eq_ignore_ascii_case(b"aws-chunked"))
-    }) || value(h, "x-amz-content-sha256").starts_with(b"STREAMING-")
-    {
-        return Err(Failure::unsupported(
-            "Streaming signatures are not supported. Use a buffered body and optional checksums.",
-        ));
-    }
-    if op == Operation::Delete
-        && (!value(h, "if-match").is_empty() || !value(h, "if-none-match").is_empty())
-    {
-        return Err(Failure::unsupported("Conditional DELETE is unsupported."));
-    }
-    Ok(keys)
+            .and_then(|(_, scope)| scope.split('/').next())
+            .unwrap_or_default()
+    });
+    let encodings = h
+        .get_all("content-encoding")
+        .iter()
+        .flat_map(|v| v.as_bytes().split(|b| *b == b','))
+        .map(|v| std::str::from_utf8(v).unwrap_or_default().trim())
+        .collect();
+    rules::preflight(
+        op,
+        params,
+        &rules::Preflight {
+            credential,
+            session_token: !value(h, "x-amz-security-token").is_empty(),
+            encodings,
+            payload_hash: value(h, "x-amz-content-sha256"),
+            if_match: !value(h, "if-match").is_empty(),
+            if_none_match: !value(h, "if-none-match").is_empty(),
+        },
+    )
 }
 
 fn options(h: &HeaderMap) -> Result<(), Failure> {
-    for name in [
-        "x-amz-expected-bucket-owner",
-        "x-amz-request-payer",
-        "x-amz-optional-object-attributes",
-        "x-amz-acl",
-        "x-amz-server-side-encryption",
-        "x-amz-tagging",
-    ] {
-        if !value(h, name).is_empty() {
-            return Err(Failure::unsupported(format!("Unsupported option: {name}")));
-        }
-    }
-    for header in h.keys() {
-        let name = header.as_str();
-        if name == "x-amz-storage-class" {
-            return Err(Failure::unsupported(
-                "Unsupported option: x-amz-storage-class",
-            ));
-        }
-        if !rules::supported_header(name) {
-            let mut canonical = name.as_bytes().to_vec();
-            for part in canonical.split_mut(|b| *b == b'-') {
-                if let Some(first) = part.first_mut() {
-                    first.make_ascii_uppercase()
-                }
-            }
-            return Err(Failure::unsupported(format!(
-                "Unsupported header: {}",
-                String::from_utf8_lossy(&canonical)
-            )));
-        }
-    }
-    Ok(())
+    let headers: Vec<_> = h
+        .keys()
+        .map(|key| (key.as_str(), value(h, key.as_str())))
+        .collect();
+    rules::options(&headers)
 }
 
 struct Call<'a> {

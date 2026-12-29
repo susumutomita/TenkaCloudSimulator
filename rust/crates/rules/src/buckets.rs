@@ -1,7 +1,7 @@
 //! S3 bucket decisions. The adapter supplies decoded request fields and
 //! reads the relevant rows under a single write transaction.
 use crate::{aws::REGIONS, policy::Decision, store};
-use alloc::{borrow::Cow, format, string::String};
+use alloc::{borrow::Cow, collections::BTreeMap, format, string::String, vec::Vec};
 use core::net::Ipv4Addr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +94,116 @@ pub fn subresource(name: &str) -> bool {
             | "lifecycle"
             | "location"
     )
+}
+
+/// Extracted values only. A malformed nonempty Authorization header is
+/// represented by an empty credential, distinct from an unsigned request.
+#[derive(Default)]
+pub struct Preflight<'a> {
+    pub credential: Option<&'a str>,
+    pub session_token: bool,
+    pub encodings: Vec<&'a str>,
+    pub payload_hash: &'a [u8],
+    pub if_match: bool,
+    pub if_none_match: bool,
+}
+
+/// These rejections precede IAM evaluation, so they carry no IAM decision.
+pub fn preflight(
+    op: Operation,
+    params: &[(String, String)],
+    input: &Preflight<'_>,
+) -> Result<Vec<String>, Failure> {
+    if input
+        .credential
+        .is_some_and(|key| !key.starts_with("TCSIM"))
+    {
+        return Err(Failure::new(
+            "AccessDenied",
+            "Use simulator-only TCSIM credentials. AWS signature verification and sessions are unsupported.",
+        ));
+    }
+    if input.session_token
+        || params
+            .iter()
+            .find(|(k, _)| k == "X-Amz-Credential")
+            .is_some_and(|(_, v)| !v.is_empty())
+    {
+        return Err(Failure::unsupported(
+            "Session tokens and presigned requests are not supported.",
+        ));
+    }
+    // Check duplicates at their first occurrence without repeatedly scanning
+    // the whole query. Keep the input order for subsequent selector errors.
+    let mut counts = BTreeMap::new();
+    for (key, _) in params {
+        *counts.entry(key).or_insert(0usize) += 1;
+    }
+    let mut keys = Vec::with_capacity(params.len());
+    for (key, _) in params {
+        if counts[key] != 1 {
+            return Err(Failure::new(
+                "InvalidArgument",
+                "Duplicate query parameters are unsupported.",
+            ));
+        }
+        query_key(key)?;
+        keys.push(key.clone());
+    }
+    if input
+        .encodings
+        .iter()
+        .any(|v| v.eq_ignore_ascii_case("aws-chunked"))
+        || input.payload_hash.starts_with(b"STREAMING-")
+    {
+        return Err(Failure::unsupported(
+            "Streaming signatures are not supported. Use a buffered body and optional checksums.",
+        ));
+    }
+    if op == Operation::Delete && (input.if_match || input.if_none_match) {
+        return Err(Failure::unsupported("Conditional DELETE is unsupported."));
+    }
+    Ok(keys)
+}
+
+/// After IAM, check named options in Go's fixed order before considering
+/// other x-amz headers. Each lower-case name carries its first value.
+pub fn options(headers: &[(&str, &[u8])]) -> Result<(), Failure> {
+    for name in [
+        "x-amz-expected-bucket-owner",
+        "x-amz-request-payer",
+        "x-amz-optional-object-attributes",
+        "x-amz-acl",
+        "x-amz-server-side-encryption",
+        "x-amz-tagging",
+    ] {
+        if headers
+            .iter()
+            .any(|(key, value)| *key == name && !value.is_empty())
+        {
+            return Err(Failure::unsupported(format!("Unsupported option: {name}")));
+        }
+    }
+    for &(name, _) in headers {
+        if name == "x-amz-storage-class" {
+            return Err(Failure::unsupported(
+                "Unsupported option: x-amz-storage-class",
+            ));
+        }
+        if !supported_header(name) {
+            let mut canonical = name.as_bytes().to_vec();
+            for part in canonical.split_mut(|b| *b == b'-') {
+                if let Some(first) = part.first_mut() {
+                    first.make_ascii_uppercase()
+                }
+            }
+            return Err(Failure::unsupported(format!(
+                "Unsupported header: {}",
+                String::from_utf8_lossy(&canonical)
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub fn query_key(name: &str) -> Result<(), Failure> {
@@ -202,6 +312,77 @@ pub fn supported_header(header: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn preflight_rejects_in_protocol_order() {
+        let mut request = Preflight {
+            credential: Some(""),
+            session_token: true,
+            encodings: vec!["gzip", "AWS-Chunked"],
+            if_none_match: true,
+            ..Default::default()
+        };
+        let duplicate = [("x-id".into(), "a".into()), ("x-id".into(), "b".into())];
+        let check = |input: &Preflight<'_>, params: &[(String, String)]| {
+            preflight(Operation::Delete, params, input).unwrap_err()
+        };
+        assert_eq!(check(&request, &duplicate).code, "AccessDenied");
+        request.credential = Some("TCSIM");
+        let denied = check(&request, &duplicate);
+        assert!(denied.message.starts_with("Session tokens"));
+        request.session_token = false;
+        assert_eq!(
+            check(&request, &[("X-Amz-Credential".into(), "key".into())]),
+            denied
+        );
+        assert_eq!(check(&request, &duplicate).code, "InvalidArgument");
+        assert_eq!(
+            check(&request, &[("bad".into(), "".into())]).message,
+            "Unsupported S3 query: bad"
+        );
+        let streaming = check(&request, &[]);
+        assert!(streaming.message.starts_with("Streaming signatures"));
+        request.encodings.clear();
+        request.payload_hash = b"STREAMING-UNSIGNED-PAYLOAD";
+        assert_eq!(check(&request, &[]), streaming);
+        request.payload_hash = b"";
+        assert_eq!(
+            check(&request, &[]).message,
+            "Conditional DELETE is unsupported."
+        );
+        assert!(preflight(Operation::Create, &[], &request).is_ok());
+    }
+
+    #[test]
+    fn named_options_precede_header_allowlist() {
+        let failed = |headers: &[(&str, &[u8])]| options(headers).unwrap_err().message;
+        assert_eq!(
+            failed(&[
+                ("x-amz-unknown", b"x"),
+                ("x-amz-tagging", b"a"),
+                ("x-amz-acl", b"b")
+            ]),
+            "Unsupported option: x-amz-acl"
+        );
+        assert_eq!(
+            failed(&[("x-amz-storage-class", b"")]),
+            "Unsupported option: x-amz-storage-class"
+        );
+        assert_eq!(
+            failed(&[("x-amz-acl", b"")]),
+            "Unsupported header: X-Amz-Acl"
+        );
+        assert!(
+            options(&[
+                ("x-amz-date", b""),
+                ("x-amz-checksum-crc32", b""),
+                ("accept", b"")
+            ])
+            .is_ok()
+        );
+    }
+
     #[test]
     fn bucket_names() {
         for name in ["a.b", "0-0", "a--b.c", "010.0.0.1", &"x".repeat(63)] {
