@@ -98,7 +98,7 @@ impl std::ops::Deref for Resource {
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Failure::internal()) }
 }
-pub(super) fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
+pub(crate) fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
     let row: Option<(String, String, String, i64)> = tx
         .query_row(
             "SELECT document,kind,stack_id,revision

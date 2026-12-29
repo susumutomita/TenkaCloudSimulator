@@ -631,6 +631,22 @@ impl<H: Host> Simulator<H> {
                             },
                         ));
                     }
+                    if tenka_sim_aws::elb::matches(&request) {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(tenka_sim_aws::elb::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
+                            &request,
+                            &self.sequence,
+                        ));
+                    }
                     if tenka_sim_aws::plans::matches(&request) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(

@@ -28,7 +28,7 @@ type Result<T> = std::result::Result<T, Failure>;
 #[derive(Debug)]
 pub(crate) struct Failure {
     status: u16,
-    code: String,
+    pub(crate) code: String,
     message: String,
 }
 impl Failure {
@@ -306,4 +306,16 @@ pub fn handle(
         .header("content-type", "text/xml")
         .body(body.into_bytes())
         .expect("static EC2 response headers")
+}
+
+pub(crate) fn elb_subnet(
+    tx: &rusqlite::Transaction<'_>,
+    row: &store::Network,
+) -> Result<(String, String)> {
+    let s = subnet::readback(tx, row)?;
+    Ok((s.vpc, s.az))
+}
+
+pub(crate) fn elb_group(tx: &rusqlite::Transaction<'_>, region: &str, id: &str) -> Result<String> {
+    Ok(security::read(tx, region, id)?.vpc_id)
 }

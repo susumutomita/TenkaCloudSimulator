@@ -8235,7 +8235,20 @@
         "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
-        "rust/crates/aws/src/ec2/security/rules/input/tests.rs"
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {
@@ -10429,7 +10442,22 @@
         "rust/crates/rules/src/waf/tests.rs",
         "rust/crates/rules/src/waf/validate.rs",
         "rust/crates/rules/src/aws/base64.rs",
-        "rust/crates/rules/src/aws.rs"
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {
@@ -19992,7 +20020,20 @@
         "rust/crates/aws/src/route53/store.rs",
         "rust/crates/aws/src/route53/tests.rs",
         "rust/crates/aws/src/route53/xml.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {
@@ -21399,7 +21440,24 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -22411,7 +22469,20 @@
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
         "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
-        "internal/aws/catalog/models/ec2.json"
+        "internal/aws/catalog/models/ec2.json",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {
@@ -23268,7 +23339,24 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -27493,7 +27581,20 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/repair.rs",
         "rust/crates/cli/src/repair/files.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {
@@ -39704,7 +39805,22 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -65736,7 +65852,20 @@
         "rust/crates/aws/src/route53/store.rs",
         "rust/crates/aws/src/route53/tests.rs",
         "rust/crates/aws/src/route53/xml.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/elb.rs",
+        "rust/crates/aws/src/elb/form.rs",
+        "rust/crates/aws/src/elb/form/action.rs",
+        "rust/crates/aws/src/elb/instance.rs",
+        "rust/crates/aws/src/elb/query.rs",
+        "rust/crates/aws/src/elb/query/describe.rs",
+        "rust/crates/aws/src/elb/store.rs",
+        "rust/crates/aws/src/elb/store/list.rs",
+        "rust/crates/aws/src/elb/store/placement.rs",
+        "rust/crates/aws/src/elb/store/registration.rs",
+        "rust/crates/aws/src/elb/tags.rs",
+        "rust/crates/aws/src/elb/tests.rs",
+        "rust/crates/aws/src/elb/xml.rs"
       ],
       "mutants": [
         {

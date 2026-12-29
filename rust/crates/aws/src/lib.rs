@@ -12,6 +12,7 @@ pub mod cfn;
 pub mod documents;
 pub mod dynamodb;
 pub mod ec2;
+pub mod elb;
 pub mod identity;
 pub mod inventory;
 #[cfg(all(not(target_family = "wasm"), feature = "python"))]

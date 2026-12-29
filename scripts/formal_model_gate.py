@@ -21868,3 +21868,36 @@ for _dns_model in (
             'rust/crates/simulator/src/ingress.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# ELB v2 control plane.
+for _elb_control in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_control in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_control].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/elb.rs',
+            'rust/crates/aws/src/elb/form.rs',
+            'rust/crates/aws/src/elb/form/action.rs',
+            'rust/crates/aws/src/elb/instance.rs',
+            'rust/crates/aws/src/elb/query.rs',
+            'rust/crates/aws/src/elb/query/describe.rs',
+            'rust/crates/aws/src/elb/store.rs',
+            'rust/crates/aws/src/elb/store/list.rs',
+            'rust/crates/aws/src/elb/store/placement.rs',
+            'rust/crates/aws/src/elb/store/registration.rs',
+            'rust/crates/aws/src/elb/tags.rs',
+            'rust/crates/aws/src/elb/tests.rs',
+            'rust/crates/aws/src/elb/xml.rs',
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })
