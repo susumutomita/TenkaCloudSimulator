@@ -32,6 +32,31 @@ enum Command {
         #[arg(last = true, required = true)]
         command: Vec<std::ffi::OsString>,
     },
+    /// Replay one complete local recording and compare the HTTP and SQLite results.
+    Replay {
+        #[arg(long)]
+        records: PathBuf,
+        #[arg(long)]
+        binary: PathBuf,
+        /// Use this executable when reopening each existing state file.
+        #[arg(long)]
+        resume_with: Option<PathBuf>,
+        /// Collect both unordered IAM tag diagnostics on the original Go binary.
+        #[arg(long)]
+        reference: Option<PathBuf>,
+    },
+    /// Record the selected fixtures and replay them against the second executable.
+    Compare {
+        #[arg(long, value_delimiter = ',', required = true)]
+        services: Vec<String>,
+        /// New results file. Requires a clean Go build with a stamped revision.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long)]
+        left: PathBuf,
+        #[arg(long)]
+        right: PathBuf,
+    },
     /// Compare the CLI, HTTP surfaces and fresh SQLite schemas of two simulators.
     Whole {
         #[arg(long)]
@@ -172,6 +197,23 @@ fn main() -> Result<()> {
         return record::wrap();
     }
     match Command::parse() {
+        Command::Replay {
+            records,
+            binary,
+            resume_with,
+            reference,
+        } => record::replay::run(
+            &records,
+            &binary,
+            resume_with.as_deref(),
+            reference.as_deref(),
+        ),
+        Command::Compare {
+            services,
+            out,
+            left,
+            right,
+        } => record::replay::compare(&services, &left, &right, out.as_deref()),
         Command::Record {
             binary,
             out,

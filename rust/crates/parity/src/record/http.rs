@@ -24,24 +24,28 @@ pub(super) struct Stream {
     pub skipped: Vec<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(serde::Deserialize, Serialize)]
 pub(super) struct Exchange {
     pub order: u64,
-    method: String,
-    target: String,
-    request: Message,
-    status: u16,
-    response: Message,
+    pub(super) method: String,
+    pub(super) target: String,
+    pub(super) request: Message,
+    pub(super) status: u16,
+    pub(super) response: Message,
 }
 
-#[derive(Serialize)]
-struct Message {
+#[derive(serde::Deserialize, Serialize)]
+pub(super) struct Message {
     // Negative transport fixtures half-close after sending fewer bytes than
     // declared. Preserve that distinction from a complete short request.
-    missing_bytes: usize,
-    headers: Vec<(String, Bytes)>,
-    body: Bytes,
-    trailers: Vec<(String, Bytes)>,
+    pub(super) missing_bytes: usize,
+    // Before redaction. This lets replay check the framing even if the
+    // original field (e.g. an encrypted export) is intentionally absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) body_bytes: Option<usize>,
+    pub(super) headers: Vec<(String, Bytes)>,
+    pub(super) body: Bytes,
+    pub(super) trailers: Vec<(String, Bytes)>,
 }
 
 #[derive(Default)]
@@ -186,6 +190,52 @@ fn message(
     response: bool,
     policy: redact::Payload,
 ) -> Result<Message> {
+    let raw = payload(headers, data, empty, response)?;
+    Ok(Message {
+        missing_bytes: raw.missing_bytes,
+        body_bytes: Some(raw.body.len()),
+        headers: fields(headers),
+        body: policy.clean(&raw.body)?,
+        trailers: raw.trailers,
+    })
+}
+
+pub(super) struct Reply {
+    pub status: u16,
+    pub headers: Vec<(String, Bytes)>,
+    pub raw: Body,
+}
+
+pub(super) struct Body {
+    missing_bytes: usize,
+    pub body: Vec<u8>,
+    pub trailers: Vec<(String, Bytes)>,
+}
+
+// Only the caller holding the fresh child can use unredacted response data.
+// Reply deliberately has no Serialize or Debug implementation.
+pub(super) fn reply(method: &str, mut data: &[u8]) -> Result<Reply> {
+    loop {
+        let mut buf = [EMPTY_HEADER; 128];
+        let mut res = Response::new(&mut buf);
+        let n = complete(res.parse(data)?)?;
+        data = &data[n..];
+        let status = res.code.context("missing status")?;
+        if status < 200 {
+            continue;
+        }
+        let empty = method == "HEAD" || matches!(status, 204 | 304);
+        let raw = payload(res.headers, &mut data, empty, true)?;
+        ensure!(data.is_empty(), "unexpected extra response");
+        return Ok(Reply {
+            status,
+            headers: fields(res.headers),
+            raw,
+        });
+    }
+}
+
+fn payload(headers: &[Header], data: &mut &[u8], empty: bool, response: bool) -> Result<Body> {
     let header = |key: &str| {
         headers
             .iter()
@@ -237,10 +287,9 @@ fn message(
             || header("content-encoding").is_none_or(|s| s.eq_ignore_ascii_case(b"identity")),
         "encoded message requires redaction before recording"
     );
-    Ok(Message {
+    Ok(Body {
         missing_bytes,
-        headers: fields(headers),
-        body: policy.clean(body)?,
+        body: body.to_vec(),
         trailers,
     })
 }

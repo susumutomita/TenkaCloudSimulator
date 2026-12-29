@@ -55,7 +55,7 @@ impl Drop for Process {
 }
 
 impl Process {
-    fn wait_for<T>(
+    pub(crate) fn wait_for<T>(
         &mut self,
         interrupted: &AtomicBool,
         mut poll: impl FnMut(&mut Child) -> Result<Option<T>>,
@@ -71,7 +71,7 @@ impl Process {
         }
     }
 
-    fn finish(&mut self, interrupted: &AtomicBool) -> Result<()> {
+    pub(crate) fn finish(&mut self, interrupted: &AtomicBool) -> Result<()> {
         let status = self.wait_for(interrupted, |child| Ok(child.try_wait()?))?;
         ensure!(status.success(), "simulator exited with {status}");
         Ok(())

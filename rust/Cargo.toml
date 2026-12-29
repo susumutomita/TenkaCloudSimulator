@@ -23,6 +23,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 signal-hook = "0.4"
 tempfile = "3"
+time = { version = "0.3", features = ["parsing"] }
 ureq = { version = "3.6", default-features = false }
 
 [workspace.lints.rust]

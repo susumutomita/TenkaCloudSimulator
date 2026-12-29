@@ -1,0 +1,478 @@
+//! Replay the recorder's lifecycle on new per-team databases. A record never
+//! supplies an executable, an output filename, an SQL statement or a destination.
+mod check;
+mod fixture;
+mod iam;
+mod request;
+mod state;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use anyhow::{Context, Result, bail, ensure};
+use rustix::process::{Pid, Signal, kill_process};
+use serde::{Deserialize, Serialize};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use tempfile::TempDir;
+
+use super::{http::Exchange, redact};
+use crate::simulator::Process;
+use check::Check;
+use fixture::Sdk;
+
+const CASES: &[(&str, &str)] = &[
+    ("s3", "s3_read_if_match"),
+    ("ssm", "ssm_batch_delete"),
+    ("iam", "iam_instance_profiles"),
+    ("dynamodb", "dynamodb"),
+    ("acm", "aws_catalog_fixtures"),
+];
+
+#[derive(Deserialize)]
+struct Index {
+    version: u32,
+    launches: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Launch {
+    start_ns: u64,
+    stop_ns: u64,
+    listening: bool,
+    exit_code: Option<i32>,
+    state: String,
+    token_file: String,
+    flags: Vec<String>,
+    requests: usize,
+    not_recorded: Vec<String>,
+}
+
+struct Plan {
+    dir: PathBuf,
+    launch: Launch,
+    exchanges: Vec<Exchange>,
+}
+
+fn read(dir: &Path) -> Result<Vec<Plan>> {
+    let idx: Index = serde_json::from_reader(File::open(dir.join("index.json"))?)?;
+    ensure!(
+        idx.version == 1 && !idx.launches.is_empty(),
+        "unsupported or empty index"
+    );
+    let mut plans = Vec::new();
+    for (i, name) in idx.launches.iter().enumerate() {
+        ensure!(*name == format!("{:06}", i + 1), "unexpected launch number");
+        let dir = dir.join(name);
+        let launch: Launch = serde_json::from_reader(File::open(dir.join("launch.json"))?)?;
+        ensure!(
+            launch.listening && launch.exit_code == Some(0) && launch.not_recorded.is_empty(),
+            "launch {name} is not a complete HTTP and SQLite recording"
+        );
+        let mut flags = launch.flags.clone();
+        flags.sort();
+        ensure!(
+            flags == ["listen", "state", "token-file"],
+            "unsupported launch flags in {name}"
+        );
+        ensure!(
+            launch.start_ns < launch.stop_ns && launch.requests > 0,
+            "empty or invalid launch {name}"
+        );
+        let mut exchanges = vec![];
+        let mut last = launch.start_ns;
+        for line in BufReader::new(File::open(dir.join("http.jsonl"))?).lines() {
+            let e: Exchange = serde_json::from_str(&line?).context("invalid exchange")?;
+            ensure!(
+                e.order >= last && e.order <= launch.stop_ns,
+                "request outside launch {name}"
+            );
+            last = e.order;
+            exchanges.push(e);
+        }
+        ensure!(
+            exchanges.len() == launch.requests && dir.join("state.jsonl").is_file(),
+            "incomplete launch {name}"
+        );
+        plans.push(Plan {
+            dir,
+            launch,
+            exchanges,
+        });
+    }
+    Ok(plans)
+}
+
+struct Live {
+    process: Process,
+    port: u16,
+    db: PathBuf,
+    last_operation: String,
+}
+
+impl Live {
+    fn start(
+        binary: &Path,
+        root: &Path,
+        db: PathBuf,
+        operator: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Self> {
+        let log = tempfile::NamedTempFile::new_in(root)?;
+        let mut process = Process(
+            Command::new(binary)
+                .current_dir(root)
+                .args(["--listen", "127.0.0.1:0", "--state"])
+                .arg(&db)
+                .arg("--token-file")
+                .arg(operator)
+                .stdin(Stdio::null())
+                .stdout(log.reopen()?)
+                .spawn()?,
+        );
+        let port = process.wait_for(cancel, |child| {
+            ensure!(child.try_wait()?.is_none(), "child exited before readiness");
+            let text = fs::read_to_string(log.path())?;
+            let url = text
+                .split_inclusive('\n')
+                .filter_map(|line| line.strip_suffix('\n'))
+                .find_map(|s| s.strip_prefix("AWS simulation endpoint http://127.0.0.1:"));
+            Ok(url.map(str::parse::<u16>).transpose()?)
+        })?;
+        Ok(Self {
+            process,
+            port,
+            db,
+            last_operation: String::new(),
+        })
+    }
+
+    fn stop(
+        mut self,
+        plan: &Plan,
+        root: &Path,
+        cancel: &AtomicBool,
+        check: &mut Check,
+    ) -> Result<()> {
+        kill_process(Pid::from_child(&self.process.0), Signal::TERM)?;
+        self.process.finish(cancel)?;
+        let actual = root.join("snapshot.jsonl");
+        super::state::snapshot(&self.db, &actual)?;
+        state::compare(
+            &plan.dir.join("state.jsonl"),
+            &actual,
+            &self.last_operation,
+            check,
+        )?;
+        fs::remove_file(actual)?;
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize)]
+struct Counts {
+    success: usize,
+    failure: usize,
+}
+
+#[derive(Default, Serialize)]
+struct Report {
+    operations: BTreeMap<String, Counts>,
+    normalized: BTreeSet<String>,
+    differences: Vec<String>,
+    launches: usize,
+    exchanges: usize,
+    handoffs: usize,
+    state_rows: usize,
+    supplemental_iam_requests: usize,
+}
+
+impl Report {
+    fn inventory(&mut self, services: &[&str]) -> Result<()> {
+        let lists: BTreeMap<String, Vec<String>> =
+            serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+        for category in ["aws.native.ops", "aws.catalog.ops"] {
+            for item in &lists[category] {
+                if let Some((service, _)) = item.split_once(':')
+                    && services.contains(&service)
+                {
+                    self.operations.entry(item.clone()).or_default();
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+enum Event {
+    Start,
+    Call(usize),
+    Stop,
+}
+
+fn replay(
+    records: &Path,
+    reference: Option<&Path>,
+    binary: &Path,
+    resume: Option<&Path>,
+    sdk: &mut Sdk,
+    cancel: &AtomicBool,
+) -> Result<Report> {
+    let plans = read(records)?;
+    let mut events = vec![];
+    for (i, plan) in plans.iter().enumerate() {
+        events.push((plan.launch.start_ns, i, Event::Start));
+        for (j, e) in plan.exchanges.iter().enumerate() {
+            events.push((e.order, i, Event::Call(j)));
+        }
+        events.push((plan.launch.stop_ns, i, Event::Stop));
+    }
+    events.sort_by_key(|v| v.0);
+    let scratch = TempDir::new()?;
+    let root = scratch.path();
+    let mut live = BTreeMap::new();
+    let mut databases = BTreeMap::new();
+    let mut tokens = BTreeMap::new();
+    // Gather the unordered reference set before any simulated clock starts.
+    let mut tags = None;
+    if let Some(original) = reference {
+        'plans: for plan in &plans {
+            for e in &plan.exchanges {
+                if e.status == 501 && iam::applies(e, &request::operation(e)?) {
+                    tags = Some(
+                        iam::reference(original, plan, e, sdk, cancel)
+                            .context("IAM tag reference")?,
+                    );
+                    break 'plans;
+                }
+            }
+        }
+    }
+    let mut check = Check::new(sdk);
+    let mut services = BTreeSet::new();
+    for (_, i, event) in events {
+        ensure!(!cancel.load(Ordering::Relaxed), "replay interrupted");
+        let plan = &plans[i];
+        match event {
+            Event::Start => {
+                let id = &plan.launch.state;
+                let reopening = databases.contains_key(id);
+                let db = databases
+                    .entry(id)
+                    .or_insert_with(|| root.join(format!("state{i}.db")))
+                    .clone();
+                ensure!(
+                    !live.values().any(|v: &Live| v.db == db),
+                    "concurrent writers on one recording"
+                );
+                let executable = if let Some(next) = resume
+                    && reopening
+                {
+                    ensure!(db.is_file(), "missing handoff database");
+                    check.report.handoffs += 1;
+                    next
+                } else {
+                    binary
+                };
+                let operator = tokens
+                    .entry(&plan.launch.token_file)
+                    .or_insert_with(|| root.join(format!("operator{i}")));
+                let server = Live::start(executable, root, db, operator, cancel)?;
+                // Only the synthetic token created by this invocation is used.
+                let secret = fs::read_to_string(operator)?;
+                check.operator(&plan.exchanges[0], secret.trim())?;
+                live.insert(i, server);
+                check.report.launches += 1;
+            }
+            Event::Call(j) => {
+                let server = live.get_mut(&i).context("call outside launch")?;
+                let e = &plan.exchanges[j];
+                let op = request::operation(e)?;
+                let ctx = format!("{op} launch {} request {}", i + 1, j + 1);
+                let before = check.report.differences.len();
+                let reply = if let Some(reference) = &tags
+                    && iam::applies(e, &op)
+                {
+                    iam::verify(server, e, &mut check, cancel, reference, &ctx)
+                } else {
+                    request::send(server, e, &op, &mut check)
+                }
+                .with_context(|| ctx.clone())?;
+                check
+                    .response(e, &reply, &op, &ctx)
+                    .with_context(|| ctx.clone())?;
+                server.last_operation = op.clone();
+                if let Some((service, _)) = op.split_once(':') {
+                    services.insert(service.to_string());
+                }
+                let counts = check.report.operations.entry(op).or_default();
+                if check.report.differences.len() == before {
+                    if e.status < 400 {
+                        counts.success += 1;
+                    } else {
+                        counts.failure += 1;
+                    }
+                }
+                check.report.exchanges += 1;
+            }
+            Event::Stop => live
+                .remove(&i)
+                .context("stop outside launch")?
+                .stop(plan, root, cancel, &mut check)?,
+        }
+    }
+    ensure!(
+        resume.is_none() || check.report.handoffs > 0,
+        "recording contains no state handoff"
+    );
+    check
+        .report
+        .inventory(&services.iter().map(String::as_str).collect::<Vec<_>>())?;
+    Ok(check.report)
+}
+
+fn init() -> Result<Arc<AtomicBool>> {
+    redact::init(format!(
+        "{:016x}{:016x}",
+        getrandom::u64()?,
+        getrandom::u64()?
+    ))?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    for signal in [SIGINT, SIGTERM, SIGHUP] {
+        signal_hook::flag::register(signal, cancel.clone())?;
+    }
+    Ok(cancel)
+}
+
+pub(crate) fn run(
+    records: &Path,
+    binary: &Path,
+    resume: Option<&Path>,
+    reference: Option<&Path>,
+) -> Result<()> {
+    let cancel = init()?;
+    let mut sdk = Sdk::start()?;
+    let report = replay(
+        records,
+        reference.map(Path::canonicalize).transpose()?.as_deref(),
+        &binary.canonicalize()?,
+        resume.map(Path::canonicalize).transpose()?.as_deref(),
+        &mut sdk,
+        &cancel,
+    )?;
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    ensure!(
+        report.differences.is_empty(),
+        "{} differences",
+        report.differences.len()
+    );
+    Ok(())
+}
+
+fn revision(binary: &Path) -> Result<String> {
+    let info = Command::new("go")
+        .args(["version", "-m"])
+        .arg(binary)
+        .output()?;
+    ensure!(info.status.success(), "could not inspect Go build");
+    let info = String::from_utf8(info.stdout)?;
+    ensure!(
+        info.lines()
+            .any(|line| line.ends_with("vcs.modified=false")),
+        "results require a clean Go build with VCS metadata"
+    );
+    let sha = info
+        .lines()
+        .find_map(|line| line.split_once("vcs.revision=").map(|(_, v)| v))
+        .context("missing Go revision")?;
+    ensure!(
+        sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid Go revision"
+    );
+    Ok(sha.to_string())
+}
+
+pub(crate) fn compare(
+    services: &[String],
+    left: &Path,
+    right: &Path,
+    out: Option<&Path>,
+) -> Result<()> {
+    let cancel = init()?;
+    let mut sdk = Sdk::start()?;
+    let left = left.canonicalize()?;
+    let revision = out
+        .map(|path| -> Result<_> {
+            ensure!(!path.try_exists()?, "choose a new --out file");
+            revision(&left)
+        })
+        .transpose()?;
+    let right = right.canonicalize()?;
+    let mut results = BTreeMap::new();
+    let mut differences = 0;
+    for service in services {
+        let Some((_, suite)) = CASES.iter().find(|c| c.0 == service) else {
+            bail!("no fixture for {service}")
+        };
+        ensure!(!results.contains_key(suite), "duplicate fixture");
+        let scratch = TempDir::new()?;
+        let records = scratch.path().join("records");
+        let mut args = vec![
+            OsString::from("python3"),
+            format!("test/e2e/{suite}.py").into(),
+        ];
+        if service == "acm" {
+            args.push("acm".into());
+        }
+        let output = Command::new(std::env::current_exe()?)
+            .arg("record")
+            .arg("--binary")
+            .arg(&left)
+            .arg("--out")
+            .arg(&records)
+            .arg("--")
+            .args(&args)
+            .env("SIMULATOR_REPORTS", scratch.path().join("reports"))
+            .stdout(Stdio::null())
+            .status()?;
+        ensure!(output.success(), "recording {suite} failed ({output})");
+        let mut trials = BTreeMap::new();
+        for (label, binary, resume) in [
+            ("right", &right, None),
+            ("left_to_right", &left, Some(right.as_path())),
+            ("right_to_left", &right, Some(left.as_path())),
+        ] {
+            let report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
+                .with_context(|| format!("{suite}/{label}"))?;
+            differences += report.differences.len();
+            eprintln!(
+                "{suite}/{label}: {} requests, {} rows, {} differences",
+                report.exchanges,
+                report.state_rows,
+                report.differences.len()
+            );
+            trials.insert(label, report);
+        }
+        results.insert(suite, trials);
+    }
+    println!("{}", serde_json::to_string_pretty(&results)?);
+    ensure!(differences == 0, "{differences} differences");
+    if let (Some(out), Some(go_commit)) = (out, revision) {
+        let parent = out
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        serde_json::to_writer_pretty(
+            &mut file,
+            &serde_json::json!({"go_commit":go_commit,"fixtures":results}),
+        )?;
+        file.persist_noclobber(out)?;
+    }
+    Ok(())
+}

@@ -8,7 +8,7 @@ use regex::{Captures, Regex};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-#[derive(Serialize)]
+#[derive(serde::Deserialize, Serialize)]
 #[serde(untagged)]
 pub(super) enum Bytes {
     Text(String),
