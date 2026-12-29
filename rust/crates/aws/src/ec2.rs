@@ -129,7 +129,13 @@ pub fn handle(
         };
         if let Operation::Subnet(q) = &op {
             q.authorize(region, &policy)?;
-        } else if !matches!(op, Operation::Tags(_) | Operation::Gateway(_)) {
+        } else if !matches!(
+            op,
+            Operation::Tags(_)
+                | Operation::Gateway(_)
+                | Operation::Table(_)
+                | Operation::Association(_)
+        ) {
             check(&action)?;
         }
         if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
@@ -147,6 +153,14 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Table(q) => q.apply(&tx, host, region, &policy)?,
+            Operation::Association(q) => q.apply(
+                &tx,
+                host,
+                region,
+                &policy,
+                session.is_none() && (principal.is_empty() || principal == ADMINISTRATOR),
+            )?,
             Operation::Gateway(q) => q.execute(&tx, host, region, &policy, pages)?,
 
             Operation::Subnet(q) => q.apply(&tx, host, region, &policy)?,

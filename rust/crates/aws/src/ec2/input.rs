@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Association(super::routes::association::Mutation),
+    Table(super::routes::mutation::Mutation),
     Gateway(super::gateway::Query),
     Subnet(super::subnet::Mutation),
     Subnets(selection::Selection),
@@ -169,6 +171,14 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "AssociateRouteTable"
+                | "DisassociateRouteTable"
+                | "ReplaceRouteTableAssociation"
+                | "CreateRouteTable"
+                | "DeleteRouteTable"
+                | "CreateRoute"
+                | "ReplaceRoute"
+                | "DeleteRoute"
                 | "CreateInternetGateway"
                 | "DescribeInternetGateways"
                 | "DeleteInternetGateway"
@@ -241,6 +251,28 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: false,
             op: Operation::Gateway(super::gateway::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateRouteTable" | "DeleteRouteTable" | "CreateRoute" | "ReplaceRoute" | "DeleteRoute"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Table(super::routes::mutation::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "AssociateRouteTable" | "DisassociateRouteTable" | "ReplaceRouteTableAssociation"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Association(super::routes::association::parse(action, &fields)?),
         });
     }
     if action == "DescribeVpcs" {

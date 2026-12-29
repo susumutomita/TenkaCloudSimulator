@@ -5,6 +5,8 @@ use rusqlite::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+pub(super) mod association;
+pub(super) mod mutation;
 mod page;
 mod projection;
 #[cfg(test)]
@@ -145,6 +147,7 @@ pub(super) fn parse(fields: &BTreeMap<String, Vec<String>>) -> Result<Query> {
 struct Table {
     id: String,
     vpc: String,
+    propagating: Vec<String>,
     routes: Vec<Route>,
     associations: Vec<Association>,
     tags: BTreeMap<String, String>,
@@ -156,7 +159,13 @@ struct Route {
     origin: &'static str,
     state: &'static str,
 }
+impl Route {
+    fn transit(&self) -> bool {
+        self.gateway.len() == 21 && id(&self.gateway, "tgw-")
+    }
+}
 struct Association {
+    gateway: String,
     id: String,
     subnet: String,
     main: bool,
@@ -174,12 +183,22 @@ impl Table {
             } else {
                 ("destinationCidrBlock", &route.v4)
             };
+            let target = if route.transit() {
+                "transitGatewayId"
+            } else {
+                "gatewayId"
+            };
+            out.push_str("<item>");
+            if !destination.is_empty() {
+                let _ = write!(out, "<{name}>{}</{name}>", escape(destination));
+            }
+            if !route.gateway.is_empty() {
+                let _ = write!(out, "<{target}>{}</{target}>", escape(&route.gateway));
+            }
             let _ = write!(
                 out,
-                "<item><{name}>{destination}</{name}><gatewayId>{}</gatewayId><origin>{}</origin><state>{}</state></item>",
-                escape(&route.gateway),
-                route.origin,
-                route.state
+                "<origin>{}</origin><state>{}</state></item>",
+                route.origin, route.state
             );
         }
         out.push_str("</routeSet><associationSet>");
@@ -192,6 +211,9 @@ impl Table {
             );
             if !a.subnet.is_empty() {
                 let _ = write!(out, "<subnetId>{}</subnetId>", escape(&a.subnet));
+            }
+            if !a.gateway.is_empty() {
+                let _ = write!(out, "<gatewayId>{}</gatewayId>", escape(&a.gateway));
             }
             let _ = write!(out, "<main>{}</main>", a.main);
             if a.main {
@@ -208,7 +230,15 @@ impl Table {
                 escape(v)
             );
         }
-        out.push_str("</tagSet><propagatingVgwSet></propagatingVgwSet></item>");
+        out.push_str("</tagSet><propagatingVgwSet>");
+        for gateway in &self.propagating {
+            let _ = write!(
+                out,
+                "<item><gatewayId>{}</gatewayId></item>",
+                escape(gateway)
+            );
+        }
+        out.push_str("</propagatingVgwSet></item>");
     }
 }
 impl Query {

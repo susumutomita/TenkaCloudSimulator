@@ -163,6 +163,9 @@ pub(in crate::ec2) fn graph(
     Ok((state.links, state.routes))
 }
 
+pub(in crate::ec2) fn native_routes(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
+    Ok(snapshot(tx, region, true)?.routes)
+}
 #[derive(Default)]
 struct Inventory {
     gateways: Vec<Gateway>,

@@ -23,11 +23,19 @@ fn snapshot(tables: &[Table]) -> [u8; 32] {
         }
         count(&mut row, t.routes.len());
         for r in &t.routes {
-            for s in [r.v4.as_str(), &r.v6, &r.gateway, "", r.origin, r.state] {
+            let (gateway, transit) = if r.transit() {
+                ("", r.gateway.as_str())
+            } else {
+                (r.gateway.as_str(), "")
+            };
+            for s in [r.v4.as_str(), &r.v6, gateway, transit, r.origin, r.state] {
                 field(&mut row, s);
             }
         }
-        count(&mut row, 0); // Propagating virtual private gateways.
+        count(&mut row, t.propagating.len());
+        for g in &t.propagating {
+            field(&mut row, g);
+        }
         count(&mut row, t.associations.len());
         for a in &t.associations {
             let (main, state) = if a.main {
@@ -35,7 +43,7 @@ fn snapshot(tables: &[Table]) -> [u8; 32] {
             } else {
                 ("false", "")
             };
-            for s in [a.id.as_str(), &t.id, &a.subnet, "", main, state] {
+            for s in [a.id.as_str(), &t.id, &a.subnet, &a.gateway, main, state] {
                 field(&mut row, s);
             }
         }

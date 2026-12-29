@@ -245,8 +245,13 @@ pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resourc
     }) {
         super::gateway::graph(tx, region)?;
     }
+    let mut associated = std::collections::BTreeSet::new();
     for v in rows {
         match v.kind.as_str() {
+            "AWS::EC2::SubnetRouteTableAssociation" => {
+                super::routes::association::validate(tx, &v)?;
+                require(associated.insert(v.subnet_id))?;
+            }
             super::gateway::KIND if super::gateway::valid(&v) => {}
             super::gateway::LINK if super::gateway::valid_link(&v) => {}
             "AWS::EC2::Route" => {}
@@ -393,6 +398,66 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
 }
 
 impl Network {
+    pub(super) fn route_table(
+        id: String,
+        region: String,
+        vpc_id: String,
+        cidr: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            cidr,
+            tags: Some(tags),
+            revision: 1,
+            kind: TABLE.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn association(
+        id: String,
+        region: String,
+        vpc_id: String,
+        subnet_id: String,
+        route_table_id: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            subnet_id,
+            route_table_id,
+            revision: 1,
+            kind: "AWS::EC2::SubnetRouteTableAssociation".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn route(
+        id: String,
+        region: String,
+        vpc_id: String,
+        route_table_id: String,
+        gateway_id: String,
+        cidr: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            route_table_id,
+            gateway_id,
+            cidr,
+            route_enabled: true,
+            revision: 1,
+            kind: "AWS::EC2::Route".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
     pub(super) fn gateway(id: String, region: String, tags: BTreeMap<String, String>) -> Self {
         Self {
             id,

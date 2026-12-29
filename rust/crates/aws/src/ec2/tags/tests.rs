@@ -184,3 +184,89 @@ fn subnet_tags_are_atomic_with_the_parent() {
     .unwrap();
     check(&mut db, None);
 }
+
+#[test]
+fn gateway_and_custom_table_targets() -> Result<()> {
+    let mut db = crate::schema::test_db().unwrap();
+    for (id, code) in [
+        ("igw-012345678", "InvalidInternetGatewayID.Malformed"),
+        ("rtb-ABCDEF12", "InvalidRouteTableID.Malformed"),
+        ("rtbassoc-01234567", "InvalidID"),
+        ("rtbroute-01234567", "InvalidID"),
+    ] {
+        assert_eq!(target(id).unwrap_err().code, code);
+    }
+    let main = store::main_id("rtb-", REGION, ID);
+    let igw = "igw-01234567";
+    let custom = "rtb-ab123456";
+    for (id, kind, parent, main_id, cidr) in [
+        (ID, VPC, "", main.as_str(), "10.0.0.0/16"),
+        (main.as_str(), store::TABLE, ID, "", "10.0.0.0/16"),
+        (custom, store::TABLE, ID, "", "10.0.0.0/16"),
+        (igw, "AWS::EC2::InternetGateway", "", "", ""),
+    ] {
+        let row:Network=serde_json::from_value(serde_json::json!({
+            "ID":id,"Kind":kind,"StackID":NATIVE,"VPCID":parent,"Region":REGION,"CIDR":cidr,"MainRouteTableID":main_id,"Revision":1
+        })).unwrap();
+        db.execute(
+            "INSERT INTO aws_ec2_network_resources(region,id,stack_id,kind,document,revision)
+               VALUES(?,?,?,?,?,1)",
+            params![REGION, id, NATIVE, kind, encode(&row)],
+        )?;
+    }
+    let targets = format!("ResourceId.2={igw}&ResourceId.3={custom}");
+    let change = query(
+        "CreateTags",
+        &format!("{targets}&Tag.1.Key=Team&Tag.1.Value=Blue"),
+    )?;
+    assert_eq!(
+        change.targets[1].arn(REGION),
+        "arn:aws:ec2:us-east-1:000000000000:internet-gateway/igw-01234567"
+    );
+    assert_eq!(
+        change.targets[2].arn(REGION),
+        "arn:aws:ec2:us-east-1:000000000000:route-table/rtb-ab123456"
+    );
+    let run = |db: &mut rusqlite::Connection, query: &Query| -> Result<()> {
+        let tx = db.transaction()?;
+        let policy = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
+        query.change(&tx, REGION, &policy)?;
+        tx.commit()?;
+        Ok(())
+    };
+    let check = |db: &mut rusqlite::Connection, expected: Option<&str>| -> Result<()> {
+        let tx = db.transaction()?;
+        for t in &change.targets {
+            let row = load(&tx, REGION, t)?.0;
+            assert_eq!(row.revision, 1);
+            assert_eq!(
+                row.tags
+                    .as_ref()
+                    .and_then(|m| m.get("Team"))
+                    .map(String::as_str),
+                expected
+            );
+        }
+        Ok(())
+    };
+    let refused = query(
+        "CreateTags",
+        &format!("{targets}&ResourceId.4={main}&Tag.1.Key=Team&Tag.1.Value=Blue"),
+    )?;
+    assert_eq!(
+        run(&mut db, &refused).unwrap_err().code,
+        "UnsupportedOperation"
+    );
+    check(&mut db, None)?;
+    for id in [igw, custom] {
+        db.execute_batch(&format!("CREATE TRIGGER collateral AFTER UPDATE ON aws_ec2_network_resources
+            WHEN NEW.id='{id}' BEGIN UPDATE aws_ec2_network_resources SET revision=revision WHERE id='{ID}'; END"))?;
+        assert_eq!(run(&mut db, &change).unwrap_err().status, 500);
+        db.execute_batch("DROP TRIGGER collateral")?;
+        check(&mut db, None)?;
+    }
+    run(&mut db, &change)?;
+    check(&mut db, Some("Blue"))?;
+    run(&mut db, &query("DeleteTags", &targets)?)?;
+    check(&mut db, None)
+}

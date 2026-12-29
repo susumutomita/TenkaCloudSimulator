@@ -1,4 +1,4 @@
-//! CreateTags / DeleteTags on native VPCs and subnets (ec2_vpc_tag.go, ec2_subnet_tag.go).
+//! CreateTags / DeleteTags on native network resources (ec2_vpc_tag.go).
 //! Validate the entire request, then every ARN, before loading the first row.
 use super::{
     Failure, Result,
@@ -48,17 +48,21 @@ pub(super) fn pair(key: &str, value: &str) -> bool {
 enum Target {
     Vpc(String),
     Subnet(String),
+    Gateway(String),
+    RouteTable(String),
 }
 impl Target {
     fn id(&self) -> &str {
         match self {
-            Self::Vpc(id) | Self::Subnet(id) => id,
+            Self::Vpc(id) | Self::Subnet(id) | Self::Gateway(id) | Self::RouteTable(id) => id,
         }
     }
     fn arn(&self, region: &str) -> String {
         let kind = match self {
             Self::Vpc(_) => "vpc",
             Self::Subnet(_) => "subnet",
+            Self::Gateway(_) => "internet-gateway",
+            Self::RouteTable(_) => "route-table",
         };
         format!("arn:aws:ec2:{region}:000000000000:{kind}/{}", self.id())
     }
@@ -73,6 +77,26 @@ fn target(id: &str) -> Result<Target> {
             Err(Failure::invalid(
                 "InvalidSubnetID.Malformed",
                 "A ResourceId is not a valid subnet ID.",
+            ))
+        };
+    }
+    if let Some(s) = id.strip_prefix("igw-") {
+        return if matches!(s.len(), 8 | 17) && hex(s) {
+            Ok(Target::Gateway(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidInternetGatewayID.Malformed",
+                "A ResourceId is not a valid internet-gateway ID.",
+            ))
+        };
+    }
+    if let Some(s) = id.strip_prefix("rtb-") {
+        return if matches!(s.len(), 8 | 17) && hex(s) {
+            Ok(Target::RouteTable(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidRouteTableID.Malformed",
+                "A ResourceId is not a valid route-table ID.",
             ))
         };
     }
@@ -243,11 +267,59 @@ fn load_subnet(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> 
     Ok(row)
 }
 
+fn load_gateway(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
+    let row = store::read(tx, region, id)?
+        .filter(|v| v.kind == super::gateway::KIND)
+        .ok_or_else(|| {
+            Failure::invalid(
+                "InvalidInternetGatewayID.NotFound",
+                "No internet gateway with that ID exists in this region.",
+            )
+        })?;
+    if row.stack_id != NATIVE {
+        return Err(Failure::invalid(
+            "UnsupportedOperation",
+            "Native tag operations cannot change a CloudFormation-owned internet gateway.",
+        ));
+    }
+    if !super::gateway::valid(&row) {
+        return Err(Failure::internal());
+    }
+    Declarations::new(tx, region)?.unclaimed(tx, region, id)?;
+    Ok(row)
+}
+
+fn load_table(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
+    let row = store::read(tx, region, id)?
+        .filter(|v| v.kind == store::TABLE)
+        .ok_or_else(|| {
+            Failure::invalid(
+                "InvalidRouteTableID.NotFound",
+                "The route table does not exist in this region.",
+            )
+        })?;
+    if row.stack_id != NATIVE {
+        return Err(Failure::invalid(
+            "UnsupportedOperation",
+            "Native tag operations cannot change a CloudFormation-owned route table.",
+        ));
+    }
+    if store::main_id("rtb-", region, &row.vpc_id) == id {
+        return Err(Failure::invalid(
+            "UnsupportedOperation",
+            "Tags on a VPC's main route table are not supported in this simulator.",
+        ));
+    }
+    super::routes::mutation::read(tx, region, id)
+}
+
 fn load(tx: &Transaction<'_>, region: &str, target: &Target) -> Result<(Network, String)> {
     let id = target.id();
     let v = match target {
         Target::Vpc(_) => load_vpc(tx, region, id)?,
         Target::Subnet(_) => load_subnet(tx, region, id)?,
+        Target::Gateway(_) => load_gateway(tx, region, id)?,
+        Target::RouteTable(_) => load_table(tx, region, id)?,
     };
     let prior: String = tx.query_row(
         "SELECT document FROM aws_ec2_network_resources WHERE region=? AND id=?",
@@ -328,7 +400,7 @@ impl Query {
             ));
         }
         let next = encode(&row);
-        // A subnet edit must not change its parent or siblings through a trigger.
+        // Child metadata edits must leave parents, links, and routes unchanged.
         let before = tx.total_changes();
         let n = tx.execute(
             "UPDATE aws_ec2_network_resources SET document=?
@@ -336,7 +408,7 @@ impl Query {
             params![next, region, row.id, row.kind, NATIVE, row.revision, prior],
         )?;
         if n != 1
-            || (matches!(target, Target::Subnet(_)) && tx.total_changes() != before + 1)
+            || (!matches!(target, Target::Vpc(_)) && tx.total_changes() != before + 1)
             || !load(tx, region, target).is_ok_and(|(_, saved)| saved == next)
         {
             return Err(Failure::internal());

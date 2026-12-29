@@ -19875,7 +19875,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -21997,7 +22008,22 @@
         "rust/crates/aws/src/ec2/routes.rs",
         "rust/crates/aws/src/ec2/routes/page.rs",
         "rust/crates/aws/src/ec2/routes/projection.rs",
-        "rust/crates/aws/src/ec2/routes/tests.rs"
+        "rust/crates/aws/src/ec2/routes/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -23317,7 +23343,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -27205,7 +27242,21 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs"
       ],
       "mutants": [
         {
@@ -27705,7 +27756,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -27962,7 +28024,25 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -28215,7 +28295,22 @@
         "rust/crates/aws/src/ec2/routes.rs",
         "rust/crates/aws/src/ec2/routes/page.rs",
         "rust/crates/aws/src/ec2/routes/projection.rs",
-        "rust/crates/aws/src/ec2/routes/tests.rs"
+        "rust/crates/aws/src/ec2/routes/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -29481,7 +29576,22 @@
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/gateway/query.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -29673,7 +29783,22 @@
         "rust/crates/aws/src/ec2/store.rs",
         "rust/crates/aws/src/ec2/store/ownership.rs",
         "rust/crates/aws/src/ec2/tags.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -29885,7 +30010,22 @@
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/gateway/query.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -30113,7 +30253,22 @@
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/gateway/query.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -30380,7 +30535,25 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -30604,7 +30777,22 @@
         "rust/crates/aws/src/ec2/routes.rs",
         "rust/crates/aws/src/ec2/routes/page.rs",
         "rust/crates/aws/src/ec2/routes/projection.rs",
-        "rust/crates/aws/src/ec2/routes/tests.rs"
+        "rust/crates/aws/src/ec2/routes/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -30849,7 +31037,28 @@
         "tools/console/src/ec2-route-table-pages.mjs",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/ec2-vpc-native-route-tables.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {
@@ -31646,7 +31855,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -32491,7 +32711,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -33210,7 +33441,21 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs"
       ],
       "mutants": [
         {
@@ -33839,7 +34084,21 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs",
+        "rust/crates/aws/src/ec2/routes/page.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs"
       ],
       "mutants": [
         {
@@ -53804,7 +54063,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {
@@ -64647,7 +64917,18 @@
         "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
         "rust/crates/aws/src/ec2/gateway/inventory.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
-        "rust/crates/aws/src/ec2/gateway/query.rs"
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/routes/association.rs",
+        "rust/crates/aws/src/ec2/routes/association/edge.rs",
+        "rust/crates/aws/src/ec2/routes/association/persistence.rs",
+        "rust/crates/aws/src/ec2/routes/association/tests.rs",
+        "rust/crates/aws/src/ec2/routes/mutation.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/replay.rs",
+        "rust/crates/aws/src/ec2/routes/mutation/tests.rs"
       ],
       "mutants": [
         {

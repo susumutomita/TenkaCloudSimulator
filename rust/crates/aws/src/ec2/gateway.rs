@@ -18,6 +18,11 @@ mod attachment;
 mod inventory;
 mod page;
 mod query;
+pub(super) use attachment::{
+    pair,
+    routes::{destination_allowed, route_id},
+};
+pub(super) use inventory::native_routes;
 pub(super) use inventory::{LINK, graph, link as valid_link, valid};
 pub(super) use query::parse;
 pub(super) const KIND: &str = "AWS::EC2::InternetGateway";
