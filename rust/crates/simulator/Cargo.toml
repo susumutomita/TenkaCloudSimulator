@@ -41,3 +41,14 @@ tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
 tenka-sim-workload = { version = "0.1.0", path = "../workload", optional = true }
 tenka-sim-guest = { version = "0.1.0", path = "../guest", optional = true }
 tenka-sim-hybrid = { version = "0.1.0", path = "../hybrid", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+constant_time_eq = "0.4"
+form_urlencoded = "1"
+percent-encoding = "2"
+time = { workspace = true, features = ["formatting"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+getrandom.workspace = true
+tokio = { version = "1", features = ["rt", "time"] }

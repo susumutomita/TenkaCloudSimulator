@@ -79,6 +79,9 @@ pub struct Options {
 }
 
 impl Options {
+    pub fn supplied_names(&self) -> impl Iterator<Item = &str> {
+        self.flags.keys().copied()
+    }
     pub fn command(&self) -> &'static str {
         self.command.name
     }

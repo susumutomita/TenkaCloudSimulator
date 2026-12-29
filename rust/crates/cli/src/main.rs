@@ -1,3 +1,4 @@
+mod server;
 use std::process::ExitCode;
 use tenkacloud_simulator::{Invocation, parse};
 
@@ -23,7 +24,10 @@ fn main() -> ExitCode {
             print!("{}", error.stdout);
             eprintln!("{}", error.message);
         }
-        Ok(Invocation::Run(_)) => eprintln!("Simulator startup is not implemented in this build"),
+        Ok(Invocation::Run(options)) => match server::run(options) {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(e) => eprintln!("{e}"),
+        },
     }
     ExitCode::FAILURE
 }
