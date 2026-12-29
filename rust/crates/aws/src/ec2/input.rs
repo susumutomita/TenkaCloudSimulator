@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Block(Box<selection::blocks::Query>),
     Instances,
     Rules(super::security::rules::Fields),
     Acl(Box<super::acl::Query>),
@@ -171,6 +172,18 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             .map_or("", |v| v[0].as_str())
     };
     let action = one("Action");
+    if one("Version") == "2016-11-15"
+        && let Some(allowed) = selection::blocks::parameters(action)
+    {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Block(Box::new(selection::blocks::parse(
+                action, allowed, &fields, raw,
+            )?)),
+        });
+    }
     if one("Version") == "2016-11-15"
         && matches!(
             action,

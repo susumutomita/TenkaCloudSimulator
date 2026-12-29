@@ -3,6 +3,7 @@
 use super::{Failure, Result, store::Resource, subnet::Subnet};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) mod blocks;
 mod filters;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use filters::Filter;
@@ -146,7 +147,7 @@ fn parse_network(
         listing,
         dry_run,
         ids: ids.into_values().collect(),
-        filters: members.parse(listing)?,
+        filters: members.parse(listing.filters, listing.aliases)?,
         limit,
         token,
     })

@@ -25,8 +25,21 @@
       "GroupId.N",
       "vpc-id"
     ],
+    "DescribeSnapshots": [
+      "SnapshotId.N",
+      "Owner.N",
+      "Filter.N",
+      "MaxResults",
+      "NextToken"
+    ],
     "DescribeSubnets": [
       "SubnetId.N",
+      "Filter.N",
+      "MaxResults",
+      "NextToken"
+    ],
+    "DescribeVolumes": [
+      "VolumeId.N",
       "Filter.N",
       "MaxResults",
       "NextToken"
@@ -93,7 +106,15 @@
     "DetachInternetGateway",
     "CreateRoute",
     "ReplaceRoute",
-    "DeleteRoute"
+    "DeleteRoute",
+    "CopySnapshot",
+    "CreateSnapshot",
+    "CreateVolume",
+    "DeleteSnapshot",
+    "DeleteVolume",
+    "DescribeSnapshots",
+    "DescribeVolumes",
+    "ModifyVolume"
   ],
   "pagination": false,
   "protocol": "Query/XML 2016-11-15",
@@ -124,6 +145,7 @@
     "ModifySubnetAttribute"
   ],
   "subnetTagMutationProfile": "single-native-subnet",
+  "volumes": "volumes and snapshots with stored blocks (EBS direct APIs: ebs); no instance attaches a volume",
   "vpcLifecycle": "CreateVpc/DeleteVpc manage EC2-owned VPCs with IPv4 /16-/28 blocks and an optional IPv6 block; CloudFormation-owned VPCs are deleted with their stack",
   "vpcTagMutationProfile": "single-native-vpc",
   "vpcUnsupported": [

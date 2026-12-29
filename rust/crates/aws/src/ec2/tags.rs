@@ -52,6 +52,7 @@ enum Target {
     RouteTable(String),
     Security(String),
     Acl(String),
+    Block(&'static str, String),
 }
 impl Target {
     fn id(&self) -> &str {
@@ -61,6 +62,7 @@ impl Target {
             | Self::Gateway(id)
             | Self::RouteTable(id)
             | Self::Security(id)
+            | Self::Block(_, id)
             | Self::Acl(id) => id,
         }
     }
@@ -72,13 +74,29 @@ impl Target {
             Self::RouteTable(_) => "route-table",
             Self::Security(_) => "security-group",
             Self::Acl(_) => "network-acl",
+            Self::Block(kind, _) => kind,
         };
-        format!("arn:aws:ec2:{region}:000000000000:{kind}/{}", self.id())
+        super::resource_arn(region, kind, self.id())
     }
 }
 
 fn target(id: &str) -> Result<Target> {
     let hex = |s: &str| s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'));
+    for (prefix, kind, code) in [
+        ("snap-", "snapshot", "InvalidSnapshotID.Malformed"),
+        ("vol-", "volume", "InvalidVolumeID.Malformed"),
+    ] {
+        if id.starts_with(prefix) {
+            return if super::selection::blocks::valid(id, kind == "snapshot") {
+                Ok(Target::Block(kind, id.into()))
+            } else {
+                Err(Failure::invalid(
+                    code,
+                    &format!("A ResourceId is not a valid {kind} ID."),
+                ))
+            };
+        }
+    }
     if let Some(s) = id.strip_prefix("subnet-") {
         return if matches!(s.len(), 8 | 17) && hex(s) {
             Ok(Target::Subnet(id.into()))
@@ -353,6 +371,7 @@ fn load(tx: &Transaction<'_>, region: &str, target: &Target) -> Result<(Network,
             }
             f
         })?,
+        Target::Block(..) => return Err(Failure::internal()),
         Target::Acl(_) => super::acl::tag_target(tx, region, id)?,
         Target::Vpc(_) => load_vpc(tx, region, id)?,
         Target::Subnet(_) => load_subnet(tx, region, id)?,
@@ -376,6 +395,7 @@ impl Query {
         tx: &Transaction<'_>,
         region: &str,
         policy: &Snapshot,
+        now: i64,
     ) -> Result<()> {
         let permission = if self.create {
             "ec2:CreateTags"
@@ -392,7 +412,7 @@ impl Query {
             }
         }
         for target in &self.targets {
-            self.update(tx, region, target).map_err(|mut f| {
+            self.update(tx, region, target, now).map_err(|mut f| {
                 if f.status == 500 {
                     f.message =
                         "Local resource tags are unavailable; no tag change was acknowledged."
@@ -414,20 +434,26 @@ impl Query {
         }
         Ok(())
     }
-    fn update(&self, tx: &Transaction<'_>, region: &str, target: &Target) -> Result<()> {
+    fn update(&self, tx: &Transaction<'_>, region: &str, target: &Target, now: i64) -> Result<()> {
+        let apply = |tags: &mut BTreeMap<String, String>| {
+            if !self.create && self.edits.is_empty() {
+                tags.clear();
+            }
+            for (key, value) in &self.edits {
+                if self.create {
+                    tags.insert(key.clone(), value.clone().unwrap_or_default());
+                } else if value.is_none() || tags.get(key) == value.as_ref() {
+                    tags.remove(key);
+                }
+            }
+        };
+        if let Target::Block(kind, id) = target {
+            return Ok(crate::ebs::change_tags(tx, kind, region, id, now, apply)?);
+        }
         let (mut row, prior) = load(tx, region, target)?;
         let tags = row.tags.get_or_insert_with(BTreeMap::new);
         let old = tags.clone();
-        if !self.create && self.edits.is_empty() {
-            tags.clear();
-        }
-        for (key, value) in &self.edits {
-            if self.create {
-                tags.insert(key.clone(), value.clone().unwrap_or_default());
-            } else if value.is_none() || tags.get(key) == value.as_ref() {
-                tags.remove(key);
-            }
-        }
+        apply(tags);
         if *tags == old {
             return Ok(());
         }

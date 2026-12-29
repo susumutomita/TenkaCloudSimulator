@@ -1,5 +1,5 @@
 //! VPC and subnet filter names and the EC2 wildcard language.
-use super::{BTreeMap, BTreeSet, Failure, Listing, Resource, Result, Subnet, index, invalid};
+use super::{BTreeMap, BTreeSet, Failure, Resource, Result, Subnet, index, invalid};
 
 pub(super) const VPC: &[&str] = &[
     "cidr",
@@ -65,7 +65,7 @@ impl Members {
         }
         true
     }
-    pub fn parse(mut self, listing: &Listing) -> Result<Vec<Filter>> {
+    pub fn parse(mut self, names: &[&str], aliases: &[(&str, &str)]) -> Result<Vec<Filter>> {
         let mut filters = Vec::new();
         for i in 1..=self.names.len().max(self.values.len()) {
             let values = self.values.remove(&i).unwrap_or_default();
@@ -84,22 +84,18 @@ impl Members {
         let mut count = 0;
         let mut wild = 0;
         for filter in &mut filters {
-            if let Some((_, canonical)) = listing
-                .aliases
-                .iter()
-                .find(|(alias, _)| *alias == filter.name)
-            {
+            if let Some((_, canonical)) = aliases.iter().find(|(alias, _)| *alias == filter.name) {
                 filter.name = (*canonical).into();
             }
             let name = filter.name.as_str();
-            if !listing.filters.contains(&name)
+            if !names.contains(&name)
                 && name != "tag-key"
                 && name.strip_prefix("tag:").is_none_or(str::is_empty)
             {
                 return Err(invalid(&format!(
                     "The filter '{}' is invalid or is not evaluated by the simulator; use {}, tag-key or tag:<key>.",
                     clip(name),
-                    listing.filters.join(", ")
+                    names.join(", ")
                 )));
             }
             if filter.values.is_empty() {
@@ -205,7 +201,7 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    fn test(&self, s: &str) -> bool {
+    pub(super) fn test(&self, s: &str) -> bool {
         self.exact.contains(s) || self.patterns.iter().any(|p| matches(p, s))
     }
 
@@ -278,7 +274,7 @@ mod tests {
         assert!(m.take("Filter.1.Name", "tag:Name"));
         assert!(m.take("Filter.1.Value.1", r"a?b\**"));
         assert!(m.take("Filter.1.Value.2", r"\?"));
-        let filters = m.parse(&super::super::VPCS).ok().unwrap();
+        let filters = m.parse(VPC, super::super::VPCS.aliases).ok().unwrap();
         let filter = &filters[0];
         assert!(filter.exact.contains("?"));
         let pattern = &filter.patterns[0];

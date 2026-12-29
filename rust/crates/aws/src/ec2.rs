@@ -31,7 +31,21 @@ pub(crate) struct Failure {
     pub(crate) code: String,
     message: String,
 }
+fn resource_arn(region: &str, kind: &str, id: &str) -> String {
+    let account = if kind == "snapshot" {
+        ""
+    } else {
+        "000000000000"
+    };
+    format!("arn:aws:ec2:{region}:{account}:{kind}/{id}")
+}
 impl Failure {
+    fn block_store() -> Self {
+        Self{
+            message:"Local EBS volumes and snapshots could not be read or changed; nothing was committed.".into(),
+            ..Self::internal()
+        }
+    }
     fn invalid(code: &str, msg: &str) -> Self {
         Self {
             status: 400,
@@ -105,7 +119,15 @@ pub fn handle(
             }
             Some(_) => return Err(outside()),
         };
-        let tx = db.transaction()?;
+        let blocks = matches!(op, Operation::Block(_));
+        let storage_error = |e: rusqlite::Error| {
+            if blocks {
+                Failure::block_store()
+            } else {
+                e.into()
+            }
+        };
+        let tx = db.transaction().map_err(storage_error)?;
         let policy = if let Some(role) = session {
             role.snapshot(&tx)
                 .filter(|_| role.name() == principal && role.expires() > host.unix_millis())
@@ -153,6 +175,7 @@ pub fn handle(
         } else if !matches!(
             op,
             Operation::Rules(_)
+                | Operation::Block(_)
                 | Operation::Tags(_)
                 | Operation::Security(_)
                 | Operation::Acl(_)
@@ -177,6 +200,7 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Block(q) => q.run(&action, region, &tx, host, &policy)?,
             Operation::Rules(fields) => {
                 return security::rules::handle(
                     tx,
@@ -233,7 +257,7 @@ pub fn handle(
                 q.read(&tx, region, key, pages.actor)?
             }
             Operation::Tags(q) => {
-                q.change(&tx, region, &policy)?;
+                q.change(&tx, region, &policy, host.unix_millis())?;
                 success.into()
             }
             Operation::Create {
@@ -279,7 +303,7 @@ pub fn handle(
                 xml::list(&items, &next)
             }
         };
-        tx.commit()?;
+        tx.commit().map_err(storage_error)?;
         let seq = sequence.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
         Ok(Response::builder().header("content-type","text/xml").body(format!(
             r#"<{action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>ec2-local-{seq:016x}</requestId>{body}</{action}Response>"#

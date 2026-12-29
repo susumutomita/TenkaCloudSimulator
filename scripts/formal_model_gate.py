@@ -22074,3 +22074,30 @@ for _stack_session in (
             'rust/crates/aws/src/sdk/sessions/role.rs',
             'rust/crates/aws/src/sdk/sessions/tests.rs',
         })
+
+# EC2 volumes and snapshots.
+for _ec2_ebs in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCTags',
+    'IAMConditionEvaluation',
+):
+    if _ec2_ebs in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_ec2_ebs].update({
+            'rust/crates/aws/src/ebs.rs',
+            'rust/crates/aws/src/ebs/protection.rs',
+            'rust/crates/aws/src/ebs/tests.rs',
+            'rust/crates/aws/src/ebs/volume.rs',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/capabilities.json',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/blocks.rs',
+            'rust/crates/aws/src/ec2/selection/blocks/tests.rs',
+            'rust/crates/aws/src/ec2/selection/blocks/wire.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/tags.rs',
+            'rust/crates/aws/src/ec2/tags/tests.rs',
+            'rust/crates/aws/src/lib.rs',
+        })

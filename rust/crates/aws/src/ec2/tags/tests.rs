@@ -58,7 +58,7 @@ fn metadata_only_atomic_changes() {
      -> Result<()> {
         let tx = db.transaction()?;
         let policy = Identities::snapshot_in(&tx, principal).unwrap();
-        query(action, suffix)?.change(&tx, REGION, &policy)?;
+        query(action, suffix)?.change(&tx, REGION, &policy, 1_700_000_000_000)?;
         tx.commit()?;
         Ok(())
     };
@@ -146,7 +146,7 @@ fn subnet_tags_are_atomic_with_the_parent() {
     let run = |db: &mut rusqlite::Connection, query: &Query| -> Result<()> {
         let tx = db.transaction()?;
         let policy = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
-        query.change(&tx, REGION, &policy)?;
+        query.change(&tx, REGION, &policy, 1_700_000_000_000)?;
         tx.commit()?;
         Ok(())
     };
@@ -230,7 +230,7 @@ fn gateway_and_custom_table_targets() -> Result<()> {
     let run = |db: &mut rusqlite::Connection, query: &Query| -> Result<()> {
         let tx = db.transaction()?;
         let policy = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
-        query.change(&tx, REGION, &policy)?;
+        query.change(&tx, REGION, &policy, 1_700_000_000_000)?;
         tx.commit()?;
         Ok(())
     };
@@ -269,4 +269,18 @@ fn gateway_and_custom_table_targets() -> Result<()> {
     check(&mut db, Some("Blue"))?;
     run(&mut db, &query("DeleteTags", &targets)?)?;
     check(&mut db, None)
+}
+
+#[test]
+fn snapshot_permissions_have_no_account_component() {
+    let mut db = crate::schema::test_db().unwrap();
+    let mut identities = Identities::new(&mut db);
+    let grant=tenka_sim_core::policy::Policy::parse(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:CreateTags","Resource":"arn:aws:ec2:us-east-1::snapshot/*"}]}"#).unwrap();
+    identities.set("snapshots", &grant).unwrap();
+    let policy = identities.snapshot("snapshots").unwrap();
+    let may_tag = |id: &str| {
+        policy.decision("ec2:CreateTags", &target(id).unwrap().arn(REGION)) == Decision::Allowed
+    };
+    assert!(may_tag("snap-01234567"));
+    assert!(!may_tag("vol-01234567"));
 }

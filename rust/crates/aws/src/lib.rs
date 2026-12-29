@@ -11,6 +11,7 @@ pub mod buckets;
 pub mod cfn;
 pub mod documents;
 pub mod dynamodb;
+mod ebs;
 pub mod ec2;
 pub mod elb;
 pub mod identity;
