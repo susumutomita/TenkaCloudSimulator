@@ -71,35 +71,90 @@ fn message(e: serde_json::Error) -> Error {
     }
     invalid(detail)
 }
-// Serde accepts a positional sequence for a derived struct. WAF requires
-// objects at every level, including the payload of an empty action.
-fn shape(value: &serde_json::Value) -> Result<()> {
-    let fields = value
-        .as_object()
-        .ok_or_else(|| invalid("expected object"))?;
-    for (key, v) in fields {
-        match key.as_str() {
-            "Tags" | "Rules" | "TextTransformations" | "Statements" => {
-                for child in v.as_array().ok_or_else(|| invalid("expected array"))? {
-                    shape(child)?
-                }
+// Check every object before decoding values. In particular, serde normally
+// accepts positional arrays for derived structs while WAF requires objects.
+pub(crate) trait Document: DeserializeOwned {
+    const KIND: &'static str;
+}
+impl Document for Request {
+    const KIND: &'static str = "wafRequest";
+}
+impl Document for WebAcl {
+    const KIND: &'static str = "WAFWebACL";
+}
+fn shape(
+    kind: &str,
+    bytes: &[u8],
+    prefix: &str,
+    scalar_error: &mut Option<Error>,
+    zeros: &mut Vec<usize>,
+) -> Result<()> {
+    use crate::parameters::wire::Fields;
+    let Fields(items) = serde_json::from_slice(bytes).map_err(|_| invalid("expected object"))?;
+    let schema = fields::schema(kind);
+    for &(name, _, required) in schema {
+        if required && !items.iter().any(|(k, _)| k == name) {
+            return Err(invalid(&format!("missing field {name}")));
+        }
+    }
+    for (key, raw) in items {
+        let Some(&(_, ty, _)) = schema.iter().find(|(k, _, _)| *k == key) else {
+            return Err(invalid(&format!("unknown field {key}")));
+        };
+        let path = format!("{prefix}.{key}");
+        let value = raw.get();
+        if let Some(child) = ty.strip_prefix("[]") {
+            let rows: Vec<&serde_json::value::RawValue> =
+                serde_json::from_str(value).map_err(|_| invalid("expected array"))?;
+            for row in rows {
+                shape(child, row.get().as_bytes(), &path, scalar_error, zeros)?
             }
-            "Allow" | "Block" | "Count" | "UriPath" | "Body" | "DefaultAction" | "Action"
-            | "VisibilityConfig" | "Statement" | "ScopeDownStatement" | "FieldToMatch"
-            | "AndStatement" | "ByteMatchStatement" | "RateBasedStatement"
-            | "SqliMatchStatement" => shape(v)?,
-            _ => {}
+        } else if ty.starts_with("WAF") {
+            shape(ty, value.as_bytes(), &path, scalar_error, zeros)?
+        } else {
+            let actual = match value.as_bytes()[0] {
+                b'"' => "string",
+                b't' | b'f' => "bool",
+                b'[' => "array",
+                b'{' => "object",
+                _ => "number",
+            };
+            if matches!(ty, "int" | "int64") && actual == "number" && value.parse::<i64>().is_ok() {
+                if value == "-0" {
+                    zeros.push(value.as_ptr() as usize)
+                }
+                continue;
+            }
+            if actual != ty && scalar_error.is_none() {
+                let detail = if actual == "number" && matches!(ty, "int" | "int64") {
+                    format!("number {value}")
+                } else {
+                    actual.to_owned()
+                };
+                *scalar_error = Some(invalid(&format!(
+                    "json: cannot unmarshal {detail} into Go struct field {kind}{path} of type {ty}"
+                )));
+            }
         }
     }
     Ok(())
 }
-pub(crate) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
-    let data = normalize(body);
+pub(crate) fn decode<T: Document>(body: &[u8]) -> Result<T> {
+    let mut data = normalize(body);
     let mut d = serde_json::Deserializer::from_slice(&data);
     Unique(0).deserialize(&mut d).map_err(message)?;
     d.end().map_err(|_| invalid("trailing JSON content"))?;
-    let value: serde_json::Value = serde_json::from_slice(&data).map_err(message)?;
-    shape(&value)?;
+    let mut scalar = None;
+    let mut zeros = Vec::new();
+    shape(T::KIND, &data, "", &mut scalar, &mut zeros)?;
+    if let Some(e) = scalar {
+        return Err(e);
+    }
+    // RawValue borrows the original token. Normalize integral -0 only there.
+    let start = data.as_ptr() as usize;
+    for offset in zeros {
+        data.to_mut()[offset - start] = b' ';
+    }
     serde_json::from_slice(&data).map_err(message)
 }
 
@@ -163,6 +218,17 @@ mod tests {
     use super::*;
     #[test]
     fn strict_shape_and_exact_names() {
+        assert_eq!(decode::<Request>(br#"{"Limit":-0}"#).unwrap().limit, 0);
+        assert_eq!(
+            decode::<Request>(br#"{"Limit":"1"}"#).unwrap_err().1,
+            "json: cannot unmarshal string into Go struct field wafRequest.Limit of type int"
+        );
+        assert_eq!(
+            decode::<Request>(br#"{"Tags":[{"Key":[],"Value":"x"}]}"#)
+                .unwrap_err()
+                .1,
+            "json: cannot unmarshal array into Go struct field WAFTag.Tags.Key of type string"
+        );
         for (body, why) in [
             (
                 r#"{"Scope":"REGIONAL","Scope":"REGIONAL"}"#,

@@ -95,11 +95,7 @@ fn serve(
         };
         if crate::waf::blocked(&tx, ctx.host, region, &stage, traffic).map_err(|_| proxy())? {
             tx.commit()?;
-            return Response::builder()
-                .status(403)
-                .header("content-type", "application/json")
-                .body(br#"{"message":"Forbidden"}"#.to_vec())
-                .map_err(|_| internal());
+            return forbidden(answer.is_some());
         }
         tx.commit()?;
         let tx = db.transaction()?;
@@ -149,4 +145,24 @@ fn serve(
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("apigateway/capabilities.json"))
         .expect("checked REST capability document")
+}
+
+fn forbidden(guest: bool) -> Result<Output> {
+    routing::response(br#"{"statusCode":403,"headers":{"Content-Type":"application/json"},"body":"{\"message\":\"Forbidden\"}"}"#,guest)
+}
+
+#[cfg(test)]
+#[test]
+fn denied_stage_uses_the_same_projection_as_a_proxy_reply() {
+    let download = forbidden(false).unwrap();
+    assert_eq!(download.status(), 403);
+    assert_eq!(
+        download.headers()["content-type"],
+        "application/octet-stream"
+    );
+    assert!(download.headers().contains_key("content-security-policy"));
+    let guest = forbidden(true).unwrap();
+    assert_eq!(guest.headers()["content-type"], "application/json");
+    assert_eq!(guest.body(), br#"{"message":"Forbidden"}"#);
+    assert_eq!(guest.body(), download.body());
 }
