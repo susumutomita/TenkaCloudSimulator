@@ -51,6 +51,19 @@ pub(super) fn create(
         }
     }
     refs(&tx, q.call, res, &row)?;
+    if let Some(record) = q.call.spec["Record"].as_str() {
+        if record != CONNECTION_RECORD {
+            return Err(store::Error::Invalid("unbound create callback").into());
+        }
+        if let Some(config) = q
+            .call
+            .request
+            .extensions()
+            .get::<std::sync::Arc<crate::connections::Connections>>()
+        {
+            config.record(&mut row);
+        }
+    }
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
     if let Some(request) = intent(q.call, &row, input)? {
         request.record(&tx, now)?;

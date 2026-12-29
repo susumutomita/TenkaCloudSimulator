@@ -50,6 +50,8 @@ pub struct Simulator<H> {
     route_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
+    connections: std::sync::Arc<tenka_sim_aws_catalog::connections::Connections>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(any(
@@ -206,6 +208,8 @@ impl<H: Host> Simulator<H> {
             route_key: Default::default(),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
+            #[cfg(feature = "aws")]
+            connections: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -253,6 +257,8 @@ impl<H: Host> Simulator<H> {
             route_key: Default::default(),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
+            #[cfg(feature = "aws")]
+            connections: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -264,6 +270,22 @@ impl<H: Host> Simulator<H> {
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
+    }
+
+    #[cfg(feature = "aws")]
+    pub fn with_code_connections(
+        mut self,
+        names: std::collections::BTreeSet<String>,
+    ) -> Result<Self, &'static str> {
+        let connections = tenka_sim_aws_catalog::connections::Connections(names);
+        if !connections.0.is_empty() {
+            let db = self._state.lock().map_err(|_| "state unavailable")?;
+            connections
+                .complete(&db)
+                .map_err(|_| "cannot complete CodeConnections handshakes")?;
+        }
+        self.connections = std::sync::Arc::new(connections);
+        Ok(self)
     }
 
     #[cfg(feature = "aws-ssm")]
@@ -856,6 +878,8 @@ impl<H: Host> Simulator<H> {
                         )
                     } else if actor.console_scope.is_none() && super::catalog::owns(&request) {
                         let actor = actor.clone();
+                        let mut request = request;
+                        request.extensions_mut().insert(self.connections.clone());
                         super::catalog::handle(&db, &self.host, &actor.selected, request)
                             .unwrap_or_else(|| {
                                 error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")

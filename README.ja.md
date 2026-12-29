@@ -2,7 +2,9 @@
 
 [English](README.md) | 日本語
 
-Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate の計 154 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections の計 174 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+
+運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
 クラウドのアカウントなしで、APIやコンソールの操作をローカルで練習できる、非公式の学習用シミュレーターです。
 AWSを中心に、Google Cloud・Azure・任意で有効化するSakuraの一部にも対応しています。

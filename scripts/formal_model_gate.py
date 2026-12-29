@@ -23604,3 +23604,24 @@ for _scope in (
             'rust/crates/aws-catalog/src/table/tests.rs',
             'rust/crates/simulator/src/catalog.rs',
         })
+
+# ECR and CodeConnections admission
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'CodePipelineExecutions',
+    'ECRTagMutabilitySetting',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/checks.rs',
+            'rust/crates/aws-catalog/src/connections.rs',
+            'rust/crates/aws-catalog/src/describe/capabilities.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/table.rs',
+            'rust/crates/aws-catalog/src/table/change.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/cli/src/startup.rs',
+            'rust/crates/cli/src/startup/connections.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

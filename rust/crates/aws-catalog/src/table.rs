@@ -43,6 +43,8 @@ pub struct Tables<'a> {
 }
 
 pub const SERVICES: &[&str] = &[
+    "ecr",
+    "codeconnections",
     "textract",
     "proton",
     "chime-sdk-voice",
@@ -57,6 +59,17 @@ pub const SERVICES: &[&str] = &[
     "translate",
 ];
 
+const CONNECTION_RECORD: &str = "codeconnections.CreateConnection.record";
+
+fn registered() -> &'static BTreeSet<String> {
+    static SITES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    SITES.get_or_init(|| {
+        let mut sites = crate::checks::sites().clone();
+        sites.insert(CONNECTION_RECORD.to_owned());
+        sites
+    })
+}
+
 pub fn supported(service: &Service, name: &str) -> bool {
     SERVICES.contains(&service.definition().model.as_str())
         && matches!(
@@ -66,7 +79,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 ..
             }
         )
-        && service.missing(crate::checks::sites()).next().is_none()
+        && service.missing(registered()).next().is_none()
 }
 
 fn failure(error: Error) -> Failure {

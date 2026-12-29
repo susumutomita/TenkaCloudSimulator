@@ -102,6 +102,10 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
         sites().len(),
         CHECKS.iter().map(|c| c.sites.len()).sum::<usize>()
     );
+    assert!(!crate::table::supported(
+        &crate::load("rds").unwrap(),
+        "CreateDBInstance"
+    ));
     for id in sites() {
         let mut path = id.split('.');
         let service = crate::load(path.next().unwrap()).unwrap();
@@ -115,9 +119,12 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
             _ => panic!("{id}"),
         };
         assert_eq!(spec[key], id.as_str());
-        assert_eq!(
-            crate::table::supported(&service, op),
-            service.definition().model != "codeconnections"
-        );
+        if service.definition().model == "codeconnections" {
+            assert_eq!(
+                service.missing(sites()).collect::<Vec<_>>(),
+                ["codeconnections.CreateConnection.record"]
+            );
+        }
+        assert!(crate::table::supported(&service, op));
     }
 }
