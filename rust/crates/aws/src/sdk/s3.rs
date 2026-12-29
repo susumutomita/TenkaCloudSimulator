@@ -263,7 +263,8 @@ impl Verified {
             return Err(Error::Chunks);
         }
         let length = field(r, "x-amz-decoded-content-length")
-            .and_then(|v| v.parse().ok())
+            .and_then(|v| v.parse::<i64>().ok())
+            .and_then(|n| usize::try_from(n).ok())
             .ok_or(Error::Chunks)?;
         let (content, sum) = rules::chunks::decode(r.body(), length, &name)?;
         let value = http::HeaderValue::from_bytes(sum).map_err(|_| Error::Chunks)?;

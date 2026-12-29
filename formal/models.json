@@ -8289,7 +8289,7 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
-        "rust/crates/rules/src/sdk/s3/chunks.rs"
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs"
       ],
       "mutants": [
