@@ -69,6 +69,7 @@ fn ollama_url(raw: &str) -> bool {
 #[derive(Default)]
 pub struct Bedrock<'a> {
     pub backend: Option<&'a str>,
+    pub unauthenticated: bool,
     pub url: Option<&'a str>,
     pub helper: bool,
     pub apple_supported: bool,
@@ -108,6 +109,9 @@ impl Bedrock<'_> {
             }
             return Ok(());
         };
+        if self.unauthenticated {
+            return Err("--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth".into());
+        }
         match backend {
             "ollama" => {
                 if self.helper {
@@ -175,6 +179,98 @@ impl Bedrock<'_> {
         }
         if self.concurrency.is_some_and(|n| !(1..=8).contains(&n)) {
             return Err("inference concurrency must be between 1 and 8".into());
+        }
+        Ok(())
+    }
+}
+
+/// These checks precede route parsing and preserve command-line order.
+pub struct Routing {
+    pub implicit: bool,
+    pub remote: bool,
+    pub unauthenticated: bool,
+    pub battle: bool,
+    pub ephemeral: bool,
+    pub sdk: bool,
+}
+
+impl Routing {
+    pub fn validate(&self, flags: &[String]) -> Check {
+        if (self.implicit || !flags.is_empty())
+            && (self.unauthenticated || self.remote || self.battle)
+        {
+            return Err("AWS service routing requires authenticated standalone loopback".into());
+        }
+        for flag in flags {
+            if flag == "cloudfront.viewers=aws-emulator" && (!self.sdk || !self.ephemeral) {
+                return Err(
+                    "local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir"
+                        .into(),
+                );
+            }
+            if flag == "cloudformation.resources=tenka" && !self.ephemeral {
+                return Err(
+                    "delegated CloudFormation extensions require an ephemeral simulator".into(),
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+pub struct Listener {
+    pub remote: bool,
+    pub unauthenticated: bool,
+    pub show_token: bool,
+    pub private_aws: bool,
+    pub cognito: bool,
+    pub sakura_scope: bool,
+    pub sakura_console: bool,
+    pub rds_topology: bool,
+    pub battle: bool,
+}
+
+impl Listener {
+    pub fn validate(&self, host: &str) -> Check {
+        let local = !self.remote && !self.unauthenticated;
+        let loopback = host
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.to_canonical().is_loopback());
+        if self.private_aws && (!local || host != "127.0.0.1" || self.battle || self.show_token) {
+            return Err("private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display".into());
+        }
+        if self.cognito && (!local || !loopback) {
+            return Err(
+                "--cognito-local-federation-config requires authenticated numeric loopback".into(),
+            );
+        }
+        if self.sakura_console {
+            if !self.sakura_scope {
+                return Err("--enable-sakura-server-console requires --enable-sakura-disks and its full scope".into());
+            }
+            if !local || !loopback {
+                return Err("--enable-sakura-server-console requires authenticated numeric loopback without --allow-remote".into());
+            }
+        }
+        if !self.remote && !loopback {
+            return Err("non-loopback binding requires --allow-remote; use a trusted authenticated host proxy".into());
+        }
+        if self.unauthenticated && self.show_token {
+            return Err(
+                "--show-token requires authentication; it cannot be combined with --unsafe-no-auth"
+                    .into(),
+            );
+        }
+        if self.unauthenticated && self.remote {
+            return Err("--unsafe-no-auth cannot be combined with --allow-remote".into());
+        }
+        if self.rds_topology && !local {
+            return Err(
+                "--rds-private-postgres-topology requires authenticated numeric loopback".into(),
+            );
+        }
+        if self.battle && !local {
+            return Err("Battle runtime requires authenticated numeric loopback".into());
         }
         Ok(())
     }

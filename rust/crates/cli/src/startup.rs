@@ -87,55 +87,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     );
     let sakura = sakura(opts, unauthenticated)?;
     validation::runtime(opts)?;
-    if opts.get("enable-sakura-server-console") == Some("true") {
-        ensure!(
-            sakura.is_some(),
-            "--enable-sakura-server-console requires --enable-sakura-disks and its full scope"
-        );
-        ensure!(
-            !unauthenticated && opts.get("allow-remote") != Some("true"),
-            "--enable-sakura-server-console requires authenticated numeric loopback without --allow-remote"
-        );
-    }
-    let remote = opts.get("allow-remote") == Some("true");
-    let listen = opts.get("listen").unwrap_or_default();
-    let numeric = listen.parse::<std::net::SocketAddr>().ok();
-    let loopback = numeric.is_some_and(|addr| addr.ip().to_canonical().is_loopback());
-    let nonempty = |key| opts.get(key).is_some_and(|v| !v.is_empty());
-    ensure!(
-        !(nonempty("ssm-key-file") || nonempty("aws-sdk-dir"))
-            || (!remote
-                && !unauthenticated
-                && listen.starts_with("127.0.0.1:")
-                && !nonempty("battle-runtime-config")
-                && opts.get("show-token") != Some("true")),
-        "private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display"
-    );
-    ensure!(
-        opts.get("cognito-local-federation-config") != Some("true")
-            || (!remote && !unauthenticated && loopback),
-        "--cognito-local-federation-config requires authenticated numeric loopback"
-    );
-    ensure!(
-        remote || loopback,
-        "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
-    );
-    ensure!(
-        !unauthenticated || opts.get("show-token") != Some("true"),
-        "--show-token requires authentication; it cannot be combined with --unsafe-no-auth"
-    );
-    ensure!(
-        !unauthenticated || opts.get("allow-remote") != Some("true"),
-        "--unsafe-no-auth cannot be combined with --allow-remote"
-    );
-    ensure!(
-        opts.get("rds-private-postgres-topology") != Some("true") || (!remote && !unauthenticated),
-        "--rds-private-postgres-topology requires authenticated numeric loopback"
-    );
-    ensure!(
-        !nonempty("battle-runtime-config") || (!remote && !unauthenticated),
-        "Battle runtime requires authenticated numeric loopback"
-    );
+    validation::listener(opts, sakura.is_some())?;
     validation::workers(opts)?;
     let rate = opts
         .get("ce-s3-microusd-per-byte-day")
@@ -190,4 +142,90 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         vmware_cloud: vmware.is_some(),
         repostspace: opts.values("repostspace-member"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diagnostic(flags: &str) -> String {
+        let args = flags
+            .split_ascii_whitespace()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+            panic!("expected an invocation");
+        };
+        schema_options(&opts).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn authentication_precedes_backend_and_route_parsing() {
+        assert_eq!(
+            diagnostic("--unsafe-no-auth --bedrock-runtime-backend=invalid --aws-route=s3=tenka"),
+            "--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth"
+        );
+        assert_eq!(
+            diagnostic("--unsafe-no-auth --bedrock-ollama-url=http://localhost:80"),
+            "Bedrock Runtime flags require --bedrock-runtime-backend"
+        );
+        for flags in [
+            "--unsafe-no-auth --aws-route=s3=tenka",
+            "--allow-remote --aws-route=cloudfront.viewers=aws-emulator",
+            "--allow-remote --aws-emulator-dir=/tmp/1234",
+        ] {
+            assert_eq!(
+                diagnostic(flags),
+                "AWS service routing requires authenticated standalone loopback"
+            );
+        }
+    }
+
+    #[test]
+    fn ephemeral_route_checks_follow_flag_order() {
+        let viewers = "--aws-route=cloudfront.viewers=aws-emulator";
+        let resources = "--aws-route=cloudformation.resources=tenka";
+        let error = "local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir";
+        assert_eq!(diagnostic(viewers), error);
+        assert_eq!(
+            diagnostic(&format!(
+                "--state=db --aws-sdk-dir=/tmp/sdk {viewers} {resources}"
+            )),
+            error
+        );
+        assert_eq!(
+            diagnostic(&format!("--state=db {resources} {viewers}")),
+            "delegated CloudFormation extensions require an ephemeral simulator"
+        );
+    }
+
+    #[test]
+    fn listener_then_private_aws_then_cognito_then_sakura() {
+        let console = "--enable-sakura-server-console";
+        let cognito = "--cognito-local-federation-config";
+        let private = "--aws-sdk-dir=/tmp/sdk";
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost {private} {cognito} {console}")),
+            "address localhost: missing port in address"
+        );
+        assert_eq!(
+            diagnostic(&format!(
+                "--listen=localhost:0 {private} {cognito} {console}"
+            )),
+            "private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display"
+        );
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost:0 {cognito} {console}")),
+            "--cognito-local-federation-config requires authenticated numeric loopback"
+        );
+        assert_eq!(
+            diagnostic(&format!("--listen=[::1]:0 {cognito} {console}")),
+            "--enable-sakura-server-console requires --enable-sakura-disks and its full scope"
+        );
+        let scope = "--enable-sakura-disks --sakura-environment=local --sakura-project=demo --sakura-owner=alice --sakura-zone=z";
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost:0 {console} {scope}")),
+            "--enable-sakura-server-console requires authenticated numeric loopback without --allow-remote"
+        );
+    }
 }

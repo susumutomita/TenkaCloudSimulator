@@ -36,7 +36,9 @@ fn implicit_routes(opts: &Options) -> bool {
 
 pub(super) fn runtime(opts: &Options) -> Result<()> {
     let explicit = |name: &str| opts.values(name).last().map(String::as_str);
+    let unauthenticated = opts.get("unsafe-no-auth") == Some("true");
     rules::Bedrock {
+        unauthenticated,
         backend: explicit("bedrock-runtime-backend"),
         url: explicit("bedrock-ollama-url"),
         helper: opts.supplied("bedrock-apple-helper"),
@@ -52,16 +54,16 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
     .map_err(Error::msg)?;
 
     let routes = opts.values("aws-route");
-    ensure!(
-        (routes.is_empty() && !implicit_routes(opts)) || !provided(opts, "battle-runtime-config"),
-        "AWS service routing requires authenticated standalone loopback"
-    );
-    if routes.iter().any(|s| s == "cloudformation.resources=tenka") {
-        ensure!(
-            opts.get("state") == Some(":memory:"),
-            "delegated CloudFormation extensions require an ephemeral simulator"
-        );
+    rules::Routing {
+        implicit: implicit_routes(opts),
+        unauthenticated,
+        remote: opts.get("allow-remote") == Some("true"),
+        battle: provided(opts, "battle-runtime-config"),
+        ephemeral: opts.get("state") == Some(":memory:"),
+        sdk: provided(opts, "aws-sdk-dir"),
     }
+    .validate(routes)
+    .map_err(Error::msg)?;
     let dir = opts.get("aws-emulator-dir").unwrap_or_default();
     if !implicit_routes(opts) {
         let external = rules::routes(routes, SIGNING_NAMES).map_err(Error::msg)?;
@@ -124,6 +126,60 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
         }
     }
     Ok(())
+}
+
+// Go splits host and port before validating optional services, and leaves
+// port lookup to the listener. Never resolve a hostname for admission.
+fn listen_host(address: &str) -> Result<&str> {
+    let invalid = |reason: &str| {
+        if address.is_empty() {
+            Error::msg(reason.to_owned())
+        } else {
+            Error::msg(format!("address {address}: {reason}"))
+        }
+    };
+    let missing = "missing port in address";
+    let extra = "too many colons in address";
+    let (host, port) = address.rsplit_once(':').ok_or_else(|| invalid(missing))?;
+    let name = if let Some(bracketed) = address.strip_prefix('[') {
+        let (name, suffix) = bracketed
+            .split_once(']')
+            .ok_or_else(|| invalid("missing ']' in address"))?;
+        let suffix = suffix.strip_prefix(':').ok_or_else(|| invalid(missing))?;
+        if suffix != port {
+            return Err(invalid(extra));
+        }
+        name
+    } else {
+        if host.contains(':') {
+            return Err(invalid(extra));
+        }
+        host
+    };
+    for bracket in ['[', ']'] {
+        if name.contains(bracket) || port.contains(bracket) {
+            return Err(invalid(&format!("unexpected '{bracket}' in address")));
+        }
+    }
+    Ok(name)
+}
+
+pub(super) fn listener(opts: &Options, sakura_scope: bool) -> Result<()> {
+    let host = listen_host(opts.get("listen").unwrap_or_default())?;
+    let enabled = |name| opts.get(name) == Some("true");
+    rules::Listener {
+        remote: enabled("allow-remote"),
+        unauthenticated: enabled("unsafe-no-auth"),
+        show_token: enabled("show-token"),
+        private_aws: provided(opts, "ssm-key-file") || provided(opts, "aws-sdk-dir"),
+        cognito: enabled("cognito-local-federation-config"),
+        sakura_scope,
+        sakura_console: enabled("enable-sakura-server-console"),
+        rds_topology: enabled("rds-private-postgres-topology"),
+        battle: provided(opts, "battle-runtime-config"),
+    }
+    .validate(host)
+    .map_err(Error::msg)
 }
 
 #[expect(
@@ -294,4 +350,27 @@ fn signing_names_match_sdk_declarations() {
         .unwrap()
         .0;
     assert_eq!(SIGNING_NAMES, names);
+}
+
+#[test]
+fn listen_host_defers_port_resolution() {
+    for (address, host) in [
+        ("[::1]:http", "::1"),
+        ("[::ffff:127.0.0.1]:0", "::ffff:127.0.0.1"),
+        ("127.0.0.1:", "127.0.0.1"),
+        (":0", ""),
+    ] {
+        assert_eq!(listen_host(address).unwrap(), host);
+    }
+    for (address, message) in [
+        ("", "missing port in address"),
+        ("[::1]", "address [::1]: missing port in address"),
+        ("[::1:0", "address [::1:0: missing ']' in address"),
+        ("::1:0", "address ::1:0: too many colons in address"),
+        ("[::1]:0:0", "address [::1]:0:0: too many colons in address"),
+        ("x[:0", "address x[:0: unexpected '[' in address"),
+        ("x:0]", "address x:0]: unexpected ']' in address"),
+    ] {
+        assert_eq!(listen_host(address).unwrap_err().to_string(), message);
+    }
 }
