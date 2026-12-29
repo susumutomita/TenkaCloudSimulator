@@ -40,7 +40,19 @@
         "tools/console/src/ec2-network-acls.mjs",
         "tools/console/src/ec2-subnet-network-acl-panel.jsx",
         "tools/console/src/ec2-subnets-console.jsx",
-        "tools/console/src/ec2-vpc-resource-view.jsx"
+        "tools/console/src/ec2-vpc-resource-view.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -8165,7 +8177,18 @@
         "rust/crates/python/src/native/run.rs",
         "rust/crates/python/src/package.rs",
         "rust/crates/python/src/package/server.rs",
-        "rust/crates/python/src/package/tests.rs"
+        "rust/crates/python/src/package/tests.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -19814,7 +19837,16 @@
         "rust/crates/aws/src/monitoring/capabilities.json",
         "rust/crates/aws/src/monitoring/input.rs",
         "rust/crates/rules/src/monitoring.rs",
-        "rust/crates/rules/src/logs.rs"
+        "rust/crates/rules/src/logs.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs"
       ],
       "mutants": [
         {
@@ -21920,7 +21952,19 @@
       "source_scope": [
         "internal/aws/ec2_read.go",
         "internal/aws/ec2_route_tables_read.go",
-        "internal/aws/ec2_vpc.go"
+        "internal/aws/ec2_vpc.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -22130,7 +22174,19 @@
       "source_scope": [
         "internal/aws/ec2_read.go",
         "internal/aws/ec2_security_groups_read.go",
-        "internal/aws/ec2_vpc.go"
+        "internal/aws/ec2_vpc.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -23195,7 +23251,19 @@
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_network_cloudformation.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -27058,7 +27126,19 @@
         "tools/console/src/ec2-vpc-native-subnets.jsx",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/main.jsx",
-        "internal/aws/ec2_local_subnets.go"
+        "internal/aws/ec2_local_subnets.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -27525,7 +27605,19 @@
         "internal/aws/ec2_security_groups_read.go",
         "internal/aws/ec2_security_groups_native_query.go",
         "internal/aws/ec2_security_groups_native_store.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -27765,7 +27857,19 @@
         "internal/aws/ec2_route_tables_native.go",
         "internal/aws/ec2_route_tables_read.go",
         "internal/aws/ec2_subnet_native.go",
-        "internal/aws/ec2_vpc.go"
+        "internal/aws/ec2_vpc.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -28002,7 +28106,19 @@
         "internal/aws/ec2_route_tables_native.go",
         "internal/aws/ec2_route_tables_native_query.go",
         "internal/aws/ec2_route_tables_read.go",
-        "internal/aws/ec2_vpc.go"
+        "internal/aws/ec2_vpc.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -29249,7 +29365,19 @@
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/main.jsx",
         "internal/server/web/app.js",
-        "internal/aws/ec2_internet_gateway_attachment_store.go"
+        "internal/aws/ec2_internet_gateway_attachment_store.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -29622,7 +29750,19 @@
         "internal/aws/ec2_vpc.go",
         "tools/console/src/ec2-internet-gateways.mjs",
         "tools/console/src/ec2-vpc-internet-gateways.jsx",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -29831,7 +29971,19 @@
         "tools/console/src/ec2-native-route-tables.mjs",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/ec2-vpc-native-route-tables.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -30086,7 +30238,19 @@
         "tools/console/src/ec2-response.mjs",
         "tools/console/src/ec2-route-tables.mjs",
         "tools/console/src/ec2-vpc-native-route-tables.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -30294,7 +30458,19 @@
         "tools/console/src/ec2-route-tables.mjs",
         "tools/console/src/ec2-native-route-tables.mjs",
         "tools/console/src/ec2-vpc-route-tables.jsx",
-        "tools/console/src/ec2-vpc-native-route-tables.jsx"
+        "tools/console/src/ec2-vpc-native-route-tables.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -30856,7 +31032,19 @@
         "tools/console/src/ec2-native-subnets.mjs",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/ec2-vpc-native-subnets.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -31105,7 +31293,19 @@
         "tools/console/src/ec2-native-security-groups.mjs",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/ec2-vpc-security-groups.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -31274,7 +31474,19 @@
         "tools/console/src/ec2-response.mjs",
         "tools/console/src/ec2-route-table-pages.mjs",
         "tools/console/src/ec2-route-tables.mjs",
-        "tools/console/src/ec2-vpc-native-route-tables.jsx"
+        "tools/console/src/ec2-vpc-native-route-tables.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -31576,7 +31788,18 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -32075,7 +32298,19 @@
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_read.go",
         "internal/aws/ec2_vpc.go",
-        "internal/aws/ec2_vpc_dns.go"
+        "internal/aws/ec2_vpc_dns.go",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -32271,7 +32506,19 @@
         "internal/server/server.go",
         "internal/server/web/app.js",
         "tools/console/src/ec2-network-acl-inventory.jsx",
-        "tools/console/src/ec2-network-acls.mjs"
+        "tools/console/src/ec2-network-acls.mjs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -32762,7 +33009,19 @@
         "internal/server/web/app.js",
         "tools/console/src/ec2-readonly.jsx",
         "tools/console/src/ec2-vpc-tags-panel.jsx",
-        "tools/console/src/ec2-vpc-tags.mjs"
+        "tools/console/src/ec2-vpc-tags.mjs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -33366,7 +33625,19 @@
         "tools/console/src/ec2-native-subnets.mjs",
         "tools/console/src/ec2-subnets-console.jsx",
         "tools/console/src/ec2-vpc-resource-view.jsx",
-        "tools/console/src/ec2-vpc-tags-panel.jsx"
+        "tools/console/src/ec2-vpc-tags-panel.jsx",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -53286,7 +53557,19 @@
         "internal/server/web/app.js",
         "tools/console/bundle-inputs.json",
         "tools/console/bundle-digests.json",
-        "test/console/ec2_vpc_delete_browser.cjs"
+        "test/console/ec2_vpc_delete_browser.cjs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -64102,7 +64385,16 @@
         "rust/crates/aws/src/monitoring.rs",
         "rust/crates/aws/src/monitoring/capabilities.json",
         "rust/crates/aws/src/monitoring/input.rs",
-        "rust/crates/rules/src/monitoring.rs"
+        "rust/crates/rules/src/monitoring.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/selection.rs",
+        "rust/crates/aws/src/ec2/selection/filters.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/catalog.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/store/tests.rs",
+        "rust/crates/aws/src/ec2/xml.rs",
+        "rust/crates/aws/src/ec2.rs"
       ],
       "mutants": [
         {

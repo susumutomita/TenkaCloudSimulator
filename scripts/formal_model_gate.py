@@ -21402,3 +21402,47 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
 for _mime_scope in ['CloudWatchMetricTransaction', 'CloudWatchAlarmEvaluation', 'AWSServiceRouting', 'IAMConditionEvaluation']:
     if _mime_scope in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_mime_scope].add('rust/crates/rules/src/logs.rs')
+
+# Query VPC lifecycle and inventory share IAM, network and catalog ownership checks.
+for _vpc_model in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2DetachedNetworkACLRules',
+    'EC2DetachedSecurityGroupRules',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayLifecycle',
+    'EC2LegacyNativeMainRepair',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeIPv4RouteSet',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetPublicIPv4',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2SecurityGroupRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _vpc_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_vpc_model].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/store/tests.rs',
+            'rust/crates/aws/src/ec2/xml.rs',
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/aws/src/parameters/wire.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

@@ -1,0 +1,194 @@
+//! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
+mod input;
+mod selection;
+mod store;
+mod xml;
+use http::{Request, Response};
+use input::Operation;
+use rusqlite::Connection;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tenka_sim_core::{
+    Host,
+    policy::{ADMINISTRATOR, Decision, Identities},
+};
+type Input = Request<Vec<u8>>;
+type Result<T> = std::result::Result<T, Failure>;
+#[derive(Debug)]
+struct Failure {
+    status: u16,
+    code: String,
+    message: String,
+}
+impl Failure {
+    fn invalid(code: &str, msg: &str) -> Self {
+        Self {
+            status: 400,
+            code: code.into(),
+            message: msg.into(),
+        }
+    }
+    fn denied(code: &str, msg: &str) -> Self {
+        Self {
+            status: 403,
+            ..Self::invalid(code, msg)
+        }
+    }
+    fn internal() -> Self {
+        Self {
+            status: 500,
+            ..Self::invalid(
+                "InternalError",
+                "Local EC2 network state could not be changed; nothing was committed.",
+            )
+        }
+    }
+}
+impl From<rusqlite::Error> for Failure {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::internal()
+    }
+}
+pub fn matches(r: &Input) -> bool {
+    input::matches(r)
+}
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    principal: &str,
+    bound: bool,
+    r: &Input,
+    sequence: &AtomicU64,
+) -> Response<Vec<u8>> {
+    let result = (|| {
+        let session = r
+            .extensions()
+            .get::<crate::sdk::Verified>()
+            .and_then(crate::sdk::Verified::role);
+        let region = input::region(r, session.is_some())?;
+        let input::Query {
+            action,
+            id,
+            dry,
+            op,
+        } = input::parse(r.body())?;
+        if bound {
+            return Err(Failure::denied(
+                "UnauthorizedOperation",
+                "This console session is limited to its own instance.",
+            ));
+        }
+        let tx = db.transaction()?;
+        let policy = if let Some(role) = session {
+            role.snapshot(&tx)
+                .filter(|_| role.name() == principal && role.expires() > host.unix_millis())
+                .ok_or_else(Failure::internal)?
+        } else {
+            Identities::snapshot_in(
+                &tx,
+                if principal.is_empty() {
+                    ADMINISTRATOR
+                } else {
+                    principal
+                },
+            )
+            .map_err(|_| Failure {
+                message: "Identity state unavailable.".into(),
+                ..Failure::internal()
+            })?
+        };
+        let arn = if matches!(op, Operation::Describe(_)) {
+            "*".to_string()
+        } else {
+            format!(
+                "arn:aws:ec2:{region}:000000000000:vpc/{}",
+                if id.is_empty() { "*" } else { &id }
+            )
+        };
+        let check = |name: &str| {
+            let permission = format!("ec2:{name}");
+            if policy.decision(&permission, &arn) != Decision::Allowed {
+                return Err(Failure::denied(
+                    "UnauthorizedOperation",
+                    &format!("You are not authorized to perform {permission} on {arn}."),
+                ));
+            }
+            Ok(())
+        };
+        check(&action)?;
+        if matches!(&op,Operation::Create{tags,..} if !tags.is_empty()) {
+            check("CreateTags")?;
+        }
+        if dry {
+            return Err(Failure {
+                status: 412,
+                ..Failure::invalid(
+                    "DryRunOperation",
+                    "The local request is authorized; no operation was performed.",
+                )
+            });
+        }
+        let success = "<return>true</return>";
+        let body = match op {
+            Operation::Create { cidr, tags, ipv6 } => {
+                let v = store::create(&tx, host, region, &cidr, tags, ipv6)?;
+                format!("<vpc>{}</vpc>", xml::record(&v))
+            }
+            Operation::Delete => {
+                store::delete(&tx, region, &id)?;
+                success.into()
+            }
+            Operation::Attribute(name, value) => {
+                let result =
+                    store::attribute(&tx, region, &id, &name, value).map_err(|mut f| {
+                        if f.status == 500 {
+                            f.message =
+                                "Local VPC settings are unavailable; no change was committed."
+                                    .into()
+                        }
+                        f
+                    })?;
+                if value.is_some() {
+                    success.into()
+                } else {
+                    format!("<vpcId>{id}</vpcId><{name}><value>{result}</value></{name}>")
+                }
+            }
+            Operation::Describe(q) => {
+                let all = store::describe(&tx, region).map_err(|mut f| {
+                    if f.status == 500 {
+                        f.message = "Local discovery state is inconsistent or exceeds the 1000-resource bound.".into();
+                    }
+                    f
+                })?;
+                let (items, next) = selection::choose(q, region, all, host.unix_millis())?;
+                xml::list(&items, &next)
+            }
+        };
+        tx.commit()?;
+        let seq = sequence.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        Ok(format!(
+            r#"<{action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>ec2-local-{seq:016x}</requestId>{body}</{action}Response>"#
+        ))
+    })();
+    let too_large =
+        matches!(&result, Err(f) if f.code=="InvalidRequest" && f.message==input::BODY_ERROR);
+    let (status, body) = match result {
+        Ok(body) => (200, body),
+        Err(f) => (
+            f.status,
+            format!(
+                "<Response><Errors><Error><Code>{}</Code><Message>{}</Message></Error></Errors></Response>",
+                xml::escape(&f.code),
+                xml::escape(&f.message)
+            ),
+        ),
+    };
+    let mut response = Response::builder().status(status);
+    if too_large && r.version() == http::Version::HTTP_11 {
+        response = response.header("connection", "close");
+    }
+    response
+        .header("content-type", "text/xml")
+        .body(body.into_bytes())
+        .expect("static EC2 response headers")
+}
