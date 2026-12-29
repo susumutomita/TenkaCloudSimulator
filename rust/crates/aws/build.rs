@@ -15,7 +15,7 @@ fn literal(expr: &str) -> String {
     clippy::disallowed_macros,
     reason = "build-time IAM policy export"
 )]
-pub fn generate() {
+fn main() {
     const SOURCE: &str = "../../../internal/aws/iam_builtin.go";
     println!("cargo::rerun-if-changed={SOURCE}");
     let source = fs::read_to_string(SOURCE).expect("read iam_builtin.go");

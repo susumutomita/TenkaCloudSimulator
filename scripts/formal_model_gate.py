@@ -16872,7 +16872,7 @@ REQUIRED_MUTANTS['RePostMemberQuestions'] = {
     'EraseWhenRevoked',
 }
 REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
-    'rust/crates/core/build.rs',
+    'rust/crates/simulator/build.rs',
     'rust/crates/core/src/schema.rs',
     'internal/aws/catalog/repostspace_member.go',
     'internal/aws/catalog/repostspace_access.go',
@@ -17363,7 +17363,7 @@ REQUIRED_SOURCE_SCOPES['SakuraObjectStorageConsole'] = {
 # Derive this from the reviewed pins, independently of the registry under test.
 for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'internal/core/store.go' in _scope:
-        _scope.update({'rust/crates/core/build.rs', 'rust/crates/core/src/schema.rs'})
+        _scope.update({'rust/crates/simulator/build.rs', 'rust/crates/core/src/schema.rs'})
     if 'cmd/simulator/main.go' in _scope:
         _scope.update({
             'rust/crates/cli/generate.py',
@@ -17432,7 +17432,7 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
             'internal/azure/table/store.go',
     }):
         _scope.update({
-            'rust/crates/core/src/schema/azure.rs',
+            'rust/crates/azure/src/schema.rs',
         })
     if _scope.intersection({
             'internal/gcp/storage/store.go',
@@ -17445,15 +17445,15 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
             'internal/gcp/storage/factory.go',
     }):
         _scope.update({
-            'rust/crates/core/src/schema/gcp.rs',
+            'rust/crates/gcp/src/schema.rs',
         })
     if _scope.intersection({
             'internal/aws/iam_builtin.go',
             'internal/aws/iam_managed.go',
     }):
         _scope.update({
-            'rust/crates/core/src/schema/iam.rs',
-            'rust/crates/core/build/iam.rs',
+            'rust/crates/aws/src/iam.rs',
+            'rust/crates/aws/build.rs',
         })
     if _scope.intersection({
             'internal/aws/catalog/store.go',
@@ -17475,5 +17475,40 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
             'internal/aws/catalog/kinesisvideo_fragments.go',
     }):
         _scope.update({
-            'rust/crates/core/src/schema/aws.rs',
+            'rust/crates/aws/src/schema.rs',
+        })
+
+# Provider-owned initialization remains in the same startup transaction.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/simulator/src/schema.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/sakura/src/schema.rs',
+            'rust/crates/sakura/src/lib.rs',
+            'rust/crates/partners/src/schema.rs',
+            'rust/crates/partners/src/lib.rs',
+            'rust/crates/aws/src/schema.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/keys.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/azure/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/azure/src/lib.rs',
+        })
+    if 'rust/crates/gcp/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/gcp/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/iam.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
         })

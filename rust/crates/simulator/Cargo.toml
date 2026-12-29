@@ -12,12 +12,12 @@ workspace = true
 [features]
 default = ["full"]
 full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
-aws = ["dep:tenka-sim-aws", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-core/aws", "tenka-sim-web?/aws"]
-gcp = ["dep:tenka-sim-gcp", "tenka-sim-core/gcp", "tenka-sim-web?/gcp"]
-azure = ["dep:tenka-sim-azure", "tenka-sim-core/azure", "tenka-sim-web?/azure"]
-entra = ["dep:tenka-sim-entra", "tenka-sim-core/entra", "tenka-sim-web?/entra"]
-sakura = ["dep:tenka-sim-sakura", "tenka-sim-core/sakura", "tenka-sim-web?/sakura"]
-partners = ["dep:tenka-sim-partners", "tenka-sim-core/partners", "tenka-sim-web?/partners"]
+aws = ["dep:tenka-sim-aws", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-web?/aws"]
+gcp = ["dep:tenka-sim-gcp", "tenka-sim-web?/gcp"]
+azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
+entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
+sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
+partners = ["dep:tenka-sim-partners", "tenka-sim-web?/partners"]
 console = ["dep:tenka-sim-web"]
 python = ["dep:tenka-sim-python"]
 containers = ["dep:tenka-sim-workload"]
@@ -25,6 +25,7 @@ vm = ["dep:tenka-sim-guest"]
 official-aws = ["dep:tenka-sim-hybrid"]
 
 [dependencies]
+rusqlite.workspace = true
 http = "1"
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
@@ -52,3 +53,8 @@ time = { workspace = true, features = ["formatting"] }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 getrandom.workspace = true
 tokio = { version = "1", features = ["rt", "time"] }
+
+[build-dependencies]
+serde_json.workspace = true
+[dev-dependencies]
+tempfile.workspace = true

@@ -50,11 +50,16 @@ pub fn handle_public<B>(request: &Request<B>) -> Response<Vec<u8>> {
 }
 
 #[cfg(not(target_family = "wasm"))]
-pub use tenka_sim_core::keys;
-pub use tenka_sim_core::{clock, id, policy, schema, store};
+pub mod keys {
+    #[cfg(feature = "aws")]
+    pub use tenka_sim_aws::keys::ssm_key;
+    pub use tenka_sim_core::keys::operator_token;
+}
+pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
 mod ingress;
+pub mod schema;
 pub use ingress::Simulator;
 #[cfg(not(target_family = "wasm"))]
 mod native;

@@ -8,3 +8,13 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+time = { workspace = true, features = ["formatting"] }
+[build-dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

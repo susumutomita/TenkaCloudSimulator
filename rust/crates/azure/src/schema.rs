@@ -1,8 +1,8 @@
 //! The standalone Azure account and ARM subscription are owned by the host.
 //! A restart must never assign existing data to a different owner.
-use super::Result;
-use crate::Host;
 use rusqlite::{OptionalExtension, Transaction};
+use tenka_sim_core::Host;
+use tenka_sim_core::schema::Result;
 
 const ENV: &str = "local";
 const ACCOUNT: &str = "tenkacloudlocal";
@@ -10,7 +10,7 @@ const OWNER: &str = "simulator-admin";
 const SUBSCRIPTION: &str = "00000000-0000-4000-8000-000000000001";
 const TENANT: &str = "00000000-0000-4000-8000-000000000000";
 
-pub(super) fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     let dangling: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM azure_blob_containers c WHERE NOT EXISTS(
             SELECT 1 FROM azure_blob_accounts a WHERE a.environment=c.environment AND a.account=c.account))
