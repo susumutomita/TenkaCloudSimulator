@@ -17610,6 +17610,12 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
     })
 
 # Rule and provider routing boundaries.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'cmd/simulator/local_sdk.go' in _scope:
+        _scope.update({
+            'rust/.cargo/config.toml',
+            'rust/crates/cli/src/profile.rs',
+        })
 if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
         'rust/crates/aws/src/buckets.rs',
@@ -17952,11 +17958,6 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/buckets/versioning.rs',
         'rust/crates/rules/src/buckets/versions.rs',
     })
-for _scope in REQUIRED_SOURCE_SCOPES.values():
-    if 'cmd/simulator/local_sdk.go' in _scope:
-        _scope.update({
-            'rust/crates/cli/src/profile.rs',
-        })
 if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
         'rust/crates/aws/src/roles.rs',
