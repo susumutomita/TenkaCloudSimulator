@@ -9,6 +9,8 @@ pub mod command;
 #[cfg(not(target_family = "wasm"))]
 pub mod hvf;
 #[cfg(not(target_family = "wasm"))]
+pub mod lease;
+#[cfg(not(target_family = "wasm"))]
 pub mod net;
 #[cfg(not(target_family = "wasm"))]
 pub mod qga;
@@ -17,3 +19,5 @@ pub mod qmp;
 pub mod seed;
 #[cfg(not(target_family = "wasm"))]
 pub mod session;
+#[cfg(unix)]
+pub mod vm;

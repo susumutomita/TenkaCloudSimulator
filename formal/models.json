@@ -12793,7 +12793,20 @@
       "limits": "Conditional finite contract model, not Go/SQLite/QEMU refinement, physical containment or backend durability evidence. No fairness or liveness theorem, actual randomness, arbitrary concurrency, real backend or public EC2/SSM capability. See docs/formal-durable-guest-lease.md.",
       "source_scope": [
         "internal/aws/ec2_guest_lease.go",
-        "internal/workload/guestlease/lease.go"
+        "internal/workload/guestlease/lease.go",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/vm.rs",
+        "rust/crates/guest/src/vm/control.rs",
+        "rust/crates/guest/src/vm/launch.rs",
+        "rust/crates/guest/src/vm/network.rs",
+        "rust/crates/guest/src/vm/prepare.rs",
+        "rust/crates/guest/src/vm/prepare/storage.rs",
+        "rust/crates/guest/src/vm/prepare/tests.rs",
+        "rust/crates/guest/src/vm/recover.rs",
+        "rust/crates/guest/src/vm/recover/storage.rs",
+        "rust/crates/guest/src/vm/recover/tests.rs",
+        "rust/crates/guest/src/vm/session.rs"
       ],
       "mutants": [
         {
@@ -19981,7 +19994,19 @@
         "rust/crates/guest/src/hvf.rs",
         "rust/crates/guest/src/hvf/image.rs",
         "rust/crates/guest/src/hvf/image/tests.rs",
-        "rust/crates/guest/src/hvf/tests.rs"
+        "rust/crates/guest/src/hvf/tests.rs",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/vm.rs",
+        "rust/crates/guest/src/vm/control.rs",
+        "rust/crates/guest/src/vm/launch.rs",
+        "rust/crates/guest/src/vm/network.rs",
+        "rust/crates/guest/src/vm/prepare.rs",
+        "rust/crates/guest/src/vm/prepare/storage.rs",
+        "rust/crates/guest/src/vm/prepare/tests.rs",
+        "rust/crates/guest/src/vm/recover.rs",
+        "rust/crates/guest/src/vm/recover/storage.rs",
+        "rust/crates/guest/src/vm/recover/tests.rs",
+        "rust/crates/guest/src/vm/session.rs"
       ],
       "properties": [
         "TypeOK",
@@ -21421,7 +21446,19 @@
         "rust/crates/guest/src/session/error.rs",
         "rust/crates/guest/src/session/protocol.rs",
         "rust/crates/guest/src/session/tests.rs",
-        "rust/crates/guest/src/session/transport.rs"
+        "rust/crates/guest/src/session/transport.rs",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/vm.rs",
+        "rust/crates/guest/src/vm/control.rs",
+        "rust/crates/guest/src/vm/launch.rs",
+        "rust/crates/guest/src/vm/network.rs",
+        "rust/crates/guest/src/vm/prepare.rs",
+        "rust/crates/guest/src/vm/prepare/storage.rs",
+        "rust/crates/guest/src/vm/prepare/tests.rs",
+        "rust/crates/guest/src/vm/recover.rs",
+        "rust/crates/guest/src/vm/recover/storage.rs",
+        "rust/crates/guest/src/vm/recover/tests.rs",
+        "rust/crates/guest/src/vm/session.rs"
       ],
       "mutants": [
         {
@@ -89808,7 +89845,20 @@
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
         "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
-        "internal/aws/catalog/models/ec2.json"
+        "internal/aws/catalog/models/ec2.json",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/vm.rs",
+        "rust/crates/guest/src/vm/control.rs",
+        "rust/crates/guest/src/vm/launch.rs",
+        "rust/crates/guest/src/vm/network.rs",
+        "rust/crates/guest/src/vm/prepare.rs",
+        "rust/crates/guest/src/vm/prepare/storage.rs",
+        "rust/crates/guest/src/vm/prepare/tests.rs",
+        "rust/crates/guest/src/vm/recover.rs",
+        "rust/crates/guest/src/vm/recover/storage.rs",
+        "rust/crates/guest/src/vm/recover/tests.rs",
+        "rust/crates/guest/src/vm/session.rs"
       ],
       "mutants": [
         {

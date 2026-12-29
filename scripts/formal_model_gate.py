@@ -22498,3 +22498,27 @@ for _scope in (
             'rust/crates/guest/src/hvf/tests.rs',
             'rust/crates/guest/src/lib.rs',
         })
+
+# Guest lease, preparation and recovery
+for _scope in (
+    'CanonicalVMComposition',
+    'CloudShellEnvironment',
+    'DurableGuestLease',
+    'ParticipantSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/lease.rs',
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/vm.rs',
+            'rust/crates/guest/src/vm/control.rs',
+            'rust/crates/guest/src/vm/launch.rs',
+            'rust/crates/guest/src/vm/network.rs',
+            'rust/crates/guest/src/vm/prepare.rs',
+            'rust/crates/guest/src/vm/prepare/storage.rs',
+            'rust/crates/guest/src/vm/prepare/tests.rs',
+            'rust/crates/guest/src/vm/recover.rs',
+            'rust/crates/guest/src/vm/recover/storage.rs',
+            'rust/crates/guest/src/vm/recover/tests.rs',
+            'rust/crates/guest/src/vm/session.rs',
+        })
