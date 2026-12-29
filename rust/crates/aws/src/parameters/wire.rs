@@ -24,7 +24,7 @@ pub(super) struct Input {
     pub next_token: String,
 }
 
-struct Fields<'a>(Vec<(String, &'a RawValue)>);
+pub(crate) struct Fields<'a>(pub(crate) Vec<(String, &'a RawValue)>);
 impl<'de> Deserialize<'de> for Fields<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         struct Read;
@@ -49,7 +49,7 @@ impl<'de> Deserialize<'de> for Fields<'de> {
 }
 
 // Go replaces each malformed UTF-8 byte and each unpaired surrogate.
-fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
+pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     fn unit(s: &[u8]) -> Option<u16> {
         let digits = s.strip_prefix(b"\\u")?.get(..4)?;
         if !digits.iter().all(u8::is_ascii_hexdigit) {

@@ -6,6 +6,7 @@ pub mod schema;
 pub mod keys;
 
 pub mod buckets;
+pub mod documents;
 pub mod identity;
 pub mod parameters;
 pub mod query;

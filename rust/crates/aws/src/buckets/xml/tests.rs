@@ -27,3 +27,22 @@ fn reads_one_configuration_and_preserves_xml_validation() {
         );
     }
 }
+
+#[test]
+fn directives_do_not_define_entities() {
+    let doc = "<CreateBucketConfiguration><LocationConstraint>eu-west-1</LocationConstraint></CreateBucketConfiguration>";
+    for subset in [
+        "",
+        "<!-- > -->",
+        "<!ELEMENT CreateBucketConfiguration ANY>",
+        "<!ENTITY unused 'a>b'>",
+    ] {
+        let input = format!("<!DOCTYPE CreateBucketConfiguration [{subset}]>{doc}");
+        assert_eq!(region(input.as_bytes()).unwrap(), "eu-west-1");
+    }
+    let input = format!(
+        "<!DOCTYPE CreateBucketConfiguration [<!ENTITY area 'eu-west-1'>]>{}",
+        doc.replace("eu-west-1", "&area;")
+    );
+    assert_eq!(region(input.as_bytes()).unwrap_err().code, "MalformedXML");
+}

@@ -1,3 +1,4 @@
+mod profile;
 mod server;
 use std::process::ExitCode;
 use tenkacloud_simulator::{Invocation, parse};
