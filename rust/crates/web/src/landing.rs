@@ -59,7 +59,14 @@ pub fn serve(request: &Input) -> Option<Reply> {
     let path = request.uri().path();
     let reply = if let Some((mime, bytes)) = public_asset(path) {
         if matches!(*request.method(), Method::GET | Method::HEAD) {
-            file(request, mime, bytes)
+            let mut reply = file(request, mime, bytes);
+            // Go sets the module MIME before ServeContent evaluates If-Match.
+            if mime == JS && reply.status() == StatusCode::PRECONDITION_FAILED {
+                reply
+                    .headers_mut()
+                    .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(JS));
+            }
+            reply
         } else {
             Response::builder()
                 .status(StatusCode::METHOD_NOT_ALLOWED)
