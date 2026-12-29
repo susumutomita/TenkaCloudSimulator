@@ -24,7 +24,7 @@ async fn dispatch(
     let (parts, mut body) = req.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
-    let limit = if parts.uri.path().starts_with("/_simulator/v1/iam/") {
+    let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
     } else {
         4097

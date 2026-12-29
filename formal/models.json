@@ -1889,7 +1889,9 @@
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/registry.rs",
-        "rust/crates/rules/src/registry.rs"
+        "rust/crates/rules/src/registry.rs",
+        "rust/crates/rules/src/management.rs",
+        "rust/crates/simulator/src/management.rs"
       ],
       "mutants": [
         {
@@ -8874,10 +8876,10 @@
         "rust/crates/rules/src/handoff.rs",
         "rust/crates/wire/src/local.rs",
         "rust/crates/wire/src/lib.rs",
-        "rust/crates/wire/src/local/fields.rs",
         "rust/crates/wire/src/local/media.rs",
         "rust/crates/wire/src/local/tests.rs",
-        "rust/crates/wire/src/local/unicode.rs"
+        "rust/crates/wire/src/local/unicode.rs",
+        "rust/crates/rules/src/local.rs"
       ],
       "mutants": [
         {
@@ -18645,10 +18647,10 @@
         "rust/crates/rules/src/handoff.rs",
         "rust/crates/wire/src/local.rs",
         "rust/crates/wire/src/lib.rs",
-        "rust/crates/wire/src/local/fields.rs",
         "rust/crates/wire/src/local/media.rs",
         "rust/crates/wire/src/local/tests.rs",
-        "rust/crates/wire/src/local/unicode.rs"
+        "rust/crates/wire/src/local/unicode.rs",
+        "rust/crates/rules/src/local.rs"
       ],
       "mutants": [
         {
@@ -81008,7 +81010,9 @@
         "internal/server/apidocs/connect-decisions.html",
         "internal/server/apidocs/connect-decisions.json",
         "internal/server/apidocs/connect-decisions-init.js",
-        "test/e2e/connect_decisions.py"
+        "test/e2e/connect_decisions.py",
+        "rust/crates/rules/src/local.rs",
+        "rust/crates/wire/src/local.rs"
       ],
       "mutants": [
         {
@@ -81297,7 +81301,9 @@
         "internal/server/apidocs/connect-health-appointments.html",
         "internal/server/apidocs/connect-health-appointments.json",
         "internal/server/apidocs/connect-health-appointments-init.js",
-        "test/e2e/connect_health_appointments.py"
+        "test/e2e/connect_health_appointments.py",
+        "rust/crates/rules/src/local.rs",
+        "rust/crates/wire/src/local.rs"
       ],
       "mutants": [
         {

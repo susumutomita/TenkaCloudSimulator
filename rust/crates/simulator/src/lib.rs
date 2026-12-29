@@ -74,3 +74,4 @@ pub mod registry;
 
 #[cfg(feature = "aws")]
 mod identity;
+pub mod management;

@@ -124,43 +124,6 @@ fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode,
     })
 }
 
-// Only subtree patterns that reach ServeMux get the slash redirect. Bare
-// /v1/iam and /v1/lambda are rejected by the management allowlist first.
-fn subtree_redirect(request: &Request<Vec<u8>>) -> Option<Reply> {
-    let path = request.uri().path();
-    if !matches!(
-        path,
-        "/_simulator/providers"
-            | "/_simulator/cloudfront/distributions"
-            | "/_simulator/cognito/pools"
-    ) {
-        return None;
-    }
-    let mut target = format!("{path}/");
-    if let Some(query) = request.uri().query().filter(|q| !q.is_empty()) {
-        target.push('?');
-        target.push_str(query);
-    }
-    let mut reply = Response::builder()
-        .status(StatusCode::TEMPORARY_REDIRECT)
-        .header(header::LOCATION, &target);
-    if matches!(*request.method(), http::Method::GET | http::Method::HEAD) {
-        reply = reply.header(header::CONTENT_TYPE, "text/html; charset=utf-8");
-    }
-    let body = if request.method() == "GET" {
-        let escaped = target
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&#34;")
-            .replace('\'', "&#39;");
-        format!("<a href=\"{escaped}\">Temporary Redirect</a>.\n\n").into_bytes()
-    } else {
-        Vec::new()
-    };
-    Some(reply.body(body).expect("URI is a valid location"))
-}
-
 impl<H: Host> Simulator<H> {
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
@@ -291,8 +254,11 @@ impl<H: Host> Simulator<H> {
             };
             match actor {
                 Ok(principal) => {
+                    if let Some(redirect) = super::management::redirect(&request) {
+                        return Self::service_headers(redirect);
+                    }
                     #[cfg(feature = "aws")]
-                    if request.uri().path().starts_with("/_simulator/v1/iam/") {
+                    if super::management::iam_path(request.uri().path()) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(
                                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -399,9 +365,6 @@ impl<H: Host> Simulator<H> {
             }
         }
         let path = request.uri().path();
-        if let Some(redirect) = subtree_redirect(&request) {
-            return Self::service_headers(redirect);
-        }
         if path.starts_with(PREFIX)
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
