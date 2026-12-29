@@ -1,3 +1,4 @@
+use crate::access::{active, operator};
 use alloc::{format, string::String};
 use serde::Serialize;
 #[derive(Clone, Serialize)]
@@ -165,5 +166,84 @@ impl Scope {
                 )
             }
         }
+    }
+}
+
+pub fn verified(name: &str, browser: bool, token: bool) -> bool {
+    !browser && !token && !name.is_empty() && !operator(name)
+}
+
+pub fn login_form(fields: usize, query: bool) -> Result<(), &'static str> {
+    if fields == 1 && !query {
+        Ok(())
+    } else {
+        Err("Invalid handoff request")
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Denial {
+    CredentialsRequired,
+    InvalidParticipant,
+    InvalidCode,
+    ExpiredParent,
+}
+
+// The caller samples the clock only after successful STS revalidation.
+pub fn issue(revalidated_at: Option<i64>, parent_expires: i64) -> Result<(), Denial> {
+    revalidated_at
+        .filter(|now| active(*now, parent_expires))
+        .map(|_| ())
+        .ok_or(Denial::InvalidParticipant)
+}
+
+pub fn expires(now: i64, parent: i64) -> i64 {
+    parent.min(now.saturating_add(60_000))
+}
+
+pub fn validate_code(code: &str) -> Result<(), Denial> {
+    (code.len() == 64).then_some(()).ok_or(Denial::InvalidCode)
+}
+
+pub fn redeem(now: i64, expires: i64) -> Result<(), Denial> {
+    active(now, expires)
+        .then_some(())
+        .ok_or(Denial::InvalidCode)
+}
+
+pub fn browser_expiry(revalidated: bool, parent: i64) -> Result<i64, Denial> {
+    revalidated.then_some(parent).ok_or(Denial::ExpiredParent)
+}
+
+pub fn activate(now: i64, expires: i64) -> Result<(), Denial> {
+    active(now, expires)
+        .then_some(())
+        .ok_or(Denial::ExpiredParent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binding_requires_a_live_participant_and_an_exclusive_credential() {
+        assert!(verified("student", false, false));
+        assert!(!verified("student", true, false));
+        assert!(!verified("student", false, true));
+        assert!(!verified(crate::policy::ADMINISTRATOR, false, false));
+        assert_eq!(issue(None, 1), Err(Denial::InvalidParticipant));
+        assert_eq!(issue(Some(1), 1), Err(Denial::InvalidParticipant));
+        assert_eq!(issue(Some(0), 1), Ok(()));
+    }
+
+    #[test]
+    fn code_and_browser_expire_independently() {
+        assert_eq!(expires(9, 100_000), 60_009);
+        assert_eq!(expires(9, 20), 20);
+        assert_eq!(expires(i64::MAX - 1, i64::MAX), i64::MAX);
+        assert_eq!(redeem(20, 20), Err(Denial::InvalidCode));
+        assert_eq!(browser_expiry(false, 42), Err(Denial::ExpiredParent));
+        assert_eq!(browser_expiry(true, 42), Ok(42));
+        assert_eq!(activate(42, 42), Err(Denial::ExpiredParent));
     }
 }

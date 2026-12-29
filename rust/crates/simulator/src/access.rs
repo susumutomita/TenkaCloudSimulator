@@ -29,7 +29,7 @@ pub struct Principal {
 
 impl Principal {
     pub fn is_operator(&self) -> bool {
-        self.authenticated == ADMIN
+        rules::operator(&self.authenticated)
     }
 }
 
@@ -54,9 +54,10 @@ struct Sessions {
 
 impl Sessions {
     fn prune(&mut self, now: i64) {
-        self.pending.retain(|_, b| now < b.expires);
-        self.bound.retain(|_, b| now < b.expires);
-        self.browsers.retain(|_, b| now < b.session.expires);
+        self.pending.retain(|_, b| rules::active(now, b.expires));
+        self.bound.retain(|_, b| rules::active(now, b.expires));
+        self.browsers
+            .retain(|_, b| rules::active(now, b.session.expires));
     }
 
     fn browser_full(&self, old: Option<Key>) -> bool {
@@ -222,9 +223,8 @@ fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
     }
     let fields: Vec<_> = form_urlencoded::parse(request.body()).collect();
     if let Some((_, code)) = fields.iter().find(|(k, _)| k == "handoff") {
-        if fields.len() != 1 || !query.is_empty() {
-            return Err((400, "Invalid handoff request"));
-        }
+        tenka_sim_rules::handoff::login_form(fields.len(), !query.is_empty())
+            .map_err(|why| (400, why))?;
         return Ok(Login::Handoff(code.to_string()));
     }
     Ok(Login::Token(
@@ -286,7 +286,7 @@ impl Access {
             });
         }
         let session = state.participants.get(&key)?;
-        if session.expires <= now {
+        if !rules::active(now, session.expires) {
             state.participants.remove(&key);
             return None;
         }
@@ -307,12 +307,13 @@ impl Access {
         let browser = state.browsers.get(&key)?;
         let session = browser.session.clone();
         let parent = browser.parent;
-        if now < session.expires
-            && self
-                .credential(state, parent, now)
-                .is_some_and(|s| s.name == session.name)
-        {
-            return Some(session.name);
+        if rules::active(now, session.expires) {
+            let parent = self.credential(state, parent, now);
+            if let Some(name) =
+                rules::browser_identity(session.name, parent.as_ref().map(|s| s.name.as_str()))
+            {
+                return Some(name);
+            }
         }
         state.browsers.remove(&key);
         None
@@ -430,7 +431,9 @@ impl Access {
         let Ok(mut state) = self.sessions.lock() else {
             return internal();
         };
-        state.participants.retain(|_, s| now < s.expires);
+        state
+            .participants
+            .retain(|_, s| rules::active(now, s.expires));
         if rules::full(state.participants.len(), false) {
             return error(429, "Access-session limit reached");
         }
@@ -497,11 +500,8 @@ impl Access {
             return Err(self.issue_handoff(host, request, signed));
         }
         if path == "/_simulator/v1/access" {
-            return Err(if actor.is_operator() {
-                self.issue(host, request)
-            } else {
-                error(403, "Only the host may issue participant access")
-            });
+            rules::issue_participant(&actor.authenticated).map_err(|why| error(403, why))?;
+            return Err(self.issue(host, request));
         }
         Ok(actor)
     }
