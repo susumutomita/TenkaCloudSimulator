@@ -286,6 +286,13 @@ fn protects_both_directions_only_for_the_matching_service() -> Result<()> {
         ),
         ("/_simulator/providers/gcp/storage/v1", "data", false),
         ("/model/local/converse", "text", true),
+        ("/applications/app/conversations?sync", "userMessage", true),
+        (
+            "/_simulator/providers/aws/applications/app/conversations?sync",
+            "systemMessage",
+            true,
+        ),
+        ("/applications/app/indices", "displayName", false),
         ("/_simulator/providers/aws/bucket/secrets", "value", false),
     ] {
         let body = format!(r#"{{"{field}":"fixture"}}"#);

@@ -158,7 +158,11 @@ impl Payload {
         let aws = path
             .strip_prefix("/_simulator/providers/aws")
             .unwrap_or(&path);
-        if method == "POST" && (aws.starts_with("/model/") || aws == "/v1/messages") {
+        // Q Business ChatSync (?sync) keeps both sides of a conversation
+        // request-local. Drop the full payload, including retrieved context.
+        let chat = aws.starts_with("/applications/")
+            && aws.trim_end_matches('/').ends_with("/conversations");
+        if method == "POST" && (aws.starts_with("/model/") || aws == "/v1/messages" || chat) {
             return Self::Inference;
         }
         Self::Ordinary
