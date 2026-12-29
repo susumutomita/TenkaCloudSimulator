@@ -16,6 +16,13 @@ PARITY = Path(__file__).resolve().parent
 RELEASE = PARITY.parent / "target/release"
 TOOL = RELEASE / "tenka-parity"
 GO_SERVICES = "s3,ssm,iam,dynamodb,acm"
+# A snapshot is attributed to the last operation before shutdown. Keep the
+# schema location in the job log, never body keys, header values or row data.
+LOCATION = re.compile(
+    r"[a-zA-Z0-9.-]+:[a-zA-Z0-9]+(?: launch [0-9]+ request [0-9]+)?/"
+    r"(?:sqlite/(?:table-count|[a-zA-Z0-9_]+/(?:schema|row-count|[0-9]+/[a-zA-Z0-9_]+))"
+    r"|body|headers|status|trailers)(?=[/ ]|$)"
+)
 
 
 def output(*args, cwd=None):
@@ -53,8 +60,13 @@ def comparison(repo, go, right, selector, baseline, changes, receipts):
                            f"{previous.get(name, [0, 0])} → {current.get(name, [0, 0])}")
     # Never send request/response data, diagnostics or state to the issue.
     if run.returncode:
-        names = {path.split("/", 1)[0].split(" ", 1)[0] for suite in fixtures.values()
-                 for trial in suite.values() for path in trial["differences"]}
+        names = set()
+        for suite, trials in fixtures.items():
+            for direction, trial in trials.items():
+                for path in trial["differences"]:
+                    names.add(path.split("/", 1)[0].split(" ", 1)[0])
+                    if location := LOCATION.match(path):
+                        print(f"{suite}/{direction} difference at {location[0]}")
         for name in sorted(names):
             if re.fullmatch(r"[a-zA-Z0-9.-]+:[a-zA-Z0-9]+", name):
                 changes.append(f"{label} の再生差分 {name}")
