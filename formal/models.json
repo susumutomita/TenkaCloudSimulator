@@ -62041,7 +62041,8 @@
         "rust/crates/aws/src/parameters/audit.rs",
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
         {
@@ -63263,7 +63264,8 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
         {
@@ -63362,7 +63364,8 @@
         "internal/azure/entraidp/saml.go",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
         {
