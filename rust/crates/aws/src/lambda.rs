@@ -41,7 +41,21 @@ impl Error {
     fn unsupported(s: impl Into<String>) -> Self {
         Self("NotImplementedException", s.into())
     }
-    fn reply(self) -> Output {
+    fn oversized(message: impl Into<String>) -> Self {
+        Self("BodyLimit", message.into())
+    }
+    fn reply(self, version: http::Version) -> Output {
+        if self.0 == "BodyLimit" {
+            let mut reply = Self::invalid(self.1).reply(version);
+            if version == http::Version::HTTP_11 {
+                reply.headers_mut().insert(
+                    http::header::CONNECTION,
+                    http::HeaderValue::from_static("close"),
+                );
+            }
+            return reply;
+        }
+
         let status = match self.0 {
             "AccessDeniedException" => 403,
             "ResourceNotFoundException" => 404,
@@ -91,6 +105,7 @@ fn respond(status: u16, body: Option<Value>) -> Output {
 }
 pub struct Context<'a> {
     pub runtime: &'a Runtime,
+    pub sequence: &'a std::sync::atomic::AtomicU64,
     pub state: &'a Mutex<Connection>,
     pub host: &'a dyn Host,
     pub principal: &'a str,
@@ -109,7 +124,7 @@ impl Context<'_> {
         let mut audit = None;
         let mut result = self
             .dispatch(r, &mut header, &mut audit)
-            .unwrap_or_else(Error::reply);
+            .unwrap_or_else(|error| error.reply(r.version()));
         if let Some(record) = audit
             && let Ok(mut db) = self.db()
         {
@@ -321,7 +336,7 @@ impl Context<'_> {
         let mut audit = None;
         let mut response = self
             .edit(r, &mut decision, &mut audit)
-            .unwrap_or_else(Error::reply);
+            .unwrap_or_else(|error| error.reply(r.version()));
         if let Some(record) = audit
             && let Ok(mut db) = self.db()
         {
@@ -416,4 +431,10 @@ impl Context<'_> {
         output["Source"] = json!(text);
         Ok(respond(200, Some(output)))
     }
+}
+
+/// Captured from services.lambda of the Go capabilities response at 0044818b.
+pub fn capabilities() -> Value {
+    serde_json::from_str(include_str!("lambda/capabilities.json"))
+        .expect("checked Lambda capability document")
 }

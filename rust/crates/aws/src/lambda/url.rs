@@ -22,7 +22,7 @@ fn missing() -> Error {
 fn options(body: &[u8]) -> Result<()> {
     let malformed = || Error::invalid("Use AuthType and InvokeMode. Cors is not supported.");
     if body.len() > 32 << 10 {
-        return Err(malformed());
+        return Err(Error::oversized(malformed().1));
     }
     let bytes = normalize(body);
     let Fields(fields) = serde_json::from_slice(&bytes).map_err(|_| malformed())?;

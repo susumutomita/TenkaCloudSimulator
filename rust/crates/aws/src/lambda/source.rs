@@ -102,7 +102,13 @@ fn stamp(host: &dyn Host, f: &mut Function) -> Result<()> {
 
 pub(super) fn edit(host: &dyn Host, f: &mut Function, body: &[u8]) -> Result<String> {
     let (path, _) = saved(f)?;
-    let (source, revision) = wire::input(body).map_err(invalid)?;
+    let (source, revision) = wire::input(body).map_err(|e| {
+        if body.len() > MAX_BODY {
+            Error::oversized(e)
+        } else {
+            invalid(e)
+        }
+    })?;
     if revision != f.revision {
         return Err(Error(
             "PreconditionFailedException",

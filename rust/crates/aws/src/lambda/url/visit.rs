@@ -83,7 +83,7 @@ fn invoke(context: &Context<'_>, r: &Input, t: &Target<'_>) -> Result<Output> {
             "A request to a local function URL may have at most 256 KiB.",
         ));
     }
-    let event = match event::build(r, t, context.host.unix_millis(), &context.runtime.sequence) {
+    let event = match event::build(r, t, context.host.unix_millis(), context.sequence) {
         Ok(bytes) => bytes,
         Err(reason) => {
             return Ok(refuse(

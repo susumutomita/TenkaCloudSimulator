@@ -336,6 +336,7 @@ impl<H: Host> Simulator<H> {
                         return Self::service_headers(
                             tenka_sim_aws::lambda::Context {
                                 runtime: &self.lambda,
+                                sequence: &self.sequence,
                                 state: &self._state,
                                 host: &self.host,
                                 principal: &principal.selected,
@@ -429,6 +430,8 @@ impl<H: Host> Simulator<H> {
                                 not(target_family = "wasm")
                             ))]
                             {
+                                capabilities["services"]["lambda"] =
+                                    tenka_sim_aws::lambda::capabilities();
                                 capabilities["services"]["logs"]["automaticLambdaDelivery"] =
                                     serde_json::json!(true);
                             }
@@ -509,6 +512,7 @@ impl<H: Host> Simulator<H> {
                         if visit || tenka_sim_aws::lambda::matches(&request) {
                             let context = tenka_sim_aws::lambda::Context {
                                 runtime: &self.lambda,
+                                sequence: &self.sequence,
                                 state: &self._state,
                                 host: &self.host,
                                 principal: &actor.selected,

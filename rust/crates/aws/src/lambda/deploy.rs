@@ -50,8 +50,8 @@ fn strings(value: &Value) -> Result<Option<BTreeMap<String, String>>> {
         .collect::<Result<_>>()
         .map(Some)
 }
-fn code(obj: &Value) -> Result<Vec<u8>> {
-    if let Some(values) = obj["ZipFile"].as_array() {
+fn code_value(value: &Value) -> Result<Vec<u8>> {
+    if let Some(values) = value.as_array() {
         return values
             .iter()
             .map(|v| {
@@ -65,24 +65,94 @@ fn code(obj: &Value) -> Result<Vec<u8>> {
         &alphabet::STANDARD,
         GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
     )
-    .decode(text(obj, "ZipFile")?.replace(['\r', '\n'], ""))
+    .decode(
+        if value.is_null() {
+            ""
+        } else {
+            value.as_str().ok_or_else(bad)?
+        }
+        .replace(['\r', '\n'], ""),
+    )
     .map_err(|_| bad())
 }
-// Go decodes struct names case-insensitively before enforcing the original
-// top-level field names. Nested names only undergo the first check.
-fn canonical(obj: &mut Value, allowed: &[&str]) -> Result<()> {
-    if obj.is_null() {
+// Keep each occurrence until it has been decoded. Go merges repeated structs
+// and maps, but still rejects a wrong type hidden by a later valid field.
+fn merge(target: &mut Value, key: &str, raw: &str) -> Result<()> {
+    use crate::parameters::wire::Fields;
+    if raw == "null" {
+        if matches!(
+            key,
+            "Tags"
+                | "Variables"
+                | "Environment"
+                | "LoggingConfig"
+                | "ZipFile"
+                | "MemorySize"
+                | "Timeout"
+        ) {
+            *target = Value::Null;
+        }
         return Ok(());
     }
-    let fields = obj.as_object_mut().ok_or_else(bad)?;
-    for (key, v) in std::mem::take(fields) {
-        let name = allowed
-            .iter()
-            .find(|n| n.eq_ignore_ascii_case(&key))
-            .ok_or_else(bad)?;
-        fields.insert((*name).into(), v);
+    match key {
+        "Code" | "Environment" | "Tags" | "Variables" | "LoggingConfig" => {
+            let Fields(entries) = serde_json::from_str(raw).map_err(|_| bad())?;
+            if target.is_null() {
+                *target = json!({});
+            }
+            for (name, data) in entries {
+                let raw = data.get();
+                match key {
+                    "Code" if name.eq_ignore_ascii_case("ZipFile") => {
+                        merge(&mut target["ZipFile"], "ZipFile", raw)?
+                    }
+                    "Environment" if name.eq_ignore_ascii_case("Variables") => {
+                        merge(&mut target["Variables"], "Variables", raw)?
+                    }
+                    "Code" | "Environment" => return Err(bad()),
+                    "LoggingConfig" => {
+                        target[name] = serde_json::from_str(raw).map_err(|_| bad())?
+                    }
+                    _ => {
+                        target[name] = json!(
+                            serde_json::from_str::<Option<String>>(raw)
+                                .map_err(|_| bad())?
+                                .unwrap_or_default()
+                        )
+                    }
+                }
+            }
+        }
+        "ZipFile" => {
+            let bytes: Value = serde_json::from_str(raw).map_err(|_| bad())?;
+            code_value(&bytes)?;
+            *target = bytes;
+        }
+        "Timeout" | "MemorySize" => *target = json!(raw.parse::<i64>().map_err(|_| bad())?),
+        _ => *target = json!(serde_json::from_str::<String>(raw).map_err(|_| bad())?),
     }
     Ok(())
+}
+fn decode(body: &[u8]) -> Result<(Value, BTreeMap<String, bool>)> {
+    use crate::parameters::wire::{Fields, normalize};
+    let bytes = normalize(body);
+    let Some(Fields(entries)) =
+        serde_json::from_slice::<Option<Fields>>(&bytes).map_err(|_| bad())?
+    else {
+        return Err(Error::invalid("Expected a function request object."));
+    };
+    let mut fields = BTreeMap::new();
+    let mut obj = json!({});
+    for (key, data) in entries {
+        let name = CREATE
+            .iter()
+            .chain(UPDATE)
+            .find(|k| k.eq_ignore_ascii_case(&key))
+            .ok_or_else(bad)?;
+        merge(&mut obj[*name], name, data.get())?;
+        fields.insert(key, data.get() == "null");
+    }
+    Ok((obj, fields))
 }
 pub(super) fn save(
     db: &mut Connection,
@@ -93,29 +163,9 @@ pub(super) fn save(
     auth: &mut dyn FnMut(&str, &str) -> Result<()>,
 ) -> Result<(u16, Option<Value>)> {
     if body.len() > rules::MAX_BODY {
-        return Err(Error::invalid("Function request exceeds 384 KiB."));
+        return Err(Error::oversized("Function request exceeds 384 KiB."));
     }
-    let obj: Value =
-        serde_json::from_slice(&tenka_sim_core::policy::normalize_json(body)).map_err(|_| bad())?;
-    if obj.is_null() {
-        return Err(Error::invalid("Expected a function request object."));
-    }
-    let fields = obj.as_object().ok_or_else(bad)?;
-    let fields: Vec<_> = fields
-        .iter()
-        .map(|(k, v)| (k.clone(), v.is_null()))
-        .collect();
-    let mut obj = obj;
-    canonical(&mut obj, &[CREATE, UPDATE].concat())?;
-    if let Some(code) = obj.get_mut("Code") {
-        canonical(code, &["ZipFile"])?;
-    }
-    if let Some(env) = obj.get_mut("Environment") {
-        canonical(env, &["Variables"])?;
-    }
-    if !obj["LoggingConfig"].is_null() && !obj["LoggingConfig"].is_object() {
-        return Err(bad());
-    }
+    let (obj, fields) = decode(body)?;
     let function = text(&obj, "FunctionName")?;
     let runtime = text(&obj, "Runtime")?;
     let role = text(&obj, "Role")?;
@@ -131,8 +181,8 @@ pub(super) fn save(
     } else {
         strings(&obj["Environment"]["Variables"])?
     };
-    let bytes = code(&obj["Code"])?;
-    let update = code(&obj)?;
+    let bytes = code_value(&obj["Code"]["ZipFile"])?;
+    let update = code_value(&obj["ZipFile"])?;
     let creating = name.is_empty();
     let allowed = if creating { CREATE } else { UPDATE };
     for (key, is_null) in fields {
@@ -219,4 +269,20 @@ pub(super) fn save(
     store::save(&tx, host, &mut f, creating, revision)?;
     tx.commit()?;
     Ok((if creating { 201 } else { 200 }, Some(configuration(&f))))
+}
+
+#[test]
+fn validate_each_input_before_merging_maps() {
+    for input in [
+        r#"{"Timeout":1e1}"#,
+        r#"{"RevisionId":7,"RevisionId":"r"}"#,
+        r#"{"ZipFile":42,"ZipFile":""}"#,
+        r#"{"Tags":{"a":1,"a":"ok"}}"#,
+    ] {
+        assert_eq!(decode(input.as_bytes()).unwrap_err().1, bad().1);
+    }
+    let (obj,_)=decode(br#"{"Tags":{"k":"v"},"Tags":{"x":"y"},"Environment":{"variables":{"a":"A"}},"Environment":{"Variables":{"b":"B"}},"Code":{"zipFile":"YQ=="},"Code":{}}"#).unwrap();
+    assert_eq!(obj["Tags"], json!({"k":"v","x":"y"}));
+    assert_eq!(obj["Environment"]["Variables"], json!({"a":"A","b":"B"}));
+    assert_eq!(obj["Code"]["ZipFile"], "YQ==");
 }

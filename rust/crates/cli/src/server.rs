@@ -210,17 +210,6 @@ async fn dispatch(
             hyper::header::HeaderValue::from_static("close"),
         );
     }
-    if http11
-        && full_input
-        && limit == tenka_sim_rules::lambda::MAX_BODY + 1
-        && response.headers().contains_key("x-amzn-errortype")
-        && response.status() == hyper::StatusCode::BAD_REQUEST
-    {
-        response.headers_mut().insert(
-            hyper::header::CONNECTION,
-            hyper::header::HeaderValue::from_static("close"),
-        );
-    }
     // net/http can infer the size only while the response fits its 2 KiB
     // buffer. File responses declare their own length, even for large files.
     if http11

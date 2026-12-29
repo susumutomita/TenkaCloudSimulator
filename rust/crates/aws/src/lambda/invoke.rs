@@ -11,7 +11,6 @@ use tenka_sim_python::{Execution, Invocation, Native, Termination};
 
 #[derive(Default)]
 pub struct Runtime {
-    pub(super) sequence: std::sync::atomic::AtomicU64,
     native: OnceLock<Option<Native>>,
     process: OnceLock<String>,
 }
@@ -136,7 +135,7 @@ impl Context<'_> {
             return Ok(respond(204, None));
         }
         if r.body().len() > 256 << 10 {
-            return Err(Error::invalid("Invocation payload exceeds 256 KiB."));
+            return Err(Error::oversized("Invocation payload exceeds 256 KiB."));
         }
         let event = if r.body().is_empty() {
             b"{}".to_vec()
@@ -146,6 +145,7 @@ impl Context<'_> {
         if serde_json::from_slice::<serde::de::IgnoredAny>(&event).is_err() {
             return Err(Error::invalid("Invocation payload must be JSON."));
         }
+        self.runner()?;
         let mut output = self.execute(&f, event).unwrap_or_else(|_| Execution {
             stopped: Some(Termination::MissingResult),
             ..Default::default()
@@ -166,13 +166,16 @@ impl Context<'_> {
         response.body(output.payload).map_err(|_| Error::internal())
     }
 
-    pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
-        let runtime = self.runtime;
-        let runner = runtime
+    fn runner(&self) -> Result<&Native> {
+        self.runtime
             .native
             .get_or_init(|| Native::new().ok())
             .as_ref()
-            .ok_or_else(Error::internal)?;
+            .ok_or_else(Error::internal)
+    }
+    pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
+        let runtime = self.runtime;
+        let runner = self.runner()?;
         if runtime.process.get().is_none() {
             let _ = runtime
                 .process

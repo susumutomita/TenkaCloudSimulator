@@ -259,7 +259,7 @@ pub(crate) fn remove_tx(
 fn decode(raw: &[u8]) -> Result<(String, Grant, String)> {
     let bad = || invalid("Use the documented bounded service permission fields.");
     if raw.len() > 32 << 10 {
-        return Err(bad());
+        return Err(Error::oversized(bad().1));
     }
     let raw = normalize(raw);
     let Fields(fields) = serde_json::from_slice(&raw).map_err(|_| bad())?;

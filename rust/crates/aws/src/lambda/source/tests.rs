@@ -142,3 +142,71 @@ fn encoding_cookie_and_duplicate_fields() {
         assert_eq!(wire::input(body.as_bytes()).unwrap_err(), reason);
     }
 }
+
+#[test]
+fn invalid_numeric_tokens_precede_the_string_type_check() {
+    for (value, reason) in [
+        ("-}", "invalid character '}' in numeric literal"),
+        ("- ", "invalid character ' ' in numeric literal"),
+        (
+            "1.}",
+            "invalid character '}' after decimal point in numeric literal",
+        ),
+        (
+            "-0.1e+}",
+            "invalid character '}' in exponent of numeric literal",
+        ),
+        ("1E", "unexpected EOF"),
+        ("-", "unexpected EOF"),
+        ("2.", "unexpected EOF"),
+        (
+            "1e999}",
+            "json: cannot unmarshal number 1e999 into Go value of type float64",
+        ),
+        ("1e-999}", "Source and RevisionId must be strings."),
+        ("01}", "Source and RevisionId must be strings."),
+        ("-0.2E+12}", "Source and RevisionId must be strings."),
+    ] {
+        let body = format!(r#"{{"Source":{value}"#);
+        assert_eq!(wire::input(body.as_bytes()).unwrap_err(), reason, "{value}");
+    }
+}
+
+#[test]
+fn bad_string_token_reports_first_invalid_byte() {
+    for (body, reason) in [
+        (
+            r#"{"Source":"\u00Q0"}"#,
+            r"invalid character 'Q' in \u hexadecimal character escape",
+        ),
+        (
+            r#"{"Source":"\u"}"#,
+            r#"invalid character '"' in \u hexadecimal character escape"#,
+        ),
+        (r#"{"Source":"\u123"#, "unexpected EOF"),
+        (
+            r#"{"RevisionId":"\uD800\u0p"}"#,
+            r"invalid character 'p' in \u hexadecimal character escape",
+        ),
+        (
+            r#"{"So\u0!ce":""}"#,
+            r"invalid character '!' in \u hexadecimal character escape",
+        ),
+        (
+            r#"{"Source":"\q"}"#,
+            r"invalid character 'q' in string escape code",
+        ),
+        (
+            "{\"Source\":\"\x00\"}",
+            r"invalid character '\x00' in string literal",
+        ),
+        (
+            "{\"Source\":\"\n\"}",
+            r"invalid character '\n' in string literal",
+        ),
+    ] {
+        assert_eq!(wire::input(body.as_bytes()).unwrap_err(), reason, "{body}");
+    }
+    let (source, _) = wire::input(br#"{"Source":"\\u0Q\uD83D\uDE00","RevisionId":"id"}"#).unwrap();
+    assert_eq!(source, r"\u0Q😀");
+}
