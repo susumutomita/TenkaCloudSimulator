@@ -29,7 +29,7 @@ tempfile = "3"
 time = { version = "0.3", features = ["parsing"] }
 ureq = { version = "3.6", default-features = false }
 wasmtime = { version = "51.0.2", default-features = false, features = ["std", "runtime", "anyhow", "cranelift", "parallel-compilation"] }
-zip = { version = "8.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
