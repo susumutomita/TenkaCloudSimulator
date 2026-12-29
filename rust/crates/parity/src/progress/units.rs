@@ -418,7 +418,11 @@ impl Units {
                 .get(item.split_ascii_whitespace().next().unwrap())
                 .with_context(|| format!("missing source {item}"))?
                 .as_str(),
-            "ports" => "S3-engine-2",
+            "ports" => self
+                .owners
+                .get("internal/aws/catalog/ports.go")
+                .context("missing catalog protocol listener source")?
+                .as_str(),
             "workers" => "S1-4",
             "ui.screens" | "ui.modules" => "S7-1",
             "test.e2e" | "test.go" | "test.other" => "S7-2",
