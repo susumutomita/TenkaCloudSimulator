@@ -22660,3 +22660,16 @@ for _scope in (
             'rust/crates/guest/src/probe/passive.rs',
             'rust/crates/guest/src/probe/passive/tests.rs',
         })
+
+# EC2 instance compilation and immutable plans
+for _scope in (
+    'CanonicalVMComposition',
+    'EC2InstanceStackConsole',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/battle.rs',
+            'rust/crates/guest/src/battle/instance.rs',
+            'rust/crates/guest/src/battle/instance/properties.rs',
+            'rust/crates/guest/src/battle/instance/tests.rs',
+        })
