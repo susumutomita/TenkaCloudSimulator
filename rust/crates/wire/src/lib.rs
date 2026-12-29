@@ -10,3 +10,6 @@ pub fn json(status: StatusCode, body: &'static [u8]) -> Response<Vec<u8>> {
     );
     response
 }
+
+#[cfg(not(target_family = "wasm"))]
+pub mod websocket;
