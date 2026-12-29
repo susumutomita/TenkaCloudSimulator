@@ -1,5 +1,6 @@
 //! Read every table only after shutdown, including empty tables, duplicate
 //! rows and sqlite_sequence. Preserve SQLite storage classes and REAL bits.
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -8,6 +9,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use serde::Serialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::redact::{self, Bytes};
 
@@ -38,8 +40,30 @@ fn cell(value: ValueRef, sensitive: bool) -> Result<Cell> {
     })
 }
 
+// Hash the exact schema objects in a stable order. SQL literals never leave
+// the database. A NULL definition (auto-index) differs from an empty string.
+fn definitions(db: &Connection) -> Result<BTreeMap<String, Sha256>> {
+    let mut result = BTreeMap::new();
+    let mut statement = db.prepare(
+        "SELECT tbl_name, type, name, sql FROM sqlite_master ORDER BY tbl_name, type, name",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let table: String = row.get(0)?;
+        let kind: String = row.get(1)?;
+        let name: String = row.get(2)?;
+        let sql: Option<String> = row.get(3)?;
+        result
+            .entry(table)
+            .or_insert_with(Sha256::new)
+            .update(serde_json::to_vec(&(kind, name, sql))?);
+    }
+    Ok(result)
+}
+
 pub(super) fn snapshot(path: &Path, out: &Path) -> Result<()> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut ddl = definitions(&db)?;
     let mut writer = BufWriter::new(File::create_new(out)?);
     let mut tables =
         db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")?;
@@ -49,7 +73,15 @@ pub(super) fn snapshot(path: &Path, out: &Path) -> Result<()> {
         let mut query = db.prepare(&format!("SELECT * FROM \"{escaped}\""))?;
         let columns: Vec<_> = query.column_names().collect();
         let sensitive: Vec<_> = columns.iter().map(|c| redact::column(&table, c)).collect();
-        writeln!(writer, "{}", json!({"table":table, "columns":columns}))?;
+        let digest = ddl
+            .remove(&table)
+            .ok_or_else(|| anyhow::anyhow!("missing table definition"))?;
+        writeln!(
+            writer,
+            "{}",
+            json!({"table":table, "columns":columns,
+            "schema_sha256":format!("{:x}", digest.finalize())})
+        )?;
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
             let values = sensitive
@@ -93,5 +125,22 @@ fn sqlite_keeps_binary_and_duplicate_rows_but_masks_key_material() -> Result<()>
         json!(["null",{"integer":1},{"real":1.0f64.to_bits()},{"text":"1"},
         {"blob":{"base64":"/wA="}},{"text":redact::marker(b"synthetic-private")}])
     );
+    Ok(())
+}
+
+#[test]
+fn matching_column_names_do_not_certify_constraints_indexes_or_triggers() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    let mut digests = std::collections::BTreeSet::new();
+    for sql in [
+        "CREATE TABLE sample(n INTEGER)",
+        "DROP TABLE sample; CREATE TABLE sample(n INTEGER CHECK(n > 0))",
+        "CREATE UNIQUE INDEX by_n ON sample(n)",
+        "CREATE TRIGGER observe AFTER INSERT ON sample BEGIN SELECT 1; END",
+    ] {
+        db.execute_batch(sql)?;
+        let digest = definitions(&db)?.remove("sample").unwrap().finalize();
+        assert!(digests.insert(digest));
+    }
     Ok(())
 }

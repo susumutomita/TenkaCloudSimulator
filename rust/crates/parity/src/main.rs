@@ -76,6 +76,9 @@ enum Command {
         services: Vec<String>,
         #[arg(long)]
         unit: Option<String>,
+        /// Checkout used to build the Rust candidate.
+        #[arg(long, default_value = ".")]
+        rust_repo: PathBuf,
         /// New results file. Requires a clean Go build with a stamped revision.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -86,6 +89,9 @@ enum Command {
     },
     /// Compare the CLI, HTTP surfaces and fresh SQLite schemas of two simulators.
     Whole {
+        /// Checkout used to build the Rust candidate.
+        #[arg(long, default_value = ".")]
+        rust_repo: PathBuf,
         /// Save a receipt only after every comparison succeeds.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -255,6 +261,7 @@ fn main() -> Result<()> {
         ),
         Command::Status(status) => status.run(),
         Command::Compare {
+            rust_repo,
             services,
             unit,
             out,
@@ -265,7 +272,14 @@ fn main() -> Result<()> {
                 Some(id) => progress::services(Path::new("."), id)?,
                 None => services,
             };
-            record::replay::compare(&selected, &left, &right, out.as_deref(), unit.as_deref())
+            record::replay::compare(
+                &selected,
+                &left,
+                &right,
+                out.as_deref(),
+                unit.as_deref(),
+                &rust_repo,
+            )
         }
         Command::Record {
             binary,
@@ -273,17 +287,32 @@ fn main() -> Result<()> {
             command,
             direct_listener,
         } => record::run(&binary, &out, &command, direct_listener),
-        Command::Whole { left, right, out } => {
+        Command::Whole {
+            left,
+            right,
+            out,
+            rust_repo,
+        } => {
+            let rust_commit = out
+                .as_ref()
+                .map(|_| progress::compared_revision(&right, &rust_repo))
+                .transpose()?
+                .flatten();
             let schema = whole::compare(
                 &left.canonicalize().context("--left")?,
                 &right.canonicalize().context("--right")?,
             )?;
             if let Some(path) = out {
+                ensure!(
+                    rust_commit == progress::compared_revision(&right, &rust_repo)?,
+                    "candidate changed during whole comparison"
+                );
                 let receipt = progress::Whole {
                     go_commit: record::replay::revision(&left)?,
                     differences: 0,
                     schema,
-                    diagnostic: record::replay::diagnostic(&right)?,
+                    diagnostic: rust_commit.is_none(),
+                    rust_commit,
                 };
                 serde_json::to_writer_pretty(fs::File::create_new(path)?, &receipt)?;
             }

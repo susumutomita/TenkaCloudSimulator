@@ -15,6 +15,7 @@ use super::Check;
 struct Table {
     table: String,
     columns: Vec<String>,
+    schema_sha256: Option<String>,
 }
 
 struct Contents {
@@ -51,12 +52,17 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
     for (mut a, mut b) in left.into_iter().zip(right) {
         let t = &a.schema;
         let path = format!("{op}/sqlite/{}", t.table);
-        if t != &b.schema {
+        if t.table != b.schema.table
+            || t.columns != b.schema.columns
+            || (t.schema_sha256.is_some() && t.schema_sha256 != b.schema.schema_sha256)
+        {
             check.diff(&format!("{path}/schema"));
             continue;
         }
-        // A report is eligible only if the full row and schema comparison passes.
-        check.report.observed_optional.insert(t.table.clone());
+        // Older row-only recordings can be replayed but cannot certify DDL.
+        if t.schema_sha256.is_some() {
+            check.report.observed_optional.insert(t.table.clone());
+        }
         if a.rows.len() != b.rows.len() {
             check.diff(&format!("{path}/row-count"))
         }

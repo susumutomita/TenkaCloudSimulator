@@ -420,6 +420,7 @@ pub(crate) fn compare(
     right: &Path,
     out: Option<&Path>,
     unit: Option<&str>,
+    rust_repo: &Path,
 ) -> Result<()> {
     let cancel = init()?;
     let mut sdk = Sdk::start()?;
@@ -431,6 +432,10 @@ pub(crate) fn compare(
         })
         .transpose()?;
     let right = right.canonicalize()?;
+    let rust_commit = out
+        .map(|_| crate::progress::compared_revision(&right, rust_repo))
+        .transpose()?
+        .flatten();
     let mut results = BTreeMap::new();
     let mut differences = 0;
     let mut fixtures = Vec::new();
@@ -536,6 +541,10 @@ pub(crate) fn compare(
     println!("{}", serde_json::to_string_pretty(&results)?);
     ensure!(differences == 0, "{differences} differences");
     if let (Some(out), Some(go_commit)) = (out, revision) {
+        ensure!(
+            rust_commit == crate::progress::compared_revision(&right, rust_repo)?,
+            "candidate changed during replay"
+        );
         let parent = out
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -543,7 +552,7 @@ pub(crate) fn compare(
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
         serde_json::to_writer_pretty(
             &mut file,
-            &serde_json::json!({"go_commit":go_commit, "unit":unit, "diagnostic":diagnostic(&right)?, "fixtures":results}),
+            &serde_json::json!({"go_commit":go_commit, "unit":unit, "diagnostic":rust_commit.is_none(), "rust_commit":rust_commit, "fixtures":results}),
         )?;
         file.persist_noclobber(out)?;
     }

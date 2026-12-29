@@ -255,6 +255,10 @@ REST JSON のモデルから、必須引数のない List 操作を選び、管�
 ### 証拠の入力
 
 既定の入力は `rust/parity/results/`。完了フラグは保存しない。
+`compare` と `whole` の Rust 比較結果には `--rust-repo` のクリーンな HEAD を記録する。
+測定の前後で版が変わると保存せず、集計時に版が違う記録も採用しない。
+SQLite の表ごとに定義、索引、トリガーを安定した順で SHA-256 にまとめて比較する。
+以前の列名と行だけの記録は条件付きの表の移植証拠には使えない。
 
 - `<単位>.json` は `compare --unit <単位> --out ...` が作る。既定の左右は
   `dist/tenkacloud-simulator` と `rust/target/release/tenkacloud-simulator`。

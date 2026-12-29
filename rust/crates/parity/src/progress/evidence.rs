@@ -28,6 +28,7 @@ struct Trial {
 struct Replay {
     unit: Option<String>,
     diagnostic: Option<bool>,
+    rust_commit: Option<String>,
     go_commit: String,
     fixtures: BTreeMap<String, BTreeMap<String, Trial>>,
 }
@@ -153,14 +154,35 @@ impl Evidence {
         // A single file is an explicit diagnostic (including the five-service Go control).
         // In normal use only named migration units can supply operation results.
         if path.is_file() {
-            evidence.replay(serde_json::from_slice(&fs::read(path)?)?, None, units, repo)?;
+            let report: Replay = serde_json::from_slice(&fs::read(path)?)?;
+            if report.diagnostic == Some(false) || report.rust_commit.is_some() {
+                let candidate = super::units::rust_candidate(rust_repo)?;
+                ensure!(
+                    report.rust_commit.as_ref() == Some(&candidate),
+                    "stale Rust replay"
+                );
+            }
+            evidence.replay(report, None, units, repo)?;
             return Ok(evidence);
         }
+        let mut revision = None;
+        let mut candidate = || -> Result<String> {
+            if let Some(sha) = &revision {
+                return Ok(String::clone(sha));
+            }
+            let sha = super::units::rust_candidate(rust_repo)?;
+            revision = Some(sha.clone());
+            Ok(sha)
+        };
         for unit in &units.rows {
             let file = path.join(format!("{}.json", unit.id));
             if file.try_exists()? {
                 let report: Replay = serde_json::from_slice(&fs::read(&file)?)
                     .with_context(|| file.display().to_string())?;
+                if report.diagnostic == Some(false) && report.rust_commit != Some(candidate()?) {
+                    evidence.stale.insert(unit.id.clone());
+                    continue;
+                }
                 evidence.replay(report, Some(&unit.id), units, repo)?;
             }
         }
@@ -169,6 +191,7 @@ impl Evidence {
             let receipt: super::Whole = serde_json::from_slice(&fs::read(whole)?)?;
             evidence.schema = receipt.schema;
             evidence.whole = !receipt.diagnostic
+                && receipt.rust_commit == Some(candidate()?)
                 && receipt.differences == 0
                 && units.changed(repo, &receipt.go_commit)?.is_empty();
         }
@@ -176,7 +199,7 @@ impl Evidence {
         if checks.try_exists()? {
             let receipt: Receipt = serde_json::from_slice(&fs::read(checks)?)?;
             if units.changed(repo, &receipt.go_commit)?.is_empty() {
-                let candidate = super::units::rust_candidate(rust_repo)?;
+                let candidate = candidate()?;
                 for t in receipt.tests {
                     if t.exit_code == 0 && t.rust_commit == candidate {
                         evidence.tests.entry(t.category).or_default().insert(t.name);

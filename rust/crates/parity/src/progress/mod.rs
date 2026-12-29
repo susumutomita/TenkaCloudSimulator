@@ -13,6 +13,7 @@ use units::Units;
 #[derive(Serialize, Deserialize)]
 pub struct Whole {
     pub go_commit: String,
+    pub rust_commit: Option<String>,
     pub differences: usize,
     pub diagnostic: bool,
     pub schema: Items,
@@ -240,6 +241,15 @@ impl Status {
         }
         Ok(())
     }
+}
+
+// Snapshot the candidate before running the comparison and check it again
+// before writing. A Go-on-Go diagnostic deliberately has no Rust revision.
+pub fn compared_revision(right: &Path, repo: &Path) -> Result<Option<String>> {
+    if crate::record::replay::diagnostic(right)? {
+        return Ok(None);
+    }
+    Ok(Some(units::rust_candidate(repo)?))
 }
 
 pub fn services(root: &Path, id: &str) -> Result<Vec<String>> {
