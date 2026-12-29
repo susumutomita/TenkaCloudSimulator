@@ -1580,6 +1580,9 @@ dependencies = [
 name = "tenka-sim-aws-catalog"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
  "tenka-sim-catalog-business",
  "tenka-sim-catalog-compute",
  "tenka-sim-catalog-data",

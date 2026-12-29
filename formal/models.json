@@ -8691,7 +8691,11 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/build.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/spec.rs"
       ],
       "mutants": [
         {
@@ -67142,7 +67146,12 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/build.rs",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/spec.rs"
       ],
       "mutants": [
         {
