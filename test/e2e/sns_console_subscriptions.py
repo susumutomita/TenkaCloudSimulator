@@ -121,16 +121,19 @@ def run():
                 message = "HTTP/S endpoints must be absolute URLs with a hostname and the selected protocol."
                 assert error.findtext(NS + "Error/" + NS + "Message") == message
                 text = "InvalidParameter: " + message
-                expect(page.get_by_text(text, exact=True).filter(visible=True)).to_have_count(2)
+                expect(page.get_by_text(text, exact=True).filter(visible=True)).to_have_count(1)
                 expect(page.locator('div[id^="form-error-"]').filter(has_text=text)).to_be_visible()
-                expect(page.get_by_label("Delete subscription").get_by_text(text, exact=True)).to_be_visible()
+                expect(page.get_by_label("Delete subscription").get_by_text(text, exact=True)).to_be_hidden()
                 assert not saved_members()
 
                 good = submit(VALID, 200)
                 sub = good.findtext(".//" + NS + "SubscriptionArn")
                 assert sub and sub.startswith(ARN + ":")
                 expect(page.get_by_text("Subscription saved locally.", exact=True)).to_be_visible()
-                expect(page.get_by_role("cell", name=sub, exact=True)).to_be_visible()
+                cells = page.get_by_role("cell", name=sub, exact=True)
+                expect(cells.filter(has_text=sub)).to_be_visible()
+                expect(cells.filter(has_text=sub)).to_have_text(sub)
+                expect(cells.get_by_role("radio", name=sub, exact=True)).to_be_visible()
                 expect(page.get_by_role("cell", name=VALID, exact=True)).to_be_visible()
                 rows = saved_members()
                 assert len(rows) == 1 and rows[0].findtext(NS + "Endpoint") == VALID
