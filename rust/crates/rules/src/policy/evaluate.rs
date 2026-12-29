@@ -1,5 +1,6 @@
 use super::{Decision, Policy, PolicyContext, Statement};
 use Decision::{Allowed, BoundaryDeny, ExplicitDeny, ImplicitDeny};
+use alloc::{borrow::ToOwned, string::String, vec, vec::Vec};
 
 const USER: &str = "aws:userid";
 
@@ -14,7 +15,7 @@ pub(super) fn equal_fold(a: &str, b: &str) -> bool {
 
 // strings.ToLower maps one rune at a time. The first scalar of the Unicode
 // lowercase mapping also gives the simple lowercase of dotted capital I.
-pub(super) fn lower(text: &str) -> String {
+pub fn lower(text: &str) -> String {
     text.chars()
         .map(|c| match unicode_case_mapping::to_lowercase(c)[0] {
             0 => c,

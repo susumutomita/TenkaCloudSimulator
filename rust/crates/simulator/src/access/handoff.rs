@@ -2,7 +2,7 @@
 //! neither the STS credential nor an independent local access token.
 pub(crate) mod scope;
 use super::{
-    ADMIN, Access, Host, Input, LIMIT, Reply, cookie_expiry, digest, empty, error, fresh, internal,
+    ADMIN, Access, Host, Input, Reply, cookie_expiry, digest, empty, error, fresh, internal,
     timestamp, unauthorized,
 };
 use http::{Response, header};
@@ -110,7 +110,7 @@ impl Access {
         if r.method() != "POST" {
             return empty(405);
         }
-        let scope = match Scope::decode(r.body(), signed.is_some_and(|s| s.inventory_available)) {
+        let scope = match scope::decode(r.body(), signed.is_some_and(|s| s.inventory_available)) {
             Ok(scope) => scope,
             Err(reply) => return reply,
         };
@@ -137,7 +137,7 @@ impl Access {
             return internal();
         };
         state.prune(now);
-        if state.pending.len() >= LIMIT {
+        if super::rules::full(state.pending.len(), false) {
             return error(429, "Console-handoff limit reached");
         }
         if key == self.operator || state.occupied(&key) {
@@ -255,7 +255,7 @@ impl Access {
         if !(binding.revalidate)(r) {
             return Err(unauthorized(r));
         }
-        if !binding.scope.allows(r) {
+        if !scope::allows(&binding.scope, r) {
             return Err(error(403, "Request outside console session scope"));
         }
         Ok(Some(binding))

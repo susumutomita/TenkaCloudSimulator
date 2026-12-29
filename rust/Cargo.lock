@@ -1373,8 +1373,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tenka-sim-rules",
  "time",
- "unicode-case-mapping",
 ]
 
 [[package]]
@@ -1410,6 +1410,14 @@ dependencies = [
  "serde_json",
  "wasmtime",
  "zip",
+]
+
+[[package]]
+name = "tenka-sim-rules"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "unicode-case-mapping",
 ]
 
 [[package]]
@@ -1464,6 +1472,7 @@ dependencies = [
  "tenka-sim-hybrid",
  "tenka-sim-partners",
  "tenka-sim-python",
+ "tenka-sim-rules",
  "tenka-sim-sakura",
  "tenka-sim-web",
  "tenka-sim-wire",

@@ -17398,6 +17398,8 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/simulator/src/access/handoff.rs',
             'rust/crates/simulator/src/access/handoff/scope.rs',
+            'rust/crates/rules/src/access.rs',
+            'rust/crates/rules/src/handoff.rs',
         })
     # Rust storage and transport bindings.
     if _scope.intersection({
@@ -17406,6 +17408,8 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
     }):
         _scope.update({
             'rust/crates/core/src/store.rs',
+            'rust/crates/rules/src/lib.rs',
+            'rust/crates/rules/src/store.rs',
         })
     if _scope.intersection({
             'internal/core/policy.go',
@@ -17413,7 +17417,9 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
     }):
         _scope.update({
             'rust/crates/core/src/policy.rs',
-            'rust/crates/core/src/policy/evaluate.rs',
+            'rust/crates/rules/src/policy.rs',
+            'rust/crates/rules/src/policy/evaluate.rs',
+            'rust/crates/rules/src/policy/validate.rs',
             'rust/crates/core/src/policy/identities.rs',
             'rust/crates/core/src/policy/parse.rs',
             'rust/crates/core/src/policy/tests.rs',

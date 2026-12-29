@@ -1,5 +1,6 @@
 use super::{ADMINISTRATOR, Decision, Error, Policy, PolicyContext, Result};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use tenka_sim_rules::policy as rules;
 
 pub struct Identities<'a> {
     db: &'a mut Connection,
@@ -13,12 +14,7 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn decision(&self, action: &str, resource: &str) -> Decision {
-        if self.admin {
-            return Decision::Allowed;
-        }
-        self.policy
-            .as_ref()
-            .map_or(Decision::ImplicitDeny, |p| p.evaluate(action, resource))
+        rules::decision(self.admin, self.policy.as_deref(), action, resource, None)
     }
 }
 
@@ -35,17 +31,13 @@ impl<'a> Identities<'a> {
     }
 
     fn save(&mut self, name: &str, policy: &Policy, create: bool) -> Result<()> {
-        if name == ADMINISTRATOR {
-            return Err(Error::Invalid(
-                "the simulator administrator is reserved".into(),
-            ));
-        }
+        rules::writable(name).map_err(|msg| Error::Invalid(msg.into()))?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let count: i64 =
             tx.query_row("SELECT count(*) FROM identity_policies", [], |r| r.get(0))?;
-        if count >= 1000
+        if rules::requires_existing(count)
             && !tx
                 .prepare("SELECT 1 FROM identity_policies WHERE name=?")?
                 .exists([name])?
@@ -107,11 +99,13 @@ impl<'a> Identities<'a> {
         values: &PolicyContext,
         absent: &[&str],
     ) -> Result<Decision> {
-        if name == ADMINISTRATOR {
-            return Ok(Decision::Allowed);
-        }
-        Ok(self.policy(name)?.map_or(Decision::ImplicitDeny, |p| {
-            p.evaluate_known(action, resource, values, absent)
-        }))
+        let snapshot = self.snapshot(name)?;
+        Ok(rules::decision(
+            snapshot.admin,
+            snapshot.policy.as_deref(),
+            action,
+            resource,
+            Some((values, absent)),
+        ))
     }
 }
