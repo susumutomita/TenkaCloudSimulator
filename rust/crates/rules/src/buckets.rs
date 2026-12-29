@@ -420,15 +420,7 @@ pub fn multipart_permission(
     keys: &[String],
 ) -> (&'static str, String) {
     if key.is_empty() {
-        let action = if keys.iter().any(|k| k == "uploads") {
-            "s3:ListBucketMultipartUploads"
-        } else {
-            match method {
-                "PUT" => "s3:CreateBucket",
-                "DELETE" => "s3:DeleteBucket",
-                _ => "s3:ListBucket",
-            }
-        };
+        let action = configuration_permission(method, keys);
         return (action, format!("arn:aws:s3:::{bucket}"));
     }
     let action = match method {
@@ -475,7 +467,9 @@ pub fn multipart_options(
 
 pub fn configuration_permission(method: &str, keys: &[String]) -> &'static str {
     let has = |key: &str| keys.iter().any(|k| k == key);
-    if has("tagging") {
+    if has("uploads") {
+        "s3:ListBucketMultipartUploads"
+    } else if has("tagging") {
         if method == "GET" {
             "s3:GetBucketTagging"
         } else {
@@ -491,10 +485,22 @@ pub fn configuration_permission(method: &str, keys: &[String]) -> &'static str {
         }
     } else if has("publicAccessBlock") {
         public_access::permission(method)
-    } else if method == "GET" {
-        "s3:GetBucketDefaultStorageClass"
+    } else if has("default-storage-class") {
+        if method == "GET" {
+            "s3:GetBucketDefaultStorageClass"
+        } else {
+            "s3:PutBucketDefaultStorageClass"
+        }
+    } else if has("lifecycle") {
+        lifecycle::permission(method)
+    } else if has("location") {
+        "s3:GetBucketLocation"
     } else {
-        "s3:PutBucketDefaultStorageClass"
+        match method {
+            "PUT" => "s3:CreateBucket",
+            "DELETE" => "s3:DeleteBucket",
+            _ => "s3:ListBucket",
+        }
     }
 }
 

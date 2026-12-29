@@ -205,9 +205,16 @@ impl Call<'_> {
                 format!("arn:aws:s3:::{}", self.name),
             ),
         };
-        let decision = snapshot.decision(action, &resource);
-        self.decision = Some(decision);
-        rules::authorize(decision, self.principal, action)?;
+        // DeleteObjects is authorized per key. Even when a multipart
+        // selector invalidates the request, no bucket action is evaluated.
+        let mixed_batch = matches!(self.target, Target::Multipart(""))
+            && method == "POST"
+            && keys.iter().any(|k| k == "delete");
+        if !mixed_batch {
+            let decision = snapshot.decision(action, &resource);
+            self.decision = Some(decision);
+            rules::authorize(decision, self.principal, action)?;
+        }
         if let Some(from) = &source {
             let (action, resource) = rules::objects::permission(
                 "GET",
