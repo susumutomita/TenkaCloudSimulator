@@ -11,12 +11,21 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
-pub struct Authority(Hmac256);
-#[derive(Clone, Copy)]
+mod sessions;
+pub use sessions::Session;
+pub struct Authority(
+    Hmac256,
+    std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
+);
+#[derive(Clone)]
 pub struct Verified {
     service: Service,
+    session: Option<Session>,
 }
 impl Verified {
+    pub fn role(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
     pub fn service(&self) -> Service {
         self.service
     }
@@ -71,9 +80,10 @@ impl Authority {
         Self(
             Hmac256::new_from_slice(format!("AWS4{token}").as_bytes())
                 .expect("arbitrary HMAC key size"),
+            Default::default(),
         )
     }
-    pub fn verify_operator(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
+    pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
         if r.headers().get_all("authorization").iter().count() != 1
             || r.uri().query().is_some_and(|q| !q.is_empty())
             || r.body().len() > 256 << 10
@@ -81,9 +91,11 @@ impl Authority {
             return None;
         }
         let sig = sdk::parse(field(r, "authorization")?)?;
-        if sig.key != "TCSIMOPERATOR" || !field(r, "x-amz-security-token")?.is_empty() {
-            return None;
-        }
+        let (mut mac, session) = self.lookup(
+            sig.key,
+            field(r, "x-amz-security-token")?,
+            host.unix_millis(),
+        )?;
         if !sig.service.matches(
             r.method().as_str(),
             r.uri().path(),
@@ -135,14 +147,19 @@ impl Authority {
         );
         let hash = digest_text(input.as_bytes());
         let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash}", sig.scope);
-        let mut mac = self.0.clone();
+
         for part in sig.scope.split('/') {
             mac.update(part.as_bytes());
             mac = Hmac256::new_from_slice(&mac.finalize().into_bytes()).ok()?;
         }
         mac.update(message.as_bytes());
         mac.verify_slice(&sig.signature).ok()?;
-        sdk::fresh(host.unix_millis(), millis).then_some(Verified {
+        let finished = host.unix_millis();
+        if session.as_ref().is_some_and(|s| s.expires() <= finished) {
+            return None;
+        }
+        sdk::fresh(finished, millis).then_some(Verified {
+            session,
             service: sig.service,
         })
     }

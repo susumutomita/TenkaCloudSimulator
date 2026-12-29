@@ -41,7 +41,7 @@ pub struct Simulator<H> {
     persistent: bool,
     #[cfg(feature = "aws")]
     ssm_key: Option<[u8; 32]>,
-    _state: Mutex<schema::Database>,
+    _state: std::sync::Arc<Mutex<schema::Database>>,
 }
 
 fn error(status: StatusCode, message: &str) -> Reply {
@@ -157,7 +157,7 @@ impl<H: Host> Simulator<H> {
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
             ssm_key: None,
-            _state: Mutex::new(state),
+            _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
     #[cfg(not(target_family = "wasm"))]
@@ -189,14 +189,15 @@ impl<H: Host> Simulator<H> {
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
             ssm_key: None,
-            _state: Mutex::new(state),
+            _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
 
     #[cfg(feature = "aws")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
-        let db = self._state.get_mut().map_err(|_| "state unavailable")?;
-        tenka_sim_aws::parameters::check_key(db, key.as_ref())?;
+        let db = self._state.lock().map_err(|_| "state unavailable")?;
+        tenka_sim_aws::parameters::check_key(&db, key.as_ref())?;
+        drop(db);
         self.ssm_key = key;
         Ok(self)
     }
@@ -282,7 +283,7 @@ impl<H: Host> Simulator<H> {
         if !login && !asset {
             let actor = match &self.access {
                 #[cfg(feature = "aws")]
-                Some(access) => access.admit(&self.host, &mut request),
+                Some(access) => access.admit(&self.host, &mut request, &self._state),
                 #[cfg(not(feature = "aws"))]
                 Some(access) => access.handle(&self.host, &request),
                 None => {
@@ -368,6 +369,15 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(feature = "aws")]
                         {
+                            let types = if self.ssm_key.is_some() {
+                                &["String", "StringList", "SecureString"][..]
+                            } else {
+                                &["String", "StringList"][..]
+                            };
+                            capabilities["services"]["ssm"] = serde_json::json!({
+                                "types":types,"tier":"Standard","parameterLimit":1000,
+                                "operations":["PutParameter","GetParameter","GetParameters","GetParametersByPath","DescribeParameters","DeleteParameter","DeleteParameters"]
+                            });
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
                             capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket"]});
@@ -432,33 +442,58 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
-                    if let Some(reply) = tenka_sim_aws::query::sts(&request, &self.sequence) {
-                        return Self::service_headers(reply);
-                    }
-                    match self._state.lock() {
-                        Ok(mut db)
-                            if request
-                                .headers()
-                                .get("x-amz-target")
-                                .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM.")) =>
-                        {
-                            tenka_sim_aws::parameters::handle(
-                                &mut db,
-                                &self.host,
-                                self.ssm_key.as_ref(),
-                                tenka_sim_aws::parameters::Principal::Local(&actor.selected),
-                                &request,
-                            )
-                        }
-                        Ok(mut db) => tenka_sim_aws::buckets::handle(
+                    let Ok(mut db) = self._state.lock() else {
+                        return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
+                    };
+                    let session = request.extensions().get::<tenka_sim_aws::sdk::Session>();
+                    if let Some(reply) = tenka_sim_aws::query::sts(
+                        &mut db,
+                        &self.host,
+                        self.access.as_ref().map(|a| &a.authority),
+                        &request,
+                        &self.sequence,
+                    ) {
+                        reply
+                    } else if request
+                        .headers()
+                        .get("x-amz-target")
+                        .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
+                    {
+                        use tenka_sim_aws::parameters::{self, Principal};
+                        let who = match session {
+                            Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
+                            None => Principal::Local(&actor.selected),
+                        };
+                        parameters::handle(
+                            &mut db,
+                            &self.host,
+                            self.ssm_key.as_ref(),
+                            who,
+                            &request,
+                        )
+                    } else if actor.console_scope.is_some() {
+                        error(
+                            StatusCode::FORBIDDEN,
+                            "Request outside console session scope",
+                        )
+                    } else {
+                        tenka_sim_aws::roles::http::handle(
                             &mut db,
                             &self.host,
                             &actor.selected,
-                            "us-east-1",
                             &request,
+                            &self.sequence,
                         )
-                        .unwrap_or_else(|| handle_public(&request)),
-                        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error"),
+                        .or_else(|| {
+                            tenka_sim_aws::buckets::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                "us-east-1",
+                                &request,
+                            )
+                        })
+                        .unwrap_or_else(|| handle_public(&request))
                     }
                 }
                 Err(missing) => missing.response(),

@@ -35,6 +35,19 @@ async fn dispatch(
         .is_some_and(tenka_sim_rules::sdk::reserved)
     {
         (256 << 10) + 1
+    } else if tenka_sim_rules::roles::http::matches(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::roles::http::BODY_LIMIT + 1
     } else {
         if parts
             .headers

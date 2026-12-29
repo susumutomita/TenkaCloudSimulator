@@ -716,7 +716,9 @@
         "rust/crates/aws/src/roles/document.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/xml.rs"
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs"
       ],
       "mutants": [
         {
@@ -3292,7 +3294,9 @@
         "rust/crates/aws/src/roles/document.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/xml.rs"
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs"
       ],
       "mutants": [
         {
@@ -8083,7 +8087,10 @@
         "rust/crates/aws/src/roles/document.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/xml.rs"
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs",
+        "rust/crates/aws/src/sdk/sessions.rs"
       ],
       "mutants": [
         {
@@ -18711,7 +18718,8 @@
         "rust/crates/simulator/src/access/terminal.rs",
         "rust/crates/rules/src/terminal.rs",
         "rust/crates/aws/src/sdk.rs",
-        "rust/crates/rules/src/sdk.rs"
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/aws/src/sdk/sessions.rs"
       ],
       "mutants": [
         {
@@ -61837,7 +61845,8 @@
         "rust/crates/rules/src/startup.rs",
         "rust/crates/cli/src/startup/validation.rs",
         "rust/crates/aws/src/sdk.rs",
-        "rust/crates/rules/src/sdk.rs"
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/aws/src/sdk/sessions.rs"
       ],
       "mutants": [
         {

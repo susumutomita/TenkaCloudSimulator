@@ -1483,6 +1483,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64",
+ "constant_time_eq 0.4.2",
  "form_urlencoded",
  "hmac",
  "http",

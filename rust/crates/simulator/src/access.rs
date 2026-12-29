@@ -86,7 +86,7 @@ impl Sessions {
 pub struct Access {
     operator: Key,
     #[cfg(feature = "aws")]
-    authority: tenka_sim_aws::sdk::Authority,
+    pub(crate) authority: tenka_sim_aws::sdk::Authority,
     cookie: String,
     sessions: Mutex<Sessions>,
 }
@@ -532,9 +532,16 @@ impl Access {
 
 #[cfg(feature = "aws")]
 impl Access {
-    pub(crate) fn admit(&self, host: &dyn Host, request: &mut Input) -> Result<Principal, Reply> {
-        use tenka_sim_aws::sdk::Verified;
+    pub(crate) fn admit(
+        &self,
+        host: &dyn Host,
+        request: &mut Input,
+        state: &std::sync::Arc<Mutex<crate::schema::Database>>,
+    ) -> Result<Principal, Reply> {
+        use std::sync::Arc;
+        use tenka_sim_aws::sdk::{Session as RoleSession, Verified};
         request.extensions_mut().remove::<Verified>();
+        request.extensions_mut().remove::<RoleSession>();
         let header = |name: &str| {
             request
                 .headers()
@@ -547,26 +554,87 @@ impl Access {
             "/_simulator/login" | "/_simulator/logout"
         ) || !tenka_sim_rules::sdk::reserved(header("authorization"))
         {
-            return self.handle(host, request);
+            let actor = self.handle(host, request)?;
+            if actor.console_scope.is_some() {
+                let key = self
+                    .browser_key(request)
+                    .ok_or_else(|| unauthorized(request))?;
+                let session = self
+                    .sessions
+                    .lock()
+                    .map_err(|_| internal())?
+                    .bound
+                    .get(&key)
+                    .and_then(|v| v.session.clone())
+                    .ok_or_else(|| unauthorized(request))?;
+                if session.name() != actor.authenticated {
+                    return Err(unauthorized(request));
+                }
+                request.headers_mut().insert(
+                    "x-simulator-principal",
+                    session.name().parse().map_err(|_| internal())?,
+                );
+                request.extensions_mut().insert(session);
+            }
+            return Ok(actor);
         }
         if !header("x-simulator-token").is_empty() || self.browser_key(request).is_some() {
             return Err(handoff::sdk_error(request));
         }
         let proof = self
             .authority
-            .verify_operator(request, host)
+            .verify(request, host)
             .ok_or_else(|| handoff::sdk_error(request))?;
+        let session = proof.role().cloned();
+        if let Some(s) = &session {
+            let db = state.lock().map_err(|_| internal())?;
+            if s.snapshot(&db).is_none() || s.expires() <= host.unix_millis() {
+                return Err(handoff::sdk_error(request));
+            }
+        }
+        let name = session.as_ref().map_or(ADMIN, |s| s.name());
+        let selected = rules::select(name, header("x-simulator-principal").as_bytes(), false)
+            .ok_or_else(|| error(403, "Cannot select another identity with this access token"))?;
         if request.uri().path() == handoff::PATH {
-            return Err(self.issue_handoff(host, request, None));
+            let participant = session.clone().map(|s| {
+                let state = state.clone();
+                handoff::VerifiedParticipant {
+                    session: Some(s.clone()),
+                    name: s.name().to_owned(),
+                    expires: s.expires(),
+                    inventory_available: false,
+                    bind: Arc::new(move |scope| {
+                        if !matches!(
+                            scope.target,
+                            tenka_sim_rules::handoff::Target::ParameterName(_)
+                        ) {
+                            return None;
+                        }
+                        let state = state.clone();
+                        let session = s.clone();
+                        Some(Arc::new(move |_| {
+                            state.lock().is_ok_and(|db| session.snapshot(&db).is_some())
+                        }))
+                    }),
+                }
+            });
+            return Err(self.issue_handoff(host, request, participant.as_ref()));
         }
         if let Some(reply) = self.terminal_issue(request) {
             return Err(reply);
         }
-        let selected = rules::select(ADMIN, header("x-simulator-principal").as_bytes(), false)
-            .expect("operator");
+        let authenticated = name.to_owned();
+        if let Some(s) = session {
+            request.headers_mut().remove("x-amz-security-token");
+            request.headers_mut().insert(
+                "x-simulator-principal",
+                authenticated.parse().map_err(|_| internal())?,
+            );
+            request.extensions_mut().insert(s);
+        }
         request.extensions_mut().insert(proof);
         Ok(Principal {
-            authenticated: ADMIN.into(),
+            authenticated,
             selected,
             console_scope: None,
         })
@@ -667,6 +735,8 @@ mod tests {
         let live = Arc::new(AtomicBool::new(true));
         let parent = live.clone();
         let identity = handoff::VerifiedParticipant {
+            #[cfg(feature = "aws")]
+            session: None,
             name: "participant".into(),
             expires: 120_000,
             inventory_available: false,

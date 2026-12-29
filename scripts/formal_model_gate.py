@@ -17580,6 +17580,8 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles.rs',
         'rust/crates/rules/src/roles.rs',
         'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
         'rust/crates/aws/src/roles/tests.rs',
         'rust/crates/aws/src/roles/document.rs',
         'rust/crates/aws/src/roles/store.rs',
@@ -17591,6 +17593,8 @@ if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles.rs',
         'rust/crates/rules/src/roles.rs',
         'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
         'rust/crates/aws/src/roles/tests.rs',
         'rust/crates/aws/src/roles/document.rs',
         'rust/crates/aws/src/roles/store.rs',
@@ -17602,6 +17606,8 @@ if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles.rs',
         'rust/crates/rules/src/roles.rs',
         'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
         'rust/crates/aws/src/roles/tests.rs',
         'rust/crates/aws/src/roles/document.rs',
         'rust/crates/aws/src/roles/store.rs',
@@ -17718,17 +17724,20 @@ if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
 if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
         'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/aws/src/query.rs',
     })
 if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
         'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
         'rust/crates/rules/src/sdk.rs',
     })
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
         'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
         'rust/crates/rules/src/sdk.rs',
     })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:

@@ -25,6 +25,7 @@ pub use secure::check_key;
 
 pub enum Principal<'a> {
     Local(&'a str),
+    Live(&'a crate::sdk::Session, Option<&'a Scope>),
     Role {
         policy: &'a Policy,
         user_id: &'a str,
@@ -82,6 +83,7 @@ pub fn handle(
         let input = Input::parse(op, req.body())?;
         let (name, scope) = match principal {
             Principal::Local(n) => (n, None),
+            Principal::Live(session, scope) => (session.name(), scope),
             Principal::Role { scope, .. } => (header(req, "x-simulator-principal"), scope),
         };
         let name = if name.is_empty() { ADMINISTRATOR } else { name };
@@ -93,7 +95,19 @@ pub fn handle(
             }
             op.check(region, &input.name, scope)?;
             let stored;
+            let current;
             let access = match principal {
+                Principal::Live(session, _) => {
+                    current = session
+                        .snapshot(&tx)
+                        .filter(|_| session.expires() > host.unix_millis())
+                        .ok_or_else(Failure::internal)?;
+                    Access {
+                        admin: false,
+                        policy: current.policy().map(|p| &**p),
+                        user_id: session.user_id(),
+                    }
+                }
                 Principal::Role {
                     policy, user_id, ..
                 } => Access {

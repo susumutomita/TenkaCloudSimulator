@@ -64,7 +64,13 @@ fn sts_fields(r: &Input) -> Result<Fields, QueryError> {
     form(r.body())
 }
 
-pub fn sts(r: &Input, sequence: &std::sync::atomic::AtomicU64) -> Option<Reply> {
+pub fn sts(
+    db: &mut rusqlite::Connection,
+    host: &dyn tenka_sim_core::Host,
+    authority: Option<&super::sdk::Authority>,
+    r: &Input,
+    sequence: &std::sync::atomic::AtomicU64,
+) -> Option<Reply> {
     let header = |name: &str| {
         r.headers()
             .get(name)
@@ -97,16 +103,26 @@ pub fn sts(r: &Input, sequence: &std::sync::atomic::AtomicU64) -> Option<Reply> 
             return Some(reply);
         }
     };
+    let caller = r
+        .extensions()
+        .get::<Verified>()
+        .expect("verified in sts_fields");
     Some(match sdk::sts_action(&fields) {
         Err(e) => error(&id, e),
-        Ok("GetCallerIdentity") => success(
-            &id,
-            "GetCallerIdentity",
-            "<UserId>simulator-admin</UserId><Account>999999999999</Account><Arn>arn:aws:iam::999999999999:root</Arn>",
-        ),
-        Ok(_) => error(
-            &id,
-            QueryError(501, "NotImplemented", "AssumeRole is not implemented."),
-        ),
+        Ok("GetCallerIdentity") => {
+            let (user, account, arn) = caller.caller();
+            success(
+                &id,
+                "GetCallerIdentity",
+                &format!("<UserId>{user}</UserId><Account>{account}</Account><Arn>{arn}</Arn>"),
+            )
+        }
+        Ok(action) => match authority
+            .ok_or(sdk::DENIED)
+            .and_then(|authority| authority.assume(caller, &fields, db, host))
+        {
+            Ok(inner) => success(&id, action, &inner),
+            Err(e) => error(&id, e),
+        },
     })
 }
