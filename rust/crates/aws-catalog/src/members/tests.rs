@@ -55,3 +55,28 @@ fn nested_fields_take_priority_and_unknown_members_fail_in_key_order() {
         "Member A of Create is not supported by the simulator."
     );
 }
+
+#[test]
+fn exported_alias_pairs_select_the_stored_member() {
+    let mut count = 0;
+    for model in crate::names() {
+        let service = crate::load(model).unwrap();
+        for r in &service.definition().resources {
+            if let Some(aliases) = r.get("Aliases") {
+                for pair in aliases.as_array().unwrap() {
+                    let key = pair["Input"].as_str().unwrap();
+                    assert_eq!(
+                        member(r, key),
+                        pair["Stored"].as_str().unwrap(),
+                        "{model} {key}"
+                    );
+                    count += 1;
+                }
+            }
+            assert_eq!(member(r, "unknown"), "unknown");
+        }
+    }
+    if cfg!(feature = "all-services") {
+        assert_eq!(count, 65);
+    }
+}

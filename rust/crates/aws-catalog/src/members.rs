@@ -70,7 +70,13 @@ pub fn reject_unconsumed(
 }
 
 pub fn member<'a>(resource: &'a Value, key: &'a str) -> &'a str {
-    resource["Aliases"][key].as_str().unwrap_or(key)
+    resource["Aliases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|pair| pair["Input"] == key)
+        .and_then(|pair| pair["Stored"].as_str())
+        .unwrap_or(key)
 }
 
 pub fn storable(service: &Service, resource: &Value, key: &str) -> bool {
