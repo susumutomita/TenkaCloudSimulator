@@ -74,14 +74,15 @@ pub fn rust_candidate(root: &Path) -> Result<String> {
             "--porcelain",
             "--untracked-files=normal",
             "--",
-            "rust",
-            "internal/server/web",
+            // Rust also embeds Python assets and paths from the Go tree.
+            // Only comparison receipts may differ from the candidate.
+            ".",
             ":(exclude)rust/parity/results",
         ],
     )?;
     ensure!(
         changes.is_empty(),
-        "test receipts require a clean Rust and UI checkout"
+        "receipts require a clean candidate including shared build inputs"
     );
     Ok(head.trim().to_owned())
 }
