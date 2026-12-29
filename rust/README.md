@@ -8,6 +8,10 @@ Rust 版は移植中です。チームの演習環境では、各ゴールの実
 
 Rust 版で動く範囲を確認するには、対象のビルドで認証後に `GET /_simulator/v1/capabilities` を呼び、対象サービスの操作と実行条件を確認してください。操作ごとの互換性は [rust-port の各 Issue](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) に記載したコミット、Go 版との比較、既存試験の結果で確認できます。カタログの件数は移植済み操作の件数に含めません。
 
+## 起動オプションの確認
+
+`rust/target/release/tenkacloud-simulator --help` で起動オプションを確認できます。起動時には、プロジェクト名、メンバー識別子、ローカル接続先などを検査します。オプションを受理できても、その設定を使うサービスの移植が終わっていない場合があります。設定の検証には、不正な値を指定したときの終了状態と標準エラー出力に加え、起動後にその設定が影響する API の実行結果も使ってください。
+
 ## 比較するとき
 
 リポジトリのルートで `make rust-check` を実行すると、ビルド、ルール層の依存関係、テストとライセンスを確認できます。API 資料の配信と操作の実行は別々に検証してください。
@@ -15,3 +19,7 @@ Rust 版で動く範囲を確認するには、対象のビルドで認証後に
 - `tenka-parity whole` は起動、保存形式、画面や資料を含む共通の応答を比較します。
 - `tenka-parity compare --unit <単位番号>` はその単位に登録された要求を再生して応答と保存結果を比較します。再生対象が登録されていない場合は、差分 0 と判定できません。
 - `SIMULATOR_BINARY` に検証する Rust 実行ファイルの絶対パスを指定して、対象の既存 e2e を実行します。
+
+## macOS での SDK 用 HTTPS ビルド
+
+macOS では CLI のビルドに openssl-sys が検出した OpenSSL を使います。Homebrew の場合は `brew install openssl@3` で用意できます。`make rust-build` と `rust/` での Cargo ビルドは `.cargo/config.toml` で OpenSSL を静的にリンクします。ほかの OS では Cargo が同梱の OpenSSL ソースをビルドします。

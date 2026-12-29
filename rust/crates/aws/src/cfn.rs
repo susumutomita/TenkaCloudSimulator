@@ -1,6 +1,7 @@
 //! Native CloudFormation Query API.
 mod compile;
 mod events;
+mod pattern;
 mod records;
 mod s3;
 mod store;
@@ -83,7 +84,7 @@ fn validate(body: &str) -> Result<String> {
         .unwrap_or(&empty);
     let rules = t.get("Rules").and_then(Value::object).unwrap_or(&empty);
     let supplied = Default::default();
-    parameters::check(defs, &supplied, false).map_err(Error::validation)?;
+    parameters::check::<pattern::Regex>(defs, &supplied, false).map_err(Error::validation)?;
     conditions::check_rules(rules, defs, &supplied, false).map_err(Error::validation)?;
     let mut out = String::new();
     if let Some(Value::String(desc)) = t.get("Description") {

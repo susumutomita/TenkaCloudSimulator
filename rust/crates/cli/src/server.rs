@@ -44,6 +44,10 @@ async fn dispatch(
     }
     let (mut parts, mut body) = req.into_parts();
     parts.extensions.insert(peer);
+    // This marker comes only from the TLS listener and origin-form target.
+    if tls && parts.uri.scheme().is_none() && parts.uri.authority().is_none() {
+        parts.extensions.insert(tenka_sim_rules::sdk::s3::LocalTls);
+    }
     // Derive the origin from the accepted socket. Do not rely on a
     // forwarded header or the scheme of an absolute-form request target.
     if tls || parts.uri.scheme().is_some() {
