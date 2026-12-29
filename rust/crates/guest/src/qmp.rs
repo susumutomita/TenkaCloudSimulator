@@ -1,8 +1,9 @@
 //! Lifecycle control on a private, already authorized QMP stream.
 //! Dropping or closing a stream never establishes process exit or lease release.
+use crate::channel::{Channel, Shutdown};
 use std::io;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Mutex, watch};
 use tokio::time::Instant;
 
@@ -73,15 +74,13 @@ impl Signal {
     }
 }
 
-trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
-
 struct StreamState {
-    reader: BufReader<Box<dyn Stream>>,
+    channel: Channel,
     id: u64,
 }
 
 pub struct Client {
+    shutdown: Shutdown,
     stream: Mutex<Option<StreamState>>,
     closed: Signal,
     timeout: Duration,
@@ -98,16 +97,17 @@ impl Client {
         if options.rpc_timeout > MAX_RPC_TIMEOUT || !protocol::valid_uuid(expected_uuid) {
             return Err(Error::Options);
         }
+
+        let timeout = if options.rpc_timeout.is_zero() {
+            DEFAULT_RPC_TIMEOUT
+        } else {
+            options.rpc_timeout
+        };
+        let (channel, shutdown) = Channel::new(transport, timeout);
         let client = Self {
-            timeout: if options.rpc_timeout.is_zero() {
-                DEFAULT_RPC_TIMEOUT
-            } else {
-                options.rpc_timeout
-            },
-            stream: Mutex::new(Some(StreamState {
-                reader: BufReader::new(Box::new(transport)),
-                id: 0,
-            })),
+            shutdown,
+            timeout,
+            stream: Mutex::new(Some(StreamState { channel, id: 0 })),
             closed: Signal::default(),
         };
         client
@@ -121,9 +121,14 @@ impl Client {
     }
 
     /// Interrupt outstanding work. This closes only the transport.
-    pub async fn close(&self) {
+    pub async fn close(&self) -> Result<()> {
         self.closed.set();
-        self.stream.lock().await.take();
+        self.shutdown
+            .finish(async {
+                self.stream.lock().await.take();
+            })
+            .await?;
+        Ok(())
     }
 
     pub async fn query_status(&self, ctx: &Context) -> Result<Status> {
@@ -247,7 +252,9 @@ impl Operation {
     async fn frame(&mut self) -> Result<Vec<u8>> {
         self.check_context()?;
         let mut frame = Vec::new();
-        (&mut self.stream.reader)
+        self.stream
+            .channel
+            .reader()
             .take((MAX_FRAME_BYTES + 2) as u64)
             .read_until(b'\n', &mut frame)
             .await?;
@@ -273,7 +280,7 @@ impl Operation {
         let mut bytes = request.as_bytes();
         while !bytes.is_empty() {
             self.check_context()?;
-            let n = self.stream.reader.get_mut().write(bytes).await?;
+            let n = self.stream.channel.reader().get_mut().write(bytes).await?;
             if n == 0 {
                 return Err(io::ErrorKind::WriteZero.into());
             }
@@ -282,7 +289,7 @@ impl Operation {
             }
             bytes = bytes.get(n..).ok_or(Error::Protocol)?;
         }
-        self.stream.reader.get_mut().flush().await?;
+        self.stream.channel.reader().get_mut().flush().await?;
         loop {
             let frame = self.frame().await?;
             let reply = protocol::response(&frame, id);

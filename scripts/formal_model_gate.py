@@ -22420,3 +22420,34 @@ for _scope in (
             'rust/crates/wire/src/local.rs',
             'rust/crates/wire/src/local/unicode.rs',
         })
+
+# Guest command, QGA and session lifecycle
+for _scope in (
+    'CanonicalVMComposition',
+    'GuestCommandLifecycle',
+    'ParticipantSessionLifecycle',
+    'SSMDurableCommands',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/Cargo.toml',
+            'rust/crates/guest/src/channel.rs',
+            'rust/crates/guest/src/command.rs',
+            'rust/crates/guest/src/command/durable.rs',
+            'rust/crates/guest/src/command/error.rs',
+            'rust/crates/guest/src/command/lifecycle.rs',
+            'rust/crates/guest/src/command/tests.rs',
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/qga.rs',
+            'rust/crates/guest/src/qga/context.rs',
+            'rust/crates/guest/src/qga/error.rs',
+            'rust/crates/guest/src/qga/protocol.rs',
+            'rust/crates/guest/src/qga/tests.rs',
+            'rust/crates/guest/src/qmp.rs',
+            'rust/crates/guest/src/qmp/tests.rs',
+            'rust/crates/guest/src/session.rs',
+            'rust/crates/guest/src/session/error.rs',
+            'rust/crates/guest/src/session/protocol.rs',
+            'rust/crates/guest/src/session/tests.rs',
+            'rust/crates/guest/src/session/transport.rs',
+        })

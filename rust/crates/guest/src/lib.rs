@@ -3,5 +3,13 @@ pub const COMPONENT: &str = "guest";
 #[cfg(unix)]
 pub mod bundle;
 #[cfg(not(target_family = "wasm"))]
+mod channel;
+#[cfg(not(target_family = "wasm"))]
+pub mod command;
+#[cfg(not(target_family = "wasm"))]
+pub mod qga;
+#[cfg(not(target_family = "wasm"))]
 pub mod qmp;
 pub mod seed;
+#[cfg(not(target_family = "wasm"))]
+pub mod session;

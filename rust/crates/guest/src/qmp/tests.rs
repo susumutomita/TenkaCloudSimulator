@@ -1,7 +1,7 @@
 //! In-memory transport only. The peer observes requests before acknowledging them.
 use super::*;
 use std::sync::Arc;
-use tokio::io::{DuplexStream, duplex};
+use tokio::io::{BufReader, DuplexStream, duplex};
 
 const UUID: &str = "12345678-1234-5678-9abc-123456789abc";
 const GREETING: &str = r#"{"QMP":{"version":{"qemu":{"major":9,"minor":2,"micro":0},"package":""},"capabilities":[]}}"#;
@@ -279,8 +279,8 @@ async fn deadline_close_and_future_drop_interrupt_pending_io() {
     let (c, mut peer) = client().await;
     let (result, ()) = tokio::join!(c.stop(&ctx), async {
         peer.request("stop").await;
-        c.close().await;
-        c.close().await;
+        c.close().await.unwrap();
+        c.close().await.unwrap();
     });
     assert!(matches!(
         result,

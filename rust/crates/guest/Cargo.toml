@@ -11,6 +11,7 @@ workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["time", "io-util", "sync", "macros", "rt"] }
@@ -25,3 +26,4 @@ tempfile.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true
+tokio = { version = "1", features = ["test-util", "macros"] }
