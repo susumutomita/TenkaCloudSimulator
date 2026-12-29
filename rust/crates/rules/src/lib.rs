@@ -13,6 +13,7 @@ pub mod azure;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
+pub mod local;
 pub mod policy;
 pub mod scope;
 pub mod store;
@@ -26,3 +27,4 @@ pub mod buckets;
 pub mod identity;
 #[cfg(feature = "aws")]
 pub mod identity_api;
+pub mod management;

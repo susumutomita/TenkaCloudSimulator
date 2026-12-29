@@ -1,5 +1,4 @@
 //! JSON and actor checks shared by local exercise routes and terminal frames.
-mod fields;
 mod media;
 mod unicode;
 pub use unicode::valid_unicode_escapes;
@@ -12,7 +11,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
 };
-use tenka_sim_rules::policy::lower;
+use tenka_sim_rules::{local, policy::lower};
 
 // Keep duplicate members visible and leave numbers unconverted, as with
 // Decoder.UseNumber. A map or floating-point projection would lose information.
@@ -109,13 +108,13 @@ pub fn local_text_fields(
         .map(|(name, raw)| serde_json::from_str(raw.get()).map(|text| (name, text)))
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
-    fields::text(fields, decoded)
+    local::text(fields, decoded)
 }
 
 /// Call only after simulator authentication. Services must additionally
 /// authorize the specific actor for the requested operation.
 pub fn local_actor_request(headers: &HeaderMap, temporary: bool, console_scoped: bool) -> bool {
-    fields::actor(
+    local::actor(
         temporary,
         console_scoped,
         headers.contains_key(header::AUTHORIZATION) || headers.contains_key("x-amz-security-token"),

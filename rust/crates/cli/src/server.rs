@@ -24,7 +24,7 @@ async fn dispatch(
     let (parts, mut body) = req.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
-    let limit = if parts.uri.path().starts_with("/_simulator/v1/iam/") {
+    let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
     } else {
         4097
@@ -118,17 +118,23 @@ pub async fn run(opts: Options) -> Result<()> {
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
-    let numeric = address.parse::<std::net::SocketAddr>();
+    let name = tenkacloud_simulator::startup::listen_host(address)?;
+    let numeric = name.parse::<std::net::IpAddr>();
+    let port = address.rsplit_once(':').expect("validated listener").1;
     ensure!(
         remote
             || numeric
                 .as_ref()
-                .is_ok_and(|addr| addr.ip().to_canonical().is_loopback()),
+                .is_ok_and(|addr| addr.to_canonical().is_loopback()),
         "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
     );
+    let port = tcp_port(port)?;
     let listener = match numeric {
-        Ok(addr) => TcpListener::bind(addr).await?,
-        Err(_) => TcpListener::bind(address).await?,
+        Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
+        Err(_) if name.is_empty() => {
+            TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, port)).await?
+        }
+        Err(_) => TcpListener::bind((name, port)).await?,
     };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
@@ -204,4 +210,75 @@ pub async fn run(opts: Options) -> Result<()> {
     workers.shutdown().await;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+// TCP service aliases follow the host services file, with IANA defaults for
+// minimal images. Resolve only the port here, never a host before admission.
+#[expect(clippy::disallowed_methods, reason = "native TCP service name lookup")]
+fn tcp_port(service: &str) -> Result<u16> {
+    let digits = service.strip_prefix(['+', '-']).unwrap_or(service);
+    if digits.is_empty() {
+        return Ok(0);
+    }
+    if digits.bytes().all(|b| b.is_ascii_digit()) {
+        return service
+            .parse::<i64>()
+            .ok()
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(|| anyhow::anyhow!("listen tcp: address {service}: invalid port"));
+    }
+    let name = service.to_ascii_lowercase();
+    if let Ok(data) = std::fs::read_to_string("/etc/services") {
+        for line in data.lines() {
+            let mut fields = line
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_ascii_whitespace();
+            let Some(primary) = fields.next() else {
+                continue;
+            };
+            let Some(number) = fields.next().and_then(|s| s.strip_suffix("/tcp")) else {
+                continue;
+            };
+            if (primary == name || fields.any(|alias| alias == name))
+                && let Ok(port) = number.parse()
+            {
+                return Ok(port);
+            }
+        }
+    }
+    Ok(match name.as_str() {
+        "ftp" => 21,
+        "ssh" => 22,
+        "telnet" => 23,
+        "smtp" => 25,
+        "gopher" => 70,
+        "http" => 80,
+        "pop3" => 110,
+        "imap2" => 143,
+        "imap3" => 220,
+        "https" => 443,
+        "submissions" => 465,
+        "ftps" => 990,
+        "imaps" => 993,
+        "pop3s" => 995,
+        _ => anyhow::bail!("listen tcp: lookup tcp/{service}: unknown port"),
+    })
+}
+
+#[test]
+fn tcp_service_names_and_bounds() {
+    for (port, expected) in [
+        ("", 0),
+        ("-0", 0),
+        ("65535", 65535),
+        ("http", 80),
+        ("HTTPS", 443),
+    ] {
+        assert_eq!(tcp_port(port).unwrap(), expected);
+    }
+    for port in ["65536", "-1", "unknown-simulator-service"] {
+        assert!(tcp_port(port).is_err());
+    }
 }

@@ -96,7 +96,7 @@ pub fn handle(db: &mut rusqlite::Connection, selected: &str, req: &Request<Vec<u
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
     use crate::{NativeHost, schema};
