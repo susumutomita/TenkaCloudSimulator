@@ -7,7 +7,7 @@ use std::{fmt, time::Duration};
 use tenka_sim_core::{Host, id::random_text};
 
 mod exchange;
-mod guest;
+pub(crate) mod guest;
 #[cfg(test)]
 mod tests;
 

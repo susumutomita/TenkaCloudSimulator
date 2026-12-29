@@ -40,11 +40,14 @@ fn run(
     dest: &Destination,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
+    proxy: Option<Option<Duration>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
         background: background.is_some(),
+        nested: proxy.flatten().is_some(),
+        answer: proxy.flatten().unwrap_or_default(),
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -77,6 +80,8 @@ fn run(
         ..Default::default()
     };
     let cancelled = input.cancelled.clone();
+    let mut http_count = 0;
+    let proxy_deadline = proxy.map(|_| Instant::now() + Duration::from_secs(29));
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
@@ -84,6 +89,9 @@ fn run(
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
         loop {
+            if proxy_deadline.is_some_and(|end| Instant::now() >= end) {
+                cancelled.store(true, std::sync::atomic::Ordering::Release);
+            }
             let message = match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(msg) => msg,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -119,27 +127,46 @@ fn run(
                     let _ = ack.send(());
                 }
                 Message::Call(body, deadline, reply) => {
+                    if Instant::now() >= deadline {
+                        continue;
+                    }
+                    if let Some(bg) = &background {
+                        let db = ctx.db()?;
+                        if Instant::now() >= deadline {
+                            continue;
+                        }
+                        if let Some(result) = bg
+                            .work
+                            .sink
+                            .exchange(&db, ctx.host, &body)
+                            .map_err(|_| Error::internal())?
+                        {
+                            let _ = reply.send(result);
+                            continue;
+                        }
+                    }
+                    // An in-process REST request can enter a different Lambda.
+                    // It must acquire its own role and never inherit the writer.
+                    if let Some(result) = crate::apigateway::guest::exchange(
+                        ctx,
+                        &body,
+                        &mut http_count,
+                        proxy.flatten().is_none(),
+                    ) {
+                        let _ = reply.send(result);
+                        continue;
+                    }
                     let mut db = ctx.db()?;
                     if Instant::now() < deadline {
-                        let custom = if let Some(bg) = &background {
-                            bg.work
-                                .sink
-                                .exchange(&db, ctx.host, &body)
-                                .map_err(|_| Error::internal())?
-                        } else {
-                            None
-                        };
-                        let result = custom.unwrap_or_else(|| {
-                            bridge::scoped_exchange(
-                                &mut db,
-                                ctx.host,
-                                &f.role,
-                                &f.region,
-                                &body,
-                                ctx.key,
-                                background.as_ref().map(|b| &b.work.writer),
-                            )
-                        });
+                        let result = bridge::scoped_exchange(
+                            &mut db,
+                            ctx.host,
+                            &f.role,
+                            &f.region,
+                            &body,
+                            ctx.key,
+                            background.as_ref().map(|b| &b.work.writer),
+                        );
                         let _ = reply.send(result);
                     }
                 }
@@ -238,7 +265,15 @@ impl Context<'_> {
             .ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
-        self.execute_with(f, event, None)
+        self.execute_with(f, event, None, None)
+    }
+    pub(crate) fn execute_proxy(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        answer: Option<Duration>,
+    ) -> Result<Execution> {
+        self.execute_with(f, event, None, Some(answer))
     }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
         let event = std::mem::take(&mut work.event);
@@ -247,7 +282,7 @@ impl Context<'_> {
             started: false,
             stopping,
         };
-        let result = self.execute_with(&work.function, event, Some(&mut b));
+        let result = self.execute_with(&work.function, event, Some(&mut b), None);
         let reason = match result {
             _ if !b.started => "The simulator could not start the function.".into(),
             Ok(e) if e.stopped == Some(Termination::Deadline) => {
@@ -275,6 +310,7 @@ impl Context<'_> {
         f: &Function,
         event: Vec<u8>,
         background: Option<&mut Background<'_>>,
+        proxy: Option<Option<Duration>>,
     ) -> Result<Execution> {
         let runtime = self.runtime;
         let runner = self.runner()?;
@@ -295,6 +331,6 @@ impl Context<'_> {
         if let Some(b) = &background {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }
-        run(self, runner, f, &dest, event, background)
+        run(self, runner, f, &dest, event, background, proxy)
     }
 }

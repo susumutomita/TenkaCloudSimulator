@@ -550,7 +550,8 @@ impl<H: Host> Simulator<H> {
                                 .headers()
                                 .get("x-simulator-service")
                                 .is_none_or(|h| h.is_empty());
-                        if visit || tenka_sim_aws::lambda::matches(&request) {
+                        let api = tenka_sim_aws::apigateway::matches(&request);
+                        if visit || api || tenka_sim_aws::lambda::matches(&request) {
                             let context = tenka_sim_aws::lambda::Context {
                                 runtime: &self.lambda,
                                 sequence: &self.sequence,
@@ -562,6 +563,8 @@ impl<H: Host> Simulator<H> {
                             };
                             return Self::service_headers(if visit {
                                 context.visit(&request)
+                            } else if api {
+                                tenka_sim_aws::apigateway::handle(&context, &request)
                             } else {
                                 context.handle(&request)
                             });
