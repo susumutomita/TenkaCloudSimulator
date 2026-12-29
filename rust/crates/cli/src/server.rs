@@ -76,6 +76,19 @@ async fn dispatch(
         .headers
         .get("x-amz-target")
         .is_some_and(|v| v.as_bytes().starts_with(b"DynamoDB_20120810."))
+        || parts
+            .headers
+            .get_all("x-simulator-service")
+            .iter()
+            .any(|v| v == "monitoring")
+        || parts.headers.get_all("authorization").iter().any(|v| {
+            v.to_str()
+                .ok()
+                .and_then(|s| s.split_once("Credential="))
+                .and_then(|(_, s)| s.split(',').next())
+                .and_then(|s| s.split('/').nth(3))
+                == Some("monitoring")
+        })
         || (parts
             .headers
             .get("x-simulator-service")

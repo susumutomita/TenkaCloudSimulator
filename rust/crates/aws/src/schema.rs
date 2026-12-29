@@ -95,6 +95,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
             [id::random_hex::<KEY_BYTES>(host)?],
         )?;
     }
+    crate::monitoring::startup(tx, host).map_err(|e| e.1)?;
     Ok(())
 }
 

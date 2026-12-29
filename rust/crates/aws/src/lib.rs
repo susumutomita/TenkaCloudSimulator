@@ -16,6 +16,7 @@ pub mod inventory;
 #[cfg(all(not(target_family = "wasm"), feature = "python"))]
 pub mod lambda;
 pub mod logs;
+pub mod monitoring;
 pub mod parameters;
 pub mod plans;
 pub mod query;

@@ -21266,3 +21266,135 @@ if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/base64.rs',
         'rust/crates/rules/src/aws.rs',
     })
+
+# DynamoDB raw JSON field validation and surrogate normalization.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'DynamoDBAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBAdmission'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'DynamoDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBConsoleEpoch'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+
+# Regional metrics, completed-minute alarms and the transactional incident action.
+if 'SNSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/incident.rs',
+        'rust/crates/aws/src/monitoring/incident/catalog.rs',
+        'rust/crates/aws/src/monitoring/incident/contacts.rs',
+        'rust/crates/aws/src/monitoring/incident/tests.rs',
+        'rust/crates/aws/src/monitoring/store/alarms.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/incident.rs',
+        'rust/crates/aws/src/monitoring/incident/catalog.rs',
+        'rust/crates/aws/src/monitoring/incident/contacts.rs',
+        'rust/crates/aws/src/monitoring/incident/tests.rs',
+        'rust/crates/aws/src/monitoring/store/alarms.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/capabilities.json',
+        'rust/crates/aws/src/monitoring/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchMetricTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchMetricTransaction'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/capabilities.json',
+        'rust/crates/aws/src/monitoring/incident.rs',
+        'rust/crates/aws/src/monitoring/incident/catalog.rs',
+        'rust/crates/aws/src/monitoring/incident/contacts.rs',
+        'rust/crates/aws/src/monitoring/incident/tests.rs',
+        'rust/crates/aws/src/monitoring/input.rs',
+        'rust/crates/aws/src/monitoring/store.rs',
+        'rust/crates/aws/src/monitoring/store/alarms.rs',
+        'rust/crates/aws/src/monitoring/store/document.rs',
+        'rust/crates/aws/src/monitoring/store/page.rs',
+        'rust/crates/aws/src/monitoring/store/tests.rs',
+        'rust/crates/aws/src/monitoring/xml.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/rules/src/monitoring/alarm_form.rs',
+        'rust/crates/rules/src/monitoring/form.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchAlarmEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchAlarmEvaluation'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/capabilities.json',
+        'rust/crates/aws/src/monitoring/incident.rs',
+        'rust/crates/aws/src/monitoring/incident/catalog.rs',
+        'rust/crates/aws/src/monitoring/incident/contacts.rs',
+        'rust/crates/aws/src/monitoring/incident/tests.rs',
+        'rust/crates/aws/src/monitoring/input.rs',
+        'rust/crates/aws/src/monitoring/store.rs',
+        'rust/crates/aws/src/monitoring/store/alarms.rs',
+        'rust/crates/aws/src/monitoring/store/document.rs',
+        'rust/crates/aws/src/monitoring/store/page.rs',
+        'rust/crates/aws/src/monitoring/store/tests.rs',
+        'rust/crates/aws/src/monitoring/xml.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/rules/src/monitoring/alarm_form.rs',
+        'rust/crates/rules/src/monitoring/form.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IncidentManagerRecords' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IncidentManagerRecords'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/incident.rs',
+        'rust/crates/aws/src/monitoring/incident/catalog.rs',
+        'rust/crates/aws/src/monitoring/incident/contacts.rs',
+        'rust/crates/aws/src/monitoring/incident/tests.rs',
+        'rust/crates/aws/src/monitoring/store/alarms.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/monitoring.rs',
+        'rust/crates/aws/src/monitoring/capabilities.json',
+        'rust/crates/aws/src/monitoring/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/monitoring.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

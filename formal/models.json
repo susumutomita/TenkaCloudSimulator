@@ -3087,7 +3087,8 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/plans.rs",
         "rust/crates/aws/src/plans/capabilities.json",
-        "rust/crates/rules/src/plans.rs"
+        "rust/crates/rules/src/plans.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -3248,7 +3249,8 @@
         "rust/crates/rules/src/dynamodb.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -5310,7 +5312,8 @@
         "rust/crates/rules/src/dynamodb.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -8641,7 +8644,14 @@
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs",
         "rust/crates/rules/src/sns.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/incident.rs",
+        "rust/crates/aws/src/monitoring/incident/catalog.rs",
+        "rust/crates/aws/src/monitoring/incident/contacts.rs",
+        "rust/crates/aws/src/monitoring/incident/tests.rs",
+        "rust/crates/aws/src/monitoring/store/alarms.rs",
+        "rust/crates/rules/src/monitoring.rs"
       ],
       "mutants": [
         {
@@ -12714,7 +12724,14 @@
         "rust/crates/aws/src/sns/store/tests.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs",
-        "rust/crates/rules/src/sns.rs"
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/incident.rs",
+        "rust/crates/aws/src/monitoring/incident/catalog.rs",
+        "rust/crates/aws/src/monitoring/incident/contacts.rs",
+        "rust/crates/aws/src/monitoring/incident/tests.rs",
+        "rust/crates/aws/src/monitoring/store/alarms.rs",
+        "rust/crates/rules/src/monitoring.rs"
       ],
       "mutants": [
         {
@@ -19791,7 +19808,12 @@
         "rust/crates/aws/src/simpledb.rs",
         "rust/crates/aws/src/simpledb/capabilities.json",
         "rust/crates/aws/src/simpledb/input.rs",
-        "rust/crates/rules/src/simpledb.rs"
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/capabilities.json",
+        "rust/crates/aws/src/monitoring/input.rs",
+        "rust/crates/rules/src/monitoring.rs"
       ],
       "mutants": [
         {
@@ -41985,7 +42007,28 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/capabilities.json",
+        "rust/crates/aws/src/monitoring/incident.rs",
+        "rust/crates/aws/src/monitoring/incident/catalog.rs",
+        "rust/crates/aws/src/monitoring/incident/contacts.rs",
+        "rust/crates/aws/src/monitoring/incident/tests.rs",
+        "rust/crates/aws/src/monitoring/input.rs",
+        "rust/crates/aws/src/monitoring/store.rs",
+        "rust/crates/aws/src/monitoring/store/alarms.rs",
+        "rust/crates/aws/src/monitoring/store/document.rs",
+        "rust/crates/aws/src/monitoring/store/page.rs",
+        "rust/crates/aws/src/monitoring/store/tests.rs",
+        "rust/crates/aws/src/monitoring/xml.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/monitoring.rs",
+        "rust/crates/rules/src/monitoring/alarm_form.rs",
+        "rust/crates/rules/src/monitoring/form.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -42168,7 +42211,26 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/aws.rs",
-        "rust/crates/rules/src/aws/repost.rs"
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/capabilities.json",
+        "rust/crates/aws/src/monitoring/incident.rs",
+        "rust/crates/aws/src/monitoring/incident/catalog.rs",
+        "rust/crates/aws/src/monitoring/incident/contacts.rs",
+        "rust/crates/aws/src/monitoring/incident/tests.rs",
+        "rust/crates/aws/src/monitoring/input.rs",
+        "rust/crates/aws/src/monitoring/store.rs",
+        "rust/crates/aws/src/monitoring/store/alarms.rs",
+        "rust/crates/aws/src/monitoring/store/document.rs",
+        "rust/crates/aws/src/monitoring/store/page.rs",
+        "rust/crates/aws/src/monitoring/store/tests.rs",
+        "rust/crates/aws/src/monitoring/xml.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/monitoring.rs",
+        "rust/crates/rules/src/monitoring/alarm_form.rs",
+        "rust/crates/rules/src/monitoring/form.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -55398,7 +55460,18 @@
         "tools/console/bundle-inputs.json",
         "internal/aws/catalog/openapi.go",
         "test/e2e/ssm_incidents_workflow.py",
-        "test/e2e/ssm_incidents_console.cjs"
+        "test/e2e/ssm_incidents_console.cjs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/incident.rs",
+        "rust/crates/aws/src/monitoring/incident/catalog.rs",
+        "rust/crates/aws/src/monitoring/incident/contacts.rs",
+        "rust/crates/aws/src/monitoring/incident/tests.rs",
+        "rust/crates/aws/src/monitoring/store/alarms.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/monitoring.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -64022,7 +64095,11 @@
         "rust/crates/aws/src/simpledb.rs",
         "rust/crates/aws/src/simpledb/capabilities.json",
         "rust/crates/aws/src/simpledb/input.rs",
-        "rust/crates/rules/src/simpledb.rs"
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/aws/src/monitoring.rs",
+        "rust/crates/aws/src/monitoring/capabilities.json",
+        "rust/crates/aws/src/monitoring/input.rs",
+        "rust/crates/rules/src/monitoring.rs"
       ],
       "mutants": [
         {

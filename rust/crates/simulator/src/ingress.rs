@@ -472,6 +472,8 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::plans::capabilities();
                             capabilities["services"]["dynamodb"] =
                                 tenka_sim_aws::dynamodb::capabilities();
+                            capabilities["services"]["cloudwatch"] =
+                                tenka_sim_aws::monitoring::capabilities();
                             capabilities["services"]["simpledb"] =
                                 tenka_sim_aws::simpledb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
@@ -570,6 +572,21 @@ impl<H: Host> Simulator<H> {
                             &mut db,
                             &self.host,
                             &actor.selected,
+                            &request,
+                        ));
+                    }
+                    if tenka_sim_aws::monitoring::matches(&request) {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(tenka_sim_aws::monitoring::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
                             &request,
                         ));
                     }

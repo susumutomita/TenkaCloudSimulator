@@ -43,6 +43,8 @@ pub mod lambda;
 pub mod logs;
 pub mod management;
 #[cfg(feature = "aws")]
+pub mod monitoring;
+#[cfg(feature = "aws")]
 pub mod parameters;
 #[cfg(feature = "aws")]
 pub mod plans;

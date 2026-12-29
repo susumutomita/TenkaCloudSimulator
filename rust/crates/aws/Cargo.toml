@@ -14,6 +14,7 @@ regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth"] }
 base64.workspace = true
+flate2.workspace = true
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes","alloc"] }
 hmac = "0.13"
 constant_time_eq = "0.4"
