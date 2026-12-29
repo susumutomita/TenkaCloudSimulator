@@ -13,6 +13,7 @@ pub mod azure;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
+pub mod local;
 pub mod policy;
 pub mod scope;
 pub mod store;
