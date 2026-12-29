@@ -21052,3 +21052,147 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/plans.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# SimpleDB Query admission, conditions, metadata and cursor lifetimes.
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBPageCursor' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBPageCursor'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBQueryAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBDomainMetadata' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBDomainMetadata'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBAttributeDelete' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBAttributeDelete'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectPage' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectPage'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

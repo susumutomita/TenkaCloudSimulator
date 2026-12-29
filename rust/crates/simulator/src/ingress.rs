@@ -40,6 +40,8 @@ pub struct Simulator<H> {
     remote: bool,
     persistent: bool,
     #[cfg(feature = "aws")]
+    simpledb_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     lambda: tenka_sim_aws::lambda::Runtime,
@@ -160,6 +162,8 @@ impl<H: Host> Simulator<H> {
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
+            simpledb_key: Default::default(),
+            #[cfg(feature = "aws")]
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             lambda: Default::default(),
@@ -195,6 +199,8 @@ impl<H: Host> Simulator<H> {
             access: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
+            #[cfg(feature = "aws")]
+            simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
@@ -466,6 +472,8 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::plans::capabilities();
                             capabilities["services"]["dynamodb"] =
                                 tenka_sim_aws::dynamodb::capabilities();
+                            capabilities["services"]["simpledb"] =
+                                tenka_sim_aws::simpledb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
                             capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
@@ -655,6 +663,15 @@ impl<H: Host> Simulator<H> {
                         .flatten()
                     {
                         reply
+                    } else if tenka_sim_aws::simpledb::matches(&request) {
+                        tenka_sim_aws::simpledb::handle(
+                            &mut db,
+                            &self.host,
+                            &self.simpledb_key,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
+                            &request,
+                        )
                     } else if let Some(reply) = actor
                         .console_scope
                         .is_none()

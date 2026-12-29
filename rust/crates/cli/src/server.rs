@@ -76,6 +76,14 @@ async fn dispatch(
         .headers
         .get("x-amz-target")
         .is_some_and(|v| v.as_bytes().starts_with(b"DynamoDB_20120810."))
+        || (parts
+            .headers
+            .get("x-simulator-service")
+            .is_some_and(|v| v == "sdb")
+            && parts
+                .headers
+                .get("x-amz-target")
+                .is_none_or(|v| v.is_empty()))
     {
         (1 << 20) + 1
     } else if parts.headers.get_all("x-amz-target").iter().any(|v| {
