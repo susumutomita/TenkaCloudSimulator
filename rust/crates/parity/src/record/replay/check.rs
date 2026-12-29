@@ -1,6 +1,7 @@
 //! Keep a bijection across exchanges and restarts, scoped to one fixture.
 //! A difference contains paths only. Neither side's values are diagnostics.
 mod changes;
+mod cloudformation;
 mod ec2;
 mod monitoring;
 mod rest;
@@ -93,6 +94,7 @@ pub(super) struct Check<'a> {
     rest: rest::Rest,
     initiated: Pairs,
     masks: Pairs,
+    stacks: cloudformation::Stacks,
     pub(super) ec2: ec2::Storage,
     pub(super) changes: changes::Changes,
     registration: Option<(f64, f64)>,
@@ -144,6 +146,7 @@ impl<'a> Check<'a> {
             rest: rest::Rest::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
+            stacks: cloudformation::Stacks::default(),
             ec2: ec2::Storage::default(),
             changes: changes::Changes::default(),
             registration: None,
@@ -579,6 +582,15 @@ impl<'a> Check<'a> {
             && let Some(action) = op.strip_prefix("apigateway:")
         {
             return self.rest_reply(action, reply.status, &path, &expected, &actual);
+        }
+        if reply.status == e.status && op.starts_with("cloudformation:") {
+            return self.stack_xml(
+                &path,
+                op,
+                e,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
         }
         if reply.status == e.status
             && (op.starts_with("ec2:") || op.starts_with("elasticloadbalancing:"))

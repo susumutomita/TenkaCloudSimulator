@@ -111,6 +111,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
                 | "acm-pca"
                 | "route53"
                 | "elasticloadbalancing"
+                | "cloudformation"
                 | "ec2"
                 | "monitoring"
                 | "logs"
@@ -243,16 +244,20 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             );
             super::gateway::operation(method, path)?
         }
-        "elasticloadbalancing" | "ec2" => {
+        "elasticloadbalancing" | "ec2" | "cloudformation" => {
+            ensure!(
+                service != "cloudformation" || super::cloudformation::active(),
+                "unregistered stack fixture"
+            );
             ensure!(
                 method == "POST" && path == "/" && query.is_empty(),
                 "unexpected Query target"
             );
             let body = text(&e.request.body)?;
-            let version = if service == "ec2" {
-                "Version=2016-11-15"
-            } else {
-                "Version=2015-12-01"
+            let version = match service {
+                "ec2" => "Version=2016-11-15",
+                "cloudformation" => "Version=2010-05-15",
+                _ => "Version=2015-12-01",
             };
             ensure!(
                 body.split('&')
@@ -267,6 +272,14 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                     && matches!(
                         (service, op),
                         (
+                            "cloudformation",
+                            "CreateStack"
+                                | "DeleteStack"
+                                | "DescribeStacks"
+                                | "DescribeStackEvents"
+                                | "GetTemplate"
+                                | "ValidateTemplate"
+                        ) | (
                             "ec2",
                             "AssociateRouteTable"
                                 | "AttachInternetGateway"

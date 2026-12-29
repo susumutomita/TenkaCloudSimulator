@@ -1,6 +1,7 @@
 //! Replay the recorder's lifecycle on new per-team databases. A record never
 //! supplies an executable, an output filename, an SQL statement or a destination.
 mod check;
+mod cloudformation;
 mod fixture;
 mod gateway;
 mod iam;
@@ -516,8 +517,25 @@ pub(crate) fn compare(
             ],
         ));
     }
+    let stack_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-15") {
+        ensure!(
+            services == ["cloudformation"],
+            "unexpected S2-15 service selection"
+        );
+        fixtures.push((
+            "cloudformation",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("cloudformation.py").into(),
+                stack_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     for service in services {
-        if matches!(unit, Some("S2-06" | "S2-11" | "S2-12" | "S2-13")) {
+        if matches!(unit, Some("S2-06" | "S2-11" | "S2-12" | "S2-13" | "S2-15")) {
             continue;
         }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
@@ -628,6 +646,9 @@ pub(crate) fn compare(
             BTreeMap::new()
         } else if suite == "s3_lifecycle" {
             models::verify_s3(s3_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
+        } else if suite == "cloudformation" {
+            cloudformation::verify(stack_labels.path(), &read(&records)?)?;
             BTreeMap::new()
         } else if suite == "list_cases" {
             request::register_lists(routes.path(), &lists)?;

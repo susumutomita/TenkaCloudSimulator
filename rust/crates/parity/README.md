@@ -365,6 +365,22 @@ Route 53 の 8 操作と ELB v2 の 13 操作を SDK から実行する。
 キー順で比較する。対象の初回確認予定秒は登録時の HTTP Date と照合する。
 補助の EC2 操作は S2-13 の操作数には含めない。
 
+#### S2-15 の CloudFormation の比較
+
+`compare --unit S2-15` は独立した 2 チームで、署名付き SDK の
+ValidateTemplate、CreateStack、DescribeStacks、GetTemplate、
+DescribeStackEvents、DeleteStack を実行する。各チームについて、6 操作の
+成功と権限拒否を SDK と HTTP の両方で照合する。SSM パラメーターを含む
+スタックを保存し、再起動後も出力、テンプレート、タグ、イベントが一致する
+ことと、削除後の世代別履歴を確認する。
+
+作成時のスタック ARN とイベントの読み戻しで得た ID を一対一に対応づける。
+作成時刻とイベント日時は対応する書き込みの HTTP Date に照らして確認し、
+再読時と SQLite 上では最初に観測した表記まで一致することを求める。
+パラメーターの更新時刻は資源作成の開始・完了イベントの間にあることを
+ミリ秒単位で確認する。スタックの操作実績として集計し、個々のリソース型の
+Create、Update、Delete の証拠には加算しない。
+
 ### 証拠の入力
 
 既定の入力は `rust/parity/results/`。完了フラグは保存しない。
