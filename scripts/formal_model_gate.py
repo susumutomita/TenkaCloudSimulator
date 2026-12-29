@@ -22016,3 +22016,31 @@ for _elb_stack in (
             'rust/crates/aws/src/cfn/waf.rs',
             'rust/crates/aws/src/elb/capabilities.json',
         })
+
+# Regional SDK service admission.
+for _sdk_regional in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'DelegatedRoleRouting',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+    'NativeIAMOwnership',
+    'ObjectStore',
+    'ParticipantSessionLifecycle',
+    'S3MultipartState',
+    'S3Versions',
+    'STSSessionLifecycle',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _sdk_regional in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_sdk_regional].update({
+            'rust/crates/aws/src/sdk.rs',
+            'rust/crates/rules/src/sdk.rs',
+        })

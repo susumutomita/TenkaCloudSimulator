@@ -8366,7 +8366,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -10609,7 +10611,9 @@
         "rust/crates/aws/src/lambda/invoke.rs",
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
-        "rust/crates/aws/src/cfn/elb/tests.rs"
+        "rust/crates/aws/src/cfn/elb/tests.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -21669,7 +21673,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -22713,7 +22719,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -23622,7 +23630,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -27881,7 +27891,9 @@
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -40191,7 +40203,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/cfn/waf.rs"
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {

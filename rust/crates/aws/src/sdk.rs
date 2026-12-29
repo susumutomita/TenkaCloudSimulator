@@ -142,6 +142,9 @@ impl Authority {
         if !sdk::fresh(host.unix_millis(), millis) {
             return None;
         }
+        if sig.service == Service::Waf && !sig.headers.split(';').any(|h| h == "content-type") {
+            return None;
+        }
         let block = canonical(r, sig.headers)?;
         let payload = digest_text(r.body());
         let supplied = field(r, "x-amz-content-sha256")?;
