@@ -11383,6 +11383,7 @@
     "formal.yml",
     "go-tests.yml",
     "release.yml",
+    "rust-parity.yml",
     "sakura-sdk.yml",
     "verify-actions-lock.yml"
   ]

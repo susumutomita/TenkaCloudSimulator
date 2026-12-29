@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use rustix::process::{Pid, Signal, kill_process};
 use serde::{Deserialize, Serialize};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
@@ -192,6 +192,8 @@ struct Report {
     exchanges: usize,
     handoffs: usize,
     state_rows: usize,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    observed_optional: BTreeSet<String>,
     supplemental_iam_requests: usize,
 }
 
@@ -199,6 +201,8 @@ impl Report {
     fn inventory(&mut self, services: &[&str]) -> Result<()> {
         let lists: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+        self.observed_optional
+            .retain(|name| lists["db.optional"].contains(name));
         for category in ["aws.native.ops", "aws.catalog.ops"] {
             for item in &lists[category] {
                 if let Some((service, _)) = item.split_once(':')
@@ -377,7 +381,17 @@ pub(crate) fn run(
     Ok(())
 }
 
-fn revision(binary: &Path) -> Result<String> {
+// A Go control can be inspected explicitly with status --results FILE.
+// It cannot certify a Rust migration by being copied into the results directory.
+pub(crate) fn diagnostic(binary: &Path) -> Result<bool> {
+    let output = Command::new("go")
+        .args(["version", "-m"])
+        .arg(binary)
+        .output()?;
+    Ok(!output.stdout.is_empty())
+}
+
+pub(crate) fn revision(binary: &Path) -> Result<String> {
     let info = Command::new("go")
         .args(["version", "-m"])
         .arg(binary)
@@ -405,6 +419,8 @@ pub(crate) fn compare(
     left: &Path,
     right: &Path,
     out: Option<&Path>,
+    unit: Option<&str>,
+    rust_repo: &Path,
 ) -> Result<()> {
     let cancel = init()?;
     let mut sdk = Sdk::start()?;
@@ -416,15 +432,28 @@ pub(crate) fn compare(
         })
         .transpose()?;
     let right = right.canonicalize()?;
+    let rust_commit = out
+        .map(|_| crate::progress::compared_revision(&right, rust_repo))
+        .transpose()?
+        .flatten();
     let mut results = BTreeMap::new();
     let mut differences = 0;
     let mut fixtures = Vec::new();
+    let mut modeled = Vec::new();
+    let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
     for service in services {
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
-            bail!("no fixture for {service}")
+            ensure!(unit.is_some(), "no fixture for {service}");
+            // These two query services have no argument-free JSON List fixture.
+            // Their operations remain present with zero evidence.
+            if !matches!(service.as_str(), "sts" | "simpledb") {
+                lists.push(service.clone());
+            }
+            continue;
         };
         ensure!(seen.insert(service), "duplicate fixture");
+        modeled.push(service.clone());
         let mut args = vec![
             OsString::from("python3"),
             format!("test/e2e/{suite}.py").into(),
@@ -435,7 +464,30 @@ pub(crate) fn compare(
         fixtures.push((suite, args));
     }
     let labels = tempfile::NamedTempFile::new()?;
-    fixtures.push((models::SUITE, models::command(services, labels.path())));
+    if !modeled.is_empty() {
+        fixtures.push((models::SUITE, models::command(&modeled, labels.path())));
+    }
+    let routes = tempfile::NamedTempFile::new()?;
+    if !lists.is_empty() {
+        let inv: crate::Items =
+            serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+        let ops = inv["aws.catalog.ops"]
+            .iter()
+            .chain(&inv["aws.native.ops"])
+            .filter(|op| {
+                op.split_once(':')
+                    .is_some_and(|(s, n)| lists.iter().any(|x| x == s) && n.starts_with("List"))
+            })
+            .collect::<Vec<_>>();
+        fixtures.push((
+            "list_cases",
+            models::command(
+                &["--lists".into(), serde_json::to_string(&ops)?],
+                routes.path(),
+            ),
+        ));
+    }
+    ensure!(!fixtures.is_empty(), "no registered fixtures for unit");
     for (suite, args) in fixtures {
         let scratch = TempDir::new()?;
         let records = scratch.path().join("records");
@@ -452,7 +504,10 @@ pub(crate) fn compare(
             .status()?;
         ensure!(output.success(), "recording {suite} failed ({output})");
         let cases = if suite == models::SUITE {
-            models::verify(services, labels.path(), &read(&records)?)?
+            models::verify(&modeled, labels.path(), &read(&records)?)?
+        } else if suite == "list_cases" {
+            request::register_lists(routes.path(), &lists)?;
+            BTreeMap::new()
         } else {
             BTreeMap::new()
         };
@@ -465,6 +520,13 @@ pub(crate) fn compare(
             let mut report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
                 .with_context(|| format!("{suite}/{label}"))?;
             report.model_cases = cases.clone();
+            if unit.is_some() {
+                report.inventory(&services.iter().map(String::as_str).collect::<Vec<_>>())?;
+                report.operations.retain(|op, _| {
+                    op.split_once(':')
+                        .is_some_and(|(s, _)| services.iter().any(|v| v == s))
+                });
+            }
             differences += report.differences.len();
             eprintln!(
                 "{suite}/{label}: {} requests, {} rows, {} differences",
@@ -479,6 +541,10 @@ pub(crate) fn compare(
     println!("{}", serde_json::to_string_pretty(&results)?);
     ensure!(differences == 0, "{differences} differences");
     if let (Some(out), Some(go_commit)) = (out, revision) {
+        ensure!(
+            rust_commit == crate::progress::compared_revision(&right, rust_repo)?,
+            "candidate changed during replay"
+        );
         let parent = out
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -486,7 +552,7 @@ pub(crate) fn compare(
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
         serde_json::to_writer_pretty(
             &mut file,
-            &serde_json::json!({"go_commit":go_commit,"fixtures":results}),
+            &serde_json::json!({"go_commit":go_commit, "unit":unit, "diagnostic":rust_commit.is_none(), "rust_commit":rust_commit, "fixtures":results}),
         )?;
         file.persist_noclobber(out)?;
     }

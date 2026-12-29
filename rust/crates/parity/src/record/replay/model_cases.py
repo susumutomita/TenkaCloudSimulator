@@ -2,6 +2,7 @@
 models supply wire names, protocol versions, required members and bounds."""
 from copy import deepcopy
 from http.client import HTTPConnection
+from importlib.metadata import distributions, version
 import json
 import os
 from pathlib import Path
@@ -104,10 +105,15 @@ def s3_cases(model):
     yield "over_limit", listing.name, request
 
 
-def send(team, service, request, token):
+def target_path(request):
     target = request["url_path"]
     if request["query_string"]:
         target += "?" + urlencode(request["query_string"])
+    return target
+
+
+def send(team, service, request, token):
+    target = target_path(request)
     data = request["body"]
     if isinstance(data, dict):
         data = urlencode(data).encode()
@@ -162,5 +168,86 @@ def main(out, services):
     Path(out).write_text(json.dumps(labels))
 
 
+def lists(out, inventory):
+    """Use the bundled model for read-only lists with no required arguments."""
+    os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1"
+    loader = Loader(extra_search_paths=[Loader.BUILTIN_DATA_PATH], include_default_search_paths=False)
+    versions = json.loads(Path("tools/awsmodels/versions.json").read_text())
+    if version("botocore") != versions["pinned"]:
+        raise ValueError("expected scripts/requirements-test.txt botocore version")
+    loaders = {versions["pinned"]: loader}
+    routes = []
+    selected = {}
+    setup = {}
+    for service in sorted({op.split(":")[0] for op in inventory}):
+        required = versions["newer"].get(service, versions["pinned"])
+        if required not in loaders:
+            # Only use the service definitions. Keep the existing Python SDK
+            # and its dependencies isolated from the second distribution.
+            root = os.environ.get("TENKA_NEWER_MODELS")
+            if not root or not any(d.name == "botocore" and d.version == required
+                                   for d in distributions(path=[root])):
+                raise ValueError(f"{service} requires TENKA_NEWER_MODELS with botocore {required}")
+            data = Path(root) / "botocore" / "data"
+            loaders[required] = Loader(extra_search_paths=[str(data)], include_default_search_paths=False)
+        model = ServiceModel(loaders[required].load_service_model(service, "service-2"), service)
+        if model.protocol not in ("json", "rest-json"):
+            continue
+        for name in model.operation_names:
+            key = f"{service}:{name}"
+            if key not in inventory:
+                continue
+            op = model.operation_model(name)
+            if op.input_shape and op.input_shape.required_members:
+                continue
+            # The simulator supports only the APPLICATION profile type
+            # (internal/aws/catalog/services_ml.go, applicationProfiles).
+            params = {"typeEquals": "APPLICATION"} if key == "bedrock:ListInferenceProfiles" else {}
+            request = serialized(model, op, params)
+            if request["method"] not in ("GET", "POST"):
+                continue
+            if key == "athena:ListQueryExecutions":
+                # The default workgroup must exist before listing its history.
+                create = serialized(model, model.operation_model("CreateWorkGroup"), {"Name": "primary"})
+                setup[model.signing_name] = create
+                routes.append([service, model.signing_name, "CreateWorkGroup", create["method"], target_path(create),
+                               create["headers"]["X-Amz-Target"]])
+            # Connect Health uses its modeled AccessDeniedException status
+            # even for ListDomains, which has no per-operation error list.
+            refusal = (model.shape_for("AccessDeniedException").metadata["error"]["httpStatusCode"]
+                       if service == "connecthealth" else 403)
+            selected[key] = (model.signing_name, request, refusal)
+            routes.append([service, model.signing_name, name, request["method"], target_path(request),
+                           request["headers"].get("X-Amz-Target", "")])
+    if not selected:
+        raise ValueError("no registered argument-free list fixtures for this unit")
+    with tempfile.TemporaryDirectory() as directory:
+        team = Team(directory)
+        for denied in (False, True):
+            team.start()
+            try:
+                token = team.token
+                if denied:
+                    team.control("PUT", "/_simulator/v1/iam/principals/parity-reader/policy",
+                                 {"Version": "2012-10-17", "Statement": [
+                                     {"Effect": "Allow", "Action": "sts:GetCallerIdentity", "Resource": "*"}]})
+                    token = team.control("POST", "/_simulator/v1/access",
+                                         {"Principal": "parity-reader"})["AccessToken"]
+                else:
+                    for service, request in setup.items():
+                        if send(team, service, request, token) != 200:
+                            raise RuntimeError(f"could not prepare {service} list fixture")
+                for key, (signing_name, request, refusal) in selected.items():
+                    status = send(team, signing_name, request, token)
+                    if status != (refusal if denied else 200):
+                        raise RuntimeError(f"{key} returned {status}, denied={denied}")
+            finally:
+                team.stop()
+    Path(out).write_text(json.dumps(routes))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2:])
+    if sys.argv[2] == "--lists":
+        lists(sys.argv[1], json.loads(sys.argv[3]))
+    else:
+        main(sys.argv[1], sys.argv[2:])
