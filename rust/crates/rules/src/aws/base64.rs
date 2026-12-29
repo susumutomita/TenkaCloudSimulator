@@ -1,6 +1,8 @@
 //! RFC 4648 standard alphabet for Fn::Base64 and WAF SearchString.
 //! Require canonical padding and zero pad bits. WAF ignores CR and LF.
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+#[cfg(test)]
+use alloc::vec::Vec;
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub(crate) fn encode(input: &[u8]) -> String {
@@ -23,6 +25,7 @@ pub(crate) fn encode(input: &[u8]) -> String {
     out
 }
 
+#[cfg(test)]
 pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut buffer = 0u16;
