@@ -1,7 +1,12 @@
 //! Go uses ASCII Perl character classes even on Unicode input. Translate
 //! those classes without changing the UTF-8 semantics of dot and literals.
 use alloc::string::String;
-use regex::{Regex, RegexBuilder};
+/// Keep the compiler in the adapter while retaining Go syntax decisions here.
+pub trait Pattern: Sized {
+    fn escape(literal: &str) -> String;
+    fn compile(translated: &str) -> Option<Self>;
+    fn is_match(&self, text: &str) -> bool;
+}
 
 fn repetition(s: &str) -> Option<usize> {
     let (range, _) = s.split_once('}')?;
@@ -24,7 +29,7 @@ fn repetition(s: &str) -> Option<usize> {
     )
 }
 
-pub(super) fn compile(source: &str) -> Option<Regex> {
+pub fn compile<P: Pattern>(source: &str) -> Option<P> {
     let mut out = String::from("^(?:");
     let mut class = false;
     let mut chars = source.chars();
@@ -45,7 +50,7 @@ pub(super) fn compile(source: &str) -> Option<Regex> {
                 }
                 'Q' if !class => {
                     let (literal, tail) = chars.as_str().split_once(r"\E")?;
-                    out.push_str(&regex::escape(literal));
+                    out.push_str(&P::escape(literal));
                     chars = tail.chars();
                 }
                 '1'..='7' if !matches!(chars.clone().next(), Some('0'..='7')) => return None,
@@ -111,9 +116,5 @@ pub(super) fn compile(source: &str) -> Option<Regex> {
         }
     }
     out.push_str(")$");
-    RegexBuilder::new(&out)
-        .octal(true)
-        .nest_limit(1000)
-        .build()
-        .ok()
+    P::compile(&out)
 }

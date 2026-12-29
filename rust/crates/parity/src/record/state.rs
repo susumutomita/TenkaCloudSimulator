@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
+use std::sync::LazyLock;
 
 use anyhow::Result;
+use regex::{Captures, Regex};
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use serde::Serialize;
 use serde_json::json;
@@ -23,7 +25,14 @@ enum Cell {
     Blob(Bytes),
 }
 
-fn cell(value: ValueRef, sensitive: bool) -> Result<Cell> {
+// AccessKeyId is also stored as ResourceName in the CloudTrail resource
+// array. Keep the exact order, whitespace and all unrelated values intact.
+static IAM_RESOURCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"("ResourceType":"AWS::IAM::AccessKey","ResourceName":")(SIMK[A-F0-9]{16})""#)
+        .unwrap()
+});
+
+fn cell(value: ValueRef, sensitive: bool, resources: bool) -> Result<Cell> {
     let data = |b: &[u8]| {
         if sensitive {
             Ok(Bytes::Text(redact::marker(b)))
@@ -35,6 +44,16 @@ fn cell(value: ValueRef, sensitive: bool) -> Result<Cell> {
         ValueRef::Null => Cell::Null,
         ValueRef::Integer(i) => Cell::Integer(i),
         ValueRef::Real(f) => Cell::Real(f.to_bits()),
+        ValueRef::Text(t) if resources => Cell::Text(match data(t)? {
+            Bytes::Text(text) => Bytes::Text(
+                IAM_RESOURCE
+                    .replace_all(&text, |c: &Captures| {
+                        format!(r#"{}{}""#, &c[1], redact::marker(c[2].as_bytes()))
+                    })
+                    .into_owned(),
+            ),
+            binary => binary,
+        }),
         ValueRef::Text(t) => Cell::Text(data(t)?),
         ValueRef::Blob(b) => Cell::Blob(data(b)?),
     })
@@ -73,6 +92,9 @@ pub(super) fn snapshot(path: &Path, out: &Path) -> Result<()> {
         let mut query = db.prepare(&format!("SELECT * FROM \"{escaped}\""))?;
         let columns: Vec<_> = query.column_names().collect();
         let sensitive: Vec<_> = columns.iter().map(|c| redact::column(&table, c)).collect();
+        let resources = columns
+            .iter()
+            .position(|c| table == "aws_cloudtrail_events" && *c == "resources");
         let digest = ddl
             .remove(&table)
             .ok_or_else(|| anyhow::anyhow!("missing table definition"))?;
@@ -87,7 +109,7 @@ pub(super) fn snapshot(path: &Path, out: &Path) -> Result<()> {
             let values = sensitive
                 .iter()
                 .enumerate()
-                .map(|(i, s)| cell(row.get_ref(i)?, *s))
+                .map(|(i, s)| cell(row.get_ref(i)?, *s, resources == Some(i)))
                 .collect::<Result<Vec<_>>>()?;
             serde_json::to_writer(&mut writer, &values)?;
             writeln!(writer)?;
@@ -125,6 +147,24 @@ fn sqlite_keeps_binary_and_duplicate_rows_but_masks_key_material() -> Result<()>
         json!(["null",{"integer":1},{"real":1.0f64.to_bits()},{"text":"1"},
         {"blob":{"base64":"/wA="}},{"text":redact::marker(b"synthetic-private")}])
     );
+    Ok(())
+}
+
+#[test]
+fn cloudtrail_binds_only_the_iam_access_key_resource_name() -> Result<()> {
+    let input = r#"[{"ResourceType":"AWS::IAM::User","ResourceName":"SIMK0123456789ABCDEF"},{"ResourceType":"AWS::IAM::AccessKey","ResourceName":"SIMK0123456789ABCDEF"}]"#;
+    let Cell::Text(Bytes::Text(actual)) = cell(ValueRef::Text(input.as_bytes()), false, true)?
+    else {
+        panic!("expected resource text")
+    };
+    let expected = input.replace(
+        r#""AWS::IAM::AccessKey","ResourceName":"SIMK0123456789ABCDEF""#,
+        &format!(
+            r#""AWS::IAM::AccessKey","ResourceName":"{}""#,
+            redact::marker(b"SIMK0123456789ABCDEF")
+        ),
+    );
+    assert_eq!(actual, expected);
     Ok(())
 }
 
