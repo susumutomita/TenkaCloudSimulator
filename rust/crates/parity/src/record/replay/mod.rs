@@ -118,6 +118,7 @@ struct Live {
     port: u16,
     db: PathBuf,
     last_operation: String,
+    sts_operator: Option<String>,
 }
 
 impl Live {
@@ -154,6 +155,7 @@ impl Live {
             port,
             db,
             last_operation: String::new(),
+            sts_operator: None,
         })
     }
 
@@ -233,7 +235,7 @@ fn replay(
     resume: Option<&Path>,
     sdk: &mut Sdk,
     cancel: &AtomicBool,
-    standalone_ssm: bool,
+    suite: &str,
 ) -> Result<Report> {
     let plans = read(records)?;
     let mut events = vec![];
@@ -266,7 +268,7 @@ fn replay(
         }
     }
     let mut check = Check::new(sdk);
-    if standalone_ssm {
+    if suite == "ssm_native" {
         check.ssm = Some(Default::default());
     }
     let mut services = BTreeSet::new();
@@ -299,10 +301,15 @@ fn replay(
                 let operator = tokens
                     .entry(&plan.launch.token_file)
                     .or_insert_with(|| root.join(format!("operator{i}")));
-                let server = Live::start(executable, root, db, operator, cancel)?;
+                let mut server = Live::start(executable, root, db, operator, cancel)?;
                 // Only the synthetic token created by this invocation is used.
                 let secret = fs::read_to_string(operator)?;
                 check.operator(&plan.exchanges[0], secret.trim())?;
+                // Only compare's embedded IAM fixture signs native STS calls.
+                // Never offer operator signing to a supplied replay.
+                if suite == "iam_lifecycle" {
+                    server.sts_operator = Some(secret.trim().to_owned());
+                }
                 live.insert(i, server);
                 check.report.launches += 1;
             }
@@ -381,7 +388,7 @@ pub(crate) fn run(
         resume.map(Path::canonicalize).transpose()?.as_deref(),
         &mut sdk,
         &cancel,
-        false,
+        "",
     )?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
@@ -560,7 +567,7 @@ pub(crate) fn compare(
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             ensure!(unit.is_some(), "no fixture for {service}");
             // These two query services have no argument-free JSON List fixture.
-            // Their operations remain present with zero evidence.
+            // S2-01 registers a separate STS Query lifecycle below.
             if !matches!(service.as_str(), "sts" | "simpledb") {
                 lists.push(service.clone());
             }
@@ -591,7 +598,23 @@ pub(crate) fn compare(
             ],
         ));
     }
-    let s3_labels = tempfile::NamedTempFile::new()?;
+    let sdk_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-01") {
+        ensure!(
+            services == ["iam", "sts"],
+            "unexpected S2-01 service selection"
+        );
+        fixtures.push((
+            "iam_lifecycle",
+            vec![
+                "python3".into(),
+                "-I".into(),
+                "-c".into(),
+                include_str!("iam_lifecycle.py").into(),
+                sdk_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     if unit == Some("S2-02") {
         ensure!(services == ["s3"], "unexpected S2-02 service selection");
         // The standard SDK predates the two default-storage-class operations.
@@ -606,7 +629,7 @@ pub(crate) fn compare(
                 "-I".into(),
                 "-c".into(),
                 include_str!("s3_lifecycle.py").into(),
-                s3_labels.path().as_os_str().to_owned(),
+                sdk_labels.path().as_os_str().to_owned(),
             ],
         ));
     }
@@ -666,8 +689,8 @@ pub(crate) fn compare(
         } else if suite == "ssm_native" {
             ssm::verify(ssm_labels.path(), &read(&records)?)?;
             BTreeMap::new()
-        } else if suite == "s3_lifecycle" {
-            models::verify_s3(s3_labels.path(), &read(&records)?)?;
+        } else if matches!(suite, "s3_lifecycle" | "iam_lifecycle") {
+            models::verify_sdk(sdk_labels.path(), &read(&records)?)?;
             BTreeMap::new()
         } else if suite == "cloudformation" {
             cloudformation::verify(stack_labels.path(), &read(&records)?)?;
@@ -691,7 +714,7 @@ pub(crate) fn compare(
                 resume,
                 &mut sdk,
                 &cancel,
-                suite == "ssm_native",
+                suite,
             )
             .with_context(|| format!("{suite}/{label}"))?;
             report.model_cases = cases.clone();
