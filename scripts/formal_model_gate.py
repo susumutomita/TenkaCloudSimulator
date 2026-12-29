@@ -22274,6 +22274,7 @@ for _browser_python in (
 ):
     if _browser_python in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_browser_python].update({
+            'rust/crates/browser/python/README.md',
             'rust/crates/browser/python/loader.mjs',
             'rust/crates/browser/python/loader.test.mjs',
             'rust/crates/browser/python/runner.mjs',
