@@ -111,6 +111,25 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    #[cfg(all(feature = "aws-ssm", not(feature = "aws")))]
+    #[test]
+    fn ssm_profile_keeps_referenced_keys() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = open(&dir.path().join("state.db"), &Options::default())?;
+        assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        let table = |name| {
+            db.query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?",
+                [name],
+                |r| r.get::<_, i64>(0),
+            )
+        };
+        assert_eq!(table("aws_ssm_parameters")?, 1);
+        assert_eq!(table("aws_iam_role_policies")?, 1);
+        assert_eq!(table("aws_ec2_network_resources")?, 0);
+        Ok(())
+    }
+
     #[test]
     fn independent_writers_reserve_the_database_before_reading() -> Result<()> {
         let dir = tempfile::tempdir()?;

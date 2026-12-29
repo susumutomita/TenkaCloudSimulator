@@ -85,7 +85,7 @@ impl Sessions {
 
 pub struct Access {
     operator: Key,
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     pub(crate) authority: tenka_sim_aws::sdk::Authority,
     cookie: String,
     sessions: Mutex<Sessions>,
@@ -248,7 +248,7 @@ impl Access {
         let operator = digest(operator_token.as_bytes());
         Ok(Self {
             operator,
-            #[cfg(feature = "aws")]
+            #[cfg(feature = "aws-ssm")]
             authority: tenka_sim_aws::sdk::Authority::new(operator_token),
             cookie: format!("tcsim_{}", hex(&operator[..6])),
             sessions: Mutex::default(),
@@ -530,7 +530,7 @@ impl Access {
     }
 }
 
-#[cfg(feature = "aws")]
+#[cfg(feature = "aws-ssm")]
 impl Access {
     pub(crate) fn admit(
         &self,
@@ -751,7 +751,7 @@ mod tests {
         let live = Arc::new(AtomicBool::new(true));
         let parent = live.clone();
         let identity = handoff::VerifiedParticipant {
-            #[cfg(feature = "aws")]
+            #[cfg(feature = "aws-ssm")]
             session: None,
             name: "participant".into(),
             expires: 120_000,

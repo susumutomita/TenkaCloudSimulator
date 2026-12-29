@@ -22294,3 +22294,35 @@ for _browser_python in (
             'rust/crates/python/src/tree.rs',
             'rust/crates/python/src/wasi.rs',
         })
+
+# Browser SSM profile and frame transfer.
+for _browser_ssm in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'CloudTrailEventHistory',
+    'ConsoleHandoff',
+    'IAMConditionEvaluation',
+    'ProviderActor',
+    'ProviderPath',
+    'SSMBatchDeletion',
+    'SSMDocumentState',
+    'SSMDocumentVersionPage',
+    'SSMDurableCommands',
+    'SSMInventorySnapshots',
+    'SSMParameterState',
+    'SSMSecureString',
+    'STSSessionLifecycle',
+):
+    if _browser_ssm in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_ssm].update({
+            'rust/crates/browser/Cargo.toml',
+            'rust/crates/browser/check.mjs',
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/simulator/Cargo.toml',
+            'rust/crates/simulator/build.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/simulator/src/schema.rs',
+        })
