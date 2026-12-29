@@ -1,7 +1,7 @@
 //! Builtin managed policies share a database with customer policies. The
 //! slash-prefixed keys, default versions, and dates come from iam_builtin.go.
-use super::Result;
 use rusqlite::{Transaction, params};
+use tenka_sim_core::schema::Result;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 struct Pin {
@@ -19,7 +19,7 @@ const INVALID: &str = "invalid persisted local IAM managed policy state";
 
 /// All pins belong to the caller's transaction. Their dates are fixed,
 /// independent of the simulator clock.
-pub(super) fn bind(tx: &Transaction<'_>, _host: &dyn crate::Host) -> Result<()> {
+pub fn bind(tx: &Transaction<'_>, _host: &dyn tenka_sim_core::Host) -> Result<()> {
     initialize(tx)
 }
 
@@ -146,7 +146,7 @@ impl Pin {
 
 #[test]
 fn invalid_persisted_version_rolls_back_new_pins_without_repair() -> Result<()> {
-    let mut db = super::unbound_memory(&Default::default())?;
+    let mut db = crate::schema::test_db()?;
     let tx = db.transaction()?;
     initialize(&tx)?;
     initialize(&tx)?;

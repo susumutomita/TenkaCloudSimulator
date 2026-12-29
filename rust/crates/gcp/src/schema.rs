@@ -1,14 +1,14 @@
 //! Initial rows and restart checks for DefaultCloudStorageConfig.
 //! Keep all project bindings independent of the current request identity.
-use super::Result;
 use rusqlite::{OptionalExtension, Transaction};
+use tenka_sim_core::schema::Result;
 
 const ENVIRONMENT: &str = "local";
 const PROJECT: &str = "tenkacloud-local";
 const NUMBER: &str = "100000000001";
 const OWNER: &str = "simulator-admin";
 
-pub(super) fn bind(tx: &Transaction<'_>, host: &dyn crate::Host) -> Result<()> {
+pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     storage(tx)?;
     tx.execute("INSERT OR IGNORE INTO gcp_catalog_sequence VALUES(1,1)", [])?;
     dns(tx, host)?;
@@ -152,7 +152,7 @@ fn storage(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn dns(tx: &Transaction<'_>, host: &dyn crate::Host) -> Result<()> {
+fn dns(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     if !tx.query_row("SELECT EXISTS(SELECT 1 FROM gcp_dns_authority)", [], |r| {
         r.get::<_, bool>(0)
     })? {

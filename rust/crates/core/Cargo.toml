@@ -9,14 +9,6 @@ license.workspace = true
 [lints]
 workspace = true
 
-[features]
-aws = []
-gcp = []
-azure = []
-entra = []
-sakura = []
-partners = []
-
 [dependencies]
 rusqlite.workspace = true
 md-5 = "0.10.6"
@@ -27,9 +19,6 @@ time = { workspace = true, features = ["formatting"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-[build-dependencies]
-serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

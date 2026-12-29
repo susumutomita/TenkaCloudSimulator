@@ -1,4 +1,4 @@
-//! Native operator and SSM files. Read a bounded number of bytes and
+//! Native operator and private files. Read a bounded number of bytes and
 //! recheck the opened descriptor rather than relying on path metadata.
 use crate::{Host, id};
 #[cfg(unix)]
@@ -17,7 +17,7 @@ fn invalid(message: &'static str) -> Error {
     clippy::disallowed_types,
     reason = "native state-key I/O"
 )]
-fn private_file(
+pub fn private_file(
     path: &Path,
     sizes: std::ops::RangeInclusive<usize>,
     message: &'static str,
@@ -91,47 +91,6 @@ pub fn operator_token(path: &Path, host: &dyn Host) -> io::Result<String> {
         return Err(invalid("invalid operator token file length"));
     }
     Ok(token.to_owned())
-}
-
-#[cfg(feature = "aws")]
-pub fn ssm_key(path: &Path, token: &Path, state: &Path, host: &dyn Host) -> io::Result<[u8; 32]> {
-    // Match filepath.Abs, including lexical cleanup for not-yet-created paths.
-    fn absolute(path: &Path) -> io::Result<std::path::PathBuf> {
-        use std::path::Component;
-        let mut clean = std::env::current_dir()?;
-        for part in path.components() {
-            match part {
-                Component::ParentDir => {
-                    clean.pop();
-                }
-                Component::CurDir => {}
-                _ => clean.push(part),
-            }
-        }
-        Ok(clean)
-    }
-    let path = absolute(path)?;
-    if path == absolute(token)? || path == absolute(state)? {
-        return Err(invalid("use a dedicated SSM key file"));
-    }
-    const PREFIX: &[u8] = b"TCSIM-SSM-KEY-1\0";
-    const SIZE: usize = PREFIX.len() + 32;
-    let data = private_file(
-        &path,
-        SIZE..=SIZE,
-        "SSM key must be a private regular simulator key file",
-        true,
-        || {
-            let mut data = vec![0; SIZE];
-            data[..PREFIX.len()].copy_from_slice(PREFIX);
-            host.random(&mut data[PREFIX.len()..])
-                .map_err(Error::other)?;
-            Ok(data)
-        },
-    )?;
-    data.strip_prefix(PREFIX)
-        .and_then(|key| key.try_into().ok())
-        .ok_or_else(|| invalid("invalid SSM key file"))
 }
 
 #[cfg(test)]
@@ -219,29 +178,6 @@ mod tests {
         assert!(operator_token(&link, &host).is_err());
         fs::set_permissions(&path, fs::Permissions::from_mode(0o640))?;
         assert!(operator_token(&path, &host).is_err());
-        Ok(())
-    }
-
-    #[cfg(feature = "aws")]
-    #[test]
-    fn ssm_requires_a_dedicated_versioned_binary_key() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("key");
-        let token = dir.path().join("token");
-        let state = dir.path().join("db");
-        let host = Fixture(Some(255));
-        assert!(ssm_key(&dir.path().join("foo/../token"), &token, &state, &host).is_err());
-        assert!(!token.exists());
-        assert!(ssm_key(&state, &token, &state, &host).is_err());
-        let bytes = ssm_key(&path, &token, &state, &host)?;
-        assert_eq!(bytes, [255; 32]);
-        assert_eq!(
-            fs::read(&path)?,
-            [b"TCSIM-SSM-KEY-1\0".as_slice(), &bytes].concat()
-        );
-        assert_eq!(ssm_key(&path, &token, &state, &Fixture(None))?, bytes);
-        fs::write(&path, [0; 48])?;
-        assert!(ssm_key(&path, &token, &state, &host).is_err());
         Ok(())
     }
 

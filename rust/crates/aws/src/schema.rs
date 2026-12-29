@@ -1,11 +1,11 @@
 //! Singleton state created alongside the default AWS services.
-use super::Result;
-use crate::{Host, id};
 use rusqlite::{OptionalExtension, Transaction};
+use tenka_sim_core::schema::Result;
+use tenka_sim_core::{Host, id};
 
 // Only a freshly created catalog has a known origin. A legacy catalog may
 // legitimately lack both a creation date and an account profile.
-pub(super) fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     tx.execute(
         "INSERT INTO aws_catalog_origin(id,created_ms) VALUES(1,?) ON CONFLICT(id) DO NOTHING",
         [host.unix_millis()],
@@ -13,7 +13,7 @@ pub(super) fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     tx.execute_batch(
         "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,1);
          INSERT OR IGNORE INTO aws_fsx_usage VALUES(1,0,0,16);
@@ -113,8 +113,8 @@ fn insert_key(tx: &Transaction<'_>, host: &dyn Host, table: &'static str) -> Res
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
-    use crate::{Task, schema};
     use std::time::Duration;
+    use tenka_sim_core::Task;
 
     struct Fixture(u8);
     impl Host for Fixture {
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn restart_preserves_authorities_origin_and_counters() -> Result<()> {
-        let mut db = schema::unbound_memory(&Default::default())?;
+        let mut db = super::test_db()?;
         let tx = db.transaction()?;
         bind_origin(&tx, &Fixture(10))?;
         bind(&tx, &Fixture(10))?;
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn legacy_profile_omits_unknown_date_and_audit_starts_after_existing_events() -> Result<()> {
-        let mut db = schema::unbound_memory(&Default::default())?;
+        let mut db = super::test_db()?;
         let tx = db.transaction()?;
         tx.execute_batch("INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
             VALUES ('us-east-1','first',0,'','','','','',''),('eu-west-1','second',0,'','','','','','');")?;
@@ -197,4 +197,70 @@ mod tests {
         assert!(valid);
         Ok(())
     }
+}
+
+pub fn is_fresh(tx: &Transaction<'_>) -> Result<bool> {
+    let new_catalog = !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='aws_catalog_resources')",
+        [], |row| row.get::<_, bool>(0))?;
+    Ok(new_catalog)
+}
+#[cfg(test)]
+pub(crate) fn test_db() -> Result<rusqlite::Connection> {
+    tenka_sim_core::schema::initialize(rusqlite::Connection::open_in_memory()?, |tx| {
+        tx.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+        Ok(())
+    })
+}
+// Match OpenRePostMembers: omission never transfers an accessor to someone
+// else. Check and reserve all requested pairs in the startup transaction.
+pub fn bind_repost_members(tx: &rusqlite::Transaction<'_>, entries: &[String]) -> Result<()> {
+    const INVALID: &str = "--repostspace-member requires a unique participant=accessor-id";
+    const CONFLICT: &str =
+        "cannot bind re:Post Private member, each participant and accessor must be unique";
+    if entries.len() > 1000 {
+        return Err("re:Post Private accepts up to 1000 member bindings".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut saved = tx.prepare("SELECT accessor FROM aws_repost_member_ids WHERE principal=?")?;
+    let mut insert =
+        tx.prepare("INSERT INTO aws_repost_member_ids(principal,accessor) VALUES(?,?)")?;
+    for entry in entries {
+        let (name, id) = entry.split_once('=').ok_or(INVALID)?;
+        if !(1..=64).contains(&name.len())
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            || name == "simulator-admin"
+            || !seen.insert(name)
+            || matches!(id, "" | "." | "..")
+            || id.chars().count() > 128
+            || id
+                .chars()
+                .any(|c| c == '=' || c.is_control() || c.is_whitespace())
+        {
+            return Err(INVALID.into());
+        }
+        match saved
+            .query_row([name], |row| row.get::<_, String>(0))
+            .optional()?
+        {
+            Some(prior) if prior != id => {
+                return Err("cannot reassign a re:Post Private member in this database".into());
+            }
+            Some(_) => {}
+            None => {
+                insert.execute([name, id]).map_err(|_| CONFLICT)?;
+            }
+        }
+    }
+    let count: i64 = tx.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+        r.get(0)
+    })?;
+    if count > 1000 {
+        return Err(
+            "the re:Post Private database already has its maximum of 1000 member bindings".into(),
+        );
+    }
+    Ok(())
 }
