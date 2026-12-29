@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import test from 'node:test';
+import { checkProfile } from './profile-check.mjs';
 import { Simulator } from './simulator.mjs';
 
 const root = new URL('../../../../', import.meta.url);
@@ -53,8 +54,12 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
     else delete globalThis.Worker;
   });
   const loads = [];
+  let hosts = 0;
   const sim = await Simulator.create({module, operator, python: {
-    host: async () => WebAssembly.compile(await readFile(process.env.TENKA_PYTHON_HOST ?? wasm('tenka_sim_python'))),
+    host: async () => {
+      hosts++;
+      return WebAssembly.compile(await readFile(process.env.TENKA_PYTHON_HOST ?? wasm('tenka_sim_python')));
+    },
     read: name => {
       loads.push(name);
       return readFile(new URL('internal/workload/python/assets/' + name, root));
@@ -87,6 +92,7 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   await call('POST', invoke, {...api,'x-amz-invocation-type':'DryRun'}, {name}, 204);
   await call('POST', invoke, {...api,'x-simulator-principal':'reader'}, {name}, 403);
   assert.deepEqual(loads, []);
+  assert.equal(hosts, 0);
   const first = await call('POST', invoke, {...api,'x-amz-log-type':'Tail'}, {name}, 200);
   assert.equal(JSON.parse(decode(first.body)), '東京');
   const log = new Map(first.headers).get('x-amz-log-result');
@@ -117,6 +123,10 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   assert.deepEqual(loads.sort(), ['python.wasm.gz','stdlib.zip']);
   const caps = await call('GET', '/_simulator/v1/capabilities', {}, undefined, 200);
   const { services } = JSON.parse(decode(caps.body));
+  const python = checkProfile('aws-lambda', services);
+  assert.equal(python.module, 'tenka_sim_python');
+  assert.deepEqual(python.assets.toSorted(), loads);
+  assert.equal(hosts, 1);
   assert.equal(services.logs.automaticLambdaDelivery, true);
   assert.equal(services.logs.cloudFormation, false);
   assert.equal(services.iam.instanceProfileCloudFormation, false);

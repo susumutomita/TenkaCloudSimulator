@@ -22364,6 +22364,7 @@ for _worker_lambda in (
             'rust/crates/browser/src/lib.rs',
             'rust/crates/browser/worker/README.md',
             'rust/crates/browser/worker/lambda.test.mjs',
+            'rust/crates/browser/worker/profile-check.mjs',
             'rust/crates/browser/worker/simulator.mjs',
             'rust/crates/browser/worker/simulator.test.mjs',
             'rust/crates/python/Cargo.toml',

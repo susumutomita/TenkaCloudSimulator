@@ -19,3 +19,18 @@ http = "1"
 [features]
 aws-ssm = ["tenka-simulator/aws-ssm"]
 aws-lambda = ["aws-ssm", "tenka-simulator/aws-lambda"]
+
+# PICK-05. Each key names a Cargo feature. Local feature edges above add
+# their own services transitively; do not duplicate those dependencies here.
+[package.metadata.tenka.browser.aws-ssm]
+service = "ssm"
+requires = []
+
+[package.metadata.tenka.browser.aws-lambda]
+service = "lambda"
+requires = ["iam", "logs"]
+
+[package.metadata.tenka.browser.aws-lambda.lazyPython]
+package = "tenka-sim-python"
+feature = "browser-host"
+assets = ["python.wasm.gz", "stdlib.zip"]
