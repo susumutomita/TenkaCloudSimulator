@@ -104,7 +104,13 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   const result = await call('POST', '/', ssm('GetParameter'), {Name:name}, 200);
   assert.equal(JSON.parse(decode(result.body)).Parameter.Value,'東京');
   stop.abort();
-  const cancelled = await pending;
+  let timer;
+  const cancelled = await Promise.race([
+    pending,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Cancellation did not interrupt the guest')), 3000);
+    }),
+  ]).finally(() => clearTimeout(timer));
   assert.equal(cancelled.status, 200);
   assert.equal(new Map(cancelled.headers).get('x-amz-function-error'), 'Unhandled');
   assert.equal(JSON.parse(decode(cancelled.body)).errorType, 'Runtime.SandboxError');

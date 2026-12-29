@@ -107,6 +107,7 @@ jobs:
           persist-credentials: false
       - name: Run Lambda with its own IAM policy and local SSM
         run: |
+          cargo test --locked -p tenka-simulator --no-default-features --features aws-lambda --lib
           cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda -- -D warnings
           cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda
           cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host
