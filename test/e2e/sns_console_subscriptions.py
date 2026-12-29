@@ -118,7 +118,12 @@ def run():
                 expect(page.get_by_role("heading", name="Create subscription", exact=True)).to_be_visible()
                 error = submit(INVALID, 400)
                 assert error.findtext(NS + "Error/" + NS + "Code") == "InvalidParameter"
-                expect(page.get_by_text("InvalidParameter:", exact=False)).to_be_visible()
+                message = "HTTP/S endpoints must be absolute URLs with a hostname and the selected protocol."
+                assert error.findtext(NS + "Error/" + NS + "Message") == message
+                text = "InvalidParameter: " + message
+                expect(page.get_by_text(text, exact=True).filter(visible=True)).to_have_count(2)
+                expect(page.locator('div[id^="form-error-"]').filter(has_text=text)).to_be_visible()
+                expect(page.get_by_label("Delete subscription").get_by_text(text, exact=True)).to_be_visible()
                 assert not saved_members()
 
                 good = submit(VALID, 200)
