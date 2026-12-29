@@ -20,6 +20,7 @@ rust-build:
 	cd rust && cargo build --locked --workspace --release
 
 rust-check:
+	python3 rust/check-rules.py
 	cd rust && cargo fmt --all -- --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 	cd rust && cargo test --locked --workspace

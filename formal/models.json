@@ -575,7 +575,6 @@
         "rust/crates/simulator/src/native.rs",
         "rust/crates/core/src/store.rs",
         "rust/crates/core/src/policy.rs",
-        "rust/crates/core/src/policy/evaluate.rs",
         "rust/crates/core/src/policy/identities.rs",
         "rust/crates/core/src/policy/parse.rs",
         "rust/crates/core/src/policy/tests.rs",
@@ -586,7 +585,13 @@
         "rust/crates/partners/src/schema.rs",
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/check-rules.py",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/store.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/evaluate.rs",
+        "rust/crates/rules/src/policy/validate.rs"
       ],
       "mutants": [
         {
@@ -683,10 +688,12 @@
         "internal/core/policy.go",
         "internal/server/identity.go",
         "rust/crates/core/src/policy.rs",
-        "rust/crates/core/src/policy/evaluate.rs",
         "rust/crates/core/src/policy/identities.rs",
         "rust/crates/core/src/policy/parse.rs",
-        "rust/crates/core/src/policy/tests.rs"
+        "rust/crates/core/src/policy/tests.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/evaluate.rs",
+        "rust/crates/rules/src/policy/validate.rs"
       ],
       "mutants": [
         {
@@ -1173,7 +1180,9 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -1258,7 +1267,9 @@
         "rust/crates/simulator/src/native.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -6238,7 +6249,9 @@
         "rust/crates/web/build.rs",
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
-        "rust/crates/web/src/reference.rs"
+        "rust/crates/web/src/reference.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -7205,7 +7218,6 @@
         "rust/crates/catalog-network/src/lib.rs",
         "rust/crates/catalog-security/src/lib.rs",
         "rust/crates/core/src/policy.rs",
-        "rust/crates/core/src/policy/evaluate.rs",
         "rust/crates/core/src/policy/identities.rs",
         "rust/crates/core/src/policy/parse.rs",
         "rust/crates/core/src/policy/tests.rs",
@@ -7237,7 +7249,10 @@
         "rust/crates/web/build/gcp.rs",
         "rust/crates/web/src/reference/gcp.rs",
         "rust/crates/web/src/lib.rs",
-        "rust/crates/web/src/reference.rs"
+        "rust/crates/web/src/reference.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/evaluate.rs",
+        "rust/crates/rules/src/policy/validate.rs"
       ],
       "mutants": [
         {
@@ -7989,7 +8004,9 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -8819,7 +8836,9 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/wire/src/websocket.rs",
-        "rust/crates/wire/src/websocket/frame.rs"
+        "rust/crates/wire/src/websocket/frame.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -18165,10 +18184,12 @@
         "internal/core/policy_conditions.go",
         "internal/core/policy.go",
         "rust/crates/core/src/policy.rs",
-        "rust/crates/core/src/policy/evaluate.rs",
         "rust/crates/core/src/policy/identities.rs",
         "rust/crates/core/src/policy/parse.rs",
-        "rust/crates/core/src/policy/tests.rs"
+        "rust/crates/core/src/policy/tests.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/evaluate.rs",
+        "rust/crates/rules/src/policy/validate.rs"
       ],
       "mutants": [
         {
@@ -18576,7 +18597,9 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/wire/src/websocket.rs",
-        "rust/crates/wire/src/websocket/frame.rs"
+        "rust/crates/wire/src/websocket/frame.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -32610,7 +32633,10 @@
         "rust/crates/partners/src/schema.rs",
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/check-rules.py",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/store.rs"
       ],
       "mutants": [
         {
@@ -40622,10 +40648,12 @@
         "internal/aws/catalog/ses_message_wire.go",
         "internal/aws/jsonwire/unicode.go",
         "rust/crates/core/src/policy.rs",
-        "rust/crates/core/src/policy/evaluate.rs",
         "rust/crates/core/src/policy/identities.rs",
         "rust/crates/core/src/policy/parse.rs",
-        "rust/crates/core/src/policy/tests.rs"
+        "rust/crates/core/src/policy/tests.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/evaluate.rs",
+        "rust/crates/rules/src/policy/validate.rs"
       ],
       "mutants": [
         {
@@ -44872,7 +44900,9 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -46269,7 +46299,10 @@
         "test/e2e/migration_hub.py",
         "rust/crates/core/src/store.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/check-rules.py",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/store.rs"
       ],
       "mutants": [
         {
@@ -61573,7 +61606,9 @@
         "rust/crates/core/src/keys.rs",
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
-        "rust/crates/aws/src/keys.rs"
+        "rust/crates/aws/src/keys.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
@@ -83546,7 +83581,9 @@
         "tools/console/src/cloudshell-client.mjs",
         "tools/console/src/cloudshell.jsx",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/rules/src/access.rs",
+        "rust/crates/rules/src/handoff.rs"
       ],
       "mutants": [
         {
