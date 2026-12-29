@@ -168,3 +168,92 @@ fn action_case_mapping_is_lowercase_per_rune() {
     assert_eq!(p.evaluate("aσ", "r"), Allowed);
     assert_eq!(p.evaluate("aς", "r"), ImplicitDeny);
 }
+
+#[test]
+fn decoding_precedes_policy_checks() {
+    let reject = |doc: &str| Policy::parse(doc.as_bytes()).unwrap_err().to_string();
+    for (doc, reason) in [
+        (
+            r#"{"Statement":[{"Z":1,"A":0}]}"#,
+            r#"json: unknown field "Z""#,
+        ),
+        (
+            r#"{"Statement":{"Condition":{}}}"#,
+            "empty Condition is unsupported",
+        ),
+        (
+            r#"{"Statement":{"Condition":{"StringLike":{"aws:userid":null}}}}"#,
+            "null condition value",
+        ),
+        (
+            r#"{"Statement":{"Effect":true}}"#,
+            "json: cannot unmarshal bool into Go struct field .Statement.Effect of type string",
+        ),
+        (
+            r#"{"Statement":[false]}"#,
+            "json: cannot unmarshal bool into Go struct field .Statement of type core.Statement",
+        ),
+        (
+            r#"{"Statement":{"Bad":0,"Action":[true]}}"#,
+            "json: cannot unmarshal bool into Go struct field .Statement.Action of type string",
+        ),
+        (
+            r#"{"Version":1e400}"#,
+            "json: cannot unmarshal number into Go struct field .Version of type string",
+        ),
+        (
+            r#"{"Statement":{"Resource":1}}"#,
+            "json: cannot unmarshal number into Go struct field .Statement.Resource of type []string",
+        ),
+        (
+            r#"{"Statement":[{"Sid":{} }]}"#,
+            "json: cannot unmarshal object into Go struct field .Statement.Sid of type string",
+        ),
+        (
+            r#"{"Version":"2012-10-17","Statement":[null,{"Unknown":1}]}"#,
+            r#"json: unknown field "Unknown""#,
+        ),
+        (
+            r#"{"x":1,}"#,
+            "invalid character '}' looking for beginning of object key string",
+        ),
+        (
+            r#"{"x":"\u00xy"}"#,
+            r"invalid character 'x' in \u hexadecimal character escape",
+        ),
+        ("nul", "unexpected EOF"),
+        ("[true", "EOF"),
+    ] {
+        assert_eq!(
+            reject(doc),
+            format!("unsupported or invalid policy: {reason}"),
+            "{doc}"
+        );
+    }
+    assert_eq!(
+        reject(r#"{"Version":"2012-10-17","Statement":[null]}"#),
+        "Effect must be Allow or Deny"
+    );
+}
+
+#[test]
+fn json_replaces_invalid_unicode_without_touching_literal_escapes() {
+    let doc = policy(
+        r#"{"Sid":"\ud800|\udfff|\ud83d\ude00|\\ud800","Effect":"Allow","Action":"*","Resource":"*"}"#,
+    );
+    assert!(
+        doc.document()
+            .unwrap()
+            .contains("\u{fffd}|\u{fffd}|😀|\\\\ud800")
+    );
+    let mut bytes = br#"{"Version":"2012-10-17","Statement":{"Sid":""#.to_vec();
+    bytes.extend_from_slice(&[0xe2, 0x82]);
+    bytes.extend_from_slice(br#"","Effect":"Allow","Action":"*","Resource":"*"}}"#);
+    assert!(
+        Policy::parse(&bytes)
+            .unwrap()
+            .document()
+            .unwrap()
+            .contains("\u{fffd}\u{fffd}")
+    );
+}
