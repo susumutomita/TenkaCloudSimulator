@@ -442,6 +442,21 @@ pub(crate) fn compare(
     let mut modeled = Vec::new();
     let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
+    if unit == Some("S2-12") {
+        ensure!(services == ["ec2"], "unexpected S2-12 service selection");
+        for (name, kind) in [("ec2_network", "network"), ("ec2_block", "block")] {
+            fixtures.push((
+                name,
+                vec![
+                    OsString::from("python3"),
+                    "-I".into(),
+                    "-c".into(),
+                    include_str!("ec2.py").into(),
+                    kind.into(),
+                ],
+            ));
+        }
+    }
     if unit == Some("S2-13") {
         ensure!(
             services.len() == 2
@@ -461,7 +476,7 @@ pub(crate) fn compare(
         ));
     }
     for service in services {
-        if unit == Some("S2-13") {
+        if matches!(unit, Some("S2-12" | "S2-13")) {
             continue;
         }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {

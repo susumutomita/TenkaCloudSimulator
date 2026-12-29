@@ -113,6 +113,23 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         }
         for (row, (a, b)) in a.rows.into_iter().zip(b.rows).enumerate() {
             check.report.state_rows += 1;
+            if matches!(
+                t.table.as_str(),
+                "aws_ec2_network_acl_replay" | "aws_ec2_native_route_table_replay"
+            ) {
+                check.ec2_receipt(&format!("{path}/{row}"), &a, &b)?;
+                continue;
+            }
+            if t.table == "aws_ebs_resources" {
+                ensure!(
+                    t.columns
+                        == [
+                            "seq", "id", "kind", "region", "token", "request", "document"
+                        ],
+                    "EBS resource schema changed"
+                );
+                check.ebs_document(&format!("{path}/{row}/document"), &a, &b)?;
+            }
             if t.table == "aws_route53_changes" {
                 ensure!(
                     t.columns == ["id", "document"],
@@ -123,6 +140,10 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
                 }
             }
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
+                if t.table == "aws_ebs_resources" && name == "document" {
+                    // Checked with the row's ID and token above.
+                    continue;
+                }
                 if matches!(
                     t.table.as_str(),
                     "aws_elb_target_groups" | "aws_elb_load_balancers"

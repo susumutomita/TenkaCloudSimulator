@@ -1,9 +1,9 @@
-//! Strict S2-13 fixture bindings. Learn a random ID only from its create
+//! Strict S2-12 and S2-13 fixture bindings. Learn a random ID only from its create
 //! response, and derive the associated local identifiers on both sides.
 use super::*;
 use sha2::{Digest, Sha256};
 
-fn field<'a>(xml: &'a str, name: &str) -> Result<&'a str> {
+pub(super) fn field<'a>(xml: &'a str, name: &str) -> Result<&'a str> {
     let (_, rest) = xml
         .split_once(&format!("<{name}>"))
         .context("missing XML field")?;
@@ -34,13 +34,21 @@ fn children(id: &str) -> Vec<String> {
             ),
         ]
     } else if id.starts_with("subnet-") {
-        vec![derived(
-            "aclassoc-",
-            format!(
-                "tenkacloud/ec2/native-acl/v1\0aclassoc-\0us-east-1\0{id}\0{}",
-                1
-            ),
-        )]
+        (1..=3)
+            .map(|generation| {
+                derived(
+                    "aclassoc-",
+                    format!(
+                        "tenkacloud/ec2/native-acl/v1\0aclassoc-\0us-east-1\0{id}\0{}",
+                        generation
+                    ),
+                )
+            })
+            .collect()
+    } else if let Some(suffix) = id.strip_prefix("rtb-") {
+        vec![format!("rtbroute-{suffix}")]
+    } else if let Some(suffix) = id.strip_prefix("igw-") {
+        vec![format!("igwattach-{suffix}")]
     } else {
         vec![]
     }
@@ -58,7 +66,7 @@ fn valid(s: &str, prefix: &str, size: usize) -> bool {
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     })
 }
-fn millis(value: &str) -> bool {
+pub(super) fn millis(value: &str) -> bool {
     value.len() == 24 && value.as_bytes()[19] == b'.' && value.ends_with('Z') && date(value).is_ok()
 }
 // Go orders the SubnetZones object by the generated subnet names. Change
@@ -102,6 +110,9 @@ impl Check<'_> {
     ) -> Result<()> {
         let mut expected = x.to_owned();
         if status == 200 {
+            if op.starts_with("ec2:") {
+                expected = self.ec2_xml(path, op, x, y)?;
+            }
             if op == "elasticloadbalancing:RegisterTargets" {
                 self.registration = Some(
                     *self
@@ -115,6 +126,13 @@ impl Check<'_> {
                 self.registration = None;
             }
             let binding = match op {
+                "ec2:CreateVolume" => Some(("volumeId", "vol-", 17)),
+                "ec2:CreateSnapshot" | "ec2:CopySnapshot" => Some(("snapshotId", "snap-", 17)),
+                "ec2:CreateRouteTable" => Some(("routeTableId", "rtb-", 17)),
+                "ec2:CreateInternetGateway" => Some(("internetGatewayId", "igw-", 17)),
+                "ec2:CreateNetworkAcl" => Some(("networkAclId", "acl-", 17)),
+                "ec2:AssociateRouteTable" => Some(("associationId", "rtbassoc-", 17)),
+                "ec2:ReplaceRouteTableAssociation" => Some(("newAssociationId", "rtbassoc-", 17)),
                 "ec2:CreateVpc" => Some(("vpcId", "vpc-", 17)),
                 "ec2:CreateSecurityGroup" => Some(("groupId", "sg-", 17)),
                 "ec2:CreateSubnet" => Some(("subnetId", "subnet-", 17)),
@@ -210,7 +228,11 @@ fn derived_values_and_zone_keys() -> Result<()> {
     );
     assert_eq!(
         children("subnet-0d46c378d0706452e"),
-        ["aclassoc-76687fd7668855a96"]
+        [
+            "aclassoc-76687fd7668855a96",
+            "aclassoc-bbad812844c72dd6a",
+            "aclassoc-97574377da9d4e634"
+        ]
     );
     assert_eq!(
         dns("42577f4929ab725e")?,

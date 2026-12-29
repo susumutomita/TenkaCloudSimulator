@@ -191,12 +191,50 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                         (service, op),
                         (
                             "ec2",
-                            "CreateVpc"
-                                | "CreateSubnet"
+                            "AssociateRouteTable"
+                                | "AttachInternetGateway"
+                                | "CopySnapshot"
+                                | "CreateInternetGateway"
+                                | "CreateNetworkAcl"
+                                | "CreateNetworkAclEntry"
+                                | "CreateRoute"
+                                | "CreateRouteTable"
                                 | "CreateSecurityGroup"
-                                | "DeleteVpc"
-                                | "DeleteSubnet"
+                                | "CreateSnapshot"
+                                | "CreateSubnet"
+                                | "CreateTags"
+                                | "CreateVolume"
+                                | "CreateVpc"
+                                | "DeleteInternetGateway"
+                                | "DeleteNetworkAcl"
+                                | "DeleteNetworkAclEntry"
+                                | "DeleteRoute"
+                                | "DeleteRouteTable"
                                 | "DeleteSecurityGroup"
+                                | "DeleteSnapshot"
+                                | "DeleteSubnet"
+                                | "DeleteTags"
+                                | "DeleteVolume"
+                                | "DeleteVpc"
+                                | "DescribeInstances"
+                                | "DescribeInternetGateways"
+                                | "DescribeNetworkAcls"
+                                | "DescribeRouteTables"
+                                | "DescribeSecurityGroups"
+                                | "DescribeSnapshots"
+                                | "DescribeSubnets"
+                                | "DescribeVolumes"
+                                | "DescribeVpcAttribute"
+                                | "DescribeVpcs"
+                                | "DetachInternetGateway"
+                                | "DisassociateRouteTable"
+                                | "ModifySubnetAttribute"
+                                | "ModifyVolume"
+                                | "ModifyVpcAttribute"
+                                | "ReplaceNetworkAclAssociation"
+                                | "ReplaceNetworkAclEntry"
+                                | "ReplaceRoute"
+                                | "ReplaceRouteTableAssociation"
                         ) | (
                             "elasticloadbalancing",
                             "CreateLoadBalancer"
@@ -299,6 +337,12 @@ fn body(e: &Exchange, op: &str, check: &mut Check) -> Result<Vec<u8>> {
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
     };
+    if matches!(
+        op,
+        "ec2:CreateVolume" | "ec2:CreateRouteTable" | "ec2:CreateNetworkAcl"
+    ) {
+        body = check.ec2.token(op, &body)?;
+    }
     if body.contains("[redacted:") {
         let mut data: Value = serde_json::from_str(&body)?;
         match op {

@@ -1,6 +1,7 @@
 //! Keep a bijection across exchanges and restarts, scoped to one fixture.
 //! A difference contains paths only. Neither side's values are diagnostics.
 mod changes;
+mod ec2;
 mod routing;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -87,6 +88,7 @@ pub(super) struct Check<'a> {
     ids: Pairs,
     initiated: Pairs,
     masks: Pairs,
+    pub(super) ec2: ec2::Storage,
     pub(super) changes: changes::Changes,
     registration: Option<(f64, f64)>,
     elb_created: BTreeMap<String, (String, String)>,
@@ -134,6 +136,7 @@ impl<'a> Check<'a> {
             ids: Pairs::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
+            ec2: ec2::Storage::default(),
             changes: changes::Changes::default(),
             registration: None,
             elb_created: BTreeMap::new(),
