@@ -13,7 +13,24 @@ use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 type Reply = Response<Vec<u8>>;
-type Provider = Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>;
+enum Provider {
+    #[cfg(feature = "aws")]
+    Aws,
+    External(Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>),
+}
+
+fn providers() -> Registry<Provider> {
+    let registry = Registry::new("aws");
+    #[cfg(feature = "aws")]
+    let registry = {
+        let mut registry = registry;
+        registry
+            .register("aws", Provider::Aws)
+            .expect("unique provider");
+        registry
+    };
+    registry
+}
 pub struct Simulator<H> {
     providers: Registry<Provider>,
     host: H,
@@ -127,7 +144,7 @@ fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode,
 impl<H: Host> Simulator<H> {
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
-            providers: Registry::new("aws"),
+            providers: providers(),
             host,
             access: Some(Access::new(operator)?),
             remote: false,
@@ -155,7 +172,7 @@ impl<H: Host> Simulator<H> {
             return Err("development mode requires numeric loopback");
         }
         Ok(Self {
-            providers: Registry::new("aws"),
+            providers: providers(),
             host,
             access: None,
             remote: false,
@@ -171,7 +188,8 @@ impl<H: Host> Simulator<H> {
         name: &str,
         handler: impl Fn(Request<Vec<u8>>) -> Reply + Send + Sync + 'static,
     ) -> Result<(), String> {
-        self.providers.register(name, Box::new(handler))
+        self.providers
+            .register(name, Provider::External(Box::new(handler)))
     }
 
     pub fn handle(&self, request: Request<Vec<u8>>) -> Reply {
@@ -278,6 +296,10 @@ impl<H: Host> Simulator<H> {
                             &request,
                         ));
                     }
+                    #[cfg(all(feature = "console", not(target_family = "wasm")))]
+                    if let Some(reply) = tenka_sim_web::docs::catalog(&request) {
+                        return Self::service_headers(reply);
+                    }
                     #[cfg(all(
                         feature = "azure",
                         feature = "console",
@@ -325,6 +347,12 @@ impl<H: Host> Simulator<H> {
                             "services": {},
                             "cloudStorage": {}
                         });
+                        #[cfg(feature = "aws")]
+                        {
+                            capabilities["provider"] = serde_json::json!("aws");
+                            capabilities["service"] = serde_json::json!("s3");
+                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket"]});
+                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
@@ -376,7 +404,27 @@ impl<H: Host> Simulator<H> {
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
             return Self::service_headers(match self.providers.route(request) {
-                Ok((handler, request)) => handler(request),
+                Ok((Provider::External(handler), request)) => handler(request),
+                #[cfg(feature = "aws")]
+                Ok((Provider::Aws, request)) => {
+                    let Some(actor) = request
+                        .extensions()
+                        .get::<std::sync::Arc<super::Principal>>()
+                    else {
+                        return error(StatusCode::UNAUTHORIZED, "Unauthorized");
+                    };
+                    match self._state.lock() {
+                        Ok(mut db) => tenka_sim_aws::buckets::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            "us-east-1",
+                            &request,
+                        )
+                        .unwrap_or_else(|| handle_public(&request)),
+                        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error"),
+                    }
+                }
                 Err(missing) => missing.response(),
             });
         }
@@ -398,7 +446,7 @@ impl<H: Host> Simulator<H> {
             header::REFERRER_POLICY,
             HeaderValue::from_static("no-referrer"),
         );
-        headers.insert(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; sandbox allow-scripts allow-same-origin allow-downloads allow-forms"));
+        headers.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; sandbox allow-scripts allow-same-origin allow-downloads allow-forms"));
         reply
     }
 }

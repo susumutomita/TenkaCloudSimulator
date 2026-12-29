@@ -22,6 +22,8 @@ pub mod registry;
 pub mod startup;
 
 #[cfg(feature = "aws")]
+pub mod buckets;
+#[cfg(feature = "aws")]
 pub mod identity;
 #[cfg(feature = "aws")]
 pub mod identity_api;
