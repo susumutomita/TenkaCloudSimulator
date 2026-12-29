@@ -317,3 +317,123 @@ fn create_role_checks_bytes_after_authorization_and_keeps_trust_escapes() {
     assert!(xml.contains("%5CuD800"));
     assert_eq!(get(&db, "Viewer").unwrap().trust, trust);
 }
+
+#[test]
+fn profile_membership_is_atomic_and_generation_bound() {
+    let mut db = crate::schema::test_db().unwrap();
+    create(&mut db, "Viewer");
+    let name = [("InstanceProfileName", "Team")];
+    let created = call(&mut db, "CreateInstanceProfile", "", &name)
+        .unwrap()
+        .unwrap();
+    assert!(created.contains("<InstanceProfileId>AIPAABABABABABABABAB</InstanceProfileId>"));
+    db.execute_batch("CREATE TRIGGER stale AFTER INSERT ON aws_iam_instance_profile_roles BEGIN UPDATE aws_iam_instance_profile_roles SET role_name=lower(role_name); END;").unwrap();
+    assert_eq!(
+        call(&mut db, "AddRoleToInstanceProfile", "Viewer", &name)
+            .unwrap_err()
+            .code,
+        "ServiceFailure"
+    );
+    assert_eq!(
+        call(&mut db, "GetInstanceProfile", "", &name).unwrap(),
+        Some(created)
+    );
+    db.execute_batch("DROP TRIGGER stale").unwrap();
+    call(&mut db, "AddRoleToInstanceProfile", "viewer", &name).unwrap();
+    assert_eq!(
+        call(&mut db, "DeleteInstanceProfile", "", &name)
+            .unwrap_err()
+            .code,
+        "DeleteConflict"
+    );
+    let member = call(&mut db, "GetInstanceProfile", "", &name)
+        .unwrap()
+        .unwrap();
+    assert!(member.contains("<Roles><member><RoleName>Viewer</RoleName>"));
+    call(&mut db, "RemoveRoleFromInstanceProfile", "Viewer", &name).unwrap();
+    call(&mut db, "DeleteInstanceProfile", "", &name).unwrap();
+    assert_eq!(
+        call(&mut db, "GetInstanceProfile", "", &name)
+            .unwrap_err()
+            .code,
+        "NoSuchEntity"
+    );
+}
+
+#[test]
+fn profile_cursor_cannot_cross_roles_or_operations() {
+    let mut db = crate::schema::test_db().unwrap();
+    create(&mut db, "Viewer");
+    create(&mut db, "Guest");
+    for name in ["Alpha", "Beta"] {
+        let fields = [("InstanceProfileName", name)];
+        call(&mut db, "CreateInstanceProfile", "", &fields).unwrap();
+        call(&mut db, "AddRoleToInstanceProfile", "Viewer", &fields).unwrap();
+    }
+    let action = "ListInstanceProfilesForRole";
+    let page = call(&mut db, action, "Viewer", &[("MaxItems", "1")])
+        .unwrap()
+        .unwrap();
+    let cursor = page
+        .split_once("<Marker>")
+        .unwrap()
+        .1
+        .split_once("</Marker>")
+        .unwrap()
+        .0;
+    let next = [("Marker", cursor)];
+    assert_eq!(
+        call(&mut db, action, "Guest", &next).unwrap_err().code,
+        "InvalidInput"
+    );
+    assert_eq!(
+        call(&mut db, "ListInstanceProfiles", "", &next)
+            .unwrap_err()
+            .code,
+        "InvalidInput"
+    );
+    let last = call(&mut db, action, "viewer", &next).unwrap().unwrap();
+    assert!(last.contains("<InstanceProfileName>Beta</InstanceProfileName>"));
+    assert!(last.contains("<IsTruncated>false</IsTruncated>"));
+}
+
+#[test]
+fn guest_attachment_blocks_all_profile_mutations_until_drained() {
+    let mut db = crate::schema::test_db().unwrap();
+    create(&mut db, "Viewer");
+    let fields = [("InstanceProfileName", "Team")];
+    call(&mut db, "CreateInstanceProfile", "", &fields).unwrap();
+    // The optional guest coordinator adds this table when enabled.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS aws_ec2_guest_attachments (
+ account TEXT NOT NULL,region TEXT NOT NULL,instance TEXT NOT NULL,
+ profile_name TEXT NOT NULL,profile_id TEXT NOT NULL,lease TEXT NOT NULL UNIQUE,
+ record TEXT NOT NULL CHECK(length(record)<=32768),
+ state TEXT NOT NULL CHECK(state IN ('preparing','attached','seal_pending','locally_drained')),
+ revision INTEGER NOT NULL CHECK(revision>0), PRIMARY KEY(account,region,instance));",
+    )
+    .unwrap();
+    db.execute_batch("INSERT INTO aws_ec2_guest_attachments(account,region,instance,profile_name,profile_id,lease,record,state,revision)
+    SELECT '000000000000','us-east-1','local',name,profile_id,'lease','{}','attached',1 FROM aws_iam_instance_profiles").unwrap();
+    let blocked = |db: &mut Connection, op: &str, role: &str| {
+        let error = call(db, op, role, &fields).unwrap_err();
+        assert_eq!(error.code, "DeleteConflict");
+        assert_eq!(rules::http::status(error.code), 409);
+        assert_eq!(
+            error.message,
+            "Guest attachment must be sealed and drained before profile mutation."
+        );
+    };
+    blocked(&mut db, "DeleteInstanceProfile", "");
+    blocked(&mut db, "AddRoleToInstanceProfile", "Viewer");
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='locally_drained'")
+        .unwrap();
+    call(&mut db, "AddRoleToInstanceProfile", "Viewer", &fields).unwrap();
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='seal_pending'")
+        .unwrap();
+    blocked(&mut db, "RemoveRoleFromInstanceProfile", "Viewer");
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='locally_drained'")
+        .unwrap();
+    call(&mut db, "RemoveRoleFromInstanceProfile", "Viewer", &fields).unwrap();
+    call(&mut db, "DeleteInstanceProfile", "", &fields).unwrap();
+}

@@ -52,7 +52,7 @@ fn encoded(value: &str) -> String {
     out
 }
 
-fn fields(role: &Role) -> String {
+pub(super) fn fields(role: &Role) -> String {
     let mut out = format!(
         "<RoleName>{}</RoleName><RoleId>{}</RoleId><Arn>{}</Arn><Path>/</Path><CreateDate>{}</CreateDate><AssumeRolePolicyDocument>{}</AssumeRolePolicyDocument>",
         escape(&role.name),
