@@ -22184,3 +22184,41 @@ for _cfn_caps in (
             'rust/crates/aws/src/cfn/capabilities.json',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# CloudFormation VPC origins.
+for _vpc_origin in (
+    'AWSServiceRouting',
+    'CFNConditionAdmission',
+    'CFNConditionMemoDepth',
+    'CFNCustomResourceStack',
+    'CFNEventHistory',
+    'CFNFinalCleanupACK',
+    'CFNNativeIAMTransaction',
+    'CFNParameterRuleAdmission',
+    'CFNParameterSnapshot',
+    'CFNPhysicalResourceACK',
+    'CFNWAFBinding',
+    'CanonicalVMComposition',
+    'EC2InternetGatewayInventoryPages',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2RouteTableInventoryPages',
+    'ECSTaskRevisionLifecycle',
+    'IAMBuiltinPinTransaction',
+    'IAMConditionEvaluation',
+    'SSMInventorySnapshots',
+    'STSSessionLifecycle',
+    'StackOwnership',
+    'VpcOriginReferenceLifecycle',
+):
+    if _vpc_origin in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_vpc_origin].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/origin.rs',
+            'rust/crates/aws/src/cfn/origin/tests.rs',
+            'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/rules/src/cfn.rs',
+            'rust/crates/rules/src/cfn/origin.rs',
+        })

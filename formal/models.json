@@ -79,7 +79,13 @@
         "rust/crates/aws/src/ec2/capabilities.json",
         "rust/crates/aws/src/ec2/instances.rs",
         "rust/crates/aws/src/cfn.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -856,7 +862,10 @@
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -6754,7 +6763,10 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "limits": "Finite validation witnesses, not real Go constraint evaluation, rational arithmetic, regex, UTF8/byte limits, YAML/JSON parser or graph recursion refinement. Condition equality is an immutable Boolean input; alias/cycle/unknown graphs are abstract witnesses, not evaluated graph nodes. Chosen symbol-link validity is abstract; frozen4177 compiler preparation now has a separately reviewed limited source correspondence, not a full linker/dependency refinement. Unused branch syntax is validated; resource linking is distinct. No SQL, transaction, runtime provisioning, policy grant, output privacy/NoEcho, grader execution, VM or host authority proof. selectedLink witness is an unconditional BaseRole link, independent of the optional map/list arm; NoValue can prune that optional arm while BaseRole linking still fails. Exact compiler4177 correspondence is a bounded plan-admission projection only: outer declaration validation actually precedes parameters, unlike the model phase order. Both-arm raw Ref/GetAtt/Sub validation, active-disabled dependency graph, resource schema allowlists/copies/ordering are separate native obligations, not modeled individually. Resource/output sets represent a pure StackRecord plan, not SQL/resource allocation, rollback, grant, NoEcho/private-output filtering or host grading. File scope covers only these named compile preparation contracts, not every behavior in cloudformation.go."
     },
@@ -6875,7 +6887,10 @@
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -6981,7 +6996,10 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -7187,7 +7205,10 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -9276,7 +9297,10 @@
         "rust/crates/aws/src/sdk/sessions/role.rs",
         "rust/crates/aws/src/sdk/sessions/tests.rs",
         "rust/crates/aws/src/roles/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -9458,7 +9482,10 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -9709,7 +9736,10 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -11828,7 +11858,10 @@
         "rust/crates/aws/src/elb/capabilities.json",
         "rust/crates/aws/src/roles/capabilities.json",
         "rust/crates/aws/src/roles/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -12087,7 +12120,11 @@
         "rust/crates/aws/src/elb/capabilities.json",
         "rust/crates/aws/src/roles/capabilities.json",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -19368,7 +19405,11 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "properties": [
         "TypeOK",
@@ -20311,7 +20352,11 @@
         "rust/crates/aws/src/ec2/preflight/tests.rs",
         "rust/crates/aws/src/roles/capabilities.json",
         "rust/crates/aws/src/roles/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -23618,7 +23663,13 @@
         "internal/aws/s3_cloudformation.go",
         "rust/crates/aws/src/cfn.rs",
         "rust/crates/aws/src/cfn/capabilities.json",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -23732,7 +23783,11 @@
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
         "rust/crates/aws/src/sdk/sessions/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -23846,7 +23901,10 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -28563,7 +28621,11 @@
         "rust/crates/aws/src/ec2/preflight.rs",
         "rust/crates/aws/src/ec2/preflight/output.rs",
         "rust/crates/aws/src/ec2/preflight/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -29182,7 +29244,11 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -30737,7 +30803,11 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -31866,7 +31936,11 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -45955,7 +46029,13 @@
         "rust/crates/rules/src/ssm.rs",
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/cfn.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -48851,7 +48931,10 @@
         "rust/crates/aws/src/roles.rs",
         "rust/crates/aws/src/roles/capabilities.json",
         "rust/crates/aws/src/roles/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -66445,7 +66528,10 @@
         "rust/crates/aws/src/ec2/preflight/tests.rs",
         "rust/crates/aws/src/roles/capabilities.json",
         "rust/crates/aws/src/roles/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {
@@ -84480,7 +84566,10 @@
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/origin.rs",
+        "rust/crates/aws/src/cfn/origin/tests.rs",
+        "rust/crates/rules/src/cfn/origin.rs"
       ],
       "mutants": [
         {

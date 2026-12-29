@@ -8,6 +8,7 @@ pub mod declarations;
 mod dependencies;
 pub mod events;
 mod intrinsics;
+pub mod origin;
 pub mod parameters;
 pub mod plan;
 pub mod query;

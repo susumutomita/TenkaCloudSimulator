@@ -114,6 +114,7 @@ fn provision(
             k if super::vpc::member(k) => {
                 super::vpc::compile_child(record, key, k, &properties, &mut values.attrs)?
             }
+            super::origin::KIND => super::origin::compile(record, key, p, &mut values.attrs)?,
             k if super::elb::kind(k) => {
                 super::elb::compile(record, key, k, &properties, &mut values.attrs)?
             }

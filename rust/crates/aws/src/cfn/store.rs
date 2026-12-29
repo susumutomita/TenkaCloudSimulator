@@ -53,6 +53,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                     }
                 }
             }
+            super::origin::KIND => super::origin::permissions(policy, r, deleting)?,
             k if super::elb::kind(k) => super::elb::permissions(policy, record, r, deleting)?,
             k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
             vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
@@ -82,6 +83,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        super::origin::KIND => "cloudfront-vpc-origin",
         k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
         k if vpc::member(k) => return format!("ec2-network:{}", stack.region),
@@ -128,8 +130,12 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
-        if super::waf::kind(&r.kind) {
-            super::waf::create(tx, host, stack, index)?;
+        if r.kind == super::origin::KIND || super::waf::kind(&r.kind) {
+            if r.kind == super::origin::KIND {
+                super::origin::create(tx, host, stack, index)?;
+            } else {
+                super::waf::create(tx, host, stack, index)?;
+            }
             events::append(
                 tx,
                 host,
@@ -345,6 +351,7 @@ pub(super) fn remove_native(
         match r.kind.as_str() {
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
+            super::origin::KIND => super::origin::remove(tx, r)?,
             k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
@@ -405,7 +412,13 @@ pub(super) fn remove_native(
             super::logs::removed(tx, stack, r)?;
             continue;
         }
-        let remaining: i64 = if r.kind == FUNCTION {
+        let remaining: i64 = if r.kind == super::origin::KIND {
+            tx.query_row(
+                "SELECT count(*) FROM aws_cloudfront_vpc_origins WHERE id=?",
+                [&r.physical_id],
+                |row| row.get(0),
+            )?
+        } else if r.kind == FUNCTION {
             tx.query_row(
                 "SELECT count(*) FROM aws_lambda_functions WHERE region=? AND name=?",
                 [&stack.region, &r.physical_id],
