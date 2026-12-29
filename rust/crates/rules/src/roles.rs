@@ -1,6 +1,7 @@
 //! IAM Query role rules. Documents stay on the provider side of the boundary.
 use crate::policy::{ADMINISTRATOR, PolicyContext};
 use alloc::{string::String, vec, vec::Vec};
+pub mod http;
 mod trust;
 pub use trust::Trust;
 
