@@ -124,7 +124,19 @@ fn merge(target: &mut Value, key: &str, raw: &str) -> Result<()> {
             }
         }
         "ZipFile" => {
-            let bytes: Value = serde_json::from_str(raw).map_err(|_| bad())?;
+            let mut bytes: Value = serde_json::from_str(raw).map_err(|_| bad())?;
+            // encoding/json leaves a byte unmodified for null. A repeated
+            // array can reuse bytes supplied by the preceding field.
+            if let Some(items) = bytes.as_array_mut()
+                && items.iter().any(Value::is_null)
+            {
+                let prior = code_value(target)?;
+                for (i, entry) in items.iter_mut().enumerate() {
+                    if entry.is_null() {
+                        *entry = json!(prior.get(i).copied().unwrap_or_default());
+                    }
+                }
+            }
             code_value(&bytes)?;
             *target = bytes;
         }
@@ -285,4 +297,10 @@ fn validate_each_input_before_merging_maps() {
     assert_eq!(obj["Tags"], json!({"k":"v","x":"y"}));
     assert_eq!(obj["Environment"]["Variables"], json!({"a":"A","b":"B"}));
     assert_eq!(obj["Code"]["ZipFile"], "YQ==");
+}
+
+#[test]
+fn null_byte_uses_the_existing_or_zero_value() {
+    let (obj, _) = decode(br#"{"ZipFile":"YWI=","ZipFile":[null,255,null]}"#).unwrap();
+    assert_eq!(code_value(&obj["ZipFile"]).unwrap(), [97, 255, 0]);
 }
