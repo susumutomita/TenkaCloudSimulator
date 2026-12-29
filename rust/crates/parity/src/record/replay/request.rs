@@ -103,7 +103,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "sqs" | "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
+            "sns" | "sqs" | "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -180,6 +180,12 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             .context("unregistered list request")?;
         return Ok(format!("{}:{}", route.service, route.operation));
     }
+    if service == "sns" {
+        ensure!(
+            method == "POST" && path == "/" && target.is_empty(),
+            "unsupported SNS route"
+        );
+    }
     if service == "sqs" {
         ensure!(
             method == "POST" && path == "/" && target.starts_with("AmazonSQS."),
@@ -188,10 +194,10 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
-        "iam" => text(&e.request.body)?
+        "iam" | "sns" => text(&e.request.body)?
             .split('&')
             .find_map(|v| v.strip_prefix("Action="))
-            .context("missing IAM action")?,
+            .context("missing Query action")?,
         "s3" => match (
             method,
             path.trim_start_matches('/').contains('/'),
@@ -262,6 +268,9 @@ fn body(e: &Exchange, op: &str, check: &mut Check, host: &str) -> Result<Vec<u8>
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
     };
+    if op.starts_with("sns:") {
+        body = check.sqs.sns.rebind(&body);
+    }
     if op.starts_with("sqs:") {
         body = check.sqs.rebind(&body);
     }

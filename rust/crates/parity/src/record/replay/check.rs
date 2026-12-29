@@ -151,6 +151,7 @@ impl<'a> Check<'a> {
             e.method == "GET" && e.target == "/_simulator/health" && e.status == 200,
             "missing operator readiness request"
         );
+        self.sqs.sns.sequence = 0;
         let marker = header(e, "x-simulator-token")?.context("operator marker")?;
         ensure!(
             MARK.is_match(marker) && !token.is_empty() && self.tokens.link(marker, token),
@@ -611,6 +612,21 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if op.starts_with("sns:") {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SNS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SNS Date")?;
+            let body = self.sqs.sns.xml(op, e.status, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SNS generated identifier", &path);
+            }
+            return Ok(());
+        }
         if op.starts_with("sqs:") && e.status == 200 && reply.status == 200 {
             ensure!(
                 self.clock.dates.len() == dates_before + 1,

@@ -1,6 +1,7 @@
 //! SQS generated values. Bind message IDs and delivery-specific receipts
 //! through redelivery and database handoff. Only rewrite their exact fields.
 mod fault;
+mod sns;
 use super::{Exchange, request};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -42,6 +43,7 @@ struct Delivery {
 }
 #[derive(Default)]
 pub(super) struct Tracker {
+    pub(super) sns: sns::Tracker,
     batch: usize,
     created: BTreeMap<String, Stamp>,
     messages: BTreeMap<String, Message>,
@@ -170,6 +172,7 @@ impl Tracker {
                 for (i, msg) in messages.iter().enumerate() {
                     let other = &b["Messages"][i];
                     let (x, y) = generated(&mut body, "MessageId", msg, other)?;
+                    self.sns.verify_notification(&mut body, &x, msg, other)?;
                     let sent = self
                         .messages
                         .get_mut(&x)
@@ -242,6 +245,7 @@ impl Tracker {
                 created.observe((real(&a[2])? as i64, real(&b[2])? as i64), 1)?;
                 Ok(&["created"])
             }
+            name if name.starts_with("aws_sns_") => self.sns.row(table, columns, a, b),
             "aws_sqs_messages" => {
                 ensure!(
                     columns
@@ -258,6 +262,9 @@ impl Tracker {
                         ],
                     "unexpected SQS message columns"
                 );
+                if field(&a[8], "text")?.is_empty() && self.sns.published() {
+                    return self.bind_notification(a, b);
+                }
                 let msg = self
                     .messages
                     .get_mut(field(&a[0], "text")?)

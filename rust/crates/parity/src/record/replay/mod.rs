@@ -457,6 +457,17 @@ pub(crate) fn compare(
                     ],
                 ));
             } else if service != "sts" {
+                if service == "sns" {
+                    fixtures.push((
+                        "sns",
+                        vec![
+                            OsString::from("python3"),
+                            "-I".into(),
+                            "-c".into(),
+                            include_str!("sns.py").into(),
+                        ],
+                    ));
+                }
                 if service == "sqs" {
                     fixtures.push((
                         "sqs",
