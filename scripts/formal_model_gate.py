@@ -22451,3 +22451,30 @@ for _scope in (
             'rust/crates/guest/src/session/tests.rs',
             'rust/crates/guest/src/session/transport.rs',
         })
+
+# Private Ethernet framing and bounded sessions
+for _scope in (
+    'ARPTrustedReply',
+    'FrameCodecLifecycle',
+    'NICSessionBookkeeping',
+    'OwnedProbeDispatchPolicy',
+    'PacketAdmission',
+    'TCPRouteClassification',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/net.rs',
+            'rust/crates/guest/src/net/arp.rs',
+            'rust/crates/guest/src/net/arp/tests.rs',
+            'rust/crates/guest/src/net/frame.rs',
+            'rust/crates/guest/src/net/frame/tests.rs',
+            'rust/crates/guest/src/net/packet.rs',
+            'rust/crates/guest/src/net/packet/tests.rs',
+            'rust/crates/guest/src/net/routes.rs',
+            'rust/crates/guest/src/net/routes/tests.rs',
+            'rust/crates/guest/src/net/sessions.rs',
+            'rust/crates/guest/src/net/sessions/delivery.rs',
+            'rust/crates/guest/src/net/sessions/state.rs',
+            'rust/crates/guest/src/net/sessions/tests.rs',
+        })

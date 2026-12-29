@@ -14952,7 +14952,21 @@
       ],
       "limits": "Logical TCPProbeSessions bookkeeping only. Seed prefixes are documented; no unbounded safety/liveness, Go concurrency refinement, full limits arithmetic, timer/suspension (the 2*MSL tuple quarantine is an abstract quiesce step after drain), packet parsing/checksums/ARP/encoding, gVisor TCP sequence semantics, exact context hook scheduling, physical ownership/atomic revocation/delivery fencing, OS NIC cleanup or process restart proof. Parsed tuple/direction validity is an abstract input predicate. An admitted callback may already have effects after revocation; effectPossible remains sticky and does not certify cleanup. Persistent transport queues/pumps are separate obligations and not bound here.",
       "source_scope": [
-        "internal/workload/guestnet/tcp_sessions.go"
+        "internal/workload/guestnet/tcp_sessions.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -15593,7 +15607,21 @@
         "CompleteSelection"
       ],
       "source_scope": [
-        "internal/workload/guestnet/tcp_routes.go"
+        "internal/workload/guestnet/tcp_routes.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "bounds": "Exhaustive acyclic construction and one classification over 43 route lists (0..2 entries from six route profiles), 729 independent six-field packet tuples (0..2), three directions and two parser outcomes. No seeded starts.",
       "limits": "Finite classifier abstraction only: two-route bound instead of eight; representative configurations, symbolic IPv4/MAC validity. Parser success/nonzero ports is supplied contract, not byte parsing or checksum/options proof. Does not prove Go slice ownership/race behavior, IP address classification, physical authority, TCP state, frame encoding, timers, delivery or arbitrary-length behavior.",
@@ -15778,7 +15806,21 @@
       ],
       "limits": "Logical codec sequencing only. Size validity and exact I/O completion are abstract Booleans, not byte encoding, uint32/arithmetic, reader/writer API refinement, mutex fairness, Go memory model, cancellation/interruption, blocked I/O liveness, physical ownership or actual delivery proof. Uncertain writes may have effects; later poison cannot undo them.",
       "source_scope": [
-        "internal/workload/guestnet/frame.go"
+        "internal/workload/guestnet/frame.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -16191,7 +16233,21 @@
         "BoundedCursor"
       ],
       "source_scope": [
-        "internal/workload/guestnet/packet.go"
+        "internal/workload/guestnet/packet.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "bounds": "26 numeric header witnesses; all option byte sequences from zero/one/two finite chunks up to40bytes; four SYN/ACK combinations; actual bounded scanner to terminal state, no seeded starts.",
       "limits": "Partial source-specific guard/option abstraction, not whole byte-parser refinement. Header corpus tests individual guard boundaries, not full cross-product. Checksum folded values are inputs; checksum arithmetic, byte offsets/endianness/copy ownership, Go concurrency and concrete IPv4 address values are not proved. No ARP/framing/route/TCP engine or physical authority coverage.",
@@ -16829,7 +16885,21 @@
         "ReplyFormat"
       ],
       "source_scope": [
-        "internal/workload/guestnet/arp.go"
+        "internal/workload/guestnet/arp.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "bounds": "Unseeded finite construction/caller-mutation/reply; seven symbolic binding profiles,23 request profiles(8allowed/15single-guard-invalid),all seven post-binding caller mutations.",
       "limits": "Logical trusted binding/guard/output-field model, not Go memory/refinement proof. IP/MAC classes and padding are symbolic; byte offsets/endianness/zero-copy/fresh allocation/concurrency are native obligations. Does not grant physical admission, networking, neighbor learning or delivery authority.",
@@ -18936,7 +19006,21 @@
       "config": "formal/OwnedProbeDispatchPolicy.cfg",
       "source_scope": [
         "internal/workload/guestnet/arp.go",
-        "internal/workload/guesttcp/owned_probe_session.go"
+        "internal/workload/guesttcp/owned_probe_session.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs"
       ],
       "bounds": "Canonical reply plus14single-field corruptions, immutable original/caller mutation; explicit normalized probe/passive tuples including source port boundaries; five frame classes, three directions and independent opt-in/presence/readiness booleans.",
       "properties": [
