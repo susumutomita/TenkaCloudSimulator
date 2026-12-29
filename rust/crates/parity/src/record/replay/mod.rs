@@ -442,7 +442,28 @@ pub(crate) fn compare(
     let mut modeled = Vec::new();
     let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
+    if unit == Some("S2-13") {
+        ensure!(
+            services.len() == 2
+                && ["route53", "elasticloadbalancing"]
+                    .iter()
+                    .all(|s| services.iter().any(|v| v == *s)),
+            "unexpected S2-13 service selection"
+        );
+        fixtures.push((
+            "routing",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("routing.py").into(),
+            ],
+        ));
+    }
     for service in services {
+        if unit == Some("S2-13") {
+            continue;
+        }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             ensure!(unit.is_some(), "no fixture for {service}");
             // These two query services have no argument-free JSON List fixture.

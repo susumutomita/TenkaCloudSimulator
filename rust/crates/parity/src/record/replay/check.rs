@@ -1,5 +1,7 @@
 //! Keep a bijection across exchanges and restarts, scoped to one fixture.
 //! A difference contains paths only. Neither side's values are diagnostics.
+mod changes;
+mod routing;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -85,6 +87,9 @@ pub(super) struct Check<'a> {
     ids: Pairs,
     initiated: Pairs,
     masks: Pairs,
+    pub(super) changes: changes::Changes,
+    registration: Option<(f64, f64)>,
+    elb_created: BTreeMap<String, (String, String)>,
     tokens: Pairs,
     clock: Timeline,
 }
@@ -129,6 +134,9 @@ impl<'a> Check<'a> {
             ids: Pairs::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
+            changes: changes::Changes::default(),
+            registration: None,
+            elb_created: BTreeMap::new(),
             tokens: Pairs::default(),
             clock: Timeline::default(),
         }
@@ -552,6 +560,35 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if reply.status == e.status
+            && (op.starts_with("ec2:") || op.starts_with("elasticloadbalancing:"))
+        {
+            return self.routing_xml(
+                &path,
+                op,
+                reply.status,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
+        }
+        if reply.status == e.status
+            && (200..300).contains(&reply.status)
+            && matches!(
+                op,
+                "route53:CreateHostedZone"
+                    | "route53:DeleteHostedZone"
+                    | "route53:ChangeResourceRecordSets"
+                    | "route53:GetChange"
+            )
+            && !self.changes.xml(
+                op,
+                &e.target,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            )?
+        {
+            self.diff(&format!("{path}/ChangeInfo/SubmittedAt"));
+        }
         if expected == actual {
             return Ok(());
         }

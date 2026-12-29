@@ -103,7 +103,15 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
+            "ssm"
+                | "s3"
+                | "iam"
+                | "dynamodb"
+                | "acm"
+                | "acm-pca"
+                | "route53"
+                | "elasticloadbalancing"
+                | "ec2"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -158,6 +166,58 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
+        "elasticloadbalancing" | "ec2" => {
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected Query target"
+            );
+            let body = text(&e.request.body)?;
+            let version = if service == "ec2" {
+                "Version=2016-11-15"
+            } else {
+                "Version=2015-12-01"
+            };
+            ensure!(
+                body.split('&')
+                    .filter(|v| v.starts_with("Version="))
+                    .eq([version]),
+                "unexpected Query version"
+            );
+            let mut actions = body.split('&').filter_map(|v| v.strip_prefix("Action="));
+            let op = actions.next().context("missing Query Action")?;
+            ensure!(
+                actions.next().is_none()
+                    && matches!(
+                        (service, op),
+                        (
+                            "ec2",
+                            "CreateVpc"
+                                | "CreateSubnet"
+                                | "CreateSecurityGroup"
+                                | "DeleteVpc"
+                                | "DeleteSubnet"
+                                | "DeleteSecurityGroup"
+                        ) | (
+                            "elasticloadbalancing",
+                            "CreateLoadBalancer"
+                                | "DeleteLoadBalancer"
+                                | "DescribeLoadBalancers"
+                                | "CreateListener"
+                                | "DescribeListeners"
+                                | "DeleteListener"
+                                | "CreateTargetGroup"
+                                | "ModifyTargetGroup"
+                                | "DescribeTargetGroups"
+                                | "DeleteTargetGroup"
+                                | "RegisterTargets"
+                                | "DeregisterTargets"
+                                | "DescribeTargetHealth"
+                        )
+                    ),
+                "unregistered Query action"
+            );
+            op
+        }
         "iam" => text(&e.request.body)?
             .split('&')
             .find_map(|v| v.strip_prefix("Action="))
@@ -208,6 +268,13 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             _ => bail!("unsupported S3 fixture operation"),
         },
         "route53" => match method {
+            "GET" if path == "/2013-04-01/hostedzone" => "ListHostedZones",
+            "GET" if path == "/2013-04-01/testdnsanswer" => "TestDNSAnswer",
+            "GET" if path.starts_with("/2013-04-01/change/") => "GetChange",
+            "GET" if path.starts_with("/2013-04-01/hostedzone/") && path.ends_with("/rrset") => {
+                "ListResourceRecordSets"
+            }
+            "GET" if path.starts_with("/2013-04-01/hostedzone/") => "GetHostedZone",
             "POST" if path.ends_with("/hostedzone") => "CreateHostedZone",
             "POST" if path.ends_with("/rrset/") => "ChangeResourceRecordSets",
             "DELETE" => "DeleteHostedZone",

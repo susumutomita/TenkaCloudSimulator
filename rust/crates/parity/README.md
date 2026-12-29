@@ -288,6 +288,21 @@ python3 -m pip install --no-deps --target "$TENKA_NEWER_MODELS" \
 ```
 
 
+#### S2-13 の Route 53 と ELB の比較
+
+`compare --unit S2-13` は `routing.py` で独立した 2 チームを起動し、
+Route 53 の 8 操作と ELB v2 の 13 操作を SDK から実行する。
+各操作の権限拒否も記録する。ELB には EC2 API で作った VPC、
+サブネット 2 個とセキュリティグループを使う。登録先の ALB には
+固定応答のリスナーを設定し、対象グループは上流のリスナーに接続しない。
+再起動後に DNS 応答と登録状態を読み、資源を削除する。
+
+作成応答で対応づけた ID から VPC の関連 ID と ALB の DNS 名を両側で
+計算する。生成 ID を含む主キー順に合わせるため、配置参照と ACL 関連付けの
+2 表では記録側のキーを変換して並べ、保存 JSON の SubnetZones も変換後の
+キー順で比較する。対象の初回確認予定秒は登録時の HTTP Date と照合する。
+補助の EC2 操作は S2-13 の操作数には含めない。
+
 ### 証拠の入力
 
 既定の入力は `rust/parity/results/`。完了フラグは保存しない。

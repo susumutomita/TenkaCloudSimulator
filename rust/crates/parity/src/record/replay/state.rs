@@ -66,6 +66,31 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         if a.rows.len() != b.rows.len() {
             check.diff(&format!("{path}/row-count"))
         }
+        // WITHOUT ROWID scans follow the primary key, which contains the
+        // random subnet ID. Preserve every row and compare in mapped key order.
+        if t.table == "aws_elb_placement_refs" && !a.rows.is_empty() {
+            ensure!(
+                t.columns == ["alb", "region", "resource_id"],
+                "ELB placement schema changed"
+            );
+            a.rows.sort_by_cached_key(|r| {
+                (
+                    check.replace(&r[0].to_string()),
+                    check.replace(&r[2].to_string()),
+                )
+            });
+            check.note("mapped-primary-key", &path);
+        }
+        if t.table == "aws_ec2_native_acl_associations" && !a.rows.is_empty() {
+            ensure!(
+                t.columns
+                    .starts_with(&["region".to_owned(), "subnet_id".to_owned()]),
+                "EC2 association schema changed"
+            );
+            a.rows
+                .sort_by_cached_key(|r| (r[0].to_string(), check.replace(&r[1].to_string())));
+            check.note("mapped-primary-key", &path);
+        }
         // The Route 53 store inserts a Go map. Only this unordered set is
         // sorted, by the actual (zone, name, type) primary key.
         if t.table == "aws_route53_records" {
@@ -88,8 +113,51 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         }
         for (row, (a, b)) in a.rows.into_iter().zip(b.rows).enumerate() {
             check.report.state_rows += 1;
+            if t.table == "aws_route53_changes" {
+                ensure!(
+                    t.columns == ["id", "document"],
+                    "Route 53 change schema changed"
+                );
+                if !check.changes.saved(&a, &b)? {
+                    check.diff(&format!("{path}/{row}/document/SubmittedAt"));
+                }
+            }
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
-                if x != y {
+                if matches!(
+                    t.table.as_str(),
+                    "aws_elb_target_groups" | "aws_elb_load_balancers"
+                ) && name == "document"
+                {
+                    check.routing_document(
+                        &format!("{path}/{row}/{name}"),
+                        x["text"].as_str().context("ELB document")?,
+                        y["text"].as_str().context("ELB document")?,
+                    )?;
+                } else if t.table == "aws_elb_targets" && name == "due" {
+                    check.registration_due(
+                        &format!("{path}/{row}/{name}"),
+                        x["integer"].as_i64().context("ELB due")?,
+                        y["integer"].as_i64().context("ELB due")?,
+                    )?;
+                } else if (t.table.starts_with("aws_elb_")
+                    || matches!(
+                        t.table.as_str(),
+                        "aws_ec2_network_resources"
+                            | "aws_ec2_native_security_groups"
+                            | "aws_ec2_native_acl_defaults"
+                            | "aws_ec2_native_acl_associations"
+                    ))
+                    && let Some(raw) = x["text"].as_str()
+                {
+                    // These columns can only reference IDs already witnessed in
+                    // Create replies. Never admit a new binding from the DB.
+                    let field = format!("{path}/{row}/{name}");
+                    if y["text"].as_str() != Some(check.replace(raw).as_str()) {
+                        check.diff(&field);
+                    } else if x != y {
+                        check.note("bound-routing", &field);
+                    }
+                } else if x != y {
                     cell(check, &t.table, name, &format!("{path}/{row}/{name}"), x, y)?
                 }
             }
