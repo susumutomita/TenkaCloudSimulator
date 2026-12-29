@@ -55,6 +55,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             }
             super::origin::KIND => super::origin::permissions(policy, r, deleting)?,
             k if super::elb::kind(k) => super::elb::permissions(policy, record, r, deleting)?,
+            super::ecs::KIND => super::ecs::permissions(policy, record, r, deleting)?,
             k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
             vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
             k if vpc::member(k) => {
@@ -117,6 +118,11 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if r.kind == super::ecs::KIND {
+            super::ecs::create(tx, host, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
@@ -354,6 +360,11 @@ pub(super) fn remove_native(
             super::origin::KIND => super::origin::remove(tx, r)?,
             k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
+            super::ecs::KIND if r.retain => {
+                events::append(tx, host, stack, Some(r), "DELETE_SKIPPED", "")?;
+                continue;
+            }
+            super::ecs::KIND => super::ecs::remove(tx, host, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
             #[cfg(all(not(target_family = "wasm"), feature = "python"))]
@@ -397,7 +408,11 @@ pub(super) fn remove_native(
         if super::api::kind(&r.kind) {
             continue;
         }
-        if super::waf::kind(&r.kind) || r.custom.is_some() || r.native_iam.is_some() {
+        if r.kind == super::ecs::KIND
+            || super::waf::kind(&r.kind)
+            || r.custom.is_some()
+            || r.native_iam.is_some()
+        {
             continue;
         }
         if super::elb::kind(&r.kind) {

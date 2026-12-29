@@ -79,6 +79,8 @@ fn bind(values: &mut Values, fields: &Form) -> Result<()> {
 }
 
 fn provision(
+    tx: &Transaction<'_>,
+    policy: &Snapshot,
     host: &dyn Host,
     record: &mut Record,
     template: &Object,
@@ -91,6 +93,7 @@ fn provision(
         .find(|cap| capabilities.split(' ').any(|v| v == *cap))
         .unwrap_or_default();
     let mut declared = Vec::new();
+    let mut revisions = Default::default();
     let plan = plan::Plan::prepare(template, &values.refs)?;
     let empty = Object::new();
     for key in &plan.order {
@@ -110,6 +113,20 @@ fn provision(
         let mut native_iam = None;
         let mut waf_ref = None;
         let physical = match kind {
+            super::ecs::KIND => {
+                let arn = super::ecs::compile(
+                    tx,
+                    policy,
+                    record,
+                    &properties,
+                    plan.enabled[key],
+                    &mut revisions,
+                )?;
+                values
+                    .attrs
+                    .insert(format!("{key}.TaskDefinitionArn"), arn.clone());
+                arn
+            }
             super::vpc::KIND => super::vpc::compile(record, key, &properties, &mut values.attrs)?,
             k if super::vpc::member(k) => {
                 super::vpc::compile_child(record, key, k, &properties, &mut values.attrs)?
@@ -200,6 +217,9 @@ fn provision(
             kind: kind.into(),
             physical_id: physical,
             properties,
+            retain: entry
+                .get("DeletionPolicy")
+                .is_some_and(|v| v.text() == "Retain"),
             native_iam,
             ..Default::default()
         };
@@ -322,7 +342,15 @@ pub(super) fn create(
         resolved_parameters: resolved,
         ..Default::default()
     };
-    provision(host, &mut record, &t, &mut values, &input.capabilities)?;
+    provision(
+        tx,
+        policy,
+        host,
+        &mut record,
+        &t,
+        &mut values,
+        &input.capabilities,
+    )?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
     crate::roles::cfn::admit(tx, &mut record)?;
     permissions(policy, &record, false)?;

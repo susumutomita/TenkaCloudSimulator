@@ -22222,3 +22222,42 @@ for _vpc_origin in (
             'rust/crates/rules/src/cfn.rs',
             'rust/crates/rules/src/cfn/origin.rs',
         })
+
+# CloudFormation ECS task definitions.
+for _cfn_tasks in (
+    'AWSServiceRouting',
+    'CFNConditionAdmission',
+    'CFNConditionMemoDepth',
+    'CFNCustomResourceStack',
+    'CFNEventHistory',
+    'CFNFinalCleanupACK',
+    'CFNNativeIAMTransaction',
+    'CFNParameterRuleAdmission',
+    'CFNParameterSnapshot',
+    'CFNPhysicalResourceACK',
+    'CFNWAFBinding',
+    'CanonicalVMComposition',
+    'EC2InternetGatewayInventoryPages',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2RouteTableInventoryPages',
+    'ECSTaskRevisionLifecycle',
+    'IAMBuiltinPinTransaction',
+    'IAMConditionEvaluation',
+    'SSMInventorySnapshots',
+    'STSSessionLifecycle',
+    'StackOwnership',
+    'VpcOriginReferenceLifecycle',
+):
+    if _cfn_tasks in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_cfn_tasks].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/ecs.rs',
+            'rust/crates/aws/src/cfn/ecs/input.rs',
+            'rust/crates/aws/src/cfn/ecs/tests.rs',
+            'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/rules/src/policy.rs',
+            'rust/crates/rules/src/policy/validate.rs',
+        })

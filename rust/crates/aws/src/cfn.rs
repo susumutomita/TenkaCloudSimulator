@@ -9,6 +9,7 @@ mod custom;
 pub(crate) mod custom_s3;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod driver;
+mod ecs;
 mod elb;
 mod events;
 mod iam;
@@ -329,7 +330,6 @@ pub fn capabilities() -> serde_json::Value {
         .retain(|kind| {
             let k = kind.as_str().expect("resource type");
             match k {
-                "AWS::ECS::TaskDefinition" => false,
                 k if k.starts_with("AWS::Lambda::") || k.starts_with("AWS::ApiGateway::") => {
                     cfg!(all(feature = "python", not(target_family = "wasm")))
                 }
@@ -347,6 +347,7 @@ fn advertised_stack_resources_follow_the_runtime() {
     assert_eq!(caps["operations"].as_array().unwrap().len(), 6);
     assert!(kinds.iter().any(|v| v == "AWS::SSM::Parameter"));
     assert!(kinds.iter().any(|v| v == "AWS::CloudFront::VpcOrigin"));
+    assert!(kinds.iter().any(|v| v == "AWS::ECS::TaskDefinition"));
     for k in [
         "AWS::Lambda::Function",
         "AWS::Lambda::Permission",
