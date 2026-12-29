@@ -24,9 +24,31 @@ fn resources<S: Serializer>(values: &[Resource], s: S) -> std::result::Result<S:
     }
 }
 
+// Go encodes the generation marker as a struct in declaration order.
+fn native<S: Serializer>(marker: &Option<Value>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let Some(m) = marker else {
+        return s.serialize_none();
+    };
+    let mut map = s.serialize_map(None)?;
+    for name in [
+        "Generation",
+        "RoleName",
+        "RoleID",
+        "MetadataHash",
+        "StateHash",
+    ] {
+        let text = m[name].as_str().unwrap_or_default();
+        if name == "Generation" || !text.is_empty() {
+            map.serialize_entry(name, text)?;
+        }
+    }
+    map.end()
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
-pub(super) struct Resource {
+pub(crate) struct Resource {
     #[serde(rename = "LogicalID")]
     pub logical_id: String,
     #[serde(rename = "Type")]
@@ -36,7 +58,11 @@ pub(super) struct Resource {
     pub properties: Value,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub retain: bool,
-    #[serde(rename = "NativeIAM", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "native",
+        rename = "NativeIAM",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub native_iam: Option<Value>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub state_hash: String,
@@ -53,7 +79,7 @@ pub(super) struct Resource {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
-pub(super) struct Record {
+pub(crate) struct Record {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub status: String,
     pub client_token: String,

@@ -4,7 +4,7 @@ use super::{Error, Result, Role, document, failure, get, read, rules};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, clock, id, policy::Policy};
-mod managed;
+pub(super) mod managed;
 pub(super) mod policies;
 
 pub(super) fn one(count: usize) -> Result<()> {
@@ -62,6 +62,18 @@ pub(super) fn create(
     description: &str,
     duration: i64,
 ) -> Result<Role> {
+    create_for_stack(tx, host, name, trust, description, duration, "")
+}
+
+pub(super) fn create_for_stack(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    name: &str,
+    trust: &str,
+    description: &str,
+    duration: i64,
+    stack_id: &str,
+) -> Result<Role> {
     document::trust(trust)?;
     let random = id::random_hex::<16>(host).map_err(|_| failure())?;
     let existing = tx
@@ -86,9 +98,9 @@ pub(super) fn create(
             .prepare(
                 "SELECT 1
                  FROM aws_cfn_ownership
-                 WHERE kind='AWS::IAM::Role' AND lower(physical_id)=lower(?) AND stack_id<>''",
+                 WHERE kind='AWS::IAM::Role' AND lower(physical_id)=lower(?) AND stack_id<>?",
             )?
-            .exists([name])?
+            .exists((name, stack_id))?
     {
         return Err(rules::Error::new(
             "EntityAlreadyExists",

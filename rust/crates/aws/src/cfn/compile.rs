@@ -83,7 +83,14 @@ fn provision(
     record: &mut Record,
     template: &Object,
     values: &mut Values,
+    capabilities: &str,
 ) -> Result<()> {
+    use super::{iam, iam_compile};
+    let capability = ["CAPABILITY_NAMED_IAM", "CAPABILITY_IAM"]
+        .into_iter()
+        .find(|cap| capabilities.split(' ').any(|v| v == *cap))
+        .unwrap_or_default();
+    let mut declared = Vec::new();
     let plan = plan::Plan::prepare(template, &values.refs)?;
     let empty = Object::new();
     for key in &plan.order {
@@ -94,7 +101,17 @@ fn provision(
             return Err(Error::validation("Resource Properties must be an object."));
         }
         let p = props.object().unwrap_or(&empty);
+        let properties = json(&props);
+        let mut native_iam = None;
         let physical = match kind {
+            iam::ROLE | iam::PROFILE | iam::POLICY => {
+                let (name, marker) =
+                    iam_compile::resource(record, key, kind, capability, &properties)?;
+                native_iam = marker;
+                let (field, arn) = iam::attribute(kind, &name);
+                values.attrs.insert(format!("{key}.{field}"), arn);
+                name
+            }
             "AWS::SSM::Parameter" => {
                 let hash = digest_text(format!("{}\0{key}", record.id).as_bytes());
                 let generated = format!("CFN-{key}-{}", &hash[..12]);
@@ -119,16 +136,22 @@ fn provision(
             }
         };
         values.refs.insert(key.clone(), physical.clone());
+        let resource = Resource {
+            logical_id: key.clone(),
+            kind: kind.into(),
+            physical_id: physical,
+            properties,
+            native_iam,
+            ..Default::default()
+        };
+        if kind == iam::ROLE {
+            declared.push(resource.clone());
+        }
         if plan.enabled[key] {
-            record.resources.push(Resource {
-                logical_id: key.clone(),
-                kind: kind.into(),
-                physical_id: physical,
-                properties: json(&props),
-                ..Default::default()
-            });
+            record.resources.push(resource);
         }
     }
+    iam_compile::roles(record, declared, capability)?;
     record.outputs = plan.outputs(
         template
             .get("Outputs")
@@ -226,9 +249,10 @@ pub(super) fn create(
         resolved_parameters: resolved,
         ..Default::default()
     };
-    provision(host, &mut record, &t, &mut values)?;
+    provision(host, &mut record, &t, &mut values, &input.capabilities)?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
+    crate::roles::cfn::admit(tx, &mut record)?;
     permissions(policy, &record, false)?;
-    super::store::insert(tx, host, &record)?;
+    super::store::insert(tx, host, &mut record)?;
     Ok(reply(&record.id))
 }

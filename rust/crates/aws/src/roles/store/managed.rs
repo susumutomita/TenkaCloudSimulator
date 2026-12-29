@@ -8,7 +8,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 const PINS: &[Pin] = include!(concat!(env!("OUT_DIR"), "/iam_pins.rs"));
 
 #[derive(PartialEq)]
-pub(super) struct Reference {
+pub(in crate::roles) struct Reference {
     pub key: String,
     pub id: String,
     pub document: String,
@@ -123,7 +123,7 @@ pub(super) fn load(tx: &Transaction<'_>, arn: &str) -> Result<Reference> {
     })
 }
 
-pub(super) fn attached(tx: &Transaction<'_>, role: &Role) -> Result<Vec<Reference>> {
+pub(in crate::roles) fn attached(tx: &Transaction<'_>, role: &Role) -> Result<Vec<Reference>> {
     let mut query = tx.prepare(
         "SELECT role_id,policy_name,policy_id
          FROM aws_iam_role_managed_policies

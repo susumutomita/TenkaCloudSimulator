@@ -728,7 +728,21 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/cfn/pattern.rs",
         "rust/crates/rules/src/aws/base64.rs",
-        "rust/crates/rules/src/aws.rs"
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -909,7 +923,20 @@
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/query.rs",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/cfn/records.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -3518,7 +3545,20 @@
         "rust/crates/rules/src/roles/policy_store.rs",
         "rust/crates/aws/src/roles/store/policies.rs",
         "rust/crates/aws/src/roles/store/policies/attachments.rs",
-        "rust/crates/aws/src/roles/store/policies/tests.rs"
+        "rust/crates/aws/src/roles/store/policies/tests.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/cfn/records.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs"
       ],
       "mutants": [
         {
@@ -6295,7 +6335,21 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/cfn/pattern.rs",
         "rust/crates/rules/src/aws/base64.rs",
-        "rust/crates/rules/src/aws.rs"
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -6544,7 +6598,21 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/cfn/pattern.rs",
         "rust/crates/rules/src/aws/base64.rs",
-        "rust/crates/rules/src/aws.rs"
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -10160,7 +10228,19 @@
         "rust/crates/aws/src/roles/xml.rs",
         "rust/crates/aws/src/roles/profiles.rs",
         "rust/crates/aws/src/roles/profiles/state.rs",
-        "rust/crates/rules/src/roles/profiles.rs"
+        "rust/crates/rules/src/roles/profiles.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/cfn/records.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -10715,7 +10795,21 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/cfn/pattern.rs",
         "rust/crates/rules/src/aws/base64.rs",
-        "rust/crates/rules/src/aws.rs"
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {
@@ -10953,7 +11047,20 @@
         "rust/crates/rules/src/roles/policy_store.rs",
         "rust/crates/aws/src/roles/store/policies.rs",
         "rust/crates/aws/src/roles/store/policies/attachments.rs",
-        "rust/crates/aws/src/roles/store/policies/tests.rs"
+        "rust/crates/aws/src/roles/store/policies/tests.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/cfn/records.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs"
       ],
       "mutants": [
         {
@@ -18891,7 +18998,25 @@
         "rust/crates/rules/src/sdk/s3.rs",
         "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
-        "rust/crates/simulator/src/access.rs"
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/iam.rs",
+        "rust/crates/aws/src/cfn/iam_compile.rs",
+        "rust/crates/aws/src/cfn/iam_compile/role.rs",
+        "rust/crates/aws/src/cfn/iam_compile/tests.rs",
+        "rust/crates/aws/src/cfn/records.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/cfn.rs",
+        "rust/crates/aws/src/roles/cfn/fingerprint.rs",
+        "rust/crates/aws/src/roles/cfn/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/store/policies.rs"
       ],
       "mutants": [
         {

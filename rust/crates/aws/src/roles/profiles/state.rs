@@ -6,7 +6,7 @@ fn check(ok: bool) -> Result<()> {
     ok.then_some(()).ok_or_else(failure)
 }
 
-pub(super) fn native(role: &Role) -> Result<()> {
+pub(in crate::roles) fn native(role: &Role) -> Result<()> {
     check(
         rules::role_name(&role.name)
             && rules::generation(&role.id, "AROA")
@@ -15,7 +15,7 @@ pub(super) fn native(role: &Role) -> Result<()> {
     )
 }
 
-pub(super) fn read(tx: &Transaction<'_>, name: &str) -> Result<Option<Profile>> {
+pub(in crate::roles) fn read(tx: &Transaction<'_>, name: &str) -> Result<Option<Profile>> {
     let Some((name, id, created, deleted)) = tx
         .query_row(
             "SELECT name, profile_id, created, deleted FROM aws_iam_instance_profiles WHERE name=?",
@@ -63,14 +63,24 @@ fn table(tx: &Transaction<'_>, name: &str) -> Result<bool> {
         .exists([name])?)
 }
 
-pub(super) fn create(
+pub(in crate::roles) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
     name: &str,
     old: Option<&Profile>,
 ) -> Result<Profile> {
+    create_for_stack(tx, host, name, old, "")
+}
+
+pub(in crate::roles) fn create_for_stack(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    name: &str,
+    old: Option<&Profile>,
+    stack_id: &str,
+) -> Result<Profile> {
     let random = id::random_hex::<16>(host).map_err(|_| failure())?;
-    if table(tx,"aws_cfn_ownership")? && tx.prepare("SELECT 1 FROM aws_cfn_ownership WHERE kind='AWS::IAM::InstanceProfile' AND lower(physical_id)=lower(?) AND stack_id<>''")?.exists([name])?{
+    if table(tx,"aws_cfn_ownership")? && tx.prepare("SELECT 1 FROM aws_cfn_ownership WHERE kind='AWS::IAM::InstanceProfile' AND lower(physical_id)=lower(?) AND stack_id<>?")?.exists((name,stack_id))?{
  return Err(rules::Error::new("EntityAlreadyExists","The IAM name is reserved by a stack, including drifted resources.").into());
  }
     if old.is_some_and(|p| !p.deleted) {
@@ -116,7 +126,7 @@ fn unattached(tx: &Transaction<'_>, p: &Profile) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn change(
+pub(in crate::roles) fn change(
     tx: &Transaction<'_>,
     mut p: Profile,
     action: &str,

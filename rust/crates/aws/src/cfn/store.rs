@@ -1,6 +1,6 @@
 //! Commit native resources, ownership and events together.
 use super::{
-    Error, Result, events, internal,
+    Error, Result, events, iam, internal,
     query::{Form, get},
     records::{self, Record, Resource},
     s3,
@@ -23,6 +23,7 @@ pub(super) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Resu
 pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) -> Result<()> {
     for r in &record.resources {
         match r.kind.as_str() {
+            iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
                 for op in s3::actions(r, deleting) {
@@ -43,8 +44,13 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
     }
     Ok(())
 }
-fn namespace<'a>(stack: &'a Record, r: &Resource) -> &'a str {
-    if r.kind == BUCKET { "" } else { &stack.region }
+pub(super) fn namespace<'a>(stack: &'a Record, r: &Resource) -> &'a str {
+    match r.kind.as_str() {
+        BUCKET | iam::ROLE => "",
+        iam::PROFILE => "iam-instance-profile",
+        iam::POLICY => "iam-managed-policy",
+        _ => &stack.region,
+    }
 }
 fn conflict(e: rusqlite::Error, message: &str) -> Error {
     if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
@@ -54,17 +60,34 @@ fn conflict(e: rusqlite::Error, message: &str) -> Error {
     }
 }
 
-pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &Record) -> Result<()> {
+pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<()> {
     records::insert(tx, stack)?;
     events::begin(tx, stack)?;
     events::append(tx, host, stack, None, "CREATE_IN_PROGRESS", "")?;
-    for r in &stack.resources {
+    for index in 0..stack.resources.len() {
+        let r = &stack.resources[index];
         events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        if r.native_iam.is_some() {
+            iam::claim(tx, stack, r)?;
+            crate::roles::cfn::create(tx, host, &stack.id, &mut stack.resources[index])?;
+            events::append(
+                tx,
+                host,
+                stack,
+                Some(&stack.resources[index]),
+                "CREATE_COMPLETE",
+                "",
+            )?;
+            continue;
+        }
         let (sql, limit) = if r.kind == BUCKET {
             (
                 "SELECT count(*) FROM buckets",
                 tenka_sim_rules::store::MAX_BUCKETS,
             )
+        } else if r.kind == iam::ROLE {
+            iam::check_legacy(tx, &r.physical_id)?;
+            ("SELECT count(*) FROM identity_policies", 1000)
         } else {
             ("SELECT count(*) FROM aws_ssm_parameters", 1000)
         };
@@ -86,6 +109,18 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &Record) -> R
         })?;
         const REFUSAL: &str = "A resource already exists or its creation was rejected.";
         match r.kind.as_str() {
+            iam::ROLE => {
+                tx.execute(
+                    "INSERT INTO identity_policies VALUES(?,?)",
+                    params![
+                        r.physical_id,
+                        r.properties["SimulatorPolicy"]
+                            .as_str()
+                            .ok_or_else(internal)?
+                    ],
+                )
+                .map_err(|e| conflict(e, REFUSAL))?;
+            }
             PARAM => {
                 let field = |key: &str| {
                     r.properties
@@ -118,7 +153,14 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &Record) -> R
         }
         events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
     }
-    events::finish(tx, host, stack, false)
+    let document = crate::parameters::wire::encode(stack);
+    tx.execute(
+        "UPDATE aws_cfn_stacks SET document=? WHERE id=?",
+        params![document, stack.id],
+    )?;
+    events::finish(tx, host, stack, false)?;
+    crate::roles::cfn::check(tx, stack, "created")?;
+    iam::acknowledge(tx, stack, &document)
 }
 
 pub(super) fn delete(
@@ -152,6 +194,7 @@ pub(super) fn delete(
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
+    crate::roles::cfn::check(tx, stack, "before-delete")?;
     for r in stack.resources.iter().rev() {
         events::append(tx, host, stack, Some(r), "DELETE_IN_PROGRESS", "")?;
         let owned:i64=tx.query_row("SELECT count(*) FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=? AND stack_id=?",params![namespace(stack,r),r.kind,r.physical_id,stack.id],|r|r.get(0))?;
@@ -161,6 +204,8 @@ pub(super) fn delete(
             ));
         }
         match r.kind.as_str() {
+            _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
+            iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
                 tx.execute(
@@ -180,8 +225,22 @@ pub(super) fn delete(
         return Err(internal());
     }
     events::finish(tx, host, stack, true)?;
+    let remaining:i64=tx.query_row("SELECT (SELECT count(*) FROM aws_cfn_stacks WHERE id=?)+(SELECT count(*) FROM aws_cfn_ownership WHERE stack_id=?)",[&stack.id,&stack.id],|row|row.get(0))?;
+    if remaining != 0 {
+        return Err(internal());
+    }
+    crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
-        let remaining: i64 = if r.kind == BUCKET {
+        if r.native_iam.is_some() {
+            continue;
+        }
+        let remaining: i64 = if r.kind == iam::ROLE {
+            tx.query_row(
+                "SELECT count(*) FROM identity_policies WHERE name=?",
+                [&r.physical_id],
+                |row| row.get(0),
+            )?
+        } else if r.kind == BUCKET {
             tx.query_row(
                 "SELECT count(*) FROM buckets WHERE name=?",
                 [&r.physical_id],
