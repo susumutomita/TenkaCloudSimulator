@@ -221,6 +221,8 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_ssm_key(key))
         .map_err(anyhow::Error::msg)?,
     );
+    // The SDK endpoint file is observable before the startup line.
+    let stop = shutdown()?;
     let profile = opts
         .get("aws-sdk-dir")
         .filter(|dir| !dir.is_empty())
@@ -233,7 +235,6 @@ pub async fn run(opts: Options) -> Result<()> {
         })
         .transpose()?;
     let scheme = if profile.is_some() { "https" } else { "http" };
-    let stop = shutdown()?;
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
