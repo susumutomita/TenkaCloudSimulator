@@ -36,6 +36,8 @@ fn adapter_lifecycle_through_dispatch() {
             &req,
             "rid",
             &mut Tables {
+                quota: None,
+                objects: None,
                 db: &db,
                 account: "000000000000",
                 now: OffsetDateTime::UNIX_EPOCH,
@@ -127,6 +129,8 @@ fn foreign_account_precedes_provider_and_iam_checks() {
         &req,
         "rid",
         &mut Tables {
+            quota: None,
+            objects: None,
             db: &store::testing::db(),
             account: "000000000000",
             now: OffsetDateTime::UNIX_EPOCH,
@@ -160,6 +164,8 @@ fn terminology_put_merges_tags_preserves_creation_and_rejects_bad_file() {
             &req,
             "rid",
             &mut Tables {
+                quota: None,
+                objects: None,
                 db: &db,
                 account: "000000000000",
                 now: OffsetDateTime::from_unix_timestamp(time).unwrap(),

@@ -52,6 +52,8 @@ pub struct Simulator<H> {
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     connections: std::sync::Arc<tenka_sim_aws_catalog::connections::Connections>,
+    #[cfg(feature = "aws")]
+    quotas: std::sync::OnceLock<tenka_sim_aws_catalog::quota::History>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(any(
@@ -210,6 +212,8 @@ impl<H: Host> Simulator<H> {
             simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             connections: Default::default(),
+            #[cfg(feature = "aws")]
+            quotas: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -259,6 +263,8 @@ impl<H: Host> Simulator<H> {
             simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             connections: Default::default(),
+            #[cfg(feature = "aws")]
+            quotas: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -880,10 +886,16 @@ impl<H: Host> Simulator<H> {
                         let actor = actor.clone();
                         let mut request = request;
                         request.extensions_mut().insert(self.connections.clone());
-                        super::catalog::handle(&db, &self.host, &actor.selected, request)
-                            .unwrap_or_else(|| {
-                                error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
-                            })
+                        super::catalog::handle(
+                            &db,
+                            &self.host,
+                            &actor.selected,
+                            request,
+                            &self.quotas,
+                        )
+                        .unwrap_or_else(|| {
+                            error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
+                        })
                     } else if actor.console_scope.is_none()
                         && tenka_sim_aws::logs::matches(&request)
                     {

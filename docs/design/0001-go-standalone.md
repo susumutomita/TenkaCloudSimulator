@@ -1,6 +1,6 @@
 # Go単一バイナリの設計
 
-Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections の計 174 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections、B2BI、Service Quotas の計 208 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
 
 運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 

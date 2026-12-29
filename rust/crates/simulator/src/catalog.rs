@@ -66,6 +66,7 @@ pub fn handle(
     host: &dyn Host,
     principal: &str,
     mut request: Request<Vec<u8>>,
+    quotas: &OnceLock<catalog::quota::History>,
 ) -> Option<Response<Vec<u8>>> {
     request.headers_mut().remove("x-simulator-principal");
     let address = request
@@ -95,7 +96,14 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if quotas.get().is_none() {
+        let mut key = [0; 32];
+        host.random(&mut key).ok()?;
+        let _ = quotas.set(catalog::quota::History::new(index(), key));
+    }
     let mut tables = Tables {
+        quota: quotas.get(),
+        objects: Some(&Objects(host)),
         db,
         account: ACCOUNT,
         now,
@@ -134,3 +142,45 @@ pub fn handle(
     };
     Some(router.serve(&request, &id, &mut tables))
 }
+
+struct Objects<'a>(&'a dyn Host);
+use tenka_sim_aws::buckets::catalog as buckets;
+fn object_error(err: buckets::ObjectError) -> Failure {
+    match err {
+        buckets::ObjectError::Refused(message) => catalog::raw::Fault::invalid(message).into(),
+        buckets::ObjectError::Internal => internal(),
+    }
+}
+impl catalog::b2bi::Objects for Objects<'_> {
+    fn read(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        max: i64,
+    ) -> rusqlite::Result<Vec<u8>> {
+        crate::store::read_object_snapshot(tx, region, bucket, key, max)
+    }
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<(), Failure> {
+        buckets::check_bucket(tx, region, bucket).map_err(object_error)
+    }
+    fn write(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        data: &[u8],
+    ) -> Result<(), Failure> {
+        buckets::write_json(tx, self.0, region, bucket, key, data).map_err(object_error)
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests;

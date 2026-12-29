@@ -34,6 +34,8 @@ mod tests;
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
 pub struct Tables<'a> {
+    pub quota: Option<&'a crate::quota::History>,
+    pub objects: Option<&'a dyn crate::b2bi::Objects>,
     pub db: &'a Connection,
     pub account: &'a str,
     pub now: OffsetDateTime,
@@ -43,6 +45,8 @@ pub struct Tables<'a> {
 }
 
 pub const SERVICES: &[&str] = &[
+    "b2bi",
+    "service-quotas",
     "ecr",
     "codeconnections",
     "textract",
@@ -66,6 +70,8 @@ fn registered() -> &'static BTreeSet<String> {
     SITES.get_or_init(|| {
         let mut sites = crate::checks::sites().clone();
         sites.insert(CONNECTION_RECORD.to_owned());
+        sites.insert("b2bi.StartTransformerJob.handle".to_owned());
+        sites.insert("b2bi.GetTransformerJob.handle".to_owned());
         sites
     })
 }
@@ -75,7 +81,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && matches!(
             service.route(name),
             Route::Declared {
-                kind: OperationKind::Table | OperationKind::Hooks,
+                kind: OperationKind::Table | OperationKind::Hooks | OperationKind::Handler,
                 ..
             }
         )
@@ -162,7 +168,16 @@ impl Executor for Tables<'_> {
             owner: None,
             ancestor: None,
         };
-        let result = run(&mut q, &input);
+        let result = match (call.service.definition().model.as_str(), call.name) {
+            ("service-quotas", _) => self
+                .quota
+                .ok_or(Error::Store(store::Error::Invalid("missing quota history")))
+                .and_then(|history| history.serve(&mut q)),
+            ("b2bi", "StartTransformerJob" | "GetTransformerJob") => {
+                crate::b2bi::run(&mut q, self.objects)
+            }
+            _ => run(&mut q, &input),
+        };
         *decision = auth.decision;
         Some(result.map_err(failure))
     }

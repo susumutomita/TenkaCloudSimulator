@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 rusqlite.workspace = true
 sha2 = "0.11"
+hmac = "0.13"
+constant_time_eq = "0.4"
 http = "1"
 base64 = "0.23"
 percent-encoding = "2"

@@ -992,7 +992,20 @@
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/elb/capabilities.json",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws-catalog/src/table.rs",
+        "rust/crates/aws-catalog/src/table/tests.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs"
       ],
       "mutants": [
         {
@@ -8808,7 +8821,14 @@
         "rust/crates/aws-catalog/src/checks/translate.rs",
         "rust/crates/aws-catalog/src/connections.rs",
         "rust/crates/cli/src/startup.rs",
-        "rust/crates/cli/src/startup/connections.rs"
+        "rust/crates/cli/src/startup/connections.rs",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs"
       ],
       "mutants": [
         {
@@ -39716,7 +39736,18 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -40029,7 +40060,18 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -40886,7 +40928,22 @@
         "tools/console/src/main.jsx",
         "tools/console/src/service-quotas.jsx",
         "tools/console/src/service-quotas.mjs",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws-catalog/src/table.rs",
+        "rust/crates/aws-catalog/src/table/tests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -66052,7 +66109,18 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -73879,7 +73947,14 @@
         "rust/crates/aws-catalog/src/table/change.rs",
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/connections.rs",
-        "rust/crates/cli/src/startup/connections.rs"
+        "rust/crates/cli/src/startup/connections.rs",
+        "rust/crates/aws-catalog/src/b2bi.rs",
+        "rust/crates/aws-catalog/src/b2bi/x12.rs",
+        "rust/crates/aws-catalog/src/quota.rs",
+        "rust/crates/aws-catalog/src/quota/page.rs",
+        "rust/crates/aws-catalog/src/quota/requests.rs",
+        "rust/crates/aws/src/buckets/catalog.rs",
+        "rust/crates/simulator/src/catalog/tests.rs"
       ],
       "mutants": [
         {

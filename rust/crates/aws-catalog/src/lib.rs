@@ -14,6 +14,7 @@ pub const SECTORS: &[&str] = &[
 
 pub mod admit;
 pub mod authorize;
+pub mod b2bi;
 mod checks;
 pub mod connections;
 pub mod describe;
@@ -32,6 +33,7 @@ pub mod mutation;
 pub mod prepare;
 pub mod project;
 pub mod query;
+pub mod quota;
 pub mod raw;
 pub mod references;
 pub mod region;

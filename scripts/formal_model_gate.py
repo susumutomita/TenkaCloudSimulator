@@ -23625,3 +23625,32 @@ for _scope in (
             'rust/crates/cli/src/startup/connections.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# B2BI native S3 and regional quota history
+for _scope in (
+    'AWSServiceRouting',
+    'B2BITransformerJob',
+    'CatalogResourceLifecycle',
+    'S3Versions',
+    'ServiceQuotaDiscovery',
+    'ServiceQuotaRequestConsole',
+    'ServiceQuotaRequests',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/src/b2bi.rs',
+            'rust/crates/aws-catalog/src/b2bi/x12.rs',
+            'rust/crates/aws-catalog/src/checks.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/quota.rs',
+            'rust/crates/aws-catalog/src/quota/page.rs',
+            'rust/crates/aws-catalog/src/quota/requests.rs',
+            'rust/crates/aws-catalog/src/table.rs',
+            'rust/crates/aws-catalog/src/table/tests.rs',
+            'rust/crates/aws/src/buckets.rs',
+            'rust/crates/aws/src/buckets/catalog.rs',
+            'rust/crates/simulator/src/catalog.rs',
+            'rust/crates/simulator/src/catalog/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

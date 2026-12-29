@@ -14,6 +14,23 @@ struct Check {
 
 static CHECKS: &[Check] = &[
     Check {
+        sites: &[
+            "b2bi.CreatePartnership.check",
+            "b2bi.UpdatePartnership.check",
+        ],
+        code: Some("ValidationException"),
+        run: |v| {
+            if v.get("capabilities").is_some_and(
+                |caps| !matches!(caps,crate::raw::Raw::Array(items) if !items.is_empty()),
+            ) {
+                return Err(Fault::invalid(
+                    "Specify at least one trading capability for the partnership.",
+                ));
+            }
+            Ok(())
+        },
+    },
+    Check {
         sites: &["amplify.CreateApp.check", "amplify.CreateBranch.check"],
         code: Some("BadRequestException"),
         run: |v| developer::no_basic_auth(v),
