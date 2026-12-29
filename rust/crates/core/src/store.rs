@@ -33,7 +33,6 @@ impl Error {
         Self { code, message }
     }
     const INTERNAL: Self = Self::new("InternalError", "Simulator state operation failed.");
-    const NO_BUCKET: Self = Self::new("NoSuchBucket", "The specified bucket does not exist.");
 }
 
 impl From<rusqlite::Error> for Error {
@@ -94,13 +93,10 @@ fn object_row(row: &Row<'_>) -> rusqlite::Result<Object> {
 }
 
 fn require_bucket(tx: &Transaction<'_>, name: &str) -> Result<()> {
-    if !tx
-        .prepare("SELECT 1 FROM buckets WHERE name=?")?
-        .exists([name])?
-    {
-        return Err(Error::NO_BUCKET);
-    }
-    Ok(())
+    let row = tx
+        .query_row("SELECT 1 FROM buckets WHERE name=?", [name], |_| Ok(()))
+        .optional()?;
+    rules::bucket(row).map_err(Into::into)
 }
 
 /// Borrow the connection for the duration of a request. Closing it while
@@ -175,14 +171,14 @@ impl<'a> Store<'a> {
             return Err(Error::INTERNAL);
         }
         self.transaction(|tx| {
-            let mut bucket = tx
+            let row = tx
                 .query_row(
                     "SELECT name,region,created FROM buckets WHERE name=?",
                     [name],
                     bucket_row,
                 )
-                .optional()?
-                .ok_or(Error::NO_BUCKET)?;
+                .optional()?;
+            let mut bucket = rules::bucket(row)?;
             let mut stmt = tx.prepare(
                 "SELECT key,length(data),etag,modified,content_type
                  FROM objects WHERE bucket=? ORDER BY key",
@@ -269,18 +265,19 @@ impl<'a> Store<'a> {
     pub fn get(&mut self, name: &str, key: &str) -> Result<Object> {
         self.transaction(|tx| {
             require_bucket(tx, name)?;
-            tx.query_row(
-                "SELECT key,length(data),etag,modified,content_type,data
+            let row = tx
+                .query_row(
+                    "SELECT key,length(data),etag,modified,content_type,data
                  FROM objects WHERE bucket=? AND key=?",
-                [name, key],
-                |r| {
-                    let mut object = object_row(r)?;
-                    object.data = Some(r.get(5)?);
-                    Ok(object)
-                },
-            )
-            .optional()?
-            .ok_or(Error::new("NoSuchKey", "The specified key does not exist."))
+                    [name, key],
+                    |r| {
+                        let mut object = object_row(r)?;
+                        object.data = Some(r.get(5)?);
+                        Ok(object)
+                    },
+                )
+                .optional()?;
+            rules::object(row).map_err(Into::into)
         })
     }
 
@@ -384,6 +381,18 @@ mod tests {
         );
         store.foreign_key_check().unwrap();
         assert_eq!(store.get("bucket", "key").unwrap().data.unwrap(), b"winner");
+    }
+
+    #[test]
+    fn missing_bucket_precedes_missing_object() {
+        let mut db = schema::unbound_memory(&Default::default()).unwrap();
+        let mut store = Store::new(&mut db, &Clock);
+        assert_eq!(store.bucket("b").unwrap_err().code, "NoSuchBucket");
+        assert_eq!(store.get("b", "k").unwrap_err().code, "NoSuchBucket");
+        assert_eq!(store.delete("b", "k").unwrap_err().code, "NoSuchBucket");
+        store.create("b", "east").unwrap();
+        assert_eq!(store.get("b", "k").unwrap_err().code, "NoSuchKey");
+        store.delete("b", "k").unwrap();
     }
 
     #[test]

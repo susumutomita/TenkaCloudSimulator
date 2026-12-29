@@ -16,6 +16,17 @@ impl Error {
     }
 }
 
+pub fn bucket<T>(value: Option<T>) -> Result<T, Error> {
+    value.ok_or(Error::new(
+        "NoSuchBucket",
+        "The specified bucket does not exist.",
+    ))
+}
+
+pub fn object<T>(value: Option<T>) -> Result<T, Error> {
+    value.ok_or(Error::new("NoSuchKey", "The specified key does not exist."))
+}
+
 pub fn create(existing: Option<&str>, region: &str) -> Result<(), Error> {
     if let Some(current) = existing {
         return Err(if current == region {

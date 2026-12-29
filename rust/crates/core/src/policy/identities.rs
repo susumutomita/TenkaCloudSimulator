@@ -2,6 +2,18 @@ use super::{ADMINISTRATOR, Decision, Error, Policy, PolicyContext, Result};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use tenka_sim_rules::policy as rules;
 
+impl From<rules::SaveError> for Error {
+    fn from(reason: rules::SaveError) -> Self {
+        match reason {
+            rules::SaveError::Reserved => {
+                Error::Invalid("the simulator administrator is reserved".into())
+            }
+            rules::SaveError::ServiceUnavailable => Error::ServiceUnavailable,
+            rules::SaveError::PreconditionFailed => Error::PreconditionFailed,
+        }
+    }
+}
+
 pub struct Identities<'a> {
     db: &'a mut Connection,
 }
@@ -31,27 +43,25 @@ impl<'a> Identities<'a> {
     }
 
     fn save(&mut self, name: &str, policy: &Policy, create: bool) -> Result<()> {
-        rules::writable(name).map_err(|msg| Error::Invalid(msg.into()))?;
+        rules::writable(name)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let count: i64 =
             tx.query_row("SELECT count(*) FROM identity_policies", [], |r| r.get(0))?;
-        if rules::requires_existing(count)
-            && !tx
+        if rules::requires_existing(count) {
+            let exists = tx
                 .prepare("SELECT 1 FROM identity_policies WHERE name=?")?
-                .exists([name])?
-        {
-            return Err(Error::ServiceUnavailable);
+                .exists([name])?;
+            rules::existing_at_capacity(exists)?;
         }
         let sql = if create {
             "INSERT INTO identity_policies(name,document) VALUES(?,?) ON CONFLICT(name) DO NOTHING"
         } else {
             "INSERT INTO identity_policies(name,document) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET document=excluded.document"
         };
-        if tx.execute(sql, [name, &policy.document()?])? == 0 && create {
-            return Err(Error::PreconditionFailed);
-        }
+        let changed = tx.execute(sql, [name, &policy.document()?])?;
+        rules::saved(create, changed)?;
         tx.commit()?;
         Ok(())
     }
@@ -84,7 +94,7 @@ impl<'a> Identities<'a> {
             .transpose()
     }
     pub fn snapshot(&self, name: &str) -> Result<Snapshot> {
-        let admin = name == ADMINISTRATOR;
+        let admin = rules::is_administrator(name);
         let policy = if admin { None } else { self.policy(name)? };
         Ok(Snapshot { admin, policy })
     }

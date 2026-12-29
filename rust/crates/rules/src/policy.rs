@@ -54,9 +54,21 @@ impl Decision {
 }
 
 pub const PRINCIPAL_LIMIT: i64 = 1000;
-pub fn writable(name: &str) -> Result<(), &'static str> {
-    if name == ADMINISTRATOR {
-        Err("the simulator administrator is reserved")
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SaveError {
+    Reserved,
+    ServiceUnavailable,
+    PreconditionFailed,
+}
+
+pub fn is_administrator(name: &str) -> bool {
+    name == ADMINISTRATOR
+}
+
+pub fn writable(name: &str) -> Result<(), SaveError> {
+    if is_administrator(name) {
+        Err(SaveError::Reserved)
     } else {
         Ok(())
     }
@@ -64,6 +76,19 @@ pub fn writable(name: &str) -> Result<(), &'static str> {
 
 pub fn requires_existing(count: i64) -> bool {
     count >= PRINCIPAL_LIMIT
+}
+
+/// At capacity only an already allocated principal may be written. For
+/// create-only writes the atomic insert still decides whether it conflicts.
+pub fn existing_at_capacity(exists: bool) -> Result<(), SaveError> {
+    exists.then_some(()).ok_or(SaveError::ServiceUnavailable)
+}
+
+pub fn saved(create_only: bool, changed: usize) -> Result<(), SaveError> {
+    if create_only && changed == 0 {
+        return Err(SaveError::PreconditionFailed);
+    }
+    Ok(())
 }
 
 pub fn decision(
