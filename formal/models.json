@@ -7753,7 +7753,12 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/python/src/native.rs",
+        "rust/crates/python/src/native/run.rs",
+        "rust/crates/python/src/package.rs",
+        "rust/crates/python/src/package/server.rs",
+        "rust/crates/python/src/package/tests.rs"
       ],
       "mutants": [
         {
@@ -10410,7 +10415,12 @@
         "test/console/lambda-invoke.test.mjs",
         "test/e2e/lambda_log_tail_console.py",
         "internal/server/web/app.js",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/python/src/exchange.rs",
+        "rust/crates/python/src/native/run.rs",
+        "rust/crates/python/src/package.rs",
+        "rust/crates/python/src/package/server.rs",
+        "rust/crates/python/src/package/tests.rs"
       ],
       "mutants": [
         {
@@ -21841,7 +21851,15 @@
         "internal/aws/guesthttp/guesthttp.go",
         "internal/aws/bridge/http/__init__.py",
         "internal/aws/bridge/http/client.py",
-        "internal/aws/apirouting/response.go"
+        "internal/aws/apirouting/response.go",
+        "rust/crates/python/src/exchange.rs",
+        "rust/crates/python/src/lib.rs",
+        "rust/crates/python/src/native.rs",
+        "rust/crates/python/src/native/run.rs",
+        "rust/crates/python/src/package.rs",
+        "rust/crates/python/src/package/server.rs",
+        "rust/crates/python/src/package/tests.rs",
+        "rust/crates/python/src/wasi.rs"
       ],
       "mutants": [
         {
@@ -21894,7 +21912,10 @@
       ],
       "limits": "Admission and frame-condition abstraction only. Revision identities abstract nonreused generation tokens. ZIP parsing, UTF8, compression, source text, cryptographic token generation, SQL concurrency and browser/CSP behavior require implementation regression tests; not a Go refinement proof.",
       "source_scope": [
-        "internal/aws/lambda_source.go"
+        "internal/aws/lambda_source.go",
+        "rust/crates/python/src/package.rs",
+        "rust/crates/python/src/package/server.rs",
+        "rust/crates/python/src/package/tests.rs"
       ],
       "mutants": [
         {

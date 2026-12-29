@@ -3,6 +3,7 @@
     reason = "Native Wasmtime host threads enforce guest deadlines independently of guest execution."
 )]
 
+pub(crate) mod run;
 use crate::tree::{Files, Tree};
 use crate::wasi::{Guest, Host, Stop};
 use crate::{Python, Response};
@@ -28,6 +29,7 @@ const MAX_BYTES: usize = 256 << 10;
 pub struct Native {
     runtime: Arc<Runtime>,
     prepare: Once,
+    slots: run::Slots,
 }
 
 struct Runtime {
@@ -80,6 +82,20 @@ fn dispatch(
 }
 
 impl Native {
+    fn prepare_library(&self) {
+        self.prepare.call_once(|| {
+            let runtime = self.runtime.clone();
+            // Source files remain available if the optional background work fails.
+            let _ = std::thread::Builder::new()
+                .name("python-library".into())
+                .spawn(move || {
+                    if let Ok(tree) = runtime.compile_library() {
+                        let _ = runtime.cached.set(Arc::new(tree));
+                    }
+                });
+        });
+    }
+
     /// Compiles only the pinned CPython module. User code is always data in its filesystem.
     pub fn new() -> Result<Self> {
         let mut code = Vec::new();
@@ -130,12 +146,13 @@ impl Native {
                 cached: OnceLock::new(),
             }),
             prepare: Once::new(),
+            slots: Default::default(),
         })
     }
 }
 
 impl Runtime {
-    fn execute(&self, host: Host) -> Result<Vec<u8>> {
+    fn start(&self, host: Host) -> Result<(Machine, Result<()>)> {
         let mut store = Store::new(
             &self.engine,
             Machine {
@@ -148,7 +165,7 @@ impl Runtime {
         store.limiter(|m| &mut m.limits);
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback(|ctx| {
-            if Instant::now() >= ctx.data().host.deadline {
+            if ctx.data().host.stopped() || Instant::now() >= ctx.data().host.deadline {
                 wasmtime::bail!("Python deadline exceeded");
             }
             Ok(UpdateDeadline::Continue(1))
@@ -157,7 +174,10 @@ impl Runtime {
         store.data_mut().memory = instance.get_memory(&mut store, "memory");
         let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
         let result = start.call(&mut store, ());
-        let machine = store.into_data();
+        Ok((store.into_data(), result.map_err(Into::into)))
+    }
+    fn execute(&self, host: Host) -> Result<Vec<u8>> {
+        let (machine, result) = self.start(host)?;
         ensure!(
             Instant::now() < machine.host.deadline,
             "Python deadline exceeded"
@@ -219,17 +239,7 @@ impl Python for Native {
         let output = self
             .runtime
             .execute(Host::new(files, BOOTSTRAP, input, deadline, MAX_BYTES));
-        self.prepare.call_once(|| {
-            let runtime = self.runtime.clone();
-            // Source files remain available if the optional background work fails.
-            let _ = std::thread::Builder::new()
-                .name("python-library".into())
-                .spawn(move || {
-                    if let Ok(tree) = runtime.compile_library() {
-                        let _ = runtime.cached.set(Arc::new(tree));
-                    }
-                });
-        });
+        self.prepare_library();
         let output = output?;
         let frame = output
             .split(|b| *b == 0x1e)
@@ -319,6 +329,7 @@ def handler(event, context):
         assert!(next.error);
         assert_eq!(next.payload["errorType"], "ValueError", "{next:?}");
         assert_eq!(next.payload["errorMessage"], "expected");
+        run::verify_bridge(&native)?;
         Ok(())
     }
 }

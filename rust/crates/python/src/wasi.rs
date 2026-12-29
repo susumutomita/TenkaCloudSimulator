@@ -104,7 +104,13 @@ enum Open {
 pub(crate) struct Host {
     input: Vec<u8>,
     pub stdout: Vec<u8>,
-    stderr: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub environment: Vec<String>,
+    pub exchange: Option<crate::exchange::Channel>,
+    pub answer: Option<Duration>,
+    pub answer_timed_out: bool,
+    pub closed: Option<Arc<std::sync::atomic::AtomicBool>>,
+    pub cancelled: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub deadline: Instant,
     start: Instant,
     pub overflow: bool,
@@ -131,6 +137,12 @@ impl Host {
             start: Instant::now(),
             stdout: vec![],
             stderr: vec![],
+            environment: vec![],
+            exchange: None,
+            answer: None,
+            answer_timed_out: false,
+            closed: None,
+            cancelled: None,
             deadline,
             output_limit,
             read: 0,
@@ -141,6 +153,12 @@ impl Host {
                 .map(Some)
                 .into(),
         }
+    }
+    pub fn stopped(&self) -> bool {
+        self.closed
+            .iter()
+            .chain(self.cancelled.iter())
+            .any(|v| v.load(std::sync::atomic::Ordering::Acquire))
     }
     fn now(&self, clock: u32) -> Result<u64, Stop> {
         match clock {
@@ -208,10 +226,10 @@ impl Host {
         Self::sizes(guest, &self.arguments, count, bytes)
     }
     fn environ_get(&mut self, guest: &mut Guest<'_>, table: u64, buffer: u64) -> Answer {
-        Self::strings(guest, &[], table, buffer)
+        Self::strings(guest, &self.environment, table, buffer)
     }
     fn environ_sizes_get(&mut self, guest: &mut Guest<'_>, count: u64, bytes: u64) -> Answer {
-        Self::sizes(guest, &[], count, bytes)
+        Self::sizes(guest, &self.environment, count, bytes)
     }
 
     fn clock_res_get(&mut self, guest: &mut Guest<'_>, _: u32, at: u64) -> Answer {
@@ -345,6 +363,31 @@ impl Host {
         let into = guest.parts(parts, count)?;
         let read = match self.file(file)? {
             Open::Input => {
+                if let Some(answer) = self.answer.take()
+                    && let Some(limit) = Instant::now().checked_add(answer)
+                    && limit < self.deadline
+                {
+                    self.deadline = limit;
+                    self.answer_timed_out = true;
+                }
+                if self.read == self.input.len()
+                    && self.exchange.is_some()
+                    && into.iter().any(|(_, len)| *len > 0)
+                {
+                    if let Some(reply) = self
+                        .exchange
+                        .as_mut()
+                        .and_then(|channel| channel.reply.take())
+                    {
+                        self.input = reply;
+                        self.read = 0;
+                    } else {
+                        while !self.stopped() && Instant::now() < self.deadline {
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                        return refused(BAD_FILE);
+                    }
+                }
                 let count = Self::fill(guest, &into, &self.input[self.read..])?;
                 self.read += count;
                 count
@@ -407,6 +450,15 @@ impl Host {
         for (at, part) in guest.parts(parts, count)? {
             match self.file(file)? {
                 Open::Log | Open::Errors => {
+                    if file == 1
+                        && let Some(channel) = self.exchange.as_mut()
+                    {
+                        if !channel.write(guest.take(at, part)?, &mut self.stdout, self.deadline) {
+                            return refused(TOO_LARGE);
+                        }
+                        written += part as usize;
+                        continue;
+                    }
                     let dest = if file == 1 {
                         &mut self.stdout
                     } else {
@@ -496,10 +548,17 @@ impl Host {
             Some((nanoseconds, user)) if ready == 0 => {
                 guest.write(happened, &[0; 32])?;
                 guest.write(happened, &user)?;
-                std::thread::sleep(
-                    Duration::from_nanos(nanoseconds)
-                        .min(self.deadline.saturating_duration_since(Instant::now())),
-                );
+                let until = Instant::now()
+                    .checked_add(Duration::from_nanos(nanoseconds))
+                    .unwrap_or(self.deadline)
+                    .min(self.deadline);
+                while !self.stopped() {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(left.min(Duration::from_millis(10)));
+                }
                 Ok(())
             }
             _ => Ok(()),
