@@ -508,7 +508,10 @@ name = "tenka-parity"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "clap",
+ "getrandom",
+ "httparse",
  "regex",
  "rusqlite",
  "rustix",
