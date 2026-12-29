@@ -7,7 +7,7 @@ use tenka_sim_guest::{
     lease::{Action, Intent as Acquisition},
 };
 
-fn fixture() -> (Database, Context, Command) {
+pub(super) fn fixture() -> (Database, Context, Command) {
     let db = Arc::new(Mutex::new(Connection::open_in_memory().unwrap()));
     initialize(&db).unwrap();
     db.lock()

@@ -1,6 +1,7 @@
 //! Durable command snapshots. A transaction never crosses a live owner
 //! lookup, guest operation or asynchronous wait.
 mod record;
+pub mod store;
 #[cfg(test)]
 mod tests;
 use super::lease::{self, Database, Lease};

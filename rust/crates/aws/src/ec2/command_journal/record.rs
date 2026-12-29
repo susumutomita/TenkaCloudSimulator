@@ -6,7 +6,7 @@ use std::{
     fmt::Write,
 };
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Authority {
     pub account: String,
@@ -22,7 +22,7 @@ impl Authority {
             && lease::name(&self.deployment)
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Request {
     pub document_name: String,
@@ -66,7 +66,7 @@ pub struct Command {
     pub targets: Vec<Target>,
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',

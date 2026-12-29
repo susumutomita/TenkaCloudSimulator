@@ -12831,7 +12831,10 @@
         "rust/crates/guest/src/battle/instance/commands/worker.rs",
         "rust/crates/guest/src/battle/instance/sessions.rs",
         "rust/crates/guest/src/battle/instance/sessions/channel.rs",
-        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs"
       ],
       "mutants": [
         {
@@ -13256,7 +13259,13 @@
         "rust/crates/guest/src/session/error.rs",
         "rust/crates/guest/src/session/protocol.rs",
         "rust/crates/guest/src/session/tests.rs",
-        "rust/crates/guest/src/session/transport.rs"
+        "rust/crates/guest/src/session/transport.rs",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/store.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs",
+        "rust/crates/aws/src/ec2/command_journal/tests.rs"
       ],
       "mutants": [
         {
@@ -21417,7 +21426,10 @@
         "rust/crates/guest/src/battle/instance/commands/worker.rs",
         "rust/crates/guest/src/battle/instance/sessions.rs",
         "rust/crates/guest/src/battle/instance/sessions/channel.rs",
-        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests.rs",
+        "rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs"
       ],
       "mutants": [
         {
