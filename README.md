@@ -809,6 +809,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
+
 - [Working contract](AGENTS.md), [architecture](docs/design/0001-go-standalone.md),
   [parallel development](docs/contributing/parallel-development.md), [status](docs/development-status.md).
 - [CI and required checks](docs/ci.md), [formal validation](formal/README.md),

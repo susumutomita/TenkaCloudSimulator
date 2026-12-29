@@ -83,5 +83,13 @@ jobs:
         run: |
           uname -sm
           time cargo build --locked --release -p tenkacloud-simulator
+          if [ "$(uname -s)" = Darwin ]; then
+            linked="$(otool -L target/release/tenkacloud-simulator)"
+            echo "$linked"
+            if echo "$linked" | grep -E '/lib(ssl|crypto)([.][0-9]+)*[.]dylib'; then
+              echo "CLI requires external OpenSSL libraries" >&2
+              exit 1
+            fi
+          fi
           wc -c target/release/tenkacloud-simulator
           python3 ../test/ci/starts.py target/release/tenkacloud-simulator
