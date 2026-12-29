@@ -1,5 +1,7 @@
 //! Per-team access authority. The caller checks transport, host, origin and
 //! public assets first. Only the returned actor can authorize provider calls.
+pub(crate) mod handoff;
+
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Mutex;
@@ -22,6 +24,7 @@ type Input = Request<Vec<u8>>;
 pub struct Principal {
     pub authenticated: String,
     pub selected: String,
+    pub console_scope: Option<handoff::Scope>,
 }
 
 impl Principal {
@@ -45,6 +48,36 @@ struct Browser {
 struct Sessions {
     participants: BTreeMap<Key, Session>,
     browsers: BTreeMap<Key, Browser>,
+    pending: BTreeMap<Key, handoff::Binding>,
+    bound: BTreeMap<Key, handoff::Binding>,
+}
+
+impl Sessions {
+    fn prune(&mut self, now: i64) {
+        self.pending.retain(|_, b| now < b.expires);
+        self.bound.retain(|_, b| now < b.expires);
+        self.browsers.retain(|_, b| now < b.session.expires);
+    }
+
+    fn browser_full(&self, old: Option<Key>) -> bool {
+        self.browsers.len() + self.bound.len() >= LIMIT
+            && !old.is_some_and(|key| self.has_browser(&key))
+    }
+
+    fn has_browser(&self, key: &Key) -> bool {
+        self.browsers.contains_key(key) || self.bound.contains_key(key)
+    }
+
+    fn occupied(&self, key: &Key) -> bool {
+        self.has_browser(key)
+            || self.participants.contains_key(key)
+            || self.pending.contains_key(key)
+    }
+
+    fn revoke(&mut self, key: &Key) {
+        self.browsers.remove(key);
+        self.bound.remove(key);
+    }
 }
 
 pub struct Access {
@@ -66,9 +99,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn fresh(host: &dyn Host) -> Option<String> {
-    let mut bytes = [0; 32];
-    host.random(&mut bytes).ok()?;
-    Some(hex(&bytes))
+    tenka_sim_core::id::random_hex::<32>(host).ok()
 }
 
 fn valid_name(name: &str) -> bool {
@@ -163,7 +194,12 @@ fn valid_form(bytes: &[u8]) -> bool {
     })
 }
 
-fn login_token(request: &Input) -> Result<String, (u16, &'static str)> {
+enum Login {
+    Token(String),
+    Handoff(String),
+}
+
+fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
     const INVALID: (u16, &str) = (400, "Invalid sign-in request");
     let query = request.uri().query().unwrap_or_default();
     if !valid_form(query.as_bytes()) {
@@ -182,24 +218,30 @@ fn login_token(request: &Input) -> Result<String, (u16, &'static str)> {
         return Err(INVALID);
     }
     if !mime.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
-        return Ok(String::new());
+        return Ok(Login::Token(String::new()));
     }
     if request.body().len() > MAX_BODY || !valid_form(request.body()) {
         return Err(INVALID);
     }
     let fields: Vec<_> = form_urlencoded::parse(request.body()).collect();
-    if fields.iter().any(|(k, _)| k == "handoff") {
-        return Err(if fields.len() != 1 || !query.is_empty() {
-            (400, "Invalid handoff request")
-        } else {
-            (401, "Invalid or expired handoff")
-        });
+    if let Some((_, code)) = fields.iter().find(|(k, _)| k == "handoff") {
+        if fields.len() != 1 || !query.is_empty() {
+            return Err((400, "Invalid handoff request"));
+        }
+        return Ok(Login::Handoff(code.to_string()));
     }
-    Ok(fields
-        .into_iter()
-        .find(|(k, _)| k == "token")
-        .map(|(_, value)| value.into_owned())
-        .unwrap_or_default())
+    Ok(Login::Token(
+        fields
+            .into_iter()
+            .find(|(k, _)| k == "token")
+            .map(|(_, value)| value.into_owned())
+            .unwrap_or_default(),
+    ))
+}
+
+fn cookie_expiry(millis: i64) -> Option<String> {
+    let format = format_description::parse_strftime_borrowed("%a, %d %b %Y %H:%M:%S GMT").unwrap();
+    timestamp(millis)?.format(&format).ok()
 }
 
 fn timestamp(millis: i64) -> Option<OffsetDateTime> {
@@ -304,7 +346,7 @@ impl Access {
             let Ok(mut state) = self.sessions.lock() else {
                 return internal();
             };
-            state.browsers.remove(&key);
+            state.revoke(&key);
         }
         let mut response = empty(204);
         for suffix in ["", "_terminal"] {
@@ -321,7 +363,8 @@ impl Access {
             return empty(405);
         }
         let token = match login_token(request) {
-            Ok(value) => value,
+            Ok(Login::Token(value)) => value,
+            Ok(Login::Handoff(code)) => return self.redeem(host, request, &code),
             Err((code, message)) => return error(code, message),
         };
         let parent = digest(token.as_bytes());
@@ -348,24 +391,19 @@ impl Access {
         let Some(mut session) = self.credential(&mut state, parent, now) else {
             return error(401, "Invalid or expired access token");
         };
-        state.browsers.retain(|_, b| now < b.session.expires);
-        if state.browsers.len() >= LIMIT && !old.is_some_and(|k| state.browsers.contains_key(&k)) {
+        state.prune(now);
+        if state.browser_full(old) {
             return error(429, "Browser-session limit reached");
         }
-        if key == self.operator
-            || state.browsers.contains_key(&key)
-            || state.participants.contains_key(&key)
-        {
+        if key == self.operator || state.occupied(&key) {
             return internal();
         }
         session.expires = session.expires.min(now.saturating_add(TTL_MS));
-        let format =
-            format_description::parse_strftime_borrowed("%a, %d %b %Y %H:%M:%S GMT").unwrap();
-        let Some(expires) = timestamp(session.expires).and_then(|t| t.format(&format).ok()) else {
+        let Some(expires) = cookie_expiry(session.expires) else {
             return internal();
         };
         if let Some(old) = old {
-            state.browsers.remove(&old);
+            state.revoke(&old);
         }
         state.browsers.insert(key, Browser { session, parent });
         drop(state);
@@ -399,10 +437,7 @@ impl Access {
         if state.participants.len() >= LIMIT {
             return error(429, "Access-session limit reached");
         }
-        if key == self.operator
-            || state.browsers.contains_key(&key)
-            || state.participants.contains_key(&key)
-        {
+        if key == self.operator || state.occupied(&key) {
             return internal();
         }
         let expires = now.saturating_add(TTL_MS);
@@ -432,10 +467,18 @@ impl Access {
             _ => {}
         }
         let now = host.unix_millis();
-        let authenticated = {
+        let signed = self.signed_handoff(request)?;
+        let bound = self.bound_browser(request, now)?;
+        let (authenticated, console_scope) = if let Some(identity) = signed {
+            (identity.name.clone(), None)
+        } else if let Some(binding) = bound {
+            (binding.name, Some(binding.scope))
+        } else {
             let mut state = self.sessions.lock().map_err(|_| internal())?;
-            self.identify(&mut state, request, now)
-                .ok_or_else(|| unauthorized(request))?
+            let name = self
+                .identify(&mut state, request, now)
+                .ok_or_else(|| unauthorized(request))?;
+            (name, None)
         };
         let selected = request
             .headers()
@@ -459,7 +502,11 @@ impl Access {
         let actor = Principal {
             authenticated,
             selected,
+            console_scope,
         };
+        if path == handoff::PATH {
+            return Err(self.issue_handoff(host, request, signed));
+        }
         if path == "/_simulator/v1/access" {
             return Err(if actor.is_operator() {
                 self.issue(host, request)
@@ -553,5 +600,95 @@ mod tests {
         assert_eq!(access.handle(&host, &issue).err().unwrap().status(), 429);
         host.now.set(TTL_MS);
         assert_eq!(access.handle(&host, &issue).err().unwrap().status(), 200);
+    }
+
+    #[test]
+    fn handoffs_are_spent_before_parent_revalidation() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let host = TestHost::default();
+        let access = Access::new(&"o".repeat(64)).unwrap();
+        let live = Arc::new(AtomicBool::new(true));
+        let parent = live.clone();
+        let identity = handoff::VerifiedParticipant {
+            name: "participant".into(),
+            expires: 120_000,
+            inventory_available: false,
+            bind: Arc::new(move |_| {
+                let parent = parent.clone();
+                Some(Arc::new(move |_| parent.load(Ordering::SeqCst)))
+            }),
+        };
+        let issue = Request::post(handoff::PATH)
+            .body(br#"{"parameterName":"/exercise/value","region":"us-east-1"}"#.to_vec())
+            .unwrap();
+        let handoff = || {
+            let reply = access.issue_handoff(&host, &issue, Some(&identity));
+            let body: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
+            let code = body["Code"].as_str().unwrap();
+            let key = digest(code.as_bytes());
+            let state = access.sessions.lock().unwrap();
+            assert_eq!(
+                state.pending[&key].expires,
+                (host.now.get() + 60_000).min(identity.expires)
+            );
+            Request::post("/_simulator/login")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(format!("handoff={code}").into_bytes())
+                .unwrap()
+        };
+        let spent = handoff();
+        live.store(false, Ordering::SeqCst);
+        assert_eq!(access.login(&host, &spent).status(), 401);
+        live.store(true, Ordering::SeqCst);
+        assert_eq!(access.login(&host, &spent).status(), 401);
+        assert!(access.sessions.lock().unwrap().pending.is_empty());
+        let expired = handoff();
+        host.now.set(60_000);
+        assert_eq!(access.login(&host, &expired).status(), 401);
+        host.now.set(60_001);
+        let login = handoff();
+        let reply = access.login(&host, &login);
+        assert_eq!(reply.status(), 303);
+        assert_eq!(access.login(&host, &login).status(), 401);
+        let cookie = reply.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let browser = |path| {
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Vec::new())
+                .unwrap()
+        };
+        let caps = browser("/_simulator/v1/capabilities");
+        let key = access.browser_key(&caps).unwrap();
+        assert_eq!(
+            access.sessions.lock().unwrap().bound[&key].expires,
+            identity.expires
+        );
+        let actor = access.handle(&host, &caps).unwrap();
+        assert_eq!(actor.selected, "participant");
+        assert_eq!(
+            serde_json::to_value(actor.console_scope).unwrap(),
+            serde_json::json!({"region":"us-east-1","parameterName":"/exercise/value"})
+        );
+        assert_eq!(
+            access
+                .handle(&host, &browser("/_simulator/v1/access"))
+                .err()
+                .unwrap()
+                .status(),
+            403
+        );
+        live.store(false, Ordering::SeqCst);
+        assert_eq!(access.handle(&host, &caps).err().unwrap().status(), 401);
+        host.now.set(identity.expires);
+        assert_eq!(access.handle(&host, &caps).err().unwrap().status(), 401);
+        assert!(access.sessions.lock().unwrap().bound.is_empty());
     }
 }

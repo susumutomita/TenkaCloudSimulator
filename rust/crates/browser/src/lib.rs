@@ -117,7 +117,7 @@ pub extern "C" fn tenka_start(len: usize) -> u32 {
             let result = if instance.is_some() {
                 409
             } else if let Ok(operator) = std::str::from_utf8(input) {
-                match schema::memory(&Default::default()) {
+                match schema::memory(&Default::default(), &Worker) {
                     Ok(db) => match Simulator::new(Worker, operator, db) {
                         Ok(sim) => {
                             *instance = Some(sim);

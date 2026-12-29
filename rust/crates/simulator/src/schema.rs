@@ -1,0 +1,259 @@
+//! SQLite state shared by all enabled providers. The seven startup switches
+//! correspond to the groups in the Go export (generated/schema/startup.json).
+use rusqlite::Connection;
+pub use tenka_sim_core::schema::Database;
+use tenka_sim_core::schema::{self, Result};
+/// Immutable exercise configuration, never taken from an HTTP request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sakura<'a> {
+    pub environment: &'a str,
+    pub project: &'a str,
+    pub zone: &'a str,
+    pub owner: &'a str,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Options<'a> {
+    pub sakura: Option<Sakura<'a>>,
+    pub cost_explorer: bool,
+    pub license_manager: bool,
+    pub telco_automation: bool,
+    pub rosa: Option<&'a str>,
+    pub vmware_cloud: bool,
+    /// Enabled principal=accessor bindings in command-line order. A binding
+    /// omitted at restart stays reserved in the database but is inactive.
+    pub repostspace: &'a [String],
+}
+
+pub fn memory(options: &Options<'_>, host: &dyn crate::Host) -> Result<Connection> {
+    schema::initialize(Connection::open_in_memory()?, |tx| {
+        setup(tx, options, Some(host))
+    })
+}
+#[cfg(not(target_family = "wasm"))]
+pub fn open(
+    path: &std::path::Path,
+    options: &Options<'_>,
+    host: &dyn crate::Host,
+) -> Result<Connection> {
+    schema::open_file(path, |tx| setup(tx, options, Some(host)))
+}
+#[cfg(all(test, not(target_family = "wasm")))]
+fn unbound_file(path: &std::path::Path, options: &Options<'_>) -> Result<Connection> {
+    schema::open_file(path, |tx| setup(tx, options, None))
+}
+fn setup(
+    tx: &rusqlite::Transaction<'_>,
+    options: &Options<'_>,
+    host: Option<&dyn crate::Host>,
+) -> Result<()> {
+    // Inspect existing namespaces before IF NOT EXISTS can create a
+    // missing half of a pair. Never adopt even an empty unbound pair.
+    #[cfg(feature = "sakura")]
+    let new_namespaces = options
+        .sakura
+        .map(|scope| {
+            tenka_sim_sakura::schema::check(
+                tx,
+                [scope.environment, scope.project, scope.zone, scope.owner],
+            )
+        })
+        .transpose()?;
+    // Legacy catalogs have no trustworthy creation date. Record the
+    // origin of a new one in the same transaction as the catalog DDL.
+    #[cfg(feature = "aws")]
+    let new_catalog = tenka_sim_aws::schema::is_fresh(tx)?;
+    for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
+        if enabled {
+            if sql.is_empty() {
+                return Err("startup option requires a provider omitted from this build".into());
+            }
+            tx.execute_batch(sql)?;
+        }
+    }
+    #[cfg(feature = "sakura")]
+    if let (Some(scope), Some(new)) = (options.sakura, new_namespaces) {
+        tenka_sim_sakura::schema::bind(
+            tx,
+            [scope.environment, scope.project, scope.zone, scope.owner],
+            new,
+        )?;
+    }
+    #[cfg(feature = "partners")]
+    if let Some(owner) = options.rosa {
+        tenka_sim_partners::schema::bind(tx, owner)?;
+    }
+    #[cfg(feature = "aws")]
+    if !options.repostspace.is_empty() {
+        tenka_sim_aws::schema::bind_repost_members(tx, options.repostspace)?;
+    }
+    if let Some(host) = host {
+        #[cfg(feature = "aws")]
+        {
+            if new_catalog {
+                tenka_sim_aws::schema::bind_origin(tx, host)?;
+            }
+            tenka_sim_aws::schema::bind(tx, host)?;
+            tenka_sim_aws::iam::bind(tx, host)?;
+        }
+        #[cfg(feature = "gcp")]
+        tenka_sim_gcp::schema::bind(tx, host)?;
+        #[cfg(feature = "azure")]
+        tenka_sim_azure::schema::bind(tx, host)?;
+        #[cfg(not(any(feature = "azure", feature = "gcp", feature = "aws")))]
+        let _ = host;
+    }
+    Ok(())
+}
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::unbound_file as open;
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn independent_writers_reserve_the_database_before_reading() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let options = Options::default();
+        let mut first = open(&path, &options)?;
+        let mut second = open(&path, &options)?;
+        let timeout: i64 = second.pragma_query_value(None, "busy_timeout", |r| r.get(0))?;
+        assert_eq!(timeout, 5000);
+        second.busy_timeout(Duration::ZERO)?;
+        let tx = first.transaction()?;
+        let err = second.transaction().unwrap_err();
+        assert_eq!(
+            err.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy)
+        );
+        tx.execute("INSERT INTO identity_policies VALUES ('a','{}')", [])?;
+        tx.commit()?;
+        let tx = second.transaction()?;
+        assert_eq!(
+            tx.execute("DELETE FROM identity_policies WHERE name='a'", [])?,
+            1
+        );
+        tx.commit()?;
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_foreign_databases_without_changing_them() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let options = Options::default();
+        assert!(open("file:state.db?mode=memory".as_ref(), &options).is_err());
+        assert!(open(dir.path(), &options).is_err());
+        let db = Connection::open(&path)?;
+        for ddl in [
+            "CREATE TABLE unrelated (id INTEGER)",
+            "PRAGMA user_version=99",
+            "PRAGMA user_version=1; CREATE VIEW alias AS SELECT * FROM unrelated",
+        ] {
+            db.execute_batch(ddl)?;
+            let before: i64 = db.pragma_query_value(None, "data_version", |r| r.get(0))?;
+            assert!(open(&path, &options).is_err());
+            let after: i64 = db.pragma_query_value(None, "data_version", |r| r.get(0))?;
+            assert_eq!(before, after);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "sakura")]
+    #[test]
+    fn sakura_never_adopts_unbound_or_mismatched_state() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let scope = Sakura {
+            environment: "local",
+            project: "team",
+            zone: "is1a",
+            owner: "alice",
+        };
+        let options = Options {
+            sakura: Some(scope),
+            ..Options::default()
+        };
+        let db = open(&path, &options)?;
+        let changed = Options {
+            sakura: Some(Sakura {
+                owner: "bob",
+                ..scope
+            }),
+            ..options
+        };
+        assert!(open(&path, &changed).is_err());
+        drop(open(&path, &options)?);
+        db.execute_batch("DELETE FROM sakura_disk_scope")?;
+        assert!(open(&path, &options).is_err());
+        let count: i64 =
+            db.query_row("SELECT count(*) FROM sakura_disk_scope", [], |r| r.get(0))?;
+        assert_eq!(count, 0);
+        Ok(())
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn repost_members_preserve_omitted_bindings_and_roll_back_failed_batches() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let restart = |repostspace: &[String]| {
+            open(
+                &path,
+                &Options {
+                    repostspace,
+                    ..Options::default()
+                },
+            )
+        };
+        let alice = ["alice=user-1".to_owned()];
+        drop(restart(&alice)?);
+        drop(restart(&[])?);
+        for invalid in ["alice=user-2", "carol=user-1", "bob=user-3"] {
+            assert!(restart(&["bob=user-2".into(), invalid.into()]).is_err());
+        }
+        let db = restart(&alice)?;
+        let rows: i64 = db.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(rows, 1);
+        drop(db);
+
+        let rest: Vec<_> = (2..=1000)
+            .map(|id| format!("participant-{id}=user-{id}"))
+            .collect();
+        drop(restart(&rest)?);
+        assert!(restart(&["extra=user-1001".into()]).is_err());
+        let db = restart(&alice)?;
+        let count: i64 = db.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(count, 1000);
+        Ok(())
+    }
+
+    #[cfg(feature = "partners")]
+    #[test]
+    fn rosa_keeps_the_first_owner() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let options = Options {
+            rosa: Some("alice"),
+            ..Options::default()
+        };
+        drop(open(&path, &options)?);
+        assert!(
+            open(
+                &path,
+                &Options {
+                    rosa: Some("bob"),
+                    ..options
+                }
+            )
+            .is_err()
+        );
+        drop(open(&path, &options)?);
+        Ok(())
+    }
+}

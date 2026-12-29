@@ -16872,7 +16872,7 @@ REQUIRED_MUTANTS['RePostMemberQuestions'] = {
     'EraseWhenRevoked',
 }
 REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
-    'rust/crates/core/build.rs',
+    'rust/crates/simulator/build.rs',
     'rust/crates/core/src/schema.rs',
     'internal/aws/catalog/repostspace_member.go',
     'internal/aws/catalog/repostspace_access.go',
@@ -17363,7 +17363,7 @@ REQUIRED_SOURCE_SCOPES['SakuraObjectStorageConsole'] = {
 # Derive this from the reviewed pins, independently of the registry under test.
 for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'internal/core/store.go' in _scope:
-        _scope.update({'rust/crates/core/build.rs', 'rust/crates/core/src/schema.rs'})
+        _scope.update({'rust/crates/simulator/build.rs', 'rust/crates/core/src/schema.rs'})
     if 'cmd/simulator/main.go' in _scope:
         _scope.update({
             'rust/crates/cli/generate.py',
@@ -17383,3 +17383,132 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.add('rust/crates/web/src/console.rs')
         _scope.update({'rust/crates/web/src/landing.rs', 'rust/crates/web/src/docs.rs',
                        'rust/crates/web/build.rs'})
+    if _scope.intersection({'cmd/simulator/local_sdk.go', 'cmd/simulator/main.go'}):
+        _scope.update({
+            'rust/crates/core/src/keys.rs',
+        })
+    if _scope.intersection({'internal/core/store.go'}):
+        _scope.update({
+            'rust/crates/core/src/clock.rs',
+            'rust/crates/core/src/id.rs',
+            'rust/crates/core/src/lib.rs',
+            'rust/crates/simulator/src/native.rs',
+        })
+    if _scope.intersection({'internal/server/access.go', 'internal/server/console_handoff.go'}):
+        _scope.update({
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/access/handoff/scope.rs',
+        })
+    # Rust storage and transport bindings.
+    if _scope.intersection({
+            'internal/core/store.go',
+            'internal/core/object_snapshot.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/store.rs',
+        })
+    if _scope.intersection({
+            'internal/core/policy.go',
+            'internal/core/policy_conditions.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/policy.rs',
+            'rust/crates/core/src/policy/evaluate.rs',
+            'rust/crates/core/src/policy/identities.rs',
+            'rust/crates/core/src/policy/parse.rs',
+            'rust/crates/core/src/policy/tests.rs',
+        })
+    if _scope.intersection({
+            'internal/websocket/websocket.go',
+    }):
+        _scope.update({
+            'rust/crates/wire/src/websocket.rs',
+            'rust/crates/wire/src/websocket/frame.rs',
+        })
+    if _scope.intersection({
+            'internal/azure/arm/store.go',
+            'internal/azure/blob/store.go',
+            'internal/azure/queue/store.go',
+            'internal/azure/table/store.go',
+    }):
+        _scope.update({
+            'rust/crates/azure/src/schema.rs',
+        })
+    if _scope.intersection({
+            'internal/gcp/storage/store.go',
+            'internal/gcp/appengine/store.go',
+            'internal/gcp/catalog/store.go',
+            'internal/gcp/dns/store.go',
+            'internal/gcp/errorreporting/store.go',
+            'internal/gcp/trace/store.go',
+            'internal/gcp/profiler/store.go',
+            'internal/gcp/storage/factory.go',
+    }):
+        _scope.update({
+            'rust/crates/gcp/src/schema.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/iam_builtin.go',
+            'internal/aws/iam_managed.go',
+    }):
+        _scope.update({
+            'rust/crates/aws/src/iam.rs',
+            'rust/crates/aws/build.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/catalog/store.go',
+            'internal/aws/catalog/standalone_account.go',
+            'internal/aws/catalog/auditmanager_collect.go',
+            'internal/aws/kms_grants.go',
+            'internal/aws/secret_store.go',
+            'internal/aws/cloudwatch_logs_store.go',
+            'internal/aws/cloudwatchmetrics/alarm_store.go',
+            'internal/aws/organizations/store.go',
+            'internal/aws/application_scaling_store.go',
+            'internal/aws/catalog/guardduty_findings.go',
+            'internal/aws/catalog/fsx_files.go',
+            'internal/aws/catalog/cloud9_memberships.go',
+            'internal/aws/catalog/codeguruprofiler_profiles.go',
+            'internal/aws/catalog/migration_inventory.go',
+            'internal/aws/catalog/cloudmap.go',
+            'internal/aws/catalog/kinesis_records.go',
+            'internal/aws/catalog/kinesisvideo_fragments.go',
+    }):
+        _scope.update({
+            'rust/crates/aws/src/schema.rs',
+        })
+
+# Provider-owned initialization remains in the same startup transaction.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/simulator/src/schema.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/sakura/src/schema.rs',
+            'rust/crates/sakura/src/lib.rs',
+            'rust/crates/partners/src/schema.rs',
+            'rust/crates/partners/src/lib.rs',
+            'rust/crates/aws/src/schema.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/keys.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/azure/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/azure/src/lib.rs',
+        })
+    if 'rust/crates/gcp/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/gcp/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/iam.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
+        })

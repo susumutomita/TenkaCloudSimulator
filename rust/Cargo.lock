@@ -798,6 +798,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1124,6 +1134,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1274,6 +1295,13 @@ dependencies = [
 [[package]]
 name = "tenka-sim-aws"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tenka-sim-core",
+ "time",
+]
 
 [[package]]
 name = "tenka-sim-aws-catalog"
@@ -1293,6 +1321,10 @@ dependencies = [
 [[package]]
 name = "tenka-sim-azure"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-browser"
@@ -1346,9 +1378,14 @@ version = "0.1.0"
 name = "tenka-sim-core"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "md-5",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
+ "time",
+ "unicode-case-mapping",
 ]
 
 [[package]]
@@ -1358,6 +1395,10 @@ version = "0.1.0"
 [[package]]
 name = "tenka-sim-gcp"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-guest"
@@ -1370,6 +1411,10 @@ version = "0.1.0"
 [[package]]
 name = "tenka-sim-partners"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-python"
@@ -1389,6 +1434,10 @@ dependencies = [
 [[package]]
 name = "tenka-sim-sakura"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-web"
@@ -1402,7 +1451,12 @@ dependencies = [
 name = "tenka-sim-wire"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "http",
+ "hyper",
+ "hyper-util",
+ "sha1",
+ "tokio",
 ]
 
 [[package]]
@@ -1418,9 +1472,11 @@ dependencies = [
  "getrandom",
  "http",
  "percent-encoding",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tenka-sim-aws",
  "tenka-sim-aws-catalog",
  "tenka-sim-azure",
@@ -1448,7 +1504,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "libc",
  "tenka-simulator",
  "tokio",
 ]
@@ -1519,6 +1574,7 @@ version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
+ "bytes",
  "libc",
  "mio",
  "pin-project-lite",
@@ -1550,6 +1606,12 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "unicode-case-mapping"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b92e07ac57786e12073609c8a91417884306b753d974108ca48c8434ed9b99cb"
 
 [[package]]
 name = "unicode-ident"

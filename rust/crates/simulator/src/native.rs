@@ -18,10 +18,13 @@ impl Default for NativeHost {
 )]
 impl Host for NativeHost {
     fn unix_millis(&self) -> i64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64
+        self.unix_nanos().div_euclid(1_000_000) as i64
+    }
+    fn unix_nanos(&self) -> i128 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map_or_else(
+            |e| -(e.duration().as_nanos() as i128),
+            |d| d.as_nanos() as i128,
+        )
     }
     fn elapsed(&self) -> Duration {
         self.0.elapsed()

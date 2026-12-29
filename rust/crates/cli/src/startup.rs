@@ -117,12 +117,25 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         "enable License Manager before enrolling up to 15 additional product IDs"
     );
 
+    ensure!(
+        !unauthenticated || opts.get("show-token") != Some("true"),
+        "--show-token requires authentication; it cannot be combined with --unsafe-no-auth"
+    );
+    ensure!(
+        !unauthenticated || opts.get("allow-remote") != Some("true"),
+        "--unsafe-no-auth cannot be combined with --allow-remote"
+    );
     for name in opts.supplied_names() {
+        // Explicitly disabling a default-off switch has no effect on startup.
+        if opts.disabled_by_default(name) {
+            continue;
+        }
         if !matches!(
             name,
             "listen"
                 | "state"
                 | "token-file"
+                | "show-token"
                 | "rosa-owner"
                 | "vmware-cloud-owner"
                 | "enable-sakura-disks"

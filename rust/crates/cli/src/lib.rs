@@ -81,6 +81,12 @@ pub struct Options {
 }
 
 impl Options {
+    fn disabled_by_default(&self, name: &str) -> bool {
+        matches!(
+            self.command.flag(name),
+            Some(Flag(_, Kind::Bool, "false", _))
+        ) && self.get(name) == Some("false")
+    }
     pub fn supplied_names(&self) -> impl Iterator<Item = &str> {
         self.flags.keys().copied()
     }
