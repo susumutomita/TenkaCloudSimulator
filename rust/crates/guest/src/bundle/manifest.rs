@@ -4,7 +4,6 @@ use serde::Serialize;
 use std::env::consts;
 
 #[derive(Default, Clone, Debug, Eq, PartialEq, Serialize)]
-
 pub struct File {
     pub path: String,
     pub size: i64,
@@ -139,6 +138,7 @@ impl<'de> Visitor<'de> for Manifest {
         f.write_str("guest manifest object")
     }
     fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
+        let mut length = 0;
         while let Some(k) = map.next_key::<String>()? {
             let field = match member(&k).as_str() {
                 "os" => &mut self.os,
@@ -151,7 +151,10 @@ impl<'de> Visitor<'de> for Manifest {
                     if entries.is_empty() {
                         self.files = Vec::new();
                     }
-                    self.files.resize_with(entries.len(), File::default);
+                    length = entries.len();
+                    if length > self.files.len() {
+                        self.files.resize_with(length, File::default);
+                    }
                     for (file, patch) in self.files.iter_mut().zip(entries) {
                         let Some(p) = patch else { continue };
                         if let Some(v) = p.path {
@@ -175,6 +178,7 @@ impl<'de> Visitor<'de> for Manifest {
                 *field = value;
             }
         }
+        self.files.truncate(length);
         Ok(self)
     }
 }

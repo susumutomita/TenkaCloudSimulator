@@ -367,3 +367,14 @@ fn manifest_requires_objects_and_applies_members_in_order() {
         }]
     );
 }
+
+#[test]
+fn repeated_files_reuses_the_slice_until_empty() {
+    let m: Manifest =
+        serde_json::from_str(r#"{"files":[{},{"path":"B"}],"files":[{}],"files":[{},null]}"#)
+            .unwrap();
+    assert_eq!(m.files[1].path, "B");
+    let m: Manifest =
+        serde_json::from_str(r#"{"files":[{"path":"A"}],"files":[],"files":[null]}"#).unwrap();
+    assert_eq!(m.files[0], File::default());
+}
