@@ -14,13 +14,14 @@ tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["time", "io-util", "sync", "macros", "rt"] }
+tokio = { version = "1", features = ["time", "io-util", "sync", "macros", "rt", "net"] }
 
 [target.'cfg(unix)'.dependencies]
 anyhow.workspace = true
 flate2.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 nix = { version = "0.32", default-features = false }
+libc = "0.2"
 sha2.workspace = true
 tar = { version = "0.4.47", default-features = false }
 tempfile.workspace = true
@@ -28,3 +29,10 @@ tempfile.workspace = true
 [dev-dependencies]
 sha2.workspace = true
 tokio = { version = "1", features = ["test-util", "macros"] }
+
+[[test]]
+name = "supervisor"
+harness = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["process", "signal", "event", "fs"] }

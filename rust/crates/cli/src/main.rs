@@ -9,6 +9,8 @@ use tenkacloud_simulator::{Invocation, parse};
     reason = "Only the standalone executable writes CLI diagnostics"
 )]
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tenka_sim_guest::process::run_supervisor_if_requested();
     let Ok(args) = std::env::args_os()
         .skip(1)
         .map(|s| s.into_string())

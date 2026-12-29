@@ -20006,7 +20006,22 @@
         "rust/crates/guest/src/vm/recover.rs",
         "rust/crates/guest/src/vm/recover/storage.rs",
         "rust/crates/guest/src/vm/recover/tests.rs",
-        "rust/crates/guest/src/vm/session.rs"
+        "rust/crates/guest/src/vm/session.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/guest/src/process.rs",
+        "rust/crates/guest/src/process/attempt.rs",
+        "rust/crates/guest/src/process/darwin.rs",
+        "rust/crates/guest/src/process/darwin/platform.rs",
+        "rust/crates/guest/src/process/darwin/platform/inherited.rs",
+        "rust/crates/guest/src/process/darwin/protocol.rs",
+        "rust/crates/guest/src/process/darwin/supervisor.rs",
+        "rust/crates/guest/src/process/linux.rs",
+        "rust/crates/guest/src/process/linux/platform.rs",
+        "rust/crates/guest/src/process/linux/tests.rs",
+        "rust/crates/guest/src/process/nic.rs",
+        "rust/crates/guest/src/process/nic/tests.rs",
+        "rust/crates/guest/tests/supervisor.rs",
+        "rust/crates/guest/tests/supervisor/darwin.rs"
       ],
       "properties": [
         "TypeOK",

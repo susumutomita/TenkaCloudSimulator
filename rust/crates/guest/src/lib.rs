@@ -12,6 +12,8 @@ pub mod hvf;
 pub mod lease;
 #[cfg(not(target_family = "wasm"))]
 pub mod net;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod process;
 #[cfg(not(target_family = "wasm"))]
 pub mod qga;
 #[cfg(not(target_family = "wasm"))]

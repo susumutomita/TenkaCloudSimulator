@@ -25,3 +25,6 @@ rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tenka-sim-guest = { version = "0.1.0", path = "../guest" }

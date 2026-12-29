@@ -22522,3 +22522,30 @@ for _scope in (
             'rust/crates/guest/src/vm/recover/tests.rs',
             'rust/crates/guest/src/vm/session.rs',
         })
+
+# Native child ownership and lifetime
+for _scope in (
+    'CanonicalVMComposition',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/cli/Cargo.toml',
+            'rust/crates/cli/src/main.rs',
+            'rust/crates/guest/Cargo.toml',
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/process.rs',
+            'rust/crates/guest/src/process/attempt.rs',
+            'rust/crates/guest/src/process/darwin.rs',
+            'rust/crates/guest/src/process/darwin/platform.rs',
+            'rust/crates/guest/src/process/darwin/platform/inherited.rs',
+            'rust/crates/guest/src/process/darwin/protocol.rs',
+            'rust/crates/guest/src/process/darwin/supervisor.rs',
+            'rust/crates/guest/src/process/linux.rs',
+            'rust/crates/guest/src/process/linux/platform.rs',
+            'rust/crates/guest/src/process/linux/tests.rs',
+            'rust/crates/guest/src/process/nic.rs',
+            'rust/crates/guest/src/process/nic/tests.rs',
+            'rust/crates/guest/src/qga/context.rs',
+            'rust/crates/guest/tests/supervisor.rs',
+            'rust/crates/guest/tests/supervisor/darwin.rs',
+        })
