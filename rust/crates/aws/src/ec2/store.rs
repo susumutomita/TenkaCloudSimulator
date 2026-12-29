@@ -34,7 +34,7 @@ fn zero(n: &i64) -> bool {
 // In particular the system table has null Tags and a new VPC has {}.
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
-pub(crate) struct Network {
+pub struct Network {
     #[serde(rename = "ID")]
     pub id: String,
     pub kind: String,

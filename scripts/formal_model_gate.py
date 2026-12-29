@@ -22761,3 +22761,27 @@ for _scope in (
             'rust/crates/aws/src/ec2/lease/database.rs',
             'rust/crates/aws/src/ec2/lease/error.rs',
         })
+
+# EC2 stack network leases and transaction fencing
+for _scope in (
+    'CanonicalVMComposition',
+    'CloudShellEnvironment',
+    'EC2DetachedNetworkACLRules',
+    'EC2LegacyNativeMainRepair',
+    'EC2NativeRouteAssociationReplacement',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetPublicIPv4',
+    'EC2NativeVPCMainRoute',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/network.rs',
+            'rust/crates/aws/src/ec2/network/actor.rs',
+            'rust/crates/aws/src/ec2/network/database.rs',
+            'rust/crates/aws/src/ec2/network/tests.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+        })

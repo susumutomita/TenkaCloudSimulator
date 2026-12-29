@@ -20232,7 +20232,11 @@
         "rust/crates/aws/src/ec2/coordinator/capture.rs",
         "rust/crates/aws/src/ec2/coordinator/journal.rs",
         "rust/crates/aws/src/ec2/coordinator/tests.rs",
-        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -25107,7 +25111,11 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -29089,7 +29097,11 @@
         "rust/crates/aws/src/ec2/preflight/tests.rs",
         "rust/crates/aws/src/ec2/security/rules.rs",
         "rust/crates/aws/src/ec2/security/rules/input.rs",
-        "rust/crates/aws/src/ec2/security/rules/input/form.rs"
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -33294,7 +33306,11 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -33628,7 +33644,11 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -34183,7 +34203,11 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -34511,7 +34535,11 @@
         "rust/crates/cli/Cargo.toml",
         "rust/crates/cli/src/repair.rs",
         "rust/crates/cli/src/repair/files.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -35090,7 +35118,11 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -35320,7 +35352,11 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/tags.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs"
       ],
       "mutants": [
         {
@@ -90019,7 +90055,12 @@
         "rust/crates/aws/src/ec2/coordinator/capture.rs",
         "rust/crates/aws/src/ec2/coordinator/journal.rs",
         "rust/crates/aws/src/ec2/coordinator/tests.rs",
-        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/store.rs"
       ],
       "mutants": [
         {
@@ -90172,7 +90213,12 @@
         "rust/crates/guest/src/vm/recover.rs",
         "rust/crates/guest/src/vm/recover/storage.rs",
         "rust/crates/guest/src/vm/recover/tests.rs",
-        "rust/crates/guest/src/vm/session.rs"
+        "rust/crates/guest/src/vm/session.rs",
+        "rust/crates/aws/src/ec2/network.rs",
+        "rust/crates/aws/src/ec2/network/actor.rs",
+        "rust/crates/aws/src/ec2/network/database.rs",
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/store.rs"
       ],
       "mutants": [
         {

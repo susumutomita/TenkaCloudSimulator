@@ -7,6 +7,8 @@ mod input;
 mod instances;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lease;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod network;
 mod preflight;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod runtime;
