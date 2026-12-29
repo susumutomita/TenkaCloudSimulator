@@ -1,6 +1,10 @@
 // Adapted from susumutomita/TenkaCloud rust/crates/python at bacfbfc8b3ece00f6ef2f75e6d1525bbd7053cd8 (Apache-2.0).
 // Changed to use TenkaCloudSimulator's stream protocol and read-only ZIP assets.
 //! WASI Preview 1 over private streams and two immutable trees.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "The native WASI host supplies bounded waits, clocks and entropy to the interpreter."
+)]
 
 use crate::tree::{Files, Node};
 use std::sync::Arc;

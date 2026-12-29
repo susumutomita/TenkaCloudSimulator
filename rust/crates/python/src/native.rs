@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "Native Wasmtime host threads enforce guest deadlines independently of guest execution."
+)]
+
 use crate::tree::{Files, Tree};
 use crate::wasi::{Guest, Host, Stop};
 use crate::{Python, Response};

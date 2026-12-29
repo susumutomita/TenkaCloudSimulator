@@ -1,5 +1,11 @@
 //! Record just the embedded paths, so whole can exercise two binaries outside
 //! the checkout. The contents always come from the servers.
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "The native build script scans embedded asset paths and emits Cargo directives."
+)]
+
 use std::env;
 use std::fs;
 use std::path::Path;
