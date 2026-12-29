@@ -22593,3 +22593,29 @@ for _scope in (
             'rust/crates/guest/src/battle/loader/tests.rs',
             'rust/crates/guest/src/bundle.rs',
         })
+
+# Retained HTTP probe commands and bounded observation
+for _scope in (
+    'CommandDispatchLifecycle',
+    'HTTPObservationLifecycle',
+    'OwnedClockQualification',
+    'ProbeOperationLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/probe.rs',
+            'rust/crates/guest/src/probe/command.rs',
+            'rust/crates/guest/src/probe/command/tests.rs',
+            'rust/crates/guest/src/probe/header.rs',
+            'rust/crates/guest/src/probe/header/tests.rs',
+            'rust/crates/guest/src/probe/observer.rs',
+            'rust/crates/guest/src/probe/observer/tests.rs',
+            'rust/crates/guest/src/probe/operation.rs',
+            'rust/crates/guest/src/probe/operation/tests.rs',
+            'rust/crates/guest/src/probe/scope.rs',
+            'rust/crates/guest/src/probe/scope/tests.rs',
+            'rust/crates/guest/src/probe/wire.rs',
+            'rust/crates/guest/src/probe/wire/tests.rs',
+        })

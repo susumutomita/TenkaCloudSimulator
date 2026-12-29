@@ -15280,7 +15280,21 @@
         "internal/workload/guesttcp/http_probe_observation.go",
         "internal/workload/guesttcp/http_probe_observation_test.go",
         "internal/workload/guesttcp/http_probe_context_test.go",
-        "docs/private-http-probe-operations.md"
+        "docs/private-http-probe-operations.md",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs"
       ],
       "mutants": [
         {
@@ -17793,7 +17807,21 @@
         }
       ],
       "source_scope": [
-        "internal/workload/guesttcp/http_observation.go"
+        "internal/workload/guesttcp/http_observation.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs"
       ],
       "bounds": "One observer, two permitted paths plus invalid path; fixed minimum deadline0or1or2 (zero represents expiry during admission), clock0..2; cumulative rawbytes3/rawfields2/informational1 scaled from8192/64/8; separate CRLF/folding/parser-error/version/status classes. Complete finite graph without depth cutoff, seeds or symmetry.",
       "limits": "Adapter control-flow and parsed-field abstraction, not net/http grammar/normalization, wire byte parser proof, HTTP compliance, body transport implementation, provider/physical-owner enforcement, early Dial/SetDeadline failure traces, concurrent observer binding, real-time scheduling or implementation refinement. Cleanup completion may return uncertainty and release observation worker slot while transport retains its own debt. Owner callback outcome is a trusted external return, not proof of physical authority."
@@ -18243,7 +18271,21 @@
       ],
       "limits": "No byte parser refinement, constructor copying proof, clock synchronization, concurrent key insertion, physical authority or production qualification; lower-layer lifecycle obligations remain separate.",
       "source_scope": [
-        "internal/workload/guesttcp/http_probe_command.go"
+        "internal/workload/guesttcp/http_probe_command.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs"
       ],
       "mutants": [
         {
@@ -21851,7 +21893,20 @@
         "rust/crates/guest/src/probeclock/http.rs",
         "rust/crates/guest/src/probeclock/platform.rs",
         "rust/crates/guest/src/probeclock/platform/tests.rs",
-        "rust/crates/guest/src/probeclock/tests.rs"
+        "rust/crates/guest/src/probeclock/tests.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs"
       ],
       "mutants": [
         {
@@ -89745,7 +89800,21 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs"
       ],
       "mutants": [
         {

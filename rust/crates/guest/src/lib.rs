@@ -28,3 +28,6 @@ pub mod vm;
 pub mod battle;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod probeclock;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod probe;
