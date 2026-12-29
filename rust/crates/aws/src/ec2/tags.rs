@@ -125,6 +125,8 @@ pub(super) fn parse(
         .map(|i| target(ids.get(&i).copied().unwrap_or_default()))
         .collect::<Result<_>>()?;
     let mut edits = BTreeMap::new();
+    let raw_values = super::input::values_with_prefix(raw, "Tag.");
+    let mut keys = std::collections::BTreeSet::new();
     for (offset, (n, [key, value])) in entries.into_iter().enumerate() {
         if n != offset + 1 {
             return Err(invalid("Tags must be numbered from 1 without gaps."));
@@ -135,12 +137,13 @@ pub(super) fn parse(
                 "CreateTags requires an explicit value, which may be empty, for every tag.",
             ));
         }
-        if edits
-            .insert(key.unwrap_or_default().to_owned(), value.map(str::to_owned))
-            .is_some()
-        {
+        let encoded = raw_values
+            .get(&format!("Tag.{n}.Key"))
+            .map_or(&[][..], Vec::as_slice);
+        if !keys.insert(encoded) {
             return Err(invalid("Every tag key may be sent once."));
         }
+        edits.insert(key.unwrap_or_default().to_owned(), value.map(str::to_owned));
     }
     // form_urlencoded replaces malformed bytes. A literal U+FFFD is legal,
     // so validate the original encoded form before admitting its decoded tags.
