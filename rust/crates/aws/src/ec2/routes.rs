@@ -306,3 +306,21 @@ impl Query {
         Ok(out)
     }
 }
+
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn repair_tables(
+    tx: &Transaction<'_>,
+    region: &str,
+) -> std::result::Result<Vec<(String, String)>, &'static str> {
+    Ok(projection::tables(tx, region)
+        .map_err(|_| {
+            if association::inventory(tx, region).is_err() {
+                "inconsistent native route table association state"
+            } else {
+                "inconsistent detached native route table state"
+            }
+        })?
+        .into_iter()
+        .map(|t| (t.id, t.vpc))
+        .collect())
+}

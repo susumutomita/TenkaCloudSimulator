@@ -8213,7 +8213,19 @@
         "rust/crates/aws/src/ec2/xml.rs",
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -27402,7 +27414,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -27935,7 +27956,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -28534,7 +28564,16 @@
         "rust/crates/aws/src/ec2/subnet.rs",
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -32100,7 +32139,18 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/tags.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -32335,7 +32385,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -32648,7 +32707,18 @@
         "rust/crates/aws/src/ec2/xml.rs",
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/routes.rs",
+        "rust/crates/aws/src/ec2/routes/projection.rs",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -33213,7 +33283,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/Cargo.lock",
+        "rust/crates/aws/src/ec2/store/repair.rs",
+        "rust/crates/aws/src/ec2/store/repair/inspect.rs",
+        "rust/crates/aws/src/ec2/store/repair/tests.rs",
+        "rust/crates/cli/Cargo.toml",
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/repair.rs",
+        "rust/crates/cli/src/repair/files.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {

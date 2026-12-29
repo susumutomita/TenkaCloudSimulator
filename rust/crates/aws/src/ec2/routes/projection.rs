@@ -49,20 +49,22 @@ pub(super) fn tables(tx: &Transaction<'_>, region: &str) -> Result<Vec<Table>> {
                 main: false,
             });
     }
-    let mut query = tx.prepare(
-        "SELECT route_table,id,gateway FROM aws_ec2_edge_associations
+    if store::catalog::present(tx, "aws_ec2_edge_associations")? {
+        let mut query = tx.prepare(
+            "SELECT route_table,id,gateway FROM aws_ec2_edge_associations
                WHERE region=? ORDER BY gateway",
-    )?;
-    let mut rows = query.query([region])?;
-    while let Some(edge) = rows.next()? {
-        let id: String = edge.get(1)?;
-        seen.insert(id.clone());
-        explicit.entry(edge.get(0)?).or_default().push(Association {
-            id,
-            subnet: String::new(),
-            gateway: edge.get(2)?,
-            main: false,
-        });
+        )?;
+        let mut rows = query.query([region])?;
+        while let Some(edge) = rows.next()? {
+            let id: String = edge.get(1)?;
+            seen.insert(id.clone());
+            explicit.entry(edge.get(0)?).or_default().push(Association {
+                id,
+                subnet: String::new(),
+                gateway: edge.get(2)?,
+                main: false,
+            });
+        }
     }
     let mut routes = BTreeMap::<String, Vec<Route>>::new();
     for r in super::super::gateway::native_routes(tx, region)? {
@@ -74,33 +76,38 @@ pub(super) fn tables(tx: &Transaction<'_>, region: &str) -> Result<Vec<Table>> {
             state: "active",
         });
     }
-    let mut query=tx.prepare("SELECT route_table,vpc,destination,gateway FROM aws_ec2_gateway_routes WHERE region=? ORDER BY route_table,destination")?;
-    let mut rows = query.query([region])?;
-    let mut states = BTreeMap::new();
-    while let Some(r) = rows.next()? {
-        let gateway: String = r.get(3)?;
-        let vpc: String = r.get(1)?;
-        let entry = states.entry((gateway.clone(), vpc.clone()));
-        let state = match entry {
-            std::collections::btree_map::Entry::Occupied(e) => *e.get(),
-            std::collections::btree_map::Entry::Vacant(e) => {
-                let (_, attached) = super::mutation::gateway_status(tx, region, &gateway, &vpc)?;
-                *e.insert(if attached { "active" } else { "blackhole" })
-            }
-        };
-        routes.entry(r.get(0)?).or_default().push(Route {
-            v4: r.get(2)?,
-            v6: String::new(),
-            gateway,
-            origin: "CreateRoute",
-            state,
-        });
+    if store::catalog::present(tx, "aws_ec2_gateway_routes")? {
+        let mut query=tx.prepare("SELECT route_table,vpc,destination,gateway FROM aws_ec2_gateway_routes WHERE region=? ORDER BY route_table,destination")?;
+        let mut rows = query.query([region])?;
+        let mut states = BTreeMap::new();
+        while let Some(r) = rows.next()? {
+            let gateway: String = r.get(3)?;
+            let vpc: String = r.get(1)?;
+            let entry = states.entry((gateway.clone(), vpc.clone()));
+            let state = match entry {
+                std::collections::btree_map::Entry::Occupied(e) => *e.get(),
+                std::collections::btree_map::Entry::Vacant(e) => {
+                    let (_, attached) =
+                        super::mutation::gateway_status(tx, region, &gateway, &vpc)?;
+                    *e.insert(if attached { "active" } else { "blackhole" })
+                }
+            };
+            routes.entry(r.get(0)?).or_default().push(Route {
+                v4: r.get(2)?,
+                v6: String::new(),
+                gateway,
+                origin: "CreateRoute",
+                state,
+            });
+        }
     }
     let mut propagating = BTreeMap::<String, Vec<String>>::new();
-    let mut query=tx.prepare("SELECT route_table,gateway FROM aws_ec2_route_propagation WHERE region=? ORDER BY route_table,gateway")?;
-    let mut rows = query.query([region])?;
-    while let Some(r) = rows.next()? {
-        propagating.entry(r.get(0)?).or_default().push(r.get(1)?);
+    if store::catalog::present(tx, "aws_ec2_route_propagation")? {
+        let mut query=tx.prepare("SELECT route_table,gateway FROM aws_ec2_route_propagation WHERE region=? ORDER BY route_table,gateway")?;
+        let mut rows = query.query([region])?;
+        while let Some(r) = rows.next()? {
+            propagating.entry(r.get(0)?).or_default().push(r.get(1)?);
+        }
     }
     let mut tables = Vec::new();
     for t in store::native_rows(tx, region)?

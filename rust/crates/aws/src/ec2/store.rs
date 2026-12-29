@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
 pub(super) mod catalog;
 pub(super) mod ownership;
+#[cfg(not(target_family = "wasm"))]
+pub mod repair;
 pub(super) use ownership::{Declarations, main_id, verify_main};
 use ownership::{default_acl, main_table};
 #[cfg(test)]
@@ -70,7 +72,10 @@ pub(crate) struct Network {
     #[serde(rename = "PublicIP")]
     pub public_ip: bool,
     pub route_enabled: bool,
-    #[serde(serialize_with = "crate::cfn::vpc::security::serialize_ingress")]
+    #[serde(
+        deserialize_with = "crate::cfn::vpc::security::deserialize_ingress",
+        serialize_with = "crate::cfn::vpc::security::serialize_ingress"
+    )]
     pub ingress: Option<Vec<Value>>,
     pub(crate) tags: Option<BTreeMap<String, String>>,
     pub revision: i64,

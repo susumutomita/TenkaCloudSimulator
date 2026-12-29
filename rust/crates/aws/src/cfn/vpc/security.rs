@@ -20,6 +20,17 @@ struct Rule {
     description: String,
 }
 
+// Validate persisted values before any network writer serializes the row.
+pub(crate) fn deserialize_ingress<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<Value>>, D::Error> {
+    let rules = Option::<Vec<Value>>::deserialize(d)?;
+    for item in rules.iter().flatten() {
+        Rule::deserialize(item).map_err(serde::de::Error::custom)?;
+    }
+    Ok(rules)
+}
+
 // EC2IngressRule is a Go struct, not an alphabetically ordered JSON map.
 // Native groups have null ingress, stack groups with no rules have [].
 pub(crate) fn serialize_ingress<S: Serializer>(

@@ -10,6 +10,8 @@ mod routes;
 mod security;
 mod selection;
 pub(crate) mod store;
+#[cfg(not(target_family = "wasm"))]
+pub use store::repair;
 mod subnet;
 pub(crate) mod tags;
 mod xml;

@@ -21785,3 +21785,33 @@ for _instance_inventory in (
             'rust/crates/aws/src/ec2/instances.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# Legacy VPC main route repair.
+for _repair_model in (
+    'CatalogResourceLifecycle',
+    'EC2DetachedSecurityGroupRules',
+    'EC2LegacyNativeMainRepair',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCMainRoute',
+    'EC2VPCDNSAttributes',
+):
+    if _repair_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_repair_model].update({
+            'rust/Cargo.lock',
+            'rust/crates/aws/src/cfn/vpc/security.rs',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/routes.rs',
+            'rust/crates/aws/src/ec2/routes/projection.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+            'rust/crates/aws/src/ec2/store/repair.rs',
+            'rust/crates/aws/src/ec2/store/repair/inspect.rs',
+            'rust/crates/aws/src/ec2/store/repair/tests.rs',
+            'rust/crates/cli/Cargo.toml',
+            'rust/crates/cli/src/main.rs',
+            'rust/crates/cli/src/repair.rs',
+            'rust/crates/cli/src/repair/files.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })
