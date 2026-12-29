@@ -1,0 +1,162 @@
+//! Transactional implementation for services whose complete declarations
+//! use the common resource lifecycle. Dedicated service hooks are registered
+//! separately and must never fall through to a generic successful response.
+use crate::{
+    OperationKind, Route, Service, admit,
+    authorize::{Checks, Policy},
+    dispatch::{Context, Executor, Fields},
+    generate::{Entropy, Environment},
+    list,
+    lookup::Lookup,
+    members::{self, text},
+    prepare,
+    project::Projection,
+    raw::Fault,
+    references::{self, Error, Result},
+    remove,
+    store::{
+        self, Row,
+        replay::{self, Intent, Replay},
+        write,
+    },
+    tagging,
+    value::{Canonical, Failure},
+};
+use http::Response;
+use rusqlite::Connection;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use time::OffsetDateTime;
+mod change;
+#[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
+mod tests;
+
+type Input = BTreeMap<String, Canonical>;
+type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
+pub struct Tables<'a> {
+    pub db: &'a Connection,
+    pub account: &'a str,
+    pub now: OffsetDateTime,
+    pub entropy: &'a mut dyn Entropy,
+    pub policy: &'a mut dyn Policy,
+    pub audit: &'a mut Audit<'a>,
+}
+
+pub fn supported(service: &Service, name: &str) -> bool {
+    matches!(
+        service.definition().model.as_str(),
+        "textract" | "proton" | "chime-sdk-voice" | "cleanroomsml" | "emr-containers"
+    ) && matches!(
+        service.route(name),
+        Route::Declared {
+            kind: OperationKind::Table,
+            ..
+        }
+    ) && service.missing(&BTreeSet::new()).next().is_none()
+}
+
+fn failure(error: Error) -> Failure {
+    match error {
+        Error::Modeled(f) => f,
+        Error::Store(store::Error::Fault(f)) => f.into(),
+        Error::Store(store::Error::Modeled(fault, code)) => Failure {
+            fault,
+            code: Some(code.into()),
+            fields: Fields::new(),
+        },
+        Error::Store(store::Error::Stale) => Fault {
+            kind: "conflict".into(),
+            message: "The resource changed concurrently; read it again before retrying.".into(),
+        }
+        .into(),
+        Error::Store(_) => Fault {
+            kind: "internal".into(),
+            message: "Simulator catalog state operation failed.".into(),
+        }
+        .into(),
+    }
+}
+impl Executor for Tables<'_> {
+    fn execute(
+        &mut self,
+        call: &Context<'_>,
+        input: Input,
+        decision: &mut Option<String>,
+    ) -> Option<std::result::Result<Fields, Failure>> {
+        if !supported(call.service, call.name) {
+            return None;
+        }
+        let fields = match input
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), v.stored()?)))
+            .collect::<std::result::Result<Fields, Fault>>()
+        {
+            Ok(v) => v,
+            Err(e) => return Some(Err(e.into())),
+        };
+        let mut auth = Checks::new(call, &fields, self.account, self.policy);
+        let mut env = Environment {
+            region: &call.region,
+            account: self.account,
+            principal: call.principal,
+            now: self.now,
+            entropy: self.entropy,
+        };
+        let mut q = Lookup {
+            db: self.db,
+            call,
+            input: &fields,
+            env: &mut env,
+            auth: &mut auth,
+            owner: None,
+            ancestor: None,
+        };
+        let result = run(&mut q, &input);
+        *decision = auth.decision;
+        Some(result.map_err(failure))
+    }
+    fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
+        (self.audit)(call, reply);
+    }
+}
+
+fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
+    let call = q.call;
+    q.auth.pass_roles()?;
+    let mut out = Projection {
+        call,
+        hooks: &mut (),
+    };
+    let kind = text(call.spec, "Kind");
+    if matches!(kind, "tag" | "untag" | "list-tags") {
+        return tagging::run(q, &mut out);
+    }
+    let res = call
+        .service
+        .definition()
+        .resources
+        .iter()
+        .find(|r| r["Kind"] == call.spec["Resource"])
+        .ok_or(store::Error::Invalid("unbound resource"))?;
+    match kind {
+        "read" => {
+            members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
+                .map_err(Failure::from)?;
+            let (row, _) = q.lookup(res)?;
+            Ok(out.output(&row)?)
+        }
+        "list" => list::run(q, res, input, &mut out),
+        "create" => change::create(q, res, input, &mut out),
+        "update" => change::update(q, res, input, &mut out),
+        "delete" => remove::run(q, res, &mut out),
+        _ => Err(Failure::from(Fault {
+            kind: "unimplemented".into(),
+            message: format!(
+                "The simulator does not implement {} {}.",
+                call.service.definition().title,
+                call.name
+            ),
+        })
+        .into()),
+    }
+}
