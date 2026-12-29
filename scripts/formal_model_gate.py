@@ -17618,3 +17618,20 @@ if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/simulator/src/registry.rs',
         'rust/crates/rules/src/registry.rs',
     })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/rules/src/identity.rs',
+        'rust/crates/aws/src/identity.rs',
+        'rust/crates/simulator/src/identity.rs',
+        'rust/crates/rules/src/identity_api.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/wire/src/websocket.rs' in _scope:
+        _scope.update({
+            'rust/crates/wire/src/local.rs',
+            'rust/crates/wire/src/lib.rs',
+            'rust/crates/wire/src/local/fields.rs',
+            'rust/crates/wire/src/local/media.rs',
+            'rust/crates/wire/src/local/tests.rs',
+            'rust/crates/wire/src/local/unicode.rs',
+        })

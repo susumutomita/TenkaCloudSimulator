@@ -5,12 +5,32 @@ use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 type Result<T> = core::result::Result<T, String>;
 type Fields = BTreeMap<String, Node>;
 pub enum Node {
+    Bool,
+    Number,
     Text(String),
     Object(Fields),
     Array(Vec<Node>),
     Null,
 }
 
+impl Node {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Bool => "bool",
+            Self::Number => "number",
+            Self::Text(_) => "string",
+            Self::Array(_) => "array",
+            Self::Object(_) => "object",
+            Self::Null => "null",
+        }
+    }
+    fn wrong_type(&self, target: &str) -> String {
+        format!(
+            "unsupported or invalid policy: json: cannot unmarshal {} into Go {target}",
+            self.kind()
+        )
+    }
+}
 fn invalid(msg: &str) -> String {
     msg.into()
 }
@@ -195,6 +215,17 @@ fn statements(node: Option<Node>) -> Result<Option<Vec<Statement>>> {
 }
 const LIMIT: &str = "use Version 2012-10-17 and 1–100 identity-policy statements";
 pub fn validate(root: Node, role: bool) -> Result<Policy> {
+    match root {
+        Node::Null => return Err(invalid(LIMIT)),
+        Node::Object(_) => {}
+        _ => {
+            return Err(root.wrong_type(if role {
+                "value of type core.Policy"
+            } else {
+                "value of type struct { Version string; Statement core.Statements }"
+            }));
+        }
+    }
     let mut fields = fields(
         root,
         if role {
@@ -203,11 +234,20 @@ pub fn validate(root: Node, role: bool) -> Result<Policy> {
             &["version", "statement"]
         },
     )?;
-    let version = string(fields.remove("version").unwrap_or(Node::Null))?;
+    let version = match fields.remove("version").unwrap_or(Node::Null) {
+        Node::Text(value) => value,
+        Node::Null => String::new(),
+        other => return Err(other.wrong_type("struct field .Version of type string")),
+    };
+    if let Some(value @ (Node::Bool | Node::Number | Node::Text(_))) = fields.get("statement") {
+        return Err(value.wrong_type("struct field .Statement of type []core.Statement"));
+    }
+    if version != "2012-10-17" {
+        return Err(invalid(LIMIT));
+    }
     let boundary = statements(fields.remove("boundary"))?;
     let statement = statements(fields.remove("statement"))?;
-    if version != "2012-10-17"
-        || boundary.as_ref().is_some_and(Vec::is_empty)
+    if boundary.as_ref().is_some_and(Vec::is_empty)
         || (boundary.is_none() && statement.as_ref().is_none_or(Vec::is_empty))
     {
         return Err(invalid(LIMIT));

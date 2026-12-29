@@ -696,7 +696,11 @@
         "rust/crates/core/src/policy/tests.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/identity.rs",
+        "rust/crates/aws/src/identity.rs",
+        "rust/crates/simulator/src/identity.rs",
+        "rust/crates/rules/src/identity_api.rs"
       ],
       "mutants": [
         {
@@ -8867,7 +8871,13 @@
         "rust/crates/wire/src/websocket.rs",
         "rust/crates/wire/src/websocket/frame.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/wire/src/local.rs",
+        "rust/crates/wire/src/lib.rs",
+        "rust/crates/wire/src/local/fields.rs",
+        "rust/crates/wire/src/local/media.rs",
+        "rust/crates/wire/src/local/tests.rs",
+        "rust/crates/wire/src/local/unicode.rs"
       ],
       "mutants": [
         {
@@ -18632,7 +18642,13 @@
         "rust/crates/wire/src/websocket.rs",
         "rust/crates/wire/src/websocket/frame.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/wire/src/local.rs",
+        "rust/crates/wire/src/lib.rs",
+        "rust/crates/wire/src/local/fields.rs",
+        "rust/crates/wire/src/local/media.rs",
+        "rust/crates/wire/src/local/tests.rs",
+        "rust/crates/wire/src/local/unicode.rs"
       ],
       "mutants": [
         {

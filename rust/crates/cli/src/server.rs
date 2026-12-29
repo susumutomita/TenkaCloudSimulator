@@ -24,13 +24,17 @@ async fn dispatch(
     let (parts, mut body) = req.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
-    const LIMIT: usize = 4097;
+    let limit = if parts.uri.path().starts_with("/_simulator/v1/iam/") {
+        (32 << 10) + 1
+    } else {
+        4097
+    };
     let read = async {
         let mut bytes = Vec::new();
         while let Some(frame) = body.frame().await {
             if let Ok(data) = frame?.into_data() {
-                bytes.extend_from_slice(&data[..data.len().min(LIMIT - bytes.len())]);
-                if bytes.len() == LIMIT {
+                bytes.extend_from_slice(&data[..data.len().min(limit - bytes.len())]);
+                if bytes.len() == limit {
                     break;
                 }
             }
@@ -50,6 +54,12 @@ async fn dispatch(
             reply
         }
     };
+    if http11 && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE {
+        response.headers_mut().insert(
+            hyper::header::CONNECTION,
+            hyper::header::HeaderValue::from_static("close"),
+        );
+    }
     // net/http can infer the size only while the response fits its 2 KiB
     // buffer. File responses declare their own length, even for large files.
     if http11

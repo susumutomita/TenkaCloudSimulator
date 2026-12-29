@@ -193,6 +193,20 @@ impl<H: Host> Simulator<H> {
             };
             match actor {
                 Ok(principal) => {
+                    #[cfg(feature = "aws")]
+                    if request.uri().path().starts_with("/_simulator/v1/iam/") {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(super::identity::handle(
+                            &mut db,
+                            &principal.selected,
+                            &request,
+                        ));
+                    }
                     #[cfg(all(
                         feature = "azure",
                         feature = "console",
