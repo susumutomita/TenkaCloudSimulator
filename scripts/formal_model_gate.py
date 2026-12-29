@@ -17613,6 +17613,11 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/rules/src/azure.rs',
         })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/rules/src/policy/validate.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/policy/printable.rs',
+        })
 if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
         'rust/crates/simulator/src/access/terminal.rs',

@@ -94,12 +94,15 @@ fn syntax(raw: &[u8], e: serde_json::Error) -> String {
         }
         .into();
     }
-    let line = raw
-        .split(|b| *b == b'\n')
-        .nth(e.line().saturating_sub(1))
-        .unwrap_or_default();
-    let index = e.column().saturating_sub(1);
-    let Some(&b) = line.get(index) else {
+    // Serde reports a line-relative byte column. Recover the complete
+    // prefix because punctuation can precede an arbitrary amount of space.
+    let line_start: usize = raw
+        .split_inclusive(|b| *b == b'\n')
+        .take(e.line().saturating_sub(1))
+        .map(<[u8]>::len)
+        .sum();
+    let index = line_start + e.column().saturating_sub(1);
+    let Some(&b) = raw.get(index) else {
         return kind.into();
     };
     let bad = format!("invalid character {:?}", char::from(b));
@@ -107,7 +110,7 @@ fn syntax(raw: &[u8], e: serde_json::Error) -> String {
         "expected ident" => {
             for word in ["null", "true", "false"] {
                 for i in 1..word.len() {
-                    if index >= i && line[index - i..index] == word.as_bytes()[..i] {
+                    if index >= i && raw[index - i..index] == word.as_bytes()[..i] {
                         return format!(
                             "{bad} in literal {word} (expecting {:?})",
                             char::from(word.as_bytes()[i])
@@ -117,7 +120,7 @@ fn syntax(raw: &[u8], e: serde_json::Error) -> String {
             }
             bad
         }
-        "key must be a string" if line[..index].trim_ascii_end().ends_with(b",") => {
+        "key must be a string" if raw[..index].trim_ascii_end().ends_with(b",") => {
             format!("{bad} looking for beginning of object key string")
         }
         "key must be a string" => bad,
@@ -128,7 +131,7 @@ fn syntax(raw: &[u8], e: serde_json::Error) -> String {
         "expected `,` or `]`" => format!("{bad} after array element"),
         "invalid escape" => format!("{bad} in string escape code"),
         "invalid number" => {
-            let prefix = &line[..index];
+            let prefix = &raw[..index];
             if prefix.ends_with(b".") {
                 return format!("{bad} after decimal point in numeric literal");
             }
