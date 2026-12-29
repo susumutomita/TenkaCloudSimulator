@@ -217,3 +217,36 @@ fn ignored_write_and_inconsistent_history_fail_closed() {
         .unwrap();
     call(&mut db, "ListDocumentVersions", json!({"Name":"doc"}), 500);
 }
+
+#[test]
+fn shape_precedes_type_and_types_follow_input_order() {
+    for (raw, op, message) in [
+        (
+            r#"{"MaxResults":1e2}"#,
+            Operation::List,
+            "json: cannot unmarshal number 1e2 into Go struct field ssmDocumentRequest.MaxResults of type int",
+        ),
+        (
+            r#"{"MaxResults":-0}"#,
+            Operation::List,
+            "MaxResults must be 1 to 50.",
+        ),
+        (
+            r#"{"Name":7,"Content":false}"#,
+            Operation::Create,
+            "json: cannot unmarshal number into Go struct field ssmDocumentRequest.Name of type string",
+        ),
+    ] {
+        assert_eq!(
+            strict::input(raw.as_bytes(), op).err().unwrap().message,
+            message
+        );
+    }
+    assert_eq!(
+        strict::definition(br#"{"schemaVersion":1,"mainSteps":{}}"#)
+            .err()
+            .unwrap()
+            .message,
+        "expected array"
+    );
+}

@@ -1,7 +1,7 @@
 //! Match the gateway's token walk before typed decoding. This keeps duplicates,
 //! nulls, depth and trailing values visible, including inside ignored fields.
 use super::*;
-use crate::parameters::wire::normalize;
+use crate::parameters::wire::{Fields, normalize};
 use serde_json::value::RawValue;
 use std::collections::BTreeSet;
 type Parsed<T> = std::result::Result<T, String>;
@@ -151,18 +151,25 @@ fn object<'a>(item: &'a Value, fields: &[&str]) -> Parsed<&'a serde_json::Map<St
     }
     Ok(map)
 }
-fn field(value: &Value, path: &str, int: bool) -> Parsed<()> {
-    if (int && value.is_i64()) || (!int && value.is_string()) {
-        return Ok(());
-    }
-    let from = match value {
-        Value::Number(n) if int => format!("number {n}"),
-        Value::Number(_) => "number".into(),
-        Value::Bool(_) => "bool".into(),
-        Value::Array(_) => "array".into(),
-        Value::Object(_) => "object".into(),
-        Value::String(_) => "string".into(),
-        Value::Null => "null".into(),
+// encoding/json checks the complete shape before decoding typed fields.
+// Keep the original token and order for the first type error.
+fn ordered(raw: &[u8]) -> Parsed<Fields<'_>> {
+    serde_json::from_slice(raw).map_err(|e| e.to_string())
+}
+fn array(raw: &RawValue) -> Parsed<Vec<&RawValue>> {
+    serde_json::from_str(raw.get()).map_err(|e| e.to_string())
+}
+fn field(value: &RawValue, path: &str, int: bool) -> Parsed<()> {
+    let token = value.get();
+    let from = match token.as_bytes()[0] {
+        b'"' if !int => return Ok(()),
+        b'"' => "string".into(),
+        b'[' => "array".into(),
+        b'{' => "object".into(),
+        b't' | b'f' => "bool".into(),
+        _ if int && token.parse::<i64>().is_ok() => return Ok(()),
+        _ if int => format!("number {token}"),
+        _ => "number".into(),
     };
     let to = if int { "int" } else { "string" };
     Err(format!(
@@ -173,7 +180,7 @@ pub(super) fn input(raw: &[u8], op: Operation) -> rules_result::Result<Input> {
     if raw.len() > rules::REQUEST_LIMIT {
         return Err(Failure::invalid("Document request exceeds 512 KiB."));
     }
-    let value = parse(raw).map_err(Failure::invalid)?;
+    let mut value = parse(raw).map_err(Failure::invalid)?;
     let map = object(
         &value,
         &[
@@ -187,31 +194,46 @@ pub(super) fn input(raw: &[u8], op: Operation) -> rules_result::Result<Input> {
         ],
     )
     .map_err(Failure::invalid)?;
-    for (key, v) in map {
-        field(v, &format!("ssmDocumentRequest.{key}"), key == "MaxResults")
-            .map_err(Failure::invalid)?
-    }
     let fields = map.keys().cloned().collect::<Vec<_>>();
+    for (key, v) in ordered(&normalize(raw)).map_err(Failure::invalid)?.0 {
+        field(v, &format!("ssmDocumentRequest.{key}"), key == "MaxResults")
+            .map_err(Failure::invalid)?;
+        if key == "MaxResults" && v.get() == "-0" {
+            value[key] = json!(0);
+        }
+    }
     let input = serde_json::from_value(value).map_err(|e| Failure::invalid(e.to_string()))?;
     op.validate(&input, &fields)?;
     Ok(input)
 }
 fn check_content(value: &Value) -> Parsed<()> {
     let doc = object(value, &["schemaVersion", "description", "mainSteps"])?;
-    for (key, v) in doc {
+    if let Some(steps) = doc.get("mainSteps") {
+        for item in steps.as_array().ok_or("expected array")? {
+            let step = object(item, &["name", "action", "inputs"])?;
+            if let Some(inputs) = step.get("inputs")
+                && let Some(lines) = object(inputs, &["runCommand"])?.get("runCommand")
+            {
+                lines.as_array().ok_or("expected array")?;
+            }
+        }
+    }
+    Ok(())
+}
+fn check_types(raw: &[u8]) -> Parsed<()> {
+    for (key, v) in ordered(raw)?.0 {
         if key != "mainSteps" {
             field(v, &format!("ssmDocumentContent.{key}"), false)?;
             continue;
         }
-        for item in v.as_array().ok_or("expected array")? {
-            let step = object(item, &["name", "action", "inputs"])?;
-            for (k, v) in step {
+        for item in array(v)? {
+            for (k, v) in ordered(item.get().as_bytes())?.0 {
                 if k != "inputs" {
                     field(v, &format!(".mainSteps.{k}"), false)?;
                     continue;
                 }
-                if let Some(lines) = object(v, &["runCommand"])?.get("runCommand") {
-                    for line in lines.as_array().ok_or("expected array")? {
+                for (_, lines) in ordered(v.get().as_bytes())?.0 {
+                    for line in array(lines)? {
                         field(line, ".mainSteps.inputs.runCommand", false)?
                     }
                 }
@@ -223,6 +245,7 @@ fn check_content(value: &Value) -> Parsed<()> {
 pub(super) fn definition(raw: &[u8]) -> rules_result::Result<rules::Definition> {
     let value = parse(raw).map_err(rules::invalid_content)?;
     check_content(&value).map_err(rules::invalid_content)?;
+    check_types(&normalize(raw)).map_err(rules::invalid_content)?;
     serde_json::from_value(value).map_err(|e| rules::invalid_content(e.to_string()))
 }
 
