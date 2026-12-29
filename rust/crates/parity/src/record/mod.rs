@@ -2,6 +2,7 @@
 //! The copied wrapper always forwards bytes to its own child's loopback port.
 mod http;
 mod redact;
+pub(crate) mod replay;
 mod state;
 
 use std::env;
