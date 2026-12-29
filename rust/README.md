@@ -19,3 +19,7 @@ Rust 版で動く範囲を確認するには、対象のビルドで認証後に
 - `tenka-parity whole` は起動、保存形式、画面や資料を含む共通の応答を比較します。
 - `tenka-parity compare --unit <単位番号>` はその単位に登録された要求を再生して応答と保存結果を比較します。再生対象が登録されていない場合は、差分 0 と判定できません。
 - `SIMULATOR_BINARY` に検証する Rust 実行ファイルの絶対パスを指定して、対象の既存 e2e を実行します。
+
+## macOS での SDK 用 HTTPS ビルド
+
+macOS では CLI のビルドに openssl-sys が検出した OpenSSL を使います。Homebrew の場合は `brew install openssl@3` で用意できます。`make rust-build` と `rust/` での Cargo ビルドは `.cargo/config.toml` で OpenSSL を静的にリンクします。ほかの OS では Cargo が同梱の OpenSSL ソースをビルドします。
