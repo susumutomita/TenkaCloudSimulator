@@ -1,5 +1,6 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
 mod input;
+mod routes;
 mod selection;
 pub(crate) mod store;
 mod tags;
@@ -52,6 +53,10 @@ impl From<rusqlite::Error> for Failure {
 pub fn matches(r: &Input) -> bool {
     input::matches(r)
 }
+pub struct RoutePages<'a> {
+    pub key: &'a std::sync::OnceLock<[u8; 32]>,
+    pub actor: [&'a str; 3],
+}
 pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
@@ -59,6 +64,7 @@ pub fn handle(
     bound: bool,
     r: &Input,
     sequence: &AtomicU64,
+    pages: RoutePages<'_>,
 ) -> Response<Vec<u8>> {
     let result = (|| {
         let session = r
@@ -97,7 +103,7 @@ pub fn handle(
                 ..Failure::internal()
             })?
         };
-        let arn = if matches!(op, Operation::Describe(_)) {
+        let arn = if matches!(op, Operation::Describe(_) | Operation::Routes(_)) {
             "*".to_string()
         } else {
             format!(
@@ -133,6 +139,19 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Routes(q) => {
+                if pages.key.get().is_none() {
+                    let mut key = [0; 32];
+                    host.random(&mut key).map_err(|_| Failure::internal())?;
+                    pages.key.get_or_init(|| key);
+                }
+                q.read(
+                    &tx,
+                    region,
+                    pages.key.get().ok_or_else(Failure::internal)?,
+                    pages.actor,
+                )?
+            }
             Operation::Tags(q) => {
                 q.change(&tx, region, &policy)?;
                 success.into()

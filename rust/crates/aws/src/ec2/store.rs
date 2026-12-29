@@ -9,13 +9,13 @@ use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
 mod catalog;
 mod ownership;
-pub(super) use ownership::{Declarations, verify_main};
+pub(super) use ownership::{Declarations, main_id, verify_main};
 use ownership::{default_acl, main_table};
 #[cfg(test)]
 mod tests;
 pub(super) const NATIVE: &str = "ec2:native";
 pub(super) const VPC: &str = "AWS::EC2::VPC";
-const TABLE: &str = "AWS::EC2::RouteTable";
+pub(super) const TABLE: &str = "AWS::EC2::RouteTable";
 const PROFILE: &str = "ipv4-default-v1";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -219,7 +219,7 @@ pub(super) fn create(
 }
 // createEC2Network and DescribeVpcs both validate identities of all
 // existing native rows in this region before trusting the snapshot.
-fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
+pub(super) fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
     let mut stmt = tx.prepare(
         "SELECT id FROM aws_ec2_network_resources
         WHERE region=? AND stack_id=? ORDER BY id LIMIT 1001",

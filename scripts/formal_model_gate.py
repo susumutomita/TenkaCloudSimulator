@@ -21489,3 +21489,29 @@ for _vpc_tags in (
             'rust/crates/aws/src/ec2/tags.rs',
             'rust/crates/aws/src/ec2/tags/tests.rs',
         })
+
+# Route table reads bind the inventory and both identities.
+for _route_read in (
+    'AWSServiceRouting',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _route_read in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_route_read].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/routes.rs',
+            'rust/crates/aws/src/ec2/routes/page.rs',
+            'rust/crates/aws/src/ec2/routes/projection.rs',
+            'rust/crates/aws/src/ec2/routes/tests.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

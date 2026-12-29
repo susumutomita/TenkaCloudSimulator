@@ -14,7 +14,7 @@ pub(super) fn derived(prefix: &str, key: String) -> String {
     out.truncate(prefix.len() + 17);
     out
 }
-fn main_id(prefix: &str, region: &str, id: &str) -> String {
+pub(in crate::ec2) fn main_id(prefix: &str, region: &str, id: &str) -> String {
     derived(
         prefix,
         format!("tenkacloud/ec2/native-vpc/main/v1\0{prefix}\0{region}\0{id}"),

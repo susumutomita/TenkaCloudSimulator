@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Routes(super::routes::Query),
     Tags(super::tags::Query),
     Create {
         cidr: String,
@@ -161,6 +162,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "DescribeRouteTables"
                 | "CreateTags"
                 | "DeleteTags"
                 | "DeleteVpc"
@@ -179,6 +181,14 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: false,
             op: Operation::Tags(super::tags::parse(action, &fields, raw)?),
+        });
+    }
+    if action == "DescribeRouteTables" {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Routes(super::routes::parse(&fields)?),
         });
     }
     if action == "DescribeVpcs" {
