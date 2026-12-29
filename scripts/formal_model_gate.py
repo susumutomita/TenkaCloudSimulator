@@ -18298,6 +18298,7 @@ if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18314,6 +18315,7 @@ if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18330,6 +18332,7 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18346,6 +18349,7 @@ if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18362,6 +18366,7 @@ if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18378,6 +18383,7 @@ if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18394,6 +18400,7 @@ if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18410,6 +18417,7 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18426,6 +18434,7 @@ if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
