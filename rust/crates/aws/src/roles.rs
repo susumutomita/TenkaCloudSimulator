@@ -22,7 +22,25 @@ pub struct Error {
     pub message: String,
 }
 type Result<T> = std::result::Result<T, Error>;
-type Params = BTreeMap<String, String>;
+#[derive(Debug, Default)]
+pub struct Params {
+    fields: BTreeMap<String, String>,
+    invalid_description: bool,
+}
+impl std::ops::Deref for Params {
+    type Target = BTreeMap<String, String>;
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
+}
+impl From<BTreeMap<String, String>> for Params {
+    fn from(fields: BTreeMap<String, String>) -> Self {
+        Self {
+            fields,
+            invalid_description: false,
+        }
+    }
+}
 type Response = (Option<&'static str>, Result<Option<String>>);
 
 fn failure() -> Error {
@@ -215,7 +233,11 @@ fn dispatch(
     let mut response = None;
     if action == "CreateRole" {
         let desc = field("Description");
-        let duration = rules::duration(field("Path"), field("MaxSessionDuration"), desc)?;
+        let duration = rules::duration(
+            field("Path"),
+            field("MaxSessionDuration"),
+            (!params.invalid_description).then_some(desc),
+        )?;
         let mut role = store::create(
             &tx,
             host,

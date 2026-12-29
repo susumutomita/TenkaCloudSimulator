@@ -8,6 +8,7 @@ pub use tenka_sim_rules::policy::{ADMINISTRATOR, Decision, PolicyContext};
 mod identities;
 mod parse;
 pub use identities::{Identities, Snapshot};
+pub use parse::normalize as normalize_json;
 #[cfg(test)]
 mod tests;
 

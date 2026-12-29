@@ -53,7 +53,10 @@ pub(super) fn trust(raw: &str) -> Result<rules::Trust> {
     if raw.len() > rules::MAX_DOCUMENT {
         return Err(rules::Trust::malformed().into());
     }
-    let mut decoder = serde_json::Deserializer::from_str(raw);
+    // Apply encoding/json replacement to the validation view only. The
+    // transaction and GetRole retain the original escapes, including in Sid.
+    let normalized = tenka_sim_core::policy::normalize_json(raw.as_bytes());
+    let mut decoder = serde_json::Deserializer::from_slice(&normalized);
     let value = Read(0)
         .deserialize(&mut decoder)
         .map_err(|_| rules::Trust::malformed())?;

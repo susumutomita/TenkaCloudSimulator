@@ -30,14 +30,14 @@ fn call(
     name: &str,
     params: &[(&str, &str)],
 ) -> Result<Option<String>> {
-    let mut values: Params = params
+    let mut values: BTreeMap<_, _> = params
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
     if !name.is_empty() {
         values.insert("RoleName".into(), name.into());
     }
-    query(db, &Fixture(0xab), ADMINISTRATOR, action, &values).1
+    query(db, &Fixture(0xab), ADMINISTRATOR, action, &values.into()).1
 }
 
 fn create(db: &mut Connection, name: &str) -> String {
@@ -132,10 +132,10 @@ fn lifecycle_preserves_wire_documents_and_retired_claim() {
     call(&mut db, "DeleteRole", "Viewer", &[]).unwrap();
     assert_eq!(get(&db, "Viewer").unwrap_err().code, "NoSuchEntity");
     assert!(crate::identity::mutate(&mut db, "viewer", None, false).is_err());
-    let params = Params::from([
+    let params = Params::from(BTreeMap::from([
         ("RoleName".into(), "viewer".into()),
         ("AssumeRolePolicyDocument".into(), TRUST.into()),
-    ]);
+    ]));
     query(&mut db, &Fixture(1), ADMINISTRATOR, "CreateRole", &params)
         .1
         .unwrap();
@@ -146,7 +146,7 @@ fn lifecycle_preserves_wire_documents_and_retired_claim() {
 #[test]
 fn denial_before_lookup_and_strict_trust() {
     let mut db = crate::schema::test_db().unwrap();
-    let params = Params::from([("RoleName".into(), "missing".into())]);
+    let params = Params::from(BTreeMap::from([("RoleName".into(), "missing".into())]));
     let (decision, result) = query(&mut db, &Fixture(0), "unknown", "GetRole", &params);
     assert_eq!(decision, Some("implicitDeny"));
     assert_eq!(result.unwrap_err().code, "AccessDenied");
@@ -269,4 +269,51 @@ fn permissions_boundary_and_missing_policy_are_atomic() {
             .unwrap(),
         Decision::Allowed
     );
+}
+
+#[test]
+fn create_role_checks_bytes_after_authorization_and_keeps_trust_escapes() {
+    let mut db = crate::schema::test_db().unwrap();
+    let trust = TRUST.replace(r#""Effect":"Allow""#, r#""Effect":"Allow","Sid":"\uD800""#);
+    let body = form_urlencoded::Serializer::new(String::new())
+        .append_pair("Version", "2010-05-08")
+        .append_pair("Action", "CreateRole")
+        .append_pair("RoleName", "Viewer")
+        .append_pair("AssumeRolePolicyDocument", &trust)
+        .finish();
+    let mut send = |principal: &str, description: &str| {
+        let request = ::http::Request::post("/")
+            .header("x-simulator-service", "iam")
+            .body(format!("{body}&Descr%69ption={description}").into_bytes())
+            .unwrap();
+        let reply = http::handle(
+            &mut db,
+            &Fixture(0xab),
+            principal,
+            &request,
+            &Default::default(),
+        )
+        .unwrap();
+        (
+            reply.status().as_u16(),
+            reply.headers()["x-simulator-iam-decision"]
+                .to_str()
+                .unwrap()
+                .to_owned(),
+            String::from_utf8(reply.into_body()).unwrap(),
+        )
+    };
+    assert_eq!(send("unknown", "%FF").0, 403);
+    assert_eq!(send(ADMINISTRATOR, "%FF&Path=%2Ftest").0, 501);
+    let (status, decision, xml) = send(ADMINISTRATOR, "%FF");
+    assert_eq!(status, 400);
+    assert_eq!(decision, "allowed");
+    assert!(xml.contains("Description must use at most1000 permitted IAM characters."));
+    let (status, _, xml) = send(ADMINISTRATOR, "%EF%BF%BD");
+    assert_eq!(status, 400);
+    assert!(xml.contains("Description contains characters outside the documented IAM range."));
+    let (status, _, xml) = send(ADMINISTRATOR, "ok");
+    assert_eq!(status, 200);
+    assert!(xml.contains("%5CuD800"));
+    assert_eq!(get(&db, "Viewer").unwrap().trust, trust);
 }

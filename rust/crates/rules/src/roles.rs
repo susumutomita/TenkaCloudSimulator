@@ -130,7 +130,7 @@ pub fn conditions(
     }
     (values, absent)
 }
-pub fn duration(path: &str, raw: &str, description: &str) -> Result<i64, Error> {
+pub fn duration(path: &str, raw: &str, description: Option<&str>) -> Result<i64, Error> {
     if !matches!(path, "" | "/") {
         return Err(Error::new(
             "NotImplemented",
@@ -143,11 +143,11 @@ pub fn duration(path: &str, raw: &str, description: &str) -> Result<i64, Error> 
         raw.parse()
             .map_err(|_| Error::invalid("MaxSessionDuration must be an integer."))?
     };
-    if description.chars().count() > 1000 {
-        return Err(Error::invalid(
-            "Description must use at most1000 permitted IAM characters.",
-        ));
-    }
+    let description = description
+        .filter(|s| s.chars().count() <= 1000)
+        .ok_or_else(|| {
+            Error::invalid("Description must use at most1000 permitted IAM characters.")
+        })?;
     if !description
         .chars()
         .all(|c| matches!(c,'\t'|'\r'|'\n'|' '..='~'|'\u{a1}'..='\u{ff}'))
