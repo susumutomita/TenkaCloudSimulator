@@ -8,3 +8,20 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["time", "io-util", "sync", "macros", "rt"] }
+
+[target.'cfg(unix)'.dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+sha2.workspace = true
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true

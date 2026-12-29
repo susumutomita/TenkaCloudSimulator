@@ -22395,3 +22395,28 @@ for _scope in (
             'rust/crates/aws-catalog/src/model.rs',
             'rust/crates/aws-catalog/src/spec.rs',
         })
+
+# Guest bundle, seed and QMP
+for _scope in (
+    'CanonicalVMComposition',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/Cargo.toml',
+            'rust/crates/guest/src/bundle.rs',
+            'rust/crates/guest/src/bundle/archive.rs',
+            'rust/crates/guest/src/bundle/embedded.rs',
+            'rust/crates/guest/src/bundle/manifest.rs',
+            'rust/crates/guest/src/bundle/storage.rs',
+            'rust/crates/guest/src/bundle/tests.rs',
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/qmp.rs',
+            'rust/crates/guest/src/qmp/error.rs',
+            'rust/crates/guest/src/qmp/protocol.rs',
+            'rust/crates/guest/src/qmp/tests.rs',
+            'rust/crates/guest/src/seed.rs',
+            'rust/crates/guest/src/seed/iso.rs',
+            'rust/crates/guest/src/seed/tests.rs',
+            'rust/crates/wire/src/local.rs',
+            'rust/crates/wire/src/local/unicode.rs',
+        })

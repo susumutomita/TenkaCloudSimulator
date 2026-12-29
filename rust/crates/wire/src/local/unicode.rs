@@ -52,7 +52,7 @@ pub fn valid_unicode_escapes(input: &[u8]) -> bool {
     scan(input, false).is_some()
 }
 
-pub(super) fn local(input: &[u8]) -> Option<Cow<'_, [u8]>> {
+pub fn local(input: &[u8]) -> Option<Cow<'_, [u8]>> {
     std::str::from_utf8(input).ok()?;
     scan(input, true)
 }
