@@ -235,6 +235,13 @@ impl<H: Host> Simulator<H> {
             if let Err((status, msg)) = validate(&request, self.remote) {
                 return error(status, msg);
             }
+            if let Some(reply) = self
+                .access
+                .as_ref()
+                .and_then(|access| access.terminal_entry(&request))
+            {
+                return reply;
+            }
         } else if let Err(msg) = validate_development(&request) {
             let mut reply = Self::service_headers(error(StatusCode::FORBIDDEN, msg));
             if request.uri().path().starts_with("/_simulator/docs/") {

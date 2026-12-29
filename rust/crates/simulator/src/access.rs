@@ -206,16 +206,9 @@ fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)
-        .map(|v| v.to_str())
-        .transpose()
-        .map_err(|_| INVALID)?
-        .unwrap_or("");
-    let mut fields = content_type.split(';');
-    let mime = fields.next().unwrap_or_default().trim();
-    if fields.any(|f| !f.trim().is_empty() && !f.contains('=')) {
-        return Err(INVALID);
-    }
-    if !mime.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+        .map(|v| v.as_bytes())
+        .unwrap_or_default();
+    if !tenka_sim_wire::local::form_media_type(content_type).ok_or(INVALID)? {
         return Ok(Login::Token(String::new()));
     }
     if request.body().len() > MAX_BODY || !valid_form(request.body()) {
@@ -259,23 +252,46 @@ impl Access {
     }
 
     fn browser_key(&self, request: &Input) -> Option<Key> {
-        request
-            .headers()
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|header| header.to_str().ok())
-            .flat_map(|s| s.split(';'))
-            .find_map(|pair| {
-                let (key, value) = pair.trim().split_once('=')?;
-                if key.trim() != self.cookie {
-                    return None;
-                }
-                let token = value
-                    .strip_prefix('"')
-                    .and_then(|s| s.strip_suffix('"'))
-                    .unwrap_or(value);
-                Some(digest(token.as_bytes()))
-            })
+        self.cookie_value(request, false)
+            .map(|value| digest(value.as_bytes()))
+    }
+
+    // Request.Cookie picks the first well-formed value, including an empty
+    // value when the field is a bare cookie name.
+    fn cookie_value<'a>(&self, request: &'a Input, terminal: bool) -> Option<&'a str> {
+        let headers = request.headers().get_all(header::COOKIE);
+        let fields = || {
+            headers
+                .iter()
+                .flat_map(|h| h.as_bytes().split(|b| *b == b';'))
+        };
+        if fields().nth(3000).is_some() {
+            return None;
+        }
+        fields().find_map(|pair| {
+            let pair = std::str::from_utf8(pair.trim_ascii()).ok()?;
+            if !pair.is_ascii() {
+                return None;
+            }
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            let name = name.trim_ascii();
+            let key = if terminal {
+                name.strip_suffix("_terminal")?
+            } else {
+                name
+            };
+            if key != self.cookie {
+                return None;
+            }
+            let value = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(value);
+            value
+                .bytes()
+                .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\\' | b';'))
+                .then_some(value)
+        })
     }
 
     fn credential(&self, state: &mut Sessions, key: Key, now: i64) -> Option<Session> {
@@ -503,6 +519,9 @@ impl Access {
             rules::issue_participant(&actor.authenticated).map_err(|why| error(403, why))?;
             return Err(self.issue(host, request));
         }
+        if let Some(reply) = self.terminal_issue(request) {
+            return Err(reply);
+        }
         Ok(actor)
     }
 }
@@ -681,3 +700,4 @@ mod tests {
         assert!(access.sessions.lock().unwrap().bound.is_empty());
     }
 }
+pub(crate) mod terminal;
