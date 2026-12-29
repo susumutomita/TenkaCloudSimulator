@@ -71,11 +71,127 @@ pub(super) fn list(rows: Vec<Bucket>) -> Result<Reply, Failure> {
     Ok(xml(200, body))
 }
 
+// The Go adapter reads one element, not an entire XML document. It matches
+// names by local part, accepts unbound prefixes and never projects attributes
+// onto this configuration. Adapt those differences in a bounded lexical pass.
+// The tree parser still checks tag pairing, names, character data and entities.
+fn first_element(mut input: &str) -> Option<String> {
+    let mut out = String::from("<input>");
+    let mut depth = 0usize;
+    while let Some((text, rest)) = input.split_once('<') {
+        out.push_str(text);
+        if let Some(special) = [("!--", "-->"), ("![CDATA[", "]]>"), ("?", "?>")]
+            .into_iter()
+            .find(|(start, _)| rest.starts_with(start))
+        {
+            let (chunk, tail) = rest.split_once(special.1)?;
+            if let Some(declaration) = chunk.strip_prefix("?xml").filter(|s| s.starts_with(space)) {
+                let mut attrs = declaration;
+                while !attrs.trim_matches(space).is_empty() {
+                    let (key, value, next) = attribute(attrs)?;
+                    let value = &value[1..value.len() - 1];
+                    if (key == "version" && value != "1.0")
+                        || (key == "encoding" && !value.eq_ignore_ascii_case("utf-8"))
+                    {
+                        return None;
+                    }
+                    attrs = next;
+                }
+            } else {
+                out.push('<');
+                out.push_str(chunk);
+                out.push_str(special.1);
+            }
+            input = tail;
+            continue;
+        }
+        if rest.starts_with("!DOCTYPE") {
+            // No entity resolver. An ignored directive cannot declare entities.
+            let (decl, tail) = rest.split_once('>')?;
+            if decl.contains(['[', '<']) {
+                return None;
+            }
+            input = tail;
+            continue;
+        }
+        if let Some(close) = rest.strip_prefix('/') {
+            let (name, tail) = close.split_once('>')?;
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+            depth = depth.checked_sub(1)?;
+            input = tail;
+        } else {
+            let end = rest.find(|c| space(c) || matches!(c, '/' | '>'))?;
+            let (name, mut tail) = rest.split_at(end);
+            if name.is_empty() {
+                return None;
+            }
+            out.push('<');
+            out.push_str(name);
+            if let Some((prefix, _)) = name.split_once(':').filter(|(prefix, _)| *prefix != "xml") {
+                out.push_str(" xmlns:");
+                out.push_str(prefix);
+                out.push_str("='urn:local'");
+            }
+            loop {
+                let next = tail.trim_start_matches(space);
+                if let Some(rem) = next.strip_prefix("/>") {
+                    out.push_str("/>");
+                    input = rem;
+                    break;
+                }
+                if let Some(rem) = next.strip_prefix('>') {
+                    out.push('>');
+                    depth += 1;
+                    input = rem;
+                    break;
+                }
+                let (key, value, rem) = attribute(tail)?;
+                // A distinct suffix avoids namespace and duplicate attribute
+                // checks. Keep original quoted values for entity validation.
+                out.push(' ');
+                out.push_str(&key.replace(':', "."));
+                out.push('_');
+                out.push_str(&tail.len().to_string());
+                out.push('=');
+                out.push_str(value);
+                tail = rem;
+            }
+        }
+        if depth == 0 {
+            out.push_str("</input>");
+            return Some(out);
+        }
+    }
+    None
+}
+
+fn space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+fn attribute(input: &str) -> Option<(&str, &str, &str)> {
+    if !input.starts_with(space) {
+        return None;
+    }
+    let (name, value) = input.trim_start_matches(space).split_once('=')?;
+    let key = name.trim_end_matches(space);
+    if key.is_empty() || key.contains(space) || key.matches(':').count() > 1 {
+        return None;
+    }
+    let value = value.trim_start_matches(space);
+    let quote = value.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let end = value[1..].find(quote)? + 2;
+    Some((key, &value[..end], &value[end..]))
+}
+
 // encoding/xml selects by local name, keeps the last matching direct child
 // and concatenates only its character data, including CDATA.
 fn configuration(source: &str) -> Option<String> {
-    let doc = roxmltree::Document::parse(source).ok()?;
-    let root = doc.root_element();
+    let element = first_element(source)?;
+    let doc = roxmltree::Document::parse(&element).ok()?;
+    let root = doc.root_element().first_element_child()?;
     if root.tag_name().name() != "CreateBucketConfiguration" {
         return None;
     }
@@ -102,10 +218,12 @@ pub(super) fn region(body: &[u8]) -> Result<String, Failure> {
             "Bucket configuration exceeds 4 KiB.",
         ));
     }
-    let location = std::str::from_utf8(body)
-        .ok()
-        .and_then(configuration)
-        .unwrap_or_default();
+    // Invalid UTF-8 after the first element is outside the decoded value.
+    let source = body.utf8_chunks().next().map_or("", |c| c.valid());
+    let location = configuration(source).unwrap_or_default();
     buckets::region(&location)?;
     Ok(location)
 }
+
+#[cfg(test)]
+mod tests;
