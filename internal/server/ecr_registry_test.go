@@ -1,10 +1,12 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"encoding/xml"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,8 @@ import (
 )
 
 func TestECRRegistryPassword(t *testing.T) {
-	handler, closeServer, err := New(":memory:")
+	state := filepath.Join(t.TempDir(), "state.db")
+	handler, closeServer, err := New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +54,7 @@ func TestECRRegistryPassword(t *testing.T) {
 	query("CreateRole", url.Values{"AssumeRolePolicyDocument": {`{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"AWS":"arn:aws:iam::999999999999:root"}}}`}})
 	query("PutRolePolicy", url.Values{"PolicyName": {"publish"}, "PolicyDocument": {`{"Version":"2012-10-17","Statement":[
 			{"Effect":"Allow","Action":"ecr:GetAuthorizationToken","Resource":"*"},
-			{"Effect":"Allow","Action":"ecr:InitiateLayerUpload","Resource":"arn:aws:ecr:us-east-1:000000000000:repository/team/app"}]}`}})
+			{"Effect":"Allow","Action":["ecr:InitiateLayerUpload","ecr:UploadLayerPart"],"Resource":"arn:aws:ecr:us-east-1:000000000000:repository/team/app"}]}`}})
 	issue := func() string {
 		t.Helper()
 		var result struct {
@@ -66,9 +69,13 @@ func TestECRRegistryPassword(t *testing.T) {
 		c := result.Credentials
 		return ecrLogin(t, a, now, aws.STSCredentials{AccessKeyID: c.Key, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken})
 	}
-	check := func(method, registry, path, token string, want int) {
+	check := func(t *testing.T, method, registry, path, token string, want int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, "https://"+registry+path, nil)
+		body := ""
+		if method == "PATCH" {
+			body = "x"
+		}
+		r := httptest.NewRequest(method, "https://"+registry+path, strings.NewReader(body))
 		if token != "" {
 			r.Header.Set("Authorization", "Basic "+token)
 		}
@@ -77,26 +84,52 @@ func TestECRRegistryPassword(t *testing.T) {
 		if w.Code != want || want == 401 && !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Basic ") {
 			t.Fatal(method, registry, path, w.Code, w.Body)
 		}
+		return w
 	}
-	check("GET", host, "/v2/", "", 401)
+	check(t, "GET", host, "/v2/", "", 401)
 	admin := ecrLogin(t, a, now, aws.STSCredentials{AccessKeyID: "TCSIMOPERATOR", SecretAccessKey: operator})
-	check("GET", host, "/v2/", admin, 401)
+	check(t, "GET", host, "/v2/", admin, 401)
 	token := issue()
-	check("GET", host, "/v2/", token, 200)
-	check("GET", "000000000000.dkr.ecr.eu-west-1.amazonaws.com", "/v2/", token, 401)
-	check("GET", "111122223333.dkr.ecr.us-east-1.amazonaws.com", "/v2/", token, 401)
-	check("POST", host, "/v2/team/app/blobs/uploads/", token, 404) // allowed but absent
-	check("POST", host, "/v2/team/other/blobs/uploads/", token, 403)
+	check(t, "GET", host, "/v2/", token, 200)
+	check(t, "GET", "000000000000.dkr.ecr.eu-west-1.amazonaws.com", "/v2/", token, 401)
+	check(t, "GET", "111122223333.dkr.ecr.us-east-1.amazonaws.com", "/v2/", token, 401)
+	check(t, "POST", host, "/v2/team/app/blobs/uploads/", token, 404) // allowed but absent
+	check(t, "POST", host, "/v2/team/other/blobs/uploads/", token, 403)
 	now = now.Add(12*time.Hour - time.Second)
-	check("GET", host, "/v2/", token, 200)
+	check(t, "GET", host, "/v2/", token, 200)
 	now = now.Add(time.Second)
-	check("GET", host, "/v2/", token, 401)
+	check(t, "GET", host, "/v2/", token, 401)
 	now = time.Now()
 	token = issue()
+	t.Run("file-backed registry capacity", func(t *testing.T) {
+		const body = `{"repositoryName":"team/app"}`
+		r := httptest.NewRequest("POST", endpoint, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		r.Header.Set("X-Amz-Target", "AmazonEC2ContainerRegistry_V20150921.CreateRepository")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, signSDKRequest(r, body, "TCSIMOPERATOR", operator, "", "ecr"))
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+		at := check(t, "POST", host, "/v2/team/app/blobs/uploads/", token, 202).Header().Get("Location")
+		// Seed the byte count of this unfinished upload, then send the last two bytes through the guest route.
+		db, err := sql.Open("sqlite3", state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err = db.Exec("UPDATE aws_ecr_blobs SET size=? WHERE upload IS NOT NULL", int64(4<<30)-1); err != nil {
+			t.Fatal(err)
+		}
+		check(t, "PATCH", host, at, token, 202)
+		if refusal := check(t, "PATCH", host, at, token, 403); !strings.Contains(refusal.Body.String(), "4096 MiB") {
+			t.Fatal(refusal.Body)
+		}
+	})
 	query("DeleteRolePolicy", url.Values{"PolicyName": {"publish"}})
-	check("POST", host, "/v2/team/app/blobs/uploads/", token, 403)
+	check(t, "POST", host, "/v2/team/app/blobs/uploads/", token, 403)
 	query("DeleteRole", url.Values{})
-	check("GET", host, "/v2/", token, 401)
+	check(t, "GET", host, "/v2/", token, 401)
 }
 
 func ecrLogin(t *testing.T, a *Access, now time.Time, c aws.STSCredentials) string {

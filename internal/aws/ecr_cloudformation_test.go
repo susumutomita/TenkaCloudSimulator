@@ -89,7 +89,8 @@ Outputs:
 		}
 	}
 	counts(2, 0)
-	for _, name := range []string{out["Name"], out["Generated"]} {
+	push := func(name string) {
+		t.Helper()
 		req := httptest.NewRequest("PUT", "/v2/"+name+"/manifests/v1", strings.NewReader(`{"schemaVersion":2,"manifests":[]}`))
 		req.Header.Set("Content-Type", "application/vnd.oci.image.index.v1+json")
 		w := httptest.NewRecorder()
@@ -98,6 +99,8 @@ Outputs:
 			t.Fatal(w.Code, w.Body)
 		}
 	}
+	push(out["Name"])
+	push(out["Generated"])
 	if err = g.Stacks.Delete(region, record.ID); err == nil || !strings.Contains(err.Error(), "still contains images") {
 		t.Fatal("nonempty repository", err)
 	}
@@ -107,6 +110,34 @@ Outputs:
 	}
 	if err = g.Stacks.Delete(region, record.ID); err != nil {
 		t.Fatal(err)
+	}
+	counts(0, 0)
+
+	// Stopping a running machine cannot be rolled back with the SQL transaction.
+	network, err := compileStack(region, "running", networkTemplate(t), map[string]string{"NamePrefix": "tc-hello-team"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	network.Resources = append(network.Resources, StackResource{
+		Type: stackRepository, LogicalID: "Repo", PhysicalID: "team/app", Properties: map[string]any{"RepositoryName": "team/app"},
+	}, fixturePlacedStackInstance(network))
+	attempt := &fixtureStackInstanceAttempt{started: make(chan struct{}), release: make(chan struct{})}
+	close(attempt.release)
+	if err = g.Stacks.ConfigureInstanceRuntime(fixtureStackInstanceRuntime{attempt}); err != nil {
+		t.Fatal(err)
+	}
+	if err = g.Stacks.Create(network); err != nil {
+		t.Fatal(err)
+	}
+	push("team/app")
+	if err = g.Stacks.Delete(region, network.ID); err == nil || !strings.Contains(err.Error(), "still contains images") || attempt.sealed.Load() {
+		t.Fatal("nonempty repository must prevent VM shutdown", err, attempt.sealed.Load())
+	}
+	if _, err = db.Exec("DELETE FROM aws_ecr_images WHERE repository=?", arn); err != nil {
+		t.Fatal(err)
+	}
+	if err = g.Stacks.Delete(region, network.ID); err != nil || !attempt.sealed.Load() {
+		t.Fatal("empty repository should permit VM shutdown", err)
 	}
 	counts(0, 0)
 	if err = g.Store.ForeignKeyCheck(); err != nil {

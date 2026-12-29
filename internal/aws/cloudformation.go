@@ -1265,6 +1265,11 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 	// instance before it does.
 	custom, hasNetwork := hasStackCustom(captured[0]), false
 	if !custom {
+		if captured[0].instance() != nil {
+			if err = checkStackRepositories(s.db, captured[0]); err != nil {
+				return err
+			}
+		}
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)
 		cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
 		cancelCleanup()

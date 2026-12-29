@@ -48,24 +48,39 @@ func (d *StackRepository) Create(tx *sql.Tx) error {
 	return insertNewResource(tx, d.request.resource(), &d.state, nil)
 }
 
-// DeleteStackRepository deletes the repository of a stack, with its images only
-// when the stack said so. A call of the API may have deleted it before.
-func DeleteStackRepository(tx *sql.Tx, region, name, account, sequence string, empty bool) error {
-	r, err := find(tx, ecrModel, region, "repository", "", name)
+// StackRepositoryDeletion identifies the incarnation created by this stack.
+type StackRepositoryDeletion struct {
+	Region, Name, Account, Sequence string
+	EmptyOnDelete                   bool
+}
+
+func (d StackRepositoryDeletion) target(q querier) (*row, error) {
+	r, err := find(q, ecrModel, d.Region, "repository", "", d.Name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, nil // Already removed by an API call.
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The ARN is reused if a caller deletes and recreates the same name.
-	if strconv.FormatInt(r.Seq, 10) != sequence {
-		return errors.New("the repository has been replaced outside the stack")
+	if strconv.FormatInt(r.Seq, 10) != d.Sequence {
+		return nil, errors.New("the repository has been replaced outside the stack")
 	}
-	if err = ecrRepositoryEmpty(tx, r.ARN, name, account, empty); err != nil {
+	return &r, ecrRepositoryEmpty(q, r.ARN, d.Name, d.Account, d.EmptyOnDelete)
+}
+
+// Check runs before a stack stops its VM. Delete repeats it under the write lock.
+func (d StackRepositoryDeletion) Check(db *sql.DB) error {
+	_, err := d.target(db)
+	return err
+}
+
+func (d StackRepositoryDeletion) Delete(tx *sql.Tx) error {
+	r, err := d.target(tx)
+	if err != nil || r == nil {
 		return err
 	}
-	return deleteRow(tx, r)
+	return deleteRow(tx, *r)
 }
 
 // RepositoryNotEmpty reports whether images keep a repository from its deletion.

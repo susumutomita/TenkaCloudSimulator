@@ -121,6 +121,11 @@ func TestECRStoresWhatDockerPushSends(t *testing.T) {
 	c.want(c.send("PUT", "/v2/shop/users/manifests/latest", ecrOCIImage, second), 201, "")
 	index := ecrTestManifest(ecrOCIIndex, map[string]any{"manifests": []ecrDescriptor{{MediaType: ecrOCIImage, Digest: ecrDigest(second), Size: int64(len(second))}}})
 	c.want(c.send("PUT", "/v2/shop/users/manifests/all", ecrOCIIndex, index), 201, "")
+	selected := c.json1("ecr", "DescribeImages", map[string]any{"repositoryName": "shop/users", "imageIds": []any{map[string]any{"imageTag": "all"}}})
+	expect(t, selected, 200, "")
+	if size := selected.body["imageDetails"].([]any)[0].(map[string]any)["imageSizeInBytes"]; fmt.Sprint(size) != fmt.Sprint(config.Size+base.Size+layer.Size) {
+		t.Fatalf("the index should report the size of its largest image: %s", selected.raw)
+	}
 
 	details := c.json1("ecr", "DescribeImages", map[string]any{"repositoryName": "shop/users"})
 	expect(t, details, 200, "")
@@ -186,6 +191,9 @@ func TestECRRefusesWhatDoesNotFit(t *testing.T) {
 	c.want(c.send("PUT", "/v2/shop/manifests/c", ecrDockerImage, image("c")), 400, "MANIFEST_INVALID")
 	c.want(c.send("PUT", "/v2/shop/manifests/c", "application/vnd.docker.distribution.manifest.v1+json", []byte(`{"schemaVersion":1}`)), 400, "MANIFEST_INVALID")
 	c.want(c.send("PUT", "/v2/shop/manifests/c", ecrOCIIndex, ecrTestManifest(ecrOCIIndex, map[string]any{"manifests": []ecrDescriptor{{Digest: ecrDigest([]byte("x"))}}})), 400, "do not exist")
+	wrong := config
+	wrong.Size++
+	c.want(c.send("PUT", "/v2/shop/manifests/c", ecrOCIImage, ecrTestManifest(ecrOCIImage, map[string]any{"config": wrong})), 400, "MANIFEST_INVALID")
 
 	// An upload with other bytes than its digest is gone, and so is one that is cancelled.
 	start := func() string {
@@ -196,6 +204,8 @@ func TestECRRefusesWhatDoesNotFit(t *testing.T) {
 		t.Fatalf("after three bytes the range is %q", r.Header.Get("Range"))
 	}
 	c.want(c.send("PATCH", at, "", []byte("x"), "Content-Range", "9-9"), 416, "")
+	c.want(c.send("PATCH", at, "", []byte("x"), "Content-Range", "3-9"), 416, "")
+	c.want(c.send("PATCH", at, "", []byte("x"), "Content-Range", "3-2"), 416, "")
 	c.want(c.send("PATCH", at, "", []byte("d"), "Content-Range", "3-3"), 202, "")
 	if r := c.want(c.send("GET", at, "", nil), 204, ""); r.Header.Get("Range") != "0-3" {
 		t.Fatalf("a client that resumes sees %q", r.Header.Get("Range"))

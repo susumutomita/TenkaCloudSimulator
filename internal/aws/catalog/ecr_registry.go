@@ -351,8 +351,12 @@ func (c *registryCall) upload(last bool) error {
 	}); err != nil {
 		return err
 	}
-	if start, _, given := strings.Cut(c.r.Header.Get("Content-Range"), "-"); given {
-		if at, err := strconv.ParseInt(strings.TrimPrefix(start, "bytes "), 10, 64); err != nil || at != size {
+	if ranges := c.r.Header.Values("Content-Range"); len(ranges) > 0 {
+		start, end, _ := strings.Cut(strings.TrimPrefix(ranges[0], "bytes "), "-")
+		first, errStart := strconv.ParseUint(start, 10, 63)
+		last, errEnd := strconv.ParseUint(end, 10, 63)
+		if len(ranges) != 1 || errStart != nil || errEnd != nil || int64(first) != size ||
+			last < first || c.r.ContentLength <= 0 || last-first != uint64(c.r.ContentLength-1) {
 			c.answerUpload(http.StatusRequestedRangeNotSatisfiable, size)
 			return nil
 		}
@@ -506,8 +510,8 @@ func registryManifest(contentType string, body []byte) (m ecrManifest, media str
 	default:
 		return m, media, bad
 	}
-	for _, digest := range m.blobs() {
-		if !ecrDigestForm.MatchString(digest) {
+	for _, blob := range m.blobs() {
+		if !ecrDigestForm.MatchString(blob.Digest) {
 			return m, media, bad
 		}
 	}
@@ -581,21 +585,35 @@ func (c *registryCall) insertImage(tx *sql.Tx, repository row, manifest ecrManif
 		return 0, &fault{kind: "limit", message: fmt.Sprintf("The simulator stores at most %d images in a repository.", ecrImages)}
 	}
 	var blobs []int64
-	for _, digest := range manifest.blobs() {
-		blob, _, err := ecrBlob(tx, repository.ARN, digest)
+	sizes := map[string]int64{}
+	for _, descriptor := range manifest.blobs() {
+		digest := descriptor.Digest
+		if size, seen := sizes[digest]; seen {
+			if size != descriptor.Size {
+				return 0, registryRefuse(http.StatusBadRequest, "MANIFEST_INVALID", "Conflicting sizes for %s.", digest)
+			}
+			continue
+		}
+		blob, size, err := ecrBlob(tx, repository.ARN, digest)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, registryRefuse(http.StatusBadRequest, "MANIFEST_BLOB_UNKNOWN", "Layers with digests '[%s]' required for pushing image into repository with name '%s' in the registry with id '%s' do not exist", digest, c.name, c.e.cfg.Account)
 		}
 		if err != nil {
 			return 0, err
 		}
+		if descriptor.Size != size {
+			return 0, registryRefuse(http.StatusBadRequest, "MANIFEST_INVALID", "The size of %s does not match the stored content.", digest)
+		}
+		sizes[digest] = size
 		blobs = append(blobs, blob)
 	}
 	for _, child := range manifest.Manifests {
-		if _, _, err := ecrFind(tx, repository.ARN, child.Digest, ""); errors.Is(err, sql.ErrNoRows) {
+		if stored, _, err := ecrFind(tx, repository.ARN, child.Digest, ""); errors.Is(err, sql.ErrNoRows) {
 			return 0, registryRefuse(http.StatusBadRequest, "MANIFEST_BLOB_UNKNOWN", "Images with digests '[%s]' required for pushing image into repository with name '%s' in the registry with id '%s' do not exist", child.Digest, c.name, c.e.cfg.Account)
 		} else if err != nil {
 			return 0, err
+		} else if int64(len(stored.manifest)) != child.Size {
+			return 0, registryRefuse(http.StatusBadRequest, "MANIFEST_INVALID", "The size of %s does not match the stored manifest.", child.Digest)
 		}
 	}
 	if manifest.Config != nil {

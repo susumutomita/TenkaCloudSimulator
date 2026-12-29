@@ -85,15 +85,42 @@ func createStackRepository(ctx context.Context, tx *sql.Tx, record StackRecord, 
 	return nil
 }
 
-func deleteStackRepository(tx *sql.Tx, record StackRecord, r StackResource) error {
+func stackRepositoryDeletion(record StackRecord, r StackResource) (catalog.StackRepositoryDeletion, error) {
 	empty, err := networkBool(r.Properties, "EmptyOnDelete", false)
-	if err != nil {
-		return err
-	}
-	if err = catalog.DeleteStackRepository(tx, record.Region, r.PhysicalID, stackRepositoryAccount, r.StateParts["sequence"], empty); catalog.RepositoryNotEmpty(err) {
+	return catalog.StackRepositoryDeletion{
+		Region: record.Region, Name: r.PhysicalID, Account: stackRepositoryAccount,
+		Sequence: r.StateParts["sequence"], EmptyOnDelete: empty,
+	}, err
+}
+
+func stackRepositoryDeleteError(r StackResource, err error) error {
+	if catalog.RepositoryNotEmpty(err) {
 		return ssmFailure{"ValidationError", r.LogicalID + ": " + err.Error() + ". Delete them, or declare EmptyOnDelete."}
 	}
 	return err
+}
+
+func checkStackRepositories(db *sql.DB, record StackRecord) error {
+	for _, r := range record.Resources {
+		if r.Type == stackRepository {
+			deletion, err := stackRepositoryDeletion(record, r)
+			if err != nil {
+				return err
+			}
+			if err = deletion.Check(db); err != nil {
+				return stackRepositoryDeleteError(r, err)
+			}
+		}
+	}
+	return nil
+}
+
+func deleteStackRepository(tx *sql.Tx, record StackRecord, r StackResource) error {
+	deletion, err := stackRepositoryDeletion(record, r)
+	if err != nil {
+		return err
+	}
+	return stackRepositoryDeleteError(r, deletion.Delete(tx))
 }
 
 func stackRepositoryPermissions(record StackRecord, r StackResource, deleting bool, authorize func(string, string) error) error {

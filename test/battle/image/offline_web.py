@@ -152,7 +152,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         connection = http.client.HTTPConnection(self.aws, timeout=90)
         try:
             body = self.registry_body() if registry else b''.join(self.content()) or None
-            connection.request(self.command, self.path, body, headers)
+            try:
+                connection.request(self.command, self.path, body, headers)
+            except (BrokenPipeError, ConnectionResetError):
+                # A registry can refuse an upload before the last part (e.g. at
+                # the storage limit). Read its response, then drop any unread
+                # request bytes instead of parsing them as a second request.
+                if not registry:
+                    raise
+                self.close_connection = True
             response = connection.getresponse()
         except ValueError:
             connection.close()
@@ -165,6 +173,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         try:
             kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
+            if self.close_connection and response.length is not None:
+                kept.append(['Connection', 'close'])
             self.reply(response.status, kept, response, response.length)
             if response.length:
                 self.close_connection = True

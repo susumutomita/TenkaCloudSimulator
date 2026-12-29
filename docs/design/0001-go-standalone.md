@@ -800,7 +800,7 @@ docker pull "$uri:v1"
 
 | 操作 | リポジトリに対して許可するアクション |
 |---|---|
-| 送信 | `ecr:BatchCheckLayerAvailability`、`ecr:InitiateLayerUpload`、`ecr:UploadLayerPart`、`ecr:CompleteLayerUpload`、`ecr:PutImage` |
+| 送信 | `ecr:BatchCheckLayerAvailability`、`ecr:InitiateLayerUpload`、`ecr:UploadLayerPart`、`ecr:CompleteLayerUpload`、`ecr:PutImage`、既存のマニフェストを調べる場合は `ecr:BatchGetImage` |
 | 取得 | `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer` |
 | 一覧・詳細・削除 | 呼び出す API に応じて `ecr:ListImages`、`ecr:DescribeImages`、`ecr:BatchDeleteImage` |
 

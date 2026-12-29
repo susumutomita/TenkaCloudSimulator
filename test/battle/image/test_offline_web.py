@@ -2,6 +2,7 @@
 import concurrent.futures
 import http.client
 import http.server
+import io
 import pathlib
 import ssl
 import subprocess
@@ -240,6 +241,34 @@ class OfflineWebTests(unittest.TestCase):
         self.assertEqual(connection.getresponse().status, 403)
         self.assertEqual((self.store / 'aws-called').read_text(), host)
         self.assertEqual((len(seen), Relay.seen), (2, []))
+
+    def test_registry_can_refuse_a_layer_while_the_proxy_is_still_sending(self):
+        class Registry(http.server.BaseHTTPRequestHandler):
+            def do_PATCH(self):
+                self.rfile.read(1 << 20)
+                self.send_response_only(403)
+                self.send_header('Content-Length', '6')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                self.wfile.write(b'DENIED')
+
+        registry = serve(Registry)
+        self.addCleanup(registry.server_close)
+        self.addCleanup(registry.shutdown)
+        request = self.handler.__new__(self.handler)
+        request.aws = '127.0.0.1:%d' % registry.server_address[1]
+        request.origin = 'https://000000000000.dkr.ecr.us-east-1.amazonaws.com'
+        request.command, request.path = 'PATCH', '/v2/team/app/blobs/uploads/id'
+        request.request_version = 'HTTP/1.1'
+        request.close_connection = False
+        request.headers = http.client.HTTPMessage()
+        request.headers['Content-Length'] = str(8 << 20)
+        request.rfile, request.wfile = io.BytesIO(b'x' * (8 << 20)), io.BytesIO()
+        request.call_aws(True)
+        self.assertTrue(request.wfile.getvalue().startswith(b'HTTP/1.1 403 '))
+        self.assertTrue(request.wfile.getvalue().endswith(b'\r\n\r\nDENIED'))
+        if request.rfile.tell() < 8 << 20:
+            self.assertTrue(request.close_connection)
 
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443',

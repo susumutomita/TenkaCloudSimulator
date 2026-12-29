@@ -152,16 +152,11 @@ type ecrDescriptor struct {
 	Size      int64  `json:"size"`
 }
 
-func (m *ecrManifest) blobs() (digests []string) {
-	if m.Config != nil {
-		digests = append(digests, m.Config.Digest)
+func (m *ecrManifest) blobs() []ecrDescriptor {
+	if m.Config == nil {
+		return nil
 	}
-	for _, layer := range m.Layers {
-		if !slices.Contains(digests, layer.Digest) {
-			digests = append(digests, layer.Digest)
-		}
-	}
-	return digests
+	return append(m.Layers, *m.Config)
 }
 
 const ecrImageColumns = "id, digest, media, artifact, pushed"
@@ -346,13 +341,25 @@ func ecrDescribeImages(q *request) (out map[string]any, err error) {
 			}
 			images = found
 		}
-		sizes := map[int64]int64{}
+		sizes := map[string]int64{}
 		if err = eachRow(tx, func(s scanner) error {
-			var image, size int64
-			err := s.Scan(&image, &size)
-			sizes[image] = size
+			var digest string
+			var size int64
+			err := s.Scan(&digest, &size)
+			sizes[digest] = size
 			return err
-		}, "SELECT l.image, SUM(b.size) FROM aws_ecr_image_layers l JOIN aws_ecr_blobs b ON b.id=l.blob WHERE l.repository=? GROUP BY l.image", repository.ARN); err != nil {
+		}, `SELECT i.digest, SUM(b.size) FROM aws_ecr_image_layers l
+			JOIN aws_ecr_blobs b ON b.id=l.blob JOIN aws_ecr_images i ON i.id=l.image
+			WHERE l.repository=? GROUP BY l.image`, repository.ARN); err != nil {
+			return err
+		}
+		// A manifest list reports the largest child, even when only the list
+		// was requested. Children are always stored before their parent.
+		if err = ecrIndexes(tx, repository.ARN, func(index string, children []ecrDescriptor) {
+			for _, child := range children {
+				sizes[index] = max(sizes[index], sizes[child.Digest])
+			}
+		}); err != nil {
 			return err
 		}
 		details := []any{}
@@ -361,7 +368,7 @@ func ecrDescribeImages(q *request) (out map[string]any, err error) {
 				continue
 			}
 			detail := map[string]any{"registryId": q.e.cfg.Account, "repositoryName": repository.Name, "imageDigest": image.digest,
-				"imageSizeInBytes": sizes[image.id], "imagePushedAt": float64(image.pushed) / 1000, "imageManifestMediaType": image.media}
+				"imageSizeInBytes": sizes[image.digest], "imagePushedAt": float64(image.pushed) / 1000, "imageManifestMediaType": image.media}
 			if image.artifact != "" {
 				detail["artifactMediaType"] = image.artifact
 			}
@@ -515,7 +522,16 @@ func ecrBatchDeleteImage(q *request) (map[string]any, error) {
 
 // ecrIndexOf names an index of the repository that lists the image, or none.
 func ecrIndexOf(tx *sql.Tx, repository, digest string) (parent string, err error) {
-	err = eachRow(tx, func(s scanner) error {
+	err = ecrIndexes(tx, repository, func(index string, children []ecrDescriptor) {
+		if slices.ContainsFunc(children, func(d ecrDescriptor) bool { return d.Digest == digest }) {
+			parent = index
+		}
+	})
+	return parent, err
+}
+
+func ecrIndexes(tx *sql.Tx, repository string, visit func(string, []ecrDescriptor)) error {
+	return eachRow(tx, func(s scanner) error {
 		var index string
 		var body []byte
 		if err := s.Scan(&index, &body); err != nil {
@@ -525,12 +541,9 @@ func ecrIndexOf(tx *sql.Tx, repository, digest string) (parent string, err error
 		if err := json.Unmarshal(body, &m); err != nil {
 			return err
 		}
-		if slices.ContainsFunc(m.Manifests, func(d ecrDescriptor) bool { return d.Digest == digest }) {
-			parent = index
-		}
+		visit(index, m.Manifests)
 		return nil
-	}, "SELECT digest, manifest FROM aws_ecr_images JOIN aws_ecr_manifests USING(digest) WHERE repository=? AND media IN (?, ?)", repository, ecrDockerList, ecrOCIIndex)
-	return parent, err
+	}, "SELECT digest, manifest FROM aws_ecr_images JOIN aws_ecr_manifests USING(digest) WHERE repository=? AND media IN (?, ?) ORDER BY id", repository, ecrDockerList, ecrOCIIndex)
 }
 
 // ecrDelete removes an image, and the layers that no other image of the
