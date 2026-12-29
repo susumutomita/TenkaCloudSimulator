@@ -78,3 +78,6 @@ pub mod management;
 
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub use tenka_sim_aws::ec2::repair;
+
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws::route53::selected as route53_selected;

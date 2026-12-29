@@ -76,6 +76,7 @@ async fn dispatch(
         .headers
         .get("x-amz-target")
         .is_some_and(|v| v.as_bytes().starts_with(b"DynamoDB_20120810."))
+        || tenka_simulator::route53_selected(&parts.headers, parts.uri.path())
         || parts
             .headers
             .get_all("x-simulator-service")

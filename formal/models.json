@@ -13693,7 +13693,19 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/route53.rs",
+        "rust/crates/aws/src/route53/capabilities.json",
+        "rust/crates/aws/src/route53/dns.rs",
+        "rust/crates/aws/src/route53/input.rs",
+        "rust/crates/aws/src/route53/output.rs",
+        "rust/crates/aws/src/route53/store.rs",
+        "rust/crates/aws/src/route53/tests.rs",
+        "rust/crates/aws/src/route53/xml.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -19971,7 +19983,16 @@
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
         "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
-        "internal/aws/catalog/models/ec2.json"
+        "internal/aws/catalog/models/ec2.json",
+        "rust/crates/aws/src/route53.rs",
+        "rust/crates/aws/src/route53/capabilities.json",
+        "rust/crates/aws/src/route53/dns.rs",
+        "rust/crates/aws/src/route53/input.rs",
+        "rust/crates/aws/src/route53/output.rs",
+        "rust/crates/aws/src/route53/store.rs",
+        "rust/crates/aws/src/route53/tests.rs",
+        "rust/crates/aws/src/route53/xml.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -43982,7 +44003,19 @@
         "internal/aws/route53_store.go",
         "internal/aws/route53_http.go",
         "internal/aws/route53_ses_identity.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/route53.rs",
+        "rust/crates/aws/src/route53/capabilities.json",
+        "rust/crates/aws/src/route53/dns.rs",
+        "rust/crates/aws/src/route53/input.rs",
+        "rust/crates/aws/src/route53/output.rs",
+        "rust/crates/aws/src/route53/store.rs",
+        "rust/crates/aws/src/route53/tests.rs",
+        "rust/crates/aws/src/route53/xml.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -65694,7 +65727,16 @@
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
         "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
-        "internal/aws/catalog/models/ec2.json"
+        "internal/aws/catalog/models/ec2.json",
+        "rust/crates/aws/src/route53.rs",
+        "rust/crates/aws/src/route53/capabilities.json",
+        "rust/crates/aws/src/route53/dns.rs",
+        "rust/crates/aws/src/route53/input.rs",
+        "rust/crates/aws/src/route53/output.rs",
+        "rust/crates/aws/src/route53/store.rs",
+        "rust/crates/aws/src/route53/tests.rs",
+        "rust/crates/aws/src/route53/xml.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {

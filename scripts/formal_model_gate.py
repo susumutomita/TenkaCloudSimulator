@@ -21845,3 +21845,26 @@ for _rule_mutation in (
             'rust/crates/aws/src/ec2/security/rules/input/tests.rs',
             'internal/aws/catalog/models/ec2.json',
         })
+
+# Route 53 public zones and saved answers.
+for _dns_model in (
+    'AWSServiceRouting',
+    'IAMConditionEvaluation',
+    'Route53AtomicBatch',
+    'SESLocalDomainProof',
+):
+    if _dns_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_dns_model].update({
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/aws/src/route53.rs',
+            'rust/crates/aws/src/route53/capabilities.json',
+            'rust/crates/aws/src/route53/dns.rs',
+            'rust/crates/aws/src/route53/input.rs',
+            'rust/crates/aws/src/route53/output.rs',
+            'rust/crates/aws/src/route53/store.rs',
+            'rust/crates/aws/src/route53/tests.rs',
+            'rust/crates/aws/src/route53/xml.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

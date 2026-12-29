@@ -22,6 +22,7 @@ pub mod parameters;
 pub mod plans;
 pub mod query;
 pub mod roles;
+pub mod route53;
 pub mod sdk;
 pub mod simpledb;
 pub mod sns;
