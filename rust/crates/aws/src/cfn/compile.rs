@@ -230,7 +230,7 @@ pub(super) fn create(
         .get("Parameters")
         .and_then(Value::object)
         .unwrap_or(&empty);
-    let params = parameters::check(defs, &input.parameters, true)?;
+    let params = parameters::check::<super::pattern::Regex>(defs, &input.parameters, true)?;
     conditions::check_rules(
         t.get("Rules").and_then(Value::object).unwrap_or(&empty),
         defs,

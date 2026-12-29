@@ -16,7 +16,9 @@ def sign(args):
     request = AWSRequest(method=args["method"], url=args["url"],
                          data=base64.b64decode(args["body"]), headers=args["headers"])
     signer = S3SigV4Auth if service == "s3" else SigV4Auth
-    signer(Credentials("TCSIMPARITY", "dummy-local-only"), service, args["region"]).add_auth(request)
+    local = (Credentials("TCSIMOPERATOR", args["local_operator"]) if service == "sts"
+             else Credentials("TCSIMPARITY", "dummy-local-only"))
+    signer(local, service, args["region"]).add_auth(request)
     return {key.lower(): value for key, value in request.headers.items()
             if key.lower() in ("authorization", "x-amz-date", "x-amz-content-sha256")}
 

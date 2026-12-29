@@ -88,7 +88,7 @@ impl Authority {
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
         if r.headers().get_all("authorization").iter().count() != 1
             || r.uri().query().is_some_and(|q| !q.is_empty())
-            || r.body().len() > 256 << 10
+            || r.body().len() > sdk::SIGNED_BODY_LIMIT
         {
             return None;
         }

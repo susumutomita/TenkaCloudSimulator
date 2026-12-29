@@ -640,6 +640,11 @@ impl Access {
             return Err(reply);
         }
         let authenticated = name.to_owned();
+        if signed_s3 {
+            proof
+                .finish_s3(request)
+                .map_err(|e| tenka_sim_aws::buckets::refuse_signed(host, request, e))?;
+        }
         if let Some(s) = session {
             request.headers_mut().remove("x-amz-security-token");
             request.headers_mut().insert(

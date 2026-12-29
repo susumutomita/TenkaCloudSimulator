@@ -658,6 +658,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/build.rs",
@@ -666,7 +667,9 @@
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs"
       ],
       "mutants": [
         {
@@ -723,6 +726,9 @@
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
         "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs",
         "rust/crates/aws/src/cfn/iam.rs",
         "rust/crates/aws/src/cfn/iam_compile.rs",
         "rust/crates/aws/src/cfn/iam_compile/role.rs",
@@ -840,12 +846,16 @@
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -910,6 +920,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/src/cfn.rs",
@@ -6296,7 +6307,10 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "limits": "Finite validation witnesses, not real Go constraint evaluation, rational arithmetic, regex, UTF8/byte limits, YAML/JSON parser or graph recursion refinement. Condition equality is an immutable Boolean input; alias/cycle/unknown graphs are abstract witnesses, not evaluated graph nodes. Chosen symbol-link validity is abstract; frozen4177 compiler preparation now has a separately reviewed limited source correspondence, not a full linker/dependency refinement. Unused branch syntax is validated; resource linking is distinct. No SQL, transaction, runtime provisioning, policy grant, output privacy/NoEcho, grader execution, VM or host authority proof. selectedLink witness is an unconditional BaseRole link, independent of the optional map/list arm; NoValue can prune that optional arm while BaseRole linking still fails. Exact compiler4177 correspondence is a bounded plan-admission projection only: outer declaration validation actually precedes parameters, unlike the model phase order. Both-arm raw Ref/GetAtt/Sub validation, active-disabled dependency graph, resource schema allowlists/copies/ordering are separate native obligations, not modeled individually. Resource/output sets represent a pure StackRecord plan, not SQL/resource allocation, rollback, grant, NoEcho/private-output filtering or host grading. File scope covers only these named compile preparation contracts, not every behavior in cloudformation.go."
     },
@@ -6343,6 +6357,9 @@
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
         "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs",
         "rust/crates/aws/src/cfn/iam.rs",
         "rust/crates/aws/src/cfn/iam_compile.rs",
         "rust/crates/aws/src/cfn/iam_compile/role.rs",
@@ -6458,7 +6475,10 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -6605,6 +6625,9 @@
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
         "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs",
         "rust/crates/aws/src/cfn/iam.rs",
         "rust/crates/aws/src/cfn/iam_compile.rs",
         "rust/crates/aws/src/cfn/iam_compile/role.rs",
@@ -8537,6 +8560,7 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/aws/src/cfn.rs",
         "rust/crates/aws/src/lib.rs",
@@ -8693,7 +8717,10 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -8928,7 +8955,10 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -9387,13 +9417,17 @@
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/src/buckets/state.rs",
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -10793,6 +10827,9 @@
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
         "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs",
         "rust/crates/aws/src/cfn/iam.rs",
         "rust/crates/aws/src/cfn/iam_compile.rs",
         "rust/crates/aws/src/cfn/iam_compile/role.rs",
@@ -18103,16 +18140,16 @@
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go",
-        "rust/crates/aws/src/buckets.rs",
-        "rust/crates/rules/src/buckets.rs",
-        "rust/crates/aws/src/buckets/objects.rs",
-        "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs",
         "rust/crates/aws/src/documents.rs",
         "rust/crates/rules/src/documents.rs",
         "rust/crates/aws/src/documents/state.rs",
         "rust/crates/aws/src/documents/strict.rs",
         "rust/crates/aws/src/documents/tests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
         "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
@@ -18993,6 +19030,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/src/cfn.rs",
@@ -19445,6 +19483,7 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/aws/src/ssm.rs",
         "rust/crates/aws/src/ssm/state.rs",
@@ -22156,7 +22195,10 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -45542,7 +45584,10 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -45760,7 +45805,10 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -62799,6 +62847,7 @@
         "rust/crates/aws/src/sdk/s3/tests.rs",
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/aws/build.rs",
         "rust/crates/aws/build/capabilities.rs",
@@ -63021,6 +63070,7 @@
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
         "rust/crates/aws/src/parameters/wire.rs",
+        "rust/.cargo/config.toml",
         "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
@@ -63762,6 +63812,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/src/cfn.rs",
@@ -64265,6 +64316,7 @@
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
         "rust/crates/cli/src/startup/validation.rs",
+        "rust/.cargo/config.toml",
         "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
@@ -64365,6 +64417,7 @@
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
         "rust/crates/aws/src/lib.rs",
+        "rust/.cargo/config.toml",
         "rust/crates/cli/src/profile.rs"
       ],
       "mutants": [
@@ -80737,7 +80790,10 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
@@ -84864,7 +84920,10 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/pattern.rs",
+        "rust/crates/rules/src/aws/base64.rs",
+        "rust/crates/rules/src/aws.rs"
       ],
       "mutants": [
         {
