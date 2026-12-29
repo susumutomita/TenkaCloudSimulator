@@ -23431,3 +23431,13 @@ for _scope in (
             'rust/crates/aws-catalog/src/validate.rs',
             'rust/crates/aws-catalog/src/value.rs',
         })
+
+# EC2 shared input model
+for _scope in (
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/effective.rs',
+            'rust/crates/aws-catalog/src/effective/ec2.rs',
+        })

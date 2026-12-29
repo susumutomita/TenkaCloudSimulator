@@ -8774,7 +8774,8 @@
         "rust/crates/aws-catalog/src/references.rs",
         "rust/crates/aws-catalog/src/references/tests.rs",
         "rust/crates/aws-catalog/src/tags.rs",
-        "rust/crates/aws-catalog/src/tags/tests.rs"
+        "rust/crates/aws-catalog/src/tags/tests.rs",
+        "rust/crates/aws-catalog/src/effective/ec2.rs"
       ],
       "mutants": [
         {
