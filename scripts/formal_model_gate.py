@@ -22560,3 +22560,24 @@ for _scope in (
             'rust/crates/guest/src/vm/nic.rs',
             'rust/crates/guest/src/vm/prepare/tests.rs',
         })
+
+# Battle runtime admission and monotonic clock
+for _scope in (
+    'CanonicalVMComposition',
+    'OwnedClockQualification',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/Cargo.toml',
+            'rust/crates/guest/src/battle.rs',
+            'rust/crates/guest/src/battle/admission.rs',
+            'rust/crates/guest/src/battle/document.rs',
+            'rust/crates/guest/src/battle/storage.rs',
+            'rust/crates/guest/src/battle/tests.rs',
+            'rust/crates/guest/src/lib.rs',
+            'rust/crates/guest/src/probeclock.rs',
+            'rust/crates/guest/src/probeclock/http.rs',
+            'rust/crates/guest/src/probeclock/platform.rs',
+            'rust/crates/guest/src/probeclock/platform/tests.rs',
+            'rust/crates/guest/src/probeclock/tests.rs',
+        })

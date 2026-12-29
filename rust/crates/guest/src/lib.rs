@@ -23,3 +23,8 @@ pub mod seed;
 pub mod session;
 #[cfg(unix)]
 pub mod vm;
+
+#[cfg(unix)]
+pub mod battle;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod probeclock;

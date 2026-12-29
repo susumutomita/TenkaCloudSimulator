@@ -20022,7 +20022,17 @@
         "rust/crates/guest/src/process/nic/tests.rs",
         "rust/crates/guest/tests/supervisor.rs",
         "rust/crates/guest/tests/supervisor/darwin.rs",
-        "rust/crates/guest/src/vm/nic.rs"
+        "rust/crates/guest/src/vm/nic.rs",
+        "rust/crates/guest/src/battle.rs",
+        "rust/crates/guest/src/battle/admission.rs",
+        "rust/crates/guest/src/battle/document.rs",
+        "rust/crates/guest/src/battle/storage.rs",
+        "rust/crates/guest/src/battle/tests.rs",
+        "rust/crates/guest/src/probeclock.rs",
+        "rust/crates/guest/src/probeclock/http.rs",
+        "rust/crates/guest/src/probeclock/platform.rs",
+        "rust/crates/guest/src/probeclock/platform/tests.rs",
+        "rust/crates/guest/src/probeclock/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -21827,7 +21837,19 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/guest/Cargo.toml",
+        "rust/crates/guest/src/battle.rs",
+        "rust/crates/guest/src/battle/admission.rs",
+        "rust/crates/guest/src/battle/document.rs",
+        "rust/crates/guest/src/battle/storage.rs",
+        "rust/crates/guest/src/battle/tests.rs",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/probeclock.rs",
+        "rust/crates/guest/src/probeclock/http.rs",
+        "rust/crates/guest/src/probeclock/platform.rs",
+        "rust/crates/guest/src/probeclock/platform/tests.rs",
+        "rust/crates/guest/src/probeclock/tests.rs"
       ],
       "mutants": [
         {
