@@ -1,5 +1,5 @@
 use anyhow::{Result, ensure};
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::{
     Request, Response,
     body::{Bytes, Incoming},
@@ -76,17 +76,30 @@ async fn dispatch(
     sim: Arc<Simulator<NativeHost>>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
-    let (parts, body) = req.into_parts();
-    let result =
-        tokio::time::timeout(Duration::from_secs(30), Limited::new(body, 4096).collect()).await;
-    let response = match result {
-        Ok(Ok(body)) => sim.handle(Request::from_parts(parts, body.to_bytes().to_vec())),
+    let (parts, mut body) = req.into_parts();
+    // Keep one byte past the form limit. The authenticated route chooses the
+    // exact error (including method and permission checks before decoding).
+    const LIMIT: usize = 4097;
+    let read = async {
+        let mut bytes = Vec::new();
+        while let Some(frame) = body.frame().await {
+            if let Ok(data) = frame?.into_data() {
+                bytes.extend_from_slice(&data[..data.len().min(LIMIT - bytes.len())]);
+                if bytes.len() == LIMIT {
+                    break;
+                }
+            }
+        }
+        Ok::<_, hyper::Error>(bytes)
+    };
+    let response = match tokio::time::timeout(Duration::from_secs(30), read).await {
+        Ok(Ok(bytes)) => sim.handle(Request::from_parts(parts, bytes)),
         other => {
             let mut reply = Response::default();
             *reply.status_mut() = if other.is_err() {
                 hyper::StatusCode::REQUEST_TIMEOUT
             } else {
-                hyper::StatusCode::PAYLOAD_TOO_LARGE
+                hyper::StatusCode::BAD_REQUEST
             };
             reply
         }
@@ -110,6 +123,20 @@ async fn shutdown() -> Result<()> {
 pub async fn run(opts: Options) -> Result<()> {
     if opts.command().is_empty() && opts.get("print-aws-catalog-services") == Some("true") {
         std::io::stdout().write_all(include_bytes!("../../../../docs/aws-catalog-services.md"))?;
+        return Ok(());
+    }
+    if opts.command().is_empty() && opts.get("print-aws-delegation") == Some("true") {
+        ensure!(
+            !opts.supplied("aws-route"),
+            "--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation"
+        );
+        ensure!(
+            !opts.supplied("aws-delegation-policy"),
+            "custom delegation policies are not implemented"
+        );
+        let browser = opts.get("aws-sdk-dir").is_some_and(|s| !s.is_empty())
+            && opts.get("state") == Some(":memory:");
+        tenka_simulator::write_default_delegation(std::io::stdout().lock(), browser)?;
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
@@ -160,10 +187,11 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     drop(listener);
     close.send_replace(true);
-    let _ = tokio::time::timeout(Duration::from_secs(8), async {
+    let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
     })
     .await;
     workers.shutdown().await;
+    drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
 }

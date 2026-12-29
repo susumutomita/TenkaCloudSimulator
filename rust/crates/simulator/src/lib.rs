@@ -59,3 +59,6 @@ mod native;
 pub use access::Principal;
 #[cfg(not(target_family = "wasm"))]
 pub use native::NativeHost;
+
+#[cfg(feature = "official-aws")]
+pub use tenka_sim_hybrid::write_default as write_default_delegation;

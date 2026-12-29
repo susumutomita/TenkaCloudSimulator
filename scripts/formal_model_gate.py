@@ -12730,6 +12730,8 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
     'AcceptForeignResult',
 }
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/build_container_test.go',
     'cmd/simulator/build_flags.go',
     'cmd/simulator/companion.go',
@@ -13160,6 +13162,9 @@ REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
     'ExposeByDefault',
 }
 REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/lib.rs',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/delegation_test.go',
     'cmd/simulator/main.go',
     'cmd/simulator/main_test.go',
@@ -16867,6 +16872,8 @@ REQUIRED_MUTANTS['RePostMemberQuestions'] = {
     'EraseWhenRevoked',
 }
 REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
+    'rust/crates/core/build.rs',
+    'rust/crates/core/src/schema.rs',
     'internal/aws/catalog/repostspace_member.go',
     'internal/aws/catalog/repostspace_access.go',
     'internal/aws/catalog/services_business.go',

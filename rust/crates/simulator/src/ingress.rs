@@ -143,6 +143,7 @@ impl<H: Host> Simulator<H> {
                 request.headers_mut().remove("sec-fetch-site");
             }
             if request.uri().path().starts_with("/_simulator/console/")
+                || request.uri().path() == "/_simulator/docs"
                 || request.uri().path().starts_with("/_simulator/docs/")
                 || tenka_sim_web::landing::handles(request.uri().path())
             {
@@ -161,6 +162,14 @@ impl<H: Host> Simulator<H> {
                 }
             }
         }
-        handle_public(&request)
+        let mut reply = handle_public(&request);
+        let headers = reply.headers_mut();
+        headers.insert("x-tenkacloud-simulator", HeaderValue::from_static("true"));
+        headers.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        );
+        headers.insert(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; sandbox allow-scripts allow-same-origin allow-downloads allow-forms"));
+        reply
     }
 }

@@ -61267,7 +61267,9 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/cli/src/startup.rs"
+        "rust/crates/cli/src/startup.rs",
+        "rust/crates/hybrid/generate.py",
+        "rust/crates/hybrid/src/universe.rs"
       ],
       "mutants": [
         {
@@ -77477,7 +77479,10 @@
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
-        "rust/crates/cli/src/startup.rs"
+        "rust/crates/cli/src/startup.rs",
+        "rust/crates/hybrid/generate.py",
+        "rust/crates/hybrid/src/lib.rs",
+        "rust/crates/hybrid/src/universe.rs"
       ],
       "mutants": [
         {
@@ -80126,7 +80131,9 @@
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
-        "rust/crates/cli/src/startup.rs"
+        "rust/crates/cli/src/startup.rs",
+        "rust/crates/core/build.rs",
+        "rust/crates/core/src/schema.rs"
       ],
       "mutants": [
         {
