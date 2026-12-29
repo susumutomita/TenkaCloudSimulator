@@ -65,3 +65,23 @@ jobs:
           for provider in gcp azure entra sakura partners; do
             cargo build --locked -p tenka-simulator --no-default-features --features "$provider"
           done
+
+  native-startup:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure native build and authenticated startup
+        working-directory: rust
+        run: |
+          uname -sm
+          time cargo build --locked --release -p tenkacloud-simulator
+          wc -c target/release/tenkacloud-simulator
+          python3 ../test/ci/starts.py target/release/tenkacloud-simulator

@@ -820,7 +820,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -1596,7 +1597,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -4141,7 +4143,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -6170,7 +6173,10 @@
         "rust/crates/web/src/lib.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/web/src/console.rs"
+        "rust/crates/web/src/console.rs",
+        "rust/crates/web/src/landing.rs",
+        "rust/crates/web/src/docs.rs",
+        "rust/crates/web/build.rs"
       ],
       "mutants": [
         {
@@ -17324,7 +17330,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18795,7 +18802,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -19534,7 +19542,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -22979,7 +22988,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -23289,7 +23299,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -25208,7 +25219,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -26263,7 +26275,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -29375,7 +29388,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -31807,7 +31821,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -32058,7 +32073,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -45469,7 +45485,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -47106,7 +47123,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -47721,7 +47739,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -47893,7 +47912,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -49146,7 +49166,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -55911,7 +55932,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -58411,7 +58433,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -58543,7 +58566,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -58667,7 +58691,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -58897,7 +58922,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -59589,7 +59615,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -60025,7 +60052,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -61238,7 +61266,8 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -61420,7 +61449,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -61853,7 +61883,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -62628,7 +62659,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -66182,7 +66214,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -77443,7 +77476,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -77889,7 +77923,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -78149,7 +78184,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -78804,7 +78840,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -79610,7 +79647,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -79872,7 +79910,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -80086,7 +80125,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -81961,7 +82001,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {
@@ -82472,7 +82513,8 @@
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
         "rust/crates/core/src/schema.rs",
-        "rust/crates/cli/src/server.rs"
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/cli/src/startup.rs"
       ],
       "mutants": [
         {

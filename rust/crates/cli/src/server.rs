@@ -1,4 +1,4 @@
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     Request, Response,
@@ -108,16 +108,11 @@ async fn shutdown() -> Result<()> {
 
 #[tokio::main]
 pub async fn run(opts: Options) -> Result<()> {
-    ensure!(
-        opts.command().is_empty(),
-        "unsupported command: {}",
-        opts.command()
-    );
-    for name in opts.supplied_names() {
-        if !matches!(name, "listen" | "token-file" | "state") {
-            bail!("unsupported startup option: --{name}")
-        }
+    if opts.command().is_empty() && opts.get("print-aws-catalog-services") == Some("true") {
+        std::io::stdout().write_all(include_bytes!("../../../../docs/aws-catalog-services.md"))?;
+        return Ok(());
     }
+    let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
     let address = opts
         .get("listen")
         .unwrap()
@@ -128,11 +123,8 @@ pub async fn run(opts: Options) -> Result<()> {
     );
     let listener = TcpListener::bind(address).await?;
     let addr = listener.local_addr()?;
-    let state = schema::open(
-        Path::new(opts.get("state").unwrap()),
-        &schema::Options::default(),
-    )
-    .map_err(anyhow::Error::from_boxed)?;
+    let state = schema::open(Path::new(opts.get("state").unwrap()), &startup)
+        .map_err(anyhow::Error::from_boxed)?;
     let host = NativeHost::default();
     let path = opts.get("token-file").unwrap();
     let token = operator_token(Path::new(path), &host)?;

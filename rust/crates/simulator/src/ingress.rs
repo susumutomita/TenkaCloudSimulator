@@ -124,6 +124,8 @@ impl<H: Host> Simulator<H> {
         let asset = request.method() == "GET"
             && path.starts_with("/_simulator/console/")
             && (path.ends_with(".js") || path.ends_with(".css"));
+        #[cfg(all(feature = "console", not(target_family = "wasm")))]
+        let asset = asset || tenka_sim_web::landing::is_public(path);
         if !login && !asset {
             match self.access.handle(&self.host, &request) {
                 Ok(principal) => {
@@ -140,7 +142,10 @@ impl<H: Host> Simulator<H> {
                 *request.uri_mut() = http::Uri::from_static("/_simulator/console/");
                 request.headers_mut().remove("sec-fetch-site");
             }
-            if request.uri().path().starts_with("/_simulator/console/") {
+            if request.uri().path().starts_with("/_simulator/console/")
+                || request.uri().path().starts_with("/_simulator/docs/")
+                || tenka_sim_web::landing::handles(request.uri().path())
+            {
                 let mut bytes = [0; 30];
                 if self.host.random(&mut bytes).is_err() {
                     return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
@@ -148,7 +153,10 @@ impl<H: Host> Simulator<H> {
                 request
                     .extensions_mut()
                     .insert(tenka_sim_web::console::StyleNonce(bytes));
-                if let Some(response) = tenka_sim_web::console::serve(&request) {
+                if let Some(response) = tenka_sim_web::console::serve(&request)
+                    .or_else(|| tenka_sim_web::docs::serve(&request))
+                    .or_else(|| tenka_sim_web::landing::serve(&request))
+                {
                     return response;
                 }
             }

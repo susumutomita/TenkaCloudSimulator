@@ -17364,6 +17364,7 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
             'rust/crates/cli/src/lib.rs',
             'rust/crates/cli/src/main.rs',
             'rust/crates/cli/src/server.rs',
+            'rust/crates/cli/src/startup.rs',
         })
     if 'internal/server/access.go' in _scope:
         _scope.update({
@@ -17372,3 +17373,5 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         })
     if 'internal/server/console_assets.go' in _scope:
         _scope.add('rust/crates/web/src/console.rs')
+        _scope.update({'rust/crates/web/src/landing.rs', 'rust/crates/web/src/docs.rs',
+                       'rust/crates/web/build.rs'})

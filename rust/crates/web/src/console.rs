@@ -21,7 +21,7 @@ type Input = Request<Vec<u8>>;
 
 pub fn serve(request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
     let path = request.uri().path().strip_prefix("/_simulator/console/")?;
-    let mut reply = match path {
+    let reply = match path {
         "" if read_method(request) => page(request),
         "index.html" => redirect("./", request),
         name if name.ends_with("/index.html") => redirect("./", request),
@@ -33,6 +33,10 @@ pub fn serve(request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
             None => error(StatusCode::NOT_FOUND, "404 page not found\n"),
         },
     };
+    Some(finish(request, reply))
+}
+
+pub(crate) fn finish(request: &Input, mut reply: Reply) -> Reply {
     // net/http removes Cache-Control on FileServer errors.
     let cache = !matches!(
         reply.status(),
@@ -49,9 +53,16 @@ pub fn serve(request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
         headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     }
     if request.method() == Method::HEAD {
+        if !reply.body().is_empty() {
+            let length = reply.body().len();
+            reply
+                .headers_mut()
+                .entry(header::CONTENT_LENGTH)
+                .or_insert(length.into());
+        }
         reply.body_mut().clear();
     }
-    Some(reply)
+    reply
 }
 
 fn asset(name: &str) -> Option<(&'static str, &'static [u8])> {
@@ -77,7 +88,7 @@ fn asset(name: &str) -> Option<(&'static str, &'static [u8])> {
     })
 }
 
-fn redirect(location: &str, request: &Input) -> Reply {
+pub(crate) fn redirect(location: &str, request: &Input) -> Reply {
     let mut location = location.to_owned();
     if let Some(query) = request.uri().query().filter(|q| !q.is_empty()) {
         location.push('?');
@@ -90,7 +101,7 @@ fn redirect(location: &str, request: &Input) -> Reply {
         .unwrap()
 }
 
-fn error(status: StatusCode, message: &str) -> Reply {
+pub(crate) fn error(status: StatusCode, message: &str) -> Reply {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, TEXT)
@@ -133,7 +144,7 @@ fn page(request: &Input) -> Reply {
         .unwrap()
 }
 
-fn file(request: &Input, mime: &str, data: &[u8]) -> Reply {
+pub(crate) fn file(request: &Input, mime: &str, data: &[u8]) -> Reply {
     // Embedded files have neither an ETag nor a modification time.
     let get = |name| {
         request
