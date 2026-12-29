@@ -136,11 +136,6 @@ async fn dispatch(
         } else {
             (256 << 10) + 1
         }
-    } else if parts.headers.get("x-amz-target").is_some_and(|h| {
-        h.as_bytes()
-            .starts_with(tenka_sim_rules::sqs::TARGET.as_bytes())
-    }) {
-        tenka_sim_rules::sqs::REQUEST_LIMIT + 1
     } else if tenka_sim_rules::logs::matches(
         parts
             .headers
@@ -178,6 +173,11 @@ async fn dispatch(
             .map_or(&[][..], |h| h.as_bytes()),
     ) {
         tenka_sim_rules::cfn::query::LIMIT + 1
+    } else if parts.headers.get("x-amz-target").is_some_and(|h| {
+        h.as_bytes()
+            .starts_with(tenka_sim_rules::sqs::TARGET.as_bytes())
+    }) {
+        tenka_sim_rules::sqs::REQUEST_LIMIT + 1
     } else {
         if parts
             .headers
