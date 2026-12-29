@@ -22901,3 +22901,27 @@ for _scope in (
             'rust/crates/aws/src/ssm/channel/payload.rs',
             'rust/crates/aws/src/ssm/channel/tests.rs',
         })
+
+# CloudShell environment and terminal
+for _scope in (
+    'CloudShellEnvironment',
+    'ParticipantSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/cloudshell.rs',
+            'rust/crates/aws/src/cloudshell/environment.rs',
+            'rust/crates/aws/src/cloudshell/environment/lifecycle.rs',
+            'rust/crates/aws/src/cloudshell/environment/tests.rs',
+            'rust/crates/aws/src/cloudshell/terminal.rs',
+            'rust/crates/aws/src/cloudshell/terminal/tests.rs',
+            'rust/crates/aws/src/cloudshell/terminal/tests/attach.rs',
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/simulator/src/cloudshell.rs',
+            'rust/crates/simulator/src/cloudshell/browser_tests.rs',
+            'rust/crates/simulator/src/cloudshell/configured.rs',
+            'rust/crates/simulator/src/cloudshell/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

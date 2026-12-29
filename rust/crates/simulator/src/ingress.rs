@@ -468,6 +468,9 @@ impl<H: Host> Simulator<H> {
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
                     }
+                    if let Some(reply) = super::cloudshell::unavailable(&request) {
+                        return Self::service_headers(reply);
+                    }
                     #[cfg(feature = "aws-ssm")]
                     if super::management::iam_path(request.uri().path()) {
                         let Ok(mut db) = self._state.lock() else {

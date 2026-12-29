@@ -72,6 +72,7 @@ pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 
+pub mod cloudshell;
 #[cfg(feature = "aws-ssm")]
 mod identity;
 pub mod management;

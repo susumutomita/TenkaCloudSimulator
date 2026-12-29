@@ -9,6 +9,8 @@ pub mod keys;
 pub mod apigateway;
 pub mod buckets;
 pub mod cfn;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod cloudshell;
 pub mod documents;
 pub mod dynamodb;
 mod ebs;
