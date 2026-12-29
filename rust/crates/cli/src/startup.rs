@@ -1,7 +1,5 @@
 //! Project validated standalone options onto the seven optional schema groups.
 //! No files, listeners, or state are opened during this step.
-use std::collections::BTreeSet;
-
 use anyhow::{Result, bail, ensure};
 use tenka_simulator::schema;
 
@@ -74,37 +72,6 @@ fn sakura(opts: &Options, unauthenticated: bool) -> Result<Option<schema::Sakura
     Ok(Some(scope))
 }
 
-fn repostspace(entries: &[String]) -> Result<bool> {
-    const INVALID: &str = "--repostspace-member requires a unique participant=accessor-id";
-    ensure!(
-        entries.len() <= 1000,
-        "re:Post Private accepts up to 1000 member bindings"
-    );
-    let mut people = BTreeSet::new();
-    let mut accessors = BTreeSet::new();
-    for entry in entries {
-        let Some((name, id)) = entry.split_once('=') else {
-            bail!(INVALID)
-        };
-        ensure!(
-            owner(name)
-                && name != "simulator-admin"
-                && people.insert(name)
-                && !matches!(id, "" | "." | "..")
-                && id.chars().count() <= 128
-                && !id
-                    .chars()
-                    .any(|c| c == '=' || c.is_control() || c.is_whitespace()),
-            INVALID
-        );
-        ensure!(
-            accessors.insert(id),
-            "cannot bind re:Post Private member, each participant and accessor must be unique"
-        );
-    }
-    Ok(!entries.is_empty())
-}
-
 pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     ensure!(
         opts.command().is_empty(),
@@ -143,7 +110,6 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         (0..=1_000_000).contains(&rate),
         "the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day"
     );
-    let repostspace = repostspace(opts.values("repostspace-member"))?;
     let license_manager = opts.get("enable-license-manager") == Some("true");
     let products = opts.values("license-manager-product");
     ensure!(
@@ -179,6 +145,6 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         telco_automation: opts.get("enable-telco-automation") == Some("true"),
         rosa,
         vmware_cloud: vmware.is_some(),
-        repostspace,
+        repostspace: opts.values("repostspace-member"),
     })
 }

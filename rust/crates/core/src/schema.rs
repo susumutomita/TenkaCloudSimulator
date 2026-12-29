@@ -24,7 +24,9 @@ pub struct Options<'a> {
     pub telco_automation: bool,
     pub rosa: Option<&'a str>,
     pub vmware_cloud: bool,
-    pub repostspace: bool,
+    /// Enabled principal=accessor bindings in command-line order. A binding
+    /// omitted at restart stays reserved in the database but is inactive.
+    pub repostspace: &'a [String],
 }
 
 pub fn memory(options: &Options<'_>) -> Result<Connection> {
@@ -140,8 +142,66 @@ fn initialize(mut db: Connection, options: &Options<'_>) -> Result<Connection> {
             return Err("this database is bound to a different ROSA owner".into());
         }
     }
+    #[cfg(feature = "aws")]
+    if !options.repostspace.is_empty() {
+        bind_repost_members(&tx, options.repostspace)?;
+    }
     tx.commit()?;
     Ok(db)
+}
+
+// Match OpenRePostMembers: omission never transfers an accessor to someone
+// else. Check and reserve all requested pairs in the startup transaction.
+#[cfg(feature = "aws")]
+fn bind_repost_members(tx: &rusqlite::Transaction<'_>, entries: &[String]) -> Result<()> {
+    const INVALID: &str = "--repostspace-member requires a unique participant=accessor-id";
+    const CONFLICT: &str =
+        "cannot bind re:Post Private member, each participant and accessor must be unique";
+    if entries.len() > 1000 {
+        return Err("re:Post Private accepts up to 1000 member bindings".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut saved = tx.prepare("SELECT accessor FROM aws_repost_member_ids WHERE principal=?")?;
+    let mut insert =
+        tx.prepare("INSERT INTO aws_repost_member_ids(principal,accessor) VALUES(?,?)")?;
+    for entry in entries {
+        let (name, id) = entry.split_once('=').ok_or(INVALID)?;
+        if !(1..=64).contains(&name.len())
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            || name == "simulator-admin"
+            || !seen.insert(name)
+            || matches!(id, "" | "." | "..")
+            || id.chars().count() > 128
+            || id
+                .chars()
+                .any(|c| c == '=' || c.is_control() || c.is_whitespace())
+        {
+            return Err(INVALID.into());
+        }
+        match saved
+            .query_row([name], |row| row.get::<_, String>(0))
+            .optional()?
+        {
+            Some(prior) if prior != id => {
+                return Err("cannot reassign a re:Post Private member in this database".into());
+            }
+            Some(_) => {}
+            None => {
+                insert.execute([name, id]).map_err(|_| CONFLICT)?;
+            }
+        }
+    }
+    let count: i64 = tx.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+        r.get(0)
+    })?;
+    if count > 1000 {
+        return Err(
+            "the re:Post Private database already has its maximum of 1000 member bindings".into(),
+        );
+    }
+    Ok(())
 }
 
 #[cfg(feature = "sakura")]
@@ -284,6 +344,46 @@ mod tests {
         let count: i64 =
             db.query_row("SELECT count(*) FROM sakura_disk_scope", [], |r| r.get(0))?;
         assert_eq!(count, 0);
+        Ok(())
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn repost_members_preserve_omitted_bindings_and_roll_back_failed_batches() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let restart = |repostspace: &[String]| {
+            open(
+                &path,
+                &Options {
+                    repostspace,
+                    ..Options::default()
+                },
+            )
+        };
+        let alice = ["alice=user-1".to_owned()];
+        drop(restart(&alice)?);
+        drop(restart(&[])?);
+        for invalid in ["alice=user-2", "carol=user-1", "bob=user-3"] {
+            assert!(restart(&["bob=user-2".into(), invalid.into()]).is_err());
+        }
+        let db = restart(&alice)?;
+        let rows: i64 = db.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(rows, 1);
+        drop(db);
+
+        let rest: Vec<_> = (2..=1000)
+            .map(|id| format!("participant-{id}=user-{id}"))
+            .collect();
+        drop(restart(&rest)?);
+        assert!(restart(&["extra=user-1001".into()]).is_err());
+        let db = restart(&alice)?;
+        let count: i64 = db.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(count, 1000);
         Ok(())
     }
 

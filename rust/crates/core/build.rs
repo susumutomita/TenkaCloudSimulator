@@ -78,6 +78,8 @@ fn main() {
         }
         let enabled = if file == "default.sql" {
             "true".to_owned()
+        } else if option == "repostspace" {
+            "!options.repostspace.is_empty()".to_owned()
         } else if matches!(option.as_str(), "sakura" | "rosa") {
             format!("options.{option}.is_some()")
         } else {
