@@ -49,7 +49,9 @@ pub fn handle_public<B>(request: &Request<B>) -> Response<Vec<u8>> {
     }
 }
 
-pub use tenka_sim_core::schema;
+#[cfg(not(target_family = "wasm"))]
+pub use tenka_sim_core::keys;
+pub use tenka_sim_core::{clock, id, schema};
 
 mod access;
 mod ingress;

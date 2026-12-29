@@ -99,9 +99,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn fresh(host: &dyn Host) -> Option<String> {
-    let mut bytes = [0; 32];
-    host.random(&mut bytes).ok()?;
-    Some(hex(&bytes))
+    tenka_sim_core::id::random_hex::<32>(host).ok()
 }
 
 fn valid_name(name: &str) -> bool {

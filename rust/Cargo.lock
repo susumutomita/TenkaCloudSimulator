@@ -1346,9 +1346,11 @@ version = "0.1.0"
 name = "tenka-sim-core"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rusqlite",
  "serde_json",
  "tempfile",
+ "time",
 ]
 
 [[package]]
@@ -1448,7 +1450,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "libc",
  "tenka-simulator",
  "tokio",
 ]

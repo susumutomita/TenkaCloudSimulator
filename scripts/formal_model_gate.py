@@ -17383,3 +17383,19 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.add('rust/crates/web/src/console.rs')
         _scope.update({'rust/crates/web/src/landing.rs', 'rust/crates/web/src/docs.rs',
                        'rust/crates/web/build.rs'})
+    if _scope.intersection({'cmd/simulator/local_sdk.go', 'cmd/simulator/main.go'}):
+        _scope.update({
+            'rust/crates/core/src/keys.rs',
+        })
+    if _scope.intersection({'internal/core/store.go'}):
+        _scope.update({
+            'rust/crates/core/src/clock.rs',
+            'rust/crates/core/src/id.rs',
+            'rust/crates/core/src/lib.rs',
+            'rust/crates/simulator/src/native.rs',
+        })
+    if _scope.intersection({'internal/server/access.go', 'internal/server/console_handoff.go'}):
+        _scope.update({
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/access/handoff/scope.rs',
+        })
