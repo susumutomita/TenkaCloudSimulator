@@ -3081,7 +3081,10 @@
         "rust/crates/rules/src/dynamodb.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/plans.rs",
+        "rust/crates/aws/src/plans/capabilities.json",
+        "rust/crates/rules/src/plans.rs"
       ],
       "mutants": [
         {
@@ -19754,7 +19757,10 @@
         "rust/crates/aws/src/dynamodb.rs",
         "rust/crates/aws/src/dynamodb/capabilities.json",
         "rust/crates/aws/src/dynamodb/input.rs",
-        "rust/crates/rules/src/dynamodb.rs"
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/aws/src/plans.rs",
+        "rust/crates/aws/src/plans/capabilities.json",
+        "rust/crates/rules/src/plans.rs"
       ],
       "mutants": [
         {
@@ -21490,7 +21496,19 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/plans.rs",
+        "rust/crates/aws/src/plans/capabilities.json",
+        "rust/crates/aws/src/plans/describe.rs",
+        "rust/crates/aws/src/plans/store.rs",
+        "rust/crates/aws/src/plans/tests.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/plans.rs",
+        "rust/crates/rules/src/plans/instruction.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -34576,7 +34594,19 @@
         "tools/console/src/autoscaling-plans.jsx",
         "tools/console/src/autoscaling-plans.mjs",
         "tools/console/src/console-navigation.mjs",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/plans.rs",
+        "rust/crates/aws/src/plans/capabilities.json",
+        "rust/crates/aws/src/plans/describe.rs",
+        "rust/crates/aws/src/plans/store.rs",
+        "rust/crates/aws/src/plans/tests.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/plans.rs",
+        "rust/crates/rules/src/plans/instruction.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -63853,7 +63883,10 @@
         "rust/crates/aws/src/dynamodb.rs",
         "rust/crates/aws/src/dynamodb/capabilities.json",
         "rust/crates/aws/src/dynamodb/input.rs",
-        "rust/crates/rules/src/dynamodb.rs"
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/aws/src/plans.rs",
+        "rust/crates/aws/src/plans/capabilities.json",
+        "rust/crates/rules/src/plans.rs"
       ],
       "mutants": [
         {

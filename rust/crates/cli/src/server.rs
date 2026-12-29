@@ -78,11 +78,26 @@ async fn dispatch(
         .is_some_and(|v| v.as_bytes().starts_with(b"DynamoDB_20120810."))
     {
         (1 << 20) + 1
-    } else if (parts.uri.path().starts_with("/_lambda-url/")
-        && parts
-            .headers
-            .get("x-simulator-service")
-            .is_none_or(|h| h.is_empty()))
+    } else if parts.headers.get_all("x-amz-target").iter().any(|v| {
+        v.as_bytes()
+            .starts_with(tenka_sim_rules::plans::TARGET.as_bytes())
+    }) || parts
+        .headers
+        .get_all("x-simulator-service")
+        .iter()
+        .any(|v| v == tenka_sim_rules::plans::SERVICE)
+        || parts.headers.get_all("authorization").iter().any(|v| {
+            v.to_str()
+                .ok()
+                .and_then(|s| s.split_once("Credential="))
+                .and_then(|(_, s)| s.split('/').nth(3))
+                == Some(tenka_sim_rules::plans::SERVICE)
+        })
+        || (parts.uri.path().starts_with("/_lambda-url/")
+            && parts
+                .headers
+                .get("x-simulator-service")
+                .is_none_or(|h| h.is_empty()))
         || tenka_sim_rules::apigateway::matches(
             parts
                 .headers

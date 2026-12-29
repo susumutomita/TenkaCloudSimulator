@@ -20990,3 +20990,65 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/lib.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# Auto Scaling Plans and table capacity updates.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/plans.rs',
+        'rust/crates/aws/src/plans/capabilities.json',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/plans.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/plans.rs',
+        'rust/crates/aws/src/plans/capabilities.json',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/plans.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AutoScalingPlanTargets' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AutoScalingPlanTargets'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/plans.rs',
+        'rust/crates/aws/src/plans/capabilities.json',
+        'rust/crates/aws/src/plans/describe.rs',
+        'rust/crates/aws/src/plans/store.rs',
+        'rust/crates/aws/src/plans/tests.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/plans.rs',
+        'rust/crates/rules/src/plans/instruction.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'ScalingPlanConsole' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ScalingPlanConsole'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/plans.rs',
+        'rust/crates/aws/src/plans/capabilities.json',
+        'rust/crates/aws/src/plans/describe.rs',
+        'rust/crates/aws/src/plans/store.rs',
+        'rust/crates/aws/src/plans/tests.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/plans.rs',
+        'rust/crates/rules/src/plans/instruction.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/plans.rs',
+        'rust/crates/aws/src/plans/capabilities.json',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/plans.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

@@ -462,6 +462,8 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
+                            capabilities["services"]["autoscaling-plans"] =
+                                tenka_sim_aws::plans::capabilities();
                             capabilities["services"]["dynamodb"] =
                                 tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
@@ -560,6 +562,21 @@ impl<H: Host> Simulator<H> {
                             &mut db,
                             &self.host,
                             &actor.selected,
+                            &request,
+                        ));
+                    }
+                    if tenka_sim_aws::plans::matches(&request) {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(tenka_sim_aws::plans::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
                             &request,
                         ));
                     }

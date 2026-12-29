@@ -17,6 +17,7 @@ pub mod inventory;
 pub mod lambda;
 pub mod logs;
 pub mod parameters;
+pub mod plans;
 pub mod query;
 pub mod roles;
 pub mod sdk;

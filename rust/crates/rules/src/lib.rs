@@ -45,6 +45,8 @@ pub mod management;
 #[cfg(feature = "aws")]
 pub mod parameters;
 #[cfg(feature = "aws")]
+pub mod plans;
+#[cfg(feature = "aws")]
 pub mod roles;
 #[cfg(feature = "aws")]
 pub mod sdk;

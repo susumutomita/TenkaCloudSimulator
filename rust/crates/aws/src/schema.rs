@@ -15,6 +15,7 @@ pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    crate::plans::check(tx)?;
     crate::dynamodb::store::check(tx).map_err(|e| e.1)?;
     crate::sqs::store::check(tx).map_err(|e| e.1)?;
     crate::sns::store::check(tx).map_err(|e| e.1)?;
