@@ -31,22 +31,32 @@ fn terminal_cookie(request: &Input, name: &str) -> bool {
 
 // Parse the form before checking for a pending binding, even when no
 // handoffs have been issued. A malformed form has its own status.
-fn code_form(request: &Input) -> bool {
+fn form_media(request: &Input) -> bool {
     let mime = request
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     let mut parts = mime.split(';');
-    if !parts
+    parts
         .next()
         .unwrap_or_default()
         .trim()
         .eq_ignore_ascii_case("application/x-www-form-urlencoded")
-        || parts.any(|p| !p.trim().is_empty() && !p.contains('='))
-        || request.body().len() > MAX_BODY
-        || !valid_form(request.body())
-    {
+        && !parts.any(|p| !p.trim().is_empty() && !p.contains('='))
+}
+fn body_error(request: &Input, message: &'static str) -> Reply {
+    let mut reply = error(400, message);
+    if request.version() == http::Version::HTTP_11 && request.body().len() > MAX_BODY {
+        reply
+            .headers_mut()
+            .insert(header::CONNECTION, http::HeaderValue::from_static("close"));
+    }
+    reply
+}
+
+fn code_form(request: &Input) -> bool {
+    if request.body().len() > MAX_BODY || !valid_form(request.body()) {
         return false;
     }
     let mut fields = request
@@ -106,7 +116,8 @@ impl Access {
                 .expect("constant terminal page"),
             Entry::InvalidNavigation => error(400, "Invalid terminal navigation"),
             Entry::PostRequired => error(405, "POST required"),
-            Entry::Redeem if !code_form(request) => error(400, "Invalid handoff"),
+            Entry::Redeem if !form_media(request) => error(400, "Invalid handoff"),
+            Entry::Redeem if !code_form(request) => body_error(request, "Invalid handoff"),
             Entry::Redeem => error(403, "Handoff unavailable"),
             Entry::HandoffRequired => error(401, "Terminal handoff required"),
             Entry::MixedAuthority => error(403, "Mixed terminal authority"),
@@ -126,7 +137,7 @@ impl Access {
         if !destination(request.body())
             .is_some_and(|(region, target)| rules::valid_target(region, target))
         {
-            return Some(error(400, "Invalid terminal target"));
+            return Some(body_error(request, "Invalid terminal target"));
         }
         Some(error(403, "Participant STS credentials required"))
     }

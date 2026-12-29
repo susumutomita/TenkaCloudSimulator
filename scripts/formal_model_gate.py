@@ -17613,6 +17613,16 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/rules/src/azure.rs',
         })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
         'rust/crates/rules/src/management.rs',

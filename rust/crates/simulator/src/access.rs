@@ -503,6 +503,9 @@ impl Access {
             rules::issue_participant(&actor.authenticated).map_err(|why| error(403, why))?;
             return Err(self.issue(host, request));
         }
+        if let Some(reply) = self.terminal_issue(request) {
+            return Err(reply);
+        }
         Ok(actor)
     }
 }
@@ -681,3 +684,4 @@ mod tests {
         assert!(access.sessions.lock().unwrap().bound.is_empty());
     }
 }
+pub(crate) mod terminal;

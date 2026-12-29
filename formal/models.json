@@ -8879,7 +8879,9 @@
         "rust/crates/wire/src/local/media.rs",
         "rust/crates/wire/src/local/tests.rs",
         "rust/crates/wire/src/local/unicode.rs",
-        "rust/crates/rules/src/local.rs"
+        "rust/crates/rules/src/local.rs",
+        "rust/crates/simulator/src/access/terminal.rs",
+        "rust/crates/rules/src/terminal.rs"
       ],
       "mutants": [
         {
@@ -18650,7 +18652,9 @@
         "rust/crates/wire/src/local/media.rs",
         "rust/crates/wire/src/local/tests.rs",
         "rust/crates/wire/src/local/unicode.rs",
-        "rust/crates/rules/src/local.rs"
+        "rust/crates/rules/src/local.rs",
+        "rust/crates/simulator/src/access/terminal.rs",
+        "rust/crates/rules/src/terminal.rs"
       ],
       "mutants": [
         {
