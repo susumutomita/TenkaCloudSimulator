@@ -67,7 +67,9 @@ pub fn serve(request: &Input) -> Option<Reply> {
         }
     } else if let Some(entries) = directory(clean) {
         listing(entries)
-    } else if dynamic || name == "azure-queue/openapi.json" {
+    } else if (dynamic && super::reference::files(clean.split('/').next()?).is_none())
+        || name == "azure-queue/openapi.json"
+    {
         // The service owns these routes. Do not simulate a generated document
         // with a static file or report a missing document for an unported API.
         return None;
@@ -77,6 +79,14 @@ pub fn serve(request: &Input) -> Option<Reply> {
     reply
         .headers_mut()
         .insert(header::CONTENT_SECURITY_POLICY, POLICY.parse().unwrap());
+    // FileServer sets an explicit length for regular files. For a directory
+    // listing net/http infers it only while the body fits its write buffer.
+    if request.method() == "HEAD"
+        && reply.body().len() > 2048
+        && !reply.headers().contains_key(header::CONTENT_LENGTH)
+    {
+        reply.body_mut().clear();
+    }
     Some(finish(request, reply))
 }
 
@@ -109,4 +119,36 @@ fn queue_reply(request: &Input, owner: bool) -> Reply {
         .header(header::CONTENT_TYPE, "application/json")
         .body(super::reference::encode(&doc, false))
         .unwrap()
+}
+
+#[cfg(all(test, feature = "gcp"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_files_follow_file_server_semantics() {
+        let request = |method: &str, path: &str| {
+            serve(
+                &Request::builder()
+                    .method(method)
+                    .uri(format!("/_simulator/docs/gcp-catalog/{path}"))
+                    .body(vec![])
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let missing = request("GET", "missing.json");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert_eq!(missing.body(), b"404 page not found\n");
+        assert!(!missing.headers().contains_key(header::CACHE_CONTROL));
+        let head = request("HEAD", "");
+        assert_eq!(head.status(), StatusCode::OK);
+        assert!(head.body().is_empty());
+        assert!(!head.headers().contains_key(header::CONTENT_LENGTH));
+        let index = request("HEAD", "index.json");
+        assert_eq!(
+            index.headers()[header::CONTENT_LENGTH],
+            request("GET", "index.json").body().len().to_string()
+        );
+    }
 }
