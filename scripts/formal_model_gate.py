@@ -22884,3 +22884,20 @@ for _scope in (
             'rust/crates/aws/src/ssm/commands/wire.rs',
             'rust/crates/aws/src/ssm/commands/wire/tests.rs',
         })
+
+# SSM Session Manager data channel
+for _scope in (
+    'CloudShellEnvironment',
+    'ParticipantSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/ssm.rs',
+            'rust/crates/aws/src/ssm/channel.rs',
+            'rust/crates/aws/src/ssm/channel/frame.rs',
+            'rust/crates/aws/src/ssm/channel/frames.txt',
+            'rust/crates/aws/src/ssm/channel/opening.rs',
+            'rust/crates/aws/src/ssm/channel/payload.rs',
+            'rust/crates/aws/src/ssm/channel/tests.rs',
+        })

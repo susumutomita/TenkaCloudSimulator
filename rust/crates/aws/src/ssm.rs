@@ -13,6 +13,8 @@ use tenka_sim_rules::{
 };
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod channel;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod commands;
 pub mod state;
 

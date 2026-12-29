@@ -1594,6 +1594,7 @@ dependencies = [
  "tenka-sim-guest",
  "tenka-sim-python",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "time",
  "tokio",
  "yaml-rust2",

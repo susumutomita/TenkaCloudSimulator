@@ -50,6 +50,7 @@ tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
 anyhow.workspace = true
 tenka-sim-guest = { version = "0.1.0", path = "../guest" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tokio = {version="1",features=["time"]}
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]

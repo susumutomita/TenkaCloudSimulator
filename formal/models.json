@@ -21840,7 +21840,14 @@
         "rust/crates/guest/src/battle/instance/commands/worker.rs",
         "rust/crates/guest/src/battle/instance/sessions.rs",
         "rust/crates/guest/src/battle/instance/sessions/channel.rs",
-        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs",
+        "rust/crates/aws/Cargo.toml",
+        "rust/crates/aws/src/ssm/channel.rs",
+        "rust/crates/aws/src/ssm/channel/frame.rs",
+        "rust/crates/aws/src/ssm/channel/frames.txt",
+        "rust/crates/aws/src/ssm/channel/opening.rs",
+        "rust/crates/aws/src/ssm/channel/payload.rs",
+        "rust/crates/aws/src/ssm/channel/tests.rs"
       ],
       "mutants": [
         {
@@ -90432,7 +90439,15 @@
         "rust/crates/guest/src/battle/instance/backend/provider.rs",
         "rust/crates/guest/src/battle/instance/backend/tests.rs",
         "rust/crates/guest/src/battle/instance/backend/tests/mock.rs",
-        "rust/crates/guest/src/qga/context.rs"
+        "rust/crates/guest/src/qga/context.rs",
+        "rust/crates/aws/Cargo.toml",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/aws/src/ssm/channel.rs",
+        "rust/crates/aws/src/ssm/channel/frame.rs",
+        "rust/crates/aws/src/ssm/channel/frames.txt",
+        "rust/crates/aws/src/ssm/channel/opening.rs",
+        "rust/crates/aws/src/ssm/channel/payload.rs",
+        "rust/crates/aws/src/ssm/channel/tests.rs"
       ],
       "mutants": [
         {
