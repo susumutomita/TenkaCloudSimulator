@@ -76,7 +76,9 @@ pub fn empty(occupied: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-pub fn subresource(name: &str) -> bool {
+pub const MAX_QUERY_FIELDS: usize = 10_000;
+
+fn multipart(name: &str) -> bool {
     matches!(
         name,
         "uploads"
@@ -86,14 +88,21 @@ pub fn subresource(name: &str) -> bool {
             | "part-number-marker"
             | "max-uploads"
             | "upload-id-marker"
-            | "versioning"
-            | "publicAccessBlock"
-            | "versions"
-            | "tagging"
-            | "default-storage-class"
-            | "lifecycle"
-            | "location"
     )
+}
+
+pub fn subresource(name: &str) -> bool {
+    multipart(name)
+        || matches!(
+            name,
+            "versioning"
+                | "publicAccessBlock"
+                | "versions"
+                | "tagging"
+                | "default-storage-class"
+                | "lifecycle"
+                | "location"
+        )
 }
 
 /// Extracted values only. A malformed nonempty Authorization header is
@@ -168,7 +177,7 @@ pub fn preflight(
 
 /// After IAM, check named options in Go's fixed order before considering
 /// other x-amz headers. Each lower-case name carries its first value.
-pub fn options(headers: &[(&str, &[u8])]) -> Result<(), Failure> {
+pub fn options(headers: &[(&str, &[u8])], keys: &[String]) -> Result<(), Failure> {
     for name in [
         "x-amz-expected-bucket-owner",
         "x-amz-request-payer",
@@ -184,13 +193,14 @@ pub fn options(headers: &[(&str, &[u8])]) -> Result<(), Failure> {
             return Err(Failure::unsupported(format!("Unsupported option: {name}")));
         }
     }
+    let multipart = keys.iter().any(|key| multipart(key));
     for &(name, _) in headers {
         if name == "x-amz-storage-class" {
             return Err(Failure::unsupported(
                 "Unsupported option: x-amz-storage-class",
             ));
         }
-        if !supported_header(name) {
+        if !supported_header(name, multipart) {
             let mut canonical = name.as_bytes().to_vec();
             for part in canonical.split_mut(|b| *b == b'-') {
                 if let Some(first) = part.first_mut() {
@@ -293,20 +303,22 @@ pub fn authorize(decision: Decision, principal: &str, action: &str) -> Result<()
     ))
 }
 
-pub fn supported_header(header: &str) -> bool {
+fn supported_header(header: &str, multipart: bool) -> bool {
     !header.starts_with("x-amz-")
         || matches!(
             header,
-            "x-amz-date"
-                | "x-amz-content-sha256"
-                | "x-amz-user-agent"
-                | "x-amz-sdk-checksum-algorithm"
-                | "x-amz-checksum-sha1"
-                | "x-amz-checksum-sha256"
-                | "x-amz-checksum-crc32"
-                | "x-amz-checksum-crc32c"
-                | "x-amz-checksum-crc64nvme"
+            "x-amz-date" | "x-amz-content-sha256" | "x-amz-user-agent"
         )
+        || !multipart
+            && matches!(
+                header,
+                "x-amz-sdk-checksum-algorithm"
+                    | "x-amz-checksum-sha1"
+                    | "x-amz-checksum-sha256"
+                    | "x-amz-checksum-crc32"
+                    | "x-amz-checksum-crc32c"
+                    | "x-amz-checksum-crc64nvme"
+            )
 }
 
 #[cfg(test)]
@@ -356,7 +368,7 @@ mod tests {
 
     #[test]
     fn named_options_precede_header_allowlist() {
-        let failed = |headers: &[(&str, &[u8])]| options(headers).unwrap_err().message;
+        let failed = |headers: &[(&str, &[u8])]| options(headers, &[]).unwrap_err().message;
         assert_eq!(
             failed(&[
                 ("x-amz-unknown", b"x"),
@@ -374,11 +386,14 @@ mod tests {
             "Unsupported header: X-Amz-Acl"
         );
         assert!(
-            options(&[
-                ("x-amz-date", b""),
-                ("x-amz-checksum-crc32", b""),
-                ("accept", b"")
-            ])
+            options(
+                &[
+                    ("x-amz-date", b""),
+                    ("x-amz-checksum-crc32", b""),
+                    ("accept", b"")
+                ],
+                &[]
+            )
             .is_ok()
         );
     }
