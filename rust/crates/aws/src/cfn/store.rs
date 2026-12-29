@@ -10,6 +10,7 @@ use tenka_sim_core::{
     Host,
     policy::{Decision, Snapshot},
 };
+const LOG_GROUP: &str = "AWS::Logs::LogGroup";
 const BUCKET: &str = "AWS::S3::Bucket";
 const PARAM: &str = "AWS::SSM::Parameter";
 pub(super) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Result<()> {
@@ -24,6 +25,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
     for r in &record.resources {
         match r.kind.as_str() {
             iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
+            LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
                 for op in s3::actions(r, deleting) {
@@ -44,13 +46,15 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
     }
     Ok(())
 }
-pub(super) fn namespace<'a>(stack: &'a Record, r: &Resource) -> &'a str {
+pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
         iam::PROFILE => "iam-instance-profile",
         iam::POLICY => "iam-managed-policy",
         _ => &stack.region,
     }
+    .to_owned()
 }
 fn conflict(e: rusqlite::Error, message: &str) -> Error {
     if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
@@ -85,6 +89,8 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
                 "SELECT count(*) FROM buckets",
                 tenka_sim_rules::store::MAX_BUCKETS,
             )
+        } else if r.kind == LOG_GROUP {
+            ("SELECT count(*) FROM aws_logs_groups", 100)
         } else if r.kind == iam::ROLE {
             iam::check_legacy(tx, &r.physical_id)?;
             ("SELECT count(*) FROM identity_policies", 1000)
@@ -142,6 +148,7 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
                 )
                 .map_err(|e| conflict(e, REFUSAL))?;
             }
+            LOG_GROUP => super::logs::create(tx, host, stack, r)?,
             BUCKET => s3::create(tx, host, stack, r).map_err(|e| {
                 if e.0 == "InternalFailure" {
                     e
@@ -206,6 +213,7 @@ pub(super) fn delete(
         match r.kind.as_str() {
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
+            LOG_GROUP => super::logs::delete(tx, stack, r)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
                 tx.execute(
@@ -232,6 +240,10 @@ pub(super) fn delete(
     crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
         if r.native_iam.is_some() {
+            continue;
+        }
+        if r.kind == LOG_GROUP {
+            super::logs::removed(tx, stack, r)?;
             continue;
         }
         let remaining: i64 = if r.kind == iam::ROLE {

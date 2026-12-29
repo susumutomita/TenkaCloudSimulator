@@ -3,6 +3,7 @@ mod compile;
 mod events;
 mod iam;
 mod iam_compile;
+mod logs;
 mod pattern;
 pub(crate) mod records;
 mod s3;

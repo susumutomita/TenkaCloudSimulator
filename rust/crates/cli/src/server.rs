@@ -90,6 +90,22 @@ async fn dispatch(
         } else {
             tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
         }
+    } else if tenka_sim_rules::logs::matches(
+        parts
+            .headers
+            .get("x-amz-target")
+            .map_or(&[][..], |h| h.as_bytes()),
+        parts
+            .headers
+            .get("x-simulator-service")
+            .map_or(&[][..], |h| h.as_bytes()),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::logs::LIMIT + 1
     } else if tenka_sim_rules::roles::http::matches(
         parts
             .headers

@@ -19141,3 +19141,75 @@ if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles/store/managed.rs',
         'rust/crates/aws/src/roles/store/policies.rs',
     })
+
+# CloudWatch Logs and stack resource ownership.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/logs.rs',
+        'rust/crates/aws/src/cfn/logs/tests.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].update({
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/logs.rs',
+        'rust/crates/aws/src/cfn/logs/tests.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs.rs',
+        'rust/crates/aws/src/logs/input.rs',
+        'rust/crates/aws/src/logs/query.rs',
+        'rust/crates/aws/src/logs/query/cursor.rs',
+        'rust/crates/aws/src/logs/query/events.rs',
+        'rust/crates/aws/src/logs/query/tests.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/rules/src/logs/query.rs',
+        'rust/crates/rules/src/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/logs.rs',
+        'rust/crates/aws/src/cfn/logs/tests.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/logs.rs',
+        'rust/crates/aws/src/cfn/logs/tests.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cfn/logs.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs.rs',
+        'rust/crates/aws/src/logs/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

@@ -121,6 +121,14 @@ fn provision(
                     .insert(format!("{key}.Value"), p["Value"].text().into());
                 name
             }
+            "AWS::Logs::LogGroup" => {
+                let name = super::logs::compile(record, key, &properties)?;
+                let arn = super::logs::arn(&record.region, &name);
+                values
+                    .attrs
+                    .insert(format!("{key}.Arn"), format!("{arn}:*"));
+                name
+            }
             "AWS::S3::Bucket" => {
                 let name = s3::compile(host, &record.name, &record.id, key, p)?;
                 values

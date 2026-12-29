@@ -220,6 +220,14 @@ impl<H: Host> Simulator<H> {
 
     #[cfg(feature = "aws")]
     pub fn expire_until(&self, stopping: impl Fn() -> bool) {
+        if !stopping()
+            && self._state.lock().map_or(true, |db| {
+                tenka_sim_aws::logs::expire(&db, self.host.unix_millis()).is_err()
+            })
+        {
+            self.host
+                .log("CloudWatch Logs retention could not be applied");
+        }
         if tenka_sim_aws::buckets::lifecycle::expire_until(&self._state, &self.host, stopping)
             .is_err()
         {
@@ -392,6 +400,7 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
+                            capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["ssm"] =
                                 tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
@@ -473,6 +482,10 @@ impl<H: Host> Simulator<H> {
                         &self.sequence,
                     ) {
                         reply
+                    } else if actor.console_scope.is_none()
+                        && tenka_sim_aws::logs::matches(&request)
+                    {
+                        tenka_sim_aws::logs::handle(&mut db, &self.host, &actor.selected, &request)
                     } else if let Some(reply) = actor
                         .console_scope
                         .is_none()
