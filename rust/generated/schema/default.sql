@@ -1,7 +1,7 @@
 CREATE TABLE buckets(name TEXT PRIMARY KEY, region TEXT NOT NULL, created TEXT NOT NULL);
 CREATE TABLE objects(bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT, key TEXT NOT NULL, content_type TEXT NOT NULL, etag TEXT NOT NULL, modified TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(bucket,key));
 CREATE TABLE identity_policies(name TEXT PRIMARY KEY, document TEXT NOT NULL);
-CREATE TABLE aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT,default_storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(default_storage_class IN ('STANDARD','INTELLIGENT_TIERING')));
+CREATE TABLE aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT,default_storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(default_storage_class IN ('STANDARD','INTELLIGENT_TIERING')),lifecycle TEXT);
 CREATE TABLE aws_s3_versions(seq INTEGER PRIMARY KEY AUTOINCREMENT,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,version TEXT NOT NULL,marker INTEGER NOT NULL CHECK(marker IN (0,1)),content_type TEXT NOT NULL,etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')),attributes TEXT NOT NULL DEFAULT '{}',UNIQUE(bucket,key,version));
 CREATE TABLE aws_s3_bucket_generations(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,generation TEXT NOT NULL UNIQUE CHECK(length(generation)=32));
 CREATE TABLE aws_s3_tags(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,document TEXT NOT NULL);
@@ -224,6 +224,11 @@ CREATE TABLE aws_iam_role_managed_policies (
  PRIMARY KEY(role_name,policy_name),
  FOREIGN KEY(role_name,role_id) REFERENCES aws_iam_roles(name,role_id),
  FOREIGN KEY(policy_name,policy_id) REFERENCES aws_iam_managed_policies(name,policy_id));
+CREATE TABLE aws_iam_role_boundaries (
+ role_name TEXT PRIMARY KEY COLLATE NOCASE, role_id TEXT NOT NULL,
+ policy_name TEXT NOT NULL COLLATE NOCASE, policy_id TEXT NOT NULL,
+ FOREIGN KEY(role_name,role_id) REFERENCES aws_iam_roles(name,role_id),
+ FOREIGN KEY(policy_name,policy_id) REFERENCES aws_iam_managed_policies(name,policy_id));
 CREATE TABLE aws_iam_instance_profiles (
  name TEXT PRIMARY KEY COLLATE NOCASE, profile_id TEXT NOT NULL,
  created TEXT NOT NULL, deleted INTEGER NOT NULL CHECK(deleted IN(0,1)),
@@ -248,15 +253,27 @@ CREATE INDEX aws_cfn_custom_write ON aws_cfn_custom_versions(stack_id,logical_id
 CREATE TABLE aws_wafv2_acls(region TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,document TEXT NOT NULL,lock_token TEXT NOT NULL,PRIMARY KEY(region,id),UNIQUE(region,name));
 CREATE TABLE aws_wafv2_tags(region TEXT NOT NULL,acl_id TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(region,acl_id,key),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id) ON DELETE CASCADE);
 CREATE TABLE aws_wafv2_associations(region TEXT NOT NULL,resource_arn TEXT NOT NULL,acl_id TEXT NOT NULL,api_id TEXT NOT NULL,stage_name TEXT NOT NULL,PRIMARY KEY(region,resource_arn),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id),FOREIGN KEY(region,api_id,stage_name) REFERENCES aws_apigateway_stages(region,api_id,name) ON DELETE RESTRICT);
+CREATE TABLE aws_wafv2_balancer_associations(region TEXT NOT NULL,resource_arn TEXT NOT NULL REFERENCES aws_elb_load_balancers(arn) ON DELETE CASCADE,acl_id TEXT NOT NULL,PRIMARY KEY(region,resource_arn),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id));
+CREATE TABLE aws_wafv2_rates(region TEXT NOT NULL,acl_id TEXT NOT NULL,rule TEXT NOT NULL,address TEXT NOT NULL,slot INTEGER NOT NULL,requests INTEGER NOT NULL,PRIMARY KEY(region,acl_id,rule,address,slot),FOREIGN KEY(region,acl_id) REFERENCES aws_wafv2_acls(region,id) ON DELETE CASCADE) WITHOUT ROWID;
+CREATE INDEX aws_wafv2_rates_by_slot ON aws_wafv2_rates(slot,region,acl_id,rule);
 CREATE TABLE aws_cfn_waf_bindings (
-		region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
-		PRIMARY KEY(region, resource_arn),
-		FOREIGN KEY(region, resource_arn) REFERENCES aws_wafv2_associations(region, resource_arn) ON DELETE CASCADE
-	);
+			region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
+			PRIMARY KEY(region, resource_arn),
+			FOREIGN KEY(region, resource_arn) REFERENCES aws_wafv2_associations(region, resource_arn) ON DELETE CASCADE
+		);
 CREATE TRIGGER aws_cfn_waf_reassigned AFTER UPDATE OF acl_id ON aws_wafv2_associations
-	WHEN OLD.acl_id <> NEW.acl_id BEGIN
-		DELETE FROM aws_cfn_waf_bindings WHERE region=OLD.region AND resource_arn=OLD.resource_arn;
-	END;
+		WHEN OLD.acl_id <> NEW.acl_id BEGIN
+			DELETE FROM aws_cfn_waf_bindings WHERE region=OLD.region AND resource_arn=OLD.resource_arn;
+		END;
+CREATE TABLE aws_cfn_waf_balancer_bindings (
+			region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
+			PRIMARY KEY(region, resource_arn),
+			FOREIGN KEY(region, resource_arn) REFERENCES aws_wafv2_balancer_associations(region, resource_arn) ON DELETE CASCADE
+		);
+CREATE TRIGGER aws_cfn_waf_balancer_reassigned AFTER UPDATE OF acl_id ON aws_wafv2_balancer_associations
+		WHEN OLD.acl_id <> NEW.acl_id BEGIN
+			DELETE FROM aws_cfn_waf_balancer_bindings WHERE region=OLD.region AND resource_arn=OLD.resource_arn;
+		END;
 CREATE TABLE aws_cfn_event_history(
  stack_id TEXT PRIMARY KEY, region TEXT NOT NULL, stack_name TEXT NOT NULL,
  deleted INTEGER NOT NULL DEFAULT 0, last_sequence INTEGER NOT NULL DEFAULT 0);
@@ -299,6 +316,9 @@ CREATE TABLE aws_logs_settings(id INTEGER PRIMARY KEY CHECK(id=1),secret BLOB NO
 CREATE TABLE aws_logs_groups(region TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(region,name));
 CREATE TABLE aws_logs_streams(region TEXT NOT NULL,group_name TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(region,group_name,name),FOREIGN KEY(region,group_name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
 CREATE TABLE aws_logs_events(id INTEGER PRIMARY KEY AUTOINCREMENT,region TEXT NOT NULL,group_name TEXT NOT NULL,stream_name TEXT NOT NULL,timestamp INTEGER NOT NULL,ingested INTEGER NOT NULL,message TEXT NOT NULL,FOREIGN KEY(region,group_name,stream_name) REFERENCES aws_logs_streams(region,group_name,name) ON DELETE CASCADE);
+CREATE TABLE aws_logs_retention(region TEXT NOT NULL,name TEXT NOT NULL,days INTEGER NOT NULL CHECK(days>0),PRIMARY KEY(region,name),FOREIGN KEY(region,name) REFERENCES aws_logs_groups(region,name) ON DELETE CASCADE);
+CREATE TABLE aws_logs_function_streams(id INTEGER PRIMARY KEY AUTOINCREMENT,region TEXT NOT NULL,group_name TEXT NOT NULL,name TEXT NOT NULL,UNIQUE(region,group_name,name),FOREIGN KEY(region,group_name,name) REFERENCES aws_logs_streams(region,group_name,name) ON DELETE CASCADE);
+CREATE TABLE aws_logs_function_events(id INTEGER PRIMARY KEY REFERENCES aws_logs_events(id) ON DELETE CASCADE);
 CREATE INDEX aws_logs_event_order ON aws_logs_events(region,group_name,stream_name,timestamp,id);
 CREATE TABLE aws_support_cases (
   display_id INTEGER PRIMARY KEY AUTOINCREMENT,
