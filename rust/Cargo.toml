@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/parity"]
+members = ["crates/parity", "crates/python"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ license = "MIT"
 anyhow = "1"
 base64 = "0.23"
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 getrandom = { version = "0.4", features = ["std"] }
 httparse = "1"
 regex = "1"
@@ -27,6 +28,8 @@ signal-hook = "0.4"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing"] }
 ureq = { version = "3.6", default-features = false }
+wasmtime = { version = "51.0.2", default-features = false, features = ["std", "runtime", "anyhow", "cranelift", "parallel-compilation"] }
+zip = { version = "8.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
