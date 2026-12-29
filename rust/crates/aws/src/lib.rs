@@ -10,6 +10,7 @@ pub mod cfn;
 pub mod documents;
 pub mod identity;
 pub mod inventory;
+pub mod logs;
 pub mod parameters;
 pub mod query;
 pub mod roles;

@@ -33,6 +33,8 @@ pub mod identity;
 pub mod identity_api;
 #[cfg(feature = "aws")]
 pub mod inventory;
+#[cfg(feature = "aws")]
+pub mod logs;
 pub mod management;
 #[cfg(feature = "aws")]
 pub mod parameters;

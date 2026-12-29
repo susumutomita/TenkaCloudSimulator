@@ -736,7 +736,12 @@
         "rust/crates/aws/src/roles/profiles/state.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/store/policies.rs"
+        "rust/crates/aws/src/roles/store/policies.rs",
+        "rust/crates/aws/src/cfn/logs.rs",
+        "rust/crates/aws/src/cfn/logs/tests.rs",
+        "rust/crates/aws/src/logs/store.rs",
+        "rust/crates/aws/src/logs/store/tests.rs",
+        "rust/crates/rules/src/logs/store.rs"
       ],
       "mutants": [
         {
@@ -2494,7 +2499,26 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/logs.rs",
+        "rust/crates/aws/src/cfn/logs/tests.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/logs.rs",
+        "rust/crates/aws/src/logs/input.rs",
+        "rust/crates/aws/src/logs/query.rs",
+        "rust/crates/aws/src/logs/query/cursor.rs",
+        "rust/crates/aws/src/logs/query/events.rs",
+        "rust/crates/aws/src/logs/query/tests.rs",
+        "rust/crates/aws/src/logs/store.rs",
+        "rust/crates/aws/src/logs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/logs.rs",
+        "rust/crates/rules/src/logs/query.rs",
+        "rust/crates/rules/src/logs/store.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -6332,7 +6356,12 @@
         "rust/crates/aws/src/roles/profiles/state.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/store/policies.rs"
+        "rust/crates/aws/src/roles/store/policies.rs",
+        "rust/crates/aws/src/cfn/logs.rs",
+        "rust/crates/aws/src/cfn/logs/tests.rs",
+        "rust/crates/aws/src/logs/store.rs",
+        "rust/crates/aws/src/logs/store/tests.rs",
+        "rust/crates/rules/src/logs/store.rs"
       ],
       "mutants": [
         {
@@ -6589,7 +6618,12 @@
         "rust/crates/aws/src/roles/profiles/state.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/store/policies.rs"
+        "rust/crates/aws/src/roles/store/policies.rs",
+        "rust/crates/aws/src/cfn/logs.rs",
+        "rust/crates/aws/src/cfn/logs/tests.rs",
+        "rust/crates/aws/src/logs/store.rs",
+        "rust/crates/aws/src/logs/store/tests.rs",
+        "rust/crates/rules/src/logs/store.rs"
       ],
       "mutants": [
         {
@@ -62778,7 +62812,11 @@
         "rust/crates/aws/src/roles.rs",
         "rust/crates/aws/src/roles/xml.rs",
         "rust/crates/rules/src/cfn.rs",
-        "rust/crates/rules/src/cfn/query.rs"
+        "rust/crates/rules/src/cfn/query.rs",
+        "rust/crates/aws/src/cfn/logs.rs",
+        "rust/crates/aws/src/logs.rs",
+        "rust/crates/aws/src/logs/input.rs",
+        "rust/crates/rules/src/logs.rs"
       ],
       "mutants": [
         {
