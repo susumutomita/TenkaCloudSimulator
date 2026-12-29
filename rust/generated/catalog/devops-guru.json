@@ -1,0 +1,33 @@
+{
+  "AccountMembers": [
+    "AccountId"
+  ],
+  "Bounds": [
+    "Insights, their recommendations and their events are the output of AWS machine-learning analysis that no operation lets a caller author, and the simulator performs no analysis of metrics, logs, CloudTrail or CodeDeploy: they come only from a JSON file the operator names with --devopsguru-insights-file, and every insight, recommendation and event in it is operator-supplied synthetic data. The file is validated whole at start-up against the official shapes (a bad file or a Region the simulator does not serve stops the start), is read once and cannot change while the process runs. Without the file every insight listing is empty and every insight ID answers ResourceNotFoundException. Anomalies, log anomalies, monitored resources, account and resource-collection health, cost estimation, notification channels, service integration, event-source configuration and every organization operation are not implemented and answer HTTP 501 UnknownOperationException.",
+    "Insight state is evaluated on every read against the engine clock, with no background process: an insight exists from its InsightTimeRange.StartTime, is ONGOING until its EndTime and CLOSED from then on; EndTime is reported only once the insight is closed. An event is listed from its Time. Insights are not filtered by the stored resource collection: the operator file states what the analysis found. Insight IDs are unique in the file and events are unique per Region; an insight belongs to the Region its entry names and is not visible in any other Region.",
+    "End of support: the DevOps Guru end-of-support page says DevOps Guru stopped accepting new customers on October 29, 2026 and that current customers can use it until September 30, 2027. A process started with the operator file models an existing customer. Without the file, UpdateResourceCollection with Action ADD is refused with ValidationException once the engine clock reaches 2026-10-29T00:00:00Z, unless a resource collection is already stored in any Region. From 2027-10-01T00:00:00Z every DevOps Guru operation answers ValidationException. The page names no time zone and no error code, so UTC midnight and ValidationException are the simulator's choices.",
+    "UpdateResourceCollection keeps one collection per Region: CloudFormation stack names (at most 1,000, the documented quota; 100 per request, the model's limit) or one tag key with its values, never both, as the user guide offers stacks or tags as separate choices and allows one tag key; a request naming both, a second key or the other kind answers ValidationException. AppBoundaryKey must begin with devops-guru- in any letter case, as the model documentation states, and is otherwise case-sensitive. ADD with a key and no values stores the key alone; REMOVE removes the named values, or the key with all its values when no value is named; removing a stack, key or value that is not stored answers ValidationException. At most 1,000 tag values are stored per Region (a simulator limit). StackNames and TagValues of * are stored as written; their meaning is not documented and they select nothing. The IAM role the API reference says the operation creates is not created.",
+    "GetResourceCollection returns AWS_CLOUD_FORMATION stack names or AWS_TAGS values in insertion order, 500 per page (no page size is documented); AWS_SERVICE answers ValidationException because the reference does not say what it returns. A page token is a UUID bound to the operation, Region and filters; it stops being valid if the item it follows is removed or deleted.",
+    "ListInsights takes exactly one of Ongoing, Closed or Any. SearchInsights combines its filters with AND, as the API reference states; the values of one filter match with OR, an empty filter list matches everything, ResourceCollection matches an insight that shares a stack name, or the tag key and a value, and ServiceCollection one that shares a service name (the simulator's interpretation). Time ranges are inclusive and FromTime must not be after ToTime. Insights are ordered by StartTime, newest first, then by Id; MaxResults defaults to 100 (the simulator's choice). ListEvents combines its filters with AND, InsightId must name an existing insight, orders events by Time, newest first, and MaxResults defaults to 200 (the simulator's choice). ListRecommendations answers every recommendation of the insight in one page (the model allows at most 10) and accepts Locale only as EN_US, because the operator file holds one text.",
+    "DeleteInsight removes an insight of any status together with its recommendations, events and feedback; the API reference states no condition. A deleted insight ID is kept per Region so it stays deleted after a restart. PutFeedback requires InsightFeedback with Id and Feedback (the simulator's choice; there is nothing to store otherwise) and replaces earlier feedback of the same insight. DescribeFeedback with InsightId answers that insight's feedback or no member; without InsightId it answers the most recent feedback in the account and Region, as the API reference describes. ConflictException is never returned because the reference does not say what conflicts.",
+    "IAM actions are checked on * for every operation, as the service authorization reference lists them, before anything is read. The condition key devops-guru:ServiceNames is not evaluated. AccountId must be the simulator account. ResourceNotFoundException carries ResourceId and ResourceType Insight."
+  ],
+  "IAMPrefix": "devops-guru",
+  "Issues": [
+    168
+  ],
+  "Model": "devops-guru",
+  "Ops": [
+    {"Handle":"devops-guru.GetResourceCollection.handle","Kind":"native","Name":"GetResourceCollection"},
+    {"Handle":"devops-guru.UpdateResourceCollection.handle","Kind":"native","Name":"UpdateResourceCollection"},
+    {"Handle":"devops-guru.ListInsights.handle","Kind":"native","Name":"ListInsights"},
+    {"Handle":"devops-guru.SearchInsights.handle","Kind":"native","Name":"SearchInsights"},
+    {"Handle":"devops-guru.DescribeInsight.handle","Kind":"native","Name":"DescribeInsight"},
+    {"Handle":"devops-guru.DeleteInsight.handle","Kind":"native","Name":"DeleteInsight"},
+    {"Handle":"devops-guru.ListRecommendations.handle","Kind":"native","Name":"ListRecommendations"},
+    {"Handle":"devops-guru.ListEvents.handle","Kind":"native","Name":"ListEvents"},
+    {"Handle":"devops-guru.PutFeedback.handle","Kind":"native","Name":"PutFeedback"},
+    {"Handle":"devops-guru.DescribeFeedback.handle","Kind":"native","Name":"DescribeFeedback"}
+  ],
+  "Title": "Amazon DevOps Guru"
+}

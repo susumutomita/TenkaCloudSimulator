@@ -1,3 +1,4 @@
+mod catalog_patterns;
 mod diff;
 mod providers;
 mod record;
@@ -19,6 +20,8 @@ use source::Repo;
 
 #[derive(Parser)]
 enum Command {
+    /// Compare bound catalog expressions supplied on stdin by tools/catalogspec.
+    CatalogPatterns,
     /// Run an unchanged local e2e with a recording SIMULATOR_BINARY.
     Record {
         #[arg(long)]
@@ -197,6 +200,7 @@ fn main() -> Result<()> {
         return record::wrap();
     }
     match Command::parse() {
+        Command::CatalogPatterns => catalog_patterns::run(),
         Command::Replay {
             records,
             binary,

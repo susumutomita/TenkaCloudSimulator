@@ -1,0 +1,27 @@
+{
+  "Bounds": [
+    "Discover the B2B Data Interchange Profiles quota (b2bi/L-05F6A9EF) in us-east-1, us-west-2 and eu-west-1. Its AWS default is five. Applied reads use the total capacity enforced by CreateProfile, including slots already occupied.",
+    "The three discovery lists return at most one item. ListServiceQuotas supports an exact QuotaCode and ACCOUNT, RESOURCE or ALL. Only account-level capacity is configured. Resource contexts and usage metrics are unsupported.",
+    "Adjustable describes the AWS quota. An increase request is stored against current account capacity. SupportCaseAllowed=false records NOT_APPROVED. Omitted or true records PENDING locally, with at most one outstanding request per quota and Region. No support case is opened and the local profile limit is unchanged."
+  ],
+  "IAMPrefix": "servicequotas",
+  "Issues": [
+    210
+  ],
+  "Model": "service-quotas",
+  "Ops": [
+    {"Fixed":{"DesiredValue":8,"QuotaCode":"L-05F6A9EF","ServiceCode":"b2bi","SupportCaseAllowed":false},"Kind":"create","Name":"RequestServiceQuotaIncrease","Resource":"quota"},
+    {"Fixed":{"RequestId":"REPLACE-WITH-REQUEST-ID"},"Kind":"read","Lookup":"RequestId","Name":"GetRequestedServiceQuotaChange","Resource":"quota"},
+    {"Kind":"list","Name":"ListRequestedServiceQuotaChangeHistory","Resource":"quota"},
+    {"Fixed":{"QuotaCode":"L-05F6A9EF","ServiceCode":"b2bi"},"Kind":"list","Name":"ListRequestedServiceQuotaChangeHistoryByQuota","Resource":"quota"},
+    {"Fixed":{"QuotaCode":"L-05F6A9EF","ServiceCode":"b2bi"},"Kind":"read","Name":"GetServiceQuota","Resource":"quota"},
+    {"Fixed":{"QuotaCode":"L-05F6A9EF","ServiceCode":"b2bi"},"Kind":"read","Name":"GetAWSDefaultServiceQuota","Resource":"quota"},
+    {"Kind":"list","Name":"ListServices","Resource":"quota"},
+    {"Fixed":{"ServiceCode":"b2bi"},"Kind":"list","Name":"ListServiceQuotas","Resource":"quota"},
+    {"Fixed":{"ServiceCode":"b2bi"},"Kind":"list","Name":"ListAWSDefaultServiceQuotas","Resource":"quota"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:servicequotas:{region}:{account}:{member:ServiceCode}/{member:QuotaCode}","ARNMember":"QuotaArn","ID":"name","Kind":"quota","NameMember":"QuotaName","Shape":"ServiceQuota","Singleton":true}
+  ],
+  "Title": "Service Quotas"
+}

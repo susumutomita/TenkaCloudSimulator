@@ -1,0 +1,44 @@
+{
+  "Bounds": [
+    "CreateApplication checks that the executable exists in a local S3 bucket of the same Region: the application is READY when it does and ERROR with StatusReason accessDenied when it does not. Nothing is copied, cached or replicated, bucket policies are not evaluated, the executable's content is not inspected, and nothing is written to ApplicationLogOutputUri. Applications stored by an earlier version stay INITIALIZED and can be deleted but not associated.",
+    "Stream groups keep their locations, capacities and associations and are ACTIVE as soon as the creating request completes; they expire 365 days after creation. No compute is provisioned, so AllocatedCapacity and IdleCapacity are never reported and the per-location GPU quotas are not enforced. The primary location is the request's Region, which must be a streaming location; the four primary-location endpoints are not enforced.",
+    "A stream session is a record that never streams. StartStreamSession requires an ACTIVE stream group, an associated application and locations of the group, then answers ERROR with StatusReason placementTimeout at once, without waiting for the documented timeout, because no location has capacity. No session is ever ACTIVATING, ACTIVE or CONNECTED, and none has a Location, SignalResponse, WebSdkProtocolUrl, log file or exported files. SignalRequest is not parsed, stored or returned. TerminateStreamSession sets TERMINATED with apiTerminated. A stream group keeps at most 1000 sessions (a simulator bound), which are deleted with it.",
+    "CreateStreamSessionConnection and ExportStreamSessionFiles return UnknownOperationException with HTTP 501: the simulator holds no WebRTC signaling, and no session produces files.",
+    "IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated."
+  ],
+  "IAMPrefix": "gameliftstreams",
+  "Issues": [
+    152
+  ],
+  "Model": "gameliftstreams",
+  "Ops": [
+    {"AuthorizeResource":"gameliftstreams.CreateApplication.authorizeResource","Check":"gameliftstreams.CreateApplication.check","Kind":"create","Name":"CreateApplication","Record":"gameliftstreams.CreateApplication.record","Resource":"application"},
+    {"Kind":"read","Lookup":"Identifier","Name":"GetApplication","Resource":"application"},
+    {"DefaultPage":25,"Kind":"list","ListRequiresWildcard":true,"Name":"ListApplications","Resource":"application"},
+    {"Check":"gameliftstreams.UpdateApplication.check","Fields":["Description","ApplicationLogPaths","ApplicationLogOutputUri"],"Kind":"update","Lookup":"Identifier","Merged":"gameliftstreams.UpdateApplication.merged","Name":"UpdateApplication","Resource":"application","Touch":["LastUpdatedAt"]},
+    {"CheckDelete":"gameliftstreams.DeleteApplication.checkDelete","Kind":"delete","Lookup":"Identifier","Name":"DeleteApplication","Resource":"application"},
+    {"Described":true,"Handle":"gameliftstreams.CreateStreamGroup.handle","Kind":"create","Name":"CreateStreamGroup","Resource":"streamGroup"},
+    {"Described":true,"Handle":"gameliftstreams.GetStreamGroup.handle","Kind":"read","Lookup":"Identifier","Name":"GetStreamGroup","Resource":"streamGroup"},
+    {"Described":true,"Handle":"gameliftstreams.ListStreamGroups.handle","Kind":"list","Name":"ListStreamGroups","Resource":"streamGroup"},
+    {"Described":true,"Handle":"gameliftstreams.UpdateStreamGroup.handle","Kind":"update","Lookup":"Identifier","Name":"UpdateStreamGroup","Resource":"streamGroup"},
+    {"Described":true,"Handle":"gameliftstreams.DeleteStreamGroup.handle","Kind":"delete","Lookup":"Identifier","Name":"DeleteStreamGroup","Resource":"streamGroup"},
+    {"Handle":"gameliftstreams.AddStreamGroupLocations.handle","Kind":"update","Lookup":"Identifier","Name":"AddStreamGroupLocations","Resource":"streamGroup"},
+    {"Handle":"gameliftstreams.RemoveStreamGroupLocations.handle","Kind":"update","Lookup":"Identifier","Name":"RemoveStreamGroupLocations","Resource":"streamGroup"},
+    {"Handle":"gameliftstreams.AssociateApplications.handle","Kind":"update","Lookup":"Identifier","Name":"AssociateApplications","Resource":"streamGroup"},
+    {"Handle":"gameliftstreams.DisassociateApplications.handle","Kind":"update","Lookup":"Identifier","Name":"DisassociateApplications","Resource":"streamGroup"},
+    {"Accept":["SignalRequest","Locations"],"AuthorizeChain":true,"AuthorizeParent":true,"Kind":"create","Name":"StartStreamSession","Parent":"Identifier","Record":"gameliftstreams.StartStreamSession.record","Resource":"streamSession"},
+    {"AuthorizeChain":true,"AuthorizeParent":true,"Kind":"read","Lookup":"StreamSessionIdentifier","Name":"GetStreamSession","Parent":"Identifier","Resource":"streamSession"},
+    {"AuthorizeChain":true,"AuthorizeParent":true,"DefaultPage":25,"Filters":{"ExportFilesStatus":"ExportFilesMetadata.Status","Status":"Status"},"Kind":"list","Name":"ListStreamSessions","Parent":"Identifier","Resource":"streamSession"},
+    {"DefaultPage":25,"EveryParent":true,"Filters":{"ExportFilesStatus":"ExportFilesMetadata.Status","Status":"Status"},"Kind":"list","ListRequiresWildcard":true,"Name":"ListStreamSessionsByAccount","Resource":"streamSession"},
+    {"AuthorizeChain":true,"AuthorizeParent":true,"Kind":"update","Lookup":"StreamSessionIdentifier","Name":"TerminateStreamSession","Parent":"Identifier","Resource":"streamSession","Set":{"Status":"TERMINATED","StatusReason":"apiTerminated"},"Touch":["LastUpdatedAt"]},
+    {"Check":"gameliftstreams.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Check":"gameliftstreams.UntagResource.check","Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Check":"gameliftstreams.ListTagsForResource.check","Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:gameliftstreams:{region}:{account}:application/{id}","ARNMember":"Arn","Generate":{"AssociatedStreamGroups":[],"CreatedAt":"$now","LastUpdatedAt":"$now","ReplicationStatuses":[],"Status":"INITIALIZED"},"ID":"alnum:9:a-","IDMember":"Id","Kind":"application","Limit":20,"Shape":"GetApplicationOutput","Summary":"ApplicationSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:gameliftstreams:{region}:{account}:streamgroup/{id}","ARNMember":"Arn","ID":"alnum:9:sg-","IDMember":"Id","Kind":"streamGroup","Limit":5,"Shape":"GetStreamGroupOutput","Summary":"StreamGroupSummary"},
+    {"ARN":"arn:{partition}:gameliftstreams:{region}:{account}:streamsession/{parent}/{id}","ARNMember":"Arn","Aliases":[{"Input":"ApplicationIdentifier","Stored":"ApplicationArn"}],"Generate":{"ConnectionTimeoutSeconds":120,"CreatedAt":"$now","LastUpdatedAt":"$now","SessionLengthSeconds":43200,"Status":"ERROR","StatusReason":"placementTimeout","StreamGroupId":"$parentId"},"ID":"alnum:13","Kind":"streamSession","Limit":1000,"Parent":"streamGroup","Shape":"GetStreamSessionOutput","Summary":"StreamSessionSummary"}
+  ],
+  "Title": "Amazon GameLift Streams"
+}

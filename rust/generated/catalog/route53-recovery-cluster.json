@@ -1,0 +1,21 @@
+{
+  "Bounds": [
+    "Reads and changes the routing control states created through route53-recovery-control-config in this team's SQLite store. The simulator serves one endpoint for every Region and there are no five Regional cluster endpoints to try in turn; a request in any simulator Region reads and changes the same state, and the rate limit of 3 mutating calls per second is not enforced.",
+    "A state change is applied atomically after the safety rules of its control panel are evaluated. An assertion rule governs its AssertedControls and is evaluated over the states after the change; a gating rule governs its TargetControls and is evaluated over the GatingControls as they were before the request. ATLEAST needs Threshold controls On, AND needs all, OR needs one, and Inverted negates the result; Threshold is stored but not used for AND and OR. A blocked request returns ConflictException naming the rule and changes nothing.",
+    "A rule's WaitPeriodMs makes a request that touches its governed controls fail with ConflictException until that many milliseconds of the engine clock have passed after the last change of a governed control; it is evaluated on read with no background task. SafetyRulesToOverride skips both checks for the named rules of the request's control panel. The route53-recovery-cluster:AllowSafetyRulesOverrides condition key is not evaluated: the local policy language does not support it.",
+    "One request names at most 10 routing controls, all in one control panel. ListRoutingControls lists every routing control of the team, or those of one control panel; it returns 500 entries by default as documented and pages up to 1000. In AWS the data plane is served by five Regional cluster endpoints and the control plane only from us-west-2; the simulator accepts every Region. Authorization, the evaluation order, the wait period semantics and the error codes of blocked updates follow the documentation where it is explicit; the rest are simulator decisions listed in docs/aws-arc.md."
+  ],
+  "Global": true,
+  "IAMPrefix": "route53-recovery-cluster",
+  "Issues": [
+    242
+  ],
+  "Model": "route53-recovery-cluster",
+  "Ops": [
+    {"Handle":"route53-recovery-cluster.GetRoutingControlState.handle","Kind":"native","Name":"GetRoutingControlState"},
+    {"Handle":"route53-recovery-cluster.ListRoutingControls.handle","Kind":"native","Name":"ListRoutingControls"},
+    {"Handle":"route53-recovery-cluster.UpdateRoutingControlState.handle","Kind":"native","Name":"UpdateRoutingControlState"},
+    {"Handle":"route53-recovery-cluster.UpdateRoutingControlStates.handle","Kind":"native","Name":"UpdateRoutingControlStates"}
+  ],
+  "Title": "Amazon Application Recovery Controller - Recovery Cluster"
+}

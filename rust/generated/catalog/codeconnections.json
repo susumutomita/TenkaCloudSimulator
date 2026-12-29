@@ -1,0 +1,30 @@
+{
+  "Bounds": [
+    "A connection stays PENDING unless the operator completed its handshake at the start: --code-connection \u003cname\u003e=\u003cHTTPS URL\u003e[,\u003ctoken file\u003e] makes the connections to GitHub with this name AVAILABLE, and pipelines and their builds read the repositories below this URL with the git command. No OAuth handshake or provider app installation is performed. Hosts, and connections to other providers, stay PENDING.",
+    "The earlier endpoint, AWS CodeStar Connections, serves the same connections and hosts. What it creates has codestar-connections in its ARN, and it checks the codestar-connections actions. Connection resource links and repository sync configurations are not implemented."
+  ],
+  "IAMPrefix": "codeconnections",
+  "Issues": [
+    297
+  ],
+  "Model": "codeconnections",
+  "Ops": [
+    {"Check":"codeconnections.CreateConnection.check","Kind":"create","Name":"CreateConnection","Record":"codeconnections.CreateConnection.record","Resource":"connection"},
+    {"Kind":"read","Lookup":"ConnectionArn","Name":"GetConnection","Resource":"connection"},
+    {"Filters":{"HostArnFilter":"HostArn","ProviderTypeFilter":"ProviderType"},"Kind":"list","Name":"ListConnections","Resource":"connection"},
+    {"Kind":"delete","Lookup":"ConnectionArn","Name":"DeleteConnection","Resource":"connection"},
+    {"Kind":"create","Name":"CreateHost","Resource":"host"},
+    {"Kind":"read","Lookup":"HostArn","Name":"GetHost","Resource":"host"},
+    {"Kind":"list","Name":"ListHosts","Resource":"host"},
+    {"Fields":["ProviderEndpoint","VpcConfiguration"],"Kind":"update","Lookup":"HostArn","Name":"UpdateHost","Resource":"host"},
+    {"Kind":"delete","Lookup":"HostArn","Name":"DeleteHost","Resource":"host"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:codeconnections:{region}:{account}:connection/{id}","ARNMember":"ConnectionArn","Generate":{"ConnectionArn":"$arn","ConnectionStatus":"PENDING","OwnerAccountId":"$account"},"ID":"uuid","Kind":"connection","Limit":250,"NameMember":"ConnectionName","Refs":{"HostArn":"host"},"Shape":"Connection"},
+    {"ARN":"arn:{partition}:codeconnections:{region}:{account}:host/{name}/{id}","ARNMember":"HostArn","Generate":{"HostArn":"$arn","Status":"PENDING"},"ID":"hex:12","Kind":"host","Limit":100,"NameMember":"Name","Shape":"Host","Unique":true}
+  ],
+  "Title": "AWS CodeConnections"
+}

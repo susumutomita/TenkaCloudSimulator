@@ -1,0 +1,45 @@
+{
+  "Bounds": [
+    "Import a custom lens using the 2021-11-01 format with plain-text improvement plans and ordered Boolean risk rules. Publish its first version before attaching the regional custom ARN to a workload. External resource content, shares, further lens versions, profiles and Jira integrations are unavailable.",
+    "Reviews store the choices, notes and question applicability. Lens and pillar counts derive from those actual answers. Workload counts require all attached lenses to have local definitions. Milestones retain the workload, lens definition and answers after live updates or disassociation. Legacy official aliases remain workload metadata.",
+    "Local limits are 32 KiB per imported lens, 64 KiB per answer set, 512 KiB per milestone, 100 milestones per workload and 16 MiB for lens, answer and milestone data per team. Global settings remain disabled, workload-name prefix listing and delete-workload token replay remain outside this profile."
+  ],
+  "IAMPrefix": "wellarchitected",
+  "Issues": [
+    216
+  ],
+  "Model": "wellarchitected",
+  "Ops": [
+    {"Handle":"wellarchitected.ImportLens.handle","Kind":"create","Name":"ImportLens","Resource":"customLens"},
+    {"Handle":"wellarchitected.CreateLensVersion.handle","Kind":"update","Lookup":"LensAlias","Name":"CreateLensVersion","Resource":"customLens"},
+    {"Handle":"wellarchitected.GetLens.handle","Kind":"read","Lookup":"LensAlias","Name":"GetLens","Resource":"customLens"},
+    {"Handle":"wellarchitected.ListLenses.handle","Kind":"list","Name":"ListLenses","Resource":"customLens"},
+    {"Handle":"wellarchitected.DeleteLens.handle","Kind":"delete","Lookup":"LensAlias","Name":"DeleteLens","Resource":"customLens"},
+    {"Handle":"wellarchitected.AssociateLenses.handle","Kind":"update","Lookup":"WorkloadId","Name":"AssociateLenses","Resource":"workload"},
+    {"Handle":"wellarchitected.DisassociateLenses.handle","Kind":"update","Lookup":"WorkloadId","Name":"DisassociateLenses","Resource":"workload"},
+    {"Handle":"wellarchitected.GetLensReview.handle","Kind":"read","Lookup":"WorkloadId","Name":"GetLensReview","Resource":"workload"},
+    {"Handle":"wellarchitected.ListLensReviews.handle","Kind":"list","Lookup":"WorkloadId","Name":"ListLensReviews","Resource":"workload"},
+    {"Handle":"wellarchitected.GetAnswer.handle","Kind":"read","Lookup":"WorkloadId","Name":"GetAnswer","Resource":"workload"},
+    {"Handle":"wellarchitected.UpdateAnswer.handle","Kind":"update","Lookup":"WorkloadId","Name":"UpdateAnswer","Resource":"workload"},
+    {"Handle":"wellarchitected.ListAnswers.handle","Kind":"list","Lookup":"WorkloadId","Name":"ListAnswers","Resource":"workload"},
+    {"Handle":"wellarchitected.CreateMilestone.handle","Kind":"create","Lookup":"WorkloadId","Name":"CreateMilestone","Resource":"workload"},
+    {"Handle":"wellarchitected.GetMilestone.handle","Kind":"read","Lookup":"WorkloadId","Name":"GetMilestone","Resource":"workload"},
+    {"Handle":"wellarchitected.ListMilestones.handle","Kind":"list","Lookup":"WorkloadId","Name":"ListMilestones","Resource":"workload"},
+    {"Check":"wellarchitected.CreateWorkload.check","Kind":"create","Name":"CreateWorkload","Resource":"workload"},
+    {"Kind":"read","Lookup":"WorkloadId","Name":"GetWorkload","Resource":"workload"},
+    {"Kind":"list","Name":"ListWorkloads","Resource":"workload"},
+    {"Check":"wellarchitected.UpdateWorkload.check","Fields":["WorkloadName","Description","Environment","AccountIds","AwsRegions","NonAwsRegions","PillarPriorities","ArchitecturalDesign","ReviewOwner","IsReviewOwnerUpdateAcknowledged","IndustryType","Industry","Notes","ImprovementStatus","Applications"],"Kind":"update","Lookup":"WorkloadId","Name":"UpdateWorkload","Resource":"workload","Touch":["UpdatedAt"]},
+    {"Accept":["ClientRequestToken"],"Kind":"delete","Lookup":"WorkloadId","Name":"DeleteWorkload","Resource":"workload"},
+    {"Kind":"read","Name":"GetGlobalSettings","Resource":"globalSettings"},
+    {"Check":"wellarchitected.UpdateGlobalSettings.check","Fields":["OrganizationSharingStatus","DiscoveryIntegrationStatus"],"Kind":"update","Name":"UpdateGlobalSettings","Resource":"globalSettings"},
+    {"Kind":"tag","Lookup":"WorkloadArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"WorkloadArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"WorkloadArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:wellarchitected:{region}:{account}:workload/{id}","ARNMember":"WorkloadArn","Generate":{"Owner":"$account","UpdatedAt":"$now"},"ID":"hex:32","IDMember":"WorkloadId","Kind":"workload","Limit":100,"NameMember":"WorkloadName","Shape":"Workload","Summary":"WorkloadSummary","Unique":true},
+    {"ARN":"arn:{partition}:wellarchitected:{region}:{account}:lens/{id}","ARNMember":"LensArn","ID":"hex:32","Kind":"customLens","NameMember":"Name","Shape":"Lens","Summary":"LensSummary","Unsearched":"kept in aws_wa_lenses"},
+    {"ARN":"arn:{partition}:wellarchitected:{region}:{account}:global-settings","Generate":{"DiscoveryIntegrationStatus":"DISABLED","OrganizationSharingStatus":"DISABLED"},"ID":"name","Kind":"globalSettings","NameMember":"OrganizationSharingStatus","Shape":"GetGlobalSettingsOutput","Singleton":true}
+  ],
+  "Title": "AWS Well-Architected Tool"
+}

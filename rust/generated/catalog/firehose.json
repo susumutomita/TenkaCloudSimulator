@@ -1,0 +1,26 @@
+{
+  "Bounds": [
+    "Enable --firehose-s3-delivery to create verified DirectPut streams and send real records to native S3. Configuration-only streams remain CREATING and cannot accept records. UpdateDestination is unavailable.",
+    "Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. Verified delivery binds the bucket region and creation identity and the service role generation, flushes on size or time, and writes one uncompressed S3 object per buffer.",
+    "Configuration-only encryption remains metadata. Verified streams only accept unencrypted bytes. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams pages regionally by the last name, with a default of ten streams."
+  ],
+  "IAMPrefix": "firehose",
+  "Issues": [
+    65
+  ],
+  "Model": "firehose",
+  "Ops": [
+    {"Check":"firehose.CreateDeliveryStream.check","Kind":"create","Name":"CreateDeliveryStream","Resource":"deliveryStream"},
+    {"Handle":"firehose.PutRecord.handle","Kind":"put","Lookup":"DeliveryStreamName","Name":"PutRecord","Resource":"deliveryStream"},
+    {"Handle":"firehose.PutRecordBatch.handle","Kind":"put","Lookup":"DeliveryStreamName","Name":"PutRecordBatch","Resource":"deliveryStream"},
+    {"Kind":"read","Lookup":"DeliveryStreamName","Name":"DescribeDeliveryStream","Resource":"deliveryStream"},
+    {"Filters":{"DeliveryStreamType":"DeliveryStreamType"},"HasMore":"HasMoreDeliveryStreams","Kind":"list","ListRequiresWildcard":true,"ListValue":"DeliveryStreamName","Name":"ListDeliveryStreams","Resource":"deliveryStream"},
+    {"Accept":["AllowForceDelete"],"Kind":"delete","Lookup":"DeliveryStreamName","Name":"DeleteDeliveryStream","Resource":"deliveryStream"},
+    {"Check":"firehose.StartDeliveryStreamEncryption.check","Fields":["DeliveryStreamEncryptionConfiguration"],"Hide":["DeliveryStreamEncryptionConfigurationInput"],"Kind":"update","Lookup":"DeliveryStreamName","Name":"StartDeliveryStreamEncryption","Resource":"deliveryStream"},
+    {"Kind":"update","Lookup":"DeliveryStreamName","Name":"StopDeliveryStreamEncryption","Resource":"deliveryStream","Set":{"DeliveryStreamEncryptionConfiguration":{"Status":"DISABLED"}}}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:firehose:{region}:{account}:deliverystream/{name}","ARNMember":"DeliveryStreamARN","Generate":{"CreateTimestamp":"$now","DeliveryStreamEncryptionConfiguration":{"Status":"DISABLED"},"DeliveryStreamStatus":"CREATING","DeliveryStreamType":"DirectPut","HasMoreDestinations":false,"VersionId":"1"},"ID":"name","Kind":"deliveryStream","Limit":50,"NameMember":"DeliveryStreamName","Shape":"DeliveryStreamDescription","Unique":true}
+  ],
+  "Title": "Amazon Data Firehose"
+}

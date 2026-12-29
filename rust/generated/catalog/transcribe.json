@@ -1,0 +1,32 @@
+{
+  "Bounds": [
+    "Custom vocabularies and vocabulary filters store inline Phrases and Words that are never applied to audio; vocabularies are READY at once instead of passing through PENDING, and no DownloadUri is returned.",
+    "VocabularyFileUri, VocabularyFilterFileUri and DataAccessRoleArn are refused because the simulator reads no file from Amazon S3. ListVocabularies filters only by StateEquals; NameContains is refused.",
+    "Transcription, medical, call analytics and Medical Scribe jobs, medical vocabularies (which need a file), custom language models (which train) and call analytics categories return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "transcribe",
+  "Issues": [
+    184
+  ],
+  "Model": "transcribe",
+  "Ops": [
+    {"Check":"transcribe.CreateVocabulary.check","Kind":"create","Name":"CreateVocabulary","Resource":"vocabulary"},
+    {"Kind":"read","Lookup":"VocabularyName","Name":"GetVocabulary","Resource":"vocabulary"},
+    {"Filters":{"StateEquals":"VocabularyState"},"Kind":"list","Name":"ListVocabularies","Resource":"vocabulary"},
+    {"Check":"transcribe.UpdateVocabulary.check","Fields":["LanguageCode","Phrases"],"Kind":"update","Lookup":"VocabularyName","Name":"UpdateVocabulary","Resource":"vocabulary","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"VocabularyName","Name":"DeleteVocabulary","Resource":"vocabulary"},
+    {"Check":"transcribe.CreateVocabularyFilter.check","Kind":"create","Name":"CreateVocabularyFilter","Resource":"vocabularyFilter"},
+    {"Kind":"read","Lookup":"VocabularyFilterName","Name":"GetVocabularyFilter","Resource":"vocabularyFilter"},
+    {"Kind":"list","Name":"ListVocabularyFilters","Resource":"vocabularyFilter"},
+    {"Check":"transcribe.UpdateVocabularyFilter.check","Fields":["Words"],"Kind":"update","Lookup":"VocabularyFilterName","Name":"UpdateVocabularyFilter","Resource":"vocabularyFilter","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"VocabularyFilterName","Name":"DeleteVocabularyFilter","Resource":"vocabularyFilter"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:transcribe:{region}:{account}:vocabulary/{name}","Generate":{"LastModifiedTime":"$now","VocabularyState":"READY"},"ID":"name","Kind":"vocabulary","Limit":100,"NameMember":"VocabularyName","Shape":"CreateVocabularyRequest","Summary":"VocabularyInfo","Unique":true},
+    {"ARN":"arn:{partition}:transcribe:{region}:{account}:vocabulary-filter/{name}","Generate":{"LastModifiedTime":"$now"},"ID":"name","Kind":"vocabularyFilter","Limit":100,"NameMember":"VocabularyFilterName","Shape":"CreateVocabularyFilterRequest","Summary":"VocabularyFilterInfo","Unique":true}
+  ],
+  "Title": "Amazon Transcribe"
+}

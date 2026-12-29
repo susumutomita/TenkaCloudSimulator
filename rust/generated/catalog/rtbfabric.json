@@ -1,0 +1,41 @@
+{
+  "Bounds": [
+    "Requester and responder gateways are ACTIVE configuration metadata: VPC, subnet, security group, Auto Scaling group, EKS endpoint and trust store settings are stored without checking them, no network interface or endpoint is created and no domain name is assigned to a requester gateway. A gateway that still has links cannot be deleted (ValidationException). Update client tokens are accepted but not recorded.",
+    "A requester gateway requests a link to a responder gateway of the same Region and account (REQUESTED); the responder gateway accepts (ACTIVE) or rejects it (REJECTED), once. Both gateways see the link under one link ID with their own ARN, tags, attributes and log settings, and deleting it from either side removes it from both. A request nobody answered in 7 days times out; the simulator reports it FAILED, a status AWS does not document for it. A gateway creates at most 2 links, the documented default quota (ServiceQuotaExceededException, HTTP 402). Log settings are stored and no log is delivered; responderErrorMasking is refused with ValidationException.",
+    "POST /_rtbfabric/{Region}/{requester gateway ID}/link/{link ID}/{path}, sent with X-Simulator-Service: rtbfabric, is the simulator's form of the gateway URL inside the VPC. A bid request crosses an ACTIVE link to the one responder endpoint the simulator can call: a responder gateway with protocol HTTP whose domainName is the DNS name of a local Application Load Balancer of the Region and whose port is one of its HTTP listeners, on a link created with httpResponderAllowed true. The load balancer answers with its fixed response or its registered Lambda function. The responder has 1.5 seconds, the documented limit, not counting the start of a function's interpreter; then the answer is HTTP 408, and HTTP 503 when the request cannot be delivered. The request body holds at most 256 KiB.",
+    "Not implemented, UnknownOperationException with HTTP 501: UpdateLinkModuleFlow (modules) and the inbound and outbound external link operations. The pinned API version has no link routing rules, link timeout setting or link flows. HTTPS responders, Auto Scaling group and EKS endpoints receive no bid request."
+  ],
+  "IAMPrefix": "rtbfabric",
+  "Issues": [
+    246
+  ],
+  "Model": "rtbfabric",
+  "Ops": [
+    {"Kind":"create","Name":"CreateRequesterGateway","Resource":"requesterGateway"},
+    {"Described":true,"Handle":"rtbfabric.GetRequesterGateway.handle","Kind":"read","Lookup":"gatewayId","Name":"GetRequesterGateway","Resource":"requesterGateway"},
+    {"Kind":"list","ListValue":"gatewayId","Name":"ListRequesterGateways","Resource":"requesterGateway"},
+    {"Accept":["clientToken"],"Fields":["description"],"Kind":"update","Lookup":"gatewayId","Name":"UpdateRequesterGateway","Resource":"requesterGateway","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"gatewayId","Name":"DeleteRequesterGateway","Resource":"requesterGateway","Set":{"status":"DELETED"}},
+    {"Kind":"create","Name":"CreateResponderGateway","Resource":"responderGateway"},
+    {"Described":true,"Handle":"rtbfabric.GetResponderGateway.handle","Kind":"read","Lookup":"gatewayId","Name":"GetResponderGateway","Resource":"responderGateway"},
+    {"Kind":"list","ListValue":"gatewayId","Name":"ListResponderGateways","Resource":"responderGateway"},
+    {"Accept":["clientToken"],"Fields":["domainName","port","protocol","trustStoreConfiguration","managedEndpointConfiguration","description"],"Kind":"update","Lookup":"gatewayId","Name":"UpdateResponderGateway","Resource":"responderGateway","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"gatewayId","Name":"DeleteResponderGateway","Resource":"responderGateway","Set":{"status":"DELETED"}},
+    {"AuthorizeResource":"rtbfabric.CreateLink.authorizeResource","Check":"rtbfabric.CreateLink.check","Kind":"create","Name":"CreateLink","Parent":"gatewayId","Record":"rtbfabric.CreateLink.record","Resource":"link"},
+    {"Kind":"read","Lookup":"linkId","Name":"GetLink","Parent":"gatewayId","Resource":"link"},
+    {"AuthorizeResource":"rtbfabric.ListLinks.authorizeResource","Kind":"list","Name":"ListLinks","Parent":"gatewayId","Resource":"link"},
+    {"Check":"rtbfabric.AcceptLink.check","CheckUpdate":"rtbfabric.AcceptLink.checkUpdate","Fields":["attributes","logSettings"],"Kind":"update","Lookup":"linkId","Name":"AcceptLink","Parent":"gatewayId","Record":"rtbfabric.AcceptLink.record","Resource":"link","Set":{"status":"ACTIVE"},"Touch":["updatedAt"]},
+    {"CheckUpdate":"rtbfabric.RejectLink.checkUpdate","Kind":"update","Lookup":"linkId","Name":"RejectLink","Parent":"gatewayId","Record":"rtbfabric.RejectLink.record","Resource":"link","Set":{"status":"REJECTED"},"Touch":["updatedAt"]},
+    {"Edit":true,"Fields":["logSettings"],"Kind":"update","Lookup":"linkId","Name":"UpdateLink","Parent":"gatewayId","Resource":"link","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"linkId","Name":"DeleteLink","Parent":"gatewayId","Record":"rtbfabric.DeleteLink.record","Resource":"link","Set":{"status":"DELETED"}},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:rtbfabric:{region}:{account}:gateway/{id}","Generate":{"createdAt":"$now","status":"ACTIVE","updatedAt":"$now"},"ID":"alnum:16:rtb-gw-","IDMember":"gatewayId","Kind":"requesterGateway","Limit":20,"Shape":"GetRequesterGatewayResponse"},
+    {"ARN":"arn:{partition}:rtbfabric:{region}:{account}:gateway/{id}","Generate":{"createdAt":"$now","inboundLinksCount":0,"status":"ACTIVE","updatedAt":"$now"},"ID":"alnum:16:rtb-gw-","IDMember":"gatewayId","Kind":"responderGateway","Limit":20,"Shape":"GetResponderGatewayResponse"},
+    {"ARN":"arn:{partition}:rtbfabric:{region}:{account}:gateway/{parent}/link/{id}","AlsoParent":"responderGateway","At":"rtbfabric.Resources.link.at","Beside":["httpResponderAllowed"],"Generate":{"createdAt":"$now","direction":"REQUEST","gatewayId":"$parentId","status":"REQUESTED","updatedAt":"$now"},"ID":"alnum:16:link-","IDMember":"linkId","Kind":"link","Limit":2,"Parent":"requesterGateway","ParentMember":"gatewayId","Shape":"GetLinkResponse","Summary":"ListLinksResponseStructure"}
+  ],
+  "Title": "AWS RTB Fabric"
+}

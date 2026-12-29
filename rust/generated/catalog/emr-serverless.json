@@ -1,0 +1,25 @@
+{
+  "Bounds": [
+    "Applications are stored records: no capacity is provisioned, no Spark or Hive driver exists and no job runs. An application stays CREATED, never starts or stops, and has no stateDetails. StartApplication, StopApplication, StartJobRun, CancelJobRun, job run listings, GetDashboardForJobRun and every other official operation return UnknownOperationException with HTTP 501.",
+    "The release label, network configuration, image, runtime configuration, monitoring settings, KMS key and IAM Identity Center application are stored without being resolved or checked, and the application type is stored as given. UpdateApplication replaces the supplied members and keeps the rest, and an application is deleted in any state. The limit of 50 applications per Region is local, and tags are stored from CreateApplication and by TagResource on the ARN."
+  ],
+  "IAMPrefix": "emr-serverless",
+  "Issues": [
+    68
+  ],
+  "Model": "emr-serverless",
+  "Ops": [
+    {"Check":"emr-serverless.CreateApplication.check","Kind":"create","Name":"CreateApplication","Resource":"application"},
+    {"Kind":"read","Lookup":"applicationId","Name":"GetApplication","Resource":"application"},
+    {"Kind":"list","Name":"ListApplications","Resource":"application"},
+    {"Accept":["clientToken"],"Check":"emr-serverless.UpdateApplication.check","Fields":["initialCapacity","maximumCapacity","autoStartConfiguration","autoStopConfiguration","networkConfiguration","architecture","imageConfiguration","workerTypeSpecifications","interactiveConfiguration","releaseLabel","runtimeConfiguration","monitoringConfiguration","schedulerConfiguration","identityCenterConfiguration"],"Kind":"update","Lookup":"applicationId","Name":"UpdateApplication","Resource":"application","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"applicationId","Name":"DeleteApplication","Resource":"application"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:emr-serverless:{region}:{account}:/applications/{id}","ARNMember":"arn","Generate":{"createdAt":"$now","id":"$id","state":"CREATED","updatedAt":"$now"},"ID":"alnum:16","IDMember":"applicationId","Kind":"application","Limit":50,"NameMember":"name","Shape":"Application","Summary":"ApplicationSummary"}
+  ],
+  "Title": "Amazon EMR Serverless"
+}

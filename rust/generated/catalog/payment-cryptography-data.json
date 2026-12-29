@@ -1,0 +1,25 @@
+{
+  "Bounds": [
+    "The operations compute real results with the keys that the AWS Payment Cryptography control plane of this simulator created, using published algorithms that have known-answer tests: TDES and AES in ECB and CBC mode (NIST SP 800-38A), CMAC (NIST SP 800-38B, RFC 4493), HMAC with SHA-224, SHA-256, SHA-384 and SHA-512 (RFC 4231) and the card verification value. No hardware security module is involved and no result is PCI evidence. The simulator stores and logs no request or response data.",
+    "EncryptData and DecryptData serve the Symmetric member with Mode ECB or CBC and a TR31_D0_SYMMETRIC_DATA_ENCRYPTION_KEY (TDES_2KEY, TDES_3KEY, AES_128, AES_192, AES_256). The data must be whole blocks (8 bytes for TDES, 16 for AES), as the user guide requires the caller to pad; InitializationVector is one block and defaults to zero. The modes CFB, CFB1, CFB8, CFB64, CFB128 and OFB, the members Asymmetric, Dukpt and Emv, WrappedKey, PaddingType and an InitializationVector in ECB mode return ValidationException.",
+    "GenerateMac and VerifyMac serve Algorithm HMAC with a TR31_M7_HMAC_KEY whose algorithm is HMAC_SHA224, HMAC_SHA256, HMAC_SHA384 or HMAC_SHA512, and Algorithm CMAC with a TR31_M6_ISO_9797_5_CMAC_KEY (TDES or AES). An HMAC is the whole hash output and MacLength has no effect on it, as \"Generate MAC\" states; a CMAC is the whole block or its leftmost MacLength hexadecimal characters, 8 or 16. VerifyMac compares the Mac with the value GenerateMac returns for the same MacLength. The algorithms ISO9797_ALGORITHM1, ISO9797_ALGORITHM3, HMAC_SHA224 to HMAC_SHA512 (for TDES or AES keys) and the members EmvMac, DukptCmac, DukptIso9797Algorithm1 and DukptIso9797Algorithm3 return ValidationException.",
+    "GenerateCardValidationData and VerifyCardValidationData serve CardVerificationValue1 and CardVerificationValue2 (computed with service code 000) with a TDES_2KEY TR31_C0_CARD_VERIFICATION_KEY; ValidationDataLength is 3 to 5 and defaults to 3, and verification compares as many digits as ValidationData holds. The members AmexCardSecurityCodeVersion1, AmexCardSecurityCodeVersion2, CardHolderVerificationValue, DynamicCardVerificationCode, DynamicCardVerificationValue and DiscoverDynamicCardVerificationCode return ValidationException.",
+    "Each operation accepts only the key usage, key algorithms and combinations of key modes of use that the user guide page \"Key types for specific data operations\" lists for it; as on that page, a MAC key with NoRestrictions is not accepted and VerifyCardValidationData needs Generate. A key that is disabled or pending deletion returns ValidationException, an error code the simulator chooses because AWS documents only that such a key cannot be used; a deleted or unknown key returns ResourceNotFoundException with HTTP 404. A failed verification returns VerificationFailedException with HTTP 400 and the Reason INVALID_MAC or INVALID_VALIDATION_DATA.",
+    "Authorization uses the IAM prefix payment-cryptography, as the service authorization reference lists the data plane actions: the operation must be allowed on the key ARN and, when KeyIdentifier is an alias, on the alias ARN as well. AccessDeniedException uses HTTP 403. Condition keys and resource-based policies are not evaluated, and the request rate quotas are not simulated.",
+    "ReEncryptData, TranslateKeyMaterial, GeneratePinData, TranslatePinData, VerifyPinData, GenerateMacEmvPinChange and VerifyAuthRequestCryptogram return UnknownOperationException with HTTP 501: PIN blocks, DUKPT and EMV key derivation and key translation are not implemented."
+  ],
+  "IAMPrefix": "payment-cryptography",
+  "Issues": [
+    264
+  ],
+  "Model": "payment-cryptography-data",
+  "Ops": [
+    {"Handle":"payment-cryptography-data.EncryptData.handle","Kind":"native","Name":"EncryptData"},
+    {"Handle":"payment-cryptography-data.DecryptData.handle","Kind":"native","Name":"DecryptData"},
+    {"Handle":"payment-cryptography-data.GenerateMac.handle","Kind":"native","Name":"GenerateMac"},
+    {"Handle":"payment-cryptography-data.VerifyMac.handle","Kind":"native","Name":"VerifyMac"},
+    {"Handle":"payment-cryptography-data.GenerateCardValidationData.handle","Kind":"native","Name":"GenerateCardValidationData"},
+    {"Handle":"payment-cryptography-data.VerifyCardValidationData.handle","Kind":"native","Name":"VerifyCardValidationData"}
+  ],
+  "Title": "AWS Payment Cryptography Data"
+}

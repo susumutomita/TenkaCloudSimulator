@@ -1,0 +1,14 @@
+{
+  "Bounds": [
+    "Only us-east-1. A seller can read the one users entitlement for an active local Marketplace trial by ProductCode. Filter by DIMENSION and either CUSTOMER_IDENTIFIER or CUSTOMER_AWS_ACCOUNT_ID. No licenses, billing or provisioning outside the simulator."
+  ],
+  "IAMPrefix": "aws-marketplace",
+  "Issues": [
+    217
+  ],
+  "Model": "marketplace-entitlement",
+  "Ops": [
+    {"Handle":"marketplace-entitlement.GetEntitlements.handle","Kind":"native","Name":"GetEntitlements"}
+  ],
+  "Title": "AWS Marketplace Entitlement Service"
+}

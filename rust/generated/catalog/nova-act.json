@@ -1,0 +1,42 @@
+{
+  "Bounds": [
+    "No model and no browser runs. InvokeActStep, which asks the Nova Act model for the next browser action, returns UnknownOperationException with HTTP 501 and changes nothing, so an act never gets a step here. ListModels returns the same, because AWS does not document the compatibility versions that it must report.",
+    "Workflow definitions, runs, sessions and acts are records that the client moves. A run and an act start RUNNING. UpdateWorkflowRun and UpdateAct set another status; SUCCEEDED, FAILED and TIMED_OUT are final. Setting the same final status again succeeds and changes nothing; any other status is refused with ValidationException and the reason InvalidStatus. The API reference does not document this refusal, so it is a simulator choice.",
+    "A run becomes TIMED_OUT one week after its start and an act after 24 hours, the documented quotas, computed from the clock when it is read. CreateSession and CreateAct in a run that has ended return ConflictException, a simulator choice. The end of a run does not change the status of its acts.",
+    "The task and the tool specifications of CreateAct, clientInfo of CreateWorkflowRun and the error of UpdateAct are checked and not stored, because no operation returns them. A task has at most 10,000 characters and an act at most 100 tools. The simulator takes a request of at most 256 KiB, so the AWS quota of 350 KB for the tool specifications of an act is never reached.",
+    "exportConfig of CreateWorkflowDefinition and logGroupName of CreateWorkflowRun are refused with ValidationException: the simulator would export nothing to Amazon S3 and write no log. No answer has a traceLocation. modelId is stored as sent and is not compared with the models of AWS.",
+    "The service is only in us-east-1, as the user guide states. Another Region is refused with ValidationException.",
+    "DeleteWorkflowDefinition also deletes its runs, sessions and acts, and DeleteWorkflowRun its sessions and acts. Both answer DELETING and the records are gone at once.",
+    "ListActs answers the acts of the workflow definition. workflowRunId and sessionId narrow the list, and an ID that does not exist gives an empty list, a simulator choice. Without sortOrder a list ascends by creation; AWS documents no default.",
+    "The simulator allows 1,000 workflow definitions (the AWS quota is 100,000), 1,000 runs per definition, 100 sessions per run and 200 acts per session. One more definition, session or act returns ServiceQuotaExceededException with the quotaCode simulator-limit, which is not an AWS quota code. One more run returns ValidationException, because CreateWorkflowRun has no quota error in the model. Request rates are not limited."
+  ],
+  "IAMPrefix": "nova-act",
+  "Issues": [
+    178
+  ],
+  "Model": "nova-act",
+  "Ops": [
+    {"Check":"nova-act.CreateWorkflowDefinition.check","Kind":"create","Name":"CreateWorkflowDefinition","Resource":"workflowDefinition"},
+    {"Kind":"read","Lookup":"workflowDefinitionName","Name":"GetWorkflowDefinition","Resource":"workflowDefinition"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListWorkflowDefinitions","Order":"Ascending","Resource":"workflowDefinition"},
+    {"Kind":"delete","Lookup":"workflowDefinitionName","Name":"DeleteWorkflowDefinition","Record":"nova-act.DeleteWorkflowDefinition.record","Resource":"workflowDefinition","Set":{"status":"DELETING"}},
+    {"Accept":["clientInfo"],"AuthorizeEach":"nova-act.CreateWorkflowRun.authorizeEach","Check":"nova-act.CreateWorkflowRun.check","Kind":"create","Name":"CreateWorkflowRun","Parent":"workflowDefinitionName","Resource":"workflowRun"},
+    {"AuthorizeEach":"nova-act.GetWorkflowRun.authorizeEach","Kind":"read","Lookup":"workflowRunId","Name":"GetWorkflowRun","Parent":"workflowDefinitionName","Resource":"workflowRun"},
+    {"AuthorizeEach":"nova-act.ListWorkflowRuns.authorizeEach","Kind":"list","Name":"ListWorkflowRuns","Order":"Ascending","Parent":"workflowDefinitionName","Resource":"workflowRun"},
+    {"AuthorizeEach":"nova-act.UpdateWorkflowRun.authorizeEach","Check":"nova-act.UpdateWorkflowRun.check","CheckUpdate":"nova-act.UpdateWorkflowRun.checkUpdate","Fields":["status"],"Kind":"update","Lookup":"workflowRunId","Name":"UpdateWorkflowRun","Parent":"workflowDefinitionName","Record":"nova-act.UpdateWorkflowRun.record","Resource":"workflowRun"},
+    {"AuthorizeEach":"nova-act.DeleteWorkflowRun.authorizeEach","Kind":"delete","Lookup":"workflowRunId","Name":"DeleteWorkflowRun","Parent":"workflowDefinitionName","Record":"nova-act.DeleteWorkflowRun.record","Resource":"workflowRun","Set":{"status":"DELETING"}},
+    {"Ancestor":"workflowDefinitionName","AuthorizeEach":"nova-act.CreateSession.authorizeEach","Kind":"create","Name":"CreateSession","Parent":"workflowRunId","Record":"nova-act.CreateSession.record","Resource":"session"},
+    {"Ancestor":"workflowDefinitionName","AuthorizeEach":"nova-act.ListSessions.authorizeEach","Kind":"list","Name":"ListSessions","Order":"Ascending","Parent":"workflowRunId","Resource":"session"},
+    {"Accept":["workflowDefinitionName","workflowRunId","task","toolSpecs"],"AuthorizeEach":"nova-act.CreateAct.authorizeEach","Kind":"create","Name":"CreateAct","Parent":"sessionId","Record":"nova-act.CreateAct.record","Resource":"act"},
+    {"Accept":["workflowDefinitionName","workflowRunId","error"],"AuthorizeEach":"nova-act.UpdateAct.authorizeEach","CheckUpdate":"nova-act.UpdateAct.checkUpdate","Fields":["status"],"Kind":"update","Lookup":"actId","Name":"UpdateAct","Parent":"sessionId","Record":"nova-act.UpdateAct.record","Resource":"act"},
+    {"AuthorizeEach":"nova-act.ListActs.authorizeEach","EveryParent":true,"Filters":{"sessionId":"sessionId","workflowDefinitionName":"workflowDefinitionName","workflowRunId":"workflowRunId"},"Kind":"list","Name":"ListActs","Order":"Ascending","Resource":"act"}
+  ],
+  "Preflight": "nova-act.preflight",
+  "Resources": [
+    {"ARN":"arn:{partition}:nova-act:{region}:{account}:workflow-definition/{name}","ARNMember":"arn","Cascade":true,"Generate":{"createdAt":"$now","status":"ACTIVE","workflowDefinitionArn":"$arn","workflowDefinitionName":"$name"},"ID":"name","Kind":"workflowDefinition","Limit":1000,"NameMember":"name","Shape":"GetWorkflowDefinitionResponse","Summary":"WorkflowDefinitionSummary","Unique":true},
+    {"ARN":"arn:{partition}:nova-act:{region}:{account}:workflow-definition/{parent}/workflow-run/{id}","ARNMember":"workflowRunArn","At":"nova-act.Resources.workflowRun.at","Cascade":true,"Generate":{"startedAt":"$now","status":"RUNNING"},"ID":"uuid","IDMember":"workflowRunId","Kind":"workflowRun","Limit":1000,"Parent":"workflowDefinition","Shape":"GetWorkflowRunResponse","Summary":"WorkflowRunSummary"},
+    {"ARN":"arn:{partition}:nova-act:{region}:{account}:workflow-definition/{grandparent}/workflow-run/{parent}/session/{id}","Cascade":true,"ID":"uuid","IDMember":"sessionId","Kind":"session","Parent":"workflowRun","Shape":"SessionSummary"},
+    {"ARN":"arn:{partition}:nova-act:{region}:{account}:session/{parent}/act/{id}","At":"nova-act.Resources.act.at","Generate":{"startedAt":"$now","status":"RUNNING"},"ID":"uuid","IDMember":"actId","Kind":"act","Limit":200,"Parent":"session","Shape":"ActSummary"}
+  ],
+  "Title": "Amazon Nova Act"
+}

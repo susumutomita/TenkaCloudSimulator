@@ -1,0 +1,15 @@
+{
+  "Bounds": [
+    "InvokeEndpoint answers from the models that an endpoint of Amazon SageMaker AI loaded: Linear Learner models that the simulator's own trainer wrote, never the AWS algorithm. The body is text/csv (rows of features without a label and without a header) or application/json ({\"instances\": [{\"features\": [..]}]}), at most 256 KiB and 5000 rows, which are simulator limits below the 6291456 bytes of the model. The answer is application/json in the documented Linear Learner format: a score for a regressor, a score and a predicted_label for a binary classifier, whose threshold is always 0.5. TargetVariant selects a variant; otherwise the weights of the variants decide at random. Every other request header of the operation is refused with ValidationError.",
+    "A body the model cannot read is ModelError (HTTP 424) with OriginalStatusCode 400, another ContentType is 415 and another Accept is 406. An endpoint that does not exist or has no loaded model is ValidationError. An endpoint whose update runs or failed answers from the models it had before. sagemaker:InvokeEndpoint is authorized on the endpoint before any lookup. InvokeEndpointAsync and InvokeEndpointWithResponseStream return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "sagemaker",
+  "Issues": [
+    182
+  ],
+  "Model": "sagemaker-runtime",
+  "Ops": [
+    {"Handle":"sagemaker-runtime.InvokeEndpoint.handle","Kind":"native","Name":"InvokeEndpoint"}
+  ],
+  "Title": "Amazon SageMaker Runtime"
+}

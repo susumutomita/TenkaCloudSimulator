@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "PutFile stores binary files as Git blobs, trees and single-parent commits. The first commit creates the default branch. CreateBranch can fork another branch from a stored commit. GetFile accepts the default branch, a branch name, refs/heads/name or a full commit ID. GetCommit reads an immutable revision. The local subset accepts regular and executable files up to 64 KiB, paths up to 256 bytes and eight components, 32 branches and 512 objects per repository, and 32 MiB of objects per team. ListBranches returns up to ten branch names per page. Clone and push transports, tags as Git references, pull requests, comments, merges, triggers and notification delivery are outside this subset. Content operations refuse repositories configured with a customer KMS key.",
+    "Repositories cannot be renamed. Deleting a missing repository fails instead of returning an empty result, and sortBy/order are refused."
+  ],
+  "IAMPrefix": "codecommit",
+  "Issues": [
+    286
+  ],
+  "Model": "codecommit",
+  "Ops": [
+    {"Handle":"codecommit.PutFile.handle","Kind":"put","Lookup":"repositoryName","Name":"PutFile","Resource":"repository"},
+    {"Handle":"codecommit.GetFile.handle","Kind":"read","Lookup":"repositoryName","Name":"GetFile","Resource":"repository"},
+    {"Handle":"codecommit.GetCommit.handle","Kind":"read","Lookup":"repositoryName","Name":"GetCommit","Resource":"repository"},
+    {"Handle":"codecommit.GetBranch.handle","Kind":"read","Lookup":"repositoryName","Name":"GetBranch","Resource":"repository"},
+    {"Handle":"codecommit.ListBranches.handle","Kind":"list","Lookup":"repositoryName","Name":"ListBranches","Resource":"repository"},
+    {"Handle":"codecommit.CreateBranch.handle","Kind":"create","Lookup":"repositoryName","Name":"CreateBranch","Resource":"repository"},
+    {"Check":"codecommit.CreateRepository.check","Kind":"create","Name":"CreateRepository","Resource":"repository"},
+    {"Kind":"read","Lookup":"repositoryName","Name":"GetRepository","Resource":"repository"},
+    {"Kind":"list","Name":"ListRepositories","Resource":"repository"},
+    {"Fields":["repositoryDescription"],"Kind":"update","Lookup":"repositoryName","Name":"UpdateRepositoryDescription","Resource":"repository","Touch":["lastModifiedDate"]},
+    {"Kind":"delete","Lookup":"repositoryName","Name":"DeleteRepository","Resource":"repository"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:codecommit:{region}:{account}:{name}","ARNMember":"Arn","Generate":{"accountId":"$account","cloneUrlHttp":"$fmt:https://git-codecommit.{region}.amazonaws.com/v1/repos/{name}","cloneUrlSsh":"$fmt:ssh://git-codecommit.{region}.amazonaws.com/v1/repos/{name}","creationDate":"$now","lastModifiedDate":"$now"},"ID":"uuid","IDMember":"repositoryId","Kind":"repository","Limit":100,"NameMember":"repositoryName","Shape":"RepositoryMetadata","Summary":"RepositoryNameIdPair","Unique":true}
+  ],
+  "Title": "AWS CodeCommit"
+}

@@ -1,0 +1,15 @@
+{
+  "Bounds": [
+    "QueryForecast returns the values that CreateForecast computed with the simulator's own baseline arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline (see Amazon Forecast); they are not the output of an Amazon Forecast algorithm. Predictions holds one list per forecast type of the forecast, named p1 to p99 or mean, with the start of each forecast period as Timestamp (yyyy-MM-ddTHH:mm:ss, in the time zone of the imported data).",
+    "Filters must hold exactly one entry, an item attribute (item_id, instance_type, workforce_type or metric_name, as the target dataset's domain defines it) and its value (InvalidInputException otherwise); an item the forecast does not hold answers ResourceNotFoundException, a simulator choice. StartDate and EndDate (yyyy-MM-dd'T'HH:mm:ss) keep the periods that start in the range, both ends included. The whole range is returned in one response, so any NextToken answers InvalidNextTokenException. The documented 30 days after which a forecast can no longer be queried are not applied. IAM: forecast:QueryForecast on the forecast ARN, before the forecast is read."
+  ],
+  "IAMPrefix": "forecast",
+  "Issues": [
+    169
+  ],
+  "Model": "forecastquery",
+  "Ops": [
+    {"Check":"forecastquery.QueryForecast.check","Handle":"forecastquery.QueryForecast.handle","Kind":"read","Lookup":"ForecastArn","Name":"QueryForecast"}
+  ],
+  "Title": "Amazon Forecast Query Service"
+}

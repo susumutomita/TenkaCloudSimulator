@@ -1,0 +1,25 @@
+{
+  "Bounds": [
+    "Targets are existing PROVISIONED DynamoDB tables. Read and write capacity are owned separately. Registration clamps actual native throughput in the same transaction; a recreated table has a new generation.",
+    "One target tracking policy per dimension uses a custom CloudWatch Percent/Average metric with a TableName dimension. Two high or fifteen low consecutive completed one-minute periods drive real local scaling. Native AWS utilization, managed alarms, arbitrary roles and predictive scaling are unavailable.",
+    "One-time UTC at(...) schedules persist across restart. Local limits are 100 targets per team, 50 scheduled actions per target, 1–40000 capacity units, and the newest 1024 scaling activities. A conflicting due action records Failed and the next scheduled action can run. Deregistration retains the table and data. The service-linked RoleARN identifies the built-in local adapter, without provisioning an IAM role."
+  ],
+  "IAMPrefix": "application-autoscaling",
+  "Issues": [
+    295
+  ],
+  "Model": "application-autoscaling",
+  "Ops": [
+    {"Handle":"application-autoscaling.RegisterScalableTarget.handle","Kind":"put","Lookup":"ResourceId","Name":"RegisterScalableTarget"},
+    {"Handle":"application-autoscaling.DeregisterScalableTarget.handle","Kind":"delete","Lookup":"ResourceId","Name":"DeregisterScalableTarget"},
+    {"Handle":"application-autoscaling.DescribeScalableTargets.handle","Kind":"list","Name":"DescribeScalableTargets"},
+    {"Handle":"application-autoscaling.PutScalingPolicy.handle","Kind":"put","Lookup":"PolicyName","Name":"PutScalingPolicy"},
+    {"Handle":"application-autoscaling.DeleteScalingPolicy.handle","Kind":"delete","Lookup":"PolicyName","Name":"DeleteScalingPolicy"},
+    {"Handle":"application-autoscaling.DescribeScalingPolicies.handle","Kind":"list","Name":"DescribeScalingPolicies"},
+    {"Handle":"application-autoscaling.PutScheduledAction.handle","Kind":"put","Lookup":"ScheduledActionName","Name":"PutScheduledAction"},
+    {"Handle":"application-autoscaling.DeleteScheduledAction.handle","Kind":"delete","Lookup":"ScheduledActionName","Name":"DeleteScheduledAction"},
+    {"Handle":"application-autoscaling.DescribeScheduledActions.handle","Kind":"list","Name":"DescribeScheduledActions"},
+    {"Handle":"application-autoscaling.DescribeScalingActivities.handle","Kind":"list","Name":"DescribeScalingActivities"}
+  ],
+  "Title": "AWS Application Auto Scaling"
+}

@@ -221,3 +221,37 @@ Content-Length と本文長を照合し、本文自体も検査する。
 現時点の再生対象は上記の既存試験とモデルの試験で使う HTTP/1.x、数値ループバック、ファイルの SQLite。
 未記録の通信、未知の起動オプション、途中で切れた要求、要求のトレーラー、置き換えられない
 秘密値が必要な場合は再生を失敗させる。任意の記録の復元や並行実行の競合の再現には使わない。
+
+## AWS カタログの定義を書き出す
+
+リポジトリのルートで次のコマンドを実行する。Go の関数名と行番号を再現するために
+CI と同じ Go とビルド設定を使う。正規表現の比較には `rust/` の固定版の Rust が必要。
+
+```sh
+GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 go run -trimpath ./tools/catalogspec
+```
+
+`-check` を付けると、書き換えずに生成物の不足、古い内容、廃止されたサービスの
+ファイルを検出し、操作名を `rust/parity/inventory.json` の `aws.catalog.ops` と照合する。
+`make rust-check` もこの確認を行う。操作を変更したときは一覧も再生成する。
+
+- `rust/generated/catalog/<Model>.json` に `catalog.Services()` の定義を 1 サービスずつ書く。
+  キーは Go のフィールド名で、構造体のゼロ値は省略する。配列の順序、空の配列やマップ、
+  要素のゼロ値は保つ。非公開フィールドがあれば処理を止める。
+  資源の `Aliases` は入力項目名 `Input` と保存先の項目名 `Stored` の組を入力項目名順に並べた配列。
+  どちらも項目名であり、利用者が指定した値は含まない。
+- 関数の値は定義の中の位置を示す ID にする。たとえば `ivs.CreateChannel.handle` は
+  IVS の CreateChannel 操作の Handle。資源は Resources と Kind、質問は Questions と Path
+  で区別する。`rust/generated/catalog-functions.jsonl` で ID から Go の関数名と実装位置を引ける。
+  同じ関数から作ったクロージャーにも別々の ID が付く。実装と引数の移植は各サービスで行う。
+- `rust/generated/catalog-patterns.jsonl` は、Go が読み込んで調整したモデルの文字列制約と、
+  サービスを宣言するファイルのパッケージ変数にある正規表現を対象にする。
+  前者は Go と同じく全文一致、後者は文字列中の検索を表すため前後に `(?s:.*)` を付ける。
+  `locations` はモデルと型の名前、または宣言のファイルと行。動的に作る式やキャプチャの内容は比較しない。
+
+Go が展開した文字クラスを含む式と元の式を Rust で読み、受理する文字列の違いをオートマトンで探す。
+`go-matches` と `rust-matches` の行には、示した側だけが一致することを実際の両ライブラリで
+確認した入力 `witness` がある。`unsupported-go`、`unsupported-rust`、`unsupported-both`
+はそれぞれ Go だけ、Rust だけ、両方でコンパイルできなかった式。Go のモデル検証は
+コンパイルできない制約を適用しない。非 ASCII 文字を扱う式に Unicode 単語境界がある場合や
+比較用キャッシュの上限に達した場合は、一致とみなさず生成を止める。

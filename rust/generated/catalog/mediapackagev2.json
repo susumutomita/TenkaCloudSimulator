@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "Channel groups and channels are stored records: nothing is ingested, packaged or delivered, and no egress domain, ingest endpoint or URL is issued, so EgressDomain and IngestEndpoints are never returned. Origin endpoints are not served because they sit a third level below the channel group, which the catalog cannot address; CreateOriginEndpoint, GetOriginEndpoint, ListOriginEndpoints, UpdateOriginEndpoint, DeleteOriginEndpoint, ResetOriginEndpointState and the origin endpoint policy operations return UnknownOperationException with HTTP 501. So do the channel policy operations (the policy would be a third-level child of a channel), ResetChannelState and the harvest job operations (which copy content to Amazon S3).",
+    "Channel groups and channels are identified by name. A channel group with channels cannot be deleted (ConflictException, HTTP 409). Channels are created and edited within a group; InputType defaults to HLS and cannot change, and MQCSInputSwitching and PublishMQCS require the CMAF input type. No ETag is generated, so ETag on UpdateChannelGroup or UpdateChannel is refused. The simulator allows 100 channel groups per Region and 100 channels per group, which are not AWS quotas."
+  ],
+  "IAMPrefix": "mediapackagev2",
+  "Issues": [
+    223
+  ],
+  "Model": "mediapackagev2",
+  "Ops": [
+    {"Kind":"create","Name":"CreateChannelGroup","Resource":"channelGroup"},
+    {"Kind":"read","Lookup":"ChannelGroupName","Name":"GetChannelGroup","Resource":"channelGroup"},
+    {"Kind":"list","Name":"ListChannelGroups","Resource":"channelGroup"},
+    {"Fields":["Description"],"Kind":"update","Lookup":"ChannelGroupName","Name":"UpdateChannelGroup","Resource":"channelGroup","Touch":["ModifiedAt"]},
+    {"Kind":"delete","Lookup":"ChannelGroupName","Name":"DeleteChannelGroup","Resource":"channelGroup"},
+    {"Check":"mediapackagev2.CreateChannel.check","Kind":"create","Name":"CreateChannel","Parent":"ChannelGroupName","Resource":"channel"},
+    {"Kind":"read","Lookup":"ChannelName","Name":"GetChannel","Parent":"ChannelGroupName","Resource":"channel"},
+    {"Kind":"list","Name":"ListChannels","Parent":"ChannelGroupName","Resource":"channel"},
+    {"Fields":["Description","InputSwitchConfiguration","OutputHeaderConfiguration"],"Kind":"update","Lookup":"ChannelName","Merged":"mediapackagev2.UpdateChannel.merged","Name":"UpdateChannel","Parent":"ChannelGroupName","Resource":"channel","Touch":["ModifiedAt"]},
+    {"Kind":"delete","Lookup":"ChannelName","Name":"DeleteChannel","Parent":"ChannelGroupName","Resource":"channel"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:mediapackagev2:{region}:{account}:channelGroup/{name}","ARNMember":"Arn","Generate":{"CreatedAt":"$now","ModifiedAt":"$now"},"ID":"name","Kind":"channelGroup","Limit":100,"NameMember":"ChannelGroupName","Shape":"GetChannelGroupResponse","Summary":"ChannelGroupListConfiguration","Unique":true},
+    {"ARN":"arn:{partition}:mediapackagev2:{region}:{account}:channelGroup/{parentName}/channel/{name}","ARNMember":"Arn","Generate":{"ChannelGroupName":"$parentName","CreatedAt":"$now","InputType":"HLS","ModifiedAt":"$now"},"ID":"name","Kind":"channel","Limit":100,"NameMember":"ChannelName","Parent":"channelGroup","Shape":"GetChannelResponse","Summary":"ChannelListConfiguration","Unique":true}
+  ],
+  "Title": "AWS Elemental MediaPackage v2"
+}

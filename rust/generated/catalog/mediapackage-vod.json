@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "Packaging groups and packaging configurations are stored records: no asset is ingested or packaged, no manifest is generated and no domain name or egress URL is issued, so DomainName is never returned and ApproximateAssetCount stays 0. The asset operations (CreateAsset ingests an HLS, DASH or CMAF source from Amazon S3 and returns egress endpoints whose manifests the simulator cannot serve) and ConfigureLogs return UnknownOperationException with HTTP 501.",
+    "Packaging configurations: CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations (PackagingGroupId filter, MaxResults, NextToken; 100 per page by default, a simulator choice) and DeletePackagingConfiguration (HTTP 202). The packaging group must exist in the Region and IDs are unique per Region (UnprocessableEntityException). Every Encryption member (SPEKE DRM) is refused with UnprocessableEntityException, so no SPEKE role is ever passed; the packaging members are stored as given. ARNs end in the configuration ID and CreatedAt is an RFC 3339 time.",
+    "IAM: creates are authorized on *; CreatePackagingGroup and CreatePackagingConfiguration check mediapackage-vod:TagResource on the new ARN when Tags are given, and CreatePackagingGroup and UpdatePackagingGroup check iam:PassRole on Authorization.SecretsRoleArn when it is given. Denials answer ForbiddenException (HTTP 403). Tag keys starting with aws: in any letter case are refused; the tag operations model no errors and answer the catalog defaults.",
+    "Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Quotas from the AWS General Reference: 10 packaging groups per Region and 10 packaging configurations per group, answered with TooManyRequestsException (HTTP 429). A packaging group with packaging configurations cannot be deleted (UnprocessableEntityException), as the user guide requires. Group IDs are unique per Region; a duplicate group ID answers ConflictException (HTTP 409) and invalid group input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written."
+  ],
+  "IAMPrefix": "mediapackage-vod",
+  "Issues": [
+    223
+  ],
+  "Model": "mediapackage-vod",
+  "Ops": [
+    {"Check":"mediapackage-vod.CreatePackagingGroup.check","Kind":"create","Name":"CreatePackagingGroup","Resource":"packagingGroup"},
+    {"Kind":"read","Lookup":"Id","Name":"DescribePackagingGroup","Resource":"packagingGroup"},
+    {"Kind":"list","Name":"ListPackagingGroups","Resource":"packagingGroup"},
+    {"Check":"mediapackage-vod.UpdatePackagingGroup.check","Fields":["Authorization"],"Kind":"update","Lookup":"Id","Name":"UpdatePackagingGroup","Resource":"packagingGroup"},
+    {"CheckInUse":"mediapackage-vod.DeletePackagingGroup.checkInUse","Kind":"delete","Lookup":"Id","Name":"DeletePackagingGroup","Resource":"packagingGroup"},
+    {"Handle":"mediapackage-vod.CreatePackagingConfiguration.handle","Kind":"native","Name":"CreatePackagingConfiguration"},
+    {"Handle":"mediapackage-vod.DescribePackagingConfiguration.handle","Kind":"native","Name":"DescribePackagingConfiguration"},
+    {"Handle":"mediapackage-vod.ListPackagingConfigurations.handle","Kind":"native","Name":"ListPackagingConfigurations"},
+    {"Handle":"mediapackage-vod.DeletePackagingConfiguration.handle","Kind":"native","Name":"DeletePackagingConfiguration"},
+    {"Check":"mediapackage-vod.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:mediapackage-vod:{region}:{account}:packaging-groups/{id}","ARNMember":"Arn","Generate":{"ApproximateAssetCount":0,"CreatedAt":"$now"},"ID":"name","Kind":"packagingGroup","Limit":10,"NameMember":"Id","Shape":"PackagingGroup","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "AWS Elemental MediaPackage VOD"
+}

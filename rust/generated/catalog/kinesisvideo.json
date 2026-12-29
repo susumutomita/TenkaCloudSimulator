@@ -1,0 +1,35 @@
+{
+  "Bounds": [
+    "GetDataEndpoint returns the active numeric loopback origin for PUT_MEDIA and GET_MEDIA. PutMedia accepts one finite Matroska/AVC video track and cluster, at most 4 MiB and 512 unlaced frames spanning at most ten seconds. A retained fragment receives PERSISTED only after SQLite commits. Zero retention returns BUFFERING and RECEIVED. GetMedia returns a finite EARLIEST or CONTINUATION_TOKEN snapshot with five fragment metadata tags and the original encoded AVC bytes.",
+    "The local media store serves default-key streams. New stream ARNs include a durable creation timestamp. Existing default-key /1 streams keep their ARN, tags and version across upgrade. Explicit customer-key streams and signaling channels stay in metadata state. The simulator stores media in its local database and does not provision a KMS key. WebRTC, signaling endpoints, archive and image APIs, edge agents and stream storage configuration are outside this media profile.",
+    "Updates require CurrentVersion, which must equal the stored Version or the request fails with VersionMismatchException; every successful update gives the resource a new Version. UpdateDataRetention adds or subtracts the change from the retention in hours, which must stay from 0 to 87600. DeleteStream and DeleteSignalingChannel delete the latest version, or refuse with VersionMismatchException a CurrentVersion that is not the stored Version; ListStreams and ListSignalingChannels refuse the name condition. Only SINGLE_MASTER channels can be created.",
+    "Tags are read and changed through TagResource, UntagResource and ListTagsForResource by ARN; TagStream, UntagStream and ListTagsForStream are not bound. A tag count above 50 reached through TagResource fails with ClientLimitExceededException and a channel count above the simulator limit fails the same way, because the engine cannot name the more specific modeled exceptions."
+  ],
+  "IAMPrefix": "kinesisvideo",
+  "Issues": [
+    280
+  ],
+  "Model": "kinesisvideo",
+  "Ops": [
+    {"Check":"kinesisvideo.CreateStream.check","Kind":"create","Name":"CreateStream","Resource":"stream"},
+    {"Accept":["APIName"],"Kind":"read","Lookup":"StreamName","LookupAlt":["StreamARN"],"Name":"GetDataEndpoint","Resource":"stream"},
+    {"Check":"kinesisvideo.DescribeStream.check","Kind":"read","Lookup":"StreamName","LookupAlt":["StreamARN"],"Name":"DescribeStream","Resource":"stream"},
+    {"Kind":"list","Name":"ListStreams","Resource":"stream"},
+    {"Check":"kinesisvideo.UpdateStream.check","Fields":["DeviceName","MediaType"],"Kind":"update","Lookup":"StreamName","LookupAlt":["StreamARN"],"Name":"UpdateStream","Resource":"stream","Token":"CurrentVersion"},
+    {"Accept":["Operation","DataRetentionChangeInHours"],"Check":"kinesisvideo.UpdateDataRetention.check","Edit":true,"Kind":"update","Lookup":"StreamName","LookupAlt":["StreamARN"],"Merged":"kinesisvideo.UpdateDataRetention.merged","Name":"UpdateDataRetention","Resource":"stream","Token":"CurrentVersion"},
+    {"Kind":"delete","Lookup":"StreamARN","Name":"DeleteStream","Resource":"stream","Token":"CurrentVersion"},
+    {"Check":"kinesisvideo.CreateSignalingChannel.check","Kind":"create","Name":"CreateSignalingChannel","Resource":"channel"},
+    {"Kind":"read","Lookup":"ChannelName","LookupAlt":["ChannelARN"],"Name":"DescribeSignalingChannel","Resource":"channel"},
+    {"Kind":"list","Name":"ListSignalingChannels","Resource":"channel"},
+    {"Fields":["SingleMasterConfiguration"],"Kind":"update","Lookup":"ChannelARN","Name":"UpdateSignalingChannel","Resource":"channel","Token":"CurrentVersion"},
+    {"Kind":"delete","Lookup":"ChannelARN","Name":"DeleteSignalingChannel","Resource":"channel","Token":"CurrentVersion"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:kinesisvideo:{region}:{account}:stream/{name}/*","ARNMember":"StreamARN","Generate":{"CreationTime":"$now","DataRetentionInHours":0,"KmsKeyId":"alias/aws/kinesisvideo","Status":"CREATING"},"ID":"name","Kind":"stream","Limit":50,"NameMember":"StreamName","Shape":"StreamInfo","Token":"Version","TokenID":"alnum:20","Unique":true},
+    {"ARN":"arn:{partition}:kinesisvideo:{region}:{account}:channel/{name}/1","ARNMember":"ChannelARN","Generate":{"ChannelStatus":"CREATING","ChannelType":"SINGLE_MASTER","CreationTime":"$now","SingleMasterConfiguration":{"MessageTtlSeconds":60}},"ID":"name","Kind":"channel","Limit":50,"NameMember":"ChannelName","Shape":"ChannelInfo","Token":"Version","TokenID":"alnum:20","Unique":true}
+  ],
+  "Title": "Amazon Kinesis Video Streams"
+}

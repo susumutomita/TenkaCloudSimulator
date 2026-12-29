@@ -1,0 +1,37 @@
+{
+  "Bounds": [
+    "ACTIVE streams have fixed open shards. DescribeStream and ListShards return their hash ranges. PutRecord and PutRecords persist binary data; GetShardIterator and GetRecords read it in shard sequence order. Consumers, enhanced fan-out and resharding are unsupported.",
+    "CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes must move in the requested direction within 24 to 8760 hours. Expiry and stream deletion remove retained records. Encryption stores a local configuration only; record writes require an unencrypted stream.",
+    "The local data plane accepts up to 64 KiB of data plus partition key per record within the 256 KiB API envelope, 1024 records/4 MiB per stream and 8192 records/16 MiB per team. A GetRecords page holds at most 100 records/256 KiB. Iterators and shard listing tokens are scoped to their stream incarnation and expire in five minutes. No AWS throughput or KMS processing is simulated.",
+    "Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN."
+  ],
+  "IAMPrefix": "kinesis",
+  "Issues": [
+    71
+  ],
+  "Model": "kinesis",
+  "Ops": [
+    {"Handle":"kinesis.DescribeStream.handle","Kind":"native","Name":"DescribeStream"},
+    {"Handle":"kinesis.ListShards.handle","Kind":"native","Name":"ListShards"},
+    {"Handle":"kinesis.PutRecord.handle","Kind":"native","Name":"PutRecord"},
+    {"Handle":"kinesis.PutRecords.handle","Kind":"native","Name":"PutRecords"},
+    {"Handle":"kinesis.GetShardIterator.handle","Kind":"native","Name":"GetShardIterator"},
+    {"Handle":"kinesis.GetRecords.handle","Kind":"native","Name":"GetRecords"},
+    {"Check":"kinesis.CreateStream.check","Kind":"create","Name":"CreateStream","Resource":"stream"},
+    {"Check":"kinesis.DescribeStreamSummary.check","Kind":"read","Lookup":"StreamName","Name":"DescribeStreamSummary","Resource":"stream"},
+    {"HasMore":"HasMoreStreams","Kind":"list","ListValue":"StreamName","Name":"ListStreams","Resource":"stream"},
+    {"Accept":["EnforceConsumerDeletion"],"Check":"kinesis.DeleteStream.check","Kind":"delete","Lookup":"StreamName","Name":"DeleteStream","Resource":"stream"},
+    {"Check":"kinesis.IncreaseStreamRetentionPeriod.check","Fields":["RetentionPeriodHours"],"Kind":"update","Lookup":"StreamName","Name":"IncreaseStreamRetentionPeriod","Resource":"stream"},
+    {"Check":"kinesis.DecreaseStreamRetentionPeriod.check","Fields":["RetentionPeriodHours"],"Kind":"update","Lookup":"StreamName","Name":"DecreaseStreamRetentionPeriod","Resource":"stream"},
+    {"Edit":true,"Fields":["StreamModeDetails"],"Hide":["WarmThroughputMiBps"],"Kind":"update","Lookup":"StreamARN","Name":"UpdateStreamMode","Resource":"stream"},
+    {"Check":"kinesis.StartStreamEncryption.check","Fields":["EncryptionType","KeyId"],"Kind":"update","Lookup":"StreamName","Name":"StartStreamEncryption","Resource":"stream"},
+    {"Check":"kinesis.StopStreamEncryption.check","Fields":["EncryptionType","KeyId"],"Kind":"update","Lookup":"StreamName","Name":"StopStreamEncryption","Resource":"stream","Set":{"EncryptionType":"NONE","KeyId":null}},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:kinesis:{region}:{account}:stream/{name}","ARNMember":"StreamARN","Aliases":[{"Input":"ShardCount","Stored":"OpenShardCount"}],"Generate":{"ConsumerCount":0,"EncryptionType":"NONE","EnhancedMonitoring":[{"ShardLevelMetrics":[]}],"MaxRecordSizeInKiB":1024,"OpenShardCount":4,"RetentionPeriodHours":24,"StreamARN":"$arn","StreamCreationTimestamp":"$now","StreamModeDetails":{"StreamMode":"PROVISIONED"},"StreamStatus":"ACTIVE"},"ID":"name","Kind":"stream","Limit":50,"NameMember":"StreamName","Shape":"StreamDescriptionSummary","Summary":"StreamSummary","Unique":true}
+  ],
+  "Title": "Amazon Kinesis Data Streams"
+}

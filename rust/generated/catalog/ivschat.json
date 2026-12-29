@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. CreateRoom and CreateLoggingConfiguration with tags also check ivschat:TagResource on the new resource.",
+    "A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource accept the ARN of a room or a logging configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: and control characters in tags are refused. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas."
+  ],
+  "IAMPrefix": "ivschat",
+  "Issues": [
+    225
+  ],
+  "Model": "ivschat",
+  "Ops": [
+    {"Check":"ivschat.CreateRoom.check","Kind":"create","Name":"CreateRoom","Resource":"room"},
+    {"Kind":"read","Lookup":"identifier","Name":"GetRoom","Resource":"room"},
+    {"Filters":{"name":"name"},"Kind":"list","Name":"ListRooms","Resource":"room"},
+    {"Fields":["name","maximumMessageRatePerSecond","maximumMessageLength","messageReviewHandler","loggingConfigurationIdentifiers"],"Kind":"update","Lookup":"identifier","Name":"UpdateRoom","Resource":"room","Touch":["updateTime"]},
+    {"Kind":"delete","Lookup":"identifier","Name":"DeleteRoom","Resource":"room"},
+    {"Check":"ivschat.CreateLoggingConfiguration.check","Kind":"create","Name":"CreateLoggingConfiguration","Resource":"loggingConfiguration"},
+    {"Kind":"read","Lookup":"identifier","Name":"GetLoggingConfiguration","Resource":"loggingConfiguration"},
+    {"Kind":"list","Name":"ListLoggingConfigurations","Resource":"loggingConfiguration"},
+    {"Check":"ivschat.UpdateLoggingConfiguration.check","Fields":["name","destinationConfiguration"],"Kind":"update","Lookup":"identifier","Name":"UpdateLoggingConfiguration","Resource":"loggingConfiguration","Touch":["updateTime"]},
+    {"Kind":"delete","Lookup":"identifier","Name":"DeleteLoggingConfiguration","Resource":"loggingConfiguration"},
+    {"Check":"ivschat.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:ivschat:{region}:{account}:room/{id}","ARNMember":"arn","Generate":{"createTime":"$now","loggingConfigurationIdentifiers":[],"maximumMessageLength":500,"maximumMessageRatePerSecond":10,"updateTime":"$now"},"ID":"alnum:12","IDMember":"id","Kind":"room","Limit":100,"NameMember":"name","Shape":"GetRoomResponse","Summary":"RoomSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:ivschat:{region}:{account}:logging-configuration/{id}","ARNMember":"arn","Generate":{"createTime":"$now","state":"ACTIVE","updateTime":"$now"},"ID":"alnum:12","IDMember":"id","Kind":"loggingConfiguration","Limit":10,"NameMember":"name","Shape":"GetLoggingConfigurationResponse","Summary":"LoggingConfigurationSummary","TagOnCreate":"TagResource"}
+  ],
+  "Title": "Amazon Interactive Video Service Chat"
+}

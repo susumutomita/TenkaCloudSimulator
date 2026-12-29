@@ -1,0 +1,48 @@
+{
+  "Bounds": [
+    "A job converts one PCM WAV object of the local Amazon S3 into up to 4 WAV objects as its Role: 16 or 24 bits, 1 or 2 channels, the sample rate of the input, at most 8 MiB per file. Reduced bit depths and the mono downmix (left+right)/2 are rounded once to the nearest value, ties to even, without dither. CreateJob refuses every other codec, container, output group and setting by name; an input that cannot be converted ends the job in ERROR with an official ErrorCode. The simulator does not resample or clip. One job runs at a time, by priority and then submission; a Region holds 100 jobs that have not ended and the newest 100 that have, each with at most 16 KiB of settings and metadata. No EventBridge event is sent. StartJobsQuery, GetJobsQueryResults, DescribeEndpoints, Probe, AssociateCertificate, DisassociateCertificate, CreateResourceShare and ListVersions return UnknownOperationException with HTTP 501.",
+    "Queues are ON_DEMAND and ACTIVE or PAUSED; a PAUSED queue holds its jobs back, ConcurrentJobs is stored and has no effect, and a queue with unprocessed jobs cannot be deleted. PricingPlan RESERVED and ReservationPlanSettings are refused because a reservation is a purchase. Every Region has the SYSTEM queue Default, which cannot be changed or deleted; the system presets and job templates that AWS owns are not served, and the queues named in the HopDestinations of a job template are stored without being resolved. Custom queues are limited to 10 per Region and every job template or preset to 100 by the simulator, which are not AWS quotas.",
+    "The tag operations are not implemented because MediaConvert reads tags only through ListTagsForResource, whose nested ResourceTags output the catalog cannot render: TagResource, UntagResource and ListTagsForResource return HTTP 501, and Tags at creation are refused instead of being stored unreadable. Except in ListJobs and SearchJobs, the list members ListBy and Order are refused and listing returns creation order; Category filters job templates and presets.",
+    "A job template stores and returns its settings as given, including a static encryption key value in hlsGroupSettings or another group, in plaintext and unmasked: use only throwaway values, never a real key.",
+    "GetPolicy before PutPolicy returns an empty policy instead of the account default, and of the stored policy only S3Inputs DISALLOWED has an effect: jobs end in ERROR 3457. PutPolicy replaces only the members it supplies, and DeletePolicy fails with NotFoundException (HTTP 404) when no policy was stored."
+  ],
+  "IAMPrefix": "mediaconvert",
+  "Issues": [
+    221
+  ],
+  "Model": "mediaconvert",
+  "Ops": [
+    {"Check":"mediaconvert.CreateQueue.check","Kind":"create","Name":"CreateQueue","Resource":"queue"},
+    {"Kind":"read","Lookup":"Name","Name":"GetQueue","Resource":"queue"},
+    {"Kind":"list","Name":"ListQueues","Resource":"queue"},
+    {"Check":"mediaconvert.UpdateQueue.check","Fields":["ConcurrentJobs","Description","ReservationPlanSettings","Status"],"Kind":"update","Lookup":"Name","Merged":"mediaconvert.UpdateQueue.merged","Name":"UpdateQueue","Resource":"queue","Touch":["LastUpdated"]},
+    {"CheckInUse":"mediaconvert.DeleteQueue.checkInUse","Kind":"delete","Lookup":"Name","Name":"DeleteQueue","Resource":"queue"},
+    {"Check":"mediaconvert.CreateJobTemplate.check","Kind":"create","Name":"CreateJobTemplate","Resource":"jobTemplate"},
+    {"Kind":"read","Lookup":"Name","Name":"GetJobTemplate","Resource":"jobTemplate"},
+    {"Filters":{"Category":"Category"},"Kind":"list","Name":"ListJobTemplates","Resource":"jobTemplate"},
+    {"Fields":["AccelerationSettings","Category","Description","HopDestinations","Priority","Queue","Settings","StatusUpdateInterval"],"Kind":"update","Lookup":"Name","Name":"UpdateJobTemplate","Resource":"jobTemplate","Touch":["LastUpdated"]},
+    {"Kind":"delete","Lookup":"Name","Name":"DeleteJobTemplate","Resource":"jobTemplate"},
+    {"Check":"mediaconvert.CreatePreset.check","Kind":"create","Name":"CreatePreset","Resource":"preset"},
+    {"Kind":"read","Lookup":"Name","Name":"GetPreset","Resource":"preset"},
+    {"Filters":{"Category":"Category"},"Kind":"list","Name":"ListPresets","Resource":"preset"},
+    {"Fields":["Category","Description","Settings"],"Kind":"update","Lookup":"Name","Name":"UpdatePreset","Resource":"preset","Touch":["LastUpdated"]},
+    {"Kind":"delete","Lookup":"Name","Name":"DeletePreset","Resource":"preset"},
+    {"Kind":"read","Name":"GetPolicy","Resource":"policy"},
+    {"From":"Policy","Kind":"put","Name":"PutPolicy","Resource":"policy"},
+    {"Kind":"delete","Name":"DeletePolicy","Resource":"policy"},
+    {"AuthorizeEach":"mediaconvert.CreateJob.authorizeEach","Check":"mediaconvert.CreateJob.check","Kind":"create","Name":"CreateJob","PassRoles":["Role"],"Record":"mediaconvert.CreateJob.record","Resource":"job"},
+    {"Kind":"read","Lookup":"Id","Name":"GetJob","Resource":"job"},
+    {"Accept":["Queue"],"AuthorizeResource":"mediaconvert.ListJobs.authorizeResource","Filters":{"Status":"Status"},"Keep":"mediaconvert.ListJobs.keep","Kind":"list","Name":"ListJobs","Order":"Descending","Resource":"job"},
+    {"Accept":["Queue","InputFile"],"AuthorizeResource":"mediaconvert.SearchJobs.authorizeResource","Filters":{"Status":"Status"},"Keep":"mediaconvert.SearchJobs.keep","Kind":"list","Name":"SearchJobs","Order":"Descending","Resource":"job"},
+    {"Kind":"update","Lookup":"Id","Name":"CancelJob","Record":"mediaconvert.CancelJob.record","Resource":"job","Set":{"Status":"CANCELED"}}
+  ],
+  "Preflight": "mediaconvert.preflight",
+  "Resources": [
+    {"ARN":"arn:{partition}:mediaconvert:{region}:{account}:queues/{name}","ARNMember":"Arn","At":"mediaconvert.Resources.queue.at","BuiltIn":["Default"],"Generate":{"CreatedAt":"$now","LastUpdated":"$now","PricingPlan":"ON_DEMAND","ProgressingJobsCount":0,"Status":"ACTIVE","SubmittedJobsCount":0,"Type":"CUSTOM"},"ID":"name","Kind":"queue","Limit":11,"NameMember":"Name","Shape":"Queue","Unique":true},
+    {"ARN":"arn:{partition}:mediaconvert:{region}:{account}:jobTemplates/{name}","ARNMember":"Arn","Generate":{"CreatedAt":"$now","LastUpdated":"$now","Type":"CUSTOM"},"ID":"name","Kind":"jobTemplate","Limit":100,"NameMember":"Name","Refs":{"Queue":"queue"},"Shape":"JobTemplate","Unique":true},
+    {"ARN":"arn:{partition}:mediaconvert:{region}:{account}:presets/{name}","ARNMember":"Arn","Generate":{"CreatedAt":"$now","LastUpdated":"$now","Type":"CUSTOM"},"ID":"name","Kind":"preset","Limit":100,"NameMember":"Name","Shape":"Preset","Unique":true},
+    {"ARN":"arn:{partition}:mediaconvert:{region}:{account}:policy","ID":"name","Kind":"policy","NameMember":"HttpInputs","Shape":"Policy","Singleton":true},
+    {"ARN":"arn:{partition}:mediaconvert:{region}:{account}:jobs/{id}","ARNMember":"Arn","Generate":{"AccelerationStatus":"NOT_APPLICABLE","CreatedAt":"$now","Priority":0,"Status":"SUBMITTED","Timing":{"SubmitTime":"$now"}},"ID":"uuid","IDMember":"Id","Kind":"job","Limit":200,"Shape":"Job"}
+  ],
+  "Title": "AWS Elemental MediaConvert"
+}

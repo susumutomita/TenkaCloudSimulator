@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "The investigation group and its resource policy are stored configuration: no investigation, investigation event or finding exists, nothing is scanned or analyzed, no role is assumed, no chat message is sent and no CloudWatch alarm can start an investigation. The policy is stored as text and is not evaluated, so it neither grants nor denies access.",
+    "One investigation group is allowed per Region, as in AWS. createdAt and lastModifiedAt are not reported, createdBy and lastModifiedBy report the account ID, and the retention default of 90 days, the AWS-owned key and CloudTrail event history enabled are stored as the documented defaults. An encryptionConfiguration must have type, and kmsKeyId with the type CUSTOMER_MANAGED_KMS_KEY only. The role, the KMS key, the SNS topic, chat application configurations and cross-account roles are stored without being resolved.",
+    "UpdateInvestigationGroup cannot change the name or retention, as the official operation offers neither. A group that has no policy reports only its ARN from GetInvestigationGroupPolicy instead of failing. Deleting a group deletes its policy.",
+    "IAM follows the service authorization reference: CreateInvestigationGroup and UpdateInvestigationGroup also need iam:PassRole on the roleArn they send, CreateInvestigationGroup with tags also needs aiops:TagResource on the new group, and CreateInvestigationGroup and ListInvestigationGroups have no resource type, so a policy allows them only on *. The three operations on the resource policy are authorized on the group. A refused request stores nothing. IAM of the simulator does not accept a policy with the condition key iam:PassedToService, aws:RequestTag or aws:TagKeys. Not checked: crossAccountConfigurations sourceRoleArn, for which the reference does not say whether iam:PassRole applies, and the kms permissions the user guide asks of the caller for a customer managed key."
+  ],
+  "IAMPrefix": "aiops",
+  "Issues": [
+    294
+  ],
+  "Model": "aiops",
+  "Ops": [
+    {"AuthorizeResource":"aiops.CreateInvestigationGroup.authorizeResource","Check":"aiops.CreateInvestigationGroup.check","Kind":"create","Name":"CreateInvestigationGroup","PassRoles":["roleArn"],"Resource":"investigationGroup"},
+    {"Kind":"read","Lookup":"identifier","Name":"GetInvestigationGroup","Resource":"investigationGroup"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListInvestigationGroups","Resource":"investigationGroup"},
+    {"Check":"aiops.UpdateInvestigationGroup.check","Fields":["roleArn","encryptionConfiguration","tagKeyBoundaries","chatbotNotificationChannel","isCloudTrailEventHistoryEnabled","crossAccountConfigurations"],"Kind":"update","Lookup":"identifier","Name":"UpdateInvestigationGroup","PassRoles":["roleArn"],"Resource":"investigationGroup"},
+    {"Kind":"delete","Lookup":"identifier","Name":"DeleteInvestigationGroup","Resource":"investigationGroup"},
+    {"AuthorizeParent":true,"Check":"aiops.PutInvestigationGroupPolicy.check","Kind":"put","Name":"PutInvestigationGroupPolicy","Parent":"identifier","Resource":"policy"},
+    {"AuthorizeParent":true,"Kind":"read","Name":"GetInvestigationGroupPolicy","Parent":"identifier","Resource":"policy"},
+    {"AuthorizeParent":true,"Kind":"delete","Name":"DeleteInvestigationGroupPolicy","Parent":"identifier","Resource":"policy"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:aiops:{region}:{account}:investigation-group/{id}","ARNMember":"arn","Cascade":true,"Generate":{"createdBy":"$account","encryptionConfiguration":{"type":"AWS_OWNED_KEY"},"isCloudTrailEventHistoryEnabled":true,"lastModifiedBy":"$account","retentionInDays":90},"ID":"alnum:16","Kind":"investigationGroup","Limit":1,"NameMember":"name","Shape":"GetInvestigationGroupResponse","Summary":"ListInvestigationGroupsModel","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:aiops:{region}:{account}:investigation-group/{parent}/policy","Generate":{"investigationGroupArn":"$parentArn"},"ID":"name","Kind":"policy","NameMember":"policy","Parent":"investigationGroup","ParentMember":"investigationGroupArn","Shape":"GetInvestigationGroupPolicyResponse","Singleton":true}
+  ],
+  "Title": "Amazon CloudWatch investigations"
+}

@@ -1,0 +1,30 @@
+{
+  "Bounds": [
+    "State machine definitions are stored after a structural Amazon States Language check; executions, versions, aliases and activity tasks are not run.",
+    "StartExecution, StartSyncExecution and other execution APIs return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "states",
+  "Issues": [
+    83
+  ],
+  "Model": "stepfunctions",
+  "Ops": [
+    {"Check":"stepfunctions.CreateStateMachine.check","Kind":"create","Name":"CreateStateMachine","Resource":"stateMachine"},
+    {"Kind":"read","Lookup":"stateMachineArn","Name":"DescribeStateMachine","Resource":"stateMachine"},
+    {"Kind":"list","Name":"ListStateMachines","Resource":"stateMachine"},
+    {"Check":"stepfunctions.UpdateStateMachine.check","Fields":["definition","roleArn","loggingConfiguration","tracingConfiguration","encryptionConfiguration"],"Kind":"update","Lookup":"stateMachineArn","Name":"UpdateStateMachine","Resource":"stateMachine","Set":{"revisionId":"$uuid"},"Touch":["updateDate"]},
+    {"Kind":"delete","Lookup":"stateMachineArn","Name":"DeleteStateMachine","Resource":"stateMachine"},
+    {"Kind":"create","Name":"CreateActivity","Resource":"activity"},
+    {"Kind":"read","Lookup":"activityArn","Name":"DescribeActivity","Resource":"activity"},
+    {"Kind":"list","Name":"ListActivities","Resource":"activity"},
+    {"Kind":"delete","Lookup":"activityArn","Name":"DeleteActivity","Resource":"activity"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:states:{region}:{account}:stateMachine:{name}","ARNMember":"stateMachineArn","Generate":{"creationDate":"$now","revisionId":"$uuid","stateMachineArn":"$arn","status":"ACTIVE","type":"STANDARD"},"ID":"name","Kind":"stateMachine","Limit":100,"NameMember":"name","Shape":"DescribeStateMachineOutput","Summary":"StateMachineListItem","Unique":true},
+    {"ARN":"arn:{partition}:states:{region}:{account}:activity:{name}","ARNMember":"activityArn","Generate":{"activityArn":"$arn","creationDate":"$now"},"ID":"name","Kind":"activity","Limit":100,"NameMember":"name","Shape":"DescribeActivityOutput","Summary":"ActivityListItem","Unique":true}
+  ],
+  "Title": "AWS Step Functions"
+}

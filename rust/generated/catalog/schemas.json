@@ -1,0 +1,39 @@
+{
+  "Bounds": [
+    "Custom registries, schemas and schema versions are stored and served. The registries that AWS provides (aws.events and discovered-schemas) do not exist here: ListRegistries with the scope AWS is refused, and a registry name cannot begin with aws.",
+    "Content must be one JSON object, and with the type OpenApi3 its openapi member must name a 3.x version; it is not checked further against either specification. No event is validated against a schema.",
+    "UpdateSchema creates a version when the content or the type changes. Version numbers count up from 1 and are not used again. Deleting the current version makes the newest remaining one current; the only version cannot be deleted, use DeleteSchema.",
+    "SearchSchemas returns the schemas of one registry whose name, description or current content contains every keyword, without regard to case.",
+    "A Region holds 10 registries, a registry 100 schemas and a schema 100 versions, the default quotas of AWS. A schema is at most 64 KiB with its metadata, below the 100000 characters of the API.",
+    "Discoverers, GetDiscoveredSchema, code bindings, ExportSchema and resource policies are not implemented and return HTTP 501."
+  ],
+  "IAMPrefix": "schemas",
+  "Issues": [
+    1078
+  ],
+  "Model": "schemas",
+  "Ops": [
+    {"Check":"schemas.CreateRegistry.check","Kind":"create","Name":"CreateRegistry","Resource":"registry"},
+    {"Kind":"read","Lookup":"RegistryName","Name":"DescribeRegistry","Resource":"registry"},
+    {"Fields":["Description"],"Kind":"update","Lookup":"RegistryName","Name":"UpdateRegistry","Resource":"registry"},
+    {"Kind":"delete","Lookup":"RegistryName","Name":"DeleteRegistry","Resource":"registry"},
+    {"Accept":["RegistryNamePrefix","Scope"],"Check":"schemas.ListRegistries.check","Keep":"schemas.ListRegistries.keep","Kind":"list","Name":"ListRegistries","Resource":"registry"},
+    {"Check":"schemas.CreateSchema.check","Kind":"create","Name":"CreateSchema","Parent":"RegistryName","Record":"schemas.CreateSchema.record","Resource":"schema"},
+    {"Described":true,"Handle":"schemas.DescribeSchema.handle","Kind":"read","Lookup":"SchemaName","Name":"DescribeSchema","Parent":"RegistryName","Resource":"schema"},
+    {"Accept":["ClientTokenId"],"Fields":["Content","Description","Type"],"Kind":"update","Lookup":"SchemaName","Name":"UpdateSchema","Parent":"RegistryName","Record":"schemas.UpdateSchema.record","Resource":"schema","Touch":["LastModified"]},
+    {"Kind":"delete","Lookup":"SchemaName","Name":"DeleteSchema","Parent":"RegistryName","Resource":"schema"},
+    {"Accept":["SchemaNamePrefix"],"Keep":"schemas.ListSchemas.keep","Kind":"list","Name":"ListSchemas","Parent":"RegistryName","Resource":"schema"},
+    {"Accept":["Keywords"],"Element":"SearchSchemaSummary","Keep":"schemas.SearchSchemas.keep","Kind":"list","Name":"SearchSchemas","Parent":"RegistryName","Resource":"schema"},
+    {"Ancestor":"RegistryName","AuthorizeParent":true,"Kind":"list","Name":"ListSchemaVersions","Parent":"SchemaName","Resource":"schemaVersion"},
+    {"Ancestor":"RegistryName","AuthorizeParent":true,"Kind":"delete","Lookup":"SchemaVersion","Name":"DeleteSchemaVersion","Parent":"SchemaName","Record":"schemas.DeleteSchemaVersion.record","Resource":"schemaVersion"},
+    {"Check":"schemas.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Check":"schemas.UntagResource.check","Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Check":"schemas.ListTagsForResource.check","Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:schemas:{region}:{account}:registry/{name}","ARNMember":"RegistryArn","ID":"name","Kind":"registry","Limit":10,"NameMember":"RegistryName","Shape":"DescribeRegistryResponse","Summary":"RegistrySummary","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:schemas:{region}:{account}:schema/{parentName}/{name}","ARNMember":"SchemaArn","Cascade":true,"Generate":{"LastModified":"$now","RegistryName":"$parentName"},"ID":"uuid","Kind":"schema","Limit":100,"NameMember":"SchemaName","Parent":"registry","ProjectResponse":"schemas.Resources.schema.projectResponse","Shape":"DescribeSchemaResponse","Summary":"SchemaSummary","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:schemas:{region}:{account}:schema-version/{parent}/{name}","ID":"name","Kind":"schemaVersion","Limit":100,"NameMember":"SchemaVersion","Parent":"schema","Shape":"SchemaVersionSummary","Unique":true}
+  ],
+  "Title": "Amazon EventBridge Schemas"
+}
