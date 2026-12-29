@@ -5,6 +5,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, clock, id, policy::Policy};
 mod managed;
+pub(super) mod policies;
 
 pub(super) fn one(count: usize) -> Result<()> {
     ensure(count == 1)

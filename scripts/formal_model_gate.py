@@ -17640,6 +17640,12 @@ if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles/store.rs',
         'rust/crates/aws/src/roles/store/managed.rs',
         'rust/crates/aws/src/roles/xml.rs',
+        'rust/crates/aws/src/roles/policies.rs',
+        'rust/crates/rules/src/roles/policies.rs',
+        'rust/crates/rules/src/roles/policy_store.rs',
+        'rust/crates/aws/src/roles/store/policies.rs',
+        'rust/crates/aws/src/roles/store/policies/attachments.rs',
+        'rust/crates/aws/src/roles/store/policies/tests.rs',
     })
 if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({

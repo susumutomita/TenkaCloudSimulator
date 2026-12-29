@@ -2,6 +2,8 @@
 use crate::policy::{ADMINISTRATOR, PolicyContext};
 use alloc::{string::String, vec, vec::Vec};
 pub mod http;
+pub mod policies;
+pub mod policy_store;
 pub mod profiles;
 mod trust;
 pub mod users;
@@ -50,7 +52,11 @@ pub fn fields(action: &str) -> Option<&'static [&'static str]> {
         "GetRolePolicy" | "DeleteRolePolicy" => &["RoleName", "PolicyName"],
         "ListRolePolicies" => &["RoleName", "Marker", "MaxItems"],
         "UpdateAssumeRolePolicy" => &["RoleName", "PolicyDocument"],
-        _ => return profiles::fields(action).or_else(|| users::fields(action)),
+        _ => {
+            return policies::fields(action)
+                .or_else(|| profiles::fields(action))
+                .or_else(|| users::fields(action));
+        }
     })
 }
 

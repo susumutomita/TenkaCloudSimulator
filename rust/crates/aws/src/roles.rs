@@ -11,6 +11,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod document;
 pub mod http;
+mod policies;
 mod profiles;
 mod store;
 #[cfg(test)]
@@ -185,6 +186,9 @@ fn dispatch(
     header: &mut Option<&'static str>,
     proof: Option<&crate::sdk::Verified>,
 ) -> Result<Option<String>> {
+    if rules::policies::fields(action).is_some() {
+        return policies::dispatch(db, host, principal, action, params, header, proof);
+    }
     if rules::users::fields(action).is_some() {
         return users::dispatch(db, host, principal, action, params, header, proof);
     }

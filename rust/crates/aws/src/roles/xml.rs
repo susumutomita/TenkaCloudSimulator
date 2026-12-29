@@ -40,7 +40,7 @@ pub(super) fn escape(value: &str) -> String {
         .replace('\n', "&#xA;")
 }
 
-fn encoded(value: &str) -> String {
+pub(super) fn encoded(value: &str) -> String {
     let mut out = String::new();
     for b in value.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {

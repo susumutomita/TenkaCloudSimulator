@@ -42,39 +42,16 @@ pub fn preflight(
     Ok(())
 }
 
-// The managed policy family has its own fields and
-// authorization requirements. Leave their dispatch to their handlers.
-fn separate_family(action: &str) -> bool {
-    matches!(
-        action,
-        "CreatePolicy"
-            | "GetPolicy"
-            | "ListPolicies"
-            | "DeletePolicy"
-            | "CreatePolicyVersion"
-            | "GetPolicyVersion"
-            | "ListPolicyVersions"
-            | "SetDefaultPolicyVersion"
-            | "DeletePolicyVersion"
-            | "AttachRolePolicy"
-            | "DetachRolePolicy"
-            | "ListAttachedRolePolicies"
-    )
-}
-
 pub fn action<'a>(
     version: Option<&str>,
     action: &'a str,
     duplicate: bool,
     keys: impl Iterator<Item = &'a str>,
-) -> Result<Option<&'a str>, Error> {
+) -> Result<&'a str, Error> {
     if version != Some("2010-05-08") {
         return Err(Error::invalid("Use IAM Version2010-05-08."));
     }
     let Some(allowed) = fields(action) else {
-        if separate_family(action) {
-            return Ok(None);
-        }
         return Err(Error::new(
             "NotImplemented",
             "Only the declared native role and inline-policy Query operations are implemented.",
@@ -91,7 +68,7 @@ pub fn action<'a>(
             ));
         }
     }
-    Ok(Some(action))
+    Ok(action)
 }
 
 pub fn status(code: &str) -> u16 {
