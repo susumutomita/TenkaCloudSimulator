@@ -355,3 +355,59 @@ fn header_and_endpoint_boundaries() {
 
 #[path = "../session.rs"]
 mod session;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn only_seeded_nic_replaces_disabled_device() -> Result<()> {
+    use crate::net::{arp::Config, sessions::ProbeNic};
+    let parent = root()?;
+    let path = parent.path();
+    let (bundle, layout) = assets(path, &image())?;
+    let mut p = prepare_with_network(
+        &Context::default(),
+        path,
+        &bundle,
+        &layout,
+        acquire(),
+        b"#cloud-config\n",
+        network(),
+        zero,
+    )?;
+    let mac = [2, 0, 0, 0, 0, 4];
+    let old = p.invocation();
+    let inv = p.nic_invocation(mac)?;
+    assert_eq!(inv.executable, old.executable);
+    assert!(inv.env.is_empty());
+    assert_eq!(p.invocation(), old);
+    let mut args = inv.args;
+    let n = args.iter().position(|x| x == "-netdev").unwrap();
+    assert_eq!(args[n + 1], "socket,id=probe,fd=3");
+    assert_eq!(args[n + 2], "-device");
+    assert_eq!(
+        args[n + 3],
+        "virtio-net-pci,netdev=probe,mac=02:00:00:00:00:04,csum=off,gso=off,guest_tso4=off,guest_tso6=off,guest_ecn=off,guest_ufo=off,host_tso4=off,host_tso6=off,host_ecn=off,host_ufo=off"
+    );
+    assert!(args.iter().any(|x| x == "-S"));
+    args.splice(n..n + 4, ["-nic".into(), "none".into()]);
+    assert_eq!(args, old.args);
+    assert!(p.nic_invocation([2, 0, 0, 0, 0, 5]).is_err());
+    let nic = ProbeNic {
+        peer_mac: mac,
+        local_mac: [2, 0, 0, 0, 0, 1],
+        peer_ip: "10.0.0.4".parse()?,
+        local_ip: "10.0.0.1".parse()?,
+        service_ports: vec![80],
+    };
+    let mut arp = Config {
+        guest_ip: nic.peer_ip.into(),
+        gateway_ip: nic.local_ip.into(),
+        guest_mac: mac,
+        gateway_mac: nic.local_mac,
+    };
+    assert!(p.matches_nic(&nic, &arp));
+    arp.gateway_ip = "10.0.0.2".parse()?;
+    assert!(!p.matches_nic(&nic, &arp));
+    p.network = None;
+    assert!(p.nic_invocation(mac).is_err());
+    p.discard()
+}

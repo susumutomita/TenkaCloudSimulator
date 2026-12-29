@@ -20021,7 +20021,8 @@
         "rust/crates/guest/src/process/nic.rs",
         "rust/crates/guest/src/process/nic/tests.rs",
         "rust/crates/guest/tests/supervisor.rs",
-        "rust/crates/guest/tests/supervisor/darwin.rs"
+        "rust/crates/guest/tests/supervisor/darwin.rs",
+        "rust/crates/guest/src/vm/nic.rs"
       ],
       "properties": [
         "TypeOK",

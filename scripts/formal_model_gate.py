@@ -22549,3 +22549,14 @@ for _scope in (
             'rust/crates/guest/tests/supervisor.rs',
             'rust/crates/guest/tests/supervisor/darwin.rs',
         })
+
+# Private NIC launch from an immutable seed
+for _scope in (
+    'CanonicalVMComposition',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/vm.rs',
+            'rust/crates/guest/src/vm/nic.rs',
+            'rust/crates/guest/src/vm/prepare/tests.rs',
+        })
