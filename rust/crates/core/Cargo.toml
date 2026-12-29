@@ -19,6 +19,8 @@ partners = []
 
 [dependencies]
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 time = { workspace = true, features = ["formatting"] }
 
 [target.'cfg(unix)'.dependencies]

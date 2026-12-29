@@ -22,4 +22,5 @@ pub mod clock;
 pub mod id;
 #[cfg(not(target_family = "wasm"))]
 pub mod keys;
+pub mod policy;
 pub mod schema;
