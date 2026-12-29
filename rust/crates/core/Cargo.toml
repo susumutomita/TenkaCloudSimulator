@@ -1,0 +1,18 @@
+[package]
+name = "tenka-sim-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+aws = []
+gcp = []
+azure = []
+entra = []
+sakura = []
+partners = []

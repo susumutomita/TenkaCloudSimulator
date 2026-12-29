@@ -1,0 +1,1 @@
+//! AWS catalog: integration.

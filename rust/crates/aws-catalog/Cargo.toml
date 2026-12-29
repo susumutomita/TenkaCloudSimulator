@@ -1,0 +1,21 @@
+[package]
+name = "tenka-sim-aws-catalog"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data" }
+tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
+tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network" }
+tenka-sim-catalog-security = { version = "0.1.0", path = "../catalog-security" }
+tenka-sim-catalog-management = { version = "0.1.0", path = "../catalog-management" }
+tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration" }
+tenka-sim-catalog-ml = { version = "0.1.0", path = "../catalog-ml" }
+tenka-sim-catalog-media = { version = "0.1.0", path = "../catalog-media" }
+tenka-sim-catalog-business = { version = "0.1.0", path = "../catalog-business" }

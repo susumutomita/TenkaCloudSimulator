@@ -1212,7 +1212,8 @@
       "source_scope": [
         "internal/provider/actor.go",
         "internal/server/access.go",
-        "internal/server/cloud_storage.go"
+        "internal/server/cloud_storage.go",
+        "rust/crates/core/src/lib.rs"
       ],
       "mutants": [
         {
@@ -1790,7 +1791,16 @@
       "source_scope": [
         "internal/provider/registry.go",
         "internal/provider/registry_test.go",
-        "internal/provider/registry_path_test.go"
+        "internal/provider/registry_path_test.go",
+        "rust/crates/wire/src/lib.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/azure/src/lib.rs",
+        "rust/crates/sakura/src/lib.rs",
+        "rust/crates/entra/src/lib.rs",
+        "rust/crates/partners/src/lib.rs",
+        "rust/crates/aws/src/lib.rs"
       ],
       "mutants": [
         {
@@ -6130,7 +6140,11 @@
         "internal/server/landing.go",
         "internal/server/access.go",
         "internal/server/server.go",
-        "internal/server/console_assets.go"
+        "internal/server/console_assets.go",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/wire/src/lib.rs",
+        "rust/crates/web/src/lib.rs"
       ],
       "mutants": [
         {
@@ -7085,7 +7099,17 @@
         "internal/vmwarecloud/sddc.go",
         "internal/vmwarecloud/spec.go",
         "internal/vmwarecloud/store.go",
-        "internal/server/azure_keyvault.go"
+        "internal/server/azure_keyvault.go",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/catalog-business/src/lib.rs",
+        "rust/crates/catalog-compute/src/lib.rs",
+        "rust/crates/catalog-data/src/lib.rs",
+        "rust/crates/catalog-integration/src/lib.rs",
+        "rust/crates/catalog-management/src/lib.rs",
+        "rust/crates/catalog-media/src/lib.rs",
+        "rust/crates/catalog-ml/src/lib.rs",
+        "rust/crates/catalog-network/src/lib.rs",
+        "rust/crates/catalog-security/src/lib.rs"
       ],
       "mutants": [
         {
@@ -17263,7 +17287,9 @@
         "internal/workload/guestvm/platform_linux.go",
         "internal/workload/guestvm/platform_other.go",
         "cmd/simulator/battle_platform.go",
-        "internal/server/sakura_provider.go"
+        "internal/server/sakura_provider.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/workload/src/lib.rs"
       ],
       "properties": [
         "TypeOK",
@@ -23642,7 +23668,8 @@
         "internal/aws/sts_signature.go",
         "internal/server/access_sdk.go",
         "internal/server/cognito_user_pools_capabilities.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/cognito/src/lib.rs"
       ],
       "mutants": [
         {
@@ -61055,7 +61082,9 @@
         "internal/server/server.go",
         "test/e2e/codebuild_service_routes.py",
         "tools/codebuild-node/launch.py",
-        "tools/codebuild-node/read.cjs"
+        "tools/codebuild-node/read.cjs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/hybrid/src/lib.rs"
       ],
       "mutants": [
         {

@@ -1,0 +1,43 @@
+[package]
+name = "tenka-simulator"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["full"]
+full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
+aws = ["dep:tenka-sim-aws", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-core/aws"]
+gcp = ["dep:tenka-sim-gcp", "tenka-sim-core/gcp"]
+azure = ["dep:tenka-sim-azure", "tenka-sim-core/azure"]
+entra = ["dep:tenka-sim-entra", "tenka-sim-core/entra"]
+sakura = ["dep:tenka-sim-sakura", "tenka-sim-core/sakura"]
+partners = ["dep:tenka-sim-partners", "tenka-sim-core/partners"]
+console = ["dep:tenka-sim-web"]
+python = ["dep:tenka-sim-python"]
+containers = ["dep:tenka-sim-workload"]
+vm = ["dep:tenka-sim-guest"]
+official-aws = ["dep:tenka-sim-hybrid"]
+
+[dependencies]
+http = "1"
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+tenka-sim-aws = { version = "0.1.0", path = "../aws", optional = true }
+tenka-sim-cognito = { version = "0.1.0", path = "../cognito", optional = true }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true }
+tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true }
+tenka-sim-azure = { version = "0.1.0", path = "../azure", optional = true }
+tenka-sim-entra = { version = "0.1.0", path = "../entra", optional = true }
+tenka-sim-sakura = { version = "0.1.0", path = "../sakura", optional = true }
+tenka-sim-partners = { version = "0.1.0", path = "../partners", optional = true }
+tenka-sim-web = { version = "0.1.0", path = "../web", optional = true }
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+tenka-sim-workload = { version = "0.1.0", path = "../workload", optional = true }
+tenka-sim-guest = { version = "0.1.0", path = "../guest", optional = true }
+tenka-sim-hybrid = { version = "0.1.0", path = "../hybrid", optional = true }

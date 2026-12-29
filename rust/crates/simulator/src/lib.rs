@@ -1,0 +1,46 @@
+/// Compiled components. This does not advertise any implemented service operations.
+pub const COMPONENTS: &[&str] = &[
+    #[cfg(feature = "aws")]
+    tenka_sim_aws::COMPONENT,
+    #[cfg(feature = "gcp")]
+    tenka_sim_gcp::COMPONENT,
+    #[cfg(feature = "azure")]
+    tenka_sim_azure::COMPONENT,
+    #[cfg(feature = "entra")]
+    tenka_sim_entra::COMPONENT,
+    #[cfg(feature = "sakura")]
+    tenka_sim_sakura::COMPONENT,
+    #[cfg(feature = "partners")]
+    tenka_sim_partners::COMPONENT,
+    #[cfg(feature = "console")]
+    tenka_sim_web::COMPONENT,
+    #[cfg(feature = "python")]
+    "python",
+    #[cfg(feature = "containers")]
+    tenka_sim_workload::COMPONENT,
+    #[cfg(feature = "vm")]
+    tenka_sim_guest::COMPONENT,
+    #[cfg(feature = "official-aws")]
+    tenka_sim_hybrid::COMPONENT,
+];
+
+use http::{Method, Request, Response, StatusCode};
+pub use tenka_sim_core::Host;
+
+/// Public health route only. Private routes require the access layer.
+pub fn handle_public<B>(request: &Request<B>) -> Response<Vec<u8>> {
+    match (request.method(), request.uri().path()) {
+        (&Method::GET, "/_simulator/health") => {
+            tenka_sim_wire::json(StatusCode::OK, br#"{"status":"ok","simulator":true}"#)
+        }
+        (_, "/_simulator/health") => {
+            let mut response = Response::default();
+            *response.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
+            response
+        }
+        _ => tenka_sim_wire::json(
+            StatusCode::NOT_IMPLEMENTED,
+            br#"{"error":"unsupported route"}"#,
+        ),
+    }
+}

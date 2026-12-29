@@ -1168,6 +1168,101 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenka-sim-aws"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-aws-catalog"
+version = "0.1.0"
+dependencies = [
+ "tenka-sim-catalog-business",
+ "tenka-sim-catalog-compute",
+ "tenka-sim-catalog-data",
+ "tenka-sim-catalog-integration",
+ "tenka-sim-catalog-management",
+ "tenka-sim-catalog-media",
+ "tenka-sim-catalog-ml",
+ "tenka-sim-catalog-network",
+ "tenka-sim-catalog-security",
+]
+
+[[package]]
+name = "tenka-sim-azure"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-browser"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "tenka-simulator",
+]
+
+[[package]]
+name = "tenka-sim-catalog-business"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-compute"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-data"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-integration"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-management"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-media"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-ml"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-network"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-catalog-security"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-cognito"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-core"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-entra"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-gcp"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-guest"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-hybrid"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-partners"
+version = "0.1.0"
+
+[[package]]
 name = "tenka-sim-python"
 version = "0.1.0"
 dependencies = [
@@ -1180,6 +1275,47 @@ dependencies = [
  "serde_json",
  "wasmtime",
  "zip",
+]
+
+[[package]]
+name = "tenka-sim-sakura"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-web"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-sim-wire"
+version = "0.1.0"
+dependencies = [
+ "http",
+]
+
+[[package]]
+name = "tenka-sim-workload"
+version = "0.1.0"
+
+[[package]]
+name = "tenka-simulator"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "tenka-sim-aws",
+ "tenka-sim-aws-catalog",
+ "tenka-sim-azure",
+ "tenka-sim-cognito",
+ "tenka-sim-core",
+ "tenka-sim-entra",
+ "tenka-sim-gcp",
+ "tenka-sim-guest",
+ "tenka-sim-hybrid",
+ "tenka-sim-partners",
+ "tenka-sim-python",
+ "tenka-sim-sakura",
+ "tenka-sim-web",
+ "tenka-sim-wire",
+ "tenka-sim-workload",
 ]
 
 [[package]]

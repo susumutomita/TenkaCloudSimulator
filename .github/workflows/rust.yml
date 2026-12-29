@@ -7,6 +7,8 @@ on:
       - 'rust/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
 
 permissions:
   contents: read
@@ -34,3 +36,31 @@ jobs:
           tar -xzf deny.tar.gz "$archive/cargo-deny"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
       - run: make rust-check
+
+  build-profiles:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build browser independently and exercise HTTP in Node
+        run: |
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          node crates/browser/check.mjs "$artifact"
+          gzip -9c "$artifact" | wc -c
+      - name: Build AWS alone
+        run: cargo build --locked -p tenka-simulator --no-default-features --features aws
+      - name: Build all providers
+        run: cargo build --locked -p tenka-simulator
+      - name: Build each provider independently
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          for provider in gcp azure entra sakura partners; do
+            cargo build --locked -p tenka-simulator --no-default-features --features "$provider"
+          done
