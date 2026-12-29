@@ -153,3 +153,15 @@ pub(crate) fn encode(value: &Value, pretty: bool) -> Vec<u8> {
         .replace('\u{2029}', "\\u2029")
         .into_bytes()
 }
+
+pub(crate) fn catalog(path: &str) -> Option<fn() -> Vec<u8>> {
+    match path {
+        #[cfg(feature = "aws")]
+        "/_simulator/v1/catalog/aws" => Some(aws::descriptors),
+        #[cfg(feature = "azure")]
+        "/_simulator/v1/catalog/azure" => Some(azure::descriptors),
+        #[cfg(feature = "gcp")]
+        "/_simulator/v1/catalog/gcp" => Some(gcp::descriptors),
+        _ => None,
+    }
+}
