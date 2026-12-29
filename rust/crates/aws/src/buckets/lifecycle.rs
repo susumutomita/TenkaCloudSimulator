@@ -9,8 +9,9 @@ use tenka_sim_rules::{
 };
 
 mod document;
+mod lexical;
 mod sweep;
-pub use sweep::expire_objects;
+pub use sweep::{expire_objects, expire_until};
 #[cfg(test)]
 mod tests;
 

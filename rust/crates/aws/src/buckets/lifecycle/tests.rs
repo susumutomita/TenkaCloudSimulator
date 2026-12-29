@@ -223,3 +223,62 @@ fn sweeps_commit_first_five_hundred_and_rollback_a_later_failure() {
             .unwrap()
     );
 }
+
+#[test]
+fn lifecycle_decode_uses_local_names_and_ignores_directives_without_resolving_entities() {
+    let doc = config(RULE);
+    for valid in [
+        format!("<!DOCTYPE LifecycleConfiguration>{doc}"),
+        format!("<!DOCTYPE LifecycleConfiguration SYSTEM 'urn:ignored'>{doc}"),
+        format!("<!DOCTYPE LifecycleConfiguration [<!ENTITY ignored '>'>]>{doc}"),
+        doc.replace("Rule>", "s3:Rule>"),
+        doc.replace("LifecycleConfiguration", "s3:LifecycleConfiguration"),
+        doc.replace("<Rule>", "<Rule xmlns='other' s3:attr='>'>"),
+        doc.replace("logs/", "<![CDATA[logs/]]>"),
+        doc.replace("Enabled", "En<!ignored>abled"),
+    ] {
+        let entries = document::parse(valid.as_bytes()).unwrap();
+        assert_eq!(
+            document::render(&entries).body(),
+            format!("{}{doc}", xml::HEADER).as_bytes()
+        );
+    }
+    for invalid in [
+        format!("<!DOCTYPE LifecycleConfiguration {doc}"),
+        format!("{doc}<!ignored>"),
+        doc.replace("<Rule>", "<s3:Rule>"),
+        doc.replace("<Rule>", "<Rule attr='&missing;'>"),
+        format!(
+            "<!DOCTYPE LifecycleConfiguration [<!ENTITY name 'logs'>]>{}",
+            doc.replace("logs/", "&name;/")
+        ),
+    ] {
+        assert!(document::parse(invalid.as_bytes()).is_none());
+    }
+}
+
+#[test]
+fn shutdown_releases_database_after_a_committed_batch() {
+    let host = Fixture(10 * 86_400_000, AtomicU64::new(1));
+    let db = crate::schema::test_db().unwrap();
+    db.execute_batch("INSERT INTO buckets VALUES('example','us-east-1','');
+        WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<501)
+        INSERT INTO objects SELECT 'example',printf('logs/%04d',i),'','','1970-01-01T00:00:00Z',x'' FROM n;").unwrap();
+    let rules = decode(&host, &request("PUT", &config(RULE))).unwrap();
+    db.execute(
+        "INSERT INTO aws_s3_config(bucket,status,lifecycle) VALUES('example','',?)",
+        [rules],
+    )
+    .unwrap();
+    let state = std::sync::Mutex::new(db);
+    let count = || {
+        let db = state.try_lock().expect("database released between batches");
+        assert!(db.is_autocommit());
+        db.query_row("SELECT count(*) FROM objects", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    expire_until(&state, &host, || count() == 1).unwrap();
+    assert_eq!(count(), 1);
+    expire_until(&state, &host, || false).unwrap();
+    assert_eq!(count(), 0);
+}

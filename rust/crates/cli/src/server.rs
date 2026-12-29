@@ -231,10 +231,6 @@ pub async fn run(opts: Options) -> Result<()> {
         .map_err(anyhow::Error::msg)?,
     );
     let stop = shutdown()?;
-    sim.expire_objects();
-    let period = Duration::from_secs(60);
-    let mut lifecycle = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-    lifecycle.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -258,14 +254,14 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
-    let (close, _) = tokio::sync::watch::channel(false);
-    loop {
+    let (close, closing) = tokio::sync::watch::channel(false);
+    let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
+    let result = loop {
         tokio::select! {
-            result=&mut stop=>{result?;break}
-            _=lifecycle.tick()=>sim.expire_objects(),
+            result=&mut stop=>break result,
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
-                let (socket,peer)=socket?;
+                let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let sim=sim.clone();
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
@@ -280,7 +276,7 @@ pub async fn run(opts: Options) -> Result<()> {
                 });
             }
         }
-    }
+    };
     drop(listener);
     close.send_replace(true);
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
@@ -288,8 +284,31 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    lifecycle.await??;
+    result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+// The first tick is immediate. Wait for each blocking sweep to finish before
+// accepting another tick so that two sweeps can never overlap.
+async fn lifecycle_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(60));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            biased;
+            _ = closing.changed() => return Ok(()),
+            _ = timer.tick() => {
+                let sim = sim.clone();
+                let stop = closing.clone();
+                tokio::task::spawn_blocking(move || sim.expire_until(|| *stop.borrow())).await?;
+            }
+        }
+    }
 }
 
 // TCP service aliases follow the host services file, with IANA defaults for

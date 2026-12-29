@@ -59,7 +59,7 @@ pub(super) fn parse(body: &[u8]) -> Option<Vec<Rule>> {
     let source = xml::content(source.trim_start_matches('\u{feff}'))?;
     // Decode scans for the first element. After that element only whitespace
     // character data is accepted, even a trailing comment is invalid.
-    let wrapped = format!("<input>{source}</input>");
+    let wrapped = super::lexical::wrap(source)?;
     let doc = Document::parse(&wrapped).ok()?;
     let root = doc.root_element().first_element_child()?;
     if root.tag_name().name() != "LifecycleConfiguration"

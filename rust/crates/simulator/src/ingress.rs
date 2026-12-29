@@ -215,11 +215,14 @@ impl<H: Host> Simulator<H> {
 
     #[cfg(feature = "aws")]
     pub fn expire_objects(&self) {
-        let Ok(mut db) = self._state.lock() else {
-            self.host.log("S3 lifecycle state unavailable");
-            return;
-        };
-        if tenka_sim_aws::buckets::lifecycle::expire_objects(&mut db, &self.host).is_err() {
+        self.expire_until(|| false);
+    }
+
+    #[cfg(feature = "aws")]
+    pub fn expire_until(&self, stopping: impl Fn() -> bool) {
+        if tenka_sim_aws::buckets::lifecycle::expire_until(&self._state, &self.host, stopping)
+            .is_err()
+        {
             self.host.log("S3 lifecycle expiration failed");
         }
     }

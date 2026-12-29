@@ -1,5 +1,6 @@
 use super::{Connection, Failure, Host, internal, read, rules, versions};
 use rusqlite::{OptionalExtension, TransactionBehavior};
+use std::{borrow::BorrowMut, sync::Mutex};
 use time::Date;
 
 // Saved UTC timestamps sort lexically to the second. A cutoff before year
@@ -72,8 +73,22 @@ fn batch(db: &mut Connection, host: &dyn Host, bucket: &str, now: i64) -> Result
 /// Run once at startup and every minute. Each batch re-reads the policy in
 /// its transaction. A failed bucket does not prevent other buckets expiring.
 pub fn expire_objects(db: &mut Connection, host: &dyn Host) -> Result<(), Failure> {
+    expire_until(&Mutex::new(db), host, || false)
+}
+
+/// Release the simulator's shared database between transactions. Stop only at
+/// transaction boundaries, so shutdown never exposes a partial batch.
+pub fn expire_until<C: BorrowMut<Connection>>(
+    state: &Mutex<C>,
+    host: &dyn Host,
+    stopping: impl Fn() -> bool,
+) -> Result<(), Failure> {
+    if stopping() {
+        return Ok(());
+    }
     let now = host.unix_millis();
-    let buckets = db
+    let buckets = (*state.lock().map_err(|_| internal())?)
+        .borrow_mut()
         .prepare("SELECT bucket FROM aws_s3_config WHERE lifecycle IS NOT NULL ORDER BY bucket")
         .map_err(|_| internal())?
         .query_map([], |r| r.get::<_, String>(0))
@@ -83,7 +98,14 @@ pub fn expire_objects(db: &mut Connection, host: &dyn Host) -> Result<(), Failur
     let mut result = Ok(());
     for bucket in buckets {
         loop {
-            match batch(db, host, &bucket, now) {
+            if stopping() {
+                return result;
+            }
+            let outcome = {
+                let mut db = state.lock().map_err(|_| internal())?;
+                batch((*db).borrow_mut(), host, &bucket, now)
+            };
+            match outcome {
                 Ok(0) => break,
                 Ok(_) => continue,
                 Err(e) => {
