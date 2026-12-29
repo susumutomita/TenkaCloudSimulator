@@ -29,6 +29,7 @@ tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 time = { workspace = true, features = ["formatting","macros"] }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 [build-dependencies]
 serde_json.workspace = true
 

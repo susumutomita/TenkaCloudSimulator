@@ -20,7 +20,7 @@ const ROOT: &str = "PublicAccessBlockConfiguration";
 const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 #[derive(Default)]
-struct Settings([bool; 4]);
+pub(crate) struct Settings(pub(crate) [bool; 4]);
 
 // The persisted JSON follows Go's struct field order. The CloudTrail record
 // uses a sorted JSON object instead, built from the very same settings.

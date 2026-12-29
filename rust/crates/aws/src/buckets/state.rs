@@ -14,7 +14,7 @@ pub(super) fn list(db: &Connection, host: &dyn Host) -> Result<Vec<Bucket>, Fail
 
 // The generic store does not own aws_s3_config. Insert both rows atomically
 // using its duplicate and capacity rules, including their evaluation order.
-pub(super) fn create(
+pub(crate) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
     name: &str,
@@ -45,7 +45,7 @@ pub(super) fn create(
     Ok(())
 }
 
-pub(super) fn delete(tx: &Transaction<'_>, name: &str) -> Result<(), Failure> {
+pub(crate) fn delete(tx: &Transaction<'_>, name: &str) -> Result<(), Failure> {
     let bucket = tx
         .query_row("SELECT 1 FROM buckets WHERE name=?", [name], |_| Ok(()))
         .optional()

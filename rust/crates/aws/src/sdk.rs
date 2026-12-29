@@ -160,7 +160,7 @@ impl Authority {
     }
 }
 
-fn digest_text(value: &[u8]) -> String {
+pub(crate) fn digest_text(value: &[u8]) -> String {
     let mut text = String::with_capacity(64);
     for byte in Sha256::digest(value) {
         write!(&mut text, "{byte:02x}").expect("write to string");

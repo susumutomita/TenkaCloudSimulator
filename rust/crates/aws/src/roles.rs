@@ -17,7 +17,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 mod users;
-mod xml;
+pub(crate) mod xml;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Error {

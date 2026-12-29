@@ -24,6 +24,8 @@ pub mod startup;
 #[cfg(feature = "aws")]
 pub mod buckets;
 #[cfg(feature = "aws")]
+pub mod cfn;
+#[cfg(feature = "aws")]
 pub mod documents;
 #[cfg(feature = "aws")]
 pub mod identity;

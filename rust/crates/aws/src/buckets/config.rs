@@ -33,7 +33,11 @@ fn read_tags(tx: &Transaction<'_>, bucket: &str) -> Result<Reply, Failure> {
     Ok(document::tagging(saved::decode(&raw)?))
 }
 
-fn write_tags(tx: &Transaction<'_>, bucket: &str, mut tags: Vec<Tag>) -> Result<(), Failure> {
+pub(crate) fn write_tags(
+    tx: &Transaction<'_>,
+    bucket: &str,
+    mut tags: Vec<Tag>,
+) -> Result<(), Failure> {
     rules::validate(&tags)?;
     exists(tx, bucket)?;
     if tags.is_empty() {

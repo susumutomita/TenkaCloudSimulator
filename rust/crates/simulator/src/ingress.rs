@@ -488,6 +488,21 @@ impl<H: Host> Simulator<H> {
                         .flatten()
                     {
                         reply
+                    } else if let Some(reply) = actor
+                        .console_scope
+                        .is_none()
+                        .then(|| {
+                            tenka_sim_aws::cfn::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                !actor.is_operator(),
+                                &request,
+                            )
+                        })
+                        .flatten()
+                    {
+                        reply
                     } else if request
                         .headers()
                         .get("x-amz-target")

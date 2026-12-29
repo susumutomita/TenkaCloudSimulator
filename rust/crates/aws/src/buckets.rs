@@ -2,14 +2,14 @@
 //! Object and configuration subresources are dispatched separately.
 mod attributes;
 mod batch;
-mod config;
+pub(crate) mod config;
 mod copy;
 pub mod lifecycle;
 mod listing;
 mod multipart;
 mod objects;
-mod public_access;
-mod state;
+pub(crate) mod public_access;
+pub(crate) mod state;
 #[cfg(test)]
 mod tests;
 mod versioning;
