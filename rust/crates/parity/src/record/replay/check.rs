@@ -82,6 +82,7 @@ pub(super) struct Check<'a> {
     pub sdk: &'a mut Sdk,
     pub report: Report,
     pub fault: bool,
+    pub sqs: super::sqs::Tracker,
     ids: Pairs,
     simpledb_ids: Pairs,
     initiated: Pairs,
@@ -135,6 +136,7 @@ impl<'a> Check<'a> {
             sdk,
             report: Report::default(),
             fault: false,
+            sqs: Default::default(),
             ids: Pairs::default(),
             simpledb_ids: Pairs::default(),
             initiated: Pairs::default(),
@@ -609,6 +611,21 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if op.starts_with("sqs:") && e.status == 200 && reply.status == 200 {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SQS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SQS Date")?;
+            let body = self.sqs.compare(op, e, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SQS generated fields", &path);
+            }
+            return Ok(());
+        }
         if op.starts_with("simpledb:") {
             if self.clock.dates.len() != dates_before + 1 {
                 self.diff(&format!("{ctx}/headers/date"));

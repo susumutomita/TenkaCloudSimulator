@@ -103,7 +103,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
+            "sqs" | "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -179,6 +179,12 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             })
             .context("unregistered list request")?;
         return Ok(format!("{}:{}", route.service, route.operation));
+    }
+    if service == "sqs" {
+        ensure!(
+            method == "POST" && path == "/" && target.starts_with("AmazonSQS."),
+            "unsupported SQS route"
+        );
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
@@ -256,6 +262,9 @@ fn body(e: &Exchange, op: &str, check: &mut Check, host: &str) -> Result<Vec<u8>
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
     };
+    if op.starts_with("sqs:") {
+        body = check.sqs.rebind(&body);
+    }
     if op.starts_with("simpledb:") {
         let value = check
             .sdk
@@ -393,6 +402,11 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     } else {
         None
     };
+    let batch = if op == "sqs:DeleteMessageBatch" {
+        check.sqs.inject(&server.db, &body)?
+    } else {
+        None
+    };
     let mut conn = TcpStream::connect_timeout(
         &([127, 0, 0, 1], server.port).into(),
         Duration::from_secs(5),
@@ -403,6 +417,9 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     let data = read_response(conn, &e.method)?;
     if let Some(db) = db {
         db.execute_batch("DROP TRIGGER ssm_batch_fixture_abort")?;
+    }
+    if let Some(batch) = batch {
+        batch.verify()?
     }
     http::reply(&e.method, &data)
 }

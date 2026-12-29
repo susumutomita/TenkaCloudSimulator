@@ -5,6 +5,7 @@ mod fixture;
 mod iam;
 mod models;
 mod request;
+mod sqs;
 mod state;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -456,6 +457,17 @@ pub(crate) fn compare(
                     ],
                 ));
             } else if service != "sts" {
+                if service == "sqs" {
+                    fixtures.push((
+                        "sqs",
+                        vec![
+                            OsString::from("python3"),
+                            "-I".into(),
+                            "-c".into(),
+                            include_str!("sqs.py").into(),
+                        ],
+                    ));
+                }
                 lists.push(service.clone());
             }
             continue;

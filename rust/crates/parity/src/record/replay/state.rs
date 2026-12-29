@@ -88,7 +88,12 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         }
         for (row, (a, b)) in a.rows.into_iter().zip(b.rows).enumerate() {
             check.report.state_rows += 1;
+            let linked = check.sqs.row(&t.table, &t.columns, &a, &b)?;
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
+                if linked.contains(&name.as_str()) {
+                    check.note("SQS linked value", &format!("{path}/{row}/{name}"));
+                    continue;
+                }
                 if x != y {
                     cell(check, &t.table, name, &format!("{path}/{row}/{name}"), x, y)?
                 }
