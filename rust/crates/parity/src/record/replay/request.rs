@@ -115,6 +115,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
                 | "monitoring"
                 | "logs"
                 | "autoscaling-plans"
+                | "apigateway"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -234,6 +235,13 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                 "unsupported monitoring operation"
             );
             return Ok(format!("{service}:{action}"));
+        }
+        "apigateway" => {
+            ensure!(
+                query.is_empty() && target.is_empty(),
+                "unexpected REST parameters"
+            );
+            super::gateway::operation(method, path)?
         }
         "elasticloadbalancing" | "ec2" => {
             ensure!(

@@ -3,6 +3,7 @@
 mod changes;
 mod ec2;
 mod monitoring;
+mod rest;
 mod routing;
 mod ssm;
 use std::collections::BTreeMap;
@@ -89,6 +90,7 @@ pub(super) struct Check<'a> {
     pub fault: bool,
     pub(super) ssm: Option<ssm::Tracker>,
     ids: Pairs,
+    rest: rest::Rest,
     initiated: Pairs,
     masks: Pairs,
     pub(super) ec2: ec2::Storage,
@@ -139,6 +141,7 @@ impl<'a> Check<'a> {
             fault: false,
             ssm: None,
             ids: Pairs::default(),
+            rest: rest::Rest::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
             ec2: ec2::Storage::default(),
@@ -571,6 +574,11 @@ impl<'a> Check<'a> {
         let actual = plain(&policy.clean(actual)?)?;
         if reply.status == e.status && self.ssm.is_some() && op.starts_with("ssm:") {
             return self.ssm_response(&path, op, e, &expected, &actual);
+        }
+        if reply.status == e.status
+            && let Some(action) = op.strip_prefix("apigateway:")
+        {
+            return self.rest_reply(action, reply.status, &path, &expected, &actual);
         }
         if reply.status == e.status
             && (op.starts_with("ec2:") || op.starts_with("elasticloadbalancing:"))

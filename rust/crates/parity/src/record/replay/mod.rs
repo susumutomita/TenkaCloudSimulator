@@ -2,6 +2,7 @@
 //! supplies an executable, an output filename, an SQL statement or a destination.
 mod check;
 mod fixture;
+mod gateway;
 mod iam;
 mod models;
 mod request;
@@ -449,6 +450,21 @@ pub(crate) fn compare(
     let mut modeled = Vec::new();
     let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
+    if unit == Some("S2-11") {
+        ensure!(
+            services == ["apigateway"],
+            "unexpected S2-11 service selection"
+        );
+        fixtures.push((
+            "apigateway",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("apigateway.py").into(),
+            ],
+        ));
+    }
     if unit == Some("S2-12") {
         ensure!(services == ["ec2"], "unexpected S2-12 service selection");
         for (name, kind) in [("ec2_network", "network"), ("ec2_block", "block")] {
@@ -501,7 +517,7 @@ pub(crate) fn compare(
         ));
     }
     for service in services {
-        if matches!(unit, Some("S2-06" | "S2-12" | "S2-13")) {
+        if matches!(unit, Some("S2-06" | "S2-11" | "S2-12" | "S2-13")) {
             continue;
         }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
@@ -601,6 +617,9 @@ pub(crate) fn compare(
         ensure!(output.success(), "recording {suite} failed ({output})");
         if suite == "monitoring" {
             verify_monitoring(&read(&records)?, services)?;
+        }
+        if suite == "apigateway" {
+            gateway::verify(&read(&records)?)?;
         }
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?

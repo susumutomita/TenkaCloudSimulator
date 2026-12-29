@@ -113,6 +113,10 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         }
         for (row, (a, b)) in a.rows.into_iter().zip(b.rows).enumerate() {
             check.report.state_rows += 1;
+            if t.table.starts_with("aws_apigateway_") {
+                check.rest_row(&t.table, &t.columns, &format!("{path}/{row}"), &a, &b)?;
+                continue;
+            }
             if matches!(
                 t.table.as_str(),
                 "aws_ec2_network_acl_replay" | "aws_ec2_native_route_table_replay"
