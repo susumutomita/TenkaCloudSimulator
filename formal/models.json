@@ -591,7 +591,10 @@
         "rust/crates/rules/src/store.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -854,7 +857,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -1367,7 +1373,8 @@
         "internal/gcp/storage/resumable.go",
         "internal/gcp/storage/storage_test.go",
         "rust/crates/gcp/src/schema.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -1488,7 +1495,8 @@
         "internal/azure/blob/listing_xml.go",
         "internal/azure/blob/listing_xml_test.go",
         "rust/crates/azure/src/schema.rs",
-        "rust/crates/azure/src/lib.rs"
+        "rust/crates/azure/src/lib.rs",
+        "rust/crates/rules/src/azure.rs"
       ],
       "mutants": [
         {
@@ -1650,7 +1658,11 @@
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/aws/src/keys.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -1871,7 +1883,9 @@
         "rust/crates/sakura/src/lib.rs",
         "rust/crates/entra/src/lib.rs",
         "rust/crates/partners/src/lib.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/simulator/src/registry.rs",
+        "rust/crates/rules/src/registry.rs"
       ],
       "mutants": [
         {
@@ -2226,7 +2240,9 @@
         "internal/aws/lambda_cloudformation.go",
         "internal/aws/lambda_logs.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -2362,7 +2378,9 @@
         "internal/aws/ssm.go",
         "internal/server/server.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -3237,7 +3255,8 @@
         "internal/server/server.go",
         "rust/crates/aws/src/iam.rs",
         "rust/crates/aws/build.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws/iam.rs"
       ],
       "mutants": [
         {
@@ -3880,7 +3899,10 @@
         "rust/crates/partners/src/schema.rs",
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -4214,7 +4236,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -7257,7 +7282,11 @@
         "rust/crates/web/src/reference/aws/descriptors.rs",
         "rust/crates/web/src/reference/gcp/descriptors.rs",
         "rust/crates/web/src/reference/azure/descriptors/types.rs",
-        "rust/crates/web/src/reference/azure/descriptors.rs"
+        "rust/crates/web/src/reference/azure/descriptors.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/rules/src/azure.rs"
       ],
       "mutants": [
         {
@@ -10305,7 +10334,8 @@
         "internal/aws/s3_cloudformation.go",
         "rust/crates/aws/src/iam.rs",
         "rust/crates/aws/build.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws/iam.rs"
       ],
       "mutants": [
         {
@@ -17465,7 +17495,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18954,7 +18987,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -19385,7 +19421,8 @@
         "tools/gcpmodels/appengine.py",
         "internal/gcp/appengine/internal.go",
         "rust/crates/gcp/src/schema.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -19699,7 +19736,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -21597,7 +21637,8 @@
         "internal/gcp/dns/records.go",
         "internal/gcp/dns/store.go",
         "rust/crates/gcp/src/schema.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -21780,7 +21821,10 @@
         "rust/crates/partners/src/schema.rs",
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -22084,7 +22128,8 @@
         "internal/azure/blob/read_time_condition_test.go",
         "internal/azure/blob/read_time_range_checksum_test.go",
         "rust/crates/azure/src/schema.rs",
-        "rust/crates/azure/src/lib.rs"
+        "rust/crates/azure/src/lib.rs",
+        "rust/crates/rules/src/azure.rs"
       ],
       "mutants": [
         {
@@ -22346,7 +22391,8 @@
         "internal/server/cloud_storage.go",
         "internal/server/azure_queue_test.go",
         "rust/crates/azure/src/schema.rs",
-        "rust/crates/azure/src/lib.rs"
+        "rust/crates/azure/src/lib.rs",
+        "rust/crates/rules/src/azure.rs"
       ],
       "mutants": [
         {
@@ -23169,7 +23215,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -23483,7 +23532,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -25406,7 +25458,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -26465,7 +26520,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -29581,7 +29639,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -32017,7 +32078,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -32272,7 +32336,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -32643,7 +32710,10 @@
         "rust/crates/aws/src/lib.rs",
         "rust/check-rules.py",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/rules/src/store.rs"
+        "rust/crates/rules/src/store.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -33255,7 +33325,8 @@
         "internal/server/cloud_storage.go",
         "internal/gcp/internal/jsonwire/unicode.go",
         "rust/crates/gcp/src/schema.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -35471,7 +35542,9 @@
         "internal/aws/sts_signature.go",
         "internal/server/access_sdk.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -35754,7 +35827,9 @@
         "internal/aws/kms_store.go",
         "internal/aws/kms_types.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -40136,7 +40211,9 @@
         "internal/aws/cloudwatch_metrics_gateway.go",
         "internal/server/server.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -40967,7 +41044,9 @@
         "internal/aws/kinesisvideo/ebml.go",
         "internal/aws/kinesisvideo/fragment.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -44909,7 +44988,9 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -45734,7 +45815,10 @@
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/web/src/reference/aws/descriptors.rs"
+        "rust/crates/web/src/reference/aws/descriptors.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -46313,7 +46397,9 @@
         "rust/crates/aws/src/lib.rs",
         "rust/check-rules.py",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/rules/src/store.rs"
+        "rust/crates/rules/src/store.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -46800,7 +46886,9 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/cloud-map-instances.jsx",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -47394,7 +47482,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -47609,7 +47700,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -47796,7 +47889,9 @@
         "internal/aws/catalog/openapi.go",
         "internal/aws/organizations/recovery_test.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -48018,7 +48113,12 @@
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -48194,7 +48294,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -48574,7 +48677,9 @@
         "rust/crates/web/src/reference/aws/rest.rs",
         "rust/crates/web/src/reference/aws/rest/media.rs",
         "rust/crates/web/src/reference/aws/rest/responses.rs",
-        "rust/crates/web/src/reference/aws/shape.rs"
+        "rust/crates/web/src/reference/aws/shape.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -48852,7 +48957,9 @@
         "rust/crates/web/src/reference/aws/rest.rs",
         "rust/crates/web/src/reference/aws/rest/media.rs",
         "rust/crates/web/src/reference/aws/rest/responses.rs",
-        "rust/crates/web/src/reference/aws/shape.rs"
+        "rust/crates/web/src/reference/aws/shape.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -49243,7 +49350,9 @@
         "internal/aws/application_scaling_store.go",
         "internal/aws/application_scaling_worker.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -49477,7 +49586,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -49779,7 +49891,8 @@
         "internal/server/gcp_error_reporting.go",
         "internal/server/server.go",
         "rust/crates/gcp/src/schema.rs",
-        "rust/crates/gcp/src/lib.rs"
+        "rust/crates/gcp/src/lib.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -50242,7 +50355,9 @@
         "internal/aws/catalog/services_ops.go",
         "internal/aws/organizations/store.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -51123,7 +51238,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -54279,7 +54396,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -54564,7 +54683,9 @@
         "internal/aws/catalog/openapi.go",
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/web/src/reference/aws/descriptors.rs"
+        "rust/crates/web/src/reference/aws/descriptors.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -56257,7 +56378,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -57938,7 +58062,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -58763,7 +58889,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -58899,7 +59028,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -59027,7 +59159,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -59261,7 +59396,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -59957,7 +60095,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -60397,7 +60538,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -61620,7 +61764,10 @@
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/aws/src/keys.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -61806,7 +61953,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -62243,7 +62393,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -63022,7 +63175,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -64443,7 +64599,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -66585,7 +66743,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -66809,7 +66970,9 @@
         "formal/MemoryDBClusterACL.tla",
         "formal/MemoryDBClusterACL.cfg",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -67772,7 +67935,9 @@
         "formal/FISExperimentFault.tla",
         "formal/FISExperimentFault.cfg",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -68926,7 +69091,9 @@
         "formal/CodeGuruProfilerAggregates.tla",
         "formal/CodeGuruProfilerAggregates.cfg",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -76236,7 +76403,9 @@
         "tools/console/src/sitewise-assets.mjs",
         "tools/console/test/sitewise-assets.test.mjs",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -77861,7 +78030,10 @@
         "rust/crates/hybrid/src/universe.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -78311,7 +78483,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -78575,7 +78750,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -78864,7 +79042,8 @@
         "rust/crates/gcp/src/lib.rs",
         "rust/crates/web/build/gcp.rs",
         "rust/crates/web/src/reference/gcp.rs",
-        "rust/crates/web/src/reference/gcp/descriptors.rs"
+        "rust/crates/web/src/reference/gcp/descriptors.rs",
+        "rust/crates/rules/src/gcp.rs"
       ],
       "mutants": [
         {
@@ -79241,7 +79420,12 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/keys.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/web/src/reference/aws/descriptors.rs"
+        "rust/crates/web/src/reference/aws/descriptors.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -80051,7 +80235,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -80317,7 +80504,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -80544,7 +80734,12 @@
         "rust/crates/partners/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/aws/src/keys.rs"
+        "rust/crates/aws/src/keys.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -81432,7 +81627,9 @@
         "tools/console/src/devops-investigations.mjs",
         "test/e2e/devops_investigations.py",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs"
       ],
       "mutants": [
         {
@@ -82425,7 +82622,10 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {
@@ -82951,7 +83151,12 @@
         "rust/crates/web/build/partners.rs",
         "rust/crates/web/src/reference/partners.rs",
         "rust/crates/web/src/reference/partners/rosa.rs",
-        "rust/crates/web/src/reference/partners/vmware.rs"
+        "rust/crates/web/src/reference/partners/vmware.rs",
+        "rust/crates/rules/src/scope.rs",
+        "rust/crates/rules/src/aws.rs",
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/startup.rs",
+        "rust/crates/cli/src/startup/validation.rs"
       ],
       "mutants": [
         {

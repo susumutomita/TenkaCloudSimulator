@@ -63,6 +63,7 @@ pub enum Rejection {
 }
 
 pub struct Admission<'a> {
+    pub remote: bool,
     pub hostname: &'a str,
     pub userinfo: bool,
     pub same_origin: bool,
@@ -74,13 +75,40 @@ pub struct Admission<'a> {
     pub cross_site: bool,
 }
 
+/// Development mode runs only the inner server's origin and site checks.
+/// A present but malformed origin is distinct from an omitted header.
+pub enum Origin<'a> {
+    Missing,
+    Invalid,
+    Parsed { scheme: &'a str, authority: &'a str },
+}
+
+pub fn admit_development(
+    host: &str,
+    origin: Origin<'_>,
+    cross_site: bool,
+) -> Result<(), &'static str> {
+    match origin {
+        Origin::Missing => {}
+        Origin::Parsed {
+            scheme: "http" | "https",
+            authority,
+        } if authority == host => {}
+        _ => return Err("Cross-origin requests are not allowed"),
+    }
+    if cross_site {
+        return Err("Cross-site requests are not allowed");
+    }
+    Ok(())
+}
+
 pub fn admit(r: &Admission<'_>) -> Result<(), Rejection> {
     if r.userinfo
         || (r.hostname != "localhost"
             && !r
                 .hostname
                 .parse::<core::net::IpAddr>()
-                .is_ok_and(|ip| ip.to_canonical().is_loopback()))
+                .is_ok_and(|ip| r.remote || ip.to_canonical().is_loopback()))
     {
         return Err(Rejection::Host);
     }
@@ -123,6 +151,7 @@ mod tests {
     #[test]
     fn admission_rejects_in_order_before_navigation_exception() {
         let mut r = Admission {
+            remote: false,
             hostname: "example.com",
             userinfo: false,
             same_origin: false,
@@ -133,6 +162,12 @@ mod tests {
             document_navigation: true,
             cross_site: true,
         };
+        assert_eq!(admit(&r), Err(Rejection::Host));
+        r.remote = true;
+        assert_eq!(admit(&r), Err(Rejection::Host));
+        r.hostname = "192.0.2.1";
+        assert_eq!(admit(&r), Err(Rejection::Origin));
+        r.remote = false;
         assert_eq!(admit(&r), Err(Rejection::Host));
         r.hostname = "::1";
         assert_eq!(admit(&r), Err(Rejection::Origin));

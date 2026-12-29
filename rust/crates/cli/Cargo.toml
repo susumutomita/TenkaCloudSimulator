@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync"] }
 hyper = { version = "1", features = ["server", "http1"] }

@@ -1300,6 +1300,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tenka-sim-core",
+ "tenka-sim-rules",
  "time",
 ]
 
@@ -1324,6 +1325,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tenka-sim-core",
+ "tenka-sim-rules",
 ]
 
 [[package]]
@@ -1398,6 +1400,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tenka-sim-core",
+ "tenka-sim-rules",
 ]
 
 [[package]]
@@ -1414,6 +1417,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tenka-sim-core",
+ "tenka-sim-rules",
 ]
 
 [[package]]
@@ -1445,6 +1449,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tenka-sim-core",
+ "tenka-sim-rules",
 ]
 
 [[package]]
@@ -1515,6 +1520,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "tenka-sim-rules",
  "tenka-simulator",
  "tokio",
 ]

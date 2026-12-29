@@ -105,36 +105,62 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
-    let address = opts
-        .get("listen")
-        .unwrap()
-        .parse::<std::net::SocketAddr>()?;
+    let address = opts.get("listen").unwrap();
+    let remote = opts.get("allow-remote") == Some("true");
+    let development = opts.get("unsafe-no-auth") == Some("true");
+    let name = tenkacloud_simulator::startup::listen_host(address)?;
+    let numeric = name.parse::<std::net::IpAddr>();
+    let port = address.rsplit_once(':').expect("validated listener").1;
     ensure!(
-        address.ip().to_canonical().is_loopback(),
+        remote
+            || numeric
+                .as_ref()
+                .is_ok_and(|addr| addr.to_canonical().is_loopback()),
         "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
     );
-    let listener = TcpListener::bind(address).await?;
+    let port = tcp_port(port)?;
+    let listener = match numeric {
+        Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
+        Err(_) if name.is_empty() => {
+            TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, port)).await?
+        }
+        Err(_) => TcpListener::bind((name, port)).await?,
+    };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let path = opts.get("token-file").unwrap();
-    let token = operator_token(Path::new(path), &host)?;
-    let sim = Arc::new(Simulator::new(host, &token, state).map_err(anyhow::Error::msg)?);
+    let token = if development {
+        None
+    } else {
+        Some(operator_token(Path::new(path), &host)?)
+    };
+    let sim = Arc::new(
+        match &token {
+            Some(value) => {
+                Simulator::new(host, value, state).and_then(|sim| sim.with_remote_host(remote))
+            }
+            None => Simulator::development(host, addr, state),
+        }
+        .map_err(anyhow::Error::msg)?,
+    );
     let stop = shutdown()?;
     {
         let mut out = std::io::stdout().lock();
-        writeln!(
-            out,
-            "Operator token file: {path} (never share with participants)"
-        )?;
-        if opts.get("show-token") == Some("true")
-            && std::env::var_os("CI").is_none()
-            && out.is_terminal()
-        {
-            writeln!(out, "Operator access token: {token}")?;
-        } else {
-            writeln!(out, "Sign in using the operator token saved in that file.")?;
+        if let Some(token) = token {
+            writeln!(
+                out,
+                "Operator token file: {path} (never share with participants)"
+            )?;
+            if opts.get("show-token") == Some("true")
+                && std::env::var_os("CI").is_none()
+                && out.is_terminal()
+            {
+                writeln!(out, "Operator access token: {token}")?;
+            } else {
+                writeln!(out, "Sign in using the operator token saved in that file.")?;
+            }
         }
         writeln!(
             out,
@@ -174,4 +200,75 @@ pub async fn run(opts: Options) -> Result<()> {
     workers.shutdown().await;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+// TCP service aliases follow the host services file, with IANA defaults for
+// minimal images. Resolve only the port here, never a host before admission.
+#[expect(clippy::disallowed_methods, reason = "native TCP service name lookup")]
+fn tcp_port(service: &str) -> Result<u16> {
+    let digits = service.strip_prefix(['+', '-']).unwrap_or(service);
+    if digits.is_empty() {
+        return Ok(0);
+    }
+    if digits.bytes().all(|b| b.is_ascii_digit()) {
+        return service
+            .parse::<i64>()
+            .ok()
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(|| anyhow::anyhow!("listen tcp: address {service}: invalid port"));
+    }
+    let name = service.to_ascii_lowercase();
+    if let Ok(data) = std::fs::read_to_string("/etc/services") {
+        for line in data.lines() {
+            let mut fields = line
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_ascii_whitespace();
+            let Some(primary) = fields.next() else {
+                continue;
+            };
+            let Some(number) = fields.next().and_then(|s| s.strip_suffix("/tcp")) else {
+                continue;
+            };
+            if (primary == name || fields.any(|alias| alias == name))
+                && let Ok(port) = number.parse()
+            {
+                return Ok(port);
+            }
+        }
+    }
+    Ok(match name.as_str() {
+        "ftp" => 21,
+        "ssh" => 22,
+        "telnet" => 23,
+        "smtp" => 25,
+        "gopher" => 70,
+        "http" => 80,
+        "pop3" => 110,
+        "imap2" => 143,
+        "imap3" => 220,
+        "https" => 443,
+        "submissions" => 465,
+        "ftps" => 990,
+        "imaps" => 993,
+        "pop3s" => 995,
+        _ => anyhow::bail!("listen tcp: lookup tcp/{service}: unknown port"),
+    })
+}
+
+#[test]
+fn tcp_service_names_and_bounds() {
+    for (port, expected) in [
+        ("", 0),
+        ("-0", 0),
+        ("65535", 65535),
+        ("http", 80),
+        ("HTTPS", 443),
+    ] {
+        assert_eq!(tcp_port(port).unwrap(), expected);
+    }
+    for port in ["65536", "-1", "unknown-simulator-service"] {
+        assert!(tcp_port(port).is_err());
+    }
 }

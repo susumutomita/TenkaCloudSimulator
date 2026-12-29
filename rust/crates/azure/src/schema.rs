@@ -4,11 +4,17 @@ use rusqlite::{OptionalExtension, Transaction};
 use tenka_sim_core::Host;
 use tenka_sim_core::schema::Result;
 
-const ENV: &str = "local";
-const ACCOUNT: &str = "tenkacloudlocal";
-const OWNER: &str = "simulator-admin";
-const SUBSCRIPTION: &str = "00000000-0000-4000-8000-000000000001";
-const TENANT: &str = "00000000-0000-4000-8000-000000000000";
+use tenka_sim_rules::azure::{
+    self as rules, ACCOUNT, Binding, ENV, OWNER, SUBSCRIPTION, StorageScope, TENANT,
+};
+
+fn storage_scope(row: &rusqlite::Row<'_>) -> rusqlite::Result<StorageScope> {
+    Ok(StorageScope {
+        account: row.get(0)?,
+        environment: row.get(1)?,
+        owner: row.get(2)?,
+    })
+}
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     let dangling: bool = tx.query_row(
@@ -17,82 +23,67 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
          OR EXISTS(SELECT 1 FROM azure_blob_objects b WHERE NOT EXISTS(
             SELECT 1 FROM azure_blob_containers c WHERE c.environment=b.environment AND c.account=b.account AND c.name=b.container))",
         [], |row| row.get(0))?;
-    if dangling {
-        return Err("orphan Azure account/container state preserved; no automatic adoption".into());
-    }
-    let matches: Option<bool> = tx.query_row(
-        "SELECT owner=? AND length(CAST(cursor_key AS BLOB))=32 FROM azure_blob_accounts WHERE environment=? AND account=?",
-        [OWNER, ENV, ACCOUNT], |row| row.get(0)).optional()?;
-    match matches {
-        Some(false) => {
-            return Err(
-                "Azure account ownership or cursor secret drift; preserved for explicit repair"
-                    .into(),
-            );
+    rules::parents(dangling)?;
+    let saved:Option<(String,i64)>=tx.query_row(
+        "SELECT owner,length(CAST(cursor_key AS BLOB)) FROM azure_blob_accounts WHERE environment=? AND account=?",
+        [ENV,ACCOUNT], |row|Ok((row.get(0)?,row.get(1)?))).optional()?;
+    if rules::account(saved.as_ref().map(|(owner, size)| (owner.as_str(), *size)))?
+        == Binding::Create
+    {
+        let count = tx.query_row("SELECT count(*) FROM azure_blob_accounts", [], |row| {
+            row.get(0)
+        })?;
+        rules::capacity(count)?;
+        let mut key = [0; rules::CURSOR_BYTES];
+        host.random(&mut key)?;
+        if tx.execute(
+            "INSERT INTO azure_blob_accounts VALUES(?,?,?,?)",
+            rusqlite::params![ENV, ACCOUNT, OWNER, key],
+        )? != 1
+        {
+            return Err("Azure account insert failed".into());
         }
-        None => {
-            if tx.query_row("SELECT count(*) FROM azure_blob_accounts", [], |r| {
-                r.get::<_, i64>(0)
-            })? >= 1000
-            {
-                return Err("local Azure account fixture limit reached".into());
-            }
-            let mut key = [0; 32];
-            host.random(&mut key)?;
-            if tx.execute(
-                "INSERT INTO azure_blob_accounts VALUES(?,?,?,?)",
-                rusqlite::params![ENV, ACCOUNT, OWNER, key],
-            )? != 1
-            {
-                return Err("Azure account insert failed".into());
-            }
-        }
-        Some(true) => {}
     }
     let queue = || {
         tx.query_row(
-        "SELECT account=? AND environment=? AND owner=? FROM azure_queue_scope WHERE singleton=1",
-        [ACCOUNT, ENV, OWNER], |row| row.get::<_,bool>(0)).optional()
+            "SELECT account,environment,owner FROM azure_queue_scope WHERE singleton=1",
+            [],
+            storage_scope,
+        )
+        .optional()
     };
-    match queue()? {
-        None => {
-            if tx.query_row("SELECT EXISTS(SELECT 1 FROM azure_queues) OR EXISTS(SELECT 1 FROM azure_queue_messages)", [], |r| r.get::<_,bool>(0))? {
-                return Err("Queue scope missing with existing data; explicit repair required".into());
-            }
-            if tx.execute(
-                "INSERT INTO azure_queue_scope VALUES(1,?,?,?)",
-                [ACCOUNT, ENV, OWNER],
-            )? != 1
-                || queue()? != Some(true)
-            {
-                return Err("Queue scope insert postcondition failed".into());
-            }
+    if rules::queue(queue()?.as_ref())? == Binding::Create {
+        let occupied=tx.query_row("SELECT EXISTS(SELECT 1 FROM azure_queues) OR EXISTS(SELECT 1 FROM azure_queue_messages)",[],|row|row.get(0))?;
+        rules::empty_queue_scope(occupied)?;
+        if tx.execute(
+            "INSERT INTO azure_queue_scope VALUES(1,?,?,?)",
+            [ACCOUNT, ENV, OWNER],
+        )? != 1
+        {
+            return Err("Queue scope insert postcondition failed".into());
         }
-        Some(false) => return Err("Queue account/environment/owner drift".into()),
-        Some(true) => {}
+        rules::queue_written(queue()?.as_ref())?;
     }
     tx.execute("INSERT OR IGNORE INTO azure_arm_sequence VALUES(1,1)", [])?;
     tx.execute(
         "INSERT INTO azure_arm_scopes VALUES(?,?,?,?) ON CONFLICT(environment) DO NOTHING",
         [ENV, SUBSCRIPTION, TENANT, OWNER],
     )?;
-    if !tx.query_row(
-        "SELECT subscription=? AND tenant=? AND owner=? FROM azure_arm_scopes WHERE environment=?",
-        [SUBSCRIPTION, TENANT, OWNER, ENV],
-        |r| r.get::<_, bool>(0),
-    )? {
-        return Err("azure ARM subscription, tenant or owner drift; the persisted binding is preserved for explicit repair".into());
-    }
+    let (subscription, tenant, owner): (String, String, String) = tx.query_row(
+        "SELECT subscription,tenant,owner FROM azure_arm_scopes WHERE environment=?",
+        [ENV],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    rules::arm(&subscription, &tenant, &owner)?;
     tx.execute(
         "INSERT INTO azure_table_scope VALUES(1,?,?,?,0) ON CONFLICT DO NOTHING",
         [ACCOUNT, ENV, OWNER],
     )?;
-    if !tx.query_row(
-        "SELECT account=? AND environment=? AND owner=? FROM azure_table_scope",
-        [ACCOUNT, ENV, OWNER],
-        |r| r.get::<_, bool>(0),
-    )? {
-        return Err("the tables in the state file belong to another account, environment or owner of Azure Table Storage".into());
-    }
+    let table = tx.query_row(
+        "SELECT account,environment,owner FROM azure_table_scope",
+        [],
+        storage_scope,
+    )?;
+    rules::table(&table)?;
     Ok(())
 }

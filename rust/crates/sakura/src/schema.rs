@@ -1,17 +1,10 @@
 use tenka_sim_core::schema::Result;
+use tenka_sim_rules::scope;
 pub fn check(
     tx: &rusqlite::Transaction<'_>,
     [environment, project, zone, owner]: [&str; 4],
 ) -> Result<[bool; 2]> {
-    const MISMATCH: &str = "disk database configuration mismatch or unbound state";
-    for value in [environment, project, zone, owner] {
-        if !(1..=128).contains(&value.chars().count())
-            || value.trim() != value
-            || value.chars().any(char::is_control)
-        {
-            return Err("invalid disk configuration".into());
-        }
-    }
+    scope::disk_scope([environment, project, zone, owner])?;
     let mut new = [false; 2];
     for (kind, fresh) in ["disk", "server"].into_iter().zip(&mut new) {
         let scope = format!("sakura_{kind}_scope");
@@ -21,27 +14,19 @@ pub fn check(
             [&scope, &resources],
             |r| r.get(0),
         )?;
-        match count {
-            0 => {
-                *fresh = true;
-                continue;
-            }
-            2 => {}
-            _ => return Err(MISMATCH.into()),
+        *fresh = scope::fresh(count)?;
+        if *fresh {
+            continue;
         }
         let query = format!(
             "SELECT version,environment,project,zone,owner,next_id FROM {scope} WHERE singleton=1"
         );
         let mut statement = tx.prepare(&query)?;
         let mut rows = statement.query([])?;
-        let row = rows.next()?.ok_or(MISMATCH)?;
-        if row.get::<_, i64>(0)? != 1
-            || row.get::<_, String>(1)? != environment
-            || row.get::<_, String>(2)? != project
-            || row.get::<_, String>(3)? != zone
-            || row.get::<_, String>(4)? != owner
-        {
-            return Err(MISMATCH.into());
+        let row = scope::binding(rows.next()?)?;
+        scope::matches(row.get::<_, i64>(0)?, 1)?;
+        for (index, value) in [environment, project, zone, owner].into_iter().enumerate() {
+            scope::matches(row.get::<_, String>(index + 1)?.as_str(), value)?;
         }
         let next: i64 = row.get(5)?;
         let max: i64 = tx.query_row(
@@ -49,9 +34,7 @@ pub fn check(
             [],
             |r| r.get(0),
         )?;
-        if next <= 0 || max >= next {
-            return Err("invalid persisted disk state".into());
-        }
+        scope::next_id(next, max)?;
     }
     Ok(new)
 }

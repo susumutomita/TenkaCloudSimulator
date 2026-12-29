@@ -2,6 +2,7 @@
 use rusqlite::{OptionalExtension, Transaction};
 use tenka_sim_core::schema::Result;
 use tenka_sim_core::{Host, id};
+use tenka_sim_rules::aws::{self as rules, Authority, KEY_BYTES, repost};
 
 // Only a freshly created catalog has a known origin. A legacy catalog may
 // legitimately lack both a creation date and an account profile.
@@ -14,23 +15,35 @@ pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
-    tx.execute_batch(
-        "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,1);
-         INSERT OR IGNORE INTO aws_fsx_usage VALUES(1,0,0,16);
-         INSERT OR IGNORE INTO aws_kinesisvideo_creation_clock VALUES(1,1);
-         INSERT INTO aws_account_profile(account_id,name,created_ms)
-           VALUES('000000000000','Local simulator account',
-                  (SELECT created_ms FROM aws_catalog_origin WHERE id=1))
-           ON CONFLICT(account_id) DO NOTHING;",
+    tx.execute(
+        "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,?)",
+        [rules::NEXT_SEQUENCE],
+    )?;
+    tx.execute(
+        "INSERT OR IGNORE INTO aws_fsx_usage VALUES(1,?,?,?)",
+        rules::FSX_START,
+    )?;
+    tx.execute(
+        "INSERT OR IGNORE INTO aws_kinesisvideo_creation_clock VALUES(1,?)",
+        [rules::VIDEO_START_MS],
+    )?;
+    tx.execute(
+        "INSERT INTO aws_account_profile(account_id,name,created_ms)
+           VALUES(?,?,(SELECT created_ms FROM aws_catalog_origin WHERE id=1))
+           ON CONFLICT(account_id) DO NOTHING",
+        [rules::ACCOUNT, rules::PROFILE],
     )?;
 
     // Audit Manager starts after the last CloudTrail event per aws.Regions.
-    for region in ["us-east-1", "us-west-2", "ap-northeast-1", "eu-west-1"] {
-        tx.execute(
-            "INSERT INTO aws_auditmanager_collection(region,seq)
-             SELECT ?1,COALESCE(max(seq),0) FROM aws_cloudtrail_events WHERE region=?1
-             ON CONFLICT DO NOTHING",
+    for region in rules::REGIONS {
+        let last = tx.query_row(
+            "SELECT max(seq) FROM aws_cloudtrail_events WHERE region=?",
             [region],
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "INSERT INTO aws_auditmanager_collection(region,seq) VALUES(?,?) ON CONFLICT DO NOTHING",
+            (region, rules::audit_cursor(last)),
         )?;
     }
 
@@ -49,27 +62,11 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     }
 
     // These services additionally load and check their keys at startup.
-    for (table, column, error) in [
-        (
-            "aws_secret_settings",
-            "cursor_key",
-            "invalid secret cursor state",
-        ),
-        (
-            "aws_logs_settings",
-            "secret",
-            "invalid persisted Logs cursor key",
-        ),
-        (
-            "aws_app_scaling_settings",
-            "page_key",
-            "invalid Application Auto Scaling page key",
-        ),
-        (
-            "aws_kinesis_authority",
-            "key",
-            "invalid Kinesis iterator authority",
-        ),
+    for (table, column, authority) in [
+        ("aws_secret_settings", "cursor_key", Authority::Secrets),
+        ("aws_logs_settings", "secret", Authority::Logs),
+        ("aws_app_scaling_settings", "page_key", Authority::Scaling),
+        ("aws_kinesis_authority", "key", Authority::Kinesis),
     ] {
         insert_key(tx, host, table)?;
         let len: i64 = tx.query_row(
@@ -77,9 +74,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
             [],
             |row| row.get(0),
         )?;
-        if len != 32 {
-            return Err(error.into());
-        }
+        authority.verify(len)?;
     }
 
     // CloudWatch alarms store a hex string instead of a BLOB.
@@ -90,21 +85,17 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
             |row| row.get(0),
         )
         .optional()?;
-    if let Some(key) = saved {
-        if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("invalid alarm cursor authority".into());
-        }
-    } else {
+    if rules::needs_alarm_key(saved.as_deref())? {
         tx.execute(
             "INSERT INTO aws_cloudwatch_alarm_settings VALUES(1,?)",
-            [id::random_hex::<32>(host)?],
+            [id::random_hex::<KEY_BYTES>(host)?],
         )?;
     }
     Ok(())
 }
 
 fn insert_key(tx: &Transaction<'_>, host: &dyn Host, table: &'static str) -> Result<()> {
-    let mut key = [0u8; 32];
+    let mut key = [0u8; KEY_BYTES];
     host.random(&mut key)?;
     tx.execute(&format!("INSERT OR IGNORE INTO {table} VALUES(1,?)"), [key])?;
     Ok(())
@@ -215,52 +206,56 @@ pub(crate) fn test_db() -> Result<rusqlite::Connection> {
 // Match OpenRePostMembers: omission never transfers an accessor to someone
 // else. Check and reserve all requested pairs in the startup transaction.
 pub fn bind_repost_members(tx: &rusqlite::Transaction<'_>, entries: &[String]) -> Result<()> {
-    const INVALID: &str = "--repostspace-member requires a unique participant=accessor-id";
-    const CONFLICT: &str =
-        "cannot bind re:Post Private member, each participant and accessor must be unique";
-    if entries.len() > 1000 {
-        return Err("re:Post Private accepts up to 1000 member bindings".into());
+    if !repost::requested(entries.len())? {
+        return Ok(());
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut saved = tx.prepare("SELECT accessor FROM aws_repost_member_ids WHERE principal=?")?;
     let mut insert =
         tx.prepare("INSERT INTO aws_repost_member_ids(principal,accessor) VALUES(?,?)")?;
     for entry in entries {
-        let (name, id) = entry.split_once('=').ok_or(INVALID)?;
-        if !(1..=64).contains(&name.len())
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-            || name == "simulator-admin"
-            || !seen.insert(name)
-            || matches!(id, "" | "." | "..")
-            || id.chars().count() > 128
-            || id
-                .chars()
-                .any(|c| c == '=' || c.is_control() || c.is_whitespace())
-        {
-            return Err(INVALID.into());
-        }
-        match saved
+        let (name, id) = entry.split_once('=').ok_or(repost::INVALID)?;
+        repost::validate(name, id, !seen.insert(name))?;
+        let prior = saved
             .query_row([name], |row| row.get::<_, String>(0))
-            .optional()?
-        {
-            Some(prior) if prior != id => {
-                return Err("cannot reassign a re:Post Private member in this database".into());
-            }
-            Some(_) => {}
-            None => {
-                insert.execute([name, id]).map_err(|_| CONFLICT)?;
-            }
+            .optional()?;
+        if repost::reserve(prior.as_deref(), id)? {
+            insert.execute([name, id]).map_err(|_| repost::CONFLICT)?;
         }
     }
-    let count: i64 = tx.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+    let count = tx.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
         r.get(0)
     })?;
-    if count > 1000 {
-        return Err(
-            "the re:Post Private database already has its maximum of 1000 member bindings".into(),
-        );
-    }
+    repost::capacity(count)?;
+    Ok(())
+}
+
+#[test]
+fn repost_omission_preserves_reservations_and_conflict_rolls_back() -> Result<()> {
+    let mut db = test_db()?;
+    db.execute_batch(include_str!("../../../generated/schema/repostspace.sql"))?;
+    let mut start = |entries: &[&str]| -> Result<()> {
+        let tx = db.transaction()?;
+        let options: Vec<_> = entries.iter().map(|s| String::from(*s)).collect();
+        bind_repost_members(&tx, &options)?;
+        tx.commit()?;
+        Ok(())
+    };
+    start(&["alice=A", "bob=B"])?;
+    start(&[])?;
+    assert!(start(&["carol=C", "alice=D"]).is_err());
+    assert_eq!(
+        start(&["dave=A"]).unwrap_err().to_string(),
+        repost::CONFLICT
+    );
+    assert_eq!(
+        start(&["alice=A", "alice=A"]).unwrap_err().to_string(),
+        repost::INVALID
+    );
+    start(&["alice=A", "carol=D"])?;
+    let count: i64 = db.query_row("SELECT count(*) FROM aws_repost_member_ids", [], |r| {
+        r.get(0)
+    })?;
+    assert_eq!(count, 3);
     Ok(())
 }

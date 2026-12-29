@@ -12,3 +12,4 @@ workspace = true
 [dependencies]
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
