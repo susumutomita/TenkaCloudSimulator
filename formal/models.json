@@ -648,7 +648,8 @@
         "rust/crates/rules/src/buckets/lifecycle.rs",
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
-        "rust/crates/rules/src/buckets/public_access.rs"
+        "rust/crates/rules/src/buckets/public_access.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
@@ -767,7 +768,8 @@
         "rust/crates/rules/src/buckets/public_access.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/buckets/state.rs"
+        "rust/crates/aws/src/buckets/state.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
@@ -9020,7 +9022,8 @@
         "rust/crates/rules/src/buckets/multipart.rs",
         "rust/crates/rules/src/buckets/public_access.rs",
         "rust/crates/cli/src/server.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
@@ -48719,7 +48722,8 @@
         "rust/crates/rules/src/buckets/lifecycle.rs",
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
-        "rust/crates/rules/src/buckets/public_access.rs"
+        "rust/crates/rules/src/buckets/public_access.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
@@ -62243,7 +62247,8 @@
         "rust/crates/rules/src/buckets/lifecycle.rs",
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
-        "rust/crates/rules/src/buckets/public_access.rs"
+        "rust/crates/rules/src/buckets/public_access.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
@@ -80129,7 +80134,8 @@
         "rust/crates/rules/src/buckets/lifecycle.rs",
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
-        "rust/crates/rules/src/buckets/public_access.rs"
+        "rust/crates/rules/src/buckets/public_access.rs",
+        "rust/crates/aws/src/buckets/multipart/state.rs"
       ],
       "mutants": [
         {
