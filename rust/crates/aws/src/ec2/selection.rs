@@ -4,7 +4,7 @@ use super::{Failure, Result, store::Resource, subnet::Subnet};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) mod blocks;
-mod filters;
+pub(super) mod filters;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use filters::Filter;
 use sha2::{Digest, Sha256};

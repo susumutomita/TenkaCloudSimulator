@@ -22101,3 +22101,28 @@ for _ec2_ebs in (
             'rust/crates/aws/src/ec2/tags/tests.rs',
             'rust/crates/aws/src/lib.rs',
         })
+
+# EC2 VPC dependency reads.
+for _ec2_preflight in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2DetachedSecurityGroupRules',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2SecurityGroupRead',
+    'IAMConditionEvaluation',
+):
+    if _ec2_preflight in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_ec2_preflight].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/preflight.rs',
+            'rust/crates/aws/src/ec2/preflight/output.rs',
+            'rust/crates/aws/src/ec2/preflight/tests.rs',
+            'rust/crates/aws/src/ec2/security/rules.rs',
+            'rust/crates/aws/src/ec2/security/rules/input.rs',
+            'rust/crates/aws/src/ec2/security/rules/input/form.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+        })

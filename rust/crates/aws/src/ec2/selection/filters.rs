@@ -81,6 +81,13 @@ impl Members {
                 patterns: Vec::new(),
             });
         }
+        Self::validate(filters, names, aliases)
+    }
+    fn validate(
+        mut filters: Vec<Filter>,
+        known: &[&str],
+        aliases: &[(&str, &str)],
+    ) -> Result<Vec<Filter>> {
         let mut count = 0;
         let mut wild = 0;
         for filter in &mut filters {
@@ -88,14 +95,14 @@ impl Members {
                 filter.name = (*canonical).into();
             }
             let name = filter.name.as_str();
-            if !names.contains(&name)
+            if !known.contains(&name)
                 && name != "tag-key"
                 && name.strip_prefix("tag:").is_none_or(str::is_empty)
             {
                 return Err(invalid(&format!(
                     "The filter '{}' is invalid or is not evaluated by the simulator; use {}, tag-key or tag:<key>.",
                     clip(name),
-                    names.join(", ")
+                    known.join(", ")
                 )));
             }
             if filter.values.is_empty() {
@@ -193,7 +200,7 @@ fn matches(pattern: &[Part], text: &str) -> bool {
     reached[chars.len()]
 }
 
-pub(super) struct Filter {
+pub(in crate::ec2) struct Filter {
     pub name: String,
     pub values: Vec<String>,
     exact: BTreeSet<String>,
@@ -201,7 +208,25 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    pub(super) fn test(&self, s: &str) -> bool {
+    pub(in crate::ec2) fn catalog(
+        filters: impl Iterator<Item = (String, Vec<String>)>,
+        known: &[&str],
+    ) -> Result<Vec<Self>> {
+        Members::validate(
+            filters
+                .map(|(name, values)| Self {
+                    name,
+                    values,
+                    exact: BTreeSet::new(),
+                    patterns: Vec::new(),
+                })
+                .collect(),
+            known,
+            &[],
+        )
+    }
+
+    pub(in crate::ec2) fn test(&self, s: &str) -> bool {
         self.exact.contains(s) || self.patterns.iter().any(|p| matches(p, s))
     }
 

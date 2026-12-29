@@ -1,6 +1,6 @@
 //! Catalog EC2 actions use a separate request envelope and tagged IAM check.
 mod change;
-mod input;
+pub(in crate::ec2) mod input;
 use super::{
     BTreeMap, Decision, Host, OptionalExtension, Snapshot, Transaction, escape, params, store,
 };
@@ -186,30 +186,44 @@ pub(in crate::ec2) fn handle(
         tx.commit()?;
         Ok(items)
     })();
+    let result = result.map(|items| {
+        let mut out = String::new();
+        let set = if action.starts_with("Revoke") {
+            "revokedSecurityGroupRuleSet"
+        } else {
+            "securityGroupRuleSet"
+        };
+        let _ = write!(out, "<return>true</return><{set}>");
+        for row in items {
+            out.push_str("<item>");
+            xml(&mut out, &row, action.starts_with("Revoke"));
+            out.push_str("</item>");
+        }
+        let _ = write!(out, "</{set}>");
+        out
+    });
+    response(action, &id, decision, result)
+}
+
+pub(in crate::ec2) fn response(
+    action: &str,
+    id: &str,
+    decision: Option<&str>,
+    result: Result<String>,
+) -> Result<Response<Vec<u8>>> {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     let mut builder = Response::builder()
         .header("content-type", "text/xml")
-        .header("x-amzn-requestid", &id);
+        .header("x-amzn-requestid", id);
     if let Some(d) = decision {
         builder = builder.header("x-simulator-iam-decision", d);
     }
     match result {
-        Ok(items) => {
-            let set = if action.starts_with("Revoke") {
-                "revokedSecurityGroupRuleSet"
-            } else {
-                "securityGroupRuleSet"
-            };
+        Ok(members) => {
             let _ = write!(
                 out,
-                r#"<{action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>{id}</requestId><return>true</return><{set}>"#
+                r#"<{action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>{id}</requestId>{members}</{action}Response>"#
             );
-            for row in items {
-                out.push_str("<item>");
-                xml(&mut out, &row, action.starts_with("Revoke"));
-                out.push_str("</item>");
-            }
-            let _ = write!(out, "</{set}></{action}Response>");
         }
         Err(f) => {
             builder = builder.status(f.status);

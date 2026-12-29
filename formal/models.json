@@ -8386,7 +8386,10 @@
         "rust/crates/aws/src/ec2/selection/blocks/tests.rs",
         "rust/crates/aws/src/ec2/selection/blocks/wire.rs",
         "rust/crates/aws/src/ec2/tags.rs",
-        "rust/crates/aws/src/ec2/tags/tests.rs"
+        "rust/crates/aws/src/ec2/tags/tests.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {
@@ -20274,7 +20277,10 @@
         "rust/crates/aws/src/ebs/volume.rs",
         "rust/crates/aws/src/ec2/selection/blocks.rs",
         "rust/crates/aws/src/ec2/selection/blocks/tests.rs",
-        "rust/crates/aws/src/ec2/selection/blocks/wire.rs"
+        "rust/crates/aws/src/ec2/selection/blocks/wire.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {
@@ -22768,7 +22774,10 @@
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {
@@ -27952,7 +27961,13 @@
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs"
       ],
       "mutants": [
         {
@@ -28508,7 +28523,10 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {
@@ -32747,7 +32765,10 @@
         "rust/crates/aws/src/ec2/security/rules/input.rs",
         "rust/crates/aws/src/ec2/security/rules/input/form.rs",
         "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
-        "internal/aws/catalog/models/ec2.json"
+        "internal/aws/catalog/models/ec2.json",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {
@@ -40281,7 +40302,13 @@
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs"
       ],
       "mutants": [
         {
@@ -66362,7 +66389,10 @@
         "rust/crates/aws/src/ebs/volume.rs",
         "rust/crates/aws/src/ec2/selection/blocks.rs",
         "rust/crates/aws/src/ec2/selection/blocks/tests.rs",
-        "rust/crates/aws/src/ec2/selection/blocks/wire.rs"
+        "rust/crates/aws/src/ec2/selection/blocks/wire.rs",
+        "rust/crates/aws/src/ec2/preflight.rs",
+        "rust/crates/aws/src/ec2/preflight/output.rs",
+        "rust/crates/aws/src/ec2/preflight/tests.rs"
       ],
       "mutants": [
         {

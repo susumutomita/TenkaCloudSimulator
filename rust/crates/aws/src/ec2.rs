@@ -3,6 +3,7 @@ mod acl;
 pub(crate) mod gateway;
 mod input;
 mod instances;
+mod preflight;
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("ec2/capabilities.json")).expect("EC2 capabilities")
 }
@@ -176,6 +177,7 @@ pub fn handle(
             op,
             Operation::Rules(_)
                 | Operation::Block(_)
+                | Operation::Preflight(_)
                 | Operation::Tags(_)
                 | Operation::Security(_)
                 | Operation::Acl(_)
@@ -201,6 +203,9 @@ pub fn handle(
         let success = "<return>true</return>";
         let body = match op {
             Operation::Block(q) => q.run(&action, region, &tx, host, &policy)?,
+            Operation::Preflight(fields) => {
+                return preflight::handle(&tx, host, region, &policy, &action, &fields);
+            }
             Operation::Rules(fields) => {
                 return security::rules::handle(
                     tx,

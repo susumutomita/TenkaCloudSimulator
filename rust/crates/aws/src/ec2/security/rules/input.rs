@@ -1,6 +1,6 @@
 //! The catalog checks ID shapes and tags before IAM. Source semantics and
 //! unsupported legacy arguments are evaluated only after the group grant.
-mod form;
+pub(in crate::ec2) mod form;
 #[cfg(test)]
 mod tests;
 

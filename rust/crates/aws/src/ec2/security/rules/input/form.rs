@@ -232,10 +232,20 @@ fn validate(
         }
         Value::String(s) => match shape["type"].as_str() {
             Some("integer") => {
-                *raw = s
+                let n = s
                     .parse::<i64>()
-                    .map_err(|_| invalid(format!("Expected an integer for {path}.")))?
-                    .into()
+                    .map_err(|_| invalid(format!("Expected an integer for {path}.")))?;
+                if let Some(min) = shape["min"].as_i64()
+                    && n < min
+                {
+                    return Err(invalid(format!("{path} must be at least {min}.")));
+                }
+                if let Some(max) = shape["max"].as_i64()
+                    && n > max
+                {
+                    return Err(invalid(format!("{path} must be at most {max}.")));
+                }
+                *raw = n.into()
             }
             Some("boolean") => {
                 *raw = s
@@ -261,9 +271,12 @@ fn validate(
     Ok(())
 }
 
-pub(super) fn decode(action: &str, fields: &Fields) -> Result<Value> {
-    let model =
-        EC2.get_or_init(|| serde_json::from_str(MODEL).expect("checked-in EC2 service model"));
+pub(in crate::ec2) fn model() -> &'static Value {
+    EC2.get_or_init(|| serde_json::from_str(MODEL).expect("checked-in EC2 service model"))
+}
+
+pub(in crate::ec2) fn decode(action: &str, fields: &Fields) -> Result<Value> {
+    let model = model();
     let shapes = &model["shapes"];
     let kind = model["operations"][action]["input"]
         .as_str()

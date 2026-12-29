@@ -5,6 +5,7 @@ type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
     Block(Box<selection::blocks::Query>),
     Instances,
+    Preflight(super::security::rules::Fields),
     Rules(super::security::rules::Fields),
     Acl(Box<super::acl::Query>),
     Security(super::security::Query),
@@ -172,6 +173,14 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             .map_or("", |v| v[0].as_str())
     };
     let action = one("Action");
+    if one("Version") == "2016-11-15" && super::preflight::supported(action) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Preflight(super::security::rules::fields(raw)),
+        });
+    }
     if one("Version") == "2016-11-15"
         && let Some(allowed) = selection::blocks::parameters(action)
     {
