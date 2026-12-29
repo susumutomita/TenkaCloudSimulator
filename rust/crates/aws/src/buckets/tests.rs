@@ -135,3 +135,76 @@ fn delete(db: &mut Connection, name: &str) -> std::result::Result<(), Failure> {
     tx.commit().unwrap();
     Ok(())
 }
+
+#[test]
+fn list_query_and_header_precedence() -> Result<()> {
+    let mut db = crate::schema::test_db()?;
+    let mut check =
+        |query: &str, header: &str, expected: Option<&str>, decision: Option<Decision>| {
+            let request = http::Request::get(format!("/?{query}"))
+                .header(header, "x")
+                .body(Vec::new())
+                .unwrap();
+            let mut call = super::Call {
+                op: Operation::List,
+                name: "",
+                principal: tenka_sim_core::policy::ADMINISTRATOR,
+                request: &request,
+                params: super::query(request.uri().query().unwrap()),
+                decision: None,
+            };
+            let result = call.execute(&mut db, &Fixture);
+            assert_eq!(call.decision, decision);
+            if let Some(message) = expected {
+                assert_eq!(
+                    result.unwrap_err(),
+                    Failure::unsupported(message.to_owned())
+                );
+            } else {
+                assert_eq!(result.unwrap().status(), 200);
+            }
+        };
+    let allowed = Some(Decision::Allowed);
+    check(
+        &format!("{}bad=1", "&".repeat(9999)),
+        "accept",
+        Some("Unsupported S3 query: bad"),
+        None,
+    );
+    check(
+        &format!("{}bad=1", "&".repeat(10000)),
+        "accept",
+        None,
+        allowed,
+    );
+    for key in [
+        "uploads",
+        "uploadId",
+        "partNumber",
+        "max-parts",
+        "part-number-marker",
+        "max-uploads",
+        "upload-id-marker",
+    ] {
+        check(
+            key,
+            "X-Amz-Checksum-Sha256",
+            Some("Unsupported header: X-Amz-Checksum-Sha256"),
+            allowed,
+        );
+    }
+    check(
+        "uploads",
+        "X-Amz-Sdk-Checksum-Algorithm",
+        Some("Unsupported header: X-Amz-Sdk-Checksum-Algorithm"),
+        allowed,
+    );
+    check(
+        "versioning",
+        "X-Amz-Checksum-Sha256",
+        Some("Unsupported ListBuckets query: versioning"),
+        allowed,
+    );
+    check("x-id", "X-Amz-Checksum-Sha256", None, allowed);
+    Ok(())
+}
