@@ -18,6 +18,7 @@ pub mod raw;
 pub mod response;
 pub mod rest;
 mod spec;
+pub mod store;
 pub mod value;
 pub mod xml;
 use anyhow::{Context, Result};
