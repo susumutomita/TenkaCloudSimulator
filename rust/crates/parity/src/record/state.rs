@@ -26,7 +26,7 @@ fn cell(value: ValueRef, sensitive: bool) -> Result<Cell> {
         if sensitive {
             Ok(Bytes::Text(redact::marker(b)))
         } else {
-            redact::body(b)
+            redact::Payload::Ordinary.clean(b)
         }
     };
     Ok(match value {

@@ -122,59 +122,108 @@ static PAIR: LazyLock<Regex> =
 static XML: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<([A-Za-z0-9_.-]+)>([^<]+)</").unwrap());
 
-pub(super) fn body(data: &[u8]) -> Result<Bytes> {
-    let Ok(text) = std::str::from_utf8(data) else {
+#[derive(Clone, Copy)]
+pub(super) enum Payload {
+    Ordinary,
+    VaultSecret,
+    VaultKey,
+    Inference,
+}
+
+impl Payload {
+    pub(super) fn for_target(method: &str, target: &str) -> Self {
+        let path = target
+            .split('?')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if let Some(vault) = path.strip_prefix("/_simulator/providers/azure-keyvault/") {
+            return match vault.split('/').nth(1) {
+                Some("secrets" | "deletedsecrets") => Self::VaultSecret,
+                Some("keys" | "deletedkeys") => Self::VaultKey,
+                _ => Self::Ordinary,
+            };
+        }
+        let aws = path
+            .strip_prefix("/_simulator/providers/aws")
+            .unwrap_or(&path);
+        if method == "POST" && (aws.starts_with("/model/") || aws == "/v1/messages") {
+            return Self::Inference;
+        }
+        Self::Ordinary
+    }
+
+    fn protects(self, key: &str) -> bool {
+        sensitive(key)
+            || match self {
+                Self::VaultSecret => key.eq_ignore_ascii_case("value"),
+                // Private fields of imported JSON Web Keys, and wrap/unwrap data.
+                Self::VaultKey => matches!(
+                    key.to_ascii_lowercase().as_str(),
+                    "d" | "p" | "q" | "dp" | "dq" | "qi" | "k" | "value"
+                ),
+                _ => false,
+            }
+    }
+
+    pub(super) fn clean(self, data: &[u8]) -> Result<Bytes> {
+        if matches!(self, Self::Inference) && !data.is_empty() {
+            return Ok(Bytes::Text("[redacted:inference]".into()));
+        }
+        let Ok(text) = std::str::from_utf8(data) else {
+            ensure!(
+                !data
+                    .windows(b"PRIVATE KEY-----".len())
+                    .any(|w| w == b"PRIVATE KEY-----"),
+                "unclassified private key in binary fixture"
+            );
+            return Ok(Bytes::Binary {
+                base64: BASE64_STANDARD.encode(data),
+            });
+        };
+        let clean = match text.trim_start().as_bytes().first() {
+            Some(b'{' | b'[') => PAIR
+                .replace_all(text, |c: &Captures| {
+                    let name = &c[1];
+                    let decoded;
+                    let key = if name.contains('\\') {
+                        decoded = serde_json::from_str::<String>(&format!("\"{name}\""))
+                            .unwrap_or_default();
+                        &decoded
+                    } else {
+                        name
+                    };
+                    if (self.protects(key) || c[2].contains("PRIVATE KEY-----")) && !c[2].is_empty()
+                    {
+                        let prefix = c.get(2).unwrap().start() - c.get(0).unwrap().start();
+                        format!("{}{}\"", &c[0][..prefix], marker(c[2].as_bytes()))
+                    } else {
+                        c[0].to_owned()
+                    }
+                })
+                .into_owned(),
+            Some(b'<') => XML
+                .replace_all(text, |c: &Captures| {
+                    if sensitive(&c[1]) {
+                        format!("<{}>{}</", &c[1], marker(c[2].as_bytes()))
+                    } else {
+                        c[0].into()
+                    }
+                })
+                .into_owned(),
+            _ => target(text),
+        };
         ensure!(
-            !data
-                .windows(b"PRIVATE KEY-----".len())
-                .any(|w| w == b"PRIVATE KEY-----"),
-            "unclassified private key in binary fixture"
+            !clean.contains("PRIVATE KEY-----"),
+            "unclassified private key in fixture"
         );
-        return Ok(Bytes::Binary {
-            base64: BASE64_STANDARD.encode(data),
-        });
-    };
-    let clean = match text.trim_start().as_bytes().first() {
-        Some(b'{' | b'[') => PAIR
-            .replace_all(text, |c: &Captures| {
-                let name = &c[1];
-                let decoded;
-                let key = if name.contains('\\') {
-                    decoded =
-                        serde_json::from_str::<String>(&format!("\"{name}\"")).unwrap_or_default();
-                    &decoded
-                } else {
-                    name
-                };
-                if (sensitive(key) || c[2].contains("PRIVATE KEY-----")) && !c[2].is_empty() {
-                    let prefix = c.get(2).unwrap().start() - c.get(0).unwrap().start();
-                    format!("{}{}\"", &c[0][..prefix], marker(c[2].as_bytes()))
-                } else {
-                    c[0].to_owned()
-                }
-            })
-            .into_owned(),
-        Some(b'<') => XML
-            .replace_all(text, |c: &Captures| {
-                if sensitive(&c[1]) {
-                    format!("<{}>{}</", &c[1], marker(c[2].as_bytes()))
-                } else {
-                    c[0].into()
-                }
-            })
-            .into_owned(),
-        _ => target(text),
-    };
-    ensure!(
-        !clean.contains("PRIVATE KEY-----"),
-        "unclassified private key in fixture"
-    );
-    Ok(Bytes::Text(clean))
+        Ok(Bytes::Text(clean))
+    }
 }
 
 #[test]
 fn markers_link_fixture_tokens_without_rewriting_other_values() -> Result<()> {
-    let item = body(
+    let item = Payload::Ordinary.clean(
         br#"{"n":1.0,"Access\u0054oken":"abc","PrivateKey":"def","nested":[{"Passphrase":"ghi"}]}"#,
     )?;
     let Bytes::Text(text) = item else {

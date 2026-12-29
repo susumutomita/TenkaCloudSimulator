@@ -126,7 +126,8 @@ fn parse(requests: &Wire, mut responses: &[u8]) -> Result<Stream> {
         input = &input[n..];
         let method = req.method.context("missing method")?;
         let target = redact::target(req.path.context("missing path")?);
-        let request = message(req.headers, &mut input, false, false)?;
+        let policy = redact::Payload::for_target(method, &target);
+        let request = message(req.headers, &mut input, false, false, policy)?;
         loop {
             let mut res_headers = [EMPTY_HEADER; 128];
             let mut res = Response::new(&mut res_headers);
@@ -141,7 +142,7 @@ fn parse(requests: &Wire, mut responses: &[u8]) -> Result<Stream> {
                 continue;
             }
             let empty = method == "HEAD" || matches!(status, 204 | 304);
-            let response = message(res.headers, &mut responses, empty, true)?;
+            let response = message(res.headers, &mut responses, empty, true, policy)?;
             stream.exchanges.push(Exchange {
                 order,
                 method: method.into(),
@@ -170,7 +171,13 @@ fn take<'a>(data: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
     Ok(part)
 }
 
-fn message(headers: &[Header], data: &mut &[u8], empty: bool, response: bool) -> Result<Message> {
+fn message(
+    headers: &[Header],
+    data: &mut &[u8],
+    empty: bool,
+    response: bool,
+    policy: redact::Payload,
+) -> Result<Message> {
     let header = |key: &str| {
         headers
             .iter()
@@ -217,7 +224,7 @@ fn message(headers: &[Header], data: &mut &[u8], empty: bool, response: bool) ->
     );
     Ok(Message {
         headers: fields(headers),
-        body: redact::body(body)?,
+        body: policy.clean(body)?,
         trailers,
     })
 }
@@ -240,5 +247,42 @@ fn pairs_keepalive_messages_without_treating_head_length_as_body() -> Result<()>
     assert_eq!(serde_json::to_value(&item.response.body)?, "xyz");
     assert_eq!(serde_json::to_value(&item.request.body)?["base64"], "/wA=");
     assert!(parse(&wire, &response[..response.len() - 1]).is_err());
+    Ok(())
+}
+
+#[test]
+fn protects_both_directions_only_for_the_matching_service() -> Result<()> {
+    for (path, field, mask) in [
+        (
+            "/_simulator/providers/azure-keyvault/lab/Secrets/pw?api-version=7.6",
+            "value",
+            true,
+        ),
+        (
+            "/_simulator/providers/azure-keyvault/lab/keys/upload/import",
+            "d",
+            true,
+        ),
+        ("/model/local/converse", "text", true),
+        ("/_simulator/providers/aws/bucket/secrets", "value", false),
+    ] {
+        let body = format!(r#"{{"{field}":"fixture"}}"#);
+        let suffix = format!("Content-Length: {}\r\n\r\n{body}", body.len());
+        let data = format!("POST {path} HTTP/1.1\r\n{suffix}").into_bytes();
+        let wire = Wire {
+            arrivals: vec![(data.len(), 1)],
+            data,
+        };
+        let response = format!("HTTP/1.1 200 OK\r\n{suffix}");
+        let stream = parse(&wire, response.as_bytes())?;
+        let item = &stream.exchanges[0];
+        for msg in [&item.request, &item.response] {
+            assert_eq!(
+                serde_json::to_string(&msg.body)?.contains("fixture"),
+                !mask,
+                "{path}"
+            );
+        }
+    }
     Ok(())
 }

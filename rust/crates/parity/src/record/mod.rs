@@ -215,9 +215,9 @@ pub fn wrap() -> Result<()> {
     let mut backend = None;
     let mut workers = Vec::new();
     let budget = Arc::new(http::Budget::default());
-    let status = loop {
+    let (status, listening) = loop {
         if let Some(status) = child.0.try_wait()? {
-            break status;
+            break (status, join(output)?);
         }
         if let Some(signum) = pending(&signal) {
             kill_process(Pid::from_child(&child.0), signum)?;
@@ -229,9 +229,8 @@ pub fn wrap() -> Result<()> {
                 Err(mpsc::TryRecvError::Disconnected) => {
                     // Surface startup errors immediately. Wait for the child's
                     // real exit status if it failed before printing a URL.
-                    join(output)?;
-                    propagate(child.0.wait()?)?;
-                    bail!("simulator did not announce an endpoint");
+                    let listening = join(output)?;
+                    break (child.0.wait()?, listening);
                 }
             }
         }
@@ -250,8 +249,8 @@ pub fn wrap() -> Result<()> {
     };
     let stopped = now();
     drop(listener);
-    join(output)?;
-    propagate(status)?;
+    // A refusal can be the expected outcome of a negative e2e. Commit its
+    // launch record before propagating the exact status back to that e2e.
     let mut exchanges = Vec::new();
     let mut skipped = Vec::new();
     for worker in workers {
@@ -267,6 +266,10 @@ pub fn wrap() -> Result<()> {
     }
     file.flush()?;
     let state = match option(&args, "state") {
+        _ if !listening => {
+            skipped.push("no simulator endpoint");
+            None
+        }
         None | Some(":memory:") => {
             skipped.push("in-memory SQLite");
             None
@@ -283,14 +286,15 @@ pub fn wrap() -> Result<()> {
         .map(|a| a.trim_start_matches('-').split('=').next().unwrap())
         .collect();
     let manifest = json!({
-        "start_ns": started, "stop_ns": stopped,
+        "start_ns": started, "stop_ns": stopped, "listening": listening,
+        "exit_code": status.code(), "signal": status.signal(),
         "listen": public, "state": state, "token_file": token_file, "flags": flags,
         "requests": exchanges.len(), "not_recorded": skipped,
     });
     let mut metadata = tempfile::NamedTempFile::new_in(&dir)?;
     serde_json::to_writer_pretty(&mut metadata, &manifest)?;
     metadata.persist_noclobber(dir.join("launch.json"))?;
-    Ok(())
+    propagate(status)
 }
 
 fn path_id(path: &str) -> Result<String> {
@@ -306,7 +310,7 @@ fn join<T>(handle: JoinHandle<Result<T>>) -> Result<T> {
         .map_err(|_| anyhow::anyhow!("recorder thread panicked"))?
 }
 
-fn startup(stdout: impl io::Read, listener: TcpListener, send: Sender<SocketAddr>) -> Result<()> {
+fn startup(stdout: impl io::Read, listener: TcpListener, send: Sender<SocketAddr>) -> Result<bool> {
     let public = listener.local_addr()?;
     let mut output = io::stdout().lock();
     let mut backend = None;
@@ -333,5 +337,5 @@ fn startup(stdout: impl io::Read, listener: TcpListener, send: Sender<SocketAddr
         }
         writeln!(output, "{line}")?;
     }
-    Ok(())
+    Ok(backend.is_some())
 }
