@@ -35,7 +35,7 @@ fn generation(_: anyhow::Error) -> Error {
     store::Error::Invalid("catalog generation failed").into()
 }
 
-fn rotate(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, row: &mut Row) -> Result<()> {
+pub(crate) fn rotate(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, row: &mut Row) -> Result<()> {
     members::rotate_token(res, &mut row.document, q.env.entropy).map_err(generation)
 }
 
@@ -133,7 +133,11 @@ pub fn update(
         return Err(unavailable(q));
     }
     touch_set(q, &mut row, parent)?;
-    if !spec["Merged"].is_null() {
+    if let Some(id) = spec["Merged"].as_str()
+        && crate::checks::sites().contains(id)
+    {
+        crate::checks::apply(id, &mut row.document)?;
+    } else if !spec["Merged"].is_null() {
         return Err(unavailable(q));
     }
     rotate(q, res, &mut row)?;

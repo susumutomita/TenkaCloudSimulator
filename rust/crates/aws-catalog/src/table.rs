@@ -42,17 +42,31 @@ pub struct Tables<'a> {
     pub audit: &'a mut Audit<'a>,
 }
 
+pub const SERVICES: &[&str] = &[
+    "textract",
+    "proton",
+    "chime-sdk-voice",
+    "cleanroomsml",
+    "emr-containers",
+    "amplify",
+    "appmesh",
+    "stepfunctions",
+    "emr-serverless",
+    "chime-sdk-media-pipelines",
+    "mediapackagev2",
+    "translate",
+];
+
 pub fn supported(service: &Service, name: &str) -> bool {
-    matches!(
-        service.definition().model.as_str(),
-        "textract" | "proton" | "chime-sdk-voice" | "cleanroomsml" | "emr-containers"
-    ) && matches!(
-        service.route(name),
-        Route::Declared {
-            kind: OperationKind::Table,
-            ..
-        }
-    ) && service.missing(&BTreeSet::new()).next().is_none()
+    SERVICES.contains(&service.definition().model.as_str())
+        && matches!(
+            service.route(name),
+            Route::Declared {
+                kind: OperationKind::Table | OperationKind::Hooks,
+                ..
+            }
+        )
+        && service.missing(crate::checks::sites()).next().is_none()
 }
 
 fn failure(error: Error) -> Failure {
@@ -86,7 +100,7 @@ impl Executor for Tables<'_> {
         if !supported(call.service, call.name) {
             return None;
         }
-        let fields = match input
+        let mut fields = match input
             .iter()
             .map(|(k, v)| Ok((k.clone(), v.stored()?)))
             .collect::<std::result::Result<Fields, Fault>>()
@@ -94,6 +108,30 @@ impl Executor for Tables<'_> {
             Ok(v) => v,
             Err(e) => return Some(Err(e.into())),
         };
+        if let Some(members) = call
+            .service
+            .definition()
+            .attributes
+            .get("AccountMembers")
+            .and_then(Value::as_array)
+        {
+            for key in members.iter().filter_map(Value::as_str) {
+                if let Some(Canonical::String(value)) = input.get(key)
+                    && value != self.account
+                {
+                    return Some(Err(Fault::invalid(format!(
+                        "{key} must be the simulator account {}.",
+                        self.account
+                    ))
+                    .into()));
+                }
+            }
+        }
+        if let Some(site) = call.spec["Check"].as_str()
+            && let Err(err) = crate::checks::apply(site, &mut fields)
+        {
+            return Some(Err(err));
+        }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
             region: &call.region,
@@ -146,6 +184,7 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             Ok(out.output(&row)?)
         }
         "list" => list::run(q, res, input, &mut out),
+        "put" => change::put(q, res, input, &mut out),
         "create" => change::create(q, res, input, &mut out),
         "update" => change::update(q, res, input, &mut out),
         "delete" => remove::run(q, res, &mut out),

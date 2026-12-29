@@ -1,6 +1,6 @@
 # Go単一バイナリの設計
 
-Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice の計 64 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate の計 154 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
 
 [ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
 

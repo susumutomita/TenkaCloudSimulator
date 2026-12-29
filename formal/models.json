@@ -8801,7 +8801,11 @@
         "rust/crates/aws-catalog/src/describe/tests.rs",
         "rust/crates/aws-catalog/src/history.rs",
         "rust/crates/aws-catalog/src/history/tests.rs",
-        "rust/crates/simulator/src/catalog.rs"
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/checks/developer.rs",
+        "rust/crates/aws-catalog/src/checks/service.rs",
+        "rust/crates/aws-catalog/src/checks/translate.rs"
       ],
       "mutants": [
         {
@@ -73854,7 +73858,15 @@
         "rust/crates/aws-catalog/src/history.rs",
         "rust/crates/aws-catalog/src/history/tests.rs",
         "rust/crates/aws-catalog/src/mutation.rs",
-        "rust/crates/simulator/src/catalog.rs"
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/checks/developer.rs",
+        "rust/crates/aws-catalog/src/checks/service.rs",
+        "rust/crates/aws-catalog/src/checks/translate.rs",
+        "rust/crates/aws-catalog/src/prepare.rs",
+        "rust/crates/aws-catalog/src/table.rs",
+        "rust/crates/aws-catalog/src/table/change.rs",
+        "rust/crates/aws-catalog/src/table/tests.rs"
       ],
       "mutants": [
         {

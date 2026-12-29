@@ -22,16 +22,10 @@ use time::OffsetDateTime;
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
-        let services = [
-            "textract",
-            "emr-containers",
-            "cleanroomsml",
-            "chime-sdk-voice",
-            "proton",
-        ]
-        .into_iter()
-        .map(|name| catalog::load(name).expect("embedded catalog model"))
-        .collect();
+        let services = catalog::table::SERVICES
+            .iter()
+            .map(|name| catalog::load(name).expect("embedded catalog model"))
+            .collect();
         Index::new(services).expect("consistent catalog routes")
     })
 }

@@ -95,3 +95,76 @@ pub(super) fn update(
     crate::mutation::commit(q.call.request, tx)?;
     Ok(fields)
 }
+
+/// Put creates on absence. A second put merges the supplied members and
+/// tags into the same generation-checked resource, preserving its identity.
+pub(super) fn put(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    res: &Value,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let parent = q.parent_row(res)?;
+    let call = q.call;
+    let mut row = match store::read::find(
+        q.db,
+        &call.service.definition().model,
+        &call.region,
+        text(res, "Kind"),
+        parent.as_ref().map_or("", |p| p.id.as_str()),
+        &q.identifier(res),
+    ) {
+        Ok(row) => row,
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            return create(q, res, input, out);
+        }
+        Err(err) => return Err(err.into()),
+    };
+    q.auth
+        .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+    members::check_token(call.spec, res, q.input, &row.document).map_err(Failure::from)?;
+    let model = call.service.model();
+    let shape = model.operations[call.name]
+        .input
+        .as_deref()
+        .unwrap_or_default();
+    let tag = crate::tags::tag_member(model, shape);
+    for (key, value) in members::flatten(call.spec, q.input) {
+        if key == tag
+            || (key != text(res, "NameMember") && members::passive(call.service, call.spec, &key))
+        {
+            continue;
+        }
+        let target = members::member(res, &key);
+        if !members::storable(call.service, res, target) {
+            return Err(Failure::from(members::unsupported(call.spec, &key)).into());
+        }
+        row.document.insert(target.to_string(), value);
+    }
+    if !tag.is_empty()
+        && let Some(value) = q.input.get(tag)
+    {
+        let member = &model.shapes[shape].members[tag];
+        row.tags
+            .extend(crate::tags::tags_from(model, &member.shape, value));
+        if row.tags.len() > write::MAX_TAGS_PER_RESOURCE {
+            return Err(Failure::from(Fault {
+                kind: "tags".into(),
+                message: format!(
+                    "At most {} tags are supported per resource.",
+                    write::MAX_TAGS_PER_RESOURCE
+                ),
+            })
+            .into());
+        }
+    }
+    prepare::touch_set(q, &mut row, parent.as_ref())?;
+    prepare::rotate(q, res, &mut row)?;
+    refs(q.db, call, res, &row)?;
+    let tx = crate::mutation::begin(call.request, q.db)?;
+    refs(&tx, call, res, &row)?;
+    write::update_row(&tx, &row)?;
+    let fields = out.output(&row)?;
+    crate::mutation::commit(call.request, tx)?;
+    Ok(fields)
+}

@@ -1,0 +1,123 @@
+//! Bind each validation hook by its generated declaration site. A service
+//! with any remaining callback stays out of the table dispatcher.
+use crate::{dispatch::Fields, raw::Fault, value::Failure};
+use std::{collections::BTreeSet, sync::OnceLock};
+mod developer;
+mod service;
+mod translate;
+
+struct Check {
+    sites: &'static [&'static str],
+    code: Option<&'static str>,
+    run: fn(&mut Fields) -> Result<(), Fault>,
+}
+
+static CHECKS: &[Check] = &[
+    Check {
+        sites: &["amplify.CreateApp.check", "amplify.CreateBranch.check"],
+        code: Some("BadRequestException"),
+        run: |v| developer::no_basic_auth(v),
+    },
+    Check {
+        sites: &["codeconnections.CreateConnection.check"],
+        code: Some("ValidationException"),
+        run: |v| developer::connection_provider(v),
+    },
+    Check {
+        sites: &[
+            "stepfunctions.CreateStateMachine.check",
+            "stepfunctions.UpdateStateMachine.check",
+        ],
+        code: Some("InvalidDefinition"),
+        run: |v| developer::state_machine_definition(v),
+    },
+    Check {
+        sites: &["chime-sdk-media-pipelines.CreateMediaInsightsPipelineConfiguration.check"],
+        code: Some("BadRequestException"),
+        run: |v| service::chime_no_tags(v),
+    },
+    Check {
+        sites: &[
+            "appmesh.CreateVirtualService.check",
+            "appmesh.UpdateVirtualService.check",
+        ],
+        code: Some("BadRequestException"),
+        run: |v| service::app_mesh_virtual_service(v),
+    },
+    Check {
+        sites: &[
+            "emr-serverless.CreateApplication.check",
+            "emr-serverless.UpdateApplication.check",
+        ],
+        code: None,
+        run: |v| service::emr_serverless_image_scope(v),
+    },
+    Check {
+        sites: &[
+            "mediapackagev2.CreateChannel.check",
+            "mediapackagev2.UpdateChannel.merged",
+        ],
+        code: Some("ValidationException"),
+        run: |v| service::media_package_v2_channel(v),
+    },
+    Check {
+        sites: &["translate.CreateParallelData.check"],
+        code: Some("InvalidParameterValueException"),
+        run: |v| translate::parallel_data_source(v),
+    },
+    Check {
+        sites: &["translate.ImportTerminology.check"],
+        code: Some("InvalidParameterValueException"),
+        run: translate::terminology_file,
+    },
+];
+
+pub(crate) fn sites() -> &'static BTreeSet<String> {
+    static SITES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    SITES.get_or_init(|| {
+        CHECKS
+            .iter()
+            .flat_map(|check| check.sites)
+            .map(|s| s.to_string())
+            .collect()
+    })
+}
+
+pub(crate) fn apply(id: &str, fields: &mut Fields) -> Result<(), Failure> {
+    let check = CHECKS
+        .iter()
+        .find(|check| check.sites.contains(&id))
+        .ok_or_else(crate::authorize::internal)?;
+    (check.run)(fields).map_err(|fault| Failure {
+        fault,
+        code: check.code.map(String::from),
+        fields: Fields::new(),
+    })
+}
+
+#[cfg(all(test, feature = "all-services"))]
+#[test]
+fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
+    assert_eq!(
+        sites().len(),
+        CHECKS.iter().map(|c| c.sites.len()).sum::<usize>()
+    );
+    for id in sites() {
+        let mut path = id.split('.');
+        let service = crate::load(path.next().unwrap()).unwrap();
+        let op = path.next().unwrap();
+        let crate::Route::Declared { spec, .. } = service.route(op) else {
+            panic!("{id}")
+        };
+        let key = match path.next() {
+            Some("check") => "Check",
+            Some("merged") => "Merged",
+            _ => panic!("{id}"),
+        };
+        assert_eq!(spec[key], id.as_str());
+        assert_eq!(
+            crate::table::supported(&service, op),
+            service.definition().model != "codeconnections"
+        );
+    }
+}

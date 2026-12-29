@@ -23585,3 +23585,22 @@ for _scope in (
             'rust/crates/simulator/src/ingress.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Catalog service validation and put
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/checks.rs',
+            'rust/crates/aws-catalog/src/checks/developer.rs',
+            'rust/crates/aws-catalog/src/checks/service.rs',
+            'rust/crates/aws-catalog/src/checks/translate.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/prepare.rs',
+            'rust/crates/aws-catalog/src/table.rs',
+            'rust/crates/aws-catalog/src/table/change.rs',
+            'rust/crates/aws-catalog/src/table/tests.rs',
+            'rust/crates/simulator/src/catalog.rs',
+        })
