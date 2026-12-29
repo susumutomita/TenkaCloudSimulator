@@ -10,7 +10,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-openssl = { version = "0.10.83", features = ["vendored"] }
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
@@ -22,3 +21,9 @@ anyhow.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }

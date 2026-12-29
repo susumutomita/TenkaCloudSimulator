@@ -17613,6 +17613,7 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
 for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'cmd/simulator/local_sdk.go' in _scope:
         _scope.update({
+            'rust/.cargo/config.toml',
             'rust/crates/cli/src/profile.rs',
         })
 if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
