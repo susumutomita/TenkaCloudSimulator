@@ -201,7 +201,7 @@ impl Tracker {
 
 fn millis(s: &str) -> Result<i64> {
     ensure!(
-        s.len() == 24 && s.as_bytes()[19] == b'.' && s.ends_with('Z'),
+        s.len() == 24 && s.as_bytes()[10] == b'T' && s.as_bytes()[19] == b'.' && s.ends_with('Z'),
         "expected UTC milliseconds"
     );
     let time = time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)?;
@@ -269,6 +269,9 @@ impl super::Tracker {
             Message {
                 id: y.into(),
                 sent,
+                // SNS fanout has no SendMessage call. Its publication,
+                // notification and enqueue times are checked above.
+                send_position: None,
                 receipt: None,
             },
         );
@@ -300,5 +303,18 @@ impl Tracker {
             *body = body.replacen(&json_field(a), &json_field(b), 1);
         }
         Ok(())
+    }
+}
+
+#[test]
+fn notification_requires_canonical_utc_milliseconds() {
+    assert_eq!(millis("2026-01-01T00:00:00.123Z").unwrap(), 1767225600123);
+    for value in [
+        "2026-01-01t00:00:00.123Z",
+        "2026-01-01T00:00:00.123z",
+        "2026-01-01T00:00:00.12Z",
+        "2026-01-01T00:00:00.123+00:00",
+    ] {
+        assert!(millis(value).is_err());
     }
 }

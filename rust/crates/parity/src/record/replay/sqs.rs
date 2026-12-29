@@ -32,10 +32,47 @@ impl Stamp {
         Ok(())
     }
 }
+// Reserve positions when the SDK sends messages, not when a receive or
+// SQLite snapshot first reveals their timestamps. Redeliveries revisit
+// the original position. Both clocks may tie at millisecond precision.
+#[derive(Default)]
+struct Sends(Vec<Option<(i64, i64)>>);
+impl Sends {
+    fn reserve(&mut self) -> usize {
+        let pos = self.0.len();
+        self.0.push(None);
+        pos
+    }
+    fn observe(&mut self, pos: usize, pair: (i64, i64)) -> Result<()> {
+        let ordered = |(a, b): (i64, i64), (x, y): (i64, i64)| a <= x && b <= y;
+        let before = self.0[..pos].iter().rev().flatten().next();
+        let after = self.0[pos + 1..].iter().flatten().next();
+        ensure!(
+            before.is_none_or(|&prev| ordered(prev, pair))
+                && after.is_none_or(|&next| ordered(pair, next)),
+            "SQS send timestamps out of order"
+        );
+        ensure!(
+            *self.0[pos].get_or_insert(pair) == pair,
+            "SQS sent time changed"
+        );
+        Ok(())
+    }
+}
 struct Message {
     id: String,
     sent: Stamp,
+    send_position: Option<usize>,
     receipt: Option<String>,
+}
+impl Message {
+    fn observe(&mut self, sends: &mut Sends, pair: (i64, i64)) -> Result<()> {
+        self.sent.observe(pair, 1000)?;
+        if let Some(pos) = self.send_position {
+            sends.observe(pos, pair)?;
+        }
+        Ok(())
+    }
 }
 struct Delivery {
     handle: String,
@@ -46,6 +83,7 @@ struct Delivery {
 pub(super) struct Tracker {
     pub(super) sns: sns::Tracker,
     batch: usize,
+    sends: Sends,
     created: BTreeMap<String, Stamp>,
     messages: BTreeMap<String, Message>,
     receipts: BTreeMap<String, Delivery>,
@@ -161,6 +199,7 @@ impl Tracker {
                     Message {
                         id: y,
                         sent: Stamp::new(date),
+                        send_position: Some(self.sends.reserve()),
                         receipt: None,
                     },
                 );
@@ -199,7 +238,7 @@ impl Tracker {
                     for name in ["SentTimestamp", "ApproximateFirstReceiveTimestamp"] {
                         let pair =
                             timestamp(&mut body, name, &msg["Attributes"], &other["Attributes"])?;
-                        sent.sent.observe(pair, 1000)?;
+                        sent.observe(&mut self.sends, pair)?;
                     }
                 }
             }
@@ -275,8 +314,10 @@ impl Tracker {
                     "different persisted message"
                 );
                 let sent = (real(&a[5])?, real(&b[5])?);
-                msg.sent
-                    .observe(((sent.0 * 1000.) as i64, (sent.1 * 1000.) as i64), 1000)?;
+                msg.observe(
+                    &mut self.sends,
+                    ((sent.0 * 1000.) as i64, (sent.1 * 1000.) as i64),
+                )?;
                 let key = field(&a[8], "text")?;
                 let receipt = self
                     .receipts
@@ -321,4 +362,20 @@ fn delivery_clocks_and_opaque_handles_are_field_specific() {
         tracker.rebind(r#"{"ReceiptHandle": "old", "MessageBody":"old"}"#),
         r#"{"ReceiptHandle": "new", "MessageBody":"old"}"#
     );
+}
+
+#[test]
+fn send_order_survives_out_of_order_observation_and_redelivery() -> Result<()> {
+    let mut sends = Sends::default();
+    let first = sends.reserve();
+    let second = sends.reserve();
+    let third = sends.reserve();
+    sends.observe(third, (100_500, 200_500))?;
+    sends.observe(first, (100_100, 200_100))?;
+    assert!(sends.observe(second, (100_200, 200_099)).is_err());
+    assert!(sends.observe(second, (100_501, 200_200)).is_err());
+    sends.observe(second, (100_100, 200_500))?;
+    sends.observe(first, (100_100, 200_100))?;
+    assert!(sends.observe(third, (100_501, 200_500)).is_err());
+    Ok(())
 }
