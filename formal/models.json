@@ -7247,6 +7247,7 @@
         "rust/crates/web/src/reference/partners/rosa.rs",
         "rust/crates/web/src/reference/partners/vmware.rs",
         "rust/crates/web/build/gcp.rs",
+        "rust/README.md",
         "rust/crates/web/src/reference/gcp.rs",
         "rust/crates/web/src/lib.rs",
         "rust/crates/web/src/reference.rs",
