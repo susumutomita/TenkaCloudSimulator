@@ -554,6 +554,8 @@ pub(crate) fn compare(
             .arg(&records)
             .arg("--")
             .args(&args)
+            .env("NO_PROXY", "127.0.0.1,localhost,::1")
+            .env("no_proxy", "127.0.0.1,localhost,::1")
             .env("SIMULATOR_REPORTS", scratch.path().join("reports"))
             .stdout(Stdio::null())
             .status()?;
