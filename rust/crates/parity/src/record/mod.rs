@@ -233,7 +233,12 @@ pub fn wrap() -> Result<()> {
     };
     let address: SocketAddr = address.parse().context("expected numeric --listen")?;
     ensure!(address.ip().is_loopback(), "record only accepts loopback");
-    let direct = env::var(DIRECT)?.parse::<bool>()?;
+    // The fixture signs its real issuer URL. Relocating its socket or editing
+    // the readiness JSON would change the identity under test.
+    let entra = args
+        .first()
+        .is_some_and(|v| v == "entra-verification-fixture");
+    let direct = entra || env::var(DIRECT)?.parse::<bool>()?;
     let listener = if direct {
         None
     } else {
@@ -262,7 +267,7 @@ pub fn wrap() -> Result<()> {
     let stdout = child.0.stdout.take().unwrap();
     let (send, recv) = mpsc::channel();
     let startup_socket = listener.as_ref().map(TcpListener::try_clone).transpose()?;
-    let output = thread::spawn(move || startup(stdout, public, startup_socket, send));
+    let output = thread::spawn(move || startup(stdout, public, startup_socket, send, entra));
     let mut backend = None;
     let mut workers = Vec::new();
     let budget = Arc::new(http::Budget::default());
@@ -373,12 +378,25 @@ fn startup(
     public: SocketAddr,
     listener: Option<TcpListener>,
     send: Sender<SocketAddr>,
+    entra: bool,
 ) -> Result<Option<SocketAddr>> {
+    #[derive(serde::Deserialize)]
+    struct FixtureReady {
+        issuer: String,
+    }
     let mut output = io::stdout().lock();
     let mut backend = None;
     for line in BufReader::new(stdout).lines() {
         let mut line = line?;
-        if let Some(endpoint) = line.strip_prefix("Console ")
+        let ready = entra
+            .then(|| serde_json::from_str::<FixtureReady>(&line).ok())
+            .flatten();
+        let endpoint = if entra {
+            ready.as_ref().map(|r| r.issuer.as_str())
+        } else {
+            line.strip_prefix("Console ")
+        };
+        if let Some(endpoint) = endpoint
             && let Some((_, url)) = endpoint.split_once("://")
             && let Some((addr, _)) = url.split_once('/')
         {

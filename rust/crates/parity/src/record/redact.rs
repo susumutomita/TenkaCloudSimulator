@@ -130,6 +130,7 @@ static XML: LazyLock<Regex> =
 #[derive(Clone, Copy)]
 pub(super) enum Payload {
     Ordinary,
+    Ssm,
     VaultSecret,
     VaultKey,
     GcpSecret,
@@ -137,7 +138,7 @@ pub(super) enum Payload {
 }
 
 impl Payload {
-    pub(super) fn for_target(method: &str, target: &str) -> Self {
+    pub(super) fn for_target(method: &str, target: &str, operation: Option<&[u8]>) -> Self {
         let path = target
             .split('?')
             .next()
@@ -164,6 +165,18 @@ impl Payload {
             && aws.trim_end_matches('/').ends_with("/conversations");
         if method == "POST" && (aws.starts_with("/model/") || aws == "/v1/messages" || chat) {
             return Self::Inference;
+        }
+        if matches!(
+            operation,
+            Some(
+                b"AmazonSSM.PutParameter"
+                    | b"AmazonSSM.GetParameter"
+                    | b"AmazonSSM.GetParameters"
+                    | b"AmazonSSM.GetParametersByPath"
+                    | b"AmazonSSM.GetParameterHistory"
+            )
+        ) {
+            return Self::Ssm;
         }
         Self::Ordinary
     }
@@ -199,6 +212,7 @@ impl Payload {
                 base64: BASE64_STANDARD.encode(data),
             });
         };
+        let plain = matches!(self, Self::Ssm).then(|| plain_ssm_values(text));
         let clean = match text.trim_start().as_bytes().first() {
             Some(b'{' | b'[') => PAIR
                 .replace_all(text, |c: &Captures| {
@@ -211,7 +225,14 @@ impl Payload {
                     } else {
                         name
                     };
-                    if (self.protects(key) || c[2].contains("PRIVATE KEY-----")) && !c[2].is_empty()
+                    let parameter = key.eq_ignore_ascii_case("Value")
+                        && plain.as_ref().is_some_and(|values| {
+                            let span = c.get(2).unwrap();
+                            let quoted = &text[span.start() - 1..span.end() + 1];
+                            !values.iter().any(|value| std::ptr::eq(*value, quoted))
+                        });
+                    if (parameter || self.protects(key) || c[2].contains("PRIVATE KEY-----"))
+                        && !c[2].is_empty()
                     {
                         let prefix = c.get(2).unwrap().start() - c.get(0).unwrap().start();
                         format!("{}{}\"", &c[0][..prefix], marker(c[2].as_bytes()))
@@ -237,6 +258,40 @@ impl Payload {
         );
         Ok(Bytes::Text(clean))
     }
+}
+
+// A batch can mix plain and secure parameters. Borrow the exact JSON spans so
+// the order and spelling of unrelated fields survive. An untyped overwrite
+// inherits the old parameter type, so only explicitly plain values can stay.
+fn plain_ssm_values(text: &str) -> Vec<&str> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Parameter<'a> {
+        #[serde(rename = "Type")]
+        kind: Option<String>,
+        #[serde(borrow)]
+        value: Option<&'a serde_json::value::RawValue>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Response<'a> {
+        #[serde(borrow)]
+        parameter: Option<Parameter<'a>>,
+        #[serde(borrow, default)]
+        parameters: Vec<Parameter<'a>>,
+    }
+    let Ok(root) = serde_json::from_str::<Parameter>(text) else {
+        return vec![];
+    };
+    let Ok(response) = serde_json::from_str::<Response>(text) else {
+        return vec![];
+    };
+    std::iter::once(root)
+        .chain(response.parameter)
+        .chain(response.parameters)
+        .filter(|p| matches!(p.kind.as_deref(), Some("String" | "StringList")))
+        .filter_map(|p| p.value.map(|v| v.get()))
+        .collect()
 }
 
 #[test]

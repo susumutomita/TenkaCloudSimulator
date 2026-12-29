@@ -94,6 +94,8 @@ ECR のタグ設定や Cognito の画面機能のように、Host が実際の�
 一致することを検証する場合は `record --direct-listener` を使う。この場合は Go 版が
 直接待ち受ける。HTTP は記録対象外と表示し、起動情報と SQLite を記録する。
 通常の転送ではこの条件が満たされないので、これらの機能の判定には使えない。
+`entra-verification-fixture` は発行者の URL と待受先が一致する必要があるため、
+自動的に直接待ち受ける。起動時の JSON から待受先だけを読み、トークンは保存しない。
 直接待受で `SIMULATOR_BINARY_SHA256` も指定された場合は、試験が実行ファイルの
 ダイジェストを確認できるように Go 版そのものを渡す。この場合は記録ができないため
 `not-recorded.txt` に理由を残し、`index.json` は作らない。
@@ -110,6 +112,8 @@ UTF-8 で表せない値は `{"base64":"…"}` として残す。認証ヘッダ
 トークンなどの試験用フィールドは、保存前に印に置き換える。Azure Key Vault の
 秘密値や鍵の非公開フィールド、Google Cloud の Secret Manager と Parameter Manager の
 ペイロードは、要求パスに応じて要求・応答の両方で置き換える。
+SSM のパラメーターは操作名と個々の型を確認し、SecureString と型を省略した
+上書きの値を置き換える。String と StringList はそのまま記録する。
 Bedrock のモデル呼び出しと Q Business の ChatSync では入力と出力の本文を保存しない。
 対応付けに使う乱数は試験ごとに変え、記録には残さない。
 任意の文書やバイナリの中に埋め込まれた秘密を

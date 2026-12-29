@@ -129,7 +129,12 @@ fn parse(requests: &Wire, mut responses: &[u8]) -> Result<Stream> {
         input = &input[n..];
         let method = req.method.context("missing method")?;
         let target = redact::target(req.path.context("missing path")?);
-        let policy = redact::Payload::for_target(method, &target);
+        let operation = req
+            .headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case("x-amz-target"))
+            .map(|h| h.value);
+        let policy = redact::Payload::for_target(method, &target, operation);
         let request = message(req.headers, &mut input, false, false, policy)?;
         loop {
             let mut res_headers = [EMPTY_HEADER; 128];
@@ -339,5 +344,64 @@ fn records_short_requests_with_their_response_but_rejects_missing_responses() ->
         )
         .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn protects_secure_ssm_parameters_in_requests_and_mixed_batches() -> Result<()> {
+    for (op, body, reply) in [
+        (
+            "AmazonSSM.PutParameter",
+            r#"{"Name":"x","Value":"private","Type":"SecureString"}"#,
+            r#"{"Version":1}"#,
+        ),
+        (
+            "AmazonSSM.PutParameter",
+            r#"{"Overwrite":true,"Value":"private"}"#,
+            r#"{"Version":2}"#,
+        ),
+        (
+            "AmazonSSM.PutParameter",
+            r#"{"Type":"String","Value":"public"}"#,
+            r#"{"Version":3}"#,
+        ),
+        (
+            "AmazonSSM.GetParameter",
+            r#"{"WithDecryption":true}"#,
+            r#"{"Parameter":{"Type":"SecureString","Value":"private"}}"#,
+        ),
+        (
+            "AmazonSSM.GetParameters",
+            r#"{}"#,
+            r#"{"Parameters":[{"Type":"SecureString","Value":"private"},{"Value":"public","Type":"StringList"}]}"#,
+        ),
+        (
+            "Example.Put",
+            r#"{"Type":"SecureString","Value":"public"}"#,
+            r#"{}"#,
+        ),
+    ] {
+        let data = format!(
+            "POST / HTTP/1.1\r\nx-amz-target: {op}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .into_bytes();
+        let wire = Wire {
+            arrivals: vec![(data.len(), 1)],
+            data,
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{reply}",
+            reply.len()
+        );
+        let stream = parse(&wire, response.as_bytes())?;
+        let saved = serde_json::to_string(&stream.exchanges)?;
+        assert!(!saved.contains("private"), "{op}");
+        assert_eq!(
+            saved.contains("public"),
+            body.contains("public") || reply.contains("public"),
+            "{op}"
+        );
+    }
     Ok(())
 }
