@@ -1,5 +1,6 @@
 //! IAM Query adapter for managed policy operations.
 use super::{Params, Result, Role, caller, failure, get, rules, store::policies as store, xml};
+use crate::parameters::wire::encode as canonical_json;
 use base64::{
     Engine, alphabet,
     engine::general_purpose::{GeneralPurpose, NO_PAD, URL_SAFE_NO_PAD},
@@ -41,8 +42,8 @@ fn version(v: &store::Version, include_document: bool) -> String {
         v.created
     )
 }
-fn encode(marker: &Marker) -> Result<String> {
-    Ok(URL_SAFE_NO_PAD.encode(serde_json::to_vec(marker).map_err(|_| failure())?))
+fn encode(marker: &Marker) -> String {
+    URL_SAFE_NO_PAD.encode(canonical_json(marker))
 }
 fn resume(raw: &str, expected: Marker) -> Result<Marker> {
     if raw.is_empty() {
@@ -63,7 +64,7 @@ fn resume(raw: &str, expected: Marker) -> Result<Marker> {
         return Err(policies::invalid_marker().into());
     }
     let decoded: Marker = serde_json::from_slice(&bytes).map_err(|_| policies::invalid_marker())?;
-    if serde_json::to_vec(&decoded).map_err(|_| failure())? != bytes {
+    if canonical_json(&decoded).as_bytes() != bytes {
         return Err(policies::invalid_marker().into());
     }
     decoded.check(&expected)?;
@@ -76,7 +77,7 @@ fn page<T>(
     mut marker: Marker,
     fields: impl Fn(&T) -> String,
     after: impl Fn(&T) -> String,
-) -> Result<String> {
+) -> String {
     let mut body = format!("<{container}>");
     for row in rows.iter().take(max) {
         body.push_str("<member>");
@@ -87,9 +88,9 @@ fn page<T>(
     body.push_str(&format!("</{container}><IsTruncated>{more}</IsTruncated>"));
     if more {
         marker.after = after(&rows[max - 1]);
-        body.push_str(&format!("<Marker>{}</Marker>", encode(&marker)?));
+        body.push_str(&format!("<Marker>{}</Marker>", encode(&marker)));
     }
-    Ok(body)
+    body
 }
 
 pub(super) fn dispatch(
@@ -195,7 +196,7 @@ pub(super) fn dispatch(
                 marker,
                 |p| policy(p, false),
                 |p| p.name.to_ascii_lowercase(),
-            )?)
+            ))
         }
         "ListPolicyVersions" => {
             let (parent, mut rows) = store::versions(&tx, arn)?;
@@ -219,7 +220,7 @@ pub(super) fn dispatch(
                 marker,
                 |v| version(v, false),
                 |v| v.id.clone(),
-            )?)
+            ))
         }
         "ListAttachedRolePolicies" => {
             let role = role.as_ref().ok_or_else(failure)?;
@@ -238,7 +239,7 @@ pub(super) fn dispatch(
                     )
                 },
                 |p| policies::attached_after(&p.name, &p.arn),
-            )?)
+            ))
         }
         _ => return Err(failure()),
     };
@@ -263,10 +264,10 @@ mod tests {
     fn canonical_marker_bytes_survive_equivalent_base64_spellings() {
         let mut marker = context();
         marker.after = "first".into();
-        let mut token = encode(&marker).unwrap();
+        let mut token = encode(&marker);
         if token.len().is_multiple_of(4) {
             marker.after.push('x');
-            token = encode(&marker).unwrap();
+            token = encode(&marker);
         }
         assert_eq!(
             resume(&format!("{token}\r\n"), context()).unwrap().after,
@@ -286,6 +287,31 @@ mod tests {
                 context()
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn go_json_escaping_precedes_the_generation_check() {
+        let expected = || Marker {
+            action: "ListPolicyVersions".into(),
+            scope: String::new(),
+            parent_arn: "arn:aws:iam::000000000000:policy/Example".into(),
+            ..context()
+        };
+        let marker = Marker {
+            parent_id: "<&>\u{2028}\u{2029}".into(),
+            after: "v1".into(),
+            ..expected()
+        };
+        let literal = serde_json::to_string(&marker).unwrap();
+        let escaped = literal.replace(&marker.parent_id, r"\u003c\u0026\u003e\u2028\u2029");
+        let token = URL_SAFE_NO_PAD.encode(escaped);
+        assert_eq!(encode(&marker), token);
+        assert!(resume(&URL_SAFE_NO_PAD.encode(literal), expected()).is_err());
+        let mut parsed = resume(&token, expected()).unwrap();
+        assert_eq!(
+            parsed.bind("ANPA0000000000000000").unwrap_err().message,
+            "Pagination marker refers to a different policy generation."
         );
     }
 }
