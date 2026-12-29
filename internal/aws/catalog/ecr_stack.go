@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 )
 
@@ -41,19 +42,25 @@ func (d *StackRepository) Authorize(authorize func(string, string) error) error 
 	return err
 }
 
+func (d *StackRepository) Sequence() string { return strconv.FormatInt(d.state.Seq, 10) }
+
 func (d *StackRepository) Create(tx *sql.Tx) error {
 	return insertNewResource(tx, d.request.resource(), &d.state, nil)
 }
 
 // DeleteStackRepository deletes the repository of a stack, with its images only
 // when the stack said so. A call of the API may have deleted it before.
-func DeleteStackRepository(tx *sql.Tx, region, name, account string, empty bool) error {
+func DeleteStackRepository(tx *sql.Tx, region, name, account, sequence string, empty bool) error {
 	r, err := find(tx, ecrModel, region, "repository", "", name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	// The ARN is reused if a caller deletes and recreates the same name.
+	if strconv.FormatInt(r.Seq, 10) != sequence {
+		return errors.New("the repository has been replaced outside the stack")
 	}
 	if err = ecrRepositoryEmpty(tx, r.ARN, name, account, empty); err != nil {
 		return err

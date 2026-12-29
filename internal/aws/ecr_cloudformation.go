@@ -66,7 +66,7 @@ func compileStackRepository(region, stackName, stackID, logical string, p map[st
 	return declared.Name(), nil
 }
 
-func createStackRepository(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) error {
+func createStackRepository(ctx context.Context, tx *sql.Tx, record StackRecord, r *StackResource) error {
 	declared, _, err := readStackRepository(record.Region, record.Name, record.ID, r.LogicalID, r.Properties)
 	if err != nil {
 		return ssmFailure{"ValidationError", err.Error()}
@@ -81,6 +81,7 @@ func createStackRepository(ctx context.Context, tx *sql.Tx, record StackRecord, 
 	if err = declared.Create(tx); err != nil {
 		return ssmFailure{"ValidationError", r.LogicalID + ": " + err.Error()}
 	}
+	r.StateParts = map[string]string{"sequence": declared.Sequence()}
 	return nil
 }
 
@@ -89,7 +90,7 @@ func deleteStackRepository(tx *sql.Tx, record StackRecord, r StackResource) erro
 	if err != nil {
 		return err
 	}
-	if err = catalog.DeleteStackRepository(tx, record.Region, r.PhysicalID, stackRepositoryAccount, empty); catalog.RepositoryNotEmpty(err) {
+	if err = catalog.DeleteStackRepository(tx, record.Region, r.PhysicalID, stackRepositoryAccount, r.StateParts["sequence"], empty); catalog.RepositoryNotEmpty(err) {
 		return ssmFailure{"ValidationError", r.LogicalID + ": " + err.Error() + ". Delete them, or declare EmptyOnDelete."}
 	}
 	return err

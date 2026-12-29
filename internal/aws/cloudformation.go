@@ -108,6 +108,9 @@ func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, er
 	if err := catalog.InitECSTaskStorage(db); err != nil {
 		return nil, err
 	}
+	if err := catalog.InitECRStorage(db); err != nil {
+		return nil, err
+	}
 	if _, err := NewIAMRoleStore(db); err != nil {
 		return nil, err
 	}
@@ -1044,7 +1047,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		}
 		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || r.Type == stackDBSubnetGroup || r.Type == stackRepository || stackELBKind(r.Type) {
 			if r.Type == stackRepository {
-				err = createStackRepository(ctx, tx, record, r)
+				err = createStackRepository(ctx, tx, record, &r)
 			} else if stackELBKind(r.Type) {
 				err = createStackELB(ctx, tx, record, r)
 			} else if r.Type == stackDBSubnetGroup {

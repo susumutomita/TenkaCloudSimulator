@@ -33,8 +33,10 @@ func stackRequest(b *binding, operation, region, account string, input map[strin
 		return nil, err
 	}
 	members := value.(map[string]any)
-	if err := op.Check(members); err != nil {
-		return nil, err
+	if op.Check != nil {
+		if err := op.Check(members); err != nil {
+			return nil, err
+		}
 	}
 	return &request{b: b, e: &Engine{cfg: Config{Account: account, Now: time.Now}}, op: op, official: official, region: region, input: members}, nil
 }

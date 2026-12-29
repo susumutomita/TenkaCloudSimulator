@@ -60,8 +60,9 @@ CREATE TABLE IF NOT EXISTS aws_ecr_tags(
  repository TEXT NOT NULL, tag TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(repository, tag),
  FOREIGN KEY(repository, digest) REFERENCES aws_ecr_images(repository, digest) ON DELETE CASCADE) WITHOUT ROWID;`
 
-func (e *Engine) initECR() error {
-	_, err := e.store.db.Exec(ecrSchema)
+// InitECRStorage makes the same image tables available to the stack store and the registry.
+func InitECRStorage(db *sql.DB) error {
+	_, err := db.Exec(ecrSchema)
 	return err
 }
 

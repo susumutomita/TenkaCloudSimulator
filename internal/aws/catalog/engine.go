@@ -857,7 +857,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == ecrModel {
-			if err := e.initECR(); err != nil {
+			if err := InitECRStorage(db); err != nil {
 				return nil, err
 			}
 		}
