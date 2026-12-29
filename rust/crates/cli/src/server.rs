@@ -72,26 +72,25 @@ async fn dispatch(
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
-    } else if parts.uri.path().starts_with("/_lambda-url/")
+    } else if (parts.uri.path().starts_with("/_lambda-url/")
         && parts
             .headers
             .get("x-simulator-service")
-            .is_none_or(|h| h.is_empty())
+            .is_none_or(|h| h.is_empty()))
+        || tenka_sim_rules::apigateway::matches(
+            parts
+                .headers
+                .get("x-simulator-service")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+            parts.uri.path(),
+            parts
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+        )
     {
-        (256 << 10) + 1
-    } else if tenka_sim_rules::apigateway::matches(
-        parts
-            .headers
-            .get("x-simulator-service")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or_default(),
-        parts.uri.path(),
-        parts
-            .headers
-            .get("authorization")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or_default(),
-    ) {
         (256 << 10) + 1
     } else if tenka_sim_rules::lambda::selected(
         parts
