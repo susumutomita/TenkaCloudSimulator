@@ -5,7 +5,15 @@ use serde_json::Value;
 use std::time::Duration;
 
 #[cfg(not(target_family = "wasm"))]
+mod exchange;
+#[cfg(not(target_family = "wasm"))]
 mod native;
+#[cfg(not(target_family = "wasm"))]
+pub mod package;
+#[cfg(not(target_family = "wasm"))]
+pub use exchange::Exchange;
+#[cfg(not(target_family = "wasm"))]
+pub use native::run::{Execution, Invocation, Termination};
 #[cfg(not(target_family = "wasm"))]
 mod tree;
 #[cfg(not(target_family = "wasm"))]

@@ -19213,3 +19213,41 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/logs.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# Native Python invocation and bounded capability exchange.
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+    })
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].update({
+        'rust/crates/python/src/exchange.rs',
+        'rust/crates/python/src/lib.rs',
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+        'rust/crates/python/src/wasi.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/python/src/exchange.rs',
+        'rust/crates/python/src/lib.rs',
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+        'rust/crates/python/src/wasi.rs',
+    })
+if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'].update({
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+    })
