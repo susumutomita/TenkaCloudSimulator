@@ -136,6 +136,19 @@ async fn dispatch(
         } else {
             (256 << 10) + 1
         }
+    } else if tenka_sim_rules::sns::selected(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::sns::LIMIT + 1
     } else if tenka_sim_rules::logs::matches(
         parts
             .headers

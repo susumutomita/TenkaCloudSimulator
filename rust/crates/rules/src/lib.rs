@@ -53,4 +53,6 @@ pub mod terminal;
 pub mod waf;
 
 #[cfg(feature = "aws")]
+pub mod sns;
+#[cfg(feature = "aws")]
 pub mod sqs;

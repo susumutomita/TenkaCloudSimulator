@@ -462,6 +462,7 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
+                            capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
                             capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["ssm"] =
@@ -592,6 +593,15 @@ impl<H: Host> Simulator<H> {
                             &actor.selected,
                             actor.console_scope.is_some(),
                             &request,
+                        )
+                    } else if actor.console_scope.is_none() && tenka_sim_aws::sns::matches(&request)
+                    {
+                        tenka_sim_aws::sns::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                            &self.sequence,
                         )
                     } else if actor.console_scope.is_none()
                         && tenka_sim_aws::logs::matches(&request)
