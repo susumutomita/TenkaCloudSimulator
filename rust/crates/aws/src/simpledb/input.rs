@@ -19,9 +19,18 @@ pub(super) struct Form {
     pub limit: i64,
     pub condition: Option<Condition>,
 }
-type Params = BTreeMap<String, String>;
+// Query syntax is byte-oriented. Only fields consumed as text need UTF-8;
+// signing metadata is inert and cursor validation follows authorization.
+type Params = BTreeMap<String, Result<String>>;
+fn field<'a>(p: &'a Params, k: &str) -> Result<Option<&'a String>> {
+    p.get(k)
+        .map(|v| v.as_ref().map_err(|_| INVALID))
+        .transpose()
+}
 fn boolean(p: &Params, k: &str) -> Result<Option<bool>> {
-    p.get(k).map(|v| v.parse().map_err(|_| INVALID)).transpose()
+    field(p, k)?
+        .map(|v| v.parse().map_err(|_| INVALID))
+        .transpose()
 }
 fn condition(p: &Params) -> Result<Option<Condition>> {
     let value = p.get("Expected.Value");
@@ -32,6 +41,8 @@ fn condition(p: &Params) -> Result<Option<Condition>> {
             Err(MISSING)
         };
     };
+    let name = name.as_ref().map_err(|_| INVALID)?;
+    let value = field(p, "Expected.Value")?;
     let absent = boolean(p, "Expected.Exists")? == Some(false);
     if !valid_text(name, false) || value.is_some_and(|s| !valid_text(s, true)) {
         return Err(INVALID);
@@ -130,7 +141,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
     for pair in bytes.split(|&b| b == b'&').filter(|s| !s.is_empty()) {
         let mut parts = pair.splitn(2, |&b| b == b'=');
         let key = decode(parts.next().unwrap_or_default())?;
-        let value = decode(parts.next().unwrap_or_default())?;
+        let value = decode(parts.next().unwrap_or_default());
         match p.entry(key) {
             std::collections::btree_map::Entry::Occupied(e) => {
                 duplicates.insert(e.key().clone());
@@ -140,7 +151,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
             }
         }
     }
-    let action = p.get("Action").map_or("", String::as_str);
+    let action = field(&p, "Action").map_or("?", |v| v.map_or("", String::as_str));
     let write = matches!(action, "PutAttributes" | "DeleteAttributes");
     if let Some(k) = duplicates.first() {
         return Err(match (write, k.as_str()) {
@@ -150,38 +161,46 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
             _ => INVALID,
         });
     }
-    if action.is_empty() || p.get("Version").is_none_or(String::is_empty) {
+    if action.is_empty()
+        || p.get("Version")
+            .is_none_or(|v| v.as_ref().is_ok_and(String::is_empty))
+    {
         return Err(MISSING);
     }
-    if p["Version"] != "2009-04-15" {
+    if field(&p, "Version")?.map(String::as_str) != Some("2009-04-15") {
         return Err(INVALID);
     }
     let ordered = indices(&p, action)?;
     let mut q = Form {
         action: action.to_owned(),
-        token: p.get("NextToken").cloned(),
+        token: p
+            .get("NextToken")
+            .map(|v| v.as_deref().unwrap_or("�").to_owned()),
         ..Default::default()
     };
     if action == "Select" {
-        q.expression = p.get("SelectExpression").ok_or(MISSING)?.clone();
+        q.expression = field(&p, "SelectExpression")
+            .map_err(|_| "InvalidQueryExpression")?
+            .ok_or(MISSING)?
+            .clone();
         let plan = rules::parse_select(&q.expression)?;
         q.domain = plan.domain.clone();
         q.plan = Some(plan);
     } else if action != "ListDomains" {
-        q.domain = p.get("DomainName").ok_or(MISSING)?.clone();
+        q.domain = field(&p, "DomainName")?.ok_or(MISSING)?.clone();
         if !rules::domain_name(&q.domain) {
             return Err(INVALID);
         }
     }
     if write || action == "GetAttributes" {
-        q.item = p.get("ItemName").ok_or(MISSING)?.clone();
+        q.item = field(&p, "ItemName")?.ok_or(MISSING)?.clone();
         if !valid_text(&q.item, false) {
             return Err(INVALID);
         }
     }
     for (_, n) in ordered {
         if !write {
-            let name = &p[&format!("AttributeName.{n}")];
+            let name = field(&p, &format!("AttributeName.{n}"))?.ok_or(INVALID)?;
             if !valid_text(name, false) {
                 return Err(INVALID);
             }
@@ -193,6 +212,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
         if value.is_none() && action == "PutAttributes" {
             return Err(MISSING);
         }
+        let name = name.as_ref().map_err(|_| INVALID)?;
+        let value = value.map(|v| v.as_ref().map_err(|_| INVALID)).transpose()?;
         if !valid_text(name, false) || value.is_some_and(|v| !valid_text(v, true)) {
             return Err(INVALID);
         }
@@ -216,7 +237,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
         return Err(MISSING);
     }
     q.consistent = boolean(&p, "ConsistentRead")?.unwrap_or_default();
-    if let Some(limit) = p.get("MaxNumberOfDomains") {
+    if let Some(limit) = field(&p, "MaxNumberOfDomains")? {
         q.limit = limit.parse().map_err(|_| INVALID)?;
         if !(1..=100).contains(&q.limit) {
             return Err(INVALID);
@@ -257,4 +278,22 @@ mod tests {
         let condition = q.condition.unwrap();
         assert!(!condition.absent && condition.value.is_empty());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn query_bytes_are_validated_by_their_consumer() {
+    let prefix = "Version=2009-04-15&Action=";
+    let form = |q: &str| parse(format!("{prefix}{q}").as_bytes());
+    assert!(form("ListDomains&Signature=%FF").is_ok());
+    assert_eq!(
+        form("Select&SelectExpression=%FF").err(),
+        Some("InvalidQueryExpression")
+    );
+    assert_eq!(form("Unknown&x=%FF").err(), Some("InvalidAction"));
+    assert!(form("ListDomains&NextToken=%FF").unwrap().token.is_some());
+    assert_eq!(
+        form("GetAttributes&DomainName=abc&ItemName=%FF").err(),
+        Some(INVALID)
+    );
 }
