@@ -2,6 +2,10 @@
 pub const COMPONENTS: &[&str] = &[
     #[cfg(feature = "aws")]
     tenka_sim_aws::COMPONENT,
+    #[cfg(feature = "aws")]
+    tenka_sim_cognito::COMPONENT,
+    #[cfg(feature = "aws")]
+    tenka_sim_aws_catalog::COMPONENT,
     #[cfg(feature = "gcp")]
     tenka_sim_gcp::COMPONENT,
     #[cfg(feature = "azure")]
@@ -15,7 +19,7 @@ pub const COMPONENTS: &[&str] = &[
     #[cfg(feature = "console")]
     tenka_sim_web::COMPONENT,
     #[cfg(feature = "python")]
-    "python",
+    tenka_sim_python::COMPONENT,
     #[cfg(feature = "containers")]
     tenka_sim_workload::COMPONENT,
     #[cfg(feature = "vm")]
