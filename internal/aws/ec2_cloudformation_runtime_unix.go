@@ -475,7 +475,7 @@ func (r *EC2InstanceRuntime) Seal(ctx context.Context, region, stackID, instance
 	if network != nil {
 		network.Close()
 	}
-	_, journalErr := r.db.ExecContext(ctx, `UPDATE aws_ec2_instance_runtime SET state='seal_pending' WHERE region=? AND instance=? AND stack_id=?`, region, instance, stackID)
+	_, journalErr := r.db.ExecContext(ctx, `UPDATE aws_ec2_instance_runtime SET state='seal_pending' WHERE state IN ('launch_pending','ready') AND region=? AND instance=? AND stack_id=?`, region, instance, stackID)
 	if receipt != nil {
 		return errors.Join(journalErr, receipt.Seal(ctx))
 	}
@@ -508,7 +508,12 @@ func (r *EC2InstanceRuntime) WaitCleanup(ctx context.Context, region, stackID, i
 	receipt, backend := entry.receipt, entry.backend
 	r.mu.Unlock()
 	if receipt != nil && entry.plan.shell == nil {
-		return receipt.WaitCleanup(ctx)
+		if err := receipt.WaitCleanup(ctx); err != nil {
+			return err
+		}
+		// Closing the NIC and draining its attachment precede the process
+		// wait. Only a successful join can leave an exit receipt on disk.
+		return r.recordStackExit(ctx, entry, backend)
 	}
 	if receipt != nil {
 		if err := receipt.waitShellEnd(ctx); err != nil {
@@ -525,10 +530,29 @@ func (r *EC2InstanceRuntime) WaitCleanup(ctx context.Context, region, stackID, i
 	case running:
 		return ErrEC2GuestAttachmentPending
 	case process == nil:
-		return nil // Its start keeps every process that it may have made.
+		// The only launch has returned and keeps every process it made.
+		// A failed exec can still have a persisted preparation receipt.
+		if entry.plan.shell == nil && backend.Prepared() != nil {
+			return r.recordStackExit(ctx, entry, backend)
+		}
+		return nil
 	}
-	return process.WaitCleanup(ctx)
+	if err := process.WaitCleanup(ctx); err != nil || entry.plan.shell != nil {
+		return err
+	}
+	return r.recordStackExit(ctx, entry, backend)
 }
+
+func (r *EC2InstanceRuntime) recordStackExit(ctx context.Context, entry *ec2InstanceRuntimeEntry, backend *EC2VMBackend) error {
+	if backend == nil || backend.Prepared() == nil {
+		return errGuestLease
+	}
+	p := entry.plan
+	uuid := backend.Prepared().Record().UUID
+	_, err := r.db.ExecContext(ctx, `UPDATE aws_ec2_instance_runtime SET state=? WHERE region=? AND stack_id=? AND instance=? AND plan=? AND state='seal_pending'`, stoppedVM+uuid, p.Region, p.StackID, p.InstanceID, p.canonical)
+	return err
+}
+
 func instanceNICDescriptor(owner EC2GuestOwner, s EC2NetworkSnapshot) (guesttcp.OwnedProbeDescriptor, guestseed.IPv4Network, error) {
 	prefix, e := netip.ParsePrefix(s.SubnetCIDR)
 	if e != nil || !prefix.Addr().Is4() {

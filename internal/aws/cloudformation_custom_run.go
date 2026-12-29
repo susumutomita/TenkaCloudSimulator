@@ -287,7 +287,7 @@ func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon
 		}
 	}
 	if err = tx.Commit(); err == nil && len(step.record.Resources) == 0 {
-		s.instanceAttempts.Delete(id)
+		s.forgetStackInstance(id)
 	}
 	return call, err
 }
