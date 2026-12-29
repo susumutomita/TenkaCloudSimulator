@@ -17441,7 +17441,12 @@
         "internal/aws/ssm_documents_validation.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/documents.rs",
+        "rust/crates/rules/src/documents.rs",
+        "rust/crates/aws/src/documents/state.rs",
+        "rust/crates/aws/src/documents/strict.rs",
+        "rust/crates/aws/src/documents/tests.rs"
       ],
       "mutants": [
         {
@@ -23120,7 +23125,12 @@
       "limits": "One abstract, already-normalized request and a committed snapshot, two addresses, two subjects, at most two numeric versions, sizes one/two and two opaque stamps. Snapshot stamp equality is an assumption, not a proof of fingerprint uniqueness, token integrity, SQL/parser/IAM refinement or real AWS behavior. No model of process restart, transport, tool or browser action; no writes or command execution.",
       "source_scope": [
         "internal/aws/ssm_document_versions.go",
-        "internal/aws/ssm_documents_api.go"
+        "internal/aws/ssm_documents_api.go",
+        "rust/crates/aws/src/documents.rs",
+        "rust/crates/rules/src/documents.rs",
+        "rust/crates/aws/src/documents/state.rs",
+        "rust/crates/aws/src/documents/strict.rs",
+        "rust/crates/aws/src/documents/tests.rs"
       ],
       "mutants": [
         {
