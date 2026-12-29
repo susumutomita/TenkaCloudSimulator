@@ -21,6 +21,7 @@ pub(super) fn connect(tx: &Transaction<'_>, row: &mut Network, existing: &[Netwo
             .ok_or_else(internal)
     };
     match row.kind.as_str() {
+        security::KIND => security::connect(row, existing)?,
         SUBNET | TABLE => {
             let vpc = parent(&row.vpc_id, KIND)?;
             if row.kind == SUBNET && !includes(&vpc.cidr, &row.cidr) {

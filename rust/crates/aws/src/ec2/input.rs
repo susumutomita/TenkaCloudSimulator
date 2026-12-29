@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Acl(Box<super::acl::Query>),
+    Security(super::security::Query),
     Association(super::routes::association::Mutation),
     Table(super::routes::mutation::Mutation),
     Gateway(super::gateway::Query),
@@ -171,6 +173,16 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "CreateNetworkAcl"
+                | "DescribeNetworkAcls"
+                | "DeleteNetworkAcl"
+                | "CreateNetworkAclEntry"
+                | "ReplaceNetworkAclEntry"
+                | "DeleteNetworkAclEntry"
+                | "ReplaceNetworkAclAssociation"
+                | "CreateSecurityGroup"
+                | "DeleteSecurityGroup"
+                | "DescribeSecurityGroups"
                 | "AssociateRouteTable"
                 | "DisassociateRouteTable"
                 | "ReplaceRouteTableAssociation"
@@ -273,6 +285,34 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: false,
             op: Operation::Association(super::routes::association::parse(action, &fields)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateSecurityGroup" | "DeleteSecurityGroup" | "DescribeSecurityGroups"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Security(super::security::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateNetworkAcl"
+            | "DescribeNetworkAcls"
+            | "DeleteNetworkAcl"
+            | "CreateNetworkAclEntry"
+            | "ReplaceNetworkAclEntry"
+            | "DeleteNetworkAclEntry"
+            | "ReplaceNetworkAclAssociation"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Acl(Box::new(super::acl::parse(action, &fields, raw)?)),
         });
     }
     if action == "DescribeVpcs" {

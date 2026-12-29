@@ -46,7 +46,7 @@ pub(crate) struct Network {
     #[serde(rename = "NativeDNSUpdates", skip_serializing_if = "zero")]
     pub native_dns_updates: i64,
     #[serde(rename = "NativeACLRules", skip_serializing_if = "Option::is_none")]
-    pub(super) native_acl_rules: Option<Value>,
+    pub(super) native_acl_rules: Option<super::acl::Rules>,
     #[serde(rename = "VPCID", alias = "vpcid", alias = "VpcId")]
     pub vpc_id: String,
     #[serde(rename = "SubnetID")]
@@ -70,8 +70,9 @@ pub(crate) struct Network {
     #[serde(rename = "PublicIP")]
     pub public_ip: bool,
     pub route_enabled: bool,
+    #[serde(serialize_with = "crate::cfn::vpc::security::serialize_ingress")]
     pub ingress: Option<Vec<Value>>,
-    pub(super) tags: Option<BTreeMap<String, String>>,
+    pub(crate) tags: Option<BTreeMap<String, String>>,
     pub revision: i64,
 }
 #[derive(Debug)]
@@ -278,6 +279,12 @@ pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resourc
                 out.push(Resource::new(v));
             }
             "AWS::EC2::Subnet" => super::subnet::validate(tx, &v)?,
+            "AWS::EC2::SecurityGroup" => {
+                super::security::read(tx, region, &v.id)?;
+            }
+            "AWS::EC2::NetworkAcl" => {
+                super::acl::read(tx, region, &v.id)?;
+            }
             TABLE => ownership::table(tx, &v, &declared)?,
             _ => return Err(Failure::internal()),
         }
@@ -416,6 +423,42 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
 }
 
 impl Network {
+    pub(super) fn security(
+        id: String,
+        region: String,
+        vpc_id: String,
+        description: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            description,
+            tags: Some(tags),
+            revision: 1,
+            kind: "AWS::EC2::SecurityGroup".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn acl(
+        id: String,
+        region: String,
+        vpc_id: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            tags: Some(tags),
+            revision: 1,
+            kind: "AWS::EC2::NetworkAcl".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
     pub(super) fn route_table(
         id: String,
         region: String,

@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::{collections::BTreeMap, net::Ipv4Addr};
 use tenka_sim_core::policy::Snapshot;
 
+pub(crate) mod security;
 mod topology;
 const SUBNET: &str = "AWS::EC2::Subnet";
 const IGW: &str = "AWS::EC2::InternetGateway";
@@ -19,7 +20,10 @@ const TABLE: &str = "AWS::EC2::RouteTable";
 const ROUTE: &str = "AWS::EC2::Route";
 const ASSOC: &str = "AWS::EC2::SubnetRouteTableAssociation";
 pub(super) fn member(kind: &str) -> bool {
-    matches!(kind, KIND | SUBNET | IGW | LINK | TABLE | ROUTE | ASSOC)
+    matches!(
+        kind,
+        KIND | SUBNET | IGW | LINK | TABLE | ROUTE | ASSOC | security::KIND
+    )
 }
 pub(super) fn compile_child(
     stack: &Record,
@@ -48,6 +52,10 @@ pub(super) fn compile_child(
         }
         IGW => attr("InternetGatewayId", &row.id),
         TABLE => attr("RouteTableId", &row.id),
+        security::KIND => {
+            attr("GroupId", &row.id);
+            attr("VpcId", &row.vpc_id);
+        }
         ASSOC => attr("Id", &row.id),
         _ => {}
     }

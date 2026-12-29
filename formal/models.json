@@ -57,7 +57,25 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/cfn/vpc.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/cfn/vpc/topology.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -19892,7 +19910,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -22040,7 +22072,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -22262,7 +22310,27 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/cfn/vpc.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/cfn/vpc/topology.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -23377,7 +23445,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -27289,7 +27371,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -27806,7 +27902,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -28092,7 +28202,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -28371,7 +28495,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -29662,7 +29802,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -29879,7 +30035,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -30116,7 +30288,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -30369,7 +30557,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -30665,7 +30869,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -30915,7 +31135,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -31193,7 +31429,23 @@
         "rust/crates/aws/src/ec2/gateway/page.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
         "rust/crates/aws/src/ec2/routes/stack/tests.rs",
-        "rust/crates/aws/src/ec2/store/ownership.rs"
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -31788,7 +32040,27 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/cfn/vpc.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/cfn/vpc/topology.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -32007,7 +32279,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -32869,7 +33155,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -33077,7 +33377,27 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/cfn/vpc.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/cfn/vpc/topology.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -33612,7 +33932,23 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/subnet.rs",
+        "rust/crates/aws/src/ec2/subnet/acl.rs"
       ],
       "mutants": [
         {
@@ -34265,7 +34601,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -54247,7 +54597,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {
@@ -65107,7 +65471,21 @@
         "rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs",
         "rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs",
         "rust/crates/aws/src/ec2/routes/stack.rs",
-        "rust/crates/aws/src/ec2/routes/stack/tests.rs"
+        "rust/crates/aws/src/ec2/routes/stack/tests.rs",
+        "rust/crates/aws/src/cfn/vpc/security.rs",
+        "rust/crates/aws/src/ec2/acl.rs",
+        "rust/crates/aws/src/ec2/acl/association.rs",
+        "rust/crates/aws/src/ec2/acl/entry.rs",
+        "rust/crates/aws/src/ec2/acl/input.rs",
+        "rust/crates/aws/src/ec2/acl/lifecycle.rs",
+        "rust/crates/aws/src/ec2/acl/tests.rs",
+        "rust/crates/aws/src/ec2/acl/view.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/catalog.rs",
+        "rust/crates/aws/src/ec2/security/discovery.rs",
+        "rust/crates/aws/src/ec2/security/query.rs",
+        "rust/crates/aws/src/ec2/security/storage.rs",
+        "rust/crates/aws/src/ec2/security/tests.rs"
       ],
       "mutants": [
         {

@@ -31,6 +31,7 @@ pub(crate) fn compile_network(stack: &Record, member: &Resource) -> Result<Netwo
     let kind = member.kind.as_str();
     let p = &member.properties;
     let (prefix, allowed): (&str, &[&str]) = match kind {
+        vpc::security::KIND => return vpc::security::compile(stack, member),
         VPC => return vpc::network(stack, &member.logical_id, p),
         SUBNET => (
             "subnet",

@@ -22,7 +22,7 @@ pub(super) fn absent(tx: &Transaction<'_>, r: &Network) -> Result<()> {
         |row| row.get::<_, bool>(0),
     )?)
 }
-fn binding(region: &str, id: &str, n: i64) -> String {
+pub(in crate::ec2) fn binding(region: &str, id: &str, n: i64) -> String {
     derived(
         "aclassoc-",
         format!("tenkacloud/ec2/native-acl/v1\0aclassoc-\0{region}\0{id}\0{n}"),

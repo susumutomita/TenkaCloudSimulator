@@ -49,7 +49,9 @@ impl Network {
                 self.main_route_table_id.is_empty()
                     && self.main_route_repair.is_none()
                     && self.native_dns_updates == 0
-                    && (self.native_acl_rules.is_none() || self.kind == "AWS::EC2::NetworkAcl"),
+                    && (self.native_acl_rules.is_none()
+                        || (self.kind == "AWS::EC2::NetworkAcl"
+                            && super::super::acl::valid_rules(self))),
             );
         }
         let id = self.id.strip_prefix("vpc-").ok_or_else(Failure::internal)?;

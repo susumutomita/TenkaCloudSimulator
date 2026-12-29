@@ -1,6 +1,6 @@
 //! EC2 native subnets. The caller holds the transaction from authorization
 //! through readback, including both the parent grant and allocated-ID check.
-mod acl;
+pub(super) mod acl;
 mod catalog_state;
 mod read;
 #[cfg(test)]

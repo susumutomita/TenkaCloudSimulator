@@ -31,7 +31,7 @@ fn index(s: &str) -> Option<usize> {
     s.parse().ok()
 }
 
-pub(super) fn xml(s: &str) -> bool {
+pub(crate) fn xml(s: &str) -> bool {
     !s.chars().any(
         |c| matches!(c,'\0'..='\u{8}'|'\u{b}'|'\u{c}'|'\u{e}'..='\u{1f}'|'\u{fffe}'|'\u{ffff}'),
     )
@@ -50,11 +50,18 @@ enum Target {
     Subnet(String),
     Gateway(String),
     RouteTable(String),
+    Security(String),
+    Acl(String),
 }
 impl Target {
     fn id(&self) -> &str {
         match self {
-            Self::Vpc(id) | Self::Subnet(id) | Self::Gateway(id) | Self::RouteTable(id) => id,
+            Self::Vpc(id)
+            | Self::Subnet(id)
+            | Self::Gateway(id)
+            | Self::RouteTable(id)
+            | Self::Security(id)
+            | Self::Acl(id) => id,
         }
     }
     fn arn(&self, region: &str) -> String {
@@ -63,6 +70,8 @@ impl Target {
             Self::Subnet(_) => "subnet",
             Self::Gateway(_) => "internet-gateway",
             Self::RouteTable(_) => "route-table",
+            Self::Security(_) => "security-group",
+            Self::Acl(_) => "network-acl",
         };
         format!("arn:aws:ec2:{region}:000000000000:{kind}/{}", self.id())
     }
@@ -97,6 +106,26 @@ fn target(id: &str) -> Result<Target> {
             Err(Failure::invalid(
                 "InvalidRouteTableID.Malformed",
                 "A ResourceId is not a valid route-table ID.",
+            ))
+        };
+    }
+    if let Some(s) = id.strip_prefix("sg-") {
+        return if matches!(s.len(), 8 | 17) && hex(s) {
+            Ok(Target::Security(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidGroupId.Malformed",
+                "A ResourceId is not a valid security-group ID.",
+            ))
+        };
+    }
+    if let Some(s) = id.strip_prefix("acl-") {
+        return if matches!(s.len(), 8 | 17) && hex(s) {
+            Ok(Target::Acl(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidNetworkAclId.Malformed",
+                "A ResourceId is not a valid network-acl ID.",
             ))
         };
     }
@@ -316,6 +345,15 @@ fn load_table(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
 fn load(tx: &Transaction<'_>, region: &str, target: &Target) -> Result<(Network, String)> {
     let id = target.id();
     let v = match target {
+        Target::Security(_) => super::security::read(tx, region, id).map_err(|mut f| {
+            if f.code == "UnsupportedOperation" {
+                f.message =
+                    "Native tag operations cannot change a CloudFormation-owned security group."
+                        .into();
+            }
+            f
+        })?,
+        Target::Acl(_) => super::acl::tag_target(tx, region, id)?,
         Target::Vpc(_) => load_vpc(tx, region, id)?,
         Target::Subnet(_) => load_subnet(tx, region, id)?,
         Target::Gateway(_) => load_gateway(tx, region, id)?,

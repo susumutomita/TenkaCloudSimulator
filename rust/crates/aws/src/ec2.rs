@@ -1,11 +1,13 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
+mod acl;
 pub(crate) mod gateway;
 mod input;
 mod routes;
+mod security;
 mod selection;
 pub(crate) mod store;
 mod subnet;
-mod tags;
+pub(crate) mod tags;
 mod xml;
 use http::{Request, Response};
 use input::Operation;
@@ -132,6 +134,8 @@ pub fn handle(
         } else if !matches!(
             op,
             Operation::Tags(_)
+                | Operation::Security(_)
+                | Operation::Acl(_)
                 | Operation::Gateway(_)
                 | Operation::Table(_)
                 | Operation::Association(_)
@@ -153,6 +157,14 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Security(q) => q.execute(&tx, host, region, &policy)?,
+            Operation::Acl(q) => q.apply(
+                &tx,
+                host,
+                region,
+                &policy,
+                session.is_none() && (principal.is_empty() || principal == ADMINISTRATOR),
+            )?,
             Operation::Table(q) => q.apply(&tx, host, region, &policy)?,
             Operation::Association(q) => q.apply(
                 &tx,
