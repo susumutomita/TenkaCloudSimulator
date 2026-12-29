@@ -40,14 +40,17 @@ fn run(
     dest: &Destination,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
-    proxy: Option<Option<Duration>>,
+    proxy: Option<Option<(Duration, Instant)>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
         background: background.is_some(),
         nested: proxy.flatten().is_some(),
-        answer: proxy.flatten().unwrap_or_default(),
+        answer: proxy
+            .flatten()
+            .map(|(timeout, _)| timeout)
+            .unwrap_or_default(),
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -81,7 +84,10 @@ fn run(
     };
     let cancelled = input.cancelled.clone();
     let mut http_count = 0;
-    let proxy_deadline = proxy.map(|_| Instant::now() + Duration::from_secs(29));
+    let proxy_deadline = proxy.map(|caller| {
+        let limit = Instant::now() + Duration::from_secs(29);
+        caller.map_or(limit, |(_, end)| end.min(limit))
+    });
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
@@ -127,6 +133,7 @@ fn run(
                     let _ = ack.send(());
                 }
                 Message::Call(body, deadline, reply) => {
+                    let deadline = proxy_deadline.map_or(deadline, |end| deadline.min(end));
                     if Instant::now() >= deadline {
                         continue;
                     }
@@ -152,6 +159,7 @@ fn run(
                         &body,
                         &mut http_count,
                         proxy.flatten().is_none(),
+                        deadline,
                     ) {
                         let _ = reply.send(result);
                         continue;
@@ -271,7 +279,7 @@ impl Context<'_> {
         &self,
         f: &Function,
         event: Vec<u8>,
-        answer: Option<Duration>,
+        answer: Option<(Duration, Instant)>,
     ) -> Result<Execution> {
         self.execute_with(f, event, None, Some(answer))
     }
@@ -310,7 +318,7 @@ impl Context<'_> {
         f: &Function,
         event: Vec<u8>,
         background: Option<&mut Background<'_>>,
-        proxy: Option<Option<Duration>>,
+        proxy: Option<Option<(Duration, Instant)>>,
     ) -> Result<Execution> {
         let runtime = self.runtime;
         let runner = self.runner()?;

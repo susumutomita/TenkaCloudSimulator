@@ -6,7 +6,7 @@ pub(crate) mod store;
 use crate::lambda::{Context, policy, store as functions};
 use http::{Request, Response};
 use routing::{Endpoint, Target};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tenka_sim_rules::apigateway as rules;
 
 #[derive(Debug)]
@@ -62,7 +62,12 @@ pub fn handle(context: &Context<'_>, r: &Input) -> Output {
         Ok(Endpoint::Invoke(t)) => serve(context, r, &t, None).unwrap_or_else(control::error),
     }
 }
-fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Duration>) -> Result<Output> {
+fn serve(
+    ctx: &Context<'_>,
+    r: &Input,
+    t: &Target,
+    answer: Option<(Duration, Instant)>,
+) -> Result<Output> {
     let method = r.method().as_str();
     if !rules::http_method(method) || method == "ANY" || !rules::stage_name(&t.stage) {
         return Err(Error(
