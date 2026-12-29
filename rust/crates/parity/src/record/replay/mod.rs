@@ -290,7 +290,15 @@ fn replay(
                 let operator = tokens
                     .entry(&plan.launch.token_file)
                     .or_insert_with(|| root.join(format!("operator{i}")));
+                // Capture local IDs, receipt handles and exact timestamps before
+                // the next binary can run its startup checks or migrations.
+                let queues = (reopening && services.contains("sqs"))
+                    .then(|| sqs::Restart::read(&db))
+                    .transpose()?;
                 let server = Live::start(executable, root, db, operator, cancel)?;
+                if let Some(before) = queues {
+                    before.verify(&server.db)?;
+                }
                 // Only the synthetic token created by this invocation is used.
                 let secret = fs::read_to_string(operator)?;
                 check.operator(&plan.exchanges[0], secret.trim())?;

@@ -19,6 +19,57 @@ fn snapshot(db: &Connection) -> Result<(Rows, Rows)> {
         rows(db, "SELECT * FROM aws_sqs_queues ORDER BY region,name")?,
     ))
 }
+// Unlike cross-runtime normalization, a restart must preserve even the
+// generated fields byte for byte, including the active delivery deadline.
+#[derive(PartialEq)]
+pub(crate) struct Restart {
+    messages: Rows,
+    queues: Rows,
+    redrive: Rows,
+    topics: Rows,
+    policies: Rows,
+    generations: Rows,
+    subscriptions: Rows,
+    publications: Rows,
+    deliveries: Rows,
+}
+
+impl Restart {
+    pub(crate) fn read(path: &Path) -> Result<Self> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let (messages, queues) = snapshot(&db)?;
+        let redrive = rows(&db, "SELECT * FROM aws_sqs_redrive ORDER BY region,name")?;
+        Ok(Self {
+            messages,
+            queues,
+            redrive,
+            topics: rows(&db, "SELECT * FROM aws_sns_topics ORDER BY region,name")?,
+            policies: rows(
+                &db,
+                "SELECT * FROM aws_sns_notification_policies ORDER BY generation",
+            )?,
+            generations: rows(
+                &db,
+                "SELECT * FROM sqlite_sequence WHERE name='aws_sns_notification_policies' ORDER BY seq",
+            )?,
+            subscriptions: rows(&db, "SELECT * FROM aws_sns_subscriptions ORDER BY arn")?,
+            publications: rows(&db, "SELECT * FROM aws_sns_messages ORDER BY id")?,
+            deliveries: rows(
+                &db,
+                "SELECT * FROM aws_sns_deliveries ORDER BY message_id,subscription_arn",
+            )?,
+        })
+    }
+
+    pub(crate) fn verify(self, path: &Path) -> Result<()> {
+        ensure!(
+            self == Self::read(path)?,
+            "SQS or SNS rows changed during restart"
+        );
+        Ok(())
+    }
+}
+
 pub(crate) struct Batch {
     db: Connection,
     before: Option<(Rows, Rows)>,
@@ -92,4 +143,32 @@ impl Batch {
         );
         Ok(())
     }
+}
+
+#[test]
+fn restart_rejects_changed_visibility_deadlines_and_policy_sequences() -> Result<()> {
+    let path = tempfile::NamedTempFile::new()?;
+    let db = Connection::open(path.path())?;
+    db.execute_batch(
+        "CREATE TABLE aws_sqs_queues(region TEXT, name TEXT);
+         CREATE TABLE aws_sqs_redrive(region TEXT, name TEXT);
+         CREATE TABLE aws_sqs_messages(id TEXT, visible REAL);
+         CREATE TABLE aws_sns_topics(region TEXT, name TEXT);
+         CREATE TABLE aws_sns_notification_policies(generation INTEGER PRIMARY KEY AUTOINCREMENT);
+         CREATE TABLE aws_sns_subscriptions(arn TEXT);
+         CREATE TABLE aws_sns_messages(id TEXT);
+         CREATE TABLE aws_sns_deliveries(message_id TEXT, subscription_arn TEXT);
+         INSERT INTO aws_sqs_messages VALUES('one', 200.125);",
+    )?;
+    Restart::read(path.path())?.verify(path.path())?;
+    let before = Restart::read(path.path())?;
+    db.execute("UPDATE aws_sqs_messages SET visible=200.126", [])?;
+    assert!(before.verify(path.path()).is_err());
+    let before = Restart::read(path.path())?;
+    db.execute_batch(
+        "INSERT INTO aws_sns_notification_policies DEFAULT VALUES;
+                      DELETE FROM aws_sns_notification_policies;",
+    )?;
+    assert!(before.verify(path.path()).is_err());
+    Ok(())
 }

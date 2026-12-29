@@ -4,6 +4,7 @@ mod fault;
 mod sns;
 use super::{Exchange, request};
 use anyhow::{Context, Result, ensure};
+pub(super) use fault::Restart;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 type Times = (f64, f64);

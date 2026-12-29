@@ -80,6 +80,8 @@ def run(team):
         assert redelivery["MessageId"] == msg["MessageId"]
         assert redelivery["ReceiptHandle"] != msg["ReceiptHandle"]
         assert redelivery["Attributes"]["ApproximateReceiveCount"] == "2"
+        counts(sdk, queue, 0, 1)
+        assert receive(sdk, queue) == []
         error("ReceiptHandleIsInvalid", lambda: team.call(
             sdk, "delete_message", QueueUrl=queue, ReceiptHandle=msg["ReceiptHandle"]))
         team.call(sdk, "delete_message", QueueUrl=queue, ReceiptHandle=redelivery["ReceiptHandle"])
