@@ -23654,3 +23654,31 @@ for _scope in (
             'rust/crates/simulator/src/catalog/tests.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# Catalog contracts, local reads and schedule evaluation
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'DlmScheduleEvaluation',
+    'EntraApplicationGrant',
+    'GlobalAcceleratorListeners',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/cron.rs',
+            'rust/crates/aws-catalog/src/cron/field.rs',
+            'rust/crates/aws-catalog/src/cron/tests.rs',
+            'rust/crates/aws-catalog/src/dispatch.rs',
+            'rust/crates/aws-catalog/src/dispatch/question.rs',
+            'rust/crates/aws-catalog/src/form.rs',
+            'rust/crates/aws-catalog/src/handover.rs',
+            'rust/crates/aws-catalog/src/handover/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/operator.rs',
+            'rust/crates/aws-catalog/src/operator/files.rs',
+            'rust/crates/aws-catalog/src/operator/tests.rs',
+            'rust/crates/aws-catalog/src/route.rs',
+            'rust/crates/aws-catalog/src/spec.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

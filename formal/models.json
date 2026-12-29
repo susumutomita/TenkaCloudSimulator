@@ -8828,7 +8828,16 @@
         "rust/crates/aws-catalog/src/quota/page.rs",
         "rust/crates/aws-catalog/src/quota/requests.rs",
         "rust/crates/aws/src/buckets/catalog.rs",
-        "rust/crates/simulator/src/catalog/tests.rs"
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/aws-catalog/src/cron.rs",
+        "rust/crates/aws-catalog/src/cron/field.rs",
+        "rust/crates/aws-catalog/src/cron/tests.rs",
+        "rust/crates/aws-catalog/src/dispatch/question.rs",
+        "rust/crates/aws-catalog/src/handover.rs",
+        "rust/crates/aws-catalog/src/handover/tests.rs",
+        "rust/crates/aws-catalog/src/operator.rs",
+        "rust/crates/aws-catalog/src/operator/files.rs",
+        "rust/crates/aws-catalog/src/operator/tests.rs"
       ],
       "mutants": [
         {
@@ -61320,7 +61329,23 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "test/e2e/dlm_schedule.py"
+        "test/e2e/dlm_schedule.py",
+        "rust/crates/aws-catalog/src/cron.rs",
+        "rust/crates/aws-catalog/src/cron/field.rs",
+        "rust/crates/aws-catalog/src/cron/tests.rs",
+        "rust/crates/aws-catalog/src/dispatch.rs",
+        "rust/crates/aws-catalog/src/dispatch/question.rs",
+        "rust/crates/aws-catalog/src/form.rs",
+        "rust/crates/aws-catalog/src/handover.rs",
+        "rust/crates/aws-catalog/src/handover/tests.rs",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/operator.rs",
+        "rust/crates/aws-catalog/src/operator/files.rs",
+        "rust/crates/aws-catalog/src/operator/tests.rs",
+        "rust/crates/aws-catalog/src/route.rs",
+        "rust/crates/aws-catalog/src/spec.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -68396,7 +68421,18 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/aws-catalog/src/cron.rs",
+        "rust/crates/aws-catalog/src/cron/field.rs",
+        "rust/crates/aws-catalog/src/cron/tests.rs",
+        "rust/crates/aws-catalog/src/dispatch/question.rs",
+        "rust/crates/aws-catalog/src/handover.rs",
+        "rust/crates/aws-catalog/src/handover/tests.rs",
+        "rust/crates/aws-catalog/src/operator.rs",
+        "rust/crates/aws-catalog/src/operator/files.rs",
+        "rust/crates/aws-catalog/src/operator/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -73954,7 +73990,16 @@
         "rust/crates/aws-catalog/src/quota/page.rs",
         "rust/crates/aws-catalog/src/quota/requests.rs",
         "rust/crates/aws/src/buckets/catalog.rs",
-        "rust/crates/simulator/src/catalog/tests.rs"
+        "rust/crates/simulator/src/catalog/tests.rs",
+        "rust/crates/aws-catalog/src/cron.rs",
+        "rust/crates/aws-catalog/src/cron/field.rs",
+        "rust/crates/aws-catalog/src/cron/tests.rs",
+        "rust/crates/aws-catalog/src/dispatch/question.rs",
+        "rust/crates/aws-catalog/src/handover.rs",
+        "rust/crates/aws-catalog/src/handover/tests.rs",
+        "rust/crates/aws-catalog/src/operator.rs",
+        "rust/crates/aws-catalog/src/operator/files.rs",
+        "rust/crates/aws-catalog/src/operator/tests.rs"
       ],
       "mutants": [
         {
@@ -74611,7 +74656,22 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws-catalog/src/cron.rs",
+        "rust/crates/aws-catalog/src/cron/field.rs",
+        "rust/crates/aws-catalog/src/cron/tests.rs",
+        "rust/crates/aws-catalog/src/dispatch.rs",
+        "rust/crates/aws-catalog/src/dispatch/question.rs",
+        "rust/crates/aws-catalog/src/form.rs",
+        "rust/crates/aws-catalog/src/handover.rs",
+        "rust/crates/aws-catalog/src/handover/tests.rs",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/operator.rs",
+        "rust/crates/aws-catalog/src/operator/files.rs",
+        "rust/crates/aws-catalog/src/operator/tests.rs",
+        "rust/crates/aws-catalog/src/route.rs",
+        "rust/crates/aws-catalog/src/spec.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {

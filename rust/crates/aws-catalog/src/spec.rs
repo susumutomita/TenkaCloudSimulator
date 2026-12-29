@@ -155,6 +155,14 @@ impl Service {
                 "duplicate operation {name}"
             );
         }
+        for question in &spec.questions {
+            ensure!(
+                operations.contains_key(field(question, "Op")?),
+                "catalog {} question {} names an unbound operation",
+                spec.model,
+                field(question, "Path")?
+            );
+        }
         ensure!(
             operations.len() == model.operations.len(),
             "incomplete official operation binding"

@@ -371,6 +371,9 @@ pub async fn run(opts: Options) -> Result<()> {
         std::io::stdout().write_all(include_bytes!("../../../../docs/aws-catalog-services.md"))?;
         return Ok(());
     }
+    if opts.command().is_empty() {
+        tenka_simulator::check_handed_over()?;
+    }
     if opts.command().is_empty() && opts.get("print-aws-delegation") == Some("true") {
         ensure!(
             !opts.supplied("aws-route"),
