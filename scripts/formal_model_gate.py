@@ -17648,8 +17648,49 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/rules/src/azure.rs',
         })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/rules/src/policy/validate.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/policy/printable.rs',
+        })
+if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
+        'rust/crates/rules/src/management.rs',
+        'rust/crates/simulator/src/management.rs',
+    })
+if 'ConnectDecisions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConnectDecisions'].update({
+        'rust/crates/rules/src/local.rs',
+        'rust/crates/wire/src/local.rs',
+    })
+if 'HealthAppointments' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['HealthAppointments'].update({
+        'rust/crates/rules/src/local.rs',
+        'rust/crates/wire/src/local.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/wire/src/websocket.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/local.rs',
+        })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
         'rust/crates/simulator/src/registry.rs',
         'rust/crates/rules/src/registry.rs',
     })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/rules/src/identity.rs',
+        'rust/crates/aws/src/identity.rs',
+        'rust/crates/simulator/src/identity.rs',
+        'rust/crates/rules/src/identity_api.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/wire/src/websocket.rs' in _scope:
+        _scope.update({
+            'rust/crates/wire/src/local.rs',
+            'rust/crates/wire/src/lib.rs',
+            'rust/crates/wire/src/local/media.rs',
+            'rust/crates/wire/src/local/tests.rs',
+            'rust/crates/wire/src/local/unicode.rs',
+        })

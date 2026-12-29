@@ -71,3 +71,7 @@ pub use native::NativeHost;
 pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
+
+#[cfg(feature = "aws")]
+mod identity;
+pub mod management;

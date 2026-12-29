@@ -17,20 +17,43 @@ use tenka_simulator::{NativeHost, Simulator, keys::operator_token, schema};
 use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
+// net/http rejects a malformed path before the handler can observe it.
+// Hyper permits literal '%' bytes. Leave query validation to each protocol.
+fn malformed_path(uri: &hyper::Uri) -> bool {
+    uri.path().split('%').skip(1).any(|suffix| {
+        !suffix
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+    })
+}
+
 async fn dispatch(
     sim: Arc<Simulator<NativeHost>>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+    if malformed_path(req.uri()) {
+        return Ok(Response::builder()
+            .status(hyper::StatusCode::BAD_REQUEST)
+            .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .header(hyper::header::CONNECTION, "close")
+            .body(Full::new(Bytes::from_static(b"400 Bad Request")))
+            .expect("constant HTTP error response"));
+    }
     let (parts, mut body) = req.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
-    const LIMIT: usize = 4097;
+    let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
+        (32 << 10) + 1
+    } else {
+        4097
+    };
     let read = async {
         let mut bytes = Vec::new();
         while let Some(frame) = body.frame().await {
             if let Ok(data) = frame?.into_data() {
-                bytes.extend_from_slice(&data[..data.len().min(LIMIT - bytes.len())]);
-                if bytes.len() == LIMIT {
+                bytes.extend_from_slice(&data[..data.len().min(limit - bytes.len())]);
+                if bytes.len() == limit {
                     break;
                 }
             }
@@ -50,6 +73,12 @@ async fn dispatch(
             reply
         }
     };
+    if http11 && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE {
+        response.headers_mut().insert(
+            hyper::header::CONNECTION,
+            hyper::header::HeaderValue::from_static("close"),
+        );
+    }
     // net/http can infer the size only while the response fits its 2 KiB
     // buffer. File responses declare their own length, even for large files.
     if http11
@@ -270,5 +299,26 @@ fn tcp_service_names_and_bounds() {
     }
     for port in ["65536", "-1", "unknown-simulator-service"] {
         assert!(tcp_port(port).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::malformed_path;
+
+    #[test]
+    fn path_escapes_are_checked_before_decoding_and_independently_of_query() {
+        for target in ["/a/%", "/a/%0", "/a/%GG", "/a/%1%20", "/a/%20%0g?q=ok"] {
+            assert!(malformed_path(&target.parse().unwrap()), "{target}");
+        }
+        for target in [
+            "/a/%25ZZ",
+            "/a/%23%3f",
+            "/a/%fF",
+            "/a?query=%zz",
+            "/a/%2F?q=%",
+        ] {
+            assert!(!malformed_path(&target.parse().unwrap()), "{target}");
+        }
     }
 }

@@ -1470,7 +1470,10 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
+ "serde",
+ "serde_json",
  "sha1",
+ "tenka-sim-rules",
  "tokio",
 ]
 
