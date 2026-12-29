@@ -6,6 +6,7 @@ use tenka_sim_rules::buckets::{Failure, attributes as rules};
 
 mod checksum;
 mod mime;
+pub(super) mod multipart;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]

@@ -154,6 +154,7 @@ fn list_query_and_header_precedence() -> Result<()> {
                 request: &request,
                 params: super::query(request.uri().query().unwrap()),
                 decision: None,
+                audit: None,
             };
             let result = call.execute(&mut db, &Fixture);
             assert_eq!(call.decision, decision);

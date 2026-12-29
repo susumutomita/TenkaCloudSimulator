@@ -36,12 +36,21 @@ pub(super) fn xml(status: u16, body: String) -> Reply {
 pub(super) fn error(err: Failure, path: &str, id: &str) -> Reply {
     let status = match err.code {
         "InternalError" => 500,
-        "NoSuchBucket" | "NoSuchKey" | "NoSuchVersion" => 404,
+        "NoSuchBucket"
+        | "NoSuchKey"
+        | "NoSuchVersion"
+        | "NoSuchUpload"
+        | "NoSuchTagSet"
+        | "NoSuchPublicAccessBlockConfiguration"
+        | "NoSuchLifecycleConfiguration" => 404,
         "MethodNotAllowed" => 405,
         "EntityTooLarge" => 413,
         "PreconditionFailed" => 412,
         "InvalidRange" => 416,
-        "BucketNotEmpty" | "BucketAlreadyExists" | "BucketAlreadyOwnedByYou" => 409,
+        "BucketNotEmpty"
+        | "BucketAlreadyExists"
+        | "BucketAlreadyOwnedByYou"
+        | "ConditionalRequestConflict" => 409,
         "NotImplemented" => 501,
         "AccessDenied" => 403,
         "ServiceUnavailable" => 503,

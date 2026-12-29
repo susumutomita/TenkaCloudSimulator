@@ -95,8 +95,12 @@ async fn dispatch(
         Ok::<_, hyper::Error>(bytes)
     };
     let http11 = parts.version == hyper::Version::HTTP_11;
+    let mut full_input = false;
     let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
-        Ok(Ok(bytes)) => sim.handle(Request::from_parts(parts, bytes)),
+        Ok(Ok(bytes)) => {
+            full_input = bytes.len() == limit;
+            sim.handle(Request::from_parts(parts, bytes))
+        }
         other => {
             let mut reply = Response::default();
             *reply.status_mut() = if other.is_err() {
@@ -107,7 +111,12 @@ async fn dispatch(
             reply
         }
     };
-    if http11 && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE {
+    // An oversized multipart result can come from a small, fully consumed
+    // XML request. Only a capped S3 request needs the connection closed.
+    if http11
+        && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE
+        && (full_input || !response.headers().contains_key("x-amz-request-id"))
+    {
         response.headers_mut().insert(
             hyper::header::CONNECTION,
             hyper::header::HeaderValue::from_static("close"),
@@ -222,6 +231,10 @@ pub async fn run(opts: Options) -> Result<()> {
         .map_err(anyhow::Error::msg)?,
     );
     let stop = shutdown()?;
+    sim.expire_objects();
+    let period = Duration::from_secs(60);
+    let mut lifecycle = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    lifecycle.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -249,6 +262,7 @@ pub async fn run(opts: Options) -> Result<()> {
     loop {
         tokio::select! {
             result=&mut stop=>{result?;break}
+            _=lifecycle.tick()=>sim.expire_objects(),
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=socket?;
