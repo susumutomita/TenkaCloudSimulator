@@ -12,6 +12,6 @@ workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 tenka-simulator = { version = "0.1.0", path = "../simulator", default-features = false }
 http = "1"
