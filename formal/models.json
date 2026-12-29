@@ -7247,12 +7247,17 @@
         "rust/crates/web/src/reference/partners/rosa.rs",
         "rust/crates/web/src/reference/partners/vmware.rs",
         "rust/crates/web/build/gcp.rs",
+        "rust/README.md",
         "rust/crates/web/src/reference/gcp.rs",
         "rust/crates/web/src/lib.rs",
         "rust/crates/web/src/reference.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/web/src/reference/aws/descriptors.rs",
+        "rust/crates/web/src/reference/gcp/descriptors.rs",
+        "rust/crates/web/src/reference/azure/descriptors/types.rs",
+        "rust/crates/web/src/reference/azure/descriptors.rs"
       ],
       "mutants": [
         {
@@ -22464,7 +22469,9 @@
         "rust/crates/web/src/reference/azure.rs",
         "rust/crates/web/src/reference/azure/schema.rs",
         "rust/crates/web/src/reference/azure_data.rs",
-        "rust/crates/web/src/reference/azure_data/queue.rs"
+        "rust/crates/web/src/reference/azure_data/queue.rs",
+        "rust/crates/web/src/reference/azure/descriptors/types.rs",
+        "rust/crates/web/src/reference/azure/descriptors.rs"
       ],
       "mutants": [
         {
@@ -45071,7 +45078,8 @@
         "internal/gcp/catalog/semantics.go",
         "internal/gcp/catalog/spec.go",
         "rust/crates/web/build/gcp.rs",
-        "rust/crates/web/src/reference/gcp.rs"
+        "rust/crates/web/src/reference/gcp.rs",
+        "rust/crates/web/src/reference/gcp/descriptors.rs"
       ],
       "mutants": [
         {
@@ -45220,7 +45228,8 @@
         "tools/console/bundle-inputs.json",
         "tools/console/bundle-digests.json",
         "rust/crates/web/build/gcp.rs",
-        "rust/crates/web/src/reference/gcp.rs"
+        "rust/crates/web/src/reference/gcp.rs",
+        "rust/crates/web/src/reference/gcp/descriptors.rs"
       ],
       "mutants": [
         {
@@ -45724,7 +45733,8 @@
         "rust/crates/cli/src/startup.rs",
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/web/src/reference/aws/descriptors.rs"
       ],
       "mutants": [
         {
@@ -46010,7 +46020,8 @@
         "internal/server/server.go",
         "internal/server/web/app.js",
         "tools/console/src/budget-usage.jsx",
-        "tools/console/src/catalog.jsx"
+        "tools/console/src/catalog.jsx",
+        "rust/crates/web/src/reference/aws/descriptors.rs"
       ],
       "mutants": [
         {
@@ -54552,7 +54563,8 @@
         "test/e2e/outposts_inventory_console.py",
         "internal/aws/catalog/openapi.go",
         "rust/crates/aws/src/schema.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/web/src/reference/aws/descriptors.rs"
       ],
       "mutants": [
         {
@@ -78851,7 +78863,8 @@
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
         "rust/crates/web/build/gcp.rs",
-        "rust/crates/web/src/reference/gcp.rs"
+        "rust/crates/web/src/reference/gcp.rs",
+        "rust/crates/web/src/reference/gcp/descriptors.rs"
       ],
       "mutants": [
         {
@@ -79227,7 +79240,8 @@
         "rust/crates/core/src/keys.rs",
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/keys.rs",
-        "rust/crates/aws/src/lib.rs"
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/web/src/reference/aws/descriptors.rs"
       ],
       "mutants": [
         {

@@ -62,3 +62,6 @@ pub(super) fn document(file: &str) -> Option<Value> {
         "x-simulator-source":catalog.model["source"]
     }))
 }
+
+mod descriptors;
+pub(crate) use descriptors::descriptors;
