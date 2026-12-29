@@ -48,7 +48,9 @@ fn regional_page_binds_actor_and_full_projection() {
     let tx = db.transaction().unwrap();
     let empty = Query::default();
     assert_eq!(
-        empty.read(&tx, REGION, KEY, ACTOR).unwrap(),
+        empty
+            .read(&tx, REGION, || panic!("empty list has no token"), ACTOR)
+            .unwrap(),
         "<routeTableSet></routeTableSet>"
     );
     let mut ids = Vec::new();
@@ -68,7 +70,7 @@ fn regional_page_binds_actor_and_full_projection() {
     ids.sort();
     let first = query(&[("MaxResults", "5")])
         .unwrap()
-        .read(&tx, REGION, KEY, ACTOR)
+        .read(&tx, REGION, || Ok(KEY), ACTOR)
         .unwrap();
     let token = first
         .strip_prefix("<nextToken>")
@@ -79,30 +81,37 @@ fn regional_page_binds_actor_and_full_projection() {
     assert_eq!(token.len(), 48);
     assert_eq!(first.matches("<main>true</main>").count(), 5);
     let next = query(&[("NextToken", token)]).unwrap();
-    let last = next.read(&tx, REGION, KEY, ACTOR).unwrap();
+    let last = next.read(&tx, REGION, || Ok(KEY), ACTOR).unwrap();
     assert_eq!(last.matches("<main>true</main>").count(), 1);
     assert!(last.contains(&ids[5]));
     let exact = query(&[("RouteTableId.1", &ids[5])]).unwrap();
-    assert_eq!(exact.read(&tx, REGION, KEY, ACTOR).unwrap(), last);
     assert_eq!(
-        next.read(&tx, REGION, KEY, ["operator", "other", "operator"])
+        exact
+            .read(&tx, REGION, || panic!("exact lookup has no token"), ACTOR)
+            .unwrap(),
+        last
+    );
+    assert_eq!(
+        next.read(&tx, REGION, || Ok(KEY), ["operator", "other", "operator"])
             .unwrap_err()
             .code,
         "InvalidNextToken"
     );
     assert_eq!(
-        next.read(&tx, REGION, &[8; 32], ACTOR).unwrap_err().code,
+        next.read(&tx, REGION, || Ok(&[8; 32]), ACTOR)
+            .unwrap_err()
+            .code,
         "InvalidNextToken"
     );
     tx.execute("INSERT INTO aws_ec2_cidr_blocks(region,id,vpc,subnet,block) VALUES(?, 'block','vpc-00000000000000001','','2001:db8::/56')",[REGION]).unwrap();
     assert!(
         empty
-            .read(&tx, REGION, KEY, ACTOR)
+            .read(&tx, REGION, || Ok(KEY), ACTOR)
             .unwrap()
             .contains("<destinationIpv6CidrBlock>2001:db8::/56</destinationIpv6CidrBlock>")
     );
     assert_eq!(
-        next.read(&tx, REGION, KEY, ACTOR).unwrap_err().code,
+        next.read(&tx, REGION, || Ok(KEY), ACTOR).unwrap_err().code,
         "InvalidNextToken"
     );
     tx.execute(
@@ -110,5 +119,11 @@ fn regional_page_binds_actor_and_full_projection() {
         [&ids[0]],
     )
     .unwrap();
-    assert_eq!(exact.read(&tx, REGION, KEY, ACTOR).unwrap_err().status, 500);
+    assert_eq!(
+        exact
+            .read(&tx, REGION, || panic!("exact lookup has no token"), ACTOR)
+            .unwrap_err()
+            .status,
+        500
+    );
 }

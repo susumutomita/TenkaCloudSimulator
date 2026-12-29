@@ -140,17 +140,15 @@ pub fn handle(
         let success = "<return>true</return>";
         let body = match op {
             Operation::Routes(q) => {
-                if pages.key.get().is_none() {
-                    let mut key = [0; 32];
-                    host.random(&mut key).map_err(|_| Failure::internal())?;
-                    pages.key.get_or_init(|| key);
-                }
-                q.read(
-                    &tx,
-                    region,
-                    pages.key.get().ok_or_else(Failure::internal)?,
-                    pages.actor,
-                )?
+                let key = || {
+                    if let Some(key) = pages.key.get() {
+                        return Ok(key);
+                    }
+                    let mut bytes = [0; 32];
+                    host.random(&mut bytes).map_err(|_| Failure::internal())?;
+                    Ok(pages.key.get_or_init(|| bytes))
+                };
+                q.read(&tx, region, key, pages.actor)?
             }
             Operation::Tags(q) => {
                 q.change(&tx, region, &policy)?;

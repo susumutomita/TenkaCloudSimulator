@@ -50,12 +50,12 @@ fn snapshot(tables: &[Table]) -> [u8; 32] {
 }
 
 impl Query {
-    pub(super) fn page<'a>(
+    pub(super) fn page<'a, 'k>(
         &self,
         all: &[Table],
         selected: Vec<&'a Table>,
         region: &str,
-        key: &[u8; 32],
+        key: impl Fn() -> Result<&'k [u8; 32]>,
         actor: [&str; 3],
     ) -> Result<(Vec<&'a Table>, Option<String>)> {
         let mut scope = Vec::new();
@@ -73,7 +73,7 @@ impl Query {
         }
         scope.extend_from_slice(&snapshot(all));
         let mac = |body: &[u8]| -> Result<Hmac<Sha256>> {
-            let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| internal())?;
+            let mut mac = Hmac::<Sha256>::new_from_slice(key()?).map_err(|_| internal())?;
             mac.update(&scope);
             mac.update(body);
             Ok(mac)

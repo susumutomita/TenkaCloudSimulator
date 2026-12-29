@@ -212,11 +212,11 @@ impl Table {
     }
 }
 impl Query {
-    pub(super) fn read(
+    pub(super) fn read<'k>(
         &self,
         tx: &Transaction<'_>,
         region: &str,
-        key: &[u8; 32],
+        key: impl Fn() -> Result<&'k [u8; 32]>,
         actor: [&str; 3],
     ) -> Result<String> {
         let paged = self.size.is_some() || self.token.is_some();

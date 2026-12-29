@@ -109,6 +109,26 @@ pub(super) fn region(r: &Input, session: bool) -> Result<&str> {
 fn boolean(v: &str, message: &str) -> Result<bool> {
     v.parse().map_err(|_| bad(message))
 }
+pub(super) fn values_with_prefix(raw: &[u8], prefix: &str) -> BTreeMap<String, Vec<u8>> {
+    let mut tag_bytes = BTreeMap::new();
+    for pair in raw.split(|&b| b == b'&') {
+        let Some(pos) = pair.iter().position(|&b| b == b'=') else {
+            continue;
+        };
+        let key = percent_encoding::percent_decode(&pair[..pos]).decode_utf8_lossy();
+        if key.starts_with(prefix) {
+            let encoded: Vec<u8> = pair[pos + 1..]
+                .iter()
+                .map(|&b| if b == b'+' { b' ' } else { b })
+                .collect();
+            tag_bytes.insert(
+                key.into_owned(),
+                percent_encoding::percent_decode(&encoded).collect::<Vec<_>>(),
+            );
+        }
+    }
+    tag_bytes
+}
 pub(super) fn parse(raw: &[u8]) -> Result<Query> {
     if raw.len() > 64 << 10 {
         return Err(Failure::invalid("InvalidRequest", BODY_ERROR));
@@ -128,23 +148,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         }
     }
     let mut fields = Fields::new();
-    let mut tag_bytes = BTreeMap::new();
-    for pair in raw.split(|&b| b == b'&') {
-        let Some(pos) = pair.iter().position(|&b| b == b'=') else {
-            continue;
-        };
-        let key = percent_encoding::percent_decode(&pair[..pos]).decode_utf8_lossy();
-        if key.starts_with("TagSpecification.") {
-            let encoded: Vec<u8> = pair[pos + 1..]
-                .iter()
-                .map(|&b| if b == b'+' { b' ' } else { b })
-                .collect();
-            tag_bytes.insert(
-                key.into_owned(),
-                percent_encoding::percent_decode(&encoded).collect::<Vec<_>>(),
-            );
-        }
-    }
+    let tag_bytes = values_with_prefix(raw, "TagSpecification.");
     for (k, v) in form_urlencoded::parse(raw) {
         fields
             .entry(k.into_owned())

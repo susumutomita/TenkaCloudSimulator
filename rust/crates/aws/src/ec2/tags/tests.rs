@@ -16,6 +16,18 @@ fn query(action: &str, suffix: &str) -> Result<Query> {
 
 #[test]
 fn valid_xml_utf8_and_required_fields() {
+    assert!(
+        query("DeleteTags", "Tag.1.Key=%FF&Tag.2.Key=%FE")
+            .unwrap_err()
+            .message
+            .starts_with("At most 50")
+    );
+    assert_eq!(
+        query("DeleteTags", "Tag.1.Key=%FF&Tag.2.Key=%ff")
+            .unwrap_err()
+            .message,
+        "Every tag key may be sent once."
+    );
     for suffix in [
         "Tag.1.Key=k&Tag.1.Value=%ff",
         "Tag.1.Key=k&Tag.1.Value=%00",
