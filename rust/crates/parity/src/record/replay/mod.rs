@@ -265,6 +265,7 @@ fn replay(
     for (_, i, event) in events {
         ensure!(!cancel.load(Ordering::Relaxed), "replay interrupted");
         let plan = &plans[i];
+        check.observations.select(&plan.launch.state);
         match event {
             Event::Start => {
                 let id = &plan.launch.state;
@@ -457,6 +458,24 @@ pub(crate) fn compare(
             ));
         }
     }
+    if unit == Some("S2-06") {
+        ensure!(
+            services.len() == 3
+                && ["cloudwatch", "logs", "autoscaling-plans"]
+                    .iter()
+                    .all(|n| services.iter().any(|s| s == *n)),
+            "unexpected S2-06 service selection"
+        );
+        fixtures.push((
+            "monitoring",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("monitoring.py").into(),
+            ],
+        ));
+    }
     if unit == Some("S2-13") {
         ensure!(
             services.len() == 2
@@ -476,7 +495,7 @@ pub(crate) fn compare(
         ));
     }
     for service in services {
-        if matches!(unit, Some("S2-12" | "S2-13")) {
+        if matches!(unit, Some("S2-06" | "S2-12" | "S2-13")) {
             continue;
         }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
@@ -560,6 +579,9 @@ pub(crate) fn compare(
             .stdout(Stdio::null())
             .status()?;
         ensure!(output.success(), "recording {suite} failed ({output})");
+        if suite == "monitoring" {
+            verify_monitoring(&read(&records)?, services)?;
+        }
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
         } else if suite == "s3_lifecycle" {
@@ -615,6 +637,52 @@ pub(crate) fn compare(
             &serde_json::json!({"go_commit":go_commit, "unit":unit, "diagnostic":rust_commit.is_none(), "rust_commit":rust_commit, "fixtures":results}),
         )?;
         file.persist_noclobber(out)?;
+    }
+    Ok(())
+}
+
+// Require the complete inventory on each state separately. A successful
+// prerequisite DynamoDB call never counts as a scaling-plan operation.
+fn verify_monitoring(plans: &[Plan], services: &[String]) -> Result<()> {
+    let inv: crate::Items =
+        serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+    let required = inv["aws.native.ops"]
+        .iter()
+        .filter(|name| {
+            name.split_once(':')
+                .is_some_and(|(service, _)| services.iter().any(|s| s == service))
+        })
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    ensure!(
+        plans.len() == 4 && plans[0].launch.state != plans[1].launch.state && !required.is_empty(),
+        "expected two monitoring teams and two restarts"
+    );
+    for (first, next) in plans[..2].iter().zip(&plans[2..]) {
+        ensure!(
+            first.launch.state == next.launch.state,
+            "monitoring state was not reopened"
+        );
+        let mut ok = BTreeSet::new();
+        let mut denied = BTreeSet::new();
+        for e in first.exchanges.iter().chain(&next.exchanges) {
+            let op = request::operation(e)?;
+            if required.contains(&op) {
+                match e.status {
+                    200 => {
+                        ok.insert(op);
+                    }
+                    403 => {
+                        denied.insert(op);
+                    }
+                    _ => anyhow::bail!("unexpected monitoring status for {op}"),
+                }
+            }
+        }
+        ensure!(
+            ok == required && denied == required,
+            "incomplete S2-06 success or denial coverage"
+        );
     }
     Ok(())
 }

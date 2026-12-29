@@ -130,6 +130,13 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
                 );
                 check.ebs_document(&format!("{path}/{row}/document"), &a, &b)?;
             }
+            if t.table == "aws_cloudwatch_alarms" {
+                ensure!(
+                    t.columns == ["region", "name", "generation", "document"],
+                    "unexpected alarm schema"
+                );
+                check.alarm_row(&format!("{path}/{row}"), &a, &b)?;
+            }
             if t.table == "aws_route53_changes" {
                 ensure!(
                     t.columns == ["id", "document"],
@@ -142,6 +149,9 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
                 if t.table == "aws_ebs_resources" && name == "document" {
                     // Checked with the row's ID and token above.
+                    continue;
+                }
+                if check.monitoring_cell(&t.table, name, &format!("{path}/{row}/{name}"), &x, &y)? {
                     continue;
                 }
                 if matches!(

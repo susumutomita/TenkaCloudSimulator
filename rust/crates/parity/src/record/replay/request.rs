@@ -112,6 +112,9 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
                 | "route53"
                 | "elasticloadbalancing"
                 | "ec2"
+                | "monitoring"
+                | "logs"
+                | "autoscaling-plans"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -166,6 +169,72 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
+        "monitoring" | "logs" | "autoscaling-plans" => {
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected monitoring target"
+            );
+            let (service, action) = match service {
+                "monitoring" => {
+                    let body = text(&e.request.body)?;
+                    let mut actions = body.split('&').filter_map(|f| f.strip_prefix("Action="));
+                    let op = actions.next().context("missing CloudWatch action")?;
+                    ensure!(
+                        actions.next().is_none()
+                            && body
+                                .split('&')
+                                .filter(|v| v.starts_with("Version="))
+                                .eq(["Version=2010-08-01"]),
+                        "unexpected CloudWatch Query"
+                    );
+                    ("cloudwatch", op)
+                }
+                "logs" => (
+                    service,
+                    target
+                        .strip_prefix("Logs_20140328.")
+                        .context("unknown Logs target")?,
+                ),
+                _ => (
+                    service,
+                    target
+                        .strip_prefix("AnyScaleScalingPlannerFrontendService.")
+                        .context("unknown Auto Scaling Plans target")?,
+                ),
+            };
+            ensure!(
+                matches!(
+                    (service, action),
+                    (
+                        "cloudwatch",
+                        "PutMetricData"
+                            | "GetMetricStatistics"
+                            | "PutMetricAlarm"
+                            | "DescribeAlarms"
+                            | "DeleteAlarms"
+                    ) | (
+                        "logs",
+                        "CreateLogGroup"
+                            | "DeleteLogGroup"
+                            | "CreateLogStream"
+                            | "DeleteLogStream"
+                            | "DescribeLogGroups"
+                            | "DescribeLogStreams"
+                            | "PutLogEvents"
+                            | "GetLogEvents"
+                    ) | (
+                        "autoscaling-plans",
+                        "CreateScalingPlan"
+                            | "UpdateScalingPlan"
+                            | "DeleteScalingPlan"
+                            | "DescribeScalingPlans"
+                            | "DescribeScalingPlanResources"
+                    )
+                ),
+                "unsupported monitoring operation"
+            );
+            return Ok(format!("{service}:{action}"));
+        }
         "elasticloadbalancing" | "ec2" => {
             ensure!(
                 method == "POST" && path == "/" && query.is_empty(),

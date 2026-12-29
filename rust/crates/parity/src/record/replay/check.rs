@@ -2,6 +2,7 @@
 //! A difference contains paths only. Neither side's values are diagnostics.
 mod changes;
 mod ec2;
+mod monitoring;
 mod routing;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -94,6 +95,7 @@ pub(super) struct Check<'a> {
     elb_created: BTreeMap<String, (String, String)>,
     tokens: Pairs,
     clock: Timeline,
+    pub(super) observations: monitoring::Observations,
 }
 
 static UUID: LazyLock<Regex> =
@@ -142,6 +144,7 @@ impl<'a> Check<'a> {
             elb_created: BTreeMap::new(),
             tokens: Pairs::default(),
             clock: Timeline::default(),
+            observations: monitoring::Observations::default(),
         }
     }
 
@@ -592,6 +595,26 @@ impl<'a> Check<'a> {
         {
             self.diff(&format!("{path}/ChangeInfo/SubmittedAt"));
         }
+        let expected = if reply.status == 200
+            && e.status == 200
+            && matches!(
+                op,
+                "cloudwatch:DescribeAlarms"
+                    | "autoscaling-plans:DescribeScalingPlans"
+                    | "logs:DescribeLogGroups"
+                    | "logs:DescribeLogStreams"
+                    | "logs:GetLogEvents"
+            ) {
+            self.monitoring_reply(
+                op,
+                &path,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            )?
+            .into_bytes()
+        } else {
+            expected
+        };
         if expected == actual {
             return Ok(());
         }
