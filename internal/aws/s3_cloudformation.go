@@ -176,6 +176,9 @@ func stackResourceNamespace(region, kind string) string {
 	if stackRDSKind(kind) {
 		return "rds:" + region
 	}
+	if kind == stackRepository {
+		return "ecr:" + region
+	}
 	if kind == "AWS::EC2::Instance" {
 		return "ec2-instance:" + region
 	}
@@ -226,6 +229,12 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 		}
 		if stackRDSKind(r.Type) {
 			if err := stackRDSPermissions(record, r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
+		}
+		if r.Type == stackRepository {
+			if err := stackRepositoryPermissions(record, r, deleting, authorize); err != nil {
 				return err
 			}
 			continue

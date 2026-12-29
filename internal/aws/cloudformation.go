@@ -706,6 +706,11 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			if e != nil {
 				return fail(key + ": " + e.Error())
 			}
+		} else if kind == stackRepository {
+			physical, e = compileStackRepository(region, name, id, key, properties, attrs)
+			if e != nil {
+				return fail(key + ": " + e.Error())
+			}
 		} else if stackAPIKind(kind) {
 			physical, e = compileStackAPI(region, id, key, kind, properties, attrs)
 			if e != nil {
@@ -1037,8 +1042,10 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 			continue
 		}
-		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || r.Type == stackDBSubnetGroup || stackELBKind(r.Type) {
-			if stackELBKind(r.Type) {
+		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin || r.Type == stackDBSubnetGroup || r.Type == stackRepository || stackELBKind(r.Type) {
+			if r.Type == stackRepository {
+				err = createStackRepository(ctx, tx, record, r)
+			} else if stackELBKind(r.Type) {
 				err = createStackELB(ctx, tx, record, r)
 			} else if r.Type == stackDBSubnetGroup {
 				err = createStackRDS(ctx, tx, record, r)
@@ -1408,6 +1415,8 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 			err = deleteStackAPI(context.Background(), tx, record.Region, r)
 		} else if stackELBKind(r.Type) {
 			err = deleteStackELB(ctx, tx, record, r)
+		} else if r.Type == stackRepository {
+			err = deleteStackRepository(tx, record, r)
 		} else if stackRDSKind(r.Type) {
 			err = deleteStackRDS(ctx, tx, record, r)
 		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
@@ -1480,6 +1489,8 @@ func checkStackRemoved(ctx context.Context, tx *sql.Tx, record StackRecord, inve
 		switch resource.Type {
 		case stackDBSubnetGroup, stackDBInstance:
 			remaining, err = catalog.CountStackRDS(tx, record.Region, stackRDSRecord(resource.Type), resource.PhysicalID, record.ID)
+		case stackRepository:
+			err = tx.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='ecr' AND region=? AND kind='repository' AND name=?", record.Region, resource.PhysicalID).Scan(&remaining)
 		case stackLoadBalancer, stackTargetGroup, stackListener:
 			err = tx.QueryRow("SELECT count(*) FROM "+stackELBTable(resource.Type)+" WHERE arn=?", resource.PhysicalID).Scan(&remaining)
 		case stackVpcOrigin:

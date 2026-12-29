@@ -26,6 +26,10 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	// RegistryPassword makes the password of the image registry of a Region for
+	// the caller of the request, and says when it ends. nil makes none.
+	RegistryPassword func(ctx context.Context, region string) (string, time.Time, error)
+
 	BuildRunner     BuildRunner
 	BuildHistoryEnv map[string]bool
 	CodeBuildSource BuildSourceReader
@@ -849,6 +853,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 			if _, err := db.Exec(erJobSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == ecrModel {
+			if err := e.initECR(); err != nil {
 				return nil, err
 			}
 		}
