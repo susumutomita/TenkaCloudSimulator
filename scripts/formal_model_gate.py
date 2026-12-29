@@ -23562,3 +23562,26 @@ for _scope in (
             'rust/crates/aws-catalog/src/tagging/tests.rs',
             'rust/crates/aws-catalog/src/tagging/visibility.rs',
         })
+
+# Authenticated catalog gateway and audit history
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'CloudTrailEventHistory',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/authorize.rs',
+            'rust/crates/aws-catalog/src/describe.rs',
+            'rust/crates/aws-catalog/src/describe/capabilities.rs',
+            'rust/crates/aws-catalog/src/describe/tests.rs',
+            'rust/crates/aws-catalog/src/generate/id.rs',
+            'rust/crates/aws-catalog/src/history.rs',
+            'rust/crates/aws-catalog/src/history/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/mutation.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/catalog.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

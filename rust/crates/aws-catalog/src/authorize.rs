@@ -50,7 +50,7 @@ pub struct Checks<'a> {
     pub passed: BTreeMap<String, bool>,
 }
 
-fn internal() -> Failure {
+pub fn internal() -> Failure {
     Fault {
         kind: "internal".into(),
         message: "Simulator catalog state operation failed.".into(),

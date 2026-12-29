@@ -1,5 +1,7 @@
 # Go単一バイナリの設計
 
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice の計 64 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+
 [ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
 
 [Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。

@@ -66,6 +66,10 @@ async fn dispatch(
         };
         parts.uri = target;
     }
+    // The catalog selector uses only signed scope and protocol headers.
+    let envelope = Request::from_parts(parts, Vec::new());
+    let catalog = tenka_simulator::catalog_selected(&envelope);
+    let (parts, _) = envelope.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
@@ -134,6 +138,7 @@ async fn dispatch(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or_default(),
         )
+        || catalog
         || tenka_sim_rules::waf::matches(
             parts
                 .headers
@@ -282,6 +287,7 @@ async fn dispatch(
                 .headers()
                 .get("x-amz-target")
                 .is_some_and(|h| h == "AmazonSQS.ReceiveMessage")
+                || catalog
             {
                 // A disconnected client drops this guard even while the blocking job is polling.
                 struct Cancel(Arc<std::sync::atomic::AtomicBool>);

@@ -82,3 +82,9 @@ pub(super) fn activation(entropy: &mut dyn Entropy) -> Result<String> {
         })
         .collect())
 }
+
+impl<F: FnMut(&mut [u8]) -> std::result::Result<(), String>> Entropy for F {
+    fn fill(&mut self, bytes: &mut [u8]) -> Result<()> {
+        self(bytes).map_err(anyhow::Error::msg)
+    }
+}

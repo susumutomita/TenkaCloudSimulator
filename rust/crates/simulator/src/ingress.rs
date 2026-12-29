@@ -548,6 +548,7 @@ impl<H: Host> Simulator<H> {
                         }
                         #[cfg(feature = "aws")]
                         {
+                            capabilities["services"]["catalog"] = super::catalog::capabilities();
                             capabilities["services"]["autoscaling-plans"] =
                                 tenka_sim_aws::plans::capabilities();
                             capabilities["services"]["dynamodb"] =
@@ -804,7 +805,9 @@ impl<H: Host> Simulator<H> {
                                 .get("x-simulator-service")
                                 .is_none_or(|h| h.is_empty());
                         let api = tenka_sim_aws::apigateway::matches(&request);
-                        if visit || api || tenka_sim_aws::lambda::matches(&request) {
+                        if !super::catalog::owns(&request)
+                            && (visit || api || tenka_sim_aws::lambda::matches(&request))
+                        {
                             let context = tenka_sim_aws::lambda::Context {
                                 runtime: &self.lambda,
                                 sequence: &self.sequence,
@@ -851,6 +854,12 @@ impl<H: Host> Simulator<H> {
                             &request,
                             &self.sequence,
                         )
+                    } else if actor.console_scope.is_none() && super::catalog::owns(&request) {
+                        let actor = actor.clone();
+                        super::catalog::handle(&db, &self.host, &actor.selected, request)
+                            .unwrap_or_else(|| {
+                                error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
+                            })
                     } else if actor.console_scope.is_none()
                         && tenka_sim_aws::logs::matches(&request)
                     {
@@ -1103,6 +1112,45 @@ mod tests {
         assert_eq!(reply.status(), 403);
         assert_eq!(reply.body(), b"Cross-site requests are not allowed\n");
         assert!(!reply.headers().contains_key("x-simulator-authentication"));
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn catalog_admission_selects_policy_and_audits_after_dispatch() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = Simulator::new(host, &token, db).unwrap();
+        let call = |key: &str, user: &str, service: &str| {
+            sim.handle(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header(header::HOST, "localhost")
+                    .header("x-amz-target", "Textract.ListAdapters")
+                    .header("x-simulator-token", key)
+                    .header("x-simulator-principal", user)
+                    .header("x-simulator-service", service)
+                    .body(b"{}".to_vec())
+                    .unwrap(),
+            )
+        };
+        assert_eq!(call("", "", "").status(), 401);
+        assert_eq!(call(&token, "", "").status(), 200);
+        assert_eq!(call(&token, "catalog-nobody", "").status(), 403);
+        assert_ne!(call(&token, "", "ec2").status(), 200);
+        let db = sim._state.lock().unwrap();
+        let mut stmt = db
+            .prepare(
+                "SELECT username FROM aws_cloudtrail_events WHERE name='ListAdapters' ORDER BY seq",
+            )
+            .unwrap();
+        let users = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(users, ["simulator-admin", "catalog-nobody"]);
     }
 
     #[test]

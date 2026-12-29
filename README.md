@@ -2,6 +2,8 @@
 
 English | [日本語](README.ja.md)
 
+The Rust CLI supports 64 AWS catalog operations across Textract, Proton, EMR Containers, Clean Rooms ML and Chime SDK Voice. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
+
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.
 AWS is the main focus, with limited Google Cloud, Azure and optional Sakura support.
 Supported console actions and APIs share the same SQLite state.

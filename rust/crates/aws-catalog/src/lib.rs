@@ -14,12 +14,14 @@ pub const SECTORS: &[&str] = &[
 
 pub mod admit;
 pub mod authorize;
+pub mod describe;
 mod detail;
 pub mod dispatch;
 mod effective;
 pub mod failure;
 pub mod form;
 pub mod generate;
+pub mod history;
 pub mod list;
 pub mod lookup;
 pub mod members;

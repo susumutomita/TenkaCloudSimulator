@@ -22,6 +22,10 @@ fn active(request: &Request<Vec<u8>>) -> Result<()> {
         .extensions()
         .get::<Cancellation>()
         .is_some_and(|flag| flag.0.load(Ordering::Acquire))
+        || request
+            .extensions()
+            .get::<Arc<AtomicBool>>()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
     {
         return Err(Error::Invalid("catalog request cancelled"));
     }

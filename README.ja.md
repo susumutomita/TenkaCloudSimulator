@@ -2,6 +2,8 @@
 
 [English](README.md) | 日本語
 
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice の計 64 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+
 クラウドのアカウントなしで、APIやコンソールの操作をローカルで練習できる、非公式の学習用シミュレーターです。
 AWSを中心に、Google Cloud・Azure・任意で有効化するSakuraの一部にも対応しています。
 対応する画面とAPIは、同じSQLiteのデータを操作します。

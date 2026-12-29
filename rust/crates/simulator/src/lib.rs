@@ -58,6 +58,10 @@ pub mod keys {
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
+#[cfg(feature = "aws")]
+mod catalog;
+#[cfg(feature = "aws")]
+pub use catalog::owns as catalog_selected;
 mod ingress;
 pub mod schema;
 pub use ingress::Simulator;
