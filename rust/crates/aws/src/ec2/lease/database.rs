@@ -1,7 +1,7 @@
 use super::*;
 use rusqlite::params;
 
-pub(super) fn canonical(value: &impl Serialize) -> Result<String> {
+pub(in crate::ec2) fn canonical(value: &impl Serialize) -> Result<String> {
     Ok(serde_json::to_string(value)
         .map_err(Error::cause)?
         .replace('&', "\\u0026")
@@ -26,7 +26,7 @@ fn decode(raw: &str, lease: Option<String>) -> Result<Lease> {
     Ok(r)
 }
 
-pub(super) fn read(tx: &Transaction<'_>, owner: &Owner) -> Result<(Lease, String)> {
+pub(in crate::ec2) fn read(tx: &Transaction<'_>, owner: &Owner) -> Result<(Lease, String)> {
     let (raw, lease): (String, Option<String>) = tx.query_row(
         "SELECT record,lease FROM aws_ec2_guest_leases WHERE account=? AND region=? AND instance=?",
         params![owner.account, owner.region, owner.instance],
@@ -94,7 +94,7 @@ impl<B: Backend> Store<B> {
 
     // All SQLite work is synchronous and bounded by one short transaction.
     // Dispatch/observe happen only after this function has dropped the lock.
-    pub(super) fn transaction<T>(
+    pub(in crate::ec2) fn transaction<T>(
         &self,
         ctx: &Context,
         run: impl FnOnce(&Transaction<'_>) -> Result<T>,

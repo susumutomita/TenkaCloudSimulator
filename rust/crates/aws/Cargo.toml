@@ -53,4 +53,4 @@ tenka-sim-guest = { version = "0.1.0", path = "../guest" }
 tokio = {version="1",features=["time"]}
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]
-tokio = {version="1",features=["rt","macros"]}
+tokio = {version="1",features=["rt","macros","test-util"]}

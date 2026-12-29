@@ -7,6 +7,7 @@ mod error;
 mod tests;
 
 use database::write;
+pub(super) use database::{canonical, read};
 pub use error::{Error, Result};
 use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
@@ -30,11 +31,11 @@ fn name(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b":_./-".contains(&b))
 }
-fn hex(s: &str) -> bool {
+pub(super) fn hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b,b'a'..=b'f'|b'0'..=b'9'))
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Hash, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Owner {
     pub account: String,

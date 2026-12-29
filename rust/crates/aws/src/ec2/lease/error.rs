@@ -34,8 +34,14 @@ impl Error {
             ..Self::new("")
         }
     }
-    pub(super) fn pending() -> Self {
+    pub(in crate::ec2) fn pending() -> Self {
         Self::new(PENDING)
+    }
+    pub(in crate::ec2) fn pending_with(e: impl StdError + Send + Sync + 'static) -> Self {
+        Self {
+            source: Some(Box::new(e)),
+            ..Self::new(PENDING)
+        }
     }
     pub fn is_attachment_pending(&self) -> bool {
         self.label == PENDING
@@ -48,7 +54,7 @@ impl Error {
     pub fn candidate(&self) -> Option<&Lease> {
         self.candidate.as_deref()
     }
-    pub(super) fn with(mut self, candidate: &Lease) -> Self {
+    pub(in crate::ec2) fn with(mut self, candidate: &Lease) -> Self {
         self.candidate = Some(Box::new(candidate.clone()));
         self
     }
@@ -69,6 +75,9 @@ impl fmt::Display for Error {
             }
         }
         if let Some(e) = &self.source {
+            if !self.label.is_empty() {
+                writeln!(f, "{}", self.label)?;
+            }
             e.fmt(f)
         } else {
             f.write_str(self.label)

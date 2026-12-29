@@ -22739,3 +22739,25 @@ for _scope in (
             'rust/crates/guest/src/battle/instance/fleet/machine.rs',
             'rust/crates/guest/src/battle/instance/fleet/tests.rs',
         })
+
+# EC2 guest attachment registration and drain
+for _scope in (
+    'CanonicalVMComposition',
+    'DurableGuestLease',
+    'EC2GuestAttachmentLifecycle',
+    'OwnedProbeAttachmentLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/coordinator.rs',
+            'rust/crates/aws/src/ec2/coordinator/capture.rs',
+            'rust/crates/aws/src/ec2/coordinator/journal.rs',
+            'rust/crates/aws/src/ec2/coordinator/tests.rs',
+            'rust/crates/aws/src/ec2/coordinator/tests/mock.rs',
+            'rust/crates/aws/src/ec2/lease.rs',
+            'rust/crates/aws/src/ec2/lease/database.rs',
+            'rust/crates/aws/src/ec2/lease/error.rs',
+        })

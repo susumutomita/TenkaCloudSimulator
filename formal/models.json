@@ -12815,7 +12815,12 @@
         "rust/crates/aws/src/ec2/lease/error.rs",
         "rust/crates/aws/src/ec2/lease/tests.rs",
         "rust/crates/aws/src/roles.rs",
-        "rust/crates/aws/src/roles/profiles/state.rs"
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/ec2/coordinator.rs",
+        "rust/crates/aws/src/ec2/coordinator/capture.rs",
+        "rust/crates/aws/src/ec2/coordinator/journal.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
       ],
       "mutants": [
         {
@@ -18922,7 +18927,17 @@
         "rust/crates/guest/src/probe/owned/transaction.rs",
         "rust/crates/guest/src/qga.rs",
         "rust/crates/guest/src/qga/readiness.rs",
-        "rust/crates/guest/src/qga/readiness/tests.rs"
+        "rust/crates/guest/src/qga/readiness/tests.rs",
+        "rust/crates/aws/Cargo.toml",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/coordinator.rs",
+        "rust/crates/aws/src/ec2/coordinator/capture.rs",
+        "rust/crates/aws/src/ec2/coordinator/journal.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs",
+        "rust/crates/aws/src/ec2/lease.rs",
+        "rust/crates/aws/src/ec2/lease/database.rs",
+        "rust/crates/aws/src/ec2/lease/error.rs"
       ],
       "bounds": "One preissued owner and immutable descriptor, two attachment attempts, one constructor, independent pending/ok/error owner and transport joins. Exhaustive finite safety abstraction.",
       "properties": [
@@ -19601,7 +19616,12 @@
         "rust/crates/guest/src/battle/instance/fleet.rs",
         "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
         "rust/crates/guest/src/battle/instance/fleet/machine.rs",
-        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator.rs",
+        "rust/crates/aws/src/ec2/coordinator/capture.rs",
+        "rust/crates/aws/src/ec2/coordinator/journal.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
       ],
       "properties": [
         "TypeOK",
@@ -20207,7 +20227,12 @@
         "rust/crates/guest/src/battle/instance/fleet.rs",
         "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
         "rust/crates/guest/src/battle/instance/fleet/machine.rs",
-        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator.rs",
+        "rust/crates/aws/src/ec2/coordinator/capture.rs",
+        "rust/crates/aws/src/ec2/coordinator/journal.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
       ],
       "properties": [
         "TypeOK",
@@ -89989,7 +90014,12 @@
         "rust/crates/guest/src/battle/instance/fleet.rs",
         "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
         "rust/crates/guest/src/battle/instance/fleet/machine.rs",
-        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator.rs",
+        "rust/crates/aws/src/ec2/coordinator/capture.rs",
+        "rust/crates/aws/src/ec2/coordinator/journal.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests.rs",
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
       ],
       "mutants": [
         {
