@@ -63,6 +63,7 @@ NONFORMAL = {
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [
         'rust/crates/parity/**', 'rust/parity/**',
+        'tools/catalogspec/main.go', 'tools/catalogspec/export.go', 'tools/catalogspec/patterns.go',
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',
         'scripts/verification/test_adapter.py',
         'scripts/verification/test_start_with.py',

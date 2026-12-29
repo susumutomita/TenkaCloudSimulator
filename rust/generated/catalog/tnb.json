@@ -1,0 +1,54 @@
+{
+  "Bounds": [
+    "Packages are onboarded, stored and served back, and network instances are records only: no network is instantiated, updated or terminated and no EKS cluster, VPC, Helm release or hook runs. A network instance is therefore always NOT_INSTANTIATED and can be deleted, following the ETSI SOL005 rule that only a non-instantiated instance is deleted. The function instance APIs return UnknownOperationException with HTTP 501.",
+    "InstantiateSolNetworkInstance, UpdateSolNetworkInstance (UPDATE_NS) and TerminateSolNetworkInstance record a network operation that has already ended as FAILED, whose error says that the simulator deploys no infrastructure and whose task list is empty; the instance names its latest operation in lcmOpInfo and stays NOT_INSTANTIATED. MODIFY_VNF_INFORMATION answers ResourceNotFoundException, because no function instance can exist, and CancelSolNetworkOperation always answers ValidationException, because no operation is ever PROCESSING. additionalParamsForNs is recorded without being compared with the descriptors. The simulator keeps at most 1000 operation records per Region and deletes them with their network instance.",
+    "PutSol*PackageContent and ValidateSol*PackageContent accept a .zip CSAR within the 256 KiB catalog request bound, of at most 1000 entries, with no absolute or parent paths. The descriptor is the Entry-Definitions file of TOSCA-Metadata/TOSCA.meta, or else the only .yaml file (a simulator rule), read up to 64 KiB of UTF-8 text. It must be one YAML mapping with tosca_definitions_version tnb_simple_yaml_1_0: a VNFD holds one tosca.nodes.AWS.VNF node with descriptor_id, descriptor_version, descriptor_name and provider plus AWS.Artifacts.Helm nodes whose implementation is a directory of the package; an NSD holds one tosca.nodes.AWS.NS node and only the node types the NSD template page lists, and every vnfds descriptor_id must be carried by an onboarded function package of the Region. Properties not named here are kept but not checked. A refused upload changes nothing (no ERROR state is recorded), and onboarded content cannot be replaced.",
+    "Simulator rules where the documentation found is silent: vnfProductName is the VNFD descriptor_name, topology_template inputs become the package overrides, a VNFD descriptor_id is carried by one function package per Region, only an ONBOARDED package can be ENABLED, and a network instance needs an ONBOARDED and ENABLED network package. A package is IN_USE while a network package or instance refers to it, and DeleteSol*Package needs a DISABLED (documented) and NOT_IN_USE package.",
+    "Quotas are the documented per-Region limits of 200 function packages, 40 network packages and 800 network instances; exceeding one answers ServiceQuotaExceededException with HTTP 402. Lists hold at most 100 items by default, Regions are labels on one local store, and tag keys are refused when they start with aws: or hold control characters. The sources read and every simulator decision are listed in docs/aws-tnb.md."
+  ],
+  "IAMPrefix": "tnb",
+  "Issues": [
+    212
+  ],
+  "Model": "tnb",
+  "Ops": [
+    {"Check":"tnb.CreateSolFunctionPackage.check","Kind":"create","Name":"CreateSolFunctionPackage","Resource":"functionPackage"},
+    {"Kind":"read","Lookup":"vnfPkgId","Name":"GetSolFunctionPackage","Resource":"functionPackage"},
+    {"Kind":"list","Name":"ListSolFunctionPackages","Resource":"functionPackage"},
+    {"Fields":["operationalState"],"Kind":"update","Lookup":"vnfPkgId","Merged":"tnb.UpdateSolFunctionPackage.merged","Name":"UpdateSolFunctionPackage","Resource":"functionPackage"},
+    {"Handle":"tnb.DeleteSolFunctionPackage.handle","Kind":"native","Name":"DeleteSolFunctionPackage"},
+    {"Handle":"tnb.PutSolFunctionPackageContent.handle","Kind":"native","Name":"PutSolFunctionPackageContent"},
+    {"Handle":"tnb.ValidateSolFunctionPackageContent.handle","Kind":"native","Name":"ValidateSolFunctionPackageContent"},
+    {"Handle":"tnb.GetSolFunctionPackageContent.handle","Kind":"native","Name":"GetSolFunctionPackageContent"},
+    {"Handle":"tnb.GetSolFunctionPackageDescriptor.handle","Kind":"native","Name":"GetSolFunctionPackageDescriptor"},
+    {"Check":"tnb.CreateSolNetworkPackage.check","Kind":"create","Name":"CreateSolNetworkPackage","Resource":"networkPackage"},
+    {"Kind":"read","Lookup":"nsdInfoId","Name":"GetSolNetworkPackage","Resource":"networkPackage"},
+    {"Kind":"list","Name":"ListSolNetworkPackages","Resource":"networkPackage"},
+    {"Fields":["nsdOperationalState"],"Kind":"update","Lookup":"nsdInfoId","Merged":"tnb.UpdateSolNetworkPackage.merged","Name":"UpdateSolNetworkPackage","Resource":"networkPackage"},
+    {"Handle":"tnb.DeleteSolNetworkPackage.handle","Kind":"native","Name":"DeleteSolNetworkPackage"},
+    {"Handle":"tnb.PutSolNetworkPackageContent.handle","Kind":"native","Name":"PutSolNetworkPackageContent"},
+    {"Handle":"tnb.ValidateSolNetworkPackageContent.handle","Kind":"native","Name":"ValidateSolNetworkPackageContent"},
+    {"Handle":"tnb.GetSolNetworkPackageContent.handle","Kind":"native","Name":"GetSolNetworkPackageContent"},
+    {"Handle":"tnb.GetSolNetworkPackageDescriptor.handle","Kind":"native","Name":"GetSolNetworkPackageDescriptor"},
+    {"Check":"tnb.CreateSolNetworkInstance.check","Handle":"tnb.CreateSolNetworkInstance.handle","Kind":"native","Name":"CreateSolNetworkInstance"},
+    {"Kind":"read","Lookup":"nsInstanceId","Name":"GetSolNetworkInstance","Resource":"networkInstance"},
+    {"Kind":"list","Name":"ListSolNetworkInstances","Resource":"networkInstance"},
+    {"Handle":"tnb.DeleteSolNetworkInstance.handle","Kind":"native","Name":"DeleteSolNetworkInstance"},
+    {"Check":"tnb.InstantiateSolNetworkInstance.check","Handle":"tnb.InstantiateSolNetworkInstance.handle","Kind":"native","Name":"InstantiateSolNetworkInstance"},
+    {"Check":"tnb.UpdateSolNetworkInstance.check","Handle":"tnb.UpdateSolNetworkInstance.handle","Kind":"native","Name":"UpdateSolNetworkInstance"},
+    {"Check":"tnb.TerminateSolNetworkInstance.check","Handle":"tnb.TerminateSolNetworkInstance.handle","Kind":"native","Name":"TerminateSolNetworkInstance"},
+    {"Kind":"read","Lookup":"nsLcmOpOccId","Name":"GetSolNetworkOperation","Resource":"networkOperation"},
+    {"Filters":{"nsInstanceId":"nsInstanceId"},"Kind":"list","Name":"ListSolNetworkOperations","Resource":"networkOperation"},
+    {"Handle":"tnb.CancelSolNetworkOperation.handle","Kind":"native","Name":"CancelSolNetworkOperation"},
+    {"Check":"tnb.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:tnb:{region}:{account}:function-package/{id}","ARNMember":"arn","Generate":{"metadata":{"createdAt":"$now","lastModified":"$now"},"onboardingState":"CREATED","operationalState":"DISABLED","usageState":"NOT_IN_USE"},"ID":"hex:17:fp-","IDMember":"id","Kind":"functionPackage","Limit":200,"Shape":"GetSolFunctionPackageOutput","Summary":"ListSolFunctionPackageInfo"},
+    {"ARN":"arn:{partition}:tnb:{region}:{account}:network-package/{id}","ARNMember":"arn","Generate":{"metadata":{"createdAt":"$now","lastModified":"$now"},"nsdOnboardingState":"CREATED","nsdOperationalState":"DISABLED","nsdUsageState":"NOT_IN_USE"},"ID":"hex:17:np-","IDMember":"id","Kind":"networkPackage","Limit":40,"Shape":"GetSolNetworkPackageOutput","Summary":"ListSolNetworkPackageInfo"},
+    {"ARN":"arn:{partition}:tnb:{region}:{account}:network-instance/{id}","ARNMember":"arn","ID":"hex:17:ni-","IDMember":"id","Kind":"networkInstance","Limit":800,"Shape":"GetSolNetworkInstanceOutput","Summary":"ListSolNetworkInstanceInfo"},
+    {"ARN":"arn:{partition}:tnb:{region}:{account}:network-operation/{id}","ARNMember":"arn","ID":"hex:17:no-","IDMember":"id","Kind":"networkOperation","Limit":1000,"Shape":"GetSolNetworkOperationOutput","Summary":"ListSolNetworkOperationsInfo"}
+  ],
+  "Title": "AWS Telco Network Builder"
+}

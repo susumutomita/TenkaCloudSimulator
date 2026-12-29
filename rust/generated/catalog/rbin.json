@@ -1,0 +1,30 @@
+{
+  "Bounds": [
+    "A rule applies from the moment it is created: Status is always available, and the activation delay of the first rule is not simulated. When a request or a local service (Data Lifecycle Manager, Elastic Disaster Recovery, Application Migration Service) deletes an EBS volume or snapshot, the matching rule with the longest retention moves it to the Recycle Bin; without one it is deleted at once. A change or deletion of a rule applies to later deletions only.",
+    "A rule with ResourceTags keeps resources that have at least one of these tags, key and value; a tag without ResourceTagValue means the empty value, a simulator choice. A rule without them keeps every resource of the Region that has none of the up to five ExcludeResourceTags. RetentionPeriod is 1 to 365 days for EBS_SNAPSHOT and 1 to 7 for EBS_VOLUME. EC2_IMAGE is refused, because the simulator has no AMI that is backed by EBS snapshots.",
+    "Amazon EC2 lists and restores what is in the bin: ListSnapshotsInRecycleBin, RestoreSnapshotFromRecycleBin, ListVolumesInRecycleBin and RestoreVolumeFromRecycleBin. A resource in the bin is missing for every other operation except CreateTags and DeleteTags, cannot be deleted by hand, counts towards the simulator's limits of volumes, snapshots and block content, and gets no aws:recycle-bin:resource-in-bin tag. At the end of its retention it is gone for every request; its data leaves the database when a volume or snapshot is next created or deleted, or a block is written.",
+    "LockRule needs a Region-level rule without exclusion tags and an UnlockDelay of 7 to 30 days. A locked rule cannot be changed or deleted, which answers ConflictException; after UnlockRule it is pending_unlock until the delay has passed on the simulator clock. LockRule in that time needs the same delay and locks the rule again. An unlocked rule has no LockConfiguration, a simulator choice.",
+    "ListRules with ResourceTags or ExcludeResourceTags returns the rules that have all of these tags, a simulator choice. A Region holds 250 rules, the documented quota, and a rule 50 tags of its own; that a tag pair may be in at most five rules is not enforced. IAM checks the rule ARN, or * for ListRules; condition keys (rbin:Request/ResourceType, rbin:Attribute/ResourceType) are not evaluated. No EventBridge event is sent."
+  ],
+  "IAMPrefix": "rbin",
+  "Issues": [
+    275
+  ],
+  "Model": "rbin",
+  "Ops": [
+    {"Check":"rbin.CreateRule.check","Kind":"create","Name":"CreateRule","Resource":"rule"},
+    {"Kind":"read","Lookup":"Identifier","Name":"GetRule","Resource":"rule"},
+    {"Accept":["ResourceTags","ExcludeResourceTags"],"Filters":{"LockState":"LockState","ResourceType":"ResourceType"},"Keep":"rbin.ListRules.keep","Kind":"list","ListRequiresWildcard":true,"Name":"ListRules","Resource":"rule"},
+    {"Check":"rbin.UpdateRule.check","Edit":true,"Fields":["RetentionPeriod","Description","ResourceTags","ExcludeResourceTags"],"Hide":["ResourceType"],"Kind":"update","Lookup":"Identifier","Merged":"rbin.UpdateRule.merged","Name":"UpdateRule","Resource":"rule"},
+    {"CheckDelete":"rbin.DeleteRule.checkDelete","Kind":"delete","Lookup":"Identifier","Name":"DeleteRule","Resource":"rule"},
+    {"CheckUpdate":"rbin.LockRule.checkUpdate","Fields":["LockConfiguration"],"Kind":"update","Lookup":"Identifier","Name":"LockRule","Resource":"rule","Set":{"LockState":"locked"}},
+    {"Kind":"update","Lookup":"Identifier","Name":"UnlockRule","Record":"rbin.UnlockRule.record","Resource":"rule"},
+    {"Check":"rbin.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:rbin:{region}:{account}:rule/{id}","ARNMember":"RuleArn","At":"rbin.Resources.rule.at","Generate":{"Status":"available"},"ID":"alnum:11","IDMember":"Identifier","InitDocument":"rbin.Resources.rule.initDocument","Kind":"rule","Limit":250,"Shape":"GetRuleResponse","Summary":"RuleSummary"}
+  ],
+  "Title": "Recycle Bin"
+}

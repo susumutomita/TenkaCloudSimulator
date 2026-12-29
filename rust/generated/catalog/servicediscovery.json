@@ -1,0 +1,40 @@
+{
+  "Bounds": [
+    "HTTP namespaces own API-discoverable services and instance attributes in this team's regional SQLite store. DNS namespaces, DNS records and TTL, AWS Route 53 probes, auto-discovered EC2 addresses, and shared accounts are unsupported.",
+    "Registration and deregistration commit with their operation receipt. GetOperation also reads newly created namespace-operation receipts; earlier releases never stored them. Successful custom health changes take effect after 30 seconds; health alone does not change the instance revision.",
+    "At most 50 namespaces, 100 services per namespace, 100 instances per service; across the team, 10,000 instances with 16 MiB of attributes and 10,000 retained operation/request receipts per team. Receipts are retained for 24 hours. Native instance discovery uses randomized order with required and optional attribute filters; it makes no connection to a registered address."
+  ],
+  "IAMPrefix": "servicediscovery",
+  "Issues": [
+    237
+  ],
+  "Model": "servicediscovery",
+  "Ops": [
+    {"Kind":"create","Name":"CreateHttpNamespace","Resource":"namespace","Set":{"OperationId":"$uuid"}},
+    {"Kind":"read","Lookup":"Id","Name":"GetNamespace","Resource":"namespace"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListNamespaces","Resource":"namespace"},
+    {"Accept":["UpdaterRequestId"],"Fields":["Description"],"From":"Namespace","Kind":"update","Lookup":"Id","Name":"UpdateHttpNamespace","Resource":"namespace","Set":{"OperationId":"$uuid"}},
+    {"Kind":"delete","Lookup":"Id","Name":"DeleteNamespace","Resource":"namespace","Set":{"OperationId":"$uuid"}},
+    {"Kind":"create","Name":"CreateService","Resource":"service"},
+    {"Kind":"read","Lookup":"Id","Name":"GetService","Resource":"service"},
+    {"Kind":"list","Name":"ListServices","Resource":"service"},
+    {"Kind":"delete","Lookup":"Id","Name":"DeleteService","Resource":"service"},
+    {"Handle":"servicediscovery.RegisterInstance.handle","Kind":"list","Name":"RegisterInstance","Resource":"service"},
+    {"Handle":"servicediscovery.GetInstance.handle","Kind":"list","Name":"GetInstance","Resource":"service"},
+    {"Handle":"servicediscovery.ListInstances.handle","Kind":"list","Name":"ListInstances","Resource":"service"},
+    {"Handle":"servicediscovery.DeregisterInstance.handle","Kind":"list","Name":"DeregisterInstance","Resource":"service"},
+    {"Handle":"servicediscovery.DiscoverInstances.handle","Kind":"list","Name":"DiscoverInstances","Resource":"service"},
+    {"Handle":"servicediscovery.DiscoverInstancesRevision.handle","Kind":"list","Name":"DiscoverInstancesRevision","Resource":"service"},
+    {"Handle":"servicediscovery.GetOperation.handle","Kind":"list","Name":"GetOperation","Resource":"service"},
+    {"Handle":"servicediscovery.GetInstancesHealthStatus.handle","Kind":"list","Name":"GetInstancesHealthStatus","Resource":"service"},
+    {"Handle":"servicediscovery.UpdateInstanceCustomHealthStatus.handle","Kind":"list","Name":"UpdateInstanceCustomHealthStatus","Resource":"service"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:servicediscovery:{region}:{account}:namespace/{id}","ARNMember":"Arn","Generate":{"CreateDate":"$now","Properties":{"HttpProperties":{"HttpName":"$name"}},"ResourceOwner":"$account","ServiceCount":0,"Type":"HTTP"},"ID":"alnum:16:ns-","IDMember":"Id","Kind":"namespace","Limit":50,"NameMember":"Name","Shape":"Namespace","Summary":"NamespaceSummary","Unique":true},
+    {"ARN":"arn:{partition}:servicediscovery:{region}:{account}:service/{id}","ARNMember":"Arn","ID":"alnum:16:srv-","IDMember":"Id","Kind":"service","Limit":100,"NameMember":"Name","Shape":"Service","Summary":"ServiceSummary"}
+  ],
+  "Title": "AWS Cloud Map"
+}

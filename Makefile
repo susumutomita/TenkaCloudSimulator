@@ -24,6 +24,7 @@ rust-check:
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 	cd rust && cargo test --locked --workspace
 	cd rust && cargo deny --locked check
+	GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 $(GO) run -trimpath ./tools/catalogspec -check
 
 # Optional native sidecar. Never a dependency of build/test/cross-check.
 .PHONY: build-apple-helper

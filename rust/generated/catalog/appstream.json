@@ -1,0 +1,58 @@
+{
+  "Bounds": [
+    "Fleets are ELASTIC only and always STOPPED: the simulator has no images, image builders or streaming instances, so ALWAYS_ON and ON_DEMAND fleets (which need an image) and any ImageName or ImageArn are refused, and ComputeCapacityStatus reports 0. StartFleet answers HTTP 200 like the official operation, but the start fails: the fleet stays STOPPED with a FLEET_INSTANCE_PROVISIONING_FAILURE entry in FleetErrors and is never STARTING or RUNNING. StopFleet removes that entry (a simulator choice). CreateStreamingURL checks the request, the permissions and the fleet-stack association and then always answers ResourceNotAvailableException, because it needs a RUNNING fleet and a URL would lead nowhere. No streaming session therefore exists: DescribeSessions always returns an empty list and ExpireSession answers ResourceNotFoundException for every SessionId. Images, image builders, app block builders, application-fleet associations, entitlements, directory configurations, themes and usage reports return HTTP 501.",
+    "CreateFleet follows the documented Elastic rules: an Elastic instance type (stream.standard.small to 2xlarge), Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2, MaxConcurrentSessions from 1 to the documented per-instance-type quota (10, 10, 5, 2, 2), a VpcConfig with at least two distinct subnets (their existence and Availability Zones are not looked up), no ComputeCapacity or DomainJoinInfo, and the documented duration, timeout and root volume ranges. StreamView defaults to APP and IdleDisconnectTimeoutInSeconds to 0. IamRoleArn needs iam:PassRole and tags need appstream:TagResource; SessionScriptS3Location is stored without reading Amazon S3.",
+    "UpdateFleet applies any attribute but the name to a STOPPED fleet and supports AttributesToDelete except VPC_CONFIGURATION; DeleteVpcConfig true is refused. AssociateFleet and DisassociateFleet authorize the fleet and the stack and are idempotent; DeleteFleet and DeleteStack answer ResourceInUseException while a fleet-stack association exists (simulator rule). ListAssociatedStacks and ListAssociatedFleets return every name in one page.",
+    "The user pool accepts only USERPOOL users created with MessageAction SUPPRESS, because the simulator sends no welcome email (OperationNotPermittedException otherwise, as is SendEmailNotification true). User names are case-sensitive; users are UNCONFIRMED and enabled on creation and carry no Arn. BatchAssociateUserStack and BatchDisassociateUserStack authorize every named stack, then report STACK_NOT_FOUND and USER_NAME_NOT_FOUND per item. Deleting a stack or a user removes its user-stack assignments. Quotas per Region follow the documented 10 stacks, 10 fleets and 50 users; stacks stored by an earlier release beyond 10 remain readable.",
+    "App blocks stay INACTIVE and no virtual hard disk, setup script or icon is read from Amazon S3; CUSTOM app blocks require SetupScriptDetails and applications report no IconURL. Storage connectors, access endpoints, embed host domains and application settings are stored without creating buckets, endpoints or identity provider links. UpdateStack DeleteStorageConnectors and AttributesToDelete, and UpdateApplication AttributesToDelete, are refused; deleting an app block does not check the applications that reference it. Tag keys follow the TagKey pattern, and text with control characters other than tab and line breaks is refused."
+  ],
+  "IAMPrefix": "appstream",
+  "Issues": [
+    143
+  ],
+  "Model": "appstream",
+  "Ops": [
+    {"Check":"appstream.CreateStack.check","Kind":"create","Name":"CreateStack","Resource":"stack"},
+    {"Kind":"list","Name":"DescribeStacks","Names":"Names","Resource":"stack"},
+    {"Fields":["DisplayName","Description","StorageConnectors","RedirectURL","FeedbackURL","UserSettings","ApplicationSettings","AccessEndpoints","EmbedHostDomains","StreamingExperienceSettings"],"Kind":"update","Lookup":"Name","Name":"UpdateStack","Resource":"stack"},
+    {"CheckDelete":"appstream.DeleteStack.checkDelete","Kind":"delete","Lookup":"Name","Name":"DeleteStack","Resource":"stack"},
+    {"Check":"appstream.CreateFleet.check","Described":true,"Handle":"appstream.CreateFleet.handle","Kind":"create","Name":"CreateFleet","Resource":"fleet"},
+    {"Kind":"list","Name":"DescribeFleets","Names":"Names","Resource":"fleet"},
+    {"Handle":"appstream.UpdateFleet.handle","Kind":"native","Name":"UpdateFleet"},
+    {"CheckDelete":"appstream.DeleteFleet.checkDelete","Kind":"delete","Lookup":"Name","Name":"DeleteFleet","Resource":"fleet"},
+    {"By":"name","Kind":"update","Lookup":"Name","Name":"StartFleet","Resource":"fleet","Set":{"FleetErrors":[{"ErrorCode":"FLEET_INSTANCE_PROVISIONING_FAILURE","ErrorMessage":"The simulator runs no streaming instances, so the fleet was not started and stays STOPPED."}]}},
+    {"By":"name","Kind":"update","Lookup":"Name","Name":"StopFleet","Resource":"fleet","Set":{"FleetErrors":[]}},
+    {"Check":"appstream.AssociateFleet.check","Handle":"appstream.AssociateFleet.handle","Kind":"native","Name":"AssociateFleet"},
+    {"Check":"appstream.DisassociateFleet.check","Handle":"appstream.DisassociateFleet.handle","Kind":"native","Name":"DisassociateFleet"},
+    {"Handle":"appstream.ListAssociatedStacks.handle","Kind":"native","Name":"ListAssociatedStacks"},
+    {"Handle":"appstream.ListAssociatedFleets.handle","Kind":"native","Name":"ListAssociatedFleets"},
+    {"Check":"appstream.DescribeSessions.check","Handle":"appstream.DescribeSessions.handle","Kind":"native","Name":"DescribeSessions"},
+    {"Check":"appstream.CreateStreamingURL.check","Handle":"appstream.CreateStreamingURL.handle","Kind":"native","Name":"CreateStreamingURL"},
+    {"Handle":"appstream.ExpireSession.handle","Kind":"native","Name":"ExpireSession"},
+    {"Handle":"appstream.CreateUser.handle","Kind":"native","Name":"CreateUser"},
+    {"Handle":"appstream.DescribeUsers.handle","Kind":"native","Name":"DescribeUsers"},
+    {"Handle":"appstream.EnableUser.handle","Kind":"native","Name":"EnableUser"},
+    {"Handle":"appstream.DisableUser.handle","Kind":"native","Name":"DisableUser"},
+    {"Handle":"appstream.DeleteUser.handle","Kind":"native","Name":"DeleteUser"},
+    {"Handle":"appstream.BatchAssociateUserStack.handle","Kind":"native","Name":"BatchAssociateUserStack"},
+    {"Handle":"appstream.BatchDisassociateUserStack.handle","Kind":"native","Name":"BatchDisassociateUserStack"},
+    {"Handle":"appstream.DescribeUserStackAssociations.handle","Kind":"native","Name":"DescribeUserStackAssociations"},
+    {"Check":"appstream.CreateAppBlock.check","Kind":"create","Name":"CreateAppBlock","Resource":"appBlock"},
+    {"Kind":"list","Name":"DescribeAppBlocks","Names":"Arns","Resource":"appBlock"},
+    {"Kind":"delete","Lookup":"Name","Name":"DeleteAppBlock","Resource":"appBlock"},
+    {"Check":"appstream.CreateApplication.check","Kind":"create","Name":"CreateApplication","Resource":"application"},
+    {"Kind":"list","Name":"DescribeApplications","Names":"Arns","Resource":"application"},
+    {"Fields":["DisplayName","Description","IconS3Location","LaunchPath","WorkingDirectory","LaunchParameters","AppBlockArn"],"Kind":"update","Lookup":"Name","Name":"UpdateApplication","Resource":"application"},
+    {"Kind":"delete","Lookup":"Name","Name":"DeleteApplication","Resource":"application"},
+    {"Check":"appstream.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:appstream:{region}:{account}:stack/{name}","ARNMember":"Arn","Generate":{"CreatedTime":"$now","StackErrors":[]},"ID":"name","Kind":"stack","Limit":10,"NameMember":"Name","Shape":"Stack","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:appstream:{region}:{account}:fleet/{name}","ARNMember":"Arn","Generate":{"ComputeCapacityStatus":{"Available":0,"Desired":0,"InUse":0,"Running":0},"CreatedTime":"$now","FleetErrors":[],"IdleDisconnectTimeoutInSeconds":0,"State":"STOPPED","StreamView":"APP"},"ID":"name","Kind":"fleet","Limit":10,"NameMember":"Name","Shape":"Fleet","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:appstream:{region}:{account}:app-block/{name}","ARNMember":"Arn","Generate":{"AppBlockErrors":[],"CreatedTime":"$now","PackagingType":"CUSTOM","State":"INACTIVE"},"ID":"name","Kind":"appBlock","Limit":100,"NameMember":"Name","Shape":"AppBlock","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:appstream:{region}:{account}:application/{name}","ARNMember":"Arn","Generate":{"CreatedTime":"$now","Enabled":true,"Metadata":{}},"ID":"name","Kind":"application","Limit":100,"NameMember":"Name","Refs":{"AppBlockArn":"appBlock"},"Shape":"Application","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "Amazon WorkSpaces Applications"
+}

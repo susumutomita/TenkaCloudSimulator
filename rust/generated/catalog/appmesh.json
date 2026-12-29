@@ -1,0 +1,54 @@
+{
+  "AccountMembers": [
+    "meshOwner"
+  ],
+  "Bounds": [
+    "Meshes, virtual nodes, virtual routers, virtual services and virtual gateways are configuration metadata: no Envoy proxy configuration is served, no traffic is routed, and service discovery, backend, listener and TLS settings are stored without resolving DNS names, AWS Cloud Map services, certificates or files.",
+    "Routes and gateway routes are not implemented because they are nested two levels below a mesh; CreateRoute, CreateGatewayRoute and their other operations return UnknownOperationException with HTTP 501. Virtual services therefore refuse a provider, which would name a virtual node or router.",
+    "Each resource keeps metadata version 1 and its creation time as lastUpdatedAt after updates. Meshes are owned by the simulator account: meshOwner must be that account, so shared meshes are not available. Deleting a mesh that still has virtual resources is refused.",
+    "Update client tokens are accepted but not recorded. ListTagsForResource returns every tag and refuses limit and nextToken."
+  ],
+  "IAMPrefix": "appmesh",
+  "Issues": [
+    236
+  ],
+  "Model": "appmesh",
+  "Ops": [
+    {"Kind":"create","Name":"CreateMesh","Resource":"mesh"},
+    {"Kind":"read","Lookup":"meshName","Name":"DescribeMesh","Resource":"mesh"},
+    {"Kind":"list","Name":"ListMeshes","Resource":"mesh"},
+    {"Accept":["clientToken"],"Fields":["spec"],"Kind":"update","Lookup":"meshName","Name":"UpdateMesh","Resource":"mesh"},
+    {"Kind":"delete","Lookup":"meshName","Name":"DeleteMesh","Resource":"mesh","Set":{"status":{"status":"DELETED"}}},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"},
+    {"Kind":"create","Name":"CreateVirtualNode","Parent":"meshName","Resource":"virtualNode"},
+    {"Kind":"read","Lookup":"virtualNodeName","Name":"DescribeVirtualNode","Parent":"meshName","Resource":"virtualNode"},
+    {"Kind":"list","Name":"ListVirtualNodes","Parent":"meshName","Resource":"virtualNode"},
+    {"Accept":["clientToken"],"Fields":["spec"],"Kind":"update","Lookup":"virtualNodeName","Name":"UpdateVirtualNode","Parent":"meshName","Resource":"virtualNode"},
+    {"Kind":"delete","Lookup":"virtualNodeName","Name":"DeleteVirtualNode","Parent":"meshName","Resource":"virtualNode","Set":{"status":{"status":"DELETED"}}},
+    {"Kind":"create","Name":"CreateVirtualRouter","Parent":"meshName","Resource":"virtualRouter"},
+    {"Kind":"read","Lookup":"virtualRouterName","Name":"DescribeVirtualRouter","Parent":"meshName","Resource":"virtualRouter"},
+    {"Kind":"list","Name":"ListVirtualRouters","Parent":"meshName","Resource":"virtualRouter"},
+    {"Accept":["clientToken"],"Fields":["spec"],"Kind":"update","Lookup":"virtualRouterName","Name":"UpdateVirtualRouter","Parent":"meshName","Resource":"virtualRouter"},
+    {"Kind":"delete","Lookup":"virtualRouterName","Name":"DeleteVirtualRouter","Parent":"meshName","Resource":"virtualRouter","Set":{"status":{"status":"DELETED"}}},
+    {"Check":"appmesh.CreateVirtualService.check","Kind":"create","Name":"CreateVirtualService","Parent":"meshName","Resource":"virtualService"},
+    {"Kind":"read","Lookup":"virtualServiceName","Name":"DescribeVirtualService","Parent":"meshName","Resource":"virtualService"},
+    {"Kind":"list","Name":"ListVirtualServices","Parent":"meshName","Resource":"virtualService"},
+    {"Accept":["clientToken"],"Check":"appmesh.UpdateVirtualService.check","Fields":["spec"],"Kind":"update","Lookup":"virtualServiceName","Name":"UpdateVirtualService","Parent":"meshName","Resource":"virtualService"},
+    {"Kind":"delete","Lookup":"virtualServiceName","Name":"DeleteVirtualService","Parent":"meshName","Resource":"virtualService","Set":{"status":{"status":"DELETED"}}},
+    {"Kind":"create","Name":"CreateVirtualGateway","Parent":"meshName","Resource":"virtualGateway"},
+    {"Kind":"read","Lookup":"virtualGatewayName","Name":"DescribeVirtualGateway","Parent":"meshName","Resource":"virtualGateway"},
+    {"Kind":"list","Name":"ListVirtualGateways","Parent":"meshName","Resource":"virtualGateway"},
+    {"Accept":["clientToken"],"Fields":["spec"],"Kind":"update","Lookup":"virtualGatewayName","Name":"UpdateVirtualGateway","Parent":"meshName","Resource":"virtualGateway"},
+    {"Kind":"delete","Lookup":"virtualGatewayName","Name":"DeleteVirtualGateway","Parent":"meshName","Resource":"virtualGateway","Set":{"status":{"status":"DELETED"}}}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:appmesh:{region}:{account}:mesh/{name}","Generate":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","metadata":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","resourceOwner":"$account","uid":"$uuid","version":1},"resourceOwner":"$account","spec":{"egressFilter":{"type":"DROP_ALL"}},"status":{"status":"ACTIVE"},"version":1},"ID":"name","Kind":"mesh","Limit":15,"NameMember":"meshName","Shape":"MeshData","Summary":"MeshRef","Unique":true},
+    {"ARN":"arn:{partition}:appmesh:{region}:{account}:mesh/{parent}/virtualNode/{name}","Generate":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshName":"$parentName","meshOwner":"$account","metadata":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","resourceOwner":"$account","uid":"$uuid","version":1},"resourceOwner":"$account","status":{"status":"ACTIVE"},"version":1},"ID":"name","Kind":"virtualNode","Limit":50,"NameMember":"virtualNodeName","Parent":"mesh","ParentMember":"meshName","Shape":"VirtualNodeData","Summary":"VirtualNodeRef","Unique":true},
+    {"ARN":"arn:{partition}:appmesh:{region}:{account}:mesh/{parent}/virtualRouter/{name}","Generate":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshName":"$parentName","meshOwner":"$account","metadata":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","resourceOwner":"$account","uid":"$uuid","version":1},"resourceOwner":"$account","status":{"status":"ACTIVE"},"version":1},"ID":"name","Kind":"virtualRouter","Limit":50,"NameMember":"virtualRouterName","Parent":"mesh","ParentMember":"meshName","Shape":"VirtualRouterData","Summary":"VirtualRouterRef","Unique":true},
+    {"ARN":"arn:{partition}:appmesh:{region}:{account}:mesh/{parent}/virtualService/{name}","Generate":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshName":"$parentName","meshOwner":"$account","metadata":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","resourceOwner":"$account","uid":"$uuid","version":1},"resourceOwner":"$account","status":{"status":"ACTIVE"},"version":1},"ID":"name","Kind":"virtualService","Limit":50,"NameMember":"virtualServiceName","Parent":"mesh","ParentMember":"meshName","Shape":"VirtualServiceData","Summary":"VirtualServiceRef","Unique":true},
+    {"ARN":"arn:{partition}:appmesh:{region}:{account}:mesh/{parent}/virtualGateway/{name}","Generate":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshName":"$parentName","meshOwner":"$account","metadata":{"arn":"$arn","createdAt":"$now","lastUpdatedAt":"$now","meshOwner":"$account","resourceOwner":"$account","uid":"$uuid","version":1},"resourceOwner":"$account","status":{"status":"ACTIVE"},"version":1},"ID":"name","Kind":"virtualGateway","Limit":50,"NameMember":"virtualGatewayName","Parent":"mesh","ParentMember":"meshName","Shape":"VirtualGatewayData","Summary":"VirtualGatewayRef","Unique":true}
+  ],
+  "Title": "AWS App Mesh"
+}

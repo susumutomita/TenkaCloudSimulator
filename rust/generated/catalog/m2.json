@@ -1,0 +1,62 @@
+{
+  "Bounds": [
+    "The simulator runs the batch jobs of a deployed microfocus application with its own interpreter for a subset of JCL, COBOL and the usual utilities, not with the Rocket Software or AWS Transform runtime. It has no CICS transactions, no instance, load balancer or listener, and no bluage runtime. UpdateEnvironment immediately changes the maintenance window, and on an environment without deployments also the instance type and the desired capacity of an existing high availability configuration (0 to 12). It refuses forced or scheduled changes and engine upgrades. ListEngineVersions, ListBatchJobRestartPoints, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501.",
+    "CreateApplication and UpdateApplication read the files directly in jcl-file-location, and the COBOL sources (.cbl, .cob) and COPY members (.cpy) directly in the ${source-id} folders of program-path, from the local S3 with the s3:ListBucket and s3:GetObject permissions of the caller. AWS runs compiled programs from Amazon EFS there; the simulator interprets sources and skips the folders of a file system. Each version keeps its own copy of at most 200 files and 512 KiB, all versions of the account at most 16 MiB. All programs of a version with their COPY members have at most 2 MiB and 50,000 words. A COBOL statement outside the subset refuses the version with ValidationException, its program and its line.",
+    "CreateDeployment ends at once and refuses a bluage application, a version without batch-settings, a running application and an application that is deployed to another environment. The application is then Ready, Running after StartApplication, Stopped after StopApplication and Created again after DeleteApplicationFromEnvironment. StopApplication refuses while batch jobs are unfinished, unless forceStop cancels them. A running application cannot be deleted, nor an environment that has a deployed application.",
+    "StartBatchJob takes a fileBatchJobIdentifier with a JCL file of the deployed version and at most 50 jobParams, which give JCL symbols that the job does not set. Script, S3 and restart identifiers, folderPath and authSecretsManagerArn are refused, as is JCL outside the subset. Jobs run one at a time in the order of submission; an application has at most 10 unfinished jobs and remembers 200. A job has at most 5,000,000 units of work, 30 seconds, 100 steps, 256 KiB of SYSOUT and 32 MiB of memory for everything that it reads, writes and translates. Return code 0 is Succeeded, 1 to 4 Succeeded With Warning, anything else and every abend Failed. Nothing that a job did is stored before its end, so a job that the simulator was stopped in runs again, once: after a second beginning without an end it is Failed.",
+    "The SYSOUT of a job is one stream of the CloudWatch Logs group /aws/m2/\u003capplicationId\u003e/BatchJobLogs, a name that the simulator chose, with at most 500 lines. The newest 10 groups stay, each with its newest 10 streams and 512 KiB.",
+    "Data sets are sequential, with records of one length in ASCII. Imports take the formats F, FB and LSEQ from one S3 object each with the s3:GetObject permission of the caller, exports write the records to one object with s3:PutObject; both end at once and need a deployed application without unfinished jobs. VSAM, GDG and partitioned data sets, EBCDIC, a list of data sets in Amazon S3 and kmsKeyId are refused. A task has at most 20 data sets, a data set 1 MiB, an application 100 data sets and the account 32 MiB of them.",
+    "Applications and environments are limited by the documented quotas of 20 per Region (Max Applications Per AWS Account and Max Environments Per AWS Account, AWS Mainframe Modernization endpoints and quotas) and answer ServiceQuotaExceededException with HTTP 402. Application names are unique within the Region and environment names within the account, as the model documents for environments. The applicationId and environmentId are 10 character simulator identifiers. The names filter of ListApplications and ListEnvironments is refused with ValidationException instead of being ignored.",
+    "The application definition must be inline content holding exactly one JSON object; s3Location is refused with ValidationException. CreateApplication stores version 1 and every UpdateApplication stores the next version, keeping its definition content and the application description; a request without a definition copies the previous version's content. ListApplicationVersions and GetApplicationVersion return stored versions with status Available and definitionContent. An application keeps at most 25 versions, a simulator limit refused with ValidationException. UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException.",
+    "Applications stored by the earlier catalog release keep loading: their versions were stored without definitions, so GetApplicationVersion answers ResourceNotFoundException for them, ListApplicationVersions does not list them, and UpdateApplication needs a definition until a version with content exists.",
+    "CreateApplication checks m2:CreateApplication on *, iam:PassRole on roleArn and m2:TagResource on the new application when tags are given; kmsKeyId is refused. CreateEnvironment checks m2:CreateEnvironment on * and m2:TagResource when tags are given. Tag keys starting with aws: in any letter case are refused on create and TagResource.",
+    "CreateEnvironment requires engineVersion (the simulator has no engine version catalog), subnetIds and securityGroupIds (it does not choose a default VPC). Every subnet and security group must exist in the native EC2 store of the Region and lie in one VPC, which is reported as vpcId; Availability Zones, IPv6 addressing for networkType dual, instance types and engine versions are not checked against AWS. kmsKeyId and storageConfigurations are refused. preferredMaintenanceWindow must have the format ddd:hh24:mi-ddd:hh24:mi and be shorter than 24 hours; when it is omitted none is assigned. highAvailabilityConfig desiredCapacity is between 1 and 100 and above the documented quota of 12 instances per high availability environment answers ServiceQuotaExceededException. An environment is Available as soon as it is created and is deleted at once; actualCapacity, loadBalancerArn and pendingMaintenance are never reported.",
+    "DeleteApplication and DeleteEnvironment do not model ResourceNotFoundException, so deleting a missing application or environment fails with ValidationException. The client tokens of CreateEnvironment, CreateDeployment and the data set tasks are remembered for one hour, as their documentation states, and a CreateApplication client token for 24 hours."
+  ],
+  "IAMPrefix": "m2",
+  "Issues": [
+    231
+  ],
+  "Model": "m2",
+  "Ops": [
+    {"Accept":["definition"],"AuthorizeResource":"m2.CreateApplication.authorizeResource","Check":"m2.CreateApplication.check","Kind":"create","Name":"CreateApplication","Resource":"application"},
+    {"Kind":"read","Lookup":"applicationId","Match":["applicationId"],"Name":"GetApplication","Resource":"application"},
+    {"Filters":{"environmentId":"environmentId"},"Kind":"list","ListRequiresWildcard":true,"Name":"ListApplications","Resource":"application"},
+    {"Accept":["currentApplicationVersion","definition"],"Check":"m2.UpdateApplication.check","Fields":["description"],"Guard":"m2.UpdateApplication.guard","Kind":"update","Lookup":"applicationId","Match":["applicationId"],"Merged":"m2.UpdateApplication.merged","Name":"UpdateApplication","Resource":"application","Touch":["updateTime"]},
+    {"Kind":"delete","Lookup":"applicationId","Match":["applicationId"],"Name":"DeleteApplication","Record":"m2.DeleteApplication.record","Resource":"application"},
+    {"Handle":"m2.ListApplicationVersions.handle","Kind":"native","Name":"ListApplicationVersions"},
+    {"Handle":"m2.GetApplicationVersion.handle","Kind":"native","Name":"GetApplicationVersion"},
+    {"AuthorizeResource":"m2.CreateEnvironment.authorizeResource","Check":"m2.CreateEnvironment.check","Kind":"create","Name":"CreateEnvironment","Resource":"environment"},
+    {"Kind":"read","Lookup":"environmentId","Match":["environmentId"],"Name":"GetEnvironment","Resource":"environment"},
+    {"Filters":{"engineType":"engineType"},"Kind":"list","ListRequiresWildcard":true,"Name":"ListEnvironments","Resource":"environment"},
+    {"Accept":["desiredCapacity","forceUpdate","applyDuringMaintenanceWindow"],"Check":"m2.UpdateEnvironment.check","Fields":["instanceType","preferredMaintenanceWindow"],"Kind":"update","Lookup":"environmentId","Match":["environmentId"],"Merged":"m2.UpdateEnvironment.merged","Name":"UpdateEnvironment","Record":"m2.UpdateEnvironment.record","Resource":"environment"},
+    {"Kind":"delete","Lookup":"environmentId","Match":["environmentId"],"Name":"DeleteEnvironment","Record":"m2.DeleteEnvironment.record","Resource":"environment"},
+    {"Handle":"m2.CreateDeployment.handle","Kind":"native","Name":"CreateDeployment"},
+    {"Handle":"m2.GetDeployment.handle","Kind":"native","Name":"GetDeployment"},
+    {"Handle":"m2.ListDeployments.handle","Kind":"native","Name":"ListDeployments"},
+    {"Handle":"m2.DeleteApplicationFromEnvironment.handle","Kind":"native","Name":"DeleteApplicationFromEnvironment"},
+    {"Handle":"m2.StartApplication.handle","Kind":"native","Name":"StartApplication"},
+    {"Handle":"m2.StopApplication.handle","Kind":"native","Name":"StopApplication"},
+    {"Handle":"m2.ListBatchJobDefinitions.handle","Kind":"native","Name":"ListBatchJobDefinitions"},
+    {"Check":"m2.StartBatchJob.check","Handle":"m2.StartBatchJob.handle","Kind":"native","Name":"StartBatchJob"},
+    {"Handle":"m2.GetBatchJobExecution.handle","Kind":"native","Name":"GetBatchJobExecution"},
+    {"Handle":"m2.ListBatchJobExecutions.handle","Kind":"native","Name":"ListBatchJobExecutions"},
+    {"Check":"m2.CancelBatchJobExecution.check","Handle":"m2.CancelBatchJobExecution.handle","Kind":"native","Name":"CancelBatchJobExecution"},
+    {"Check":"m2.CreateDataSetImportTask.check","Handle":"m2.CreateDataSetImportTask.handle","Kind":"native","Name":"CreateDataSetImportTask"},
+    {"Handle":"m2.GetDataSetImportTask.handle","Kind":"native","Name":"GetDataSetImportTask"},
+    {"Handle":"m2.ListDataSetImportHistory.handle","Kind":"native","Name":"ListDataSetImportHistory"},
+    {"Check":"m2.CreateDataSetExportTask.check","Handle":"m2.CreateDataSetExportTask.handle","Kind":"native","Name":"CreateDataSetExportTask"},
+    {"Handle":"m2.GetDataSetExportTask.handle","Kind":"native","Name":"GetDataSetExportTask"},
+    {"Handle":"m2.ListDataSetExportHistory.handle","Kind":"native","Name":"ListDataSetExportHistory"},
+    {"Handle":"m2.GetDataSetDetails.handle","Kind":"native","Name":"GetDataSetDetails"},
+    {"Handle":"m2.ListDataSets.handle","Kind":"native","Name":"ListDataSets"},
+    {"Check":"m2.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:m2:{region}:{account}:app/{id}","ARNMember":"applicationArn","Generate":{"applicationVersion":1,"creationTime":"$now","latestVersion":{"applicationVersion":1,"creationTime":"$now","status":"Available"},"status":"Created","versionStatus":"Available"},"ID":"alnum:10","IDMember":"applicationId","Kind":"application","Limit":20,"NameMember":"name","Shape":"GetApplicationResponse","Summary":"ApplicationSummary","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:m2:{region}:{account}:env/{id}","ARNMember":"environmentArn","Generate":{"creationTime":"$now","status":"Available"},"ID":"alnum:10","IDMember":"environmentId","Kind":"environment","Limit":20,"NameMember":"name","Shape":"GetEnvironmentResponse","Summary":"EnvironmentSummary","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "AWS Mainframe Modernization"
+}

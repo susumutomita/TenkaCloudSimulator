@@ -16,6 +16,8 @@ clap = { version = "4", default-features = false, features = ["derive", "std", "
 getrandom = { version = "0.4", features = ["std"] }
 httparse = "1"
 regex = "1"
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "hybrid", "unicode"] }
+regex-syntax = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustix = { version = "1", features = ["net", "process", "time"] }
 serde = { version = "1", features = ["derive"] }

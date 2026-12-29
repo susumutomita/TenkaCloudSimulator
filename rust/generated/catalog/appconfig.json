@@ -1,0 +1,56 @@
+{
+  "Bounds": [
+    "Applications, environments, configuration profiles and deployment strategies are stored metadata: no configuration is read from a profile's external LocationUri, no extension, CloudWatch alarm monitor or AWS Lambda validator is ever run, and predefined AppConfig.* deployment strategies, ReplicateTo SSM_DOCUMENT, account settings, extensions and GetConfiguration return an error or UnknownOperationException with HTTP 501.",
+    "Hosted configuration versions are stored for profiles whose LocationUri is hosted, up to 50 versions per profile, 8 MiB per team and 256 KiB per request (the official limit is 2,048 KB; larger bodies return PayloadTooLargeException). Version numbers only increase; versions are listed newest first, which the official documentation does not state. Profiles of type AWS.AppConfig.FeatureFlags and profiles with a KmsKeyIdentifier are refused for hosted versions. Content is not validated when a version is created.",
+    "JSON_SCHEMA validators are checked when a profile is saved and run by ValidateConfiguration and StartDeployment. The simulator implements a draft-4 subset (type, properties, required, additionalProperties, items, enum, numeric and length bounds, pattern as RE2, uniqueItems, allOf, anyOf, oneOf, not and local definitions references, never recursive) and refuses any other keyword. Every step of one validation, including pattern matching by text length times compiled pattern size, is charged against a fixed cap, and exceeding it fails the validation. A pattern over 2,000 compiled RE2 instructions is refused. A failure returns BadRequestException with Reason InvalidConfiguration and Details.InvalidConfiguration.",
+    "StartDeployment deploys a hosted version, given by number or unique label, with a LINEAR custom strategy. EXPONENTIAL strategies, Tags, KmsKeyIdentifier and DynamicExtensionParameters are refused, and one deployment runs per environment at a time. State, PercentageComplete, CompletedAt and EventLog are computed on every read from the engine clock, the strategy copied at start and the documented linear schedule, so nothing runs in the background and a restart changes nothing.",
+    "StopDeployment rolls back a DEPLOYING deployment, or with AllowRevert a BAKING one, and reverts the latest COMPLETE deployment within 72 hours. The environment State follows the latest deployment. Deleting an environment, profile or strategy used by an in-progress deployment, or a hosted version it deploys, is refused. The simulator serves no data plane: GetLatestConfiguration, StartConfigurationSession, client targeting, bake-time alarms and automatic rollback do not exist.",
+    "DeletionProtectionCheck is accepted because no configuration retrieval is ever recorded, so deletion protection never blocks a deletion."
+  ],
+  "IAMPrefix": "appconfig",
+  "Issues": [
+    187
+  ],
+  "Model": "appconfig",
+  "Ops": [
+    {"Kind":"create","Name":"CreateApplication","Resource":"application"},
+    {"Kind":"read","Lookup":"ApplicationId","Name":"GetApplication","Resource":"application"},
+    {"Kind":"list","Name":"ListApplications","Resource":"application"},
+    {"Fields":["Name","Description"],"Kind":"update","Lookup":"ApplicationId","Name":"UpdateApplication","Resource":"application"},
+    {"Kind":"delete","Lookup":"ApplicationId","Name":"DeleteApplication","Resource":"application"},
+    {"Kind":"create","Name":"CreateEnvironment","Parent":"ApplicationId","Resource":"environment"},
+    {"Handle":"appconfig.GetEnvironment.handle","Kind":"read","Lookup":"EnvironmentId","Name":"GetEnvironment","Parent":"ApplicationId","Resource":"environment"},
+    {"Handle":"appconfig.ListEnvironments.handle","Kind":"list","Name":"ListEnvironments","Parent":"ApplicationId","Resource":"environment"},
+    {"Fields":["Name","Description","Monitors"],"Kind":"update","Lookup":"EnvironmentId","Name":"UpdateEnvironment","Parent":"ApplicationId","Resource":"environment"},
+    {"Accept":["DeletionProtectionCheck"],"Kind":"delete","Lookup":"EnvironmentId","Name":"DeleteEnvironment","Parent":"ApplicationId","Resource":"environment"},
+    {"Check":"appconfig.CreateConfigurationProfile.check","Kind":"create","Name":"CreateConfigurationProfile","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Kind":"read","Lookup":"ConfigurationProfileId","Name":"GetConfigurationProfile","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Filters":{"Type":"Type"},"Kind":"list","Name":"ListConfigurationProfiles","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Check":"appconfig.UpdateConfigurationProfile.check","Fields":["Name","Description","RetrievalRoleArn","Validators","KmsKeyIdentifier"],"Kind":"update","Lookup":"ConfigurationProfileId","Name":"UpdateConfigurationProfile","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Accept":["DeletionProtectionCheck"],"Kind":"delete","Lookup":"ConfigurationProfileId","Name":"DeleteConfigurationProfile","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Check":"appconfig.CreateDeploymentStrategy.check","Kind":"create","Name":"CreateDeploymentStrategy","Resource":"deploymentStrategy"},
+    {"Kind":"read","Lookup":"DeploymentStrategyId","Name":"GetDeploymentStrategy","Resource":"deploymentStrategy"},
+    {"Kind":"list","Name":"ListDeploymentStrategies","Resource":"deploymentStrategy"},
+    {"Fields":["Description","DeploymentDurationInMinutes","FinalBakeTimeInMinutes","GrowthFactor","GrowthType"],"Kind":"update","Lookup":"DeploymentStrategyId","Name":"UpdateDeploymentStrategy","Resource":"deploymentStrategy"},
+    {"Kind":"delete","Lookup":"DeploymentStrategyId","Name":"DeleteDeploymentStrategy","Resource":"deploymentStrategy"},
+    {"Handle":"appconfig.CreateHostedConfigurationVersion.handle","Kind":"create","Lookup":"ConfigurationProfileId","Name":"CreateHostedConfigurationVersion","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Handle":"appconfig.GetHostedConfigurationVersion.handle","Kind":"read","Lookup":"ConfigurationProfileId","Name":"GetHostedConfigurationVersion","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Handle":"appconfig.ListHostedConfigurationVersions.handle","Kind":"list","Lookup":"ConfigurationProfileId","Name":"ListHostedConfigurationVersions","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Handle":"appconfig.DeleteHostedConfigurationVersion.handle","Kind":"delete","Lookup":"ConfigurationProfileId","Name":"DeleteHostedConfigurationVersion","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Handle":"appconfig.ValidateConfiguration.handle","Kind":"read","Lookup":"ConfigurationProfileId","Name":"ValidateConfiguration","Parent":"ApplicationId","Resource":"configurationProfile"},
+    {"Handle":"appconfig.StartDeployment.handle","Kind":"create","Lookup":"EnvironmentId","Name":"StartDeployment","Parent":"ApplicationId","Resource":"environment"},
+    {"Handle":"appconfig.GetDeployment.handle","Kind":"read","Lookup":"EnvironmentId","Name":"GetDeployment","Parent":"ApplicationId","Resource":"environment"},
+    {"Handle":"appconfig.ListDeployments.handle","Kind":"list","Lookup":"EnvironmentId","Name":"ListDeployments","Parent":"ApplicationId","Resource":"environment"},
+    {"Handle":"appconfig.StopDeployment.handle","Kind":"update","Lookup":"EnvironmentId","Name":"StopDeployment","Parent":"ApplicationId","Resource":"environment"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:appconfig:{region}:{account}:application/{id}","ID":"alnum:7","IDMember":"Id","Kind":"application","Limit":100,"NameMember":"Name","Shape":"Application"},
+    {"ARN":"arn:{partition}:appconfig:{region}:{account}:application/{parent}/environment/{id}","Generate":{"ApplicationId":"$parentId","State":"READY_FOR_DEPLOYMENT"},"ID":"alnum:7","IDMember":"Id","Kind":"environment","Limit":20,"NameMember":"Name","Parent":"application","ParentMember":"ApplicationId","Shape":"Environment"},
+    {"ARN":"arn:{partition}:appconfig:{region}:{account}:application/{parent}/configurationprofile/{id}","Generate":{"ApplicationId":"$parentId"},"ID":"alnum:7","IDMember":"Id","Kind":"configurationProfile","Limit":100,"NameMember":"Name","Parent":"application","ParentMember":"ApplicationId","Shape":"ConfigurationProfile","Summary":"ConfigurationProfileSummary"},
+    {"ARN":"arn:{partition}:appconfig:{region}:{account}:deploymentstrategy/{id}","ID":"alnum:7","IDMember":"Id","Kind":"deploymentStrategy","Limit":20,"NameMember":"Name","Shape":"DeploymentStrategy"}
+  ],
+  "Title": "AWS AppConfig"
+}

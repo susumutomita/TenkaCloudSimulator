@@ -1,0 +1,39 @@
+{
+  "Bounds": [
+    "A directory is a local record of an AWS Managed Microsoft AD. No domain controller, network interface, security group or DNS server is created, and LDAP, Kerberos, DNS, SMB, domain join, sign-in and the access URL are not served. DescribeDirectories says so in StageReason and leaves out DnsIpAddrs, SecurityGroupId, AccessUrl, OsVersion and DesiredNumberOfDomainControllers. The directory is Active as soon as it is created and gone as soon as it is deleted.",
+    "CreateMicrosoftAD checks in native EC2 that the two subnets exist, belong to VpcId and are in different Availability Zones; it does not evaluate the caller's EC2 permissions, and EC2 does not know that a directory uses them. Edition is Enterprise or Standard and NetworkType IPv4. A Region holds 20 directories. Simple AD, AD Connector, shared and hybrid directories, snapshots, further Regions, domain controllers, RADIUS, LDAPS, conditional forwarders, log forwarding and settings are not served.",
+    "The administrator's password and the passwords of ResetUserPassword are checked against the default domain policy (length, three of four character classes, not the account name) and then dropped: they are neither stored nor returned, and no operation signs a user in. The built-in and AWS Delegated groups are not created; the Admin user is.",
+    "A trust is a record in one directory. CreateTrust keeps a salted PBKDF2-HMAC-SHA256 digest of the trust password, never the password. VerifyTrust answers Verified only when a directory of this simulator, in any Region, has the remote domain name and holds the complementary trust with the same type and password, and the two NetBIOS names differ; otherwise the state is VerifyFailed with the reason in TrustStateReason. This is the simulator's own check of two records: no Kerberos or LDAP traffic is exchanged, a domain outside the simulator never verifies, and the state is not evaluated again until the next VerifyTrust. AWS cannot verify an incoming trust, so VerifyTrust refuses One-Way: Incoming.",
+    "Conditional forwarder addresses are refused because no DNS query is sent. A directory holds one trust for each remote domain. UpdateTrust is not served: delete and create the trust.",
+    "A directory takes one alias. It stays reserved in every Region after the directory is deleted, because AWS never releases an alias.",
+    "Amazon WorkSpaces and other services of the simulator do not use these directories."
+  ],
+  "IAMPrefix": "ds",
+  "Issues": [
+    254
+  ],
+  "Model": "ds",
+  "Ops": [
+    {"Accept":["Password"],"AuthorizeResource":"ds.CreateMicrosoftAD.authorizeResource","Check":"ds.CreateMicrosoftAD.check","Kind":"create","Name":"CreateMicrosoftAD","Record":"ds.CreateMicrosoftAD.record","Resource":"directory"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"DescribeDirectories","Names":"DirectoryIds","Resource":"directory"},
+    {"AuthorizeResource":"ds.DeleteDirectory.authorizeResource","Kind":"delete","Lookup":"DirectoryId","Name":"DeleteDirectory","Record":"ds.DeleteDirectory.record","Resource":"directory"},
+    {"AuthorizeResource":"ds.DescribeDirectoryDataAccess.authorizeResource","Handle":"ds.DescribeDirectoryDataAccess.handle","Kind":"read","Lookup":"DirectoryId","Name":"DescribeDirectoryDataAccess","Resource":"directory"},
+    {"AuthorizeResource":"ds.EnableDirectoryDataAccess.authorizeResource","CheckUpdate":"ds.EnableDirectoryDataAccess.checkUpdate","Kind":"update","Lookup":"DirectoryId","Name":"EnableDirectoryDataAccess","Resource":"directory","Set":{"DataAccessStatus":"Enabled"}},
+    {"AuthorizeResource":"ds.DisableDirectoryDataAccess.authorizeResource","CheckUpdate":"ds.DisableDirectoryDataAccess.checkUpdate","Kind":"update","Lookup":"DirectoryId","Name":"DisableDirectoryDataAccess","Resource":"directory","Set":{"DataAccessStatus":"Disabled"}},
+    {"AuthorizeResource":"ds.CreateAlias.authorizeResource","Check":"ds.CreateAlias.check","CheckUpdate":"ds.CreateAlias.checkUpdate","Fields":["Alias"],"Kind":"update","Lookup":"DirectoryId","Name":"CreateAlias","Record":"ds.CreateAlias.record","Resource":"directory"},
+    {"AuthorizeResource":"ds.ResetUserPassword.authorizeResource","Handle":"ds.ResetUserPassword.handle","Kind":"native","Name":"ResetUserPassword"},
+    {"AuthorizeResource":"ds.AddTagsToResource.authorizeResource","Kind":"tag","Lookup":"ResourceId","Name":"AddTagsToResource"},
+    {"AuthorizeResource":"ds.RemoveTagsFromResource.authorizeResource","Kind":"untag","Lookup":"ResourceId","Name":"RemoveTagsFromResource"},
+    {"AuthorizeResource":"ds.ListTagsForResource.authorizeResource","Kind":"list-tags","Lookup":"ResourceId","Name":"ListTagsForResource"},
+    {"AuthorizeResource":"ds.CreateTrust.authorizeResource","Kind":"create","Name":"CreateTrust","Record":"ds.CreateTrust.record","Resource":"trust"},
+    {"Filters":{"DirectoryId":"DirectoryId"},"Kind":"list","ListRequiresWildcard":true,"Name":"DescribeTrusts","Names":"TrustIds","Resource":"trust"},
+    {"AuthorizeResource":"ds.VerifyTrust.authorizeResource","Kind":"update","Lookup":"TrustId","Name":"VerifyTrust","Record":"ds.VerifyTrust.record","Resource":"trust","Touch":["LastUpdatedDateTime","StateLastUpdatedDateTime"]},
+    {"Accept":["DeleteAssociatedConditionalForwarder"],"AuthorizeResource":"ds.DeleteTrust.authorizeResource","Check":"ds.DeleteTrust.check","Kind":"delete","Lookup":"TrustId","Name":"DeleteTrust","Resource":"trust"}
+  ],
+  "Preflight": "ds.preflight",
+  "Resources": [
+    {"ARN":"arn:{partition}:ds:{region}:{account}:directory/{id}","Beside":["DataAccessStatus","DomainSID"],"Generate":{"Alias":"$id","DataAccessStatus":"Disabled","Edition":"Enterprise","LaunchTime":"$now","NetworkType":"IPv4","RegionsInfo":{"PrimaryRegion":"$region"},"SsoEnabled":false,"Stage":"Active","StageLastUpdatedDateTime":"$now","StageReason":"The simulator keeps this directory's accounts and trusts as records. No domain controller runs, and LDAP, Kerberos, DNS and SMB are not served.","Type":"MicrosoftAD"},"ID":"hex:10:d-","IDMember":"DirectoryId","IdentityOnly":true,"InitDocument":"ds.Resources.directory.initDocument","Kind":"directory","Limit":20,"NameMember":"Name","Shape":"DirectoryDescription","TagOnCreate":"AddTagsToResource"},
+    {"ARN":"arn:{partition}:ds:{region}:{account}:directory/{member:DirectoryId}/trust/{lower:RemoteDomainName}","Aliases":[{"Input":"TrustPassword","Stored":"Verifier"}],"Beside":["Domain","NetBIOS","Verifier"],"CheckRef":"ds.Resources.trust.checkRef","Generate":{"CreatedDateTime":"$now","LastUpdatedDateTime":"$now","SelectiveAuth":"Disabled","StateLastUpdatedDateTime":"$now","TrustState":"Created","TrustType":"Forest"},"ID":"hex:10:t-","IDMember":"TrustId","IdentityOnly":true,"Kind":"trust","NameMember":"RemoteDomainName","RefIDs":{"DirectoryId":"directory"},"Shape":"Trust"}
+  ],
+  "Title": "AWS Directory Service"
+}

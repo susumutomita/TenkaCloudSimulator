@@ -1,0 +1,54 @@
+{
+  "Bounds": [
+    "Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, browser session, network interface or IAM Identity Center application is created, so user settings and network settings never act on a session. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
+    "User settings and network settings can be associated with portals: a portal holds one of each, a settings resource may serve several portals, and both sides are stored in one transaction. Associating other settings while a portal already has some is refused with ConflictException instead of replacing them, disassociating settings a portal does not have returns ResourceNotFoundException, deleting settings that a portal uses returns ConflictException, and deleting a portal releases its settings. Browser settings and IP access settings cannot be associated; their Associate* and Disassociate* operations and ListIdentityProviders return HTTP 501.",
+    "Network settings must name a VPC, at least two subnets in two Availability Zones and security groups that exist in the native EC2 store of the Region, with every subnet and security group in that VPC; a later change to the EC2 resources is not tracked. Customer managed keys and encryption contexts are refused. Update tokens of user settings and network settings are recorded for 24 hours like create tokens; tagging tokens are accepted but not recorded. Tag keys that start with aws: in any letter case are refused on create and TagResource (a stored one stays removable); this follows the AWS tagging convention and was not checked against the service. Browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error."
+  ],
+  "IAMPrefix": "workspaces-web",
+  "Issues": [
+    146
+  ],
+  "Model": "workspaces-web",
+  "Ops": [
+    {"Check":"workspaces-web.CreatePortal.check","Kind":"create","Name":"CreatePortal","Resource":"portal"},
+    {"Check":"workspaces-web.GetPortal.check","Kind":"read","Lookup":"portalArn","Name":"GetPortal","Resource":"portal"},
+    {"Kind":"list","Name":"ListPortals","Resource":"portal"},
+    {"Check":"workspaces-web.UpdatePortal.check","Fields":["displayName","authenticationType","instanceType","maxConcurrentSessions"],"Kind":"update","Lookup":"portalArn","Name":"UpdatePortal","Resource":"portal"},
+    {"Check":"workspaces-web.DeletePortal.check","IdempotentDelete":true,"Kind":"delete","Lookup":"portalArn","Name":"DeletePortal","Resource":"portal"},
+    {"Check":"workspaces-web.CreateBrowserSettings.check","Kind":"create","Name":"CreateBrowserSettings","Resource":"browserSettings"},
+    {"Kind":"read","Lookup":"browserSettingsArn","Name":"GetBrowserSettings","Resource":"browserSettings"},
+    {"Kind":"list","Name":"ListBrowserSettings","Resource":"browserSettings"},
+    {"Accept":["clientToken"],"Check":"workspaces-web.UpdateBrowserSettings.check","Fields":["browserPolicy","webContentFilteringPolicy"],"Kind":"update","Lookup":"browserSettingsArn","Name":"UpdateBrowserSettings","Resource":"browserSettings"},
+    {"IdempotentDelete":true,"Kind":"delete","Lookup":"browserSettingsArn","Name":"DeleteBrowserSettings","Resource":"browserSettings"},
+    {"Check":"workspaces-web.CreateNetworkSettings.check","Kind":"create","Name":"CreateNetworkSettings","Resource":"networkSettings"},
+    {"Kind":"read","Lookup":"networkSettingsArn","Name":"GetNetworkSettings","Resource":"networkSettings"},
+    {"Kind":"list","Name":"ListNetworkSettings","Resource":"networkSettings"},
+    {"Accept":["clientToken"],"Fields":["vpcId","subnetIds","securityGroupIds"],"Kind":"update","Lookup":"networkSettingsArn","Name":"UpdateNetworkSettings","Resource":"networkSettings"},
+    {"CheckInUse":"workspaces-web.DeleteNetworkSettings.checkInUse","IdempotentDelete":true,"Kind":"delete","Lookup":"networkSettingsArn","Name":"DeleteNetworkSettings","Resource":"networkSettings"},
+    {"Check":"workspaces-web.CreateUserSettings.check","Kind":"create","Name":"CreateUserSettings","Resource":"userSettings"},
+    {"Kind":"read","Lookup":"userSettingsArn","Name":"GetUserSettings","Resource":"userSettings"},
+    {"Kind":"list","Name":"ListUserSettings","Resource":"userSettings"},
+    {"Accept":["clientToken"],"Fields":["copyAllowed","pasteAllowed","downloadAllowed","uploadAllowed","printAllowed","disconnectTimeoutInMinutes","idleDisconnectTimeoutInMinutes","cookieSynchronizationConfiguration","deepLinkAllowed","toolbarConfiguration"],"Kind":"update","Lookup":"userSettingsArn","Name":"UpdateUserSettings","Resource":"userSettings"},
+    {"CheckInUse":"workspaces-web.DeleteUserSettings.checkInUse","IdempotentDelete":true,"Kind":"delete","Lookup":"userSettingsArn","Name":"DeleteUserSettings","Resource":"userSettings"},
+    {"Handle":"workspaces-web.AssociateUserSettings.handle","Kind":"native","Name":"AssociateUserSettings"},
+    {"Handle":"workspaces-web.DisassociateUserSettings.handle","Kind":"native","Name":"DisassociateUserSettings"},
+    {"Handle":"workspaces-web.AssociateNetworkSettings.handle","Kind":"native","Name":"AssociateNetworkSettings"},
+    {"Handle":"workspaces-web.DisassociateNetworkSettings.handle","Kind":"native","Name":"DisassociateNetworkSettings"},
+    {"Check":"workspaces-web.CreateIpAccessSettings.check","Kind":"create","Name":"CreateIpAccessSettings","Resource":"ipAccessSettings"},
+    {"Kind":"read","Lookup":"ipAccessSettingsArn","Name":"GetIpAccessSettings","Resource":"ipAccessSettings"},
+    {"Kind":"list","Name":"ListIpAccessSettings","Resource":"ipAccessSettings"},
+    {"Accept":["clientToken"],"Fields":["displayName","description","ipRules"],"Kind":"update","Lookup":"ipAccessSettingsArn","Name":"UpdateIpAccessSettings","Resource":"ipAccessSettings"},
+    {"IdempotentDelete":true,"Kind":"delete","Lookup":"ipAccessSettingsArn","Name":"DeleteIpAccessSettings","Resource":"ipAccessSettings"},
+    {"Check":"workspaces-web.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:workspaces-web:{region}:{account}:portal/{id}","ARNMember":"portalArn","Generate":{"authenticationType":"Standard","browserType":"Chrome","creationDate":"$now","portalEndpoint":"$fmt:{id}.workspaces-web.com","portalStatus":"Incomplete","rendererType":"AppStream"},"ID":"uuid","Kind":"portal","Limit":50,"Shape":"Portal","Summary":"PortalSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:workspaces-web:{region}:{account}:browserSettings/{id}","ARNMember":"browserSettingsArn","Generate":{"associatedPortalArns":[]},"ID":"uuid","Kind":"browserSettings","Limit":50,"Shape":"BrowserSettings","Summary":"BrowserSettingsSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:workspaces-web:{region}:{account}:networkSettings/{id}","ARNMember":"networkSettingsArn","Generate":{"associatedPortalArns":[]},"ID":"uuid","Kind":"networkSettings","Limit":50,"Shape":"NetworkSettings","Summary":"NetworkSettingsSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:workspaces-web:{region}:{account}:userSettings/{id}","ARNMember":"userSettingsArn","Generate":{"associatedPortalArns":[]},"ID":"uuid","Kind":"userSettings","Limit":50,"Shape":"UserSettings","Summary":"UserSettingsSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:workspaces-web:{region}:{account}:ipAccessSettings/{id}","ARNMember":"ipAccessSettingsArn","Generate":{"associatedPortalArns":[],"creationDate":"$now"},"ID":"uuid","Kind":"ipAccessSettings","Limit":50,"Shape":"IpAccessSettings","Summary":"IpAccessSettingsSummary","TagOnCreate":"TagResource"}
+  ],
+  "Title": "Amazon WorkSpaces Secure Browser"
+}

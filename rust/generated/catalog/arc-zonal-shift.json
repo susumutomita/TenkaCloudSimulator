@@ -1,0 +1,28 @@
+{
+  "Bounds": [
+    "A zonal shift is recorded state and moves no traffic: the simulator's Application Load Balancer answers on one loopback route and has no traffic per Availability Zone. appliedStatus APPLIED and an appliedWeights value of 0 therefore say that ARC holds an active shift away from that zone, not that requests avoid it.",
+    "The managed resources are the native Application Load Balancers of the Region that were created in subnets. AWS manages an Application Load Balancer only after its attribute zonal_shift.config.enabled is set; the simulator has no load balancer attributes and treats every such load balancer as enabled. Load balancers stored by a release without subnets have no zones and are not managed. Network Load Balancers, Auto Scaling groups and Amazon EKS clusters are not managed.",
+    "awayFrom takes an Availability Zone ID of the load balancer. The simulator maps the zones a, b and c of a Region to az1, az2 and az3 (us-east-1a is use1-az1); AWS chooses this mapping for each account. GetManagedResource and ListManagedResources return the IDs.",
+    "A shift lasts from 1 minute to 72 hours (expiresIn such as 90m or 2h) and becomes EXPIRED at its expiry on the engine clock, evaluated on every request without a background task. A load balancer has at most one active shift. UpdateZonalShift counts a new expiresIn from the time of the update and needs a comment or an expiresIn. An expired or canceled shift can no longer be updated or canceled.",
+    "The simulator keeps the newest 100 shifts of a load balancer and removes them with it. Lists return 100 entries when maxResults is omitted, in creation order. Get, Start, Update and Cancel are authorized on the load balancer ARN, an unknown zonalShiftId on loadbalancer/*, and the lists on *. The arc-zonal-shift condition keys are not evaluated: the local policy language does not support them.",
+    "Zonal autoshift, practice runs and the autoshift observer notification return UnknownOperationException with HTTP 501, so autoshifts is always empty and the autoshift and practice run states are DISABLED."
+  ],
+  "IAMPrefix": "arc-zonal-shift",
+  "Issues": [
+    242
+  ],
+  "Model": "arc-zonal-shift",
+  "Ops": [
+    {"Described":true,"Handle":"arc-zonal-shift.ListManagedResources.handle","Kind":"list","Name":"ListManagedResources","Resource":"managedResource"},
+    {"Described":true,"Handle":"arc-zonal-shift.GetManagedResource.handle","Kind":"read","Lookup":"resourceIdentifier","Name":"GetManagedResource","Resource":"managedResource"},
+    {"Described":true,"Handle":"arc-zonal-shift.StartZonalShift.handle","Kind":"create","Name":"StartZonalShift","Resource":"zonalShift"},
+    {"Described":true,"Handle":"arc-zonal-shift.ListZonalShifts.handle","Kind":"list","Name":"ListZonalShifts","Resource":"zonalShift"},
+    {"Described":true,"Fields":["comment","expiresIn"],"Handle":"arc-zonal-shift.UpdateZonalShift.handle","Kind":"update","Lookup":"zonalShiftId","Name":"UpdateZonalShift","Resource":"zonalShift"},
+    {"Handle":"arc-zonal-shift.CancelZonalShift.handle","Kind":"native","Name":"CancelZonalShift"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:elasticloadbalancing:{region}:{account}:loadbalancer/app/{name}/{id}","ARNMember":"arn","ID":"name","IDMember":"arn","Kind":"managedResource","Limit":50,"NameMember":"name","Shape":"ManagedResourceSummary"},
+    {"ARN":"arn:{partition}:elasticloadbalancing:{region}:{account}:loadbalancer/*","ID":"uuid","IDMember":"zonalShiftId","Kind":"zonalShift","Limit":100,"Shape":"ZonalShiftSummary"}
+  ],
+  "Title": "Amazon Application Recovery Controller - Zonal Shift"
+}

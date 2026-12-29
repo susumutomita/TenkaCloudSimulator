@@ -531,6 +531,8 @@ dependencies = [
  "getrandom",
  "httparse",
  "regex",
+ "regex-automata",
+ "regex-syntax",
  "rusqlite",
  "rustix",
  "serde",

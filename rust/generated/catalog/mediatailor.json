@@ -1,0 +1,55 @@
+{
+  "Bounds": [
+    "Playback configurations return HlsConfiguration.ManifestEndpointPrefix, SessionInitializationEndpointPrefix and PlaybackEndpointPrefix as paths on the simulator's own origin (/_simulator/providers/aws/v1/master|session/\u003chashed account\u003e/\u003cname\u003e/); requests to them need the signing service mediatailor (SigV4 or X-Simulator-Service). DashConfiguration.ManifestEndpointPrefix is not returned and /v1/dash answers HTTP 501: only HLS is served. A session (server-side GET /v1/master, or client-side POST /v1/session with reportingMode) reads the origin manifest at VideoContentSourceUrl plus the asset path only from a same-Region object of the simulator's S3 store, after s3:GetObject is authorized for the caller; other origin hosts are never contacted and answer HTTP 502. Variants point at per-session /v1/manifest playlists, content, key and map URIs become absolute (or use CdnConfiguration.ContentSegmentUrlPrefix) and ad markers are removed unless ManifestProcessingRules.AdMarkerPassthrough keeps EXT-X-CUE-OUT, EXT-X-CUE-IN and EXT-X-SPLICEPOINT-SCTE35. The ad decision server is never contacted and no ad, slate or bumper is inserted, because the simulator transcodes nothing: every avail keeps the underlying content and /v1/tracking lists no avails. adsParams and ads.* parameters are refused. Sessions are stored per Region (at most 1,000, a simulator limit), belong to the configuration as created (deleting it ends them) and expire at ten times the last media playlist's duration (ten minutes before the first one), evaluated on read and answered with HTTP 400.",
+    "Prefetch schedules, source locations, VOD and live sources and channels are stored records: no ad is prefetched, no source or Secrets Manager secret is contacted and output PlaybackUrl is omitted. Channels stay STOPPED and StartChannel and StopChannel return UnknownOperationException with HTTP 501, as do programs (which refer to source locations and sources by name, which the catalog cannot check), the channel policy operations, ConfigureLogsForChannel, ConfigureLogsForPlaybackConfiguration, GetChannelSchedule and ListAlerts.",
+    "PutPlaybackConfiguration replaces only the members it supplies instead of the whole configuration. A playback configuration with prefetch schedules, and a source location with VOD or live sources, cannot be deleted. Slate and FillerSlate references, TranscodeProfileName, secret ARNs and the VOD source group names are stored without being resolved. LINEAR channels require FillerSlate and LOOP channels refuse it; Tier is returned only when supplied; PlaybackMode and Tier cannot change; Outputs are stored without a PlaybackUrl, and LogConfiguration reports no log types.",
+    "The official operations model no exceptions, so failures answer with the generic names ValidationException (HTTP 400), ResourceNotFoundException (HTTP 404) and ConflictException (HTTP 409), where AWS answers BadRequestException. The simulator allows 100 of each resource kind per scope, which is not an AWS quota. Tag keys starting with aws: in any letter case are refused on creates and TagResource, and a tagged create or a tagged PutPlaybackConfiguration of an existing configuration also needs mediatailor:TagResource on the resource, as the service authorization reference lists."
+  ],
+  "IAMPrefix": "mediatailor",
+  "Issues": [
+    224
+  ],
+  "Model": "mediatailor",
+  "Ops": [
+    {"AuthorizeResource":"mediatailor.PutPlaybackConfiguration.authorizeResource","Check":"mediatailor.PutPlaybackConfiguration.check","Described":true,"Handle":"mediatailor.PutPlaybackConfiguration.handle","Kind":"put","Lookup":"Name","Name":"PutPlaybackConfiguration","Resource":"playbackConfiguration"},
+    {"Described":true,"Handle":"mediatailor.GetPlaybackConfiguration.handle","Kind":"read","Lookup":"Name","Name":"GetPlaybackConfiguration","Resource":"playbackConfiguration"},
+    {"Described":true,"Handle":"mediatailor.ListPlaybackConfigurations.handle","Kind":"list","ListRequiresWildcard":true,"Name":"ListPlaybackConfigurations","Resource":"playbackConfiguration"},
+    {"Described":true,"Handle":"mediatailor.DeletePlaybackConfiguration.handle","Kind":"delete","Lookup":"Name","Name":"DeletePlaybackConfiguration","Resource":"playbackConfiguration"},
+    {"Check":"mediatailor.CreatePrefetchSchedule.check","Kind":"create","Name":"CreatePrefetchSchedule","Parent":"PlaybackConfigurationName","Resource":"prefetchSchedule"},
+    {"Kind":"read","Lookup":"Name","Name":"GetPrefetchSchedule","Parent":"PlaybackConfigurationName","Resource":"prefetchSchedule"},
+    {"Check":"mediatailor.ListPrefetchSchedules.check","Filters":{"ScheduleType":"ScheduleType","StreamId":"StreamId"},"Kind":"list","Name":"ListPrefetchSchedules","Parent":"PlaybackConfigurationName","Resource":"prefetchSchedule"},
+    {"Kind":"delete","Lookup":"Name","Name":"DeletePrefetchSchedule","Parent":"PlaybackConfigurationName","Resource":"prefetchSchedule"},
+    {"Check":"mediatailor.CreateSourceLocation.check","Kind":"create","Name":"CreateSourceLocation","Resource":"sourceLocation"},
+    {"Kind":"read","Lookup":"SourceLocationName","Name":"DescribeSourceLocation","Resource":"sourceLocation"},
+    {"Kind":"list","Name":"ListSourceLocations","Resource":"sourceLocation"},
+    {"Check":"mediatailor.UpdateSourceLocation.check","Fields":["AccessConfiguration","DefaultSegmentDeliveryConfiguration","HttpConfiguration","SegmentDeliveryConfigurations"],"Kind":"update","Lookup":"SourceLocationName","Name":"UpdateSourceLocation","Resource":"sourceLocation","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"SourceLocationName","Name":"DeleteSourceLocation","Resource":"sourceLocation"},
+    {"Check":"mediatailor.CreateVodSource.check","Kind":"create","Name":"CreateVodSource","Parent":"SourceLocationName","Resource":"vodSource"},
+    {"Kind":"read","Lookup":"VodSourceName","Name":"DescribeVodSource","Parent":"SourceLocationName","Resource":"vodSource"},
+    {"Kind":"list","Name":"ListVodSources","Parent":"SourceLocationName","Resource":"vodSource"},
+    {"Fields":["HttpPackageConfigurations"],"Kind":"update","Lookup":"VodSourceName","Name":"UpdateVodSource","Parent":"SourceLocationName","Resource":"vodSource","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"VodSourceName","Name":"DeleteVodSource","Parent":"SourceLocationName","Resource":"vodSource"},
+    {"Check":"mediatailor.CreateLiveSource.check","Kind":"create","Name":"CreateLiveSource","Parent":"SourceLocationName","Resource":"liveSource"},
+    {"Kind":"read","Lookup":"LiveSourceName","Name":"DescribeLiveSource","Parent":"SourceLocationName","Resource":"liveSource"},
+    {"Kind":"list","Name":"ListLiveSources","Parent":"SourceLocationName","Resource":"liveSource"},
+    {"Fields":["HttpPackageConfigurations"],"Kind":"update","Lookup":"LiveSourceName","Name":"UpdateLiveSource","Parent":"SourceLocationName","Resource":"liveSource","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"LiveSourceName","Name":"DeleteLiveSource","Parent":"SourceLocationName","Resource":"liveSource"},
+    {"Check":"mediatailor.CreateChannel.check","Kind":"create","Name":"CreateChannel","Resource":"channel"},
+    {"Kind":"read","Lookup":"ChannelName","Name":"DescribeChannel","Resource":"channel"},
+    {"Kind":"list","Name":"ListChannels","Resource":"channel"},
+    {"Check":"mediatailor.UpdateChannel.check","Fields":["Audiences","FillerSlate","Outputs","TimeShiftConfiguration"],"Kind":"update","Lookup":"ChannelName","Merged":"mediatailor.UpdateChannel.merged","Name":"UpdateChannel","Resource":"channel","Touch":["LastModifiedTime"]},
+    {"Kind":"delete","Lookup":"ChannelName","Name":"DeleteChannel","Resource":"channel"},
+    {"Handle":"mediatailor.TagResource.handle","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:playbackConfiguration/{name}","ARNMember":"PlaybackConfigurationArn","ID":"name","Kind":"playbackConfiguration","Limit":100,"NameMember":"Name","Shape":"PlaybackConfiguration","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:prefetchSchedule/{parentName}/{name}","ARNMember":"Arn","Generate":{"PlaybackConfigurationName":"$parentName","ScheduleType":"SINGLE"},"ID":"name","Kind":"prefetchSchedule","Limit":100,"NameMember":"Name","Parent":"playbackConfiguration","Shape":"PrefetchSchedule","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:sourceLocation/{name}","ARNMember":"Arn","Generate":{"CreationTime":"$now","LastModifiedTime":"$now"},"ID":"name","Kind":"sourceLocation","Limit":100,"NameMember":"SourceLocationName","Shape":"SourceLocation","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:vodSource/{parentName}/{name}","ARNMember":"Arn","Generate":{"CreationTime":"$now","LastModifiedTime":"$now","SourceLocationName":"$parentName"},"ID":"name","Kind":"vodSource","Limit":100,"NameMember":"VodSourceName","Parent":"sourceLocation","Shape":"VodSource","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:liveSource/{parentName}/{name}","ARNMember":"Arn","Generate":{"CreationTime":"$now","LastModifiedTime":"$now","SourceLocationName":"$parentName"},"ID":"name","Kind":"liveSource","Limit":100,"NameMember":"LiveSourceName","Parent":"sourceLocation","Shape":"LiveSource","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:mediatailor:{region}:{account}:channel/{name}","ARNMember":"Arn","Generate":{"ChannelState":"STOPPED","CreationTime":"$now","LastModifiedTime":"$now","LogConfiguration":{"LogTypes":[]}},"ID":"name","Kind":"channel","Limit":100,"NameMember":"ChannelName","Shape":"DescribeChannelResponse","Summary":"Channel","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "AWS Elemental MediaTailor"
+}

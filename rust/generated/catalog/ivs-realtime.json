@@ -1,0 +1,35 @@
+{
+  "Bounds": [
+    "Encoder configurations, storage configurations and stages are stored records: no participant, session, composition or recording exists, a stage reports no activeSessionId and none of its WHIP, RTMP or events endpoints, and no S3 bucket is looked up or written to. CreateStage refuses participantTokenConfigurations because the catalog mints no participant token, so it never returns participantTokens; CreateParticipantToken and DisconnectParticipant, participants, stage sessions, compositions and participant replication return UnknownOperationException with HTTP 501.",
+    "Ingest configurations (their create output carries a stream key) and public keys (they store key material) are not bound. TagResource, UntagResource and ListTagsForResource accept the ARN of a stage, an encoder configuration or a storage configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: and control characters in tags are refused. The storage configuration named by a stage's autoParticipantRecordingConfiguration is stored without being checked, and a storage configuration in use by a stage can be deleted. Limits per Region are simulator limits, not AWS quotas."
+  ],
+  "IAMPrefix": "ivs",
+  "Issues": [
+    225
+  ],
+  "Model": "ivs-realtime",
+  "Ops": [
+    {"Check":"ivs-realtime.CreateEncoderConfiguration.check","Kind":"create","Name":"CreateEncoderConfiguration","Resource":"encoderConfiguration"},
+    {"Kind":"read","Lookup":"arn","Name":"GetEncoderConfiguration","Resource":"encoderConfiguration"},
+    {"Kind":"list","Name":"ListEncoderConfigurations","Resource":"encoderConfiguration"},
+    {"Kind":"delete","Lookup":"arn","Name":"DeleteEncoderConfiguration","Resource":"encoderConfiguration"},
+    {"Check":"ivs-realtime.CreateStorageConfiguration.check","Kind":"create","Name":"CreateStorageConfiguration","Resource":"storageConfiguration"},
+    {"Kind":"read","Lookup":"arn","Name":"GetStorageConfiguration","Resource":"storageConfiguration"},
+    {"Kind":"list","Name":"ListStorageConfigurations","Resource":"storageConfiguration"},
+    {"Kind":"delete","Lookup":"arn","Name":"DeleteStorageConfiguration","Resource":"storageConfiguration"},
+    {"Check":"ivs-realtime.CreateStage.check","Kind":"create","Name":"CreateStage","Resource":"stage"},
+    {"Kind":"read","Lookup":"arn","Name":"GetStage","Resource":"stage"},
+    {"Kind":"list","Name":"ListStages","Resource":"stage"},
+    {"Fields":["name","autoParticipantRecordingConfiguration"],"Kind":"update","Lookup":"arn","Name":"UpdateStage","Resource":"stage"},
+    {"Kind":"delete","Lookup":"arn","Name":"DeleteStage","Resource":"stage"},
+    {"Check":"ivs-realtime.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:ivs:{region}:{account}:encoder-configuration/{id}","ARNMember":"arn","ID":"alnum:12","Kind":"encoderConfiguration","Limit":20,"NameMember":"name","Shape":"EncoderConfiguration","Summary":"EncoderConfigurationSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:ivs:{region}:{account}:storage-configuration/{id}","ARNMember":"arn","ID":"alnum:12","Kind":"storageConfiguration","Limit":20,"NameMember":"name","Shape":"StorageConfiguration","Summary":"StorageConfigurationSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:ivs:{region}:{account}:stage/{id}","ARNMember":"arn","ID":"alnum:12","Kind":"stage","Limit":20,"NameMember":"name","Shape":"Stage","Summary":"StageSummary","TagOnCreate":"TagResource"}
+  ],
+  "Title": "Amazon Interactive Video Service RealTime"
+}

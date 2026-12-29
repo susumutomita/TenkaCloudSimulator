@@ -1,0 +1,27 @@
+{
+  "AccountMembers": [
+    "registryId"
+  ],
+  "Bounds": [
+    "Repositories hold no images: image push/pull, layers, registry authorization tokens and scanning are not implemented; force therefore has no further effect."
+  ],
+  "IAMPrefix": "ecr",
+  "Issues": [
+    111
+  ],
+  "Model": "ecr",
+  "Ops": [
+    {"Kind":"create","Name":"CreateRepository","Resource":"repository"},
+    {"Kind":"list","Name":"DescribeRepositories","Names":"repositoryNames","Resource":"repository"},
+    {"Fields":["imageTagMutability","imageTagMutabilityExclusionFilters"],"Kind":"update","Lookup":"repositoryName","Name":"PutImageTagMutability","Resource":"repository"},
+    {"Edit":true,"Fields":["imageScanningConfiguration"],"Kind":"update","Lookup":"repositoryName","Name":"PutImageScanningConfiguration","Resource":"repository"},
+    {"Accept":["force"],"Kind":"delete","Lookup":"repositoryName","Name":"DeleteRepository","Resource":"repository"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:ecr:{region}:{account}:repository/{name}","ARNMember":"repositoryArn","Generate":{"createdAt":"$now","encryptionConfiguration":{"encryptionType":"AES256"},"imageScanningConfiguration":{"scanOnPush":false},"imageTagMutability":"MUTABLE","registryId":"$account","repositoryArn":"$arn","repositoryUri":"$fmt:{account}.dkr.ecr.{region}.amazonaws.com/{name}"},"ID":"name","Kind":"repository","Limit":100,"NameMember":"repositoryName","Shape":"Repository","Unique":true}
+  ],
+  "Title": "Amazon Elastic Container Registry"
+}

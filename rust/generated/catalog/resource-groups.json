@@ -1,0 +1,28 @@
+{
+  "Bounds": [
+    "TAG_FILTERS_1_0 groups can match AWS::ECR::Repository in the current Region by one exact tag key and value. GetGroupQuery and UpdateGroupQuery operate on these named queries; ListGroupResources pages through current stored repository tags. Plain groups retain their metadata-only operations. Other query types, explicit membership changes, search, service configuration and tag-sync tasks are unsupported.",
+    "Groups are identified by the Group member; the deprecated GroupName member and ListGroups filters are refused. Tag, Untag and GetTags responses omit the echoed Arn and Keys members."
+  ],
+  "IAMPrefix": "resource-groups",
+  "Issues": [
+    207
+  ],
+  "Model": "resource-groups",
+  "Ops": [
+    {"Check":"resource-groups.CreateGroup.check","Kind":"create","Name":"CreateGroup","Resource":"group"},
+    {"Check":"resource-groups.GetGroupQuery.check","Kind":"read","Lookup":"Group","Name":"GetGroupQuery","Resource":"group"},
+    {"Check":"resource-groups.ListGroupResources.check","Kind":"read","Lookup":"Group","Name":"ListGroupResources","Resource":"group"},
+    {"Check":"resource-groups.GetGroup.check","Kind":"read","Lookup":"Group","Name":"GetGroup","Resource":"group"},
+    {"Kind":"list","Name":"ListGroups","Resource":"group"},
+    {"Check":"resource-groups.UpdateGroupQuery.check","CheckReplacement":"resource-groups.UpdateGroupQuery.checkReplacement","Fields":["ResourceQuery"],"Kind":"update","Lookup":"Group","Name":"UpdateGroupQuery","Resource":"group"},
+    {"Check":"resource-groups.UpdateGroup.check","Edit":true,"Fields":["Description","Criticality","Owner","DisplayName"],"Kind":"update","Lookup":"Group","Name":"UpdateGroup","Resource":"group"},
+    {"Check":"resource-groups.DeleteGroup.check","Kind":"delete","Lookup":"Group","Name":"DeleteGroup","Resource":"group"},
+    {"Kind":"tag","Lookup":"Arn","Name":"Tag"},
+    {"Kind":"untag","Lookup":"Arn","Name":"Untag"},
+    {"Kind":"list-tags","Lookup":"Arn","Name":"GetTags"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:resource-groups:{region}:{account}:group/{name}","ARNMember":"GroupArn","Beside":["ResourceQuery"],"Generate":{"GroupName":"$name"},"ID":"name","Kind":"group","Limit":100,"NameMember":"Name","Shape":"Group","Summary":"GroupIdentifier","Unique":true}
+  ],
+  "Title": "AWS Resource Groups"
+}

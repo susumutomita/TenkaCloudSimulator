@@ -1,0 +1,63 @@
+{
+  "Bounds": [
+    "Applications, agent spaces, memberships, security requirement packs and artifacts are records. No agent runs: nothing is tested, reviewed or modeled, and no requirement is evaluated. Penetration tests, code reviews, threat models, their jobs, threats and findings, target domains, integrations, private connections and the import of requirements are not served, so no assessment state or finding is ever reported.",
+    "Only customer managed packs exist. The packs that AWS manages, and their requirements, are not here: a list with the filter AWS_MANAGED is empty.",
+    "Refused: kmsKeyId and defaultKmsKeyId (nothing is encrypted with a customer key) and targetDomainIds (no target domain exists here). awsResources and codeReviewSettings are recorded only: the form of each ARN, or of the ID of a VPC, subnet or security group, is checked, but not that the resource exists. A roleArn is checked for its form only, not that the role exists; it and each entry of iamRoles need iam:PassRole.",
+    "idcInstanceArn must be an IAM Identity Center instance of the simulator in the same Region when it is set; an application keeps the ARN if the instance is deleted later. No Identity Center application is made, nobody signs in, and a membership gives no access. A membership is not looked up in an identity store, so it has no metadata. A group takes no config.",
+    "The name of an application is always AWS Security Agent, and its domain is a name under simulator.invalid that leads nowhere. Deleting an application deletes its memberships.",
+    "In a batch of requirements, an entry that is not valid, that takes more than 64 KiB, that exists already or that does not exist is reported in errors, and the others are applied. A quota refuses the whole request. A batch has at most 30 entries.",
+    "A requirement has a name of at most 80 characters, a description of at most 500, and a domain, evaluation and remediation of at most 10000 each. The name of a pack is unique in its Region.",
+    "An artifact is kept as it was sent. Its content is never opened, run or written to a disk path. It has 1 to 2097152 bytes, or 524288 for TXT and MD; TXT, MD, JSON and YAML must be UTF-8. GetArtifact returns those four as text and every other type in base64, because AWS does not document the form of contents.",
+    "A Region holds 20 applications, 100 agent spaces, 20 packs with 30 requirements each, and 150 requirements in enabled packs. An agent space holds 100 artifacts and 1000 memberships, of which 100 are groups; an application has 100 groups in all of its spaces. A membership ID is in a space once, for whichever application. The artifacts of all agent spaces together take at most 64 MiB.",
+    "The model lists no errors for the operations on applications, agent spaces, memberships and tags. They answer with the exceptions of the other operations.",
+    "IAM checks artifacts and memberships on the agent space, requirements on the pack, and creates and lists of applications, agent spaces and packs on *. A create with tags also needs securityagent:TagResource. IAM condition keys are not evaluated.",
+    "The service is served in every Region that the simulator serves. The Regions of AWS Security Agent are not checked."
+  ],
+  "IAMPrefix": "securityagent",
+  "Issues": [
+    191
+  ],
+  "Model": "securityagent",
+  "Ops": [
+    {"AuthorizeResource":"securityagent.CreateApplication.authorizeResource","Check":"securityagent.CreateApplication.check","Kind":"create","Name":"CreateApplication","PassRoles":["roleArn"],"Resource":"application"},
+    {"Kind":"read","Lookup":"applicationId","Name":"GetApplication","Resource":"application"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListApplications","Resource":"application"},
+    {"Check":"securityagent.UpdateApplication.check","Fields":["roleArn"],"Kind":"update","Lookup":"applicationId","Name":"UpdateApplication","PassRoles":["roleArn"],"Resource":"application"},
+    {"Kind":"delete","Lookup":"applicationId","Name":"DeleteApplication","Record":"securityagent.DeleteApplication.record","Resource":"application"},
+    {"AuthorizeResource":"securityagent.CreateAgentSpace.authorizeResource","Check":"securityagent.CreateAgentSpace.check","Kind":"create","Name":"CreateAgentSpace","PassRoles":["awsResources.iamRoles[]"],"Resource":"agentSpace"},
+    {"AuthorizeEach":"securityagent.BatchGetAgentSpaces.authorizeEach","Check":"securityagent.BatchGetAgentSpaces.check","Failures":"notFound","Kind":"list","Name":"BatchGetAgentSpaces","Names":"agentSpaceIds","Resource":"agentSpace"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListAgentSpaces","Resource":"agentSpace"},
+    {"Check":"securityagent.UpdateAgentSpace.check","Fields":["name","description","awsResources","targetDomainIds","codeReviewSettings"],"Kind":"update","Lookup":"agentSpaceId","Name":"UpdateAgentSpace","PassRoles":["awsResources.iamRoles[]"],"Resource":"agentSpace","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"agentSpaceId","Name":"DeleteAgentSpace","Resource":"agentSpace"},
+    {"AuthorizeParent":true,"Check":"securityagent.CreateMembership.check","Kind":"create","Name":"CreateMembership","Parent":"agentSpaceId","Record":"securityagent.CreateMembership.record","Resource":"membership"},
+    {"Described":true,"Handle":"securityagent.ListMemberships.handle","Kind":"list","Name":"ListMemberships","Parent":"agentSpaceId","Resource":"membership"},
+    {"Accept":["applicationId"],"AuthorizeParent":true,"Kind":"delete","Lookup":"membershipId","Match":["applicationId","memberType"],"Name":"DeleteMembership","Offer":["applicationId"],"Parent":"agentSpaceId","Resource":"membership"},
+    {"AuthorizeResource":"securityagent.CreateSecurityRequirementPack.authorizeResource","Check":"securityagent.CreateSecurityRequirementPack.check","Kind":"create","Name":"CreateSecurityRequirementPack","Resource":"securityRequirementPack"},
+    {"Kind":"read","Lookup":"packId","Name":"GetSecurityRequirementPack","Resource":"securityRequirementPack"},
+    {"Accept":["filter"],"Keep":"securityagent.ListSecurityRequirementPacks.keep","Kind":"list","ListRequiresWildcard":true,"Name":"ListSecurityRequirementPacks","Resource":"securityRequirementPack"},
+    {"Check":"securityagent.UpdateSecurityRequirementPack.check","CheckUpdate":"securityagent.UpdateSecurityRequirementPack.checkUpdate","Fields":["name","description","status"],"Kind":"update","Lookup":"packId","Name":"UpdateSecurityRequirementPack","Resource":"securityRequirementPack","Touch":["updatedAt"]},
+    {"Kind":"delete","Lookup":"packId","Name":"DeleteSecurityRequirementPack","Resource":"securityRequirementPack"},
+    {"Handle":"securityagent.BatchCreateSecurityRequirements.handle","Kind":"native","Name":"BatchCreateSecurityRequirements"},
+    {"Handle":"securityagent.BatchGetSecurityRequirements.handle","Kind":"native","Name":"BatchGetSecurityRequirements"},
+    {"Handle":"securityagent.BatchUpdateSecurityRequirements.handle","Kind":"native","Name":"BatchUpdateSecurityRequirements"},
+    {"Handle":"securityagent.BatchDeleteSecurityRequirements.handle","Kind":"native","Name":"BatchDeleteSecurityRequirements"},
+    {"AuthorizeParent":true,"Kind":"list","Name":"ListSecurityRequirements","Parent":"packId","Resource":"securityRequirement"},
+    {"BodyLimit":3058344,"Check":"securityagent.AddArtifact.check","Handle":"securityagent.AddArtifact.handle","Kind":"native","Name":"AddArtifact"},
+    {"Described":true,"Handle":"securityagent.GetArtifact.handle","Kind":"read","Lookup":"artifactId","Name":"GetArtifact","Parent":"agentSpaceId","Resource":"artifact"},
+    {"AuthorizeParent":true,"Kind":"list","Name":"ListArtifacts","Parent":"agentSpaceId","Resource":"artifact"},
+    {"Handle":"securityagent.BatchGetArtifactMetadata.handle","Kind":"native","Name":"BatchGetArtifactMetadata"},
+    {"AuthorizeParent":true,"Kind":"delete","Lookup":"artifactId","Name":"DeleteArtifact","Parent":"agentSpaceId","Resource":"artifact"},
+    {"Check":"securityagent.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Check":"securityagent.UntagResource.check","Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Check":"securityagent.ListTagsForResource.check","Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:application/{id}","Beside":["idcInstanceArn"],"CheckCreate":"securityagent.Resources.application.checkCreate","Generate":{"applicationName":"AWS Security Agent"},"ID":"uuid","IDMember":"applicationId","IdentityOnly":true,"InitDocument":"securityagent.Resources.application.initDocument","Kind":"application","Limit":20,"NameMember":"applicationName","Shape":"GetApplicationResponse","Summary":"ApplicationSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:agent-space/{id}","Cascade":true,"Generate":{"createdAt":"$now","updatedAt":"$now"},"ID":"uuid:as-","IDMember":"agentSpaceId","IdentityOnly":true,"Kind":"agentSpace","Limit":100,"NameMember":"name","Shape":"AgentSpace","Summary":"AgentSpaceSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:agent-space/{parent}/membership/{id}","CheckCreate":"securityagent.Resources.membership.checkCreate","Generate":{"agentSpaceId":"$parentId","createdAt":"$now","updatedAt":"$now"},"ID":"name","IDMember":"membershipId","IdentityOnly":true,"Kind":"membership","Limit":1000,"NameMember":"membershipId","Parent":"agentSpace","ParentMember":"agentSpaceId","Shape":"MembershipSummary","Unique":true},
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:agent-space/{parent}/artifact/{id}","ID":"uuid","IDMember":"artifactId","IdentityOnly":true,"Kind":"artifact","Limit":100,"Parent":"agentSpace","ParentMember":"agentSpaceId","Shape":"ArtifactMetadataItem","Summary":"ArtifactSummary"},
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:security-requirement-pack/{id}","Cascade":true,"Generate":{"createdAt":"$now","managementType":"CUSTOMER_MANAGED","status":"ENABLED","updatedAt":"$now"},"ID":"uuid","IDMember":"packId","IdentityOnly":true,"Kind":"securityRequirementPack","Limit":20,"NameMember":"name","Shape":"GetSecurityRequirementPackOutput","Summary":"SecurityRequirementPackSummary","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:securityagent:{region}:{account}:security-requirement-pack/{parent}/requirement/{id}","ID":"uuid","Kind":"securityRequirement","Limit":30,"NameMember":"name","Parent":"securityRequirementPack","ParentMember":"packId","Shape":"BatchGetSecurityRequirementResult","Summary":"SecurityRequirementSummary"}
+  ],
+  "Title": "AWS Security Agent"
+}

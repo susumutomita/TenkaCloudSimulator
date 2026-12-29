@@ -1,0 +1,34 @@
+{
+  "Bounds": [
+    "Virtual clusters, job templates and security configurations are stored records: the EKS cluster and namespace a virtual cluster names are not contacted or checked, no job runs, and no managed endpoint exists. StartJobRun, CancelJobRun, DescribeJobRun, ListJobRuns, managed endpoint operations, GetManagedEndpointSessionCredentials and every other official operation return UnknownOperationException with HTTP 501.",
+    "A virtual cluster is RUNNING at once and DeleteVirtualCluster removes it, whereas AWS keeps it listed as TERMINATED; ListVirtualClusters offers no filters: containerProviderId, containerProviderType and the other official filters are refused with ValidationException rather than answered with an empty list, because the stored record keeps the container provider nested and the filters could not match it. securityConfigurationId on a virtual cluster, the execution role, KMS key and everything inside jobTemplateData and securityConfigurationData are stored without being resolved, so a virtual cluster may name a missing security configuration, and createdBy and decryptionError are never reported.",
+    "The service offers no operation to delete a security configuration, so one lasts until the Region's records are reset, and a job template is deleted whether or not a job uses it. The limits of 50 virtual clusters, 100 job templates and 50 security configurations per Region are local, and tags are stored from the create operations and by TagResource on the ARN."
+  ],
+  "IAMPrefix": "emr-containers",
+  "Issues": [
+    68
+  ],
+  "Model": "emr-containers",
+  "Ops": [
+    {"Kind":"create","Name":"CreateVirtualCluster","Resource":"virtualCluster"},
+    {"Kind":"read","Lookup":"id","Name":"DescribeVirtualCluster","Resource":"virtualCluster"},
+    {"Kind":"list","Name":"ListVirtualClusters","Resource":"virtualCluster"},
+    {"Kind":"delete","Lookup":"id","Name":"DeleteVirtualCluster","Resource":"virtualCluster"},
+    {"Kind":"create","Name":"CreateJobTemplate","Resource":"jobTemplate"},
+    {"Kind":"read","Lookup":"id","Name":"DescribeJobTemplate","Resource":"jobTemplate"},
+    {"Kind":"list","Name":"ListJobTemplates","Resource":"jobTemplate"},
+    {"Kind":"delete","Lookup":"id","Name":"DeleteJobTemplate","Resource":"jobTemplate"},
+    {"Kind":"create","Name":"CreateSecurityConfiguration","Resource":"securityConfiguration"},
+    {"Kind":"read","Lookup":"id","Name":"DescribeSecurityConfiguration","Resource":"securityConfiguration"},
+    {"Kind":"list","Name":"ListSecurityConfigurations","Resource":"securityConfiguration"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:emr-containers:{region}:{account}:/virtualclusters/{id}","ARNMember":"arn","Generate":{"createdAt":"$now","state":"RUNNING"},"ID":"alnum:25","IDMember":"id","Kind":"virtualCluster","Limit":50,"NameMember":"name","Shape":"VirtualCluster"},
+    {"ARN":"arn:{partition}:emr-containers:{region}:{account}:/jobtemplates/{id}","ARNMember":"arn","Generate":{"createdAt":"$now"},"ID":"alnum:25","IDMember":"id","Kind":"jobTemplate","Limit":100,"NameMember":"name","Shape":"JobTemplate"},
+    {"ARN":"arn:{partition}:emr-containers:{region}:{account}:/securityconfigurations/{id}","ARNMember":"arn","Generate":{"createdAt":"$now"},"ID":"alnum:25","IDMember":"id","Kind":"securityConfiguration","Limit":50,"NameMember":"name","Shape":"SecurityConfiguration"}
+  ],
+  "Title": "Amazon EMR on EKS"
+}

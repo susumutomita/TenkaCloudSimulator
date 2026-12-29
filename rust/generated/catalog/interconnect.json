@@ -1,0 +1,40 @@
+{
+  "Bounds": [
+    "No circuit, router, BGP session or traffic exists, and no partner is contacted. AWS keeps a connection requested until it is accepted on the partner's portal. No partner accepts one here, so every connection stays requested and no other state is reached.",
+    "The simulator has no environments of its own, because AWS does not publish their identifiers or the bandwidths that each one has. ListEnvironments, GetEnvironment and CreateConnection use the synthetic environments of the file that the operator names with --interconnect-environments-file. Without the file the list is empty. The simulator never opens an activationPageUrl.",
+    "CreateConnection needs an environment of the Region that is not unavailable, one of its available bandwidths, and the ID of an existing Direct Connect gateway. attachPoint.arn is refused with ResourceNotFoundException, because its official pattern allows only the ARN of an AWS Interconnect connection, which is no attach point.",
+    "activationKey and sharedId are random local values. No partner portal accepts the key. remoteAccount is checked for its form and is neither stored nor sent, because no operation returns it. A connection without a description has its ID as the description, because the model requires one in every answer. billingTier is left out. The last two are simulator choices.",
+    "The documented quotas apply per Region: 4 requested connections, and 2 connections per provider. The quota of 10 connections is never reached, because all connections here are requested.",
+    "UpdateConnection changes the description. A bandwidth is refused with InterconnectClientException, because the partner must agree to it. DeleteConnection answers deleting and the connection is gone at once. Its clientToken is not kept: a repeated deletion returns ResourceNotFoundException.",
+    "ListAttachPoints lists the Direct Connect gateways of the account. CreateConnection and ListAttachPoints ask for no directconnect permission, because the service authorization reference names none. A connection does not stop the deletion of its gateway, which AWS does not document; the connection keeps the gateway ID.",
+    "AcceptConnectionProposal and DescribeConnectionProposal need a key from the portal of a partner, and the partner availability search sends an address to partners. These five operations return UnknownOperationException with HTTP 501.",
+    "IAM of the simulator refuses to store a policy with a condition on interconnect:RemoteAccount, aws:RequestTag or aws:TagKeys. It stores one with a condition on aws:ResourceTag, but does not compare the tags: a policy document with this condition in any statement allows no operation of this service.",
+    "The simulator reads the AWS JSON 1.0 protocol, which boto3 uses. A request in the other protocol of the service, Smithy RPC v2 CBOR, gets UnknownOperationException with HTTP 501 in that protocol."
+  ],
+  "IAMPrefix": "interconnect",
+  "Issues": [
+    244
+  ],
+  "Model": "interconnect",
+  "NeverTaken": [
+    "AttachPoint.arn"
+  ],
+  "Ops": [
+    {"Filters":{"location":"location","provider":"provider"},"Kind":"list","ListRequiresWildcard":true,"Name":"ListEnvironments","Resource":"environment"},
+    {"Kind":"read","Lookup":"id","Name":"GetEnvironment","Resource":"environment"},
+    {"Handle":"interconnect.ListAttachPoints.handle","Kind":"query","Name":"ListAttachPoints"},
+    {"Accept":["remoteAccount"],"Kind":"create","Name":"CreateConnection","Record":"interconnect.CreateConnection.record","Resource":"connection"},
+    {"Kind":"read","Lookup":"identifier","Name":"GetConnection","Resource":"connection"},
+    {"Filters":{"attachPoint":"attachPoint","environmentId":"environmentId","provider":"provider","state":"state"},"Kind":"list","ListRequiresWildcard":true,"Name":"ListConnections","Resource":"connection"},
+    {"Accept":["clientToken"],"Check":"interconnect.UpdateConnection.check","Fields":["description"],"Kind":"update","Lookup":"identifier","Name":"UpdateConnection","Replay":true,"Resource":"connection"},
+    {"Accept":["clientToken"],"Kind":"delete","Lookup":"identifier","Name":"DeleteConnection","Resource":"connection","Set":{"state":"deleting"}},
+    {"Kind":"tag","Lookup":"arn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"arn","Name":"UntagResource"},
+    {"AuthorizeResource":"interconnect.ListTagsForResource.authorizeResource","Kind":"list-tags","Lookup":"arn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:interconnect:{region}:{account}:connection/{id}","ARNMember":"arn","Generate":{"activationKey":"$uuid","description":"$name","ownerAccount":"$account","sharedId":"$uuid","state":"requested"},"ID":"alnum:8","IDMember":"id","IDPrefix":"interconnect.Resources.connection.idPrefix","Kind":"connection","Limit":4,"Shape":"Connection","Summary":"ConnectionSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:interconnect:{region}:{account}:environment/{id}","ID":"name","IDMember":"environmentId","Kind":"environment","Shape":"Environment","Supplied":"interconnect.Resources.environment.supplied"}
+  ],
+  "Title": "AWS Interconnect"
+}

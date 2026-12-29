@@ -1,0 +1,27 @@
+{
+  "Bounds": [
+    "The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified.",
+    "The account name and primary contact are stored globally in the team's database. A new local account records its creation time. An upgraded database omits the unknown historical date. An unset primary contact returns ResourceNotFoundException.",
+    "Account operations use the standalone account ARN. Existing type-scoped alternate-contact policies continue to operate for that type, and an explicit denial on either ARN takes precedence. Organization AccountId arguments are refused. Primary email and Region opt-in and listing are unsupported."
+  ],
+  "Global": true,
+  "IAMPrefix": "account",
+  "Issues": [
+    186
+  ],
+  "Model": "account",
+  "Ops": [
+    {"Check":"account.GetAccountInformation.check","Handle":"account.GetAccountInformation.handle","Kind":"read","Name":"GetAccountInformation","Resource":"account"},
+    {"Check":"account.PutAccountName.check","Handle":"account.PutAccountName.handle","Kind":"put","Name":"PutAccountName","Resource":"account"},
+    {"Check":"account.GetContactInformation.check","Handle":"account.GetContactInformation.handle","Kind":"read","Name":"GetContactInformation","Resource":"account"},
+    {"Check":"account.PutContactInformation.check","Handle":"account.PutContactInformation.handle","Kind":"put","Name":"PutContactInformation","Resource":"account"},
+    {"Check":"account.PutAlternateContact.check","Kind":"put","Lookup":"AlternateContactType","Name":"PutAlternateContact","Resource":"alternateContact"},
+    {"Check":"account.GetAlternateContact.check","Kind":"read","Lookup":"AlternateContactType","Name":"GetAlternateContact","Resource":"alternateContact"},
+    {"Check":"account.DeleteAlternateContact.check","Kind":"delete","Lookup":"AlternateContactType","Name":"DeleteAlternateContact","Resource":"alternateContact"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:account::{account}:account","ID":"name","Kind":"account","Limit":1,"NameMember":"AccountName","Shape":"GetAccountInformationResponse","Singleton":true},
+    {"ARN":"arn:{partition}:account::{account}:account/alternate-contact/{name}","ID":"name","Kind":"alternateContact","Limit":3,"NameMember":"AlternateContactType","Shape":"AlternateContact","Unique":true}
+  ],
+  "Title": "AWS Account Management"
+}

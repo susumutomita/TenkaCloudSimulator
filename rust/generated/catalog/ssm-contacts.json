@@ -1,0 +1,50 @@
+{
+  "Bounds": [
+    "No text message, voice call or email is sent, and no result says so: a page has no SentTime and no SENT receipt, and RetryIntervalInMinutes is stored without an effect because no send can fail. Activation codes and pages with their accept codes are kept for the team operator at GET /_simulator/v1/incident-manager/sink/\u003cregion\u003e/messages, the only place that shows a code. A DELIVERED or READ receipt, with DeliveryTime or ReadTime, exists only after AcceptPage.",
+    "Contacts of the types PERSONAL and ESCALATION. The type ONCALL_SCHEDULE, RotationIds and every rotation operation are refused, as are contact policies (PutContactPolicy, GetContactPolicy), which share contacts between accounts. CreateContact needs the replication set of Incident Manager and answers ValidationException without one; DeleteReplicationSet deletes the contacts, channels, engagements and pages of every Region with the other Incident Manager data.",
+    "A plan has at most 10 stages with at most 10 contact channels each (AWS quotas). A stage of a PERSONAL contact names existing channels of that contact, a stage of an escalation plan names existing PERSONAL contacts of the Region, and a stage of 0 minutes needs a target; a target that a stage names twice is engaged once. The simulator refuses a plan that engages more than 100 channels in all its stages, those of its contacts included, when it is stored and when it starts. The caller needs ssm-contacts:AssociateContact on every contact that an escalation plan names. The simulator keeps at most 20 channels per contact.",
+    "A channel is engaged only while it is ACTIVATED. CreateContactChannel makes a six-digit activation code unless DeferActivation is true, SendActivationCode replaces it, ActivateContactChannel takes it once and does not limit wrong attempts, and a changed DeliveryAddress needs a new activation. A phone number is + and 8 to 15 digits, and an email address has one @.",
+    "StartEngagement copies the plans of the contact, or of the escalation plan and its contacts, and pages each channel at the start of its stage on the engine clock: a later change of a plan does not alter a running engagement, while a channel that is deleted or not activated at that time, or a contact deleted before the start, is passed over. StopTime is the end of the last stage, or the time of StopEngagement, or of the acknowledgement that ends the engagement.",
+    "AcceptPage with READ ends the stages of that contact; when the escalation plan marks the contact as essential, no later stage of the plan begins, and contacts engaged before go on with their own plans. AcceptCodeValidation defaults to ENFORCE here, since the documentation names no default: a wrong code answers ValidationException. A second AcceptPage of the same type changes nothing.",
+    "The simulator keeps 200 engagements and 2,000 pages, made or still to come, per Region: a new engagement replaces the oldest that have ended, together with their pages, and is refused with ValidationException when too few have ended. DeleteContact also deletes the ended engagements of the contact. Pages that are due are created even when the metadata budget is exhausted, so stopping and deleting always work. Lists hold 100 items per page by default, engagements and pages newest first; ListEngagements compares TimeRangeValue with the start time."
+  ],
+  "IAMPrefix": "ssm-contacts",
+  "Issues": [
+    211
+  ],
+  "Model": "ssm-contacts",
+  "Ops": [
+    {"Check":"ssm-contacts.CreateContact.check","Kind":"create","Name":"CreateContact","Resource":"contact"},
+    {"Kind":"read","Lookup":"ContactId","Name":"GetContact","Resource":"contact"},
+    {"Accept":["AliasPrefix"],"Filters":{"Type":"Type"},"Keep":"ssm-contacts.ListContacts.keep","Kind":"list","ListRequiresWildcard":true,"Name":"ListContacts","Resource":"contact"},
+    {"Check":"ssm-contacts.UpdateContact.check","CheckUpdate":"ssm-contacts.UpdateContact.checkUpdate","Fields":["DisplayName","Plan"],"Kind":"update","Lookup":"ContactId","Name":"UpdateContact","Resource":"contact"},
+    {"Handle":"ssm-contacts.DeleteContact.handle","Kind":"native","Name":"DeleteContact"},
+    {"Accept":["DeferActivation"],"AuthorizeParent":true,"Check":"ssm-contacts.CreateContactChannel.check","Kind":"create","Name":"CreateContactChannel","Parent":"ContactId","Record":"ssm-contacts.CreateContactChannel.record","Resource":"contactChannel"},
+    {"EveryParent":true,"Kind":"read","Lookup":"ContactChannelId","Name":"GetContactChannel","Resource":"contactChannel"},
+    {"AuthorizeParent":true,"Kind":"list","Name":"ListContactChannels","Parent":"ContactId","Resource":"contactChannel"},
+    {"EveryParent":true,"Fields":["Name","DeliveryAddress"],"Kind":"update","Lookup":"ContactChannelId","Name":"UpdateContactChannel","Patch":"ssm-contacts.UpdateContactChannel.patch","Record":"ssm-contacts.UpdateContactChannel.record","Resource":"contactChannel"},
+    {"EveryParent":true,"Kind":"delete","Lookup":"ContactChannelId","Name":"DeleteContactChannel","Record":"ssm-contacts.DeleteContactChannel.record","Resource":"contactChannel"},
+    {"Handle":"ssm-contacts.SendActivationCode.handle","Kind":"native","Name":"SendActivationCode"},
+    {"Handle":"ssm-contacts.ActivateContactChannel.handle","Kind":"native","Name":"ActivateContactChannel"},
+    {"Handle":"ssm-contacts.DeactivateContactChannel.handle","Kind":"native","Name":"DeactivateContactChannel"},
+    {"Handle":"ssm-contacts.StartEngagement.handle","Kind":"native","Name":"StartEngagement"},
+    {"Handle":"ssm-contacts.StopEngagement.handle","Kind":"native","Name":"StopEngagement"},
+    {"Handle":"ssm-contacts.DescribeEngagement.handle","Kind":"native","Name":"DescribeEngagement"},
+    {"Handle":"ssm-contacts.ListEngagements.handle","Kind":"native","Name":"ListEngagements"},
+    {"Handle":"ssm-contacts.AcceptPage.handle","Kind":"native","Name":"AcceptPage"},
+    {"Handle":"ssm-contacts.DescribePage.handle","Kind":"native","Name":"DescribePage"},
+    {"Handle":"ssm-contacts.ListPagesByContact.handle","Kind":"native","Name":"ListPagesByContact"},
+    {"Handle":"ssm-contacts.ListPagesByEngagement.handle","Kind":"native","Name":"ListPagesByEngagement"},
+    {"Handle":"ssm-contacts.ListPageReceipts.handle","Kind":"native","Name":"ListPageReceipts"},
+    {"Handle":"ssm-contacts.ListPageResolutions.handle","Kind":"native","Name":"ListPageResolutions"},
+    {"Check":"ssm-contacts.TagResource.check","Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Check":"ssm-contacts.UntagResource.check","Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Check":"ssm-contacts.ListTagsForResource.check","Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Preflight": "ssm-contacts.preflight",
+  "Resources": [
+    {"ARN":"arn:{partition}:ssm-contacts:{region}:{account}:contact/{name}","ARNMember":"ContactArn","Cascade":true,"CheckCreate":"ssm-contacts.Resources.contact.checkCreate","ID":"name","Kind":"contact","Limit":1000,"NameMember":"Alias","Shape":"GetContactResult","Summary":"Contact","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:ssm-contacts:{region}:{account}:contact-channel/{parent}/{id}","ARNMember":"ContactChannelArn","Generate":{"ActivationStatus":"NOT_ACTIVATED","ContactArn":"$parentArn"},"ID":"uuid","Kind":"contactChannel","Limit":20,"NameMember":"Name","Parent":"contact","Shape":"GetContactChannelResult","Summary":"ContactChannel"}
+  ],
+  "Title": "AWS Systems Manager Incident Manager Contacts"
+}

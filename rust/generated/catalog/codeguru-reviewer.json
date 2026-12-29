@@ -1,0 +1,33 @@
+{
+  "Bounds": [
+    "AWS creates no new repository associations since November 7, 2025, so AssociateRepository returns UnknownOperationException with HTTP 501. An existing association comes from the simulator operator: POST /_simulator/v1/codeguru-reviewer/associations associates a repository of the local CodeCommit and tags it codeguru-reviewer=enabled, the tag that lets the service read it. No other provider (GitHub, Bitbucket, S3Bucket) is served.",
+    "CreateCodeReview reviews the files at the tip of Type.RepositoryAnalysis.RepositoryHead.BranchName with the simulator's own line rules, not with an Amazon CodeGuru detector: every rule ID begins with tenkacloud-simulator/ and every description says so. As the user guide states, only the language with more files is reviewed, .java or .py, and Java when both have the same number. Comments are ignored and the content of string literals is not reported. The review ends within the request, so Pending and Deleting never appear.",
+    "A review fails, with a StateReason, when its repository is gone, lost the tag or has a customer KMS key, when the branch does not exist, when a reviewed file is not UTF-8, when aws-codeguru-reviewer.yml is at the repository root (its exclusions are not implemented), and beyond the simulator's limits of 100 files, 1 MiB and 100 recommendations. A failed review stores no recommendation. A Region holds at most 100 reviews, failed ones included; CreateCodeReview first deletes those older than 90 days, a simulator choice.",
+    "SourceCodeType (an S3 build artifact, branch or commit difference, request metadata) is refused with ValidationException, and no pull request starts a review. AnalysisTypes is Security and CodeQuality unless the request names one, a simulator choice. MeteredLinesOfCodeCount counts the lines of the reviewed files that are neither blank nor only comment; SuppressedLinesOfCodeCount is 0.",
+    "DisassociateRepository answers with the state Disassociating and removes the association and the repository's codeguru-reviewer tag at once. Its reviews and recommendations stay readable until they are deleted, a simulator choice. ListCodeReviews lists the reviews of the last 90 days. A list returns at most 100 items per page.",
+    "Recommendation feedback (PutRecommendationFeedback, DescribeRecommendationFeedback, ListRecommendationFeedback) is not implemented and returns UnknownOperationException with HTTP 501. Tags apply to associations by ARN."
+  ],
+  "IAMPrefix": "codeguru-reviewer",
+  "Issues": [
+    165
+  ],
+  "Model": "codeguru-reviewer",
+  "Ops": [
+    {"Kind":"read","Lookup":"AssociationArn","Name":"DescribeRepositoryAssociation","Resource":"association"},
+    {"Accept":["ProviderTypes","States","Names","Owners"],"Keep":"codeguru-reviewer.ListRepositoryAssociations.keep","Kind":"list","ListRequiresWildcard":true,"Name":"ListRepositoryAssociations","Resource":"association"},
+    {"Kind":"delete","Lookup":"AssociationArn","Name":"DisassociateRepository","Record":"codeguru-reviewer.DisassociateRepository.record","Resource":"association","Set":{"LastUpdatedTimeStamp":"$now","State":"Disassociating"}},
+    {"AuthorizeResource":"codeguru-reviewer.CreateCodeReview.authorizeResource","Check":"codeguru-reviewer.CreateCodeReview.check","From":"Type","Kind":"create","Name":"CreateCodeReview","Record":"codeguru-reviewer.CreateCodeReview.record","Resource":"codeReview"},
+    {"AuthorizeResource":"codeguru-reviewer.DescribeCodeReview.authorizeResource","Kind":"read","Lookup":"CodeReviewArn","Name":"DescribeCodeReview","Resource":"codeReview"},
+    {"Accept":["ProviderTypes","States","RepositoryNames"],"Filters":{"Type":"Type"},"Fixed":{"Type":"RepositoryAnalysis"},"Keep":"codeguru-reviewer.ListCodeReviews.keep","Kind":"list","ListRequiresWildcard":true,"Name":"ListCodeReviews","Resource":"codeReview"},
+    {"AuthorizeResource":"codeguru-reviewer.ListRecommendations.authorizeResource","Kind":"list","Name":"ListRecommendations","Parent":"CodeReviewArn","Resource":"recommendation"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Action":"UnTagResource","Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:codeguru-reviewer:{region}:{account}:association:{id}","ARNMember":"AssociationArn","ID":"uuid","IDMember":"AssociationId","IdentityOnly":true,"Kind":"association","NameMember":"Name","Shape":"RepositoryAssociation","Summary":"RepositoryAssociationSummary","Unique":true},
+    {"ARN":"arn:{partition}:codeguru-reviewer:{region}:{account}:association:{parent}:codereview:{name}","ARNMember":"CodeReviewArn","Aliases":[{"Input":"RepositoryAnalysis","Stored":"SourceCodeType"},{"Input":"RepositoryAssociationArn","Stored":"AssociationArn"}],"At":"codeguru-reviewer.Resources.codeReview.at","CheckRef":"codeguru-reviewer.Resources.codeReview.checkRef","Generate":{"AnalysisTypes":["Security","CodeQuality"],"CreatedTimeStamp":"$now","LastUpdatedTimeStamp":"$now","Owner":"$account","ProviderType":"CodeCommit","Type":"RepositoryAnalysis"},"ID":"name","IdentityOnly":true,"Kind":"codeReview","NameMember":"Name","ProjectResponse":"codeguru-reviewer.Resources.codeReview.projectResponse","Refs":{"AssociationArn":"association"},"Shape":"CodeReview","Summary":"CodeReviewSummary","Unique":true},
+    {"ARN":"arn:{partition}:codeguru-reviewer:{region}:{account}:recommendation/{parent}/{id}","ID":"name","IDMember":"RecommendationId","Kind":"recommendation","Parent":"codeReview","Shape":"RecommendationSummary"}
+  ],
+  "Title": "Amazon CodeGuru Reviewer"
+}

@@ -7296,6 +7296,7 @@
     "native/apple/README.md",
     "reports/README.md",
     "reports/audit/README.md",
+    "rust/crates/parity/README.md",
     "scripts/guest-image/SESSION-IMAGE.md",
     "test/battle/README.md",
     "test/factory/testdata/simpledb-leaf/README.md",
@@ -9077,6 +9078,7 @@
     "internal/workload/python",
     "internal/workload/qga",
     "internal/workload/qmp",
+    "tools/catalogspec",
     "tools/guesthvf-preflight"
   ],
   "headers": [
@@ -10890,6 +10892,7 @@
     "tools/aws-public-layers",
     "tools/awsmodels",
     "tools/azuremodels",
+    "tools/catalogspec",
     "tools/codebuild-node",
     "tools/console",
     "tools/gcpmodels",

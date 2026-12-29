@@ -1,0 +1,45 @@
+{
+  "AccountMembers": [
+    "AccountId"
+  ],
+  "Bounds": [
+    "Monthly USAGE budgets in Bytes measure the current visible native S3 object bytes on successful budget creation and update. DescribeBudget returns the last saved ActualSpend. Other fixed or planned budget definitions store configuration only.",
+    "Actual thresholds and local .test email subscribers record a local notification once per threshold per UTC month. Reads, unchanged reevaluations and later crossings in the same period do not repeat the notification.",
+    "Manual APPLY_IAM_POLICY proposals for existing local resources track STANDBY and PENDING and their native history. The simulator sends no emails and performs no IAM, Organizations or instance actions.",
+    "Cost, forecasts, byte-hour history, SNS delivery, automatic actions and AWS billing service defaults are outside the local measurement."
+  ],
+  "Global": true,
+  "IAMPrefix": "budgets",
+  "Issues": [
+    283
+  ],
+  "Model": "budgets",
+  "Ops": [
+    {"Accept":["NotificationsWithSubscribers"],"Action":"ModifyBudget","Check":"budgets.CreateBudget.check","From":"Budget","Kind":"create","Name":"CreateBudget","Resource":"budget"},
+    {"Accept":["ShowFilterExpression"],"Action":"ViewBudget","Kind":"read","Lookup":"BudgetName","Name":"DescribeBudget","Resource":"budget"},
+    {"Accept":["ShowFilterExpression"],"Action":"ViewBudget","Kind":"list","Name":"DescribeBudgets","Resource":"budget"},
+    {"Action":"ModifyBudget","Check":"budgets.UpdateBudget.check","Edit":true,"Fields":["BudgetName","BudgetLimit","PlannedBudgetLimits","CostFilters","CostTypes","TimeUnit","TimePeriod","BudgetType","Metrics"],"From":"NewBudget","Kind":"update","Lookup":"NewBudget.BudgetName","Merged":"budgets.UpdateBudget.merged","Name":"UpdateBudget","Resource":"budget","Touch":["LastUpdatedTime"]},
+    {"Action":"ModifyBudget","Kind":"delete","Lookup":"BudgetName","Name":"DeleteBudget","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.CreateNotification.handle","Kind":"update","Lookup":"BudgetName","Name":"CreateNotification","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.UpdateNotification.handle","Kind":"update","Lookup":"BudgetName","Name":"UpdateNotification","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.DeleteNotification.handle","Kind":"update","Lookup":"BudgetName","Name":"DeleteNotification","Resource":"budget"},
+    {"Action":"ViewBudget","Handle":"budgets.DescribeNotificationsForBudget.handle","Kind":"read","Lookup":"BudgetName","Name":"DescribeNotificationsForBudget","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.CreateSubscriber.handle","Kind":"update","Lookup":"BudgetName","Name":"CreateSubscriber","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.UpdateSubscriber.handle","Kind":"update","Lookup":"BudgetName","Name":"UpdateSubscriber","Resource":"budget"},
+    {"Action":"ModifyBudget","Handle":"budgets.DeleteSubscriber.handle","Kind":"update","Lookup":"BudgetName","Name":"DeleteSubscriber","Resource":"budget"},
+    {"Action":"ViewBudget","Handle":"budgets.DescribeSubscribersForNotification.handle","Kind":"read","Lookup":"BudgetName","Name":"DescribeSubscribersForNotification","Resource":"budget"},
+    {"Action":"CreateBudgetAction","Handle":"budgets.CreateBudgetAction.handle","Kind":"update","Lookup":"BudgetName","Name":"CreateBudgetAction","Resource":"budget"},
+    {"Action":"UpdateBudgetAction","Handle":"budgets.UpdateBudgetAction.handle","Kind":"update","Lookup":"BudgetName","Name":"UpdateBudgetAction","Resource":"budget"},
+    {"Action":"DeleteBudgetAction","Handle":"budgets.DeleteBudgetAction.handle","Kind":"update","Lookup":"BudgetName","Name":"DeleteBudgetAction","Resource":"budget"},
+    {"Action":"DescribeBudgetAction","Handle":"budgets.DescribeBudgetAction.handle","Kind":"read","Lookup":"BudgetName","Name":"DescribeBudgetAction","Resource":"budget"},
+    {"Action":"DescribeBudgetActionsForBudget","Handle":"budgets.DescribeBudgetActionsForBudget.handle","Kind":"read","Lookup":"BudgetName","Name":"DescribeBudgetActionsForBudget","Resource":"budget"},
+    {"Action":"DescribeBudgetActionHistories","Handle":"budgets.DescribeBudgetActionHistories.handle","Kind":"read","Lookup":"BudgetName","Name":"DescribeBudgetActionHistories","Resource":"budget"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:budgets::{account}:budget/{name}","Generate":{"LastUpdatedTime":"$now"},"ID":"name","Kind":"budget","Limit":100,"NameMember":"BudgetName","Shape":"Budget","Unique":true}
+  ],
+  "Title": "AWS Budgets"
+}

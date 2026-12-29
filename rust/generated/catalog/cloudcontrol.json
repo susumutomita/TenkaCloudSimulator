@@ -1,0 +1,23 @@
+{
+  "Bounds": [
+    "AWS::SSM::Parameter accepts explicitly named Standard String parameters. The native SSM API shares the same values and versions. ListResources returns identifiers. GetResource omits write-only properties.",
+    "Create, update and delete persist asynchronous work and its final status. A client token is retained for 36 hours and finished requests for seven days. The local history holds at most 1024 requests per team. Request history is scoped to its submitting principal and Region.",
+    "Update supports RFC 6902 test, add and replace on /Value. Other resource types, roles, type versions, tag operations and resource model filters are outside this local handler. Cloud Control actions require wildcard IAM permission as well as the native permissions used by the selected handler."
+  ],
+  "IAMPrefix": "cloudformation",
+  "Issues": [
+    132
+  ],
+  "Model": "cloudcontrol",
+  "Ops": [
+    {"Handle":"cloudcontrol.CreateResource.handle","Kind":"create","Name":"CreateResource"},
+    {"Handle":"cloudcontrol.GetResource.handle","Kind":"read","Lookup":"Identifier","Name":"GetResource"},
+    {"Handle":"cloudcontrol.ListResources.handle","Kind":"list","Name":"ListResources"},
+    {"Handle":"cloudcontrol.UpdateResource.handle","Kind":"update","Lookup":"Identifier","Name":"UpdateResource"},
+    {"Handle":"cloudcontrol.DeleteResource.handle","Kind":"delete","Lookup":"Identifier","Name":"DeleteResource"},
+    {"Handle":"cloudcontrol.GetResourceRequestStatus.handle","Kind":"read","Lookup":"RequestToken","Name":"GetResourceRequestStatus"},
+    {"Handle":"cloudcontrol.ListResourceRequests.handle","Kind":"list","Name":"ListResourceRequests"},
+    {"Handle":"cloudcontrol.CancelResourceRequest.handle","Kind":"update","Lookup":"RequestToken","Name":"CancelResourceRequest"}
+  ],
+  "Title": "AWS Cloud Control API"
+}

@@ -1,0 +1,31 @@
+{
+  "Bounds": [
+    "Apps and branches are configuration metadata: no repository connection, OAuth or access token, build, deployment, hosting or domain is created. oauthToken, accessToken and basic-auth credentials are refused.",
+    "Deleting an app with branches is refused until the branches are deleted."
+  ],
+  "IAMPrefix": "amplify",
+  "Issues": [
+    147
+  ],
+  "Model": "amplify",
+  "Ops": [
+    {"Check":"amplify.CreateApp.check","Kind":"create","Name":"CreateApp","Resource":"app"},
+    {"Kind":"read","Lookup":"appId","Name":"GetApp","Resource":"app"},
+    {"Kind":"list","Name":"ListApps","Resource":"app"},
+    {"Fields":["name","description","platform","environmentVariables","enableBranchAutoBuild","enableBranchAutoDeletion","customRules","buildSpec","customHeaders","enableAutoBranchCreation","autoBranchCreationPatterns"],"Kind":"update","Lookup":"appId","Name":"UpdateApp","Resource":"app","Touch":["updateTime"]},
+    {"Kind":"delete","Lookup":"appId","Name":"DeleteApp","Resource":"app"},
+    {"Check":"amplify.CreateBranch.check","Kind":"create","Name":"CreateBranch","Parent":"appId","Resource":"branch"},
+    {"Kind":"read","Lookup":"branchName","Name":"GetBranch","Parent":"appId","Resource":"branch"},
+    {"Kind":"list","Name":"ListBranches","Parent":"appId","Resource":"branch"},
+    {"Fields":["description","framework","stage","enableNotification","enableAutoBuild","environmentVariables","buildSpec","ttl","displayName","enablePullRequestPreview"],"Kind":"update","Lookup":"branchName","Name":"UpdateBranch","Parent":"appId","Resource":"branch","Touch":["updateTime"]},
+    {"Kind":"delete","Lookup":"branchName","Name":"DeleteBranch","Parent":"appId","Resource":"branch"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:amplify:{region}:{account}:apps/{id}","ARNMember":"appArn","Generate":{"appArn":"$arn","appId":"$id","createTime":"$now","defaultDomain":"$fmt:{id}.amplifyapp.com","description":"","enableBasicAuth":false,"enableBranchAutoBuild":false,"environmentVariables":{},"platform":"WEB","repository":"","updateTime":"$now"},"ID":"alnum:13:d","IDMember":"appId","Kind":"app","Limit":25,"NameMember":"name","Shape":"App"},
+    {"ARN":"arn:{partition}:amplify:{region}:{account}:apps/{parent}/branches/{name}","ARNMember":"branchArn","Generate":{"activeJobId":"","branchArn":"$arn","createTime":"$now","customDomains":[],"description":"","displayName":"$name","enableAutoBuild":true,"enableBasicAuth":false,"enableNotification":false,"enablePullRequestPreview":false,"environmentVariables":{},"framework":"","totalNumberOfJobs":"0","ttl":"5","updateTime":"$now"},"ID":"name","Kind":"branch","Limit":50,"NameMember":"branchName","Parent":"app","ParentMember":"appId","Shape":"Branch","Unique":true}
+  ],
+  "Title": "AWS Amplify"
+}
