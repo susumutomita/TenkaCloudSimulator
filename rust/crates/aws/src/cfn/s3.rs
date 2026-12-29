@@ -89,6 +89,9 @@ pub(super) fn create(
     }
     config::write_tags(tx, bucket, conf.tags).map_err(translate)?;
 
+    if !record.resources.iter().any(|r| r.custom.is_some()) {
+        return Ok(());
+    }
     let generation = id::random_hex::<16>(host).map_err(|_| internal())?;
     tx.execute(
         "INSERT INTO aws_s3_bucket_generations(bucket,generation)
@@ -176,11 +179,20 @@ mod tests {
         }
     }
 
-    fn stack(tx: &Transaction<'_>) -> Result<(Record, Resource)> {
+    fn stack(tx: &Transaction<'_>, custom: bool) -> Result<(Record, Resource)> {
         let record = Record {
             id: "stack-id".into(),
             region: "us-east-1".into(),
             name: "MyStack".into(),
+            resources: if custom {
+                vec![Resource {
+                    kind: "Custom::Fixture".into(),
+                    custom: Some(json!({})),
+                    ..Default::default()
+                }]
+            } else {
+                vec![]
+            },
             ..Default::default()
         };
         tx.execute(
@@ -217,10 +229,25 @@ mod tests {
     }
 
     #[test]
+    fn plain_stack_creates_no_callback_bindings() {
+        let mut db = crate::schema::test_db().unwrap();
+        let tx = db.transaction().unwrap();
+        let (record, resource) = stack(&tx, false).unwrap();
+        for table in ["aws_s3_bucket_generations", "aws_cfn_custom_buckets"] {
+            assert_eq!(
+                tx.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+        }
+        remove(&tx, &record, &resource).unwrap();
+    }
+    #[test]
     fn settings_and_ownership() {
         let mut db = crate::schema::test_db().unwrap();
         let tx = db.transaction().unwrap();
-        let (record, resource) = stack(&tx).unwrap();
+        let (record, resource) = stack(&tx, true).unwrap();
         assert_eq!(
             actions(&resource, false),
             [
@@ -270,7 +297,7 @@ mod tests {
     fn only_confirmed_callback_history_is_removable() {
         let mut db = crate::schema::test_db().unwrap();
         let tx = db.transaction().unwrap();
-        let (record, resource) = stack(&tx).unwrap();
+        let (record, resource) = stack(&tx, true).unwrap();
         for (version, marker) in [("v1", false), ("v2", true)] {
             let sql="INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data)
                 VALUES(?,'key',?,?,'','','',x'')";

@@ -44,10 +44,7 @@ pub(super) fn compile(source: &str) -> Option<Regex> {
                     out.push(')')
                 }
                 'Q' if !class => {
-                    let (literal, tail) = chars
-                        .as_str()
-                        .split_once(r"\E")
-                        .unwrap_or((chars.as_str(), ""));
+                    let (literal, tail) = chars.as_str().split_once(r"\E")?;
                     out.push_str(&regex::escape(literal));
                     chars = tail.chars();
                 }

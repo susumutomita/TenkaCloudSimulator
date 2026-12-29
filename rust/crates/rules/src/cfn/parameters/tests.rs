@@ -73,6 +73,7 @@ fn anchored_patterns_and_ascii_perl_classes() {
     assert!(pattern::compile(r"\d{2}").unwrap().is_match("12"));
     assert!(!pattern::compile(r"\d{2}").unwrap().is_match("１２"));
     assert!(!pattern::compile(r"abc|xyz").unwrap().is_match("abcd"));
+    assert!(pattern::compile(r"\Qabc").is_none());
     assert!(pattern::compile(r"\Q(a+b)\E").unwrap().is_match("(a+b)"));
     assert!(pattern::compile(r"\bABC\b").unwrap().is_match("ABC"));
     for (pattern, literal) in [
