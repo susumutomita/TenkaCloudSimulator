@@ -36,6 +36,9 @@ pub(super) struct Exchange {
 
 #[derive(Serialize)]
 struct Message {
+    // Negative transport fixtures half-close after sending fewer bytes than
+    // declared. Preserve that distinction from a complete short request.
+    missing_bytes: usize,
     headers: Vec<(String, Bytes)>,
     body: Bytes,
     trailers: Vec<(String, Bytes)>,
@@ -184,6 +187,7 @@ fn message(
             .find(|h| h.name.eq_ignore_ascii_case(key))
             .map(|h| h.value)
     };
+    let mut missing_bytes = 0;
     let mut trailers = Vec::new();
     let mut chunks = Vec::new();
     let body = if empty {
@@ -211,7 +215,13 @@ fn message(
         }
         chunks.as_slice()
     } else if let Some(length) = header("content-length") {
-        take(data, std::str::from_utf8(length)?.parse()?)?
+        let size: usize = std::str::from_utf8(length)?.parse()?;
+        if !response && data.len() < size {
+            missing_bytes = size - data.len();
+            std::mem::take(data)
+        } else {
+            take(data, size)?
+        }
     } else if response {
         std::mem::take(data)
     } else {
@@ -223,6 +233,7 @@ fn message(
         "encoded message requires redaction before recording"
     );
     Ok(Message {
+        missing_bytes,
         headers: fields(headers),
         body: policy.clean(body)?,
         trailers,
@@ -263,6 +274,17 @@ fn protects_both_directions_only_for_the_matching_service() -> Result<()> {
             "d",
             true,
         ),
+        (
+            "/_simulator/providers/gcp/secretmanager/v1/projects/p/secrets/s:addVersion",
+            "data",
+            true,
+        ),
+        (
+            "/_simulator/providers/gcp/parametermanager/v1/items:render",
+            "renderedPayload",
+            true,
+        ),
+        ("/_simulator/providers/gcp/storage/v1", "data", false),
         ("/model/local/converse", "text", true),
         ("/_simulator/providers/aws/bucket/secrets", "value", false),
     ] {
@@ -284,5 +306,31 @@ fn protects_both_directions_only_for_the_matching_service() -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn records_short_requests_with_their_response_but_rejects_missing_responses() -> Result<()> {
+    let data = b"POST / HTTP/1.1\r\nContent-Length: 22\r\n\r\n{}".to_vec();
+    let wire = Wire {
+        arrivals: vec![(data.len(), 1)],
+        data,
+    };
+    let stream = parse(
+        &wire,
+        b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n",
+    )?;
+    let item = &stream.exchanges[0];
+    assert_eq!(item.status, 400);
+    assert_eq!(item.request.missing_bytes, 20);
+    assert_eq!(serde_json::to_value(&item.request.body)?, "{}");
+    assert!(parse(&wire, b"").is_err());
+    assert!(
+        parse(
+            &wire,
+            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 8\r\n\r\nbad"
+        )
+        .is_err()
+    );
     Ok(())
 }

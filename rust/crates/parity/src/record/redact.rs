@@ -71,6 +71,11 @@ pub(super) fn column(table: &str, name: &str) -> bool {
         )
         || (name == "key" && (table.ends_with("_key") || table.ends_with("_authority")))
         || (table == "aws_iam_access_keys" && name == "key_id")
+        || (name == "data"
+            && matches!(
+                table,
+                "gcp_secret_values" | "gcp_parameter_values" | "gcp_ca_keys" | "gcp_kms_material"
+            ))
         || (table == "aws_secret_versions" && name == "value")
 }
 
@@ -127,6 +132,7 @@ pub(super) enum Payload {
     Ordinary,
     VaultSecret,
     VaultKey,
+    GcpSecret,
     Inference,
 }
 
@@ -137,6 +143,11 @@ impl Payload {
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase();
+        if path.starts_with("/_simulator/providers/gcp/secretmanager/")
+            || path.starts_with("/_simulator/providers/gcp/parametermanager/")
+        {
+            return Self::GcpSecret;
+        }
         if let Some(vault) = path.strip_prefix("/_simulator/providers/azure-keyvault/") {
             return match vault.split('/').nth(1) {
                 Some("secrets" | "deletedsecrets") => Self::VaultSecret,
@@ -156,6 +167,9 @@ impl Payload {
     fn protects(self, key: &str) -> bool {
         sensitive(key)
             || match self {
+                Self::GcpSecret => {
+                    key.eq_ignore_ascii_case("data") || key.eq_ignore_ascii_case("renderedPayload")
+                }
                 Self::VaultSecret => key.eq_ignore_ascii_case("value"),
                 // Private fields of imported JSON Web Keys, and wrap/unwrap data.
                 Self::VaultKey => matches!(

@@ -23,6 +23,9 @@ enum Command {
     Record {
         #[arg(long)]
         binary: PathBuf,
+        /// Let Go bind the requested port itself. Record only lifecycle and SQLite.
+        #[arg(long)]
+        direct_listener: bool,
         /// New, private output directory.
         #[arg(long)]
         out: PathBuf,
@@ -173,7 +176,8 @@ fn main() -> Result<()> {
             binary,
             out,
             command,
-        } => record::run(&binary, &out, &command),
+            direct_listener,
+        } => record::run(&binary, &out, &command, direct_listener),
         Command::Whole { left, right } => whole::compare(
             &left.canonicalize().context("--left")?,
             &right.canonicalize().context("--right")?,
