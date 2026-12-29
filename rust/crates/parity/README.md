@@ -255,3 +255,50 @@ Go が展開した文字クラスを含む式と元の式を Rust で読み、�
 はそれぞれ Go だけ、Rust だけ、両方でコンパイルできなかった式。Go のモデル検証は
 コンパイルできない制約を適用しない。非 ASCII 文字を扱う式に Unicode 単語境界がある場合や
 比較用キャッシュの上限に達した場合は、一致とみなさず生成を止める。
+
+## AWS Emulator との分担表を作る
+
+[公式の AWS Emulator](https://github.com/aws/aws-emulator) をこのリポジトリの外に
+チェックアウトし、リポジトリのルートで実行する。基準は
+[`4c9743d`](https://github.com/aws/aws-emulator/commit/4c9743d7c1b7efd19362b32de69df9a4a87cb06d)。
+公式の起動、ビルド、ダウンロードは行わない。CI にも公式のソースは不要。
+
+```sh
+make rust-build
+tool=rust/target/release/tenka-parity
+"$tool" official-ownership --official ../aws-emulator
+```
+
+`rust/parity/inventory.json` の AWS 操作を、公式の各サービスの SDK 名と操作名で照合する。
+カタログは Go 側のモデルの `metadata.serviceId` と、前節で書き出したサービス別の
+JSON を使う。定義と一覧で操作名が異なる場合は、両方を更新してからやり直す。
+公式では `services/*/src/ops/` 直下の `mod.rs` 以外の Rust ファイルを調べる。
+操作名は `const NAME`、宣言がないときはファイル名と `OPERATIONS.md` から求める。
+行頭に `//! SCAFFOLDED, NOT IMPLEMENTED:` があるものだけを未実装と数える。
+
+出力先は `rust/generated/official-ownership.json`。別の場所には `--out <ファイル>` で書ける。
+`official_commit` は公式の HEAD、`official_dirty` はその `services/` に未コミットの
+変更があるかを示す。基準として残す表は変更のない checkout で作る。
+
+- `operations` はカタログと個別実装を分け、両方にある操作、公式が未実装とする操作、
+  公式の操作ファイルに見つからない操作を列挙する。名前の一致だけでは応答の互換性は分からない。
+- `resources` はカタログをサービスと `Op.Resource` でまとめ、指定のない操作は
+  サービスごとの `(service)` にまとめる。公式がすべて実装していれば `official`、
+  1 つも実装していなければ `tenka`。一部だけなら、判断が入るまで `未定` とする。
+- `cross_references` は持ち主が異なる資源の組、`pending_references` は別のグループを参照し、
+  少なくとも片方が未定の組。`Parent`、`ParentService`、`AlsoParent`、`Refs`、`RefIDs`
+  をたどり、参照元と参照先の組ごとに根拠を `via` にまとめる。直接名前を指定する操作がない
+  種類はサービス全体のグループで照合する。関数本体が動的に作る参照は調べない。
+
+`rust/parity/official-decisions.json` は S5-01 でメンテナーと決めた内容を記録する配列。
+各要素には `service`、`resource`、`owner`（`official` または `tenka`）、`reason` を指定する。
+一部実装で `official` を選ぶと、欠けた操作を Tenka が補う。公式の版が変わって全操作が
+実装済み、またはすべて未実装になった種類には以前の判断を適用しない。
+
+公式の別の版を調べるときは、同じ Simulator の一覧と定義を使って次を実行する。
+表を上書きせず、持ち主が変わった種類だけを JSON で標準出力に出す。変化がなければ `[]` になる。
+
+```sh
+"$tool" official-ownership --official ../aws-emulator-next \
+  --diff rust/generated/official-ownership.json
+```
