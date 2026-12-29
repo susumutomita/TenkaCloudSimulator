@@ -1,0 +1,38 @@
+{
+  "apiLimit": 100,
+  "authorizationTypes": [
+    "NONE"
+  ],
+  "browserAppHosting": false,
+  "cloudFormation": true,
+  "deploymentsPerAPI": 100,
+  "endpointTypes": [
+    "REGIONAL"
+  ],
+  "integrationDeadlineSeconds": 29,
+  "integrationTypes": [
+    "AWS_PROXY"
+  ],
+  "operations": [
+    "CreateRestApi",
+    "GetRestApis",
+    "GetRestApi",
+    "DeleteRestApi",
+    "GetResources",
+    "CreateResource",
+    "GetResource",
+    "DeleteResource",
+    "PutMethod",
+    "GetMethod",
+    "PutIntegration",
+    "CreateDeployment",
+    "GetDeployment",
+    "CreateStage",
+    "GetStage",
+    "DeleteStage"
+  ],
+  "proxyEventBytes": 262144,
+  "resourcesPerAPI": 100,
+  "responseMode": "non-executing attachment",
+  "stagesPerAPI": 10
+}

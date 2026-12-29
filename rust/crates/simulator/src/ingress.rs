@@ -473,6 +473,8 @@ impl<H: Host> Simulator<H> {
                             {
                                 capabilities["services"]["lambda"] =
                                     tenka_sim_aws::lambda::capabilities();
+                                capabilities["services"]["apigateway"] =
+                                    tenka_sim_aws::apigateway::capabilities();
                                 capabilities["services"]["logs"]["automaticLambdaDelivery"] =
                                     serde_json::json!(true);
                             }

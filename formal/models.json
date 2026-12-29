@@ -781,7 +781,16 @@
         "rust/crates/aws/src/apigateway/store/deployments.rs",
         "rust/crates/aws/src/apigateway/store/resources.rs",
         "rust/crates/aws/src/apigateway/store/tests.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -1046,7 +1055,19 @@
         "rust/crates/rules/src/apigateway/path.rs",
         "rust/crates/rules/src/apigateway/tests.rs",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -3845,7 +3866,19 @@
         "rust/crates/rules/src/apigateway/path.rs",
         "rust/crates/rules/src/apigateway/tests.rs",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -3968,7 +4001,19 @@
         "rust/crates/rules/src/apigateway/path.rs",
         "rust/crates/rules/src/apigateway/tests.rs",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -6552,7 +6597,17 @@
         "rust/crates/aws/src/lambda/bridge.rs",
         "rust/crates/aws/src/lambda/invoke.rs",
         "rust/crates/cli/src/server.rs",
-        "rust/crates/rules/src/cfn/custom.rs"
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -8789,7 +8844,15 @@
         "rust/crates/aws/src/apigateway/control/input.rs",
         "rust/crates/aws/src/apigateway/control/tests.rs",
         "rust/crates/aws/src/apigateway/routing.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs"
       ],
       "mutants": [
         {
@@ -8947,7 +9010,17 @@
         "rust/crates/aws/src/cfn/driver.rs",
         "rust/crates/aws/src/cfn/driver/request.rs",
         "rust/crates/aws/src/cfn/driver/settle.rs",
-        "rust/crates/rules/src/cfn/custom.rs"
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -10070,7 +10143,16 @@
         "rust/crates/aws/src/apigateway/store/resources.rs",
         "rust/crates/aws/src/apigateway/store/tests.rs",
         "rust/crates/rules/src/apigateway.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs"
       ],
       "mutants": [
         {
@@ -11144,7 +11226,17 @@
         "rust/crates/aws/src/cfn/driver.rs",
         "rust/crates/aws/src/cfn/driver/request.rs",
         "rust/crates/aws/src/cfn/driver/settle.rs",
-        "rust/crates/rules/src/cfn/custom.rs"
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -19378,7 +19470,13 @@
         "rust/crates/aws/src/apigateway/control/input.rs",
         "rust/crates/aws/src/apigateway/control/tests.rs",
         "rust/crates/aws/src/apigateway/routing.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs"
       ],
       "mutants": [
         {
@@ -22273,7 +22371,13 @@
         "rust/crates/aws/src/apigateway/routing/event.rs",
         "rust/crates/aws/src/apigateway/routing/response.rs",
         "rust/crates/aws/src/apigateway/routing/tests.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs"
       ],
       "mutants": [
         {
@@ -46019,7 +46123,17 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -46265,7 +46379,16 @@
         "rust/crates/aws/src/apigateway/routing/event.rs",
         "rust/crates/aws/src/apigateway/routing/response.rs",
         "rust/crates/aws/src/apigateway/routing/tests.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -63354,7 +63477,15 @@
         "rust/crates/aws/src/apigateway/control/input.rs",
         "rust/crates/aws/src/apigateway/control/tests.rs",
         "rust/crates/aws/src/apigateway/routing.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs"
       ],
       "mutants": [
         {
@@ -64334,7 +64465,15 @@
         "rust/crates/aws/src/apigateway/control/input.rs",
         "rust/crates/aws/src/apigateway/control/tests.rs",
         "rust/crates/aws/src/apigateway/routing.rs",
-        "rust/crates/rules/src/apigateway.rs"
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs"
       ],
       "mutants": [
         {
@@ -81336,7 +81475,17 @@
         "rust/crates/aws/src/lambda/invoke.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/cfn/custom.rs",
-        "rust/crates/rules/src/cfn/declarations.rs"
+        "rust/crates/rules/src/cfn/declarations.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {
@@ -84138,7 +84287,19 @@
         "rust/crates/rules/src/apigateway/path.rs",
         "rust/crates/rules/src/apigateway/tests.rs",
         "rust/crates/rules/src/lib.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/api.rs",
+        "rust/crates/aws/src/cfn/api/compile.rs",
+        "rust/crates/aws/src/cfn/api/fingerprint.rs",
+        "rust/crates/aws/src/cfn/api/native.rs",
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/lambda.rs",
+        "rust/crates/aws/src/lambda/policy.rs",
+        "rust/crates/aws/src/lambda/url.rs"
       ],
       "mutants": [
         {

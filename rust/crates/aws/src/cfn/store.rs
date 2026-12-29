@@ -30,6 +30,8 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             continue;
         }
         match r.kind.as_str() {
+            #[cfg(all(feature = "python", not(target_family = "wasm")))]
+            k if super::api::kind(k) => super::api::permissions(policy, record, r, deleting)?,
             iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
             #[cfg(all(not(target_family = "wasm"), feature = "python"))]
             FUNCTION => {
@@ -101,6 +103,12 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
             continue;
         }
         events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+        if super::api::kind(&r.kind) {
+            super::api::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
         if r.native_iam.is_some() {
             iam::claim(tx, stack, r)?;
             crate::roles::cfn::create(tx, host, &stack.id, &mut stack.resources[index])?;
@@ -212,6 +220,8 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         }
         events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
     }
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    super::api::save(tx, stack)?;
     let document = crate::parameters::wire::encode(stack);
     tx.execute(
         "UPDATE aws_cfn_stacks SET document=? WHERE id=?",
@@ -285,6 +295,8 @@ pub(super) fn remove_native(
     deleting: bool,
 ) -> Result<()> {
     crate::roles::cfn::check(tx, stack, "before-delete")?;
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    super::api::check(tx, stack)?;
     for r in stack.resources.iter().rev() {
         if r.custom.is_some() {
             continue;
@@ -297,6 +309,8 @@ pub(super) fn remove_native(
             ));
         }
         match r.kind.as_str() {
+            #[cfg(all(feature = "python", not(target_family = "wasm")))]
+            k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
             #[cfg(all(not(target_family = "wasm"), feature = "python"))]
@@ -334,6 +348,10 @@ pub(super) fn remove_native(
     }
     crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
+        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+        if super::api::kind(&r.kind) {
+            continue;
+        }
         if r.custom.is_some() || r.native_iam.is_some() {
             continue;
         }

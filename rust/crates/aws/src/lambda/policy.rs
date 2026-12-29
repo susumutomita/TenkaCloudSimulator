@@ -21,14 +21,14 @@ const URL: &str = "lambda:InvokeFunctionUrl";
 pub struct Policy {
     version: String,
     id: String,
-    statement: Vec<Statement>,
+    pub(crate) statement: Vec<Statement>,
 }
 
 type Attributes = BTreeMap<String, String>;
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Statement {
-    sid: String,
+    pub(crate) sid: String,
     effect: String,
     #[serde(
         serialize_with = "write_principal",

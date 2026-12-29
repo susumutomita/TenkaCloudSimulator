@@ -125,3 +125,9 @@ fn serve(
     }
     routing::response(&result.payload, answer.is_some())
 }
+
+/// Go 0044818b, GET /_simulator/v1/capabilities, services.apigateway.
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("apigateway/capabilities.json"))
+        .expect("checked REST capability document")
+}

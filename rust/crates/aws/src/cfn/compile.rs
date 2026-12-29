@@ -109,6 +109,10 @@ fn provision(
         let properties = json(&props);
         let mut native_iam = None;
         let physical = match kind {
+            #[cfg(all(feature = "python", not(target_family = "wasm")))]
+            k if super::api::kind(k) => {
+                super::api::compile(record, key, k, &properties, &mut values.attrs)?
+            }
             iam::ROLE | iam::PROFILE | iam::POLICY => {
                 let (name, marker) =
                     iam_compile::resource(record, key, kind, capability, &properties)?;
@@ -165,7 +169,15 @@ fn provision(
                 ));
             }
         };
-        values.refs.insert(key.clone(), physical.clone());
+        let reference = if kind == "AWS::ApiGateway::Stage" {
+            properties["StageName"]
+                .as_str()
+                .ok_or_else(internal)?
+                .to_owned()
+        } else {
+            physical.clone()
+        };
+        values.refs.insert(key.clone(), reference);
         let resource = Resource {
             logical_id: key.clone(),
             kind: kind.into(),

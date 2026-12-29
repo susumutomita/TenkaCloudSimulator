@@ -1,5 +1,7 @@
 //! Native CloudFormation Query API.
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod api;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod callback;
 mod compile;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
