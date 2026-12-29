@@ -614,7 +614,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {
@@ -696,7 +707,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {
@@ -8918,7 +8940,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {
@@ -48592,7 +48625,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {
@@ -62083,7 +62127,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {
@@ -79938,7 +79993,18 @@
         "rust/crates/rules/src/buckets/attributes.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/versioning.rs",
-        "rust/crates/rules/src/buckets/versions.rs"
+        "rust/crates/rules/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/batch/document.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/copy.rs",
+        "rust/crates/aws/src/buckets/listing/cursor.rs",
+        "rust/crates/aws/src/buckets/listing/response.rs",
+        "rust/crates/aws/src/buckets/listing/tests.rs",
+        "rust/crates/aws/src/buckets/listing.rs",
+        "rust/crates/rules/src/buckets/batch.rs",
+        "rust/crates/rules/src/buckets/copy.rs",
+        "rust/crates/rules/src/buckets/listing.rs"
       ],
       "mutants": [
         {

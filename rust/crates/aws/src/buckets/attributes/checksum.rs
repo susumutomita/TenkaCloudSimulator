@@ -33,7 +33,7 @@ fn crc(data: &[u8], table: &[u64; 256], mask: u64) -> u64 {
     value ^ mask
 }
 
-fn digest(algorithm: Algorithm, data: &[u8]) -> String {
+pub(super) fn digest(algorithm: Algorithm, data: &[u8]) -> String {
     const CASTAGNOLI: [u64; 256] = table(0x82f63b78);
     const NVME: [u64; 256] = table(0x9a6c9329ac4bc9b5);
     match algorithm {

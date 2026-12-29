@@ -76,7 +76,7 @@ fn status(request: &Input) -> Result<&'static str, Failure> {
     rules::status(&value, mfa)
 }
 
-fn exists(tx: &Transaction<'_>, name: &str) -> Result<(), Failure> {
+pub(super) fn exists(tx: &Transaction<'_>, name: &str) -> Result<(), Failure> {
     let bucket = tx
         .query_row("SELECT 1 FROM buckets WHERE name=?", [name], |_| Ok(()))
         .optional()

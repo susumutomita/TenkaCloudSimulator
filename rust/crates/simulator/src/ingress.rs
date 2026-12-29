@@ -382,7 +382,7 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
-                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions"]});
+                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions","ListObjects","ListObjectsV2","DeleteObjects","CopyObject"]});
                         }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
