@@ -2,6 +2,7 @@
 mod input;
 mod selection;
 pub(crate) mod store;
+mod tags;
 mod xml;
 use http::{Request, Response};
 use input::Operation;
@@ -114,7 +115,9 @@ pub fn handle(
             }
             Ok(())
         };
-        check(&action)?;
+        if !matches!(op, Operation::Tags(_)) {
+            check(&action)?;
+        }
         if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
         {
             check("CreateTags")?;
@@ -130,6 +133,10 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Tags(q) => {
+                q.change(&tx, region, &policy)?;
+                success.into()
+            }
             Operation::Create {
                 cidr,
                 tags,

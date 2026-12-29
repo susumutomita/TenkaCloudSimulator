@@ -21467,3 +21467,25 @@ for _stack_vpc in (
             'rust/crates/aws/src/ec2.rs',
             'rust/crates/aws/src/ec2/store.rs',
         })
+
+# Native VPC tag operations share the VPC ownership checks.
+for _vpc_tags in (
+    'AWSServiceRouting',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _vpc_tags in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_vpc_tags].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/tags.rs',
+            'rust/crates/aws/src/ec2/tags/tests.rs',
+        })

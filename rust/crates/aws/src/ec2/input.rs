@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Tags(super::tags::Query),
     Create {
         cidr: String,
         tags: BTreeMap<String, String>,
@@ -160,6 +161,8 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "CreateTags"
+                | "DeleteTags"
                 | "DeleteVpc"
                 | "DescribeVpcAttribute"
                 | "ModifyVpcAttribute"
@@ -169,6 +172,14 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         return Err(unsupported(
             "Only DescribeInstances, DescribeVpcs, DescribeSubnets, DescribeSecurityGroups, DescribeRouteTables, CreateVpc, DeleteVpc, DescribeVpcAttribute, ModifyVpcAttribute, CreateTags, DeleteTags, CreateSubnet, DeleteSubnet, ModifySubnetAttribute, CreateSecurityGroup, DeleteSecurityGroup, CreateNetworkAcl, DescribeNetworkAcls, DeleteNetworkAcl, CreateNetworkAclEntry, ReplaceNetworkAclEntry, DeleteNetworkAclEntry, ReplaceNetworkAclAssociation, CreateRouteTable, DeleteRouteTable, AssociateRouteTable, DisassociateRouteTable, ReplaceRouteTableAssociation, CreateInternetGateway, DescribeInternetGateways, DeleteInternetGateway, AttachInternetGateway, DetachInternetGateway, CreateRoute, ReplaceRoute, DeleteRoute, CopySnapshot, CreateSnapshot, CreateVolume, DeleteSnapshot, DeleteVolume, DescribeSnapshots, DescribeVolumes, ModifyVolume version 2016-11-15 and the operations of services.catalog ec2 are supported.",
         ));
+    }
+    if matches!(action, "CreateTags" | "DeleteTags") {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Tags(super::tags::parse(action, &fields, raw)?),
+        });
     }
     if action == "DescribeVpcs" {
         let q = selection::parse(&fields)?;

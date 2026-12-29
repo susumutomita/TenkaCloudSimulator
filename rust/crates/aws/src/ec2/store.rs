@@ -9,11 +9,12 @@ use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
 mod catalog;
 mod ownership;
-use ownership::{Declarations, default_acl, main_table, verify_main};
+pub(super) use ownership::{Declarations, verify_main};
+use ownership::{default_acl, main_table};
 #[cfg(test)]
 mod tests;
-const NATIVE: &str = "ec2:native";
-const VPC: &str = "AWS::EC2::VPC";
+pub(super) const NATIVE: &str = "ec2:native";
+pub(super) const VPC: &str = "AWS::EC2::VPC";
 const TABLE: &str = "AWS::EC2::RouteTable";
 const PROFILE: &str = "ipv4-default-v1";
 
@@ -70,7 +71,7 @@ pub(crate) struct Network {
     pub public_ip: bool,
     pub route_enabled: bool,
     pub ingress: Option<Vec<Value>>,
-    tags: Option<BTreeMap<String, String>>,
+    pub(super) tags: Option<BTreeMap<String, String>>,
     pub revision: i64,
 }
 #[derive(Debug)]
@@ -91,7 +92,7 @@ impl std::ops::Deref for Resource {
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Failure::internal()) }
 }
-fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
+pub(super) fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
     let row: Option<(String, String, String, i64)> = tx
         .query_row(
             "SELECT document,kind,stack_id,revision

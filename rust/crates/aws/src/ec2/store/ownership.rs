@@ -81,7 +81,7 @@ impl Network {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(BTreeMap<String, Vec<(String, String)>>);
+pub(in crate::ec2) struct Declarations(BTreeMap<String, Vec<(String, String)>>);
 fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     let mut fields = doc
         .as_object()
@@ -93,7 +93,7 @@ fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     Ok(value)
 }
 impl Declarations {
-    pub(super) fn new(tx: &Transaction<'_>, region: &str) -> Result<Self> {
+    pub(in crate::ec2) fn new(tx: &Transaction<'_>, region: &str) -> Result<Self> {
         let mut result = Self::default();
         let mut stmt = tx.prepare(
             "SELECT id,document FROM aws_cfn_stacks WHERE region=? ORDER BY id LIMIT 101",
@@ -201,7 +201,7 @@ fn table_fields(r: &Network) -> Result<()> {
             && r.ingress.as_ref().is_none_or(Vec::is_empty),
     )
 }
-pub(super) fn verify_main(
+pub(in crate::ec2) fn verify_main(
     tx: &Transaction<'_>,
     v: &Network,
     declared: &Declarations,
