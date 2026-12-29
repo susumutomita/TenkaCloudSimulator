@@ -213,6 +213,20 @@ impl<H: Host> Simulator<H> {
             .register(name, Provider::External(Box::new(handler)))
     }
 
+    #[cfg(feature = "aws")]
+    pub fn expire_objects(&self) {
+        self.expire_until(|| false);
+    }
+
+    #[cfg(feature = "aws")]
+    pub fn expire_until(&self, stopping: impl Fn() -> bool) {
+        if tenka_sim_aws::buckets::lifecycle::expire_until(&self._state, &self.host, stopping)
+            .is_err()
+        {
+            self.host.log("S3 lifecycle expiration failed");
+        }
+    }
+
     pub fn handle(&self, request: Request<Vec<u8>>) -> Reply {
         let auth_header = self.access.is_some()
             && matches!(
@@ -382,7 +396,7 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
-                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions","ListObjects","ListObjectsV2","DeleteObjects","CopyObject"]});
+                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions","ListObjects","ListObjectsV2","DeleteObjects","CopyObject","CreateMultipartUpload","UploadPart","CompleteMultipartUpload","AbortMultipartUpload","ListMultipartUploads","ListParts","PutPublicAccessBlock","GetPublicAccessBlock","DeletePublicAccessBlock","GetBucketTagging","PutBucketTagging","DeleteBucketTagging","GetBucketDefaultStorageClass","PutBucketDefaultStorageClass","GetBucketLocation","HeadBucket","GetBucketLifecycleConfiguration","PutBucketLifecycleConfiguration","DeleteBucketLifecycle"]});
                         }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);

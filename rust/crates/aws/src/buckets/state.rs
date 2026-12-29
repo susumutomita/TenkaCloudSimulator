@@ -65,3 +65,18 @@ pub(super) fn delete(tx: &Transaction<'_>, name: &str) -> Result<(), Failure> {
         .map_err(|_| internal())?;
     Ok(())
 }
+
+pub(super) fn region(tx: &Transaction<'_>, bucket: &str) -> Result<String, Failure> {
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+    let row = tx
+        .query_row(
+            "SELECT region,created FROM buckets WHERE name=?",
+            [bucket],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()
+        .map_err(|_| internal())?;
+    let (region, created) = store::bucket(row)?;
+    OffsetDateTime::parse(&created, &Rfc3339).map_err(|_| internal())?;
+    Ok(region)
+}

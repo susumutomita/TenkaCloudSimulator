@@ -2,9 +2,13 @@
 //! Object and configuration subresources are dispatched separately.
 mod attributes;
 mod batch;
+mod config;
 mod copy;
+pub mod lifecycle;
 mod listing;
+mod multipart;
 mod objects;
+mod public_access;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -130,6 +134,12 @@ fn options(h: &HeaderMap, keys: &[String]) -> Result<(), Failure> {
 
 #[derive(Clone, Copy)]
 enum Target<'a> {
+    Multipart(&'a str),
+    Config,
+    PublicAccess,
+    Lifecycle,
+    Head,
+    Location,
     Listing,
     Batch,
     Bucket(Operation),
@@ -146,6 +156,7 @@ struct Call<'a> {
     request: &'a Input,
     params: Vec<(String, String)>,
     decision: Option<Decision>,
+    audit: Option<public_access::Audit>,
 }
 
 impl Call<'_> {
@@ -157,6 +168,7 @@ impl Call<'_> {
             && !value(self.request.headers(), "x-amz-copy-source").is_empty())
         .then(|| copy::source(self.request.headers()))
         .transpose()?;
+        self.audit = public_access::Audit::begin(db, self.name, self.request, &self.params);
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| internal())?;
@@ -169,7 +181,18 @@ impl Call<'_> {
         }
         let (action, resource) = match self.target {
             Target::Batch => unreachable!(),
-            Target::Listing => ("s3:ListBucket", format!("arn:aws:s3:::{}", self.name)),
+            Target::Multipart(key) => rules::multipart_permission(method, self.name, key, &keys),
+            Target::Lifecycle => (
+                rules::lifecycle::permission(method),
+                format!("arn:aws:s3:::{}", self.name),
+            ),
+            Target::Location => (
+                "s3:GetBucketLocation",
+                format!("arn:aws:s3:::{}", self.name),
+            ),
+            Target::Head | Target::Listing => {
+                ("s3:ListBucket", format!("arn:aws:s3:::{}", self.name))
+            }
             Target::Bucket(op) => op.permission(self.name),
             Target::Object(key) => rules::objects::permission(
                 method,
@@ -177,20 +200,21 @@ impl Call<'_> {
                 key,
                 keys.iter().any(|k| k == "versionId"),
             ),
-            Target::Versioning(list) => (
-                if list {
-                    "s3:ListBucketVersions"
-                } else if method == "PUT" {
-                    "s3:PutBucketVersioning"
-                } else {
-                    "s3:GetBucketVersioning"
-                },
+            Target::Config | Target::PublicAccess | Target::Versioning(_) => (
+                rules::configuration_permission(method, &keys),
                 format!("arn:aws:s3:::{}", self.name),
             ),
         };
-        let decision = snapshot.decision(action, &resource);
-        self.decision = Some(decision);
-        rules::authorize(decision, self.principal, action)?;
+        // DeleteObjects is authorized per key. Even when a multipart
+        // selector invalidates the request, no bucket action is evaluated.
+        let mixed_batch = matches!(self.target, Target::Multipart(""))
+            && method == "POST"
+            && keys.iter().any(|k| k == "delete");
+        if !mixed_batch {
+            let decision = snapshot.decision(action, &resource);
+            self.decision = Some(decision);
+            rules::authorize(decision, self.principal, action)?;
+        }
         if let Some(from) = &source {
             let (action, resource) = rules::objects::permission(
                 "GET",
@@ -204,6 +228,89 @@ impl Call<'_> {
         }
         let op = match self.target {
             Target::Batch => unreachable!(),
+            Target::Multipart(key) => {
+                let h = self.request.headers();
+                let headers: Vec<_> = h
+                    .keys()
+                    .map(|k| (k.as_str(), value(h, k.as_str())))
+                    .collect();
+                let class_ok = h.get_all("x-amz-storage-class").iter().count() == 1
+                    && matches!(
+                        value(h, "x-amz-storage-class"),
+                        b"STANDARD" | b"INTELLIGENT_TIERING"
+                    )
+                    && valid_query(self.request.uri().query().unwrap_or_default());
+                rules::multipart_options(
+                    method,
+                    self.name,
+                    key,
+                    &self.params,
+                    &keys,
+                    &headers,
+                    (class_ok, self.utf8),
+                )?;
+                let reply = multipart::handle(
+                    &tx,
+                    host,
+                    self.name,
+                    key,
+                    self.request,
+                    &self.params,
+                    &mut self.extra,
+                )?;
+                tx.commit().map_err(|_| internal())?;
+                return Ok(reply);
+            }
+            Target::Config | Target::PublicAccess => {
+                options(self.request.headers(), &keys)?;
+                let reply = if matches!(self.target, Target::PublicAccess) {
+                    public_access::handle(
+                        &tx,
+                        self.name,
+                        self.request,
+                        &self.params,
+                        self.audit.as_mut(),
+                    )?
+                } else {
+                    config::handle(&tx, self.name, self.request, &self.params)?
+                };
+                tx.commit().map_err(|_| internal())?;
+                return Ok(reply);
+            }
+            Target::Lifecycle => {
+                options(self.request.headers(), &keys)?;
+                let reply = lifecycle::handle(&tx, host, self.name, self.request, &self.params)?;
+                tx.commit().map_err(|_| internal())?;
+                return Ok(reply);
+            }
+            Target::Location | Target::Head => {
+                options(self.request.headers(), &keys)?;
+                let head = matches!(self.target, Target::Head);
+                if head || method != "GET" {
+                    Operation::Create.check(self.name, &keys)?
+                } else {
+                    rules::collection(self.name, &self.params, false)?
+                }
+                let region = state::region(&tx, self.name)?;
+                if head {
+                    return Response::builder()
+                        .header("x-amz-bucket-region", region)
+                        .body(Vec::new())
+                        .map_err(|_| internal());
+                }
+                let text = if region == "us-east-1" {
+                    String::new()
+                } else {
+                    xml::escape(&region)
+                };
+                return Ok(xml::xml(
+                    200,
+                    format!(
+                        "{}<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">{text}</LocationConstraint>",
+                        xml::HEADER
+                    ),
+                ));
+            }
             Target::Listing => {
                 options(self.request.headers(), &keys)?;
                 rules::collection(self.name, &self.params, false)?;
@@ -279,10 +386,9 @@ pub fn handle(
     let rest = path.strip_prefix('/')?;
     let (name, key) = rest.split_once('/').unwrap_or((rest, ""));
     let params = query(request.uri().query().unwrap_or_default());
-    let target = if !name.is_empty() && !key.is_empty() {
-        if params.iter().any(|(k, _)| rules::multipart(k)) {
-            return None;
-        }
+    let target = if !name.is_empty() && params.iter().any(|(k, _)| rules::multipart(k)) {
+        Target::Multipart(key)
+    } else if !name.is_empty() && !key.is_empty() {
         Target::Object(key)
     } else if !name.is_empty()
         && request.method() == "POST"
@@ -295,11 +401,28 @@ pub fn handle(
     {
         Target::Listing
     } else if !name.is_empty()
+        && params.iter().any(|(k, _)| k == "publicAccessBlock")
+        && !params.iter().any(|(k, _)| k == "versioning")
+    {
+        Target::PublicAccess
+    } else if !name.is_empty()
         && params
             .iter()
             .any(|(k, _)| k == "versions" || k == "versioning")
     {
         Target::Versioning(params.iter().any(|(k, _)| k == "versions"))
+    } else if !name.is_empty()
+        && params
+            .iter()
+            .any(|(k, _)| k == "tagging" || k == "default-storage-class")
+    {
+        Target::Config
+    } else if !name.is_empty() && params.iter().any(|(k, _)| k == "lifecycle") {
+        Target::Lifecycle
+    } else if !name.is_empty() && params.iter().any(|(k, _)| k == "location") {
+        Target::Location
+    } else if !name.is_empty() && request.method() == "HEAD" {
+        Target::Head
     } else {
         let op = match (request.method().as_str(), name, key) {
             ("GET", "", "") => Operation::List,
@@ -323,27 +446,42 @@ pub fn handle(
         request,
         params,
         decision: None,
+        audit: None,
     };
     let id = id::random_text(host).map(|s| s[..16].to_owned());
     let mut reply = match &id {
-        Ok(id) => call.execute(db, host).unwrap_or_else(|err| {
-            // The Go reader closes HTTP/1.1 only if XML decoding actually
-            // crossed the cap. Admission failures never read the body.
-            let overflow = err.code == "MalformedXML"
-                && request.body().len()
-                    > if matches!(target, Target::Batch) {
-                        tenka_sim_rules::store::MAX_OBJECT_BYTES
-                    } else {
-                        4096
-                    };
-            let mut reply = xml::error(err, &path, id);
-            if overflow && request.version() == http::Version::HTTP_11 {
-                reply
-                    .headers_mut()
-                    .insert(http::header::CONNECTION, HeaderValue::from_static("close"));
+        Ok(id) => {
+            let result = call.execute(db, host);
+            if let Some(audit) = call.audit.take() {
+                audit.finish(db, host, request, principal, id, result.as_ref().err());
             }
-            reply
-        }),
+            result.unwrap_or_else(|err| {
+                // The Go reader closes HTTP/1.1 only if XML decoding actually
+                // crossed the cap. Admission failures never read the body.
+                let overflow = err.code == "MalformedXML"
+                    && request.body().len()
+                        > if matches!(target, Target::Lifecycle) {
+                            rules::lifecycle::BODY_LIMIT
+                        } else if matches!(target, Target::Config)
+                            && call.params.iter().any(|(k, _)| k == "tagging")
+                        {
+                            rules::config::TAG_LIMIT
+                        } else if matches!(target, Target::Multipart(_)) {
+                            1 << 20
+                        } else if matches!(target, Target::Batch) {
+                            tenka_sim_rules::store::MAX_OBJECT_BYTES
+                        } else {
+                            4096
+                        };
+                let mut reply = xml::error(err, &path, id);
+                if overflow && request.version() == http::Version::HTTP_11 {
+                    reply
+                        .headers_mut()
+                        .insert(http::header::CONNECTION, HeaderValue::from_static("close"));
+                }
+                reply
+            })
+        }
         Err(_) => xml::error(internal(), &path, ""),
     };
     let headers = reply.headers_mut();

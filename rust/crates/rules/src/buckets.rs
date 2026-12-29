@@ -2,9 +2,13 @@
 //! reads the relevant rows under a single write transaction.
 pub mod attributes;
 pub mod batch;
+pub mod config;
 pub mod copy;
+pub mod lifecycle;
 pub mod listing;
+pub mod multipart;
 pub mod objects;
+pub mod public_access;
 pub mod versioning;
 pub mod versions;
 use crate::{aws::REGIONS, policy::Decision, store};
@@ -217,6 +221,17 @@ pub fn request_options(
     }
     let multipart = keys.iter().any(|key| multipart(key));
     for &(name, _) in headers {
+        if (object_method == "CREATE"
+            && (name.starts_with("x-amz-meta-")
+                || matches!(name, "x-amz-checksum-algorithm" | "x-amz-checksum-type")
+                || name == "x-amz-storage-class" && class_ok))
+            || (object_method == "PART" && supported_header(name, false))
+            || (object_method == "COMPLETE"
+                && (matches!(name, "x-amz-mp-object-size" | "x-amz-checksum-type")
+                    || name != "x-amz-sdk-checksum-algorithm" && supported_header(name, false)))
+        {
+            continue;
+        }
         if object_method == "COPY"
             && matches!(
                 name,
@@ -396,6 +411,97 @@ pub fn collection(name: &str, params: &[(String, String)], batch: bool) -> Resul
         ));
     }
     Ok(())
+}
+
+pub fn multipart_permission(
+    method: &str,
+    bucket: &str,
+    key: &str,
+    keys: &[String],
+) -> (&'static str, String) {
+    if key.is_empty() {
+        let action = configuration_permission(method, keys);
+        return (action, format!("arn:aws:s3:::{bucket}"));
+    }
+    let action = match method {
+        "GET" => "s3:ListMultipartUploadParts",
+        "DELETE" => "s3:AbortMultipartUpload",
+        _ => "s3:PutObject",
+    };
+    (action, format!("arn:aws:s3:::{bucket}/{key}"))
+}
+
+pub fn multipart_options(
+    method: &str,
+    bucket: &str,
+    key: &str,
+    params: &[(String, String)],
+    keys: &[String],
+    headers: &[(&str, &[u8])],
+    valid: (bool, bool),
+) -> Result<(), Failure> {
+    let kind = match method {
+        _ if key.is_empty() => "",
+        "POST" if keys.iter().any(|k| k == "uploads") => "CREATE",
+        "POST" if keys.iter().any(|k| k == "uploadId") => "COMPLETE",
+        "PUT" => "PART",
+        _ => "",
+    };
+    let class_ok = valid.0
+        && params
+            .iter()
+            .all(|(k, v)| k == "x-id" || k == "uploads" && v.is_empty());
+    request_options(headers, keys, kind, class_ok)?;
+    if key.is_empty() {
+        if !valid_name(bucket) {
+            return Err(Failure::new(
+                "InvalidBucketName",
+                "Use a DNS-compatible bucket name of 3–63 characters.",
+            ));
+        }
+    } else {
+        objects::validate(method, bucket, key, &[], valid.1, true)?;
+    }
+    Ok(())
+}
+
+pub fn configuration_permission(method: &str, keys: &[String]) -> &'static str {
+    let has = |key: &str| keys.iter().any(|k| k == key);
+    if has("uploads") {
+        "s3:ListBucketMultipartUploads"
+    } else if has("tagging") {
+        if method == "GET" {
+            "s3:GetBucketTagging"
+        } else {
+            "s3:PutBucketTagging"
+        }
+    } else if has("versions") {
+        "s3:ListBucketVersions"
+    } else if has("versioning") {
+        if method == "PUT" {
+            "s3:PutBucketVersioning"
+        } else {
+            "s3:GetBucketVersioning"
+        }
+    } else if has("publicAccessBlock") {
+        public_access::permission(method)
+    } else if has("default-storage-class") {
+        if method == "GET" {
+            "s3:GetBucketDefaultStorageClass"
+        } else {
+            "s3:PutBucketDefaultStorageClass"
+        }
+    } else if has("lifecycle") {
+        lifecycle::permission(method)
+    } else if has("location") {
+        "s3:GetBucketLocation"
+    } else {
+        match method {
+            "PUT" => "s3:CreateBucket",
+            "DELETE" => "s3:DeleteBucket",
+            _ => "s3:ListBucket",
+        }
+    }
 }
 
 #[cfg(test)]

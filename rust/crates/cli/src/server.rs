@@ -128,8 +128,12 @@ async fn dispatch(
         Ok::<_, hyper::Error>(bytes)
     };
     let http11 = parts.version == hyper::Version::HTTP_11;
+    let mut full_input = false;
     let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
-        Ok(Ok(bytes)) => sim.handle(Request::from_parts(parts, bytes)),
+        Ok(Ok(bytes)) => {
+            full_input = bytes.len() == limit;
+            sim.handle(Request::from_parts(parts, bytes))
+        }
         other => {
             let mut reply = Response::default();
             *reply.status_mut() = if other.is_err() {
@@ -140,7 +144,12 @@ async fn dispatch(
             reply
         }
     };
-    if http11 && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE {
+    // An oversized multipart result can come from a small, fully consumed
+    // XML request. Only a capped S3 request needs the connection closed.
+    if http11
+        && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE
+        && (full_input || !response.headers().contains_key("x-amz-request-id"))
+    {
         response.headers_mut().insert(
             hyper::header::CONNECTION,
             hyper::header::HeaderValue::from_static("close"),
@@ -291,13 +300,14 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
-    let (close, _) = tokio::sync::watch::channel(false);
-    loop {
+    let (close, closing) = tokio::sync::watch::channel(false);
+    let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
+    let result = loop {
         tokio::select! {
-            result=&mut stop=>{result?;break}
+            result=&mut stop=>break result,
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
-                let (socket,peer)=socket?;
+                let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let sim=sim.clone();
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
@@ -315,7 +325,7 @@ pub async fn run(opts: Options) -> Result<()> {
                 });
             }
         }
-    }
+    };
     drop(listener);
     close.send_replace(true);
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
@@ -323,11 +333,35 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    let worker_result = lifecycle.await;
     if let Some(profile) = profile {
         profile.close()?;
     }
+    worker_result??;
+    result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+// The first tick is immediate. Wait for each blocking sweep to finish before
+// accepting another tick so that two sweeps can never overlap.
+async fn lifecycle_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(60));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            biased;
+            _ = closing.changed() => return Ok(()),
+            _ = timer.tick() => {
+                let sim = sim.clone();
+                let stop = closing.clone();
+                tokio::task::spawn_blocking(move || sim.expire_until(|| *stop.borrow())).await?;
+            }
+        }
+    }
 }
 
 // TCP service aliases follow the host services file, with IANA defaults for
