@@ -4,7 +4,7 @@ use super::{
     Call, Failure, HeaderMap, Host, Reply, attributes, internal, rules, value, versions, xml,
 };
 use md5::{Digest, Md5};
-use percent_encoding::percent_decode_str;
+use percent_encoding::percent_decode;
 use rules::copy::{self as policy, Source};
 use rusqlite::Transaction;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -16,40 +16,40 @@ fn fields(h: &HeaderMap, key: &str) -> Option<Vec<u8>> {
 
 pub(super) fn source(h: &HeaderMap) -> Result<Source, Failure> {
     let raw = fields(h, "x-amz-copy-source").ok_or_else(policy::invalid)?;
-    let raw = std::str::from_utf8(&raw).map_err(|_| policy::invalid())?;
-    let (path, version) = match raw.strip_prefix('/').unwrap_or(raw).split_once('?') {
-        Some((path, q)) => (path, Some(q)),
-        None => (raw.strip_prefix('/').unwrap_or(raw), None),
-    };
-    let decode = |s: &str| {
-        if s.match_indices('%').any(|(i, _)| {
-            !s.as_bytes()
-                .get(i + 1..i + 3)
-                .is_some_and(|v| v.iter().all(u8::is_ascii_hexdigit))
+    let mut parts = raw
+        .strip_prefix(b"/")
+        .unwrap_or(&raw)
+        .splitn(2, |&b| b == b'?');
+    let decode = |s: &[u8]| -> Result<Vec<u8>, Failure> {
+        if s.iter().enumerate().any(|(i, &c)| {
+            c == b'%'
+                && !s
+                    .get(i + 1..i + 3)
+                    .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
         }) {
             return Err(policy::invalid());
         }
-        percent_decode_str(s)
-            .decode_utf8()
-            .map(|s| s.into_owned())
-            .map_err(|_| policy::invalid())
+        Ok(percent_decode(s).collect())
     };
-    let path = decode(path)?;
-    if path.starts_with("arn:") {
-        return policy::source(&path, None);
-    }
-    policy::source(
-        &path,
-        version
-            .map(|v| {
-                decode(
-                    &v.strip_prefix("versionId=")
-                        .ok_or_else(policy::invalid)?
-                        .replace('+', " "),
-                )
-            })
-            .transpose()?,
-    )
+    let path = decode(parts.next().unwrap_or_default())?;
+    policy::check_path(&path)?;
+    let path = std::str::from_utf8(&path).map_err(|_| policy::invalid())?;
+    let version = parts
+        .next()
+        .map(|v| {
+            let mut raw = v
+                .strip_prefix(b"versionId=")
+                .ok_or_else(policy::invalid)?
+                .to_vec();
+            for b in &mut raw {
+                if *b == b'+' {
+                    *b = b' '
+                }
+            }
+            String::from_utf8(decode(&raw)?).map_err(|_| policy::invalid())
+        })
+        .transpose()?;
+    policy::source(path, version)
 }
 fn conditions(h: &HeaderMap) -> Result<policy::Conditions, Failure> {
     let date = |name: &str| {

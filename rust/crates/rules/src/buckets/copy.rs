@@ -13,12 +13,16 @@ pub fn invalid() -> Failure {
         "Copy Source must mention the source bucket and key: sourcebucket/sourcekey, URL-encoded, with an optional ?versionId=.",
     )
 }
-pub fn source(path: &str, version: Option<String>) -> Result<Source, Failure> {
-    if path.starts_with("arn:") {
+// The service rejects access point ARNs before validating the key or query.
+pub fn check_path(path: &[u8]) -> Result<(), Failure> {
+    if path.starts_with(b"arn:") {
         return Err(Failure::unsupported(
             "Access points are not supported as a copy source.",
         ));
     }
+    Ok(())
+}
+pub fn source(path: &str, version: Option<String>) -> Result<Source, Failure> {
     let (bucket, key) = path
         .strip_prefix('/')
         .unwrap_or(path)
