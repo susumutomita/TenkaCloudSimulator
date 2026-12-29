@@ -666,7 +666,10 @@
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/lambda/bridge.rs"
       ],
       "mutants": [
         {
@@ -749,7 +752,26 @@
         "rust/crates/aws/src/lambda/source/tests.rs",
         "rust/crates/aws/src/lambda/source/wire.rs",
         "rust/crates/aws/src/lambda/store.rs",
-        "rust/crates/aws/src/lambda/store/tests.rs"
+        "rust/crates/aws/src/lambda/store/tests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -853,7 +875,10 @@
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/lambda/bridge.rs"
       ],
       "mutants": [
         {
@@ -2559,7 +2584,16 @@
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
         "rust/crates/rules/src/logs/lambda.rs",
-        "rust/crates/aws/src/lambda/capabilities.json"
+        "rust/crates/aws/src/lambda/capabilities.json",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/rules/src/cfn.rs"
       ],
       "mutants": [
         {
@@ -6337,7 +6371,14 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "limits": "Finite validation witnesses, not real Go constraint evaluation, rational arithmetic, regex, UTF8/byte limits, YAML/JSON parser or graph recursion refinement. Condition equality is an immutable Boolean input; alias/cycle/unknown graphs are abstract witnesses, not evaluated graph nodes. Chosen symbol-link validity is abstract; frozen4177 compiler preparation now has a separately reviewed limited source correspondence, not a full linker/dependency refinement. Unused branch syntax is validated; resource linking is distinct. No SQL, transaction, runtime provisioning, policy grant, output privacy/NoEcho, grader execution, VM or host authority proof. selectedLink witness is an unconditional BaseRole link, independent of the optional map/list arm; NoValue can prune that optional arm while BaseRole linking still fails. Exact compiler4177 correspondence is a bounded plan-admission projection only: outer declaration validation actually precedes parameters, unlike the model phase order. Both-arm raw Ref/GetAtt/Sub validation, active-disabled dependency graph, resource schema allowlists/copies/ordering are separate native obligations, not modeled individually. Resource/output sets represent a pure StackRecord plan, not SQL/resource allocation, rollback, grant, NoEcho/private-output filtering or host grading. File scope covers only these named compile preparation contracts, not every behavior in cloudformation.go."
     },
@@ -6410,7 +6451,26 @@
         "rust/crates/aws/src/lambda/source/tests.rs",
         "rust/crates/aws/src/lambda/source/wire.rs",
         "rust/crates/aws/src/lambda/store.rs",
-        "rust/crates/aws/src/lambda/store/tests.rs"
+        "rust/crates/aws/src/lambda/store/tests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -6680,7 +6740,26 @@
         "rust/crates/aws/src/lambda/source/tests.rs",
         "rust/crates/aws/src/lambda/source/wire.rs",
         "rust/crates/aws/src/lambda/store.rs",
-        "rust/crates/aws/src/lambda/store/tests.rs"
+        "rust/crates/aws/src/lambda/store/tests.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -8773,7 +8852,14 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -9008,7 +9094,14 @@
         "rust/crates/rules/src/cfn/resolve.rs",
         "rust/crates/rules/src/cfn/s3.rs",
         "rust/crates/rules/src/cfn/tests.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -9473,7 +9566,10 @@
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/s3.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/rules/src/cfn/s3.rs"
+        "rust/crates/rules/src/cfn/s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/lambda/bridge.rs"
       ],
       "mutants": [
         {
@@ -10537,7 +10633,16 @@
         "rust/crates/rules/src/roles/trust.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/lambda/capabilities.json"
+        "rust/crates/aws/src/lambda/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn.rs"
       ],
       "mutants": [
         {
@@ -10933,7 +11038,14 @@
         "rust/crates/aws/src/roles/profiles/state.rs",
         "rust/crates/aws/src/roles/store.rs",
         "rust/crates/aws/src/roles/store/managed.rs",
-        "rust/crates/aws/src/roles/store/policies.rs"
+        "rust/crates/aws/src/roles/store/policies.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn/custom.rs"
       ],
       "mutants": [
         {
@@ -22040,7 +22152,16 @@
         "rust/crates/rules/src/roles/trust.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/lambda/capabilities.json"
+        "rust/crates/aws/src/lambda/capabilities.json",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/rules/src/cfn.rs"
       ],
       "mutants": [
         {
@@ -46004,7 +46125,28 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/batch/tests.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/cfn/s3.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/rules/src/cfn/declarations.rs"
       ],
       "mutants": [
         {
@@ -63080,7 +63222,14 @@
         "rust/crates/rules/src/lambda.rs",
         "rust/crates/rules/src/logs/lambda.rs",
         "rust/crates/rules/src/roles/trust.rs",
-        "rust/crates/aws/src/lambda/capabilities.json"
+        "rust/crates/aws/src/lambda/capabilities.json",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs"
       ],
       "mutants": [
         {
@@ -81040,7 +81189,23 @@
         "rust/crates/aws/src/lambda/source/tests.rs",
         "rust/crates/aws/src/lambda/source/wire.rs",
         "rust/crates/aws/src/lambda/store.rs",
-        "rust/crates/aws/src/lambda/store/tests.rs"
+        "rust/crates/aws/src/lambda/store/tests.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/cfn/callback/tests.rs",
+        "rust/crates/aws/src/cfn/custom.rs",
+        "rust/crates/aws/src/cfn/custom_s3.rs",
+        "rust/crates/aws/src/cfn/custom_s3/tests.rs",
+        "rust/crates/aws/src/cfn/driver.rs",
+        "rust/crates/aws/src/cfn/driver/request.rs",
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/cfn/s3.rs",
+        "rust/crates/aws/src/lambda/bridge.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/rules/src/cfn/declarations.rs"
       ],
       "mutants": [
         {

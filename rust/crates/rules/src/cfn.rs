@@ -3,6 +3,7 @@
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 pub mod conditions;
+pub mod custom;
 pub mod declarations;
 mod dependencies;
 pub mod events;

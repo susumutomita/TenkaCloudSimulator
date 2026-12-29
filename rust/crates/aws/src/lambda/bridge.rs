@@ -75,6 +75,7 @@ fn result<T: Serialize>(value: T) -> Reply {
         .into_bytes()
 }
 struct Gateway<'a> {
+    writer: Option<&'a crate::cfn::custom_s3::Request>,
     db: &'a mut Connection,
     host: &'a dyn Host,
     principal: &'a str,
@@ -82,7 +83,13 @@ struct Gateway<'a> {
 }
 impl Gateway<'_> {
     fn request(&self, method: &str, path: &str) -> http::request::Builder {
-        Request::builder()
+        let mut builder = Request::builder();
+        if matches!(method, "POST" | "PUT" | "DELETE")
+            && let Some(writer) = self.writer
+        {
+            builder = builder.extension(writer.clone());
+        }
+        builder
             .method(method)
             .uri(path)
             .header("x-simulator-principal", self.principal)
@@ -164,6 +171,7 @@ fn envelope(data: &[u8]) -> Result<(String, String, String, &RawValue), Reply> {
     Ok((service, op, region, parameters.unwrap_or(RawValue::NULL)))
 }
 
+#[cfg(test)]
 pub(crate) fn exchange(
     db: &mut Connection,
     host: &dyn Host,
@@ -171,6 +179,17 @@ pub(crate) fn exchange(
     region: &str,
     body: &[u8],
     key: Option<&[u8; 32]>,
+) -> Reply {
+    scoped_exchange(db, host, role, region, body, key, None)
+}
+pub(crate) fn scoped_exchange(
+    db: &mut Connection,
+    host: &dyn Host,
+    role: &str,
+    region: &str,
+    body: &[u8],
+    key: Option<&[u8; 32]>,
+    writer: Option<&crate::cfn::custom_s3::Request>,
 ) -> Reply {
     let Some(principal) = role
         .strip_prefix(roles::PREFIX)
@@ -194,6 +213,7 @@ pub(crate) fn exchange(
         return invalid("Parameters must be an object.");
     };
     let mut gateway = Gateway {
+        writer,
         db,
         host,
         principal,

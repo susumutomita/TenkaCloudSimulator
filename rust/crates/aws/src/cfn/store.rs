@@ -24,6 +24,11 @@ pub(super) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Resu
 }
 pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) -> Result<()> {
     for r in &record.resources {
+        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+        if let Some(custom) = &r.custom {
+            authorize(policy, "lambda:InvokeFunction", &custom.function)?;
+            continue;
+        }
         match r.kind.as_str() {
             iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
             #[cfg(all(not(target_family = "wasm"), feature = "python"))]
@@ -92,6 +97,9 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
     events::append(tx, host, stack, None, "CREATE_IN_PROGRESS", "")?;
     for index in 0..stack.resources.len() {
         let r = &stack.resources[index];
+        if r.custom.is_some() {
+            continue;
+        }
         events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
         if r.native_iam.is_some() {
             iam::claim(tx, stack, r)?;
@@ -209,7 +217,9 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         "UPDATE aws_cfn_stacks SET document=? WHERE id=?",
         params![document, stack.id],
     )?;
-    events::finish(tx, host, stack, false)?;
+    if stack.status != "CREATE_IN_PROGRESS" {
+        events::finish(tx, host, stack, false)?;
+    }
     crate::roles::cfn::check(tx, stack, "created")?;
     iam::acknowledge(tx, stack, &document)
 }
@@ -237,6 +247,25 @@ pub(super) fn delete(
     };
     authorize(policy, "cloudformation:DeleteStack", &stack.id)?;
     permissions(policy, stack, true)?;
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    if stack.resources.iter().any(|r| r.custom.is_some()) {
+        let mut record = stack.clone();
+        for (_, name) in form
+            .iter()
+            .filter(|(k, _)| k.starts_with("RetainResources."))
+        {
+            if record.status != "DELETE_FAILED" {
+                return Err(Error::validation(
+                    "RetainResources requires a stack in the DELETE_FAILED state.",
+                ));
+            }
+            let target=record.resources.iter_mut().find(|r|r.logical_id==*name&&r.custom.is_some()).ok_or_else(||Error::validation(format!("RetainResources names {name}, which is not a custom resource of the stack. The simulator can retain only custom resources.")))?;
+            target.retain = true;
+        }
+        events::save_token(tx, stack, token)?;
+        super::driver::begin_delete(tx, host, &mut record)?;
+        return Ok(String::new());
+    }
     if form.keys().any(|k| k.starts_with("RetainResources.")) {
         return Err(Error::validation(
             "RetainResources requires a stack in the DELETE_FAILED state.",
@@ -245,8 +274,21 @@ pub(super) fn delete(
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
+    remove_native(tx, host, stack, true)?;
+    Ok(String::new())
+}
+
+pub(super) fn remove_native(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    stack: &Record,
+    deleting: bool,
+) -> Result<()> {
     crate::roles::cfn::check(tx, stack, "before-delete")?;
     for r in stack.resources.iter().rev() {
+        if r.custom.is_some() {
+            continue;
+        }
         events::append(tx, host, stack, Some(r), "DELETE_IN_PROGRESS", "")?;
         let owned:i64=tx.query_row("SELECT count(*) FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=? AND stack_id=?",params![namespace(stack,r),r.kind,r.physical_id,stack.id],|r|r.get(0))?;
         if owned != 1 {
@@ -280,17 +322,19 @@ pub(super) fn delete(
         "DELETE FROM aws_cfn_ownership WHERE stack_id=?",
         [&stack.id],
     )?;
-    if tx.execute("DELETE FROM aws_cfn_stacks WHERE id=?", [&stack.id])? != 1 {
+    if deleting && tx.execute("DELETE FROM aws_cfn_stacks WHERE id=?", [&stack.id])? != 1 {
         return Err(internal());
     }
-    events::finish(tx, host, stack, true)?;
+    if deleting {
+        events::finish(tx, host, stack, true)?;
+    }
     let remaining:i64=tx.query_row("SELECT (SELECT count(*) FROM aws_cfn_stacks WHERE id=?)+(SELECT count(*) FROM aws_cfn_ownership WHERE stack_id=?)",[&stack.id,&stack.id],|row|row.get(0))?;
-    if remaining != 0 {
+    if remaining != i64::from(!deleting) {
         return Err(internal());
     }
     crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
-        if r.native_iam.is_some() {
+        if r.custom.is_some() || r.native_iam.is_some() {
             continue;
         }
         if r.kind == LOG_GROUP {
@@ -326,5 +370,5 @@ pub(super) fn delete(
             return Err(internal());
         }
     }
-    Ok(String::new())
+    Ok(())
 }

@@ -66,7 +66,7 @@ impl Call<'_> {
                 let mut reply = Response::new(Vec::new());
                 let attrs = meta.finish(h, data, reply.headers_mut())?;
                 let etag = format!("\"{:x}\"", Md5::digest(data));
-                let v = versions::put(
+                let v = versions::put_request(
                     &tx,
                     host,
                     self.name,
@@ -80,6 +80,7 @@ impl Call<'_> {
                         attributes: &attrs,
                         data,
                     },
+                    self.request.extensions().get(),
                 )?;
                 tx.commit().map_err(|_| internal())?;
                 set(reply.headers_mut(), "etag", &v.etag)?;
@@ -106,7 +107,14 @@ impl Call<'_> {
                 self.read(result?, !id.is_empty(), checksum)
             }
             "DELETE" => {
-                let v = versions::delete(&tx, host, self.name, key, id)?;
+                let v = versions::delete_request(
+                    &tx,
+                    host,
+                    self.name,
+                    key,
+                    id,
+                    self.request.extensions().get(),
+                )?;
                 let header = (!v.id.is_empty())
                     .then(|| HeaderValue::from_str(&v.id))
                     .transpose()

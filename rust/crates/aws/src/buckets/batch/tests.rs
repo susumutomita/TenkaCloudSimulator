@@ -199,3 +199,116 @@ fn quota_refusal_rolls_back_only_that_keys_import() {
         .unwrap();
     assert_eq!(saved, "3:0,3:1");
 }
+
+fn stack_request(db: &Connection) -> crate::cfn::custom_s3::Request {
+    db.execute_batch("INSERT INTO aws_cfn_stacks VALUES('us-east-1','Example','stack','{}');
+        INSERT INTO aws_cfn_ownership VALUES('','AWS::S3::Bucket','example','stack');
+        INSERT INTO aws_s3_bucket_generations VALUES('example','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+        INSERT INTO aws_cfn_custom_buckets VALUES('stack','example','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+        INSERT INTO aws_cfn_custom_callbacks VALUES('stack','first','invoke','Create','Example','',123000001,x'00','PENDING',NULL);
+        UPDATE aws_s3_config SET status='Enabled';").unwrap();
+    crate::cfn::custom_s3::Request {
+        stack_id: "stack".into(),
+        logical_id: "Example".into(),
+        invocation_id: "invoke".into(),
+        request_id: "first".into(),
+        request_type: "Create".into(),
+    }
+}
+
+#[test]
+fn custom_delete_refusals_are_per_key_and_markers_belong_to_the_invocation() {
+    let mut db = setup();
+    let host = Fixture::default();
+    let scope = stack_request(&db);
+    let mut send = |r| handle(&mut db, &host, ADMINISTRATOR, "us-east-1", &r).unwrap();
+    let plain = Request::put("/example/foreign")
+        .body(b"external".to_vec())
+        .unwrap();
+    assert_eq!(send(plain).status(), 200);
+    let local = Request::put("/example/owned")
+        .extension(scope.clone())
+        .body(b"local".to_vec())
+        .unwrap();
+    assert_eq!(send(local).status(), 200);
+    let body=b"<Delete><Object><Key>first</Key></Object><Object><Key>foreign</Key></Object><Object><Key>owned</Key></Object></Delete>";
+    let batch = Request::post("/example?delete")
+        .extension(scope.clone())
+        .header(
+            "x-amz-checksum-crc32",
+            STANDARD.encode(crc32fast::hash(body).to_be_bytes()),
+        )
+        .body(body.to_vec())
+        .unwrap();
+    let result = send(batch);
+    assert_eq!(result.status(), 200);
+    let text = std::str::from_utf8(result.body()).unwrap();
+    assert!(text.contains("<Error><Key>foreign</Key><Code>AccessDenied</Code>"));
+    assert_eq!(text.matches("<DeleteMarker>true</DeleteMarker>").count(), 2);
+    let marker: String = db
+        .query_row(
+            "SELECT version FROM aws_s3_versions WHERE key='owned' AND marker=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let count = |db: &Connection| {
+        db.query_row("SELECT count(*) FROM aws_cfn_custom_versions WHERE logical_id='Example' AND request_id='first' AND confirmed=0",[],|r|r.get::<_,i64>(0)).unwrap()
+    };
+    assert_eq!(count(&db), 3);
+    let named = Request::delete(format!("/example/owned?versionId={marker}"))
+        .extension(scope.clone())
+        .body(vec![])
+        .unwrap();
+    let reply = handle(&mut db, &host, ADMINISTRATOR, "us-east-1", &named).unwrap();
+    assert_eq!(reply.status(), 204);
+    assert_eq!(reply.headers()["x-amz-delete-marker"], "true");
+    assert_eq!(count(&db), 2);
+    let delete = Request::delete("/example/owned")
+        .extension(scope)
+        .body(vec![])
+        .unwrap();
+    assert_eq!(
+        handle(&mut db, &host, ADMINISTRATOR, "us-east-1", &delete)
+            .unwrap()
+            .status(),
+        204
+    );
+    assert_eq!(count(&db), 3);
+    assert_eq!(
+        db.query_row("SELECT key FROM objects", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "foreign"
+    );
+}
+
+#[test]
+fn unacknowledged_custom_write_rolls_back_the_object_and_version() {
+    let mut db = setup();
+    let scope = stack_request(&db);
+    db.execute_batch("CREATE TRIGGER skip_claim BEFORE INSERT ON aws_cfn_custom_versions BEGIN SELECT RAISE(IGNORE); END;").unwrap();
+    let upload = Request::put("/example/owned")
+        .extension(scope)
+        .body(b"local".to_vec())
+        .unwrap();
+    assert_eq!(
+        handle(
+            &mut db,
+            &Fixture::default(),
+            ADMINISTRATOR,
+            "us-east-1",
+            &upload
+        )
+        .unwrap()
+        .status(),
+        500
+    );
+    for table in ["objects", "aws_s3_versions", "aws_cfn_custom_versions"] {
+        assert_eq!(
+            db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+}

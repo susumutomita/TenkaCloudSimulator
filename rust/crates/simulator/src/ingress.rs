@@ -43,6 +43,8 @@ pub struct Simulator<H> {
     ssm_key: Option<[u8; 32]>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     lambda: tenka_sim_aws::lambda::Runtime,
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    stack_wake: std::sync::atomic::AtomicBool,
     _state: std::sync::Arc<Mutex<schema::Database>>,
 }
 
@@ -161,6 +163,8 @@ impl<H: Host> Simulator<H> {
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             lambda: Default::default(),
+            #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+            stack_wake: std::sync::atomic::AtomicBool::new(true),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
@@ -195,6 +199,8 @@ impl<H: Host> Simulator<H> {
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             lambda: Default::default(),
+            #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+            stack_wake: std::sync::atomic::AtomicBool::new(true),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
@@ -238,6 +244,40 @@ impl<H: Host> Simulator<H> {
             .is_err()
         {
             self.host.log("S3 lifecycle expiration failed");
+        }
+    }
+
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    pub fn pending_stacks(&self) -> Vec<String> {
+        if !self
+            .stack_wake
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            return Vec::new();
+        }
+        tenka_sim_aws::cfn::driver::pending(&self._state).unwrap_or_else(|_| {
+            self.stack_wake
+                .store(true, std::sync::atomic::Ordering::Release);
+            self.host
+                .log("Could not read pending CloudFormation stacks");
+            Vec::new()
+        })
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    pub fn drive_stack(&self, id: &str, stopping: impl Fn() -> bool) {
+        let context = tenka_sim_aws::lambda::Context {
+            runtime: &self.lambda,
+            state: &self._state,
+            sequence: &self.sequence,
+            host: &self.host,
+            principal: "",
+            bound: false,
+            key: self.ssm_key.as_ref(),
+        };
+        if tenka_sim_aws::cfn::driver::drive(&context, id, stopping).is_err() {
+            self.host.log("Could not advance CloudFormation stack");
+            self.stack_wake
+                .store(true, std::sync::atomic::Ordering::Release);
         }
     }
 
@@ -571,6 +611,19 @@ impl<H: Host> Simulator<H> {
                         })
                         .flatten()
                     {
+                        #[cfg(all(
+                            feature = "aws",
+                            feature = "python",
+                            not(target_family = "wasm")
+                        ))]
+                        if reply
+                            .extensions()
+                            .get::<tenka_sim_aws::cfn::StackChanged>()
+                            .is_some()
+                        {
+                            self.stack_wake
+                                .store(true, std::sync::atomic::Ordering::Release);
+                        }
                         reply
                     } else if request
                         .headers()

@@ -1,6 +1,16 @@
 //! A call may read SSM or S3 while it runs. The request thread handles those
 //! operations under the saved role, never holding a database lock while waiting.
 use super::*;
+use crate::cfn::{
+    callback,
+    driver::{Outcome as Completion, Work},
+};
+struct Background<'a> {
+    work: &'a Work,
+    stopping: &'a dyn Fn() -> bool,
+    started: bool,
+}
+
 use crate::logs::lambda::{Destination, Outcome, Run, deliver};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
@@ -15,7 +25,7 @@ pub struct Runtime {
     process: OnceLock<String>,
 }
 enum Message {
-    Began,
+    Began(mpsc::Sender<()>),
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
 }
 
@@ -29,10 +39,12 @@ fn run(
     f: &Function,
     dest: &Destination,
     event: Vec<u8>,
+    mut background: Option<&mut Background<'_>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
+        background: background.is_some(),
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -42,7 +54,13 @@ fn run(
             ("function_version", "$LATEST".into()),
             ("invoked_function_arn", arn(&f.region, &f.name)),
             ("memory_limit_in_mb", "128".into()),
-            ("aws_request_id", dest.request_id.clone()),
+            (
+                "aws_request_id",
+                background.as_ref().map_or_else(
+                    || dest.request_id.clone(),
+                    |b| b.work.request.reference.invocation_id.clone(),
+                ),
+            ),
             ("log_group_name", dest.group.clone()),
             ("log_stream_name", dest.stream.clone()),
         ]
@@ -52,7 +70,9 @@ fn run(
         timeout: Duration::from_secs(f.timeout.try_into().map_err(|_| Error::internal())?),
         modules: bridge::modules(),
         begin: Some(Box::new(move || {
-            start.send(Message::Began)?;
+            let (ack, wait) = mpsc::channel();
+            start.send(Message::Began(ack))?;
+            wait.recv()?;
             Ok(())
         })),
         exchange: Some(Box::new(move |body, deadline| {
@@ -62,20 +82,70 @@ fn run(
         })),
         ..Default::default()
     };
+    let cancelled = input.cancelled.clone();
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
             .name("lambda-python".into())
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
-        for message in rx {
+        loop {
+            let message = match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if let Some(b) = &background {
+                        let req = &b.work.request;
+                        let stopping=(b.stopping)() || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
+               || ctx.db().is_ok_and(|db|db.query_row("SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",[&req.reference.stack_id,&req.reference.request_id],|r|r.get(0)).unwrap_or(false));
+                        if stopping {
+                            cancelled.store(true, std::sync::atomic::Ordering::Release);
+                        }
+                    }
+                    continue;
+                }
+            };
             match message {
-                Message::Began => began = Some((ctx.host.unix_millis(), ctx.host.elapsed())),
+                Message::Began(ack) => {
+                    if let Some(b) = &mut background {
+                        if (b.stopping)()
+                            || callback::start(
+                                &*ctx.db()?,
+                                ctx.host,
+                                &b.work.request.reference,
+                                b.work.limit,
+                            )
+                            .is_err()
+                        {
+                            continue;
+                        }
+                        b.started = true;
+                    }
+                    began = Some((ctx.host.unix_millis(), ctx.host.elapsed()));
+                    let _ = ack.send(());
+                }
                 Message::Call(body, deadline, reply) => {
                     let mut db = ctx.db()?;
                     if Instant::now() < deadline {
-                        let result =
-                            bridge::exchange(&mut db, ctx.host, &f.role, &f.region, &body, ctx.key);
+                        let custom = if let Some(bg) = &background {
+                            bg.work
+                                .sink
+                                .exchange(&db, ctx.host, &body)
+                                .map_err(|_| Error::internal())?
+                        } else {
+                            None
+                        };
+                        let result = custom.unwrap_or_else(|| {
+                            bridge::scoped_exchange(
+                                &mut db,
+                                ctx.host,
+                                &f.role,
+                                &f.region,
+                                &body,
+                                ctx.key,
+                                background.as_ref().map(|b| &b.work.writer),
+                            )
+                        });
                         let _ = reply.send(result);
                     }
                 }
@@ -174,6 +244,44 @@ impl Context<'_> {
             .ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
+        self.execute_with(f, event, None)
+    }
+    pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
+        let event = std::mem::take(&mut work.event);
+        let mut b = Background {
+            work: &work,
+            started: false,
+            stopping,
+        };
+        let result = self.execute_with(&work.function, event, Some(&mut b));
+        let reason = match result {
+            _ if !b.started => "The simulator could not start the function.".into(),
+            Ok(e) if e.stopped == Some(Termination::Deadline) => {
+                "The function ended at its time limit without an answer.".into()
+            }
+            Err(_) => "The function stopped without an answer.".into(),
+            Ok(e) if e.stopped.is_some() => "The function stopped without an answer.".into(),
+            Ok(e) if e.function_error => {
+                let payload: Value = serde_json::from_slice(&e.payload).unwrap_or_default();
+                format!(
+                    "The function failed without an answer: {}.",
+                    payload["errorType"].as_str().unwrap_or_default()
+                )
+            }
+            Ok(_) => "The function returned without an answer to its ResponseURL.".into(),
+        };
+        Completion {
+            started: b.started,
+            reason,
+            interrupted: false,
+        }
+    }
+    fn execute_with(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        background: Option<&mut Background<'_>>,
+    ) -> Result<Execution> {
         let runtime = self.runtime;
         let runner = self.runner()?;
         if runtime.process.get().is_none() {
@@ -190,6 +298,6 @@ impl Context<'_> {
             &f.log_group,
         )
         .map_err(|_| Error::internal())?;
-        run(self, runner, f, &dest, event)
+        run(self, runner, f, &dest, event, background)
     }
 }

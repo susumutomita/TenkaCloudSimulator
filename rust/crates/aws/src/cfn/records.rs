@@ -72,7 +72,7 @@ pub(crate) struct Resource {
     )]
     pub state_parts: Strings,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom: Option<Value>,
+    pub custom: Option<Custom>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub launch: String,
 }
@@ -107,7 +107,7 @@ pub(crate) struct Record {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub status_reason: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub deferred: Option<Value>,
+    pub deferred: Option<Deferred>,
 }
 
 pub(super) fn internal() -> Error {
@@ -227,4 +227,36 @@ pub(super) fn describe(
     }
     out.push_str("</Stacks>");
     Ok(out)
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub(crate) struct Custom {
+    pub declared: Value,
+    pub function: String,
+    pub timeout: u64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<Pending>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub attributes: Strings,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_echo: bool,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Pending {
+    #[serde(rename = "StackID")]
+    pub stack_id: String,
+    #[serde(rename = "RequestID")]
+    pub request_id: String,
+    #[serde(rename = "InvocationID")]
+    pub invocation_id: String,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub(crate) struct Deferred {
+    pub known: Strings,
+    pub outputs: BTreeMap<String, Value>,
+    pub left: usize,
 }

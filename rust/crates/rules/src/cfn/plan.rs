@@ -57,6 +57,7 @@ impl Plan {
             resources.insert(key.clone(), Value::Object(copy));
         }
         let order = resource_order(&resources)?;
+        super::custom::check(&resources)?;
         Ok(Self {
             enabled,
             conditions,
@@ -67,6 +68,21 @@ impl Plan {
 
     pub fn outputs(&self, raw: &Object, resolver: &mut Values) -> Result<Strings> {
         let mut results = Strings::new();
+        self.for_outputs(raw, resolver, |key, projected, resolver| {
+            let Value::String(value) = resolver.resolve(projected)? else {
+                return Err("Outputs must resolve to strings.".into());
+            };
+            results.insert(key.into(), value);
+            Ok(())
+        })?;
+        Ok(results)
+    }
+    pub fn for_outputs(
+        &self,
+        raw: &Object,
+        resolver: &mut Values,
+        mut consume: impl FnMut(&str, &Value, &mut Values) -> Result<()>,
+    ) -> Result<()> {
         for (key, item) in raw {
             let output = item.object().ok_or("Output must be an object.")?;
             let v = output.get("Value").ok_or("Output requires Value.")?;
@@ -95,13 +111,10 @@ impl Plan {
                     &self.enabled,
                     true,
                 )?;
-                let Value::String(value) = resolver.resolve(&projected)? else {
-                    return Err("Outputs must resolve to strings.".into());
-                };
-                results.insert(key.clone(), value);
+                consume(key, &projected, resolver)?;
             }
         }
-        Ok(results)
+        Ok(())
     }
 }
 

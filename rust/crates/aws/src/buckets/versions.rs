@@ -1,6 +1,7 @@
 //! Native S3 object history and its shared current-object view. The caller
 //! commits the request transaction only after all operations have succeeded.
 use super::{Failure, Host, attributes, internal};
+use crate::cfn::custom_s3;
 use rusqlite::{OptionalExtension, Transaction, params, types::ValueRef};
 use tenka_sim_core::{clock, id};
 use tenka_sim_rules::{
@@ -36,7 +37,7 @@ pub struct Version {
     pub data: Vec<u8>,
 }
 
-fn mode(tx: &Transaction<'_>, bucket: &str) -> Result<Mode, Failure> {
+pub(crate) fn mode(tx: &Transaction<'_>, bucket: &str) -> Result<Mode, Failure> {
     let sql = "SELECT coalesce(c.status,'') FROM buckets b
         LEFT JOIN aws_s3_config c ON c.bucket=b.name WHERE b.name=?";
     let status: Option<String> = tx
@@ -46,7 +47,7 @@ fn mode(tx: &Transaction<'_>, bucket: &str) -> Result<Mode, Failure> {
     Ok(Mode::from_status(&store::bucket(status)?))
 }
 
-fn import(tx: &Transaction<'_>, bucket: &str, key: &str) -> Result<(), Failure> {
+pub(crate) fn import(tx: &Transaction<'_>, bucket: &str, key: &str) -> Result<(), Failure> {
     let expected = tx
         .query_row(
             "SELECT count(*) FROM objects o WHERE bucket=? AND key=? AND NOT EXISTS
@@ -204,7 +205,21 @@ pub fn put(
     key: &str,
     write: Write<'_>,
 ) -> Result<Version, Failure> {
+    put_request(tx, host, bucket, key, write, None)
+}
+
+// The bridge attaches this extension to direct SDK calls only. S3 copies,
+// multipart completion, and ordinary object writes do not acquire claims.
+pub(super) fn put_request(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    bucket: &str,
+    key: &str,
+    write: Write<'_>,
+    request: Option<&custom_s3::Request>,
+) -> Result<Version, Failure> {
     rules::size(write.content_type.len(), write.data.len())?;
+    let writer = custom_s3::writer(tx, host, request, bucket, key, "", false)?;
     let mode = mode(tx, bucket)?;
     let class = storage_class(tx, bucket, write.class)?;
     import(tx, bucket, key)?;
@@ -236,7 +251,7 @@ pub fn put(
         .map_err(|_| internal())?;
     rules::written(n)?;
     refresh(tx, bucket, key)?;
-    Ok(Version {
+    let version = Version {
         id: mode.visible_id("", &id).into(),
         content_type: write.content_type.into(),
         etag: write.etag.into(),
@@ -245,7 +260,9 @@ pub fn put(
         attributes: write.attributes.into(),
         data: write.data.to_vec(),
         marker: false,
-    })
+    };
+    custom_s3::claim(tx, writer, bucket, key, &version)?;
+    Ok(version)
 }
 
 pub fn delete(
@@ -255,7 +272,21 @@ pub fn delete(
     key: &str,
     id: &str,
 ) -> Result<Version, Failure> {
+    delete_request(tx, host, bucket, key, id, None)
+}
+
+// The caller owns the transaction, or the current per-key savepoint for
+// DeleteObjects. A named delete may return a marker it just removed.
+pub(super) fn delete_request(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    bucket: &str,
+    key: &str,
+    id: &str,
+    request: Option<&custom_s3::Request>,
+) -> Result<Version, Failure> {
     let mode = mode(tx, bucket)?;
+    let writer = custom_s3::writer(tx, host, request, bucket, key, id, true)?;
     import(tx, bucket, key)?;
     let mut v = Version {
         id: id.into(),
@@ -305,5 +336,8 @@ pub fn delete(
         }
     }
     refresh(tx, bucket, key)?;
+    if id.is_empty() && v.marker {
+        custom_s3::claim(tx, writer, bucket, key, &v)?;
+    }
     Ok(v)
 }

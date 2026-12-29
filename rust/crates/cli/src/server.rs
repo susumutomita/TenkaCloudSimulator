@@ -356,6 +356,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
     let (close, closing) = tokio::sync::watch::channel(false);
+    let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -392,6 +393,7 @@ pub async fn run(opts: Options) -> Result<()> {
     if let Some(profile) = profile {
         profile.close()?;
     }
+    stacks.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
@@ -488,6 +490,38 @@ fn tcp_service_names_and_bounds() {
     for port in ["65536", "-1", "unknown-simulator-service"] {
         assert!(tcp_port(port).is_err());
     }
+}
+
+// A simulator owns its workers. Resume incomplete generations on startup,
+// then scan only after an accepted create/delete or a failed checkpoint.
+async fn stack_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_millis(100));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut active = std::collections::BTreeSet::<String>::new();
+    let mut jobs = JoinSet::<String>::new();
+    loop {
+        tokio::select! {
+        biased;
+        _=closing.changed()=>break,
+        Some(done)=jobs.join_next(),if !jobs.is_empty()=>{active.remove(&done?);}
+        _=timer.tick()=>{
+        for id in sim.pending_stacks(){
+        if active.insert(id.clone()){
+        let team=sim.clone();
+        let stop=closing.clone();
+        jobs.spawn_blocking(move||{team.drive_stack(&id,||*stop.borrow());id});
+        }
+        }
+        }
+        }
+    }
+    while let Some(done) = jobs.join_next().await {
+        done?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
