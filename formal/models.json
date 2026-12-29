@@ -8225,7 +8225,17 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/repair.rs",
         "rust/crates/cli/src/repair/files.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs"
       ],
       "mutants": [
         {
@@ -19051,7 +19061,19 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/aws/src/cfn/vpc.rs",
         "rust/crates/aws/src/ec2.rs",
-        "rust/crates/aws/src/ec2/store.rs"
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "properties": [
         "TypeOK",
@@ -19940,7 +19962,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -22350,7 +22381,16 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/tags.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -23486,7 +23526,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -27965,7 +28014,16 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/repair.rs",
         "rust/crates/cli/src/repair/files.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -32150,7 +32208,16 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/repair.rs",
         "rust/crates/cli/src/repair/files.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -65618,7 +65685,16 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/capabilities.json",
-        "rust/crates/aws/src/ec2/instances.rs"
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -87811,7 +87887,20 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/rules/src/cfn.rs",
         "rust/crates/rules/src/cfn/plan.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {
@@ -87938,7 +88027,20 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/security.rs",
+        "rust/crates/aws/src/ec2/security/rules.rs",
+        "rust/crates/aws/src/ec2/security/rules/change.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/catalog.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/stack.rs",
+        "rust/crates/aws/src/ec2/security/rules/change/tests.rs",
+        "rust/crates/aws/src/ec2/security/rules/input.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/form.rs",
+        "rust/crates/aws/src/ec2/security/rules/input/tests.rs",
+        "internal/aws/catalog/models/ec2.json"
       ],
       "mutants": [
         {

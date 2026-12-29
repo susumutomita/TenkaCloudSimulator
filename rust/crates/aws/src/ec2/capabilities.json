@@ -42,6 +42,8 @@
     "native security groups",
     "native network ACLs"
   ],
+  "detachedSecurityGroupRuleProfile": "all-protocols-and-sources",
+  "detachedSecurityGroupRulesPerDirection": 60,
   "filters": true,
   "instances": "read-only CloudFormation-owned discovery",
   "internetGatewayLifecycle": [

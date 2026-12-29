@@ -21815,3 +21815,33 @@ for _repair_model in (
             'rust/crates/cli/src/repair/files.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# EC2 rule changes.
+for _rule_mutation in (
+    'AWSServiceRouting',
+    'CanonicalVMComposition',
+    'CatalogResourceLifecycle',
+    'CloudShellEnvironment',
+    'EC2DetachedSecurityGroupRules',
+    'EC2NativeVPCChildren',
+    'EC2SecurityGroupRead',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+    'StackIngressRevocation',
+):
+    if _rule_mutation in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_rule_mutation].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/capabilities.json',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/security.rs',
+            'rust/crates/aws/src/ec2/security/rules.rs',
+            'rust/crates/aws/src/ec2/security/rules/change.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/catalog.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/stack.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/tests.rs',
+            'rust/crates/aws/src/ec2/security/rules/input.rs',
+            'rust/crates/aws/src/ec2/security/rules/input/form.rs',
+            'rust/crates/aws/src/ec2/security/rules/input/tests.rs',
+            'internal/aws/catalog/models/ec2.json',
+        })

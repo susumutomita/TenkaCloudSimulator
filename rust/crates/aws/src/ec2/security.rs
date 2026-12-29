@@ -4,6 +4,7 @@
 mod catalog;
 mod discovery;
 mod query;
+pub(super) mod rules;
 mod storage;
 #[cfg(test)]
 mod tests;

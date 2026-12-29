@@ -4,6 +4,7 @@ pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be r
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
     Instances,
+    Rules(super::security::rules::Fields),
     Acl(Box<super::acl::Query>),
     Security(super::security::Query),
     Association(super::routes::association::Mutation),
@@ -170,6 +171,22 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             .map_or("", |v| v[0].as_str())
     };
     let action = one("Action");
+    if one("Version") == "2016-11-15"
+        && matches!(
+            action,
+            "AuthorizeSecurityGroupIngress"
+                | "AuthorizeSecurityGroupEgress"
+                | "RevokeSecurityGroupIngress"
+                | "RevokeSecurityGroupEgress"
+        )
+    {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Rules(super::security::rules::fields(raw)),
+        });
+    }
     if one("Version") != "2016-11-15"
         || !matches!(
             action,

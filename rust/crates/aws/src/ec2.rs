@@ -152,7 +152,8 @@ pub fn handle(
             q.authorize(region, &policy)?;
         } else if !matches!(
             op,
-            Operation::Tags(_)
+            Operation::Rules(_)
+                | Operation::Tags(_)
                 | Operation::Security(_)
                 | Operation::Acl(_)
                 | Operation::Gateway(_)
@@ -176,6 +177,17 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Rules(fields) => {
+                return security::rules::handle(
+                    tx,
+                    host,
+                    region,
+                    &policy,
+                    &action,
+                    &fields,
+                    session.map_or("", |s| s.user_id()),
+                );
+            }
             Operation::Instances => instances::list(&tx, region, only).map_err(|_| Failure {
                 message:
                     "Local discovery state is inconsistent or exceeds the 1000-resource bound."
@@ -269,14 +281,14 @@ pub fn handle(
         };
         tx.commit()?;
         let seq = sequence.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-        Ok(format!(
+        Ok(Response::builder().header("content-type","text/xml").body(format!(
             r#"<{action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>ec2-local-{seq:016x}</requestId>{body}</{action}Response>"#
-        ))
+        ).into_bytes()).expect("static EC2 response headers"))
     })();
     let too_large =
         matches!(&result, Err(f) if f.code=="InvalidRequest" && f.message==input::BODY_ERROR);
     let (status, body) = match result {
-        Ok(body) => (200, body),
+        Ok(response) => return response,
         Err(f) => (
             f.status,
             format!(
