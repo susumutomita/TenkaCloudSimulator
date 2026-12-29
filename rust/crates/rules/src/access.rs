@@ -75,6 +75,33 @@ pub struct Admission<'a> {
     pub cross_site: bool,
 }
 
+/// Development mode runs only the inner server's origin and site checks.
+/// A present but malformed origin is distinct from an omitted header.
+pub enum Origin<'a> {
+    Missing,
+    Invalid,
+    Parsed { scheme: &'a str, authority: &'a str },
+}
+
+pub fn admit_development(
+    host: &str,
+    origin: Origin<'_>,
+    cross_site: bool,
+) -> Result<(), &'static str> {
+    match origin {
+        Origin::Missing => {}
+        Origin::Parsed {
+            scheme: "http" | "https",
+            authority,
+        } if authority == host => {}
+        _ => return Err("Cross-origin requests are not allowed"),
+    }
+    if cross_site {
+        return Err("Cross-site requests are not allowed");
+    }
+    Ok(())
+}
+
 pub fn admit(r: &Admission<'_>) -> Result<(), Rejection> {
     if r.userinfo
         || (r.hostname != "localhost"
