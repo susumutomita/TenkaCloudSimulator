@@ -88,6 +88,11 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
   参加者がコードで入るコンソールへのサインインは、[コードを発行したセッションが終わるまで](docs/console-sessions.md)続きます。
 - **CloudShell：** [ブラウザーで使うシェル](docs/cloudshell.md)。AWS CLI が、参加者のロールでサインイン済みです。
   仮想マシンの中で動くので、Battle ランタイムが必要です。
+- **Amazon ECR** はコンテナイメージを Simulator に保存します。`AWS::ECR::Repository` を作り、
+  [作り直した Battle バンドル](test/battle/README.md)で起動した仮想マシンの Docker から `RepositoryUri` を使います。
+  [サインイン、送信、一覧表示、取得](docs/design/0001-go-standalone.md#amazon-ecr)にはインスタンスロールの権限が必要です。
+  パスワードは発行したリージョンで 12 時間有効です。保存上限は全リポジトリ合計で、状態ファイルを使うと 4 GiB、メモリーだけなら 512 MiB です。
+  イメージが残っていてもスタックと一緒に削除するには、`EmptyOnDelete` を `true` にします。
 - **Session Manager：** コンソールか、`aws ssm start-session` と AWS のプラグインで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
   `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、

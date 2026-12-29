@@ -781,6 +781,33 @@ CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetPa
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
 
 
+### Amazon ECR
+
+CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
+
+[Battle バンドル](../../test/battle/README.md)を新しい `offline_web.py` で作り直し、AWS CLI と Docker が使える仮想マシンを起動する。次の例では東京リージョンに `team/app` を作っておき、仮想マシン内にある `app:v1` を送る。`uri` はスタックから取得した `RepositoryUri` に合わせる。
+
+```sh
+uri=000000000000.dkr.ecr.ap-northeast-1.amazonaws.com/team/app
+aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "${uri%%/*}"
+docker tag app:v1 "$uri:v1"
+docker push "$uri:v1"
+aws ecr describe-images --region ap-northeast-1 --repository-name team/app
+docker pull "$uri:v1"
+```
+
+インスタンスロールには `ecr:GetAuthorizationToken` を `*` に対して許可する。レジストリは操作ごとに対象リポジトリの ARN と、発行元ロールの現在の権限を照合する。
+
+| 操作 | リポジトリに対して許可するアクション |
+|---|---|
+| 送信 | `ecr:BatchCheckLayerAvailability`、`ecr:InitiateLayerUpload`、`ecr:UploadLayerPart`、`ecr:CompleteLayerUpload`、`ecr:PutImage` |
+| 取得 | `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer` |
+| 一覧・詳細・削除 | 呼び出す API に応じて `ecr:ListImages`、`ecr:DescribeImages`、`ecr:BatchDeleteImage` |
+
+仮想マシンのプロキシは `<アカウント>.dkr.ecr.<リージョン>.amazonaws.com` への要求を `169.254.169.254` の Simulator に流す。起動の録画中は AWS への呼び出しを記録して 403 を返す。パスワードは発行したリージョンで 12 時間有効で、ロールの削除や Simulator の再起動で使えなくなる。仮想マシンから管理者のパスワードは使えない。
+
+Docker と OCI のレイヤーは分割して SQLite に書き、受信した全体の SHA-256 が指定されたダイジェストと一致したらリポジトリに紐付ける。マニフェストも受信したバイト列からダイジェストを計算する。同じレイヤーや同じマニフェストはリポジトリをまたいで共有する。転送中のデータを含む合計が Simulator ごとに 4 GiB（状態ファイルがなければ 512 MiB）を超える書き込みは拒否する。レイヤーの転送とマニフェストの登録には Docker のレジストリ API を使う。SDK のレイヤー操作と `PutImage`、イメージのスキャンや実行には対応しない。
+
 ### AWS 署名サービス別の接続先
 
 [サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。既定ではローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
