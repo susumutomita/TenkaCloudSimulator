@@ -22783,5 +22783,6 @@ for _scope in (
             'rust/crates/aws/src/ec2/network/actor.rs',
             'rust/crates/aws/src/ec2/network/database.rs',
             'rust/crates/aws/src/ec2/network/tests.rs',
+            'rust/crates/aws/src/ec2/network/topology.jsonl',
             'rust/crates/aws/src/ec2/store.rs',
         })

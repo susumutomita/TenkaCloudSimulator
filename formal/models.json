@@ -20236,7 +20236,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "properties": [
         "TypeOK",
@@ -25115,7 +25116,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -29101,7 +29103,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -33310,7 +33313,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -33648,7 +33652,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -34207,7 +34212,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -34539,7 +34545,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -35122,7 +35129,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -35356,7 +35364,8 @@
         "rust/crates/aws/src/ec2/network.rs",
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
-        "rust/crates/aws/src/ec2/network/tests.rs"
+        "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl"
       ],
       "mutants": [
         {
@@ -90060,6 +90069,7 @@
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
         "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl",
         "rust/crates/aws/src/ec2/store.rs"
       ],
       "mutants": [
@@ -90218,6 +90228,7 @@
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
         "rust/crates/aws/src/ec2/network/tests.rs",
+        "rust/crates/aws/src/ec2/network/topology.jsonl",
         "rust/crates/aws/src/ec2/store.rs"
       ],
       "mutants": [
