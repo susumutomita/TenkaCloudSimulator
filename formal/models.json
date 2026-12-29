@@ -574,6 +574,7 @@
         "rust/crates/core/src/lib.rs",
         "rust/crates/simulator/src/native.rs",
         "rust/crates/core/src/store.rs",
+        "rust/check-rules.py",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/store.rs",
         "rust/crates/core/src/policy.rs",
@@ -32561,6 +32562,7 @@
         "rust/crates/core/src/lib.rs",
         "rust/crates/simulator/src/native.rs",
         "rust/crates/core/src/store.rs",
+        "rust/check-rules.py",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/store.rs"
       ],
@@ -46216,6 +46218,7 @@
         "test/e2e/catalog_fixtures/discovery.json",
         "test/e2e/migration_hub.py",
         "rust/crates/core/src/store.rs",
+        "rust/check-rules.py",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/store.rs",
         "rust/crates/core/src/schema/aws.rs"

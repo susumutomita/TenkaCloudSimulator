@@ -17408,6 +17408,7 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
     }):
         _scope.update({
             'rust/crates/core/src/store.rs',
+            'rust/check-rules.py',
             'rust/crates/rules/src/lib.rs',
             'rust/crates/rules/src/store.rs',
         })
