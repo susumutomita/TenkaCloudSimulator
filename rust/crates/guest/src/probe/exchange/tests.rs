@@ -143,6 +143,8 @@ async fn rejects_unconfirmed_or_pending_teardown() {
         Err(Error::Deadline)
     );
     assert!(m.entered.is_cancelled());
+    // Join the delayed close before another scenario can consume the shared slots.
+    drop(SLOTS.acquire_many(8).await.unwrap());
     assert!(!m.accepted.load(SeqCst));
 }
 #[tokio::test(start_paused = true)]

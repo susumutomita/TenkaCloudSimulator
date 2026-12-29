@@ -18505,7 +18505,19 @@
         "rust/crates/guest/src/probe/outcome.rs",
         "rust/crates/guest/src/probe/outcome/tests.rs",
         "rust/crates/guest/src/probe/passive.rs",
-        "rust/crates/guest/src/probe/passive/tests.rs"
+        "rust/crates/guest/src/probe/passive/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/qga.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18887,7 +18899,21 @@
       "model": "formal/OwnedProbeAttachmentLifecycle.tla",
       "config": "formal/OwnedProbeAttachmentLifecycle.cfg",
       "source_scope": [
-        "internal/workload/guesttcp/owned_probe_attachment.go"
+        "internal/workload/guesttcp/owned_probe_attachment.go",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/qga.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs"
       ],
       "bounds": "One preissued owner and immutable descriptor, two attachment attempts, one constructor, independent pending/ok/error owner and transport joins. Exhaustive finite safety abstraction.",
       "properties": [
@@ -19105,7 +19131,21 @@
         "rust/crates/guest/src/net/sessions.rs",
         "rust/crates/guest/src/net/sessions/delivery.rs",
         "rust/crates/guest/src/net/sessions/state.rs",
-        "rust/crates/guest/src/net/sessions/tests.rs"
+        "rust/crates/guest/src/net/sessions/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/qga.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs"
       ],
       "bounds": "Canonical reply plus14single-field corruptions, immutable original/caller mutation; explicit normalized probe/passive tuples including source port boundaries; five frame classes, three directions and independent opt-in/presence/readiness booleans.",
       "properties": [
@@ -20117,7 +20157,19 @@
         "rust/crates/guest/src/battle/capabilities/tests.rs",
         "rust/crates/guest/src/battle/instance.rs",
         "rust/crates/guest/src/battle/instance/properties.rs",
-        "rust/crates/guest/src/battle/instance/tests.rs"
+        "rust/crates/guest/src/battle/instance/tests.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -89873,7 +89925,19 @@
         "rust/crates/guest/src/probe/outcome.rs",
         "rust/crates/guest/src/probe/outcome/tests.rs",
         "rust/crates/guest/src/probe/passive.rs",
-        "rust/crates/guest/src/probe/passive/tests.rs"
+        "rust/crates/guest/src/probe/passive/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/qga.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs"
       ],
       "mutants": [
         {

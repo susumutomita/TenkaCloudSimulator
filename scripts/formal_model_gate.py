@@ -22673,3 +22673,29 @@ for _scope in (
             'rust/crates/guest/src/battle/instance/properties.rs',
             'rust/crates/guest/src/battle/instance/tests.rs',
         })
+
+# Private EC2 NIC and QGA readiness
+for _scope in (
+    'CanonicalVMComposition',
+    'OwnedProbeAttachmentLifecycle',
+    'OwnedProbeDispatchPolicy',
+    'OwnedProbeSessionLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/battle/instance.rs',
+            'rust/crates/guest/src/battle/instance/nic.rs',
+            'rust/crates/guest/src/battle/instance/nic/tests.rs',
+            'rust/crates/guest/src/probe.rs',
+            'rust/crates/guest/src/probe/attachment.rs',
+            'rust/crates/guest/src/probe/attachment/dial.rs',
+            'rust/crates/guest/src/probe/attachment/tests.rs',
+            'rust/crates/guest/src/probe/exchange/tests.rs',
+            'rust/crates/guest/src/probe/owned.rs',
+            'rust/crates/guest/src/probe/owned/tests.rs',
+            'rust/crates/guest/src/probe/owned/transaction.rs',
+            'rust/crates/guest/src/qga.rs',
+            'rust/crates/guest/src/qga/readiness.rs',
+            'rust/crates/guest/src/qga/readiness/tests.rs',
+        })

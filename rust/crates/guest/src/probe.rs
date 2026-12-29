@@ -1,11 +1,13 @@
 //! In-process HTTP observation capability. Commands carry no network
 //! coordinates; only the trusted scope selects the retained operation.
+pub mod attachment;
 pub mod command;
 pub mod exchange;
 pub mod header;
 pub mod observer;
 pub mod operation;
 pub mod outcome;
+pub mod owned;
 pub mod passive;
 pub mod scope;
 pub mod wire;
@@ -34,6 +36,7 @@ pub enum Error {
     DrainPending,
     DrainUncertain,
     OwnedSession,
+    SessionCapacity,
     HttpResponse,
     Io,
 }
@@ -52,6 +55,7 @@ impl std::fmt::Display for Error {
             Self::DrainPending => "private transport drain pending",
             Self::DrainUncertain => "private transport stream closure unconfirmed",
             Self::OwnedSession => "owned probe session unavailable or authority uncertain",
+            Self::SessionCapacity => "private TCP session capacity exhausted",
             Self::HttpResponse => "unsupported private HTTP response",
             Self::Io => "private TCP stream failure",
         })

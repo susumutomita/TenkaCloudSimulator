@@ -1,5 +1,7 @@
 //! Compile resolved CloudFormation properties without touching the VM or DB.
 //! Only a trusted runtime can bind the resulting plan to a pinned image set.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod nic;
 mod properties;
 #[cfg(test)]
 mod tests;
