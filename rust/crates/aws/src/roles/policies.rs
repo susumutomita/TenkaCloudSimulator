@@ -1,6 +1,9 @@
 //! IAM Query adapter for managed policy operations.
 use super::{Params, Result, Role, caller, failure, get, rules, store::policies as store, xml};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    Engine, alphabet,
+    engine::general_purpose::{GeneralPurpose, NO_PAD, URL_SAFE_NO_PAD},
+};
 use rules::policies::{self, Marker};
 use rusqlite::{Connection, TransactionBehavior};
 use tenka_sim_core::{Host, policy::Decision};
@@ -48,14 +51,19 @@ fn resume(raw: &str, expected: Marker) -> Result<Marker> {
     if raw.len() > policies::MAX_MARKER {
         return Err(policies::invalid_marker().into());
     }
-    let bytes = URL_SAFE_NO_PAD
-        .decode(raw)
-        .map_err(|_| policies::invalid_marker())?;
+    // Go requires canonical JSON bytes, but accepts the normal unpadded
+    // decoder's CR/LF and unused low bits in the last base64 symbol.
+    let bytes = GeneralPurpose::new(
+        &alphabet::URL_SAFE,
+        NO_PAD.with_decode_allow_trailing_bits(true),
+    )
+    .decode(raw.replace(['\r', '\n'], ""))
+    .map_err(|_| policies::invalid_marker())?;
     if bytes.len() > policies::MAX_DECODED {
         return Err(policies::invalid_marker().into());
     }
     let decoded: Marker = serde_json::from_slice(&bytes).map_err(|_| policies::invalid_marker())?;
-    if encode(&decoded)? != raw {
+    if serde_json::to_vec(&decoded).map_err(|_| failure())? != bytes {
         return Err(policies::invalid_marker().into());
     }
     decoded.check(&expected)?;
@@ -236,4 +244,48 @@ pub(super) fn dispatch(
     };
     tx.commit()?;
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn context() -> Marker {
+        Marker {
+            action: "ListPolicies".into(),
+            scope: "Local".into(),
+            prefix: "/".into(),
+            parent_id: String::new(),
+            parent_arn: String::new(),
+            after: String::new(),
+        }
+    }
+    #[test]
+    fn canonical_marker_bytes_survive_equivalent_base64_spellings() {
+        let mut marker = context();
+        marker.after = "first".into();
+        let mut token = encode(&marker).unwrap();
+        if token.len().is_multiple_of(4) {
+            marker.after.push('x');
+            token = encode(&marker).unwrap();
+        }
+        assert_eq!(
+            resume(&format!("{token}\r\n"), context()).unwrap().after,
+            marker.after
+        );
+        let symbols = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let last = token.pop().unwrap() as u8;
+        let index = symbols.iter().position(|b| *b == last).unwrap();
+        token.push(symbols[index | 1] as char);
+        assert_eq!(resume(&token, context()).unwrap().after, marker.after);
+        let mut bytes = serde_json::to_vec(&marker).unwrap();
+        bytes.push(b' ');
+        assert!(resume(&URL_SAFE_NO_PAD.encode(bytes), context()).is_err());
+        assert!(
+            resume(
+                &format!("{token}{}", "\n".repeat(policies::MAX_MARKER)),
+                context()
+            )
+            .is_err()
+        );
+    }
 }
