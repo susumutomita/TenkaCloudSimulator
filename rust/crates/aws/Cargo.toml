@@ -10,6 +10,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+http = "1"
+roxmltree = "0.20"
+percent-encoding = "2"
+form_urlencoded = "1"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }

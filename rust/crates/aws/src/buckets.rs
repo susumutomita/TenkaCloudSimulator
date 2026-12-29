@@ -180,6 +180,18 @@ pub fn handle(
     _region: &str,
     request: &Input,
 ) -> Option<Reply> {
+    let headers = request.headers();
+    let hint = value(headers, "x-simulator-service");
+    let authorization = String::from_utf8_lossy(value(headers, "authorization"));
+    let signed_service = authorization
+        .split_once("Credential=")
+        .and_then(|(_, scope)| scope.split('/').nth(3));
+    if !value(headers, "x-amz-target").is_empty()
+        || (!hint.is_empty() && hint != b"s3")
+        || signed_service.is_some_and(|name| name != "s3")
+    {
+        return None;
+    }
     let path = percent_decode_str(request.uri().path()).decode_utf8_lossy();
     let rest = path.strip_prefix('/')?;
     let (name, key) = rest.split_once('/').unwrap_or((rest, ""));
