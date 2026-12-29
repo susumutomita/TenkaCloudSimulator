@@ -1,10 +1,12 @@
 """Offline fixture operations only. No client, network, profile or key store."""
 import base64
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qsl, quote
 
-from botocore.auth import S3SigV4Auth, SigV4Auth
+from botocore.auth import S3SigV4Auth, SigV4Auth, SigV2Auth
 from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
 
@@ -21,6 +23,27 @@ def sign(args):
     signer(local, service, args["region"]).add_auth(request)
     return {key.lower(): value for key, value in request.headers.items()
             if key.lower() in ("authorization", "x-amz-date", "x-amz-content-sha256")}
+
+
+def simpledb(args):
+    # Restore only the two redacted values. Preserve timestamp, spacing,
+    # escaping, member order and other Query bytes exactly as recorded.
+    body = args["body"]
+    fields = parse_qsl(body, keep_blank_values=True, strict_parsing=True, errors="strict")
+    params = dict(fields)
+    if (len(params) != len(fields) or params["SignatureVersion"] != "2"
+            or params["SignatureMethod"] != "HmacSHA256"):
+        raise ValueError("unexpected SimpleDB fixture")
+    for name in ("AWSAccessKeyId", "Signature"):
+        if not re.fullmatch(r"\[redacted:[a-f0-9]{64}\]", params[name]):
+            raise ValueError("missing SimpleDB marker")
+    credentials = Credentials("TCSIMPARITY", "dummy-local-only")
+    body = body.replace("AWSAccessKeyId=" + params["AWSAccessKeyId"],
+                        "AWSAccessKeyId=" + credentials.access_key)
+    params["AWSAccessKeyId"] = credentials.access_key
+    request = AWSRequest(method="POST", url="http://" + args["host"] + "/")
+    _, signature = SigV2Auth(credentials).calc_signature(request, params)
+    return body.replace("Signature=" + params["Signature"], "Signature=" + quote(signature, safe=""))
 
 
 def imported():
@@ -89,6 +112,8 @@ def shape(args):
 
 
 def dispatch(args):
+    if args["action"] == "simpledb":
+        return simpledb(args)
     if args["action"] == "sign":
         return sign(args)
     if args["action"] == "import":

@@ -136,6 +136,30 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
 
 pub(super) fn operation(e: &Exchange) -> Result<String> {
     let Some(auth) = header(e, "authorization")? else {
+        // SimpleDB uses SigV2 form fields, without an Authorization header.
+        if e.method == "POST" && e.target == "/" && header(e, "x-simulator-service")? == Some("sdb")
+        {
+            let mut actions = text(&e.request.body)?
+                .split('&')
+                .filter_map(|v| v.strip_prefix("Action="));
+            let action = actions.next().context("missing SimpleDB action")?;
+            ensure!(
+                actions.next().is_none()
+                    && matches!(
+                        action,
+                        "CreateDomain"
+                            | "ListDomains"
+                            | "DeleteDomain"
+                            | "DomainMetadata"
+                            | "GetAttributes"
+                            | "PutAttributes"
+                            | "DeleteAttributes"
+                            | "Select"
+                    ),
+                "invalid SimpleDB operation"
+            );
+            return Ok(format!("simpledb:{action}"));
+        }
         let path = e.target.split('?').next().unwrap_or_default();
         let name = match path {
             _ if super::lambda::active()
@@ -431,7 +455,7 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     Ok(format!("{service}:{name}"))
 }
 
-fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<u8>> {
+fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live, host: &str) -> Result<Vec<u8>> {
     let mut body = match &e.request.body {
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
@@ -470,6 +494,14 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<
         );
         ensure!(!body.contains("[redacted:"), "unbound IAM input marker");
     }
+    if op.starts_with("simpledb:") {
+        let value = check
+            .sdk
+            .call(json!({"action":"simpledb","body":body,"host":host}))?;
+        let signed = value.as_str().context("missing SimpleDB Query body")?;
+        ensure!(!signed.contains("[redacted:"), "unbound SimpleDB field");
+        return Ok(signed.as_bytes().to_vec());
+    }
     if body.contains("[redacted:") {
         let mut data: Value = serde_json::from_str(&body)?;
         match op {
@@ -490,7 +522,13 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<
     Ok(body.into_bytes())
 }
 
-fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Result<Vec<u8>> {
+fn encoded(
+    e: &Exchange,
+    server: &Live,
+    host: String,
+    check: &mut Check,
+    body: &[u8],
+) -> Result<Vec<u8>> {
     let req = &e.request;
     ensure!(
         req.missing_bytes == 0
@@ -498,17 +536,6 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
             && header(e, "transfer-encoding")?.is_none(),
         "fixture requires unsupported request framing"
     );
-    // The recording proxy passed the public Host to a different private
-    // port. A number of console capabilities depend on that distinction.
-    let addr = header(e, "host")?
-        .context("no Host")?
-        .parse::<SocketAddr>()?;
-    ensure!(addr.ip().is_loopback(), "not a local fixture");
-    let host = if addr.port() == server.port {
-        format!("127.0.0.1:{}", if server.port == 1 { 2 } else { 1 })
-    } else {
-        addr.to_string()
-    };
     let target = check.replace(&e.target);
     ensure!(
         target.starts_with('/')
@@ -602,8 +629,19 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
 }
 
 pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> Result<Reply> {
-    let body = body(e, op, check, server)?;
-    let wire = encoded(e, server, check, &body)?;
+    // The recording proxy passed the public Host to a different private
+    // port. A number of console capabilities depend on that distinction.
+    let addr = header(e, "host")?
+        .context("no Host")?
+        .parse::<SocketAddr>()?;
+    ensure!(addr.ip().is_loopback(), "not a local fixture");
+    let host = if addr.port() == server.port {
+        format!("127.0.0.1:{}", if server.port == 1 { 2 } else { 1 })
+    } else {
+        addr.to_string()
+    };
+    let body = body(e, op, check, server, &host)?;
+    let wire = encoded(e, server, host, check, &body)?;
     // ssm_batch_delete installs a temporary abort trigger between requests.
     // Recreate the first of its two identical calls, independent of its result.
     let fault = op == "ssm:DeleteParameters"
