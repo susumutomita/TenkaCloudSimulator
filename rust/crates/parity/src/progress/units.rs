@@ -116,6 +116,31 @@ pub fn tests_unchanged(repo: &Path, revision: &str) -> Result<bool> {
     Ok(changed.is_empty() && added.is_empty())
 }
 
+// A stage prerequisite names every other unit of that stage. Compute the
+// closure even when a prerequisite appears later in the table.
+fn invalidate_dependents(rows: &[Unit], dirty: &mut BTreeSet<String>) {
+    loop {
+        let before = dirty.len();
+        let stages: BTreeSet<_> = rows
+            .iter()
+            .filter(|u| dirty.contains(&u.id))
+            .map(Unit::stage)
+            .collect();
+        for unit in rows {
+            if unit
+                .after
+                .iter()
+                .any(|dep| dirty.contains(dep) || stages.contains(dep.as_str()))
+            {
+                dirty.insert(unit.id.clone());
+            }
+        }
+        if dirty.len() == before {
+            return;
+        }
+    }
+}
+
 pub struct Units {
     pub rows: Vec<Unit>,
     test_packages: BTreeSet<String>,
@@ -303,6 +328,7 @@ impl Units {
                 }
             }
         }
+        invalidate_dependents(&self.rows, &mut dirty);
         Ok(dirty)
     }
 
@@ -430,5 +456,18 @@ fn recursive_unit_directories_and_filename_globs_are_distinct() -> Result<()> {
     assert!(file.is_match("internal/aws/s3_tags.go"));
     assert!(!file.is_match("internal/aws/s3tags/tags.go"));
     assert!(!file.is_match("internal/aws/s3xgo"));
+    Ok(())
+}
+
+#[test]
+fn shared_engine_edits_reopen_services_and_whole_stage_dependents() -> Result<()> {
+    let mut rows: Vec<Unit> = serde_json::from_str(include_str!("../../../../parity/units.json"))?;
+    rows.reverse();
+    let mut dirty = BTreeSet::from(["S3-engine-1".to_owned()]);
+    invalidate_dependents(&rows, &mut dirty);
+    for id in ["S3-engine-2", "S3-data-01", "S7-1", "S7-3", "S8-1"] {
+        assert!(dirty.contains(id), "missing dependent {id}");
+    }
+    assert!(!dirty.contains("S2-02"));
     Ok(())
 }
