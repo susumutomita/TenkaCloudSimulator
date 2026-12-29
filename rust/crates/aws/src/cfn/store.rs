@@ -53,6 +53,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                     }
                 }
             }
+            k if super::elb::kind(k) => super::elb::permissions(policy, record, r, deleting)?,
             k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
             vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
             k if vpc::member(k) => {
@@ -81,6 +82,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
         k if vpc::member(k) => return format!("ec2-network:{}", stack.region),
         FUNCTION => return format!("lambda:{}", stack.region),
@@ -92,7 +94,7 @@ pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     }
     .to_owned()
 }
-fn conflict(e: rusqlite::Error, message: &str) -> Error {
+pub(super) fn conflict(e: rusqlite::Error, message: &str) -> Error {
     if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
         Error("AlreadyExistsException", message.into())
     } else {
@@ -113,6 +115,11 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if super::elb::kind(&r.kind) {
+            super::elb::create(tx, host, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
@@ -338,6 +345,7 @@ pub(super) fn remove_native(
         match r.kind.as_str() {
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
+            k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
@@ -383,6 +391,10 @@ pub(super) fn remove_native(
             continue;
         }
         if super::waf::kind(&r.kind) || r.custom.is_some() || r.native_iam.is_some() {
+            continue;
+        }
+        if super::elb::kind(&r.kind) {
+            super::elb::removed(tx, stack, r)?;
             continue;
         }
         if vpc::member(&r.kind) {

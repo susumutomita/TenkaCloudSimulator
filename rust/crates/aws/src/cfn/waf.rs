@@ -143,6 +143,9 @@ fn binding(tx: &Transaction<'_>, record: &Record, r: &Resource) -> Result<bool> 
 // Check external references before a deletion can schedule custom callbacks.
 pub(super) fn free(tx: &Transaction<'_>, record: &Record) -> Result<()> {
     for r in &record.resources {
+        if super::elb::kind(&r.kind) {
+            super::elb::free(tx, record, r)?;
+        }
         if r.kind == ASSOCIATION {
             binding(tx, record, r)?;
         }

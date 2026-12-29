@@ -4,7 +4,7 @@
     "fixed-response"
   ],
   "classicLoadBalancers": false,
-  "cloudFormation": false,
+  "cloudFormation": true,
   "console": true,
   "dataPlane": "/_elb/{region}/{name}/{port}/{path} behind host token authentication; responses are non-executing attachments",
   "healthChecks": "periodic local Lambda invocations, or requests to the Application Load Balancer behind a Network Load Balancer, for health-enabled target groups in use by a listener",

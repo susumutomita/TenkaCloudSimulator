@@ -9,6 +9,7 @@ mod custom;
 pub(crate) mod custom_s3;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod driver;
+mod elb;
 mod events;
 mod iam;
 mod iam_compile;
