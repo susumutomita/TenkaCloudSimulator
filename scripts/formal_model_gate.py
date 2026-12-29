@@ -22639,3 +22639,24 @@ for _scope in (
             'rust/crates/guest/src/battle/document.rs',
             'rust/crates/guest/src/probeclock/http.rs',
         })
+
+# Observation and local frame acceptance lifetime
+for _scope in (
+    'HTTPObservationLifecycle',
+    'OwnedProbeSessionLifecycle',
+    'PassiveServiceBoundary',
+    'ProbeOperationLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/probe.rs',
+            'rust/crates/guest/src/probe/exchange.rs',
+            'rust/crates/guest/src/probe/exchange/tests.rs',
+            'rust/crates/guest/src/probe/observer.rs',
+            'rust/crates/guest/src/probe/observer/tests.rs',
+            'rust/crates/guest/src/probe/outcome.rs',
+            'rust/crates/guest/src/probe/outcome/tests.rs',
+            'rust/crates/guest/src/probe/passive.rs',
+            'rust/crates/guest/src/probe/passive/tests.rs',
+        })

@@ -15294,7 +15294,13 @@
         "rust/crates/guest/src/probe/scope.rs",
         "rust/crates/guest/src/probe/scope/tests.rs",
         "rust/crates/guest/src/probe/wire.rs",
-        "rust/crates/guest/src/probe/wire/tests.rs"
+        "rust/crates/guest/src/probe/wire/tests.rs",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs"
       ],
       "mutants": [
         {
@@ -17260,7 +17266,16 @@
       "source_scope": [
         "internal/workload/guesttcp/passive_lifetime.go",
         "internal/workload/guesttcp/transport_passive.go",
-        "internal/workload/guesttcp/transport_service.go"
+        "internal/workload/guesttcp/transport_service.go",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs"
       ],
       "bounds": "Independent one-step finite scenarios: fixed now2/window3, requested0..7 and parent0..6; 13 symbolic route profiles; classified indices -1/0/1, two-unit budget, exact/ wrapped/distinct errors. Exhaustive from inputs, no seeds or symmetry.",
       "limits": "Partial wrapper boundaries, not all implementation or physical lifecycle. Route/address validation is symbolic; route parser and netip correctness are separate. newTransport owns lifetime capture, ownership transfer and Close orchestration and is not proved here. Commit/queue delegation is not callback entry or delivery; account arithmetic/side effects, serviceLifetimeError implementation and dependency behavior are separate obligations. Short/default deadline constructor selection is represented only by validated numeric deadlines, not wall-clock sampling.",
@@ -17821,7 +17836,13 @@
         "rust/crates/guest/src/probe/scope.rs",
         "rust/crates/guest/src/probe/scope/tests.rs",
         "rust/crates/guest/src/probe/wire.rs",
-        "rust/crates/guest/src/probe/wire/tests.rs"
+        "rust/crates/guest/src/probe/wire/tests.rs",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs"
       ],
       "bounds": "One observer, two permitted paths plus invalid path; fixed minimum deadline0or1or2 (zero represents expiry during admission), clock0..2; cumulative rawbytes3/rawfields2/informational1 scaled from8192/64/8; separate CRLF/folding/parser-error/version/status classes. Complete finite graph without depth cutoff, seeds or symmetry.",
       "limits": "Adapter control-flow and parsed-field abstraction, not net/http grammar/normalization, wire byte parser proof, HTTP compliance, body transport implementation, provider/physical-owner enforcement, early Dial/SetDeadline failure traces, concurrent observer binding, real-time scheduling or implementation refinement. Cleanup completion may return uncertainty and release observation worker slot while transport retains its own debt. Owner callback outcome is a trusted external return, not proof of physical authority."
@@ -18475,7 +18496,16 @@
         "internal/workload/guesttcp/owned_probe_session.go",
         "internal/workload/guesttcp/local_injection_outcome.go",
         "internal/workload/guesttcp/transport.go",
-        "internal/workload/guesttcp/transport_persistent.go"
+        "internal/workload/guesttcp/transport_persistent.go",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -89830,7 +89860,13 @@
         "rust/crates/guest/src/probe/scope.rs",
         "rust/crates/guest/src/probe/scope/tests.rs",
         "rust/crates/guest/src/probe/wire.rs",
-        "rust/crates/guest/src/probe/wire/tests.rs"
+        "rust/crates/guest/src/probe/wire/tests.rs",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs"
       ],
       "mutants": [
         {

@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU16, Ordering::SeqCst},
     time::SystemTime,
 };
-use tokio::io::{AsyncReadExt, DuplexStream, duplex};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 
 #[derive(Default)]
 struct Memory {
@@ -114,6 +114,7 @@ fn new(m: &Arc<Memory>) -> Observer<Memory> {
 
 #[tokio::test(start_paused = true)]
 async fn memory_only_observation() {
+    let _guard = super::super::SLOT_TEST.lock().await;
     // One scenario at a time: these intentionally share all eight process slots.
     let m = Arc::new(Memory::default());
     assert!(Observer::new(m.clone(), 8081, "/").is_err());
@@ -273,4 +274,35 @@ async fn successful_wire_observation() {
     assert_eq!(received.status, 503);
     assert_eq!(received.route.local_port, 40000);
     assert_eq!(Some(received.route), snap.route);
+}
+#[test]
+fn direct_observation_without_runtime_does_not_consume() {
+    use std::{
+        pin::pin,
+        task::{Context as Task, Poll, Waker},
+    };
+    let owner = Arc::new(Memory::default());
+    let o = new(&owner);
+    let ctx = Context::default();
+    let mut call = pin!(o.observe(&ctx));
+    assert_eq!(
+        call.as_mut().poll(&mut Task::from_waker(Waker::noop())),
+        Poll::Ready(Err(Error::Closed))
+    );
+    assert!(o.started.get().is_none());
+    assert_eq!(owner.next.load(SeqCst), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn construction_failure_is_settled_before_return() {
+    use crate::probe::operation::Registry;
+    let owner = Arc::new(Memory::default());
+    let registry = Registry::new(vec![8081], Arc::new(Persistent(owner.clone())));
+    let op = registry
+        .start(&Context::default(), [2; 16], 8081, "/healthz")
+        .unwrap();
+    let snap = op.snapshot();
+    assert!(snap.settled);
+    assert_eq!(snap.result, Some(Err(Error::Config)));
+    assert_eq!(owner.next.load(SeqCst), 0);
 }

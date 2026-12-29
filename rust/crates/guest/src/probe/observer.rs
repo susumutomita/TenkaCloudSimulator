@@ -1,7 +1,7 @@
 //! A single fixed request on an injected, private, persistent transport.
 //! Admission, publication and the child all belong to that same owner.
 use super::{
-    Error, OBSERVATION_TIMEOUT, Result, header,
+    Error, OBSERVATION_TIMEOUT, Result, exchange,
     operation::{Backend, DrainPending, Observation, Worker},
     wire::Time,
 };
@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
+    io::{AsyncRead, AsyncWrite},
     sync::{Semaphore, watch},
     time::Instant,
 };
@@ -63,7 +63,7 @@ pub trait Transport: Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 }
 
-fn check(ctx: &Context) -> Result<()> {
+pub(super) fn check(ctx: &Context) -> Result<()> {
     ctx.check().map_err(|e| match e {
         qga::Error::Deadline => Error::Deadline,
         _ => Error::Cancelled,
@@ -117,6 +117,7 @@ impl<T: Transport> Observer<T> {
     ) -> Result<Observation> {
         check(ctx)?;
         self.owner.admission()?;
+        let runtime = tokio::runtime::Handle::try_current().map_err(|_| Error::Closed)?;
         let slot = SLOTS.try_acquire().map_err(|_| Error::Capacity)?;
         self.started
             .set(watch::channel(false).0)
@@ -131,7 +132,7 @@ impl<T: Transport> Observer<T> {
         let call = bounded.0.clone();
         // Dropping the caller cancels the request, never the worker. Its
         // capacity is held through exchange release even after timeout.
-        let task = tokio::spawn(async move {
+        let task = runtime.spawn(async move {
             let result = exchange(owner, &call, port, path, started, record).await;
             drop(slot);
             done.send_replace(true);
@@ -181,27 +182,20 @@ async fn exchange<T: Transport>(
         let mut stream = probe.dial(ctx).await?;
         let response = async {
             check(ctx)?;
-            let request = format!(
-                "GET {path} HTTP/1.1\r\nHost: {}:{port}\r\nConnection: close\r\n\r\n",
-                route.peer_ip
-            );
-            let written = stream
-                .write(request.as_bytes())
-                .await
-                .map_err(|_| Error::Io)?;
-            if written != request.len() {
-                return Err(Error::Io);
-            }
-            let (status, received_at) = header::read(&mut stream, || owner.now()).await?;
+            let received =
+                exchange::request(&mut stream, route.peer_ip, port, path, started, || {
+                    owner.now()
+                })
+                .await?;
             check(ctx)?;
             owner.admission()?;
             probe.admission()?;
             Ok(Observation {
                 route,
                 path: path.into(),
-                status: i32::from(status),
+                status: i32::from(received.status),
                 started_at: started,
-                received_at,
+                received_at: received.received_at,
             })
         };
         tokio::select! {
