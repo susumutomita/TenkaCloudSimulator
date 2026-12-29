@@ -118,16 +118,28 @@ pub async fn run(opts: Options) -> Result<()> {
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
-    let numeric = address.parse::<std::net::SocketAddr>();
+    let name = tenkacloud_simulator::startup::listen_host(address)?;
+    let numeric = name.parse::<std::net::IpAddr>();
+    let port = address.rsplit_once(':').expect("validated listener").1;
     ensure!(
         remote
             || numeric
                 .as_ref()
-                .is_ok_and(|addr| addr.ip().to_canonical().is_loopback()),
+                .is_ok_and(|addr| addr.to_canonical().is_loopback()),
         "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
     );
     let listener = match numeric {
-        Ok(addr) => TcpListener::bind(addr).await?,
+        Ok(ip) => {
+            let port = if port.is_empty() {
+                0
+            } else {
+                port.parse::<u16>()?
+            };
+            TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?
+        }
+        Err(_) if name.is_empty() => {
+            TcpListener::bind(format!("[::]:{}", if port.is_empty() { "0" } else { port })).await?
+        }
         Err(_) => TcpListener::bind(address).await?,
     };
     let addr = listener.local_addr()?;
