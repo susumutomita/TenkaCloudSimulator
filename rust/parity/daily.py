@@ -98,7 +98,8 @@ def measure(repo, report):
     errors = []
     # Include the blob IDs so another edit of the same file changes the digest.
     raw = output("git", "diff", "--raw", "--no-abbrev", "--no-renames", f"HEAD...{sha}", "--", "*.go",
-                 "internal/aws/catalog/models/*.json", "tools/awsmodels/versions.json")
+                 "internal/aws/cloudshell_setup.sh", "internal/aws/catalog/models/*.json",
+                 "tools/awsmodels/versions.json")
     sources = [" ".join(line.split(maxsplit=4)[4].split("\t", 1)) for line in raw.splitlines()]
     if sources:
         changes.append("Go ファイル（A 追加、M 変更、D 削除）")

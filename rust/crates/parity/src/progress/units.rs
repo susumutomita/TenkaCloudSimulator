@@ -278,6 +278,7 @@ impl Units {
                 revision,
                 "--",
                 "*.go",
+                "internal/aws/cloudshell_setup.sh",
                 "internal/aws/catalog/models/*.json",
                 "tools/awsmodels/versions.json",
             ],
@@ -291,6 +292,7 @@ impl Units {
                 "-z",
                 "--",
                 "*.go",
+                "internal/aws/cloudshell_setup.sh",
                 "internal/aws/catalog/models/*.json",
                 "tools/awsmodels/versions.json",
             ],
@@ -385,6 +387,12 @@ impl Units {
             "cfn.fill" => "S5-04",
             "cfn.native" => "S2-15",
             "cli.command" | "cli.main" | "cli.sub" => "S1-4",
+            "http.control"
+                if matches!(item, "/_simulator/cloudshell" | "/_simulator/v1/cloudshell") =>
+            {
+                "S4-09"
+            }
+            "http.other" if item.ends_with(": PUT /_simulator/cloudshell") => "S4-09",
             "capability.keys" | "headers" | "http.control" => "S1-3",
             "http.docs" | "ref.pages" | "routing.sections" => "S1-5",
             "http.other" => match service {
