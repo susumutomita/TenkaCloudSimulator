@@ -267,7 +267,7 @@ pub(super) fn content(mut input: &str) -> Option<&str> {
             }
             input = tail;
         } else {
-            return Some(input);
+            return (!input.starts_with('\u{feff}')).then_some(input);
         }
     }
 }
