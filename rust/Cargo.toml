@@ -55,6 +55,6 @@ codegen-units = 16
 strip = "symbols"
 panic = "unwind"
 
-# The compiler backend is large. Keep the generated guest code settings intact.
-[profile.release.package.cranelift-codegen]
+# Compile dependencies with basic optimizations. Workspace crates retain level 2.
+[profile.release.package."*"]
 opt-level = 1
