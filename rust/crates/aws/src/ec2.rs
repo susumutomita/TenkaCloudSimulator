@@ -115,7 +115,8 @@ pub fn handle(
             Ok(())
         };
         check(&action)?;
-        if matches!(&op,Operation::Create{tags,..} if !tags.is_empty()) {
+        if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
+        {
             check("CreateTags")?;
         }
         if dry {

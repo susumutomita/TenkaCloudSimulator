@@ -126,6 +126,23 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         }
     }
     let mut fields = Fields::new();
+    let mut tag_bytes = BTreeMap::new();
+    for pair in raw.split(|&b| b == b'&') {
+        let Some(pos) = pair.iter().position(|&b| b == b'=') else {
+            continue;
+        };
+        let key = percent_encoding::percent_decode(&pair[..pos]).decode_utf8_lossy();
+        if key.starts_with("TagSpecification.") {
+            let encoded: Vec<u8> = pair[pos + 1..]
+                .iter()
+                .map(|&b| if b == b'+' { b' ' } else { b })
+                .collect();
+            tag_bytes.insert(
+                key.into_owned(),
+                percent_encoding::percent_decode(&encoded).collect::<Vec<_>>(),
+            );
+        }
+    }
     for (k, v) in form_urlencoded::parse(raw) {
         fields
             .entry(k.into_owned())
@@ -168,7 +185,8 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
     let mut ipv6 = false;
     let mut cidr = "";
     let mut specs = BTreeMap::new();
-    let mut tags: BTreeMap<usize, BTreeMap<usize, [Option<&str>; 2]>> = BTreeMap::new();
+    type Members<'a> = BTreeMap<usize, [Option<&'a [u8]>; 2]>;
+    let mut tags: BTreeMap<usize, Members<'_>> = BTreeMap::new();
     let create = action == "CreateVpc";
     let dns = action.ends_with("Attribute");
     for (key, values) in &fields {
@@ -249,7 +267,8 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
                     }
                     ["TagSpecification", n, "Tag", i, k @ ("Key" | "Value")] => {
                         tags.entry(idx(n)?).or_default().entry(idx(i)?).or_default()
-                            [usize::from(*k == "Value")] = Some(v);
+                            [usize::from(*k == "Value")] =
+                            Some(tag_bytes.get(key).map_or(&[][..], Vec::as_slice));
                     }
                     _ => return Err(error()),
                 }
@@ -273,7 +292,8 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         }
         // Query fields are bytes. JSON storage must round-trip without
         // silently turning malformed bytes into a valid replacement character.
-        let invalid_utf8 = percent_encoding::percent_decode(raw).decode_utf8().is_err();
+        let mut invalid_utf8 = false;
+        let mut seen = std::collections::BTreeSet::new();
         let mut out = BTreeMap::new();
         for (offset, (i, [key, value])) in
             tags.remove(&1).unwrap_or_default().into_iter().enumerate()
@@ -286,12 +306,18 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
                 || key.is_empty()
                 || key.len() > 128
                 || value.len() > 256
-                || key.to_ascii_lowercase().starts_with("aws:")
-                || out.insert(key.into(), value.into()).is_some()
+                || key.to_ascii_lowercase().starts_with(b"aws:")
+                || !seen.insert(key)
             {
                 return Err(bad(
                     "Tags allow up to 50 unique keys of 1-128 characters, values up to 256 characters, and no aws: prefix.",
                 ));
+            }
+            match (std::str::from_utf8(key), std::str::from_utf8(value)) {
+                (Ok(k), Ok(v)) => {
+                    out.insert(k.to_owned(), v.to_owned());
+                }
+                _ => invalid_utf8 = true,
             }
         }
         Operation::Create {
