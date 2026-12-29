@@ -17375,6 +17375,7 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         })
     if 'internal/server/access.go' in _scope:
         _scope.update({
+            'rust/crates/browser/src/lib.rs',
             'rust/crates/simulator/src/access.rs',
             'rust/crates/simulator/src/ingress.rs',
         })

@@ -1144,7 +1144,8 @@
         "internal/server/vmware_cloud_test.go",
         "test/e2e/console_logout.py",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -1226,7 +1227,8 @@
         "rust/crates/core/src/lib.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/simulator/src/native.rs"
+        "rust/crates/simulator/src/native.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -7890,7 +7892,8 @@
         "internal/aws/s3_native_signature.go",
         "internal/aws/ec2_instance_api.go",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -8715,7 +8718,8 @@
         "internal/server/terminal_handoff.go",
         "internal/server/console_instance_handoff_test.go",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -18456,7 +18460,8 @@
         "internal/server/access.go",
         "internal/server/server.go",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -44671,7 +44676,8 @@
         "internal/server/access.go",
         "internal/server/server.go",
         "rust/crates/simulator/src/access.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
@@ -61269,7 +61275,8 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/cli/src/startup.rs",
         "rust/crates/hybrid/generate.py",
-        "rust/crates/hybrid/src/universe.rs"
+        "rust/crates/hybrid/src/universe.rs",
+        "rust/crates/browser/src/lib.rs"
       ],
       "mutants": [
         {
