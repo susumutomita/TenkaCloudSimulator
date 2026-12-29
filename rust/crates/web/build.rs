@@ -1,12 +1,17 @@
 //! Match the Go embed tree at compile time, without a runtime filesystem.
-use std::{env, fs, path::Path};
+use std::{collections::BTreeMap, env, fs, path::Path};
 
 fn provider(name: &str) -> &'static str {
+    // The catalog loader serves all providers. The default index, init.js
+    // and response-guide assets specifically load AWS's openapi.json.
+    if name == "catalog-init.js" {
+        return "SHARED";
+    }
     match name.split(['-', '.', '/']).next().unwrap() {
         "gcp" => "GCP",
         "azure" => "AZURE",
         "rosa" | "vmware" => "PARTNERS",
-        "boot" | "init" | "index" | "scalar" | "reference" | "response" => "SHARED",
+        "boot" | "scalar" | "reference" => "SHARED",
         _ => "AWS",
     }
 }
@@ -52,7 +57,19 @@ fn main() {
     collect(root, root, &mut names);
     names.sort();
     let mut code = String::from("match name {\n");
-    for name in names {
+    let mut directories: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for name in &names {
+        // Directory entries are used as both HTML labels and URL segments.
+        assert!(
+            name.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_./".contains(&b)),
+            "reference filename requires escaping: {name}"
+        );
+        if let Some((dir, file)) = name.rsplit_once('/') {
+            directories.entry(dir).or_default().push(file);
+        } else if name.ends_with(".html") && env::var_os("CARGO_FEATURE_AWS").is_none() {
+            directories.entry("").or_default().push(name);
+        }
         let mime = match name.rsplit('.').next().unwrap() {
             "css" => "text/css; charset=utf-8",
             "js" => "text/javascript; charset=utf-8",
@@ -66,9 +83,12 @@ fn main() {
 "#));
     }
     code.push_str("_ => None }");
-    fs::write(
-        Path::new(&env::var_os("OUT_DIR").unwrap()).join("docs.rs"),
-        code,
-    )
-    .unwrap();
+    let output = env::var_os("OUT_DIR").unwrap();
+    fs::write(Path::new(&output).join("docs.rs"), code).unwrap();
+    let mut index = String::from("match name {\n");
+    for (dir, entries) in directories {
+        index.push_str(&format!("{dir:?} => Some(&{entries:?}[..]),\n"));
+    }
+    index.push_str("_ => None }");
+    fs::write(Path::new(&output).join("directories.rs"), index).unwrap();
 }
