@@ -48,3 +48,17 @@ pub fn handle_public<B>(request: &Request<B>) -> Response<Vec<u8>> {
         ),
     }
 }
+
+pub use tenka_sim_core::schema;
+
+mod access;
+mod ingress;
+pub use ingress::Simulator;
+#[cfg(not(target_family = "wasm"))]
+mod native;
+pub use access::Principal;
+#[cfg(not(target_family = "wasm"))]
+pub use native::NativeHost;
+
+#[cfg(feature = "official-aws")]
+pub use tenka_sim_hybrid::write_default as write_default_delegation;

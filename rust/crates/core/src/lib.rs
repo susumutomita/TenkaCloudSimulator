@@ -14,3 +14,4 @@ pub trait Host {
     fn spawn(&self, task: Task);
     fn log(&self, line: &str);
 }
+pub mod schema;

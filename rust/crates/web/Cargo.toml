@@ -8,3 +8,15 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+http = "1"
+base64.workspace = true
+
+[features]
+aws = []
+azure = []
+gcp = []
+sakura = []
+entra = []
+partners = []

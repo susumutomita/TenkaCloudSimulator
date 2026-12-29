@@ -913,7 +913,7 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'test/e2e/sakura_object_storage.py',
                          'internal/sakura/iaas/disk_http.go',
                          'internal/sakura/iaas/gate.go'},
- 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
+ 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go', 'rust/crates/core/src/schema.rs'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
                           'tools/console/src/sakura-disks.jsx'},
@@ -3951,6 +3951,7 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'rust/crates/core/src/schema.rs',
     'internal/sakura/iaas/attachments.go',
     'internal/sakura/iaas/find.go',
     'internal/sakura/iaas/resource_http.go',
@@ -12729,6 +12730,8 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
     'AcceptForeignResult',
 }
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/build_container_test.go',
     'cmd/simulator/build_flags.go',
     'cmd/simulator/companion.go',
@@ -13159,6 +13162,9 @@ REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
     'ExposeByDefault',
 }
 REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/lib.rs',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/delegation_test.go',
     'cmd/simulator/main.go',
     'cmd/simulator/main_test.go',
@@ -16866,6 +16872,8 @@ REQUIRED_MUTANTS['RePostMemberQuestions'] = {
     'EraseWhenRevoked',
 }
 REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
+    'rust/crates/core/build.rs',
+    'rust/crates/core/src/schema.rs',
     'internal/aws/catalog/repostspace_member.go',
     'internal/aws/catalog/repostspace_access.go',
     'internal/aws/catalog/services_business.go',
@@ -17279,6 +17287,7 @@ REQUIRED_MUTANTS['ROSAClusters'] = {
     'KeepDeleted',
 }
 REQUIRED_SOURCE_SCOPES['ROSAClusters'] = {
+    'rust/crates/core/src/schema.rs',
     'cmd/simulator/main.go',
     'internal/rosa/provider.go',
     'internal/rosa/provider_test.go',
@@ -17349,3 +17358,28 @@ REQUIRED_SOURCE_SCOPES['SakuraObjectStorageConsole'] = {
     'tools/console/src/sakura-object-storage.mjs',
     'tools/console/test/sakura-object-storage.test.mjs',
 }
+
+# Keep the Rust entry points under the same exact pins as their Go counterparts.
+# Derive this from the reviewed pins, independently of the registry under test.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'internal/core/store.go' in _scope:
+        _scope.update({'rust/crates/core/build.rs', 'rust/crates/core/src/schema.rs'})
+    if 'cmd/simulator/main.go' in _scope:
+        _scope.update({
+            'rust/crates/cli/generate.py',
+            'rust/crates/cli/src/declarations.rs',
+            'rust/crates/cli/src/lib.rs',
+            'rust/crates/cli/src/main.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/cli/src/startup.rs',
+        })
+    if 'internal/server/access.go' in _scope:
+        _scope.update({
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })
+    if 'internal/server/console_assets.go' in _scope:
+        _scope.add('rust/crates/web/src/console.rs')
+        _scope.update({'rust/crates/web/src/landing.rs', 'rust/crates/web/src/docs.rs',
+                       'rust/crates/web/build.rs'})
