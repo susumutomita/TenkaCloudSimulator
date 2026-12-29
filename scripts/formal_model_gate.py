@@ -22719,3 +22719,23 @@ for _scope in (
             'rust/crates/aws/src/roles.rs',
             'rust/crates/aws/src/roles/profiles/state.rs',
         })
+
+# EC2 instance runtime publication and cancellation
+for _scope in (
+    'CanonicalVMComposition',
+    'EC2GuestAttachmentLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/lease.rs',
+            'rust/crates/aws/src/ec2/runtime.rs',
+            'rust/crates/aws/src/ec2/runtime/tests.rs',
+            'rust/crates/guest/src/battle/instance.rs',
+            'rust/crates/guest/src/battle/instance/fleet.rs',
+            'rust/crates/guest/src/battle/instance/fleet/attempt.rs',
+            'rust/crates/guest/src/battle/instance/fleet/machine.rs',
+            'rust/crates/guest/src/battle/instance/fleet/tests.rs',
+        })

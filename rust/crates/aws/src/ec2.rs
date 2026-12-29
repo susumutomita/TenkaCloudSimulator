@@ -6,6 +6,8 @@ mod instances;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lease;
 mod preflight;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod runtime;
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("ec2/capabilities.json")).expect("EC2 capabilities")
 }

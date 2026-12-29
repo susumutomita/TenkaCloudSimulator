@@ -21,8 +21,8 @@ use tenka_sim_guest::{
 use tenka_sim_rules::roles;
 use tokio::time::Instant;
 
-const ACCOUNT: &str = "000000000000";
-const LIMIT: usize = 1024;
+pub(super) const ACCOUNT: &str = "000000000000";
+pub(super) const LIMIT: usize = 1024;
 pub type Database = Arc<Mutex<Connection>>;
 
 fn name(s: &str) -> bool {

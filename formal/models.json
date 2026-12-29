@@ -19594,7 +19594,14 @@
         "rust/crates/aws/src/ec2/lease/database.rs",
         "rust/crates/aws/src/ec2/lease/error.rs",
         "rust/crates/aws/src/ec2/lease/tests.rs",
-        "rust/crates/aws/src/roles/profiles/state.rs"
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/ec2/runtime.rs",
+        "rust/crates/aws/src/ec2/runtime/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/fleet.rs",
+        "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
+        "rust/crates/guest/src/battle/instance/fleet/machine.rs",
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -20194,7 +20201,13 @@
         "rust/crates/aws/src/ec2/lease/error.rs",
         "rust/crates/aws/src/ec2/lease/tests.rs",
         "rust/crates/aws/src/roles.rs",
-        "rust/crates/aws/src/roles/profiles/state.rs"
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/ec2/runtime.rs",
+        "rust/crates/aws/src/ec2/runtime/tests.rs",
+        "rust/crates/guest/src/battle/instance/fleet.rs",
+        "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
+        "rust/crates/guest/src/battle/instance/fleet/machine.rs",
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -89970,7 +89983,13 @@
         "rust/crates/aws/src/ec2/lease/error.rs",
         "rust/crates/aws/src/ec2/lease/tests.rs",
         "rust/crates/aws/src/roles.rs",
-        "rust/crates/aws/src/roles/profiles/state.rs"
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/ec2/runtime.rs",
+        "rust/crates/aws/src/ec2/runtime/tests.rs",
+        "rust/crates/guest/src/battle/instance/fleet.rs",
+        "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
+        "rust/crates/guest/src/battle/instance/fleet/machine.rs",
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs"
       ],
       "mutants": [
         {
