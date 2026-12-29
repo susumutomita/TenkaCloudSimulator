@@ -148,14 +148,18 @@ impl<'a> Store<'a> {
     }
 
     pub fn buckets(&self) -> Result<Vec<Bucket>> {
+        Self::buckets_in(self.db, self.host)
+    }
+
+    /// List from the snapshot against which access was checked.
+    pub fn buckets_in(db: &Database, host: &dyn Host) -> Result<Vec<Bucket>> {
         let list = || -> rusqlite::Result<Vec<Bucket>> {
-            self.db
-                .prepare("SELECT name,region,created FROM buckets ORDER BY name")?
+            db.prepare("SELECT name,region,created FROM buckets ORDER BY name")?
                 .query_map([], bucket_row)?
                 .collect()
         };
         list().map_err(|_| {
-            self.host.log("simulator state operation failed");
+            host.log("simulator state operation failed");
             Error::INTERNAL
         })
     }

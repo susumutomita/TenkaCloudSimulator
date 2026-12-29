@@ -595,7 +595,13 @@
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/aws.rs",
         "rust/crates/rules/src/aws/repost.rs",
-        "rust/crates/rules/src/policy/printable.rs"
+        "rust/crates/rules/src/policy/printable.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/state.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs"
       ],
       "mutants": [
         {

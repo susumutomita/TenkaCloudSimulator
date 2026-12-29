@@ -5,4 +5,5 @@ pub mod schema;
 #[cfg(not(target_family = "wasm"))]
 pub mod keys;
 
+pub mod buckets;
 pub mod identity;

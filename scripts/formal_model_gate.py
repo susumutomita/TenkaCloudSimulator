@@ -17653,6 +17653,15 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/rules/src/policy/printable.rs',
         })
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/rules/src/buckets.rs',
+        'rust/crates/aws/src/buckets/state.rs',
+        'rust/crates/aws/src/buckets/tests.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/buckets/xml/tests.rs',
+    })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
         'rust/crates/rules/src/management.rs',
