@@ -9632,7 +9632,20 @@
         "internal/aws/iam_instance_profiles_query.go",
         "internal/aws/iam_roles.go",
         "internal/aws/iam_query.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/aws/src/roles/profiles.rs",
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/rules/src/roles/profiles.rs"
       ],
       "mutants": [
         {

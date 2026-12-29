@@ -13,7 +13,10 @@ fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
     if !crate::query::valid_form(body) {
         return Err(rules::Error::invalid("Malformed IAM Query body.").into());
     }
-    let mut params = Params::default();
+    // Go reports the first unsupported field in an unordered query map.
+    // Keep that iteration order for admission, then sort the accepted fields.
+    let mut fields = std::collections::HashMap::new();
+    let mut invalid_description = false;
     let mut duplicate = false;
     for pair in body.split(|&b| b == b'&') {
         let Some((key, value)) = form_urlencoded::parse(pair).into_owned().next() else {
@@ -22,19 +25,31 @@ fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
         // ParseQuery retains invalid UTF-8. Distinguish it from literal U+FFFD
         // without rejecting the field before IAM evaluation and path checks.
         if key == "Description" && value.contains(char::REPLACEMENT_CHARACTER) {
-            params.invalid_description = percent_encoding::percent_decode(pair)
+            invalid_description = percent_encoding::percent_decode(pair)
                 .decode_utf8()
                 .is_err();
         }
-        params
-            .fields
+        fields
             .entry(key)
             .and_modify(|_| duplicate = true)
             .or_insert(value);
     }
-    Ok(admission::action(&params, duplicate)?
-        .map(str::to_owned)
-        .map(|action| (action, params)))
+    let action = admission::action(
+        fields.get("Version").map(String::as_str),
+        fields.get("Action").map(String::as_str).unwrap_or_default(),
+        duplicate,
+        fields.keys().map(String::as_str),
+    )?
+    .map(str::to_owned);
+    Ok(action.map(|action| {
+        (
+            action,
+            Params {
+                fields: fields.into_iter().collect(),
+                invalid_description,
+            },
+        )
+    }))
 }
 
 fn text(s: &str) -> String {

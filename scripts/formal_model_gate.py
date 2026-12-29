@@ -17588,6 +17588,22 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles/store/managed.rs',
         'rust/crates/aws/src/roles/xml.rs',
     })
+if 'IAMInstanceProfiles' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+        'rust/crates/aws/src/roles/profiles.rs',
+        'rust/crates/aws/src/roles/profiles/state.rs',
+        'rust/crates/rules/src/roles/profiles.rs',
+    })
 if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
         'rust/crates/aws/src/roles.rs',

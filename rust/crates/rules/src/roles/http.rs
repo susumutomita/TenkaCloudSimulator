@@ -1,6 +1,6 @@
 //! AWS Query admission and status for the IAM namespace.
 use super::{Error, fields};
-use alloc::{collections::BTreeMap, format, string::String};
+use alloc::format;
 
 pub const BODY_LIMIT: usize = 128 << 10;
 
@@ -42,7 +42,7 @@ pub fn preflight(
     Ok(())
 }
 
-// The other three iam_query.go families have their own fields and
+// The other two iam_query.go families have their own fields and
 // authorization requirements. Leave their dispatch to their handlers.
 fn separate_family(action: &str) -> bool {
     matches!(
@@ -59,13 +59,6 @@ fn separate_family(action: &str) -> bool {
             | "AttachRolePolicy"
             | "DetachRolePolicy"
             | "ListAttachedRolePolicies"
-            | "CreateInstanceProfile"
-            | "GetInstanceProfile"
-            | "ListInstanceProfiles"
-            | "DeleteInstanceProfile"
-            | "AddRoleToInstanceProfile"
-            | "RemoveRoleFromInstanceProfile"
-            | "ListInstanceProfilesForRole"
             | "CreateUser"
             | "ListUsers"
             | "CreateAccessKey"
@@ -74,11 +67,15 @@ fn separate_family(action: &str) -> bool {
     )
 }
 
-pub fn action(params: &BTreeMap<String, String>, duplicate: bool) -> Result<Option<&str>, Error> {
-    if !params.get("Version").is_some_and(|s| s == "2010-05-08") {
+pub fn action<'a>(
+    version: Option<&str>,
+    action: &'a str,
+    duplicate: bool,
+    keys: impl Iterator<Item = &'a str>,
+) -> Result<Option<&'a str>, Error> {
+    if version != Some("2010-05-08") {
         return Err(Error::invalid("Use IAM Version2010-05-08."));
     }
-    let action = params.get("Action").map(String::as_str).unwrap_or_default();
     let Some(allowed) = fields(action) else {
         if separate_family(action) {
             return Ok(None);
@@ -91,8 +88,8 @@ pub fn action(params: &BTreeMap<String, String>, duplicate: bool) -> Result<Opti
     if duplicate {
         return Err(Error::invalid("Duplicate IAM fields are unsupported."));
     }
-    for key in params.keys() {
-        if !matches!(key.as_str(), "Action" | "Version") && !allowed.contains(&key.as_str()) {
+    for key in keys {
+        if !matches!(key, "Action" | "Version") && !allowed.contains(&key) {
             return Err(Error::new(
                 "NotImplemented",
                 format!("Unsupported IAM field: {key}"),

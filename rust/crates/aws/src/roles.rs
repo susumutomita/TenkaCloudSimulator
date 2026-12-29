@@ -11,6 +11,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod document;
 pub mod http;
+mod profiles;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -159,6 +160,21 @@ fn query_with_identity(
     (decision, result)
 }
 
+fn caller(
+    tx: &rusqlite::Transaction<'_>,
+    host: &dyn Host,
+    principal: &str,
+    proof: Option<&crate::sdk::Verified>,
+) -> Result<tenka_sim_core::policy::Snapshot> {
+    Ok(match proof.and_then(|p| p.role()) {
+        Some(session) => session
+            .snapshot(tx)
+            .filter(|_| session.expires() > host.unix_millis())
+            .ok_or_else(failure)?,
+        None => Identities::snapshot_in(tx, principal).map_err(|_| failure())?,
+    })
+}
+
 fn dispatch(
     db: &mut Connection,
     host: &dyn Host,
@@ -168,6 +184,9 @@ fn dispatch(
     header: &mut Option<&'static str>,
     proof: Option<&crate::sdk::Verified>,
 ) -> Result<Option<String>> {
+    if rules::profiles::fields(action).is_some() {
+        return profiles::dispatch(db, host, principal, action, params, header, proof);
+    }
     let field = |key: &str| params.get(key).map(String::as_str).unwrap_or_default();
     let name = field("RoleName");
     let boundary = field("PermissionsBoundary");
@@ -190,13 +209,7 @@ fn dispatch(
     if let Some(proof) = proof {
         values.insert("aws:userid".into(), proof.caller().0.into());
     }
-    let snapshot = match proof.and_then(|p| p.role()) {
-        Some(session) => session
-            .snapshot(&tx)
-            .filter(|_| session.expires() > host.unix_millis())
-            .ok_or_else(failure)?,
-        None => Identities::snapshot_in(&tx, principal).map_err(|_| failure())?,
-    };
+    let snapshot = caller(&tx, host, principal, proof)?;
     let decision = snapshot.decision_known(&format!("iam:{action}"), &resource, &values, &absent);
     *header = Some(decision.as_str());
     if decision != Decision::Allowed {
