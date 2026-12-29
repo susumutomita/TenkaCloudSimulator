@@ -819,7 +819,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -1140,7 +1141,9 @@
         "internal/server/access_browser_test.go",
         "internal/server/vmware_cloud.go",
         "internal/server/vmware_cloud_test.go",
-        "test/e2e/console_logout.py"
+        "test/e2e/console_logout.py",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -1219,7 +1222,10 @@
         "internal/provider/actor.go",
         "internal/server/access.go",
         "internal/server/cloud_storage.go",
-        "rust/crates/core/src/lib.rs"
+        "rust/crates/core/src/lib.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/native.rs"
       ],
       "mutants": [
         {
@@ -1589,7 +1595,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -4133,7 +4140,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -6159,7 +6167,10 @@
         "rust/crates/simulator/src/lib.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/wire/src/lib.rs",
-        "rust/crates/web/src/lib.rs"
+        "rust/crates/web/src/lib.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/web/src/console.rs"
       ],
       "mutants": [
         {
@@ -7871,7 +7882,9 @@
         "internal/server/access_sdk.go",
         "internal/aws/s3.go",
         "internal/aws/s3_native_signature.go",
-        "internal/aws/ec2_instance_api.go"
+        "internal/aws/ec2_instance_api.go",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -8694,7 +8707,9 @@
         "internal/server/terminal_channel.go",
         "internal/websocket/websocket.go",
         "internal/server/terminal_handoff.go",
-        "internal/server/console_instance_handoff_test.go"
+        "internal/server/console_instance_handoff_test.go",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -17308,7 +17323,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18431,7 +18447,9 @@
         "internal/aws/ssm.go",
         "internal/aws/sts_signature.go",
         "internal/server/access.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -18776,7 +18794,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -19514,7 +19533,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -22958,7 +22978,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -23267,7 +23288,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -25185,7 +25207,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -26239,7 +26262,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -29350,7 +29374,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -31781,7 +31806,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -32031,7 +32057,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -44626,7 +44653,9 @@
         "internal/aws/catalog/services_ops.go",
         "internal/aws/cloud9_session.go",
         "internal/server/access.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -45439,7 +45468,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -47075,7 +47105,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -47689,7 +47720,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -47860,7 +47892,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -49112,7 +49145,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -55876,7 +55910,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -58375,7 +58410,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -58506,7 +58542,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -58629,7 +58666,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -58858,7 +58896,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -59549,7 +59588,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -59984,7 +60024,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -61194,7 +61235,10 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -61375,7 +61419,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -61807,7 +61852,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -62581,7 +62627,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -66134,7 +66181,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -77394,7 +77442,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -77839,7 +77888,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -78098,7 +78148,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -78752,7 +78803,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -79557,7 +79609,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -79818,7 +79871,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -80031,7 +80085,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -81905,7 +81960,8 @@
         "rust/crates/cli/generate.py",
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
-        "rust/crates/cli/src/main.rs"
+        "rust/crates/cli/src/main.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
@@ -82415,7 +82471,8 @@
         "rust/crates/cli/src/declarations.rs",
         "rust/crates/cli/src/lib.rs",
         "rust/crates/cli/src/main.rs",
-        "rust/crates/core/src/schema.rs"
+        "rust/crates/core/src/schema.rs",
+        "rust/crates/cli/src/server.rs"
       ],
       "mutants": [
         {
