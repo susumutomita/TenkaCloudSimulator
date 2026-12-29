@@ -142,30 +142,52 @@ fn web_url(protocol: &str, text: &str) -> bool {
     let Some((scheme, rest)) = text.split_once("://") else {
         return false;
     };
-    let (authority, tail) = rest.split_once('/').unwrap_or((rest, ""));
-    if !scheme.eq_ignore_ascii_case(protocol) || authority.is_empty() {
+    if !scheme.eq_ignore_ascii_case(protocol) || text.bytes().any(|b| b.is_ascii_control()) {
         return false;
     }
-    let path = tail.split('?').next().unwrap_or_default();
-    if !path.split('%').skip(1).all(|s| {
-        s.as_bytes()
-            .get(..2)
-            .is_some_and(|v| v.iter().all(u8::is_ascii_hexdigit))
-    }) {
+    let rest = rest.split('?').next().unwrap_or_default();
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let escapes = |s: &str| {
+        s.split('%').skip(1).all(|v| {
+            v.as_bytes()
+                .get(..2)
+                .is_some_and(|v| v.iter().all(u8::is_ascii_hexdigit))
+        })
+    };
+    if !escapes(path) || !escapes(authority) {
         return false;
     }
-    let authority = authority
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .rsplit('@')
-        .next()
-        .unwrap_or_default();
-    if authority.is_empty() || authority.contains(['#', '\\']) {
+    let common = |b: u8| b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:".contains(&b);
+    let (user, authority) = authority.rsplit_once('@').unwrap_or(("", authority));
+    let host_byte = |b: u8| common(b) || br#"[]<>""#.contains(&b);
+    if authority.is_empty()
+        || !user.bytes().all(|b| common(b) || b == b'@' || b == b'%')
+        || !authority
+            .bytes()
+            .all(|b| !b.is_ascii() || host_byte(b) || b == b'%')
+    {
         return false;
+    }
+    let mut zone = false;
+    for escape in authority.split('%').skip(1) {
+        // The escape check above guarantees two ASCII hex digits.
+        let Ok(byte) = u8::from_str_radix(&escape[..2], 16) else {
+            return false;
+        };
+        if byte == b'%' && authority.starts_with('[') {
+            zone = true;
+        } else if byte != b'%'
+            && (if zone {
+                byte != b' ' && !host_byte(byte)
+            } else {
+                byte.is_ascii()
+            })
+        {
+            return false;
+        }
     }
     if let Some(addr) = authority.strip_prefix('[') {
-        return addr.split_once(']').is_some_and(|(host, port)| {
+        return addr.rsplit_once(']').is_some_and(|(host, port)| {
             !host.is_empty()
                 && (port.is_empty()
                     || port
@@ -273,4 +295,29 @@ pub(super) fn parse(r: &Input) -> Result<(&str, Form)> {
         ));
     }
     Ok((region, q))
+}
+
+#[cfg(test)]
+mod url_tests {
+    use super::web_url;
+
+    #[test]
+    fn validate_escapes_by_component() {
+        for url in [
+            "http://127.0.0.1?msg=/%zz",
+            "http://[::1%25lo]:80/%20",
+            "http://local/%FF",
+        ] {
+            assert!(web_url("http", url), "{url}");
+        }
+        for url in [
+            "http://127.0.0.1%zz/notifications",
+            "http://127.0.0.1^/",
+            "http://local/%zz",
+            "http://local%41/",
+            "http://u%zz@local/",
+        ] {
+            assert!(!web_url("http", url), "{url}");
+        }
+    }
 }
