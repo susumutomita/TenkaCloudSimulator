@@ -1,6 +1,7 @@
 mod catalog_patterns;
 mod diff;
 mod official;
+mod progress;
 mod providers;
 mod record;
 mod schema;
@@ -62,20 +63,38 @@ enum Command {
         #[arg(long)]
         reference: Option<PathBuf>,
     },
+    /// Derive progress by stage and by unit from comparison evidence.
+    Status(progress::Status),
     /// Record the selected fixtures and replay them against the second executable.
     Compare {
-        #[arg(long, value_delimiter = ',', required = true)]
+        #[arg(
+            long,
+            value_delimiter = ',',
+            required_unless_present = "unit",
+            conflicts_with = "unit"
+        )]
         services: Vec<String>,
+        #[arg(long)]
+        unit: Option<String>,
+        /// Checkout used to build the Rust candidate.
+        #[arg(long, default_value = ".")]
+        rust_repo: PathBuf,
         /// New results file. Requires a clean Go build with a stamped revision.
         #[arg(long)]
         out: Option<PathBuf>,
-        #[arg(long)]
+        #[arg(long, default_value = "dist/tenkacloud-simulator")]
         left: PathBuf,
-        #[arg(long)]
+        #[arg(long, default_value = "rust/target/release/tenkacloud-simulator")]
         right: PathBuf,
     },
     /// Compare the CLI, HTTP surfaces and fresh SQLite schemas of two simulators.
     Whole {
+        /// Checkout used to build the Rust candidate.
+        #[arg(long, default_value = ".")]
+        rust_repo: PathBuf,
+        /// Save a receipt only after every comparison succeeds.
+        #[arg(long)]
+        out: Option<PathBuf>,
         #[arg(long)]
         left: PathBuf,
         #[arg(long)]
@@ -168,6 +187,7 @@ impl Inventory {
 struct ManualGroup {
     category: String,
     name: String,
+    when_sha256: Option<(String, String)>,
     sha256: BTreeMap<String, Vec<String>>,
     routes: Vec<String>,
 }
@@ -179,6 +199,13 @@ fn manual(repo: &Repo, inventory: &mut Inventory) -> Result<()> {
     let mut reviewed = BTreeSet::new();
     let mut changed = BTreeSet::new();
     for group in groups {
+        // A version-specific supplement can only extend a separately pinned group.
+        if let Some((path, hash)) = group.when_sha256 {
+            ensure!(reviewed.contains(&path), "unreviewed route selector {path}");
+            if format!("{:x}", Sha256::digest(fs::read(repo.root.join(&path))?)) != hash {
+                continue;
+            }
+        }
         ensure!(
             !group.sha256.is_empty(),
             "missing sources for {}",
@@ -232,22 +259,65 @@ fn main() -> Result<()> {
             resume_with.as_deref(),
             reference.as_deref(),
         ),
+        Command::Status(status) => status.run(),
         Command::Compare {
+            rust_repo,
             services,
+            unit,
             out,
             left,
             right,
-        } => record::replay::compare(&services, &left, &right, out.as_deref()),
+        } => {
+            let selected = match &unit {
+                Some(id) => progress::services(Path::new("."), id)?,
+                None => services,
+            };
+            record::replay::compare(
+                &selected,
+                &left,
+                &right,
+                out.as_deref(),
+                unit.as_deref(),
+                &rust_repo,
+            )
+        }
         Command::Record {
             binary,
             out,
             command,
             direct_listener,
         } => record::run(&binary, &out, &command, direct_listener),
-        Command::Whole { left, right } => whole::compare(
-            &left.canonicalize().context("--left")?,
-            &right.canonicalize().context("--right")?,
-        ),
+        Command::Whole {
+            left,
+            right,
+            out,
+            rust_repo,
+        } => {
+            let rust_commit = out
+                .as_ref()
+                .map(|_| progress::compared_revision(&right, &rust_repo))
+                .transpose()?
+                .flatten();
+            let schema = whole::compare(
+                &left.canonicalize().context("--left")?,
+                &right.canonicalize().context("--right")?,
+            )?;
+            if let Some(path) = out {
+                ensure!(
+                    rust_commit == progress::compared_revision(&right, &rust_repo)?,
+                    "candidate changed during whole comparison"
+                );
+                let receipt = progress::Whole {
+                    go_commit: record::replay::revision(&left)?,
+                    differences: 0,
+                    schema,
+                    diagnostic: rust_commit.is_none(),
+                    rust_commit,
+                };
+                serde_json::to_writer_pretty(fs::File::create_new(path)?, &receipt)?;
+            }
+            Ok(())
+        }
         Command::Schema {
             binary,
             repo,
