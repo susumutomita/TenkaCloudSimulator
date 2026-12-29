@@ -8,17 +8,28 @@ type Input = Request<Vec<u8>>;
 const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const NS: &str = "https://sts.amazonaws.com/doc/2011-06-15/";
 
+// IAM and STS reject every ParseQuery error before checking the action or
+// duplicate fields. form_urlencoded skips empty fields and tolerates bad escapes.
+pub(super) fn valid_form(bytes: &[u8]) -> bool {
+    let mut fields = 1;
+    bytes.iter().enumerate().all(|(i, &b)| match b {
+        b'&' => {
+            fields += 1;
+            fields <= tenka_sim_rules::aws::MAX_QUERY_FIELDS
+        }
+        b';' => false,
+        b'%' => bytes
+            .get(i + 1..i + 3)
+            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit)),
+        _ => true,
+    })
+}
+
 fn form(bytes: &[u8]) -> Result<Fields, QueryError> {
     if bytes.len() > 32768 {
         return Err(QueryError::invalid("STS Query body exceeds 32KiB."));
     }
-    if bytes.iter().enumerate().any(|(i, b)| {
-        *b == b';'
-            || *b == b'%'
-                && !bytes
-                    .get(i + 1..i + 3)
-                    .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
-    }) {
+    if !valid_form(bytes) {
         return Err(QueryError::invalid("Malformed STS Query body."));
     }
     let mut fields = Fields::new();
@@ -125,4 +136,22 @@ pub fn sts(
             Err(e) => error(&id, e),
         },
     })
+}
+
+#[test]
+fn sts_field_limit_precedes_duplicate_check() {
+    let mut body = format!(
+        "Action=GetCallerIdentity&Version=2011-06-15{}",
+        "&".repeat(9998)
+    );
+    assert_eq!(
+        form(body.as_bytes()).unwrap()["Action"],
+        "GetCallerIdentity"
+    );
+    body.push_str("&Action=GetCallerIdentity");
+    let QueryError(status, code, message) = form(body.as_bytes()).unwrap_err();
+    assert_eq!(
+        (status, code, message),
+        (400, "ValidationError", "Malformed STS Query body.")
+    );
 }

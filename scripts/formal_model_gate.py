@@ -17574,7 +17574,47 @@ for _model in (
         'rust/crates/web/src/reference.rs',
     })
 
+# Console catalog endpoint bindings.
+if 'CostExplorerMeasuredQueries' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CostExplorerMeasuredQueries'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'BudgetUsageThreshold' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['BudgetUsageThreshold'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'OutpostsSiteInventory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'ContinuumPackageDecisions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ContinuumPackageDecisions'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'CrossSiteNetworkMutation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'GCPInterconnectLocationDirectory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AzureQueueOwnerAccess'].update({
+        'rust/crates/web/src/reference/azure/descriptors/types.rs',
+        'rust/crates/web/src/reference/azure/descriptors.rs',
+    })
+
 # Rule and provider routing boundaries.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'cmd/simulator/local_sdk.go' in _scope:
+        _scope.update({
+            'rust/crates/cli/src/profile.rs',
+        })
 if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
         'rust/crates/aws/src/roles.rs',
