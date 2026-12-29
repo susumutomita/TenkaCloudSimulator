@@ -43,7 +43,7 @@ func (g *Gateway) runREST(ctx context.Context, target restTarget, route RESTRout
 			return fail()
 		}
 		stageARN := "arn:aws:apigateway:" + region + "::/restapis/" + route.API.ID + "/stages/" + route.Stage.StageName
-		decision, e := g.WAF.Evaluate(ctx, region, stageARN, path, []byte(proxy.Body))
+		decision, e := g.WAF.Evaluate(ctx, region, stageARN, WAFTraffic{Path: path, Body: []byte(proxy.Body), Client: target.client})
 		if e != nil {
 			return fail()
 		}
@@ -94,7 +94,7 @@ func (g *Gateway) runREST(ctx context.Context, target restTarget, route RESTRout
 	if target.guest {
 		run.Exchange, run.Nested, run.Answer = g.lambdaHTTP(false, g.lambdaSDKExchange(function, region)), true, target.answer
 	}
-	result, err := runner.Run(deadline, run)
+	result, err := g.runFunction(deadline, runner, function, run)
 	if errors.Is(err, pythonruntime.ErrAnswer) {
 		return apirouting.ProxyResponse{}, err
 	}

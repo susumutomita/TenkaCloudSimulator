@@ -86,7 +86,7 @@ func TestLogsOriginalProtocolProjectionUsesSavedDataAndOptionalZero(t *testing.T
 }
 func TestLogsOriginalProtocolValuesRetainJSONRoundtrip(t *testing.T) {
 	zero, index := int64(0), 0
-	values := []any{LogsInputEvent{17, "literal +%/日本語"}, LogsEvent{17, "saved", 19, 0}, LogsGroup{"group", 0, "arn:*", "arn", "STANDARD", 0, 0}, LogsStream{"stream", 0, "arn", &zero, &zero, &zero, 0}, LogsStream{Name: "empty"}, LogsRejected{TooOld: &index, TooNew: &index}, LogsRejected{}}
+	values := []any{LogsInputEvent{17, "literal +%/日本語"}, LogsEvent{17, "saved", 19, 0}, LogsGroup{"group", 0, "arn:*", "arn", "STANDARD", 0, 0, 0}, LogsStream{"stream", 0, "arn", &zero, &zero, &zero, 0}, LogsStream{Name: "empty"}, LogsRejected{TooOld: &index, TooNew: &index}, LogsRejected{}}
 	for _, value := range values {
 		t.Run(fmt.Sprintf("%T-%v", value, reflect.ValueOf(value).NumField()), func(t *testing.T) {
 			data, e := json.Marshal(value)
@@ -124,10 +124,10 @@ func TestLogsOriginalBatchWindowCutPointsRemainNativeAndAtomic(t *testing.T) {
 		old, new *int
 		accepted []string
 	}{
-		{"old-cutoff-inclusive", []LogsInputEvent{{now - 14*day - 2, "old-a"}, {now - 14*day - 1, "old-b"}, {now - 14*day, "edge"}}, func() *int { v := 1; return &v }(), nil, []string{"edge"}},
+		{"old-cutoff-inclusive", []LogsInputEvent{{now - 14*day - 2, "old-a"}, {now - 14*day - 1, "old-b"}, {now - 14*day, "edge"}}, func() *int { v := 2; return &v }(), nil, []string{"edge"}},
 		{"future-cutoff-inclusive", []LogsInputEvent{{now + 2*hour, "edge"}, {now + 2*hour + 1, "future-a"}, {now + 2*hour + 2, "future-b"}}, nil, func() *int { v := 1; return &v }(), []string{"edge"}},
-		{"both-cut-points", []LogsInputEvent{{now - 15*day, "old-a"}, {now - 15*day, "old-b"}, {now - 1, "same-a"}, {now - 1, "same-b"}, {now + 2*hour + 1, "future"}}, func() *int { v := 1; return &v }(), func() *int { v := 4; return &v }(), []string{"same-a", "same-b"}},
-		{"all-old", []LogsInputEvent{{now - 15*day, "old"}}, func() *int { v := 0; return &v }(), nil, []string{}},
+		{"both-cut-points", []LogsInputEvent{{now - 15*day, "old-a"}, {now - 15*day, "old-b"}, {now - 1, "same-a"}, {now - 1, "same-b"}, {now + 2*hour + 1, "future"}}, func() *int { v := 2; return &v }(), func() *int { v := 4; return &v }(), []string{"same-a", "same-b"}},
+		{"all-old", []LogsInputEvent{{now - 15*day, "old"}}, func() *int { v := 1; return &v }(), nil, []string{}},
 		{"all-future", []LogsInputEvent{{now + 2*hour + 1, "future"}}, nil, func() *int { v := 0; return &v }(), []string{}},
 		{"span-exact-24h", []LogsInputEvent{{now - day, "first"}, {now, "last"}}, nil, nil, []string{"first", "last"}},
 	}

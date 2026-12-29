@@ -28,6 +28,7 @@ type logsRequest struct {
 	Descending          bool             `json:"descending"`
 	OrderBy             string           `json:"orderBy"`
 	Unmask              bool             `json:"unmask"`
+	RetentionInDays     *int             `json:"retentionInDays"`
 }
 
 func logsJSON(w http.ResponseWriter, status int, value any) {
@@ -136,6 +137,7 @@ func (s *CloudWatchLogsStore) ServeHTTP(w http.ResponseWriter, r *http.Request, 
 	op := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), "Logs_20140328.")
 	allowed := map[string][]string{
 		"CreateLogGroup": {"logGroupName", "logGroupClass"}, "DescribeLogGroups": {"logGroupNamePrefix", "logGroupClass", "nextToken", "limit"}, "DeleteLogGroup": {"logGroupName"},
+		"PutRetentionPolicy": {"logGroupName", "retentionInDays"}, "DeleteRetentionPolicy": {"logGroupName"},
 		"CreateLogStream": {"logGroupName", "logStreamName"}, "DeleteLogStream": {"logGroupName", "logStreamName"}, "DescribeLogStreams": {"logGroupName", "logStreamNamePrefix", "orderBy", "descending", "nextToken", "limit"},
 		"PutLogEvents": {"logGroupName", "logStreamName", "logEvents", "sequenceToken"}, "GetLogEvents": {"logGroupName", "logStreamName", "startTime", "endTime", "startFromHead", "nextToken", "limit", "unmask"},
 	}
@@ -201,6 +203,10 @@ func (s *CloudWatchLogsStore) ServeHTTP(w http.ResponseWriter, r *http.Request, 
 		fail(logsInvalid("Data protection and unmask are not implemented."))
 		return
 	}
+	if op == "PutRetentionPolicy" && input.RetentionInDays == nil {
+		fail(logsInvalid("retentionInDays is required."))
+		return
+	}
 	if op == "PutLogEvents" {
 		var events []map[string]json.RawMessage
 		if json.Unmarshal(raw["logEvents"], &events) != nil {
@@ -240,6 +246,8 @@ func (s *CloudWatchLogsStore) ServeHTTP(w http.ResponseWriter, r *http.Request, 
 		err = s.CreateGroup(ctx, region, input.LogGroupName)
 	case "DeleteLogGroup":
 		err = s.DeleteGroup(ctx, region, input.LogGroupName)
+	case "PutRetentionPolicy", "DeleteRetentionPolicy":
+		err = s.SetRetention(ctx, region, input.LogGroupName, input.RetentionInDays)
 	case "DeleteLogStream":
 		err = s.DeleteStream(ctx, region, input.LogGroupName, input.LogStreamName)
 	case "CreateLogStream":

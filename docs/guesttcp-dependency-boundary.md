@@ -20,7 +20,7 @@ golang.org/x/time v0.15.0/go.mod h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=
 ## Adapter correspondence and assumptions
 
 - `engine.go` constructs an IPv4/TCP gVisor stack and owns constructor reservation, single-use Dial, endpoint registration before completion, deadline mutation/Close joins, stack destruction, worker and capacity release. `EngineLifecycle` treats external calls and their return as events. It does not prove scheduler fairness, connection validity at caller return, external cleanup success, or all caller-context interleavings.
-- `listener.go` constructs the passive stack and owns bounded attempt/connection accounting, Accept registration before completion, expiry, owned connection joins and stack destruction. `ListenerLifecycle` preserves retained attempts and return debts. Stack TCP uniqueness/peer-IP semantics are assumptions, not consequences of wrapper port checks.
+- `listener.go` constructs the passive stack and owns bounded attempt/connection accounting, Accept registration before completion, expiry, owned connection joins and stack destruction. `ListenerLifecycle` preserves retained attempts and return debts. Stack TCP uniqueness/peer-IP semantics are assumptions, not consequences of wrapper port checks. The listener gives a source port to a new attempt only when `stack.FindTransportEndpoint` returns nothing or the listening endpoint for its tuple. This relies on gVisor registering a connection from its handshake until TIME-WAIT, FIN-WAIT-2 or the last retransmission ends; the listener shortens these with the transport options for TIME-WAIT, linger and retries.
 - gVisor `stack.Destroy` calls `Close` and `Wait`. The pinned implementation warns that concurrently created/modified endpoints can escape these operations. The adapters' Dial/Accept completion joins before Destroy are therefore required, not optional implementation details. The model assumes destruction returns according to its external contract; it cannot independently prove every goroutine stopped.
 - `gonet` stores timer fields for deadlines. Zero deadline resets timers; `TCPConn.Close` closes its endpoint without itself clearing all timer fields. Adapter timer-reset calls and their return are distinct from connection Close. Ignored reset/Close errors establish return/join observations, not successful physical cleanup.
 - The pinned gonet DialTCPWithBind adapter exposes connect failures as a connect/tcp net.OpError with the original tcpip error text. Only its exact ErrConnectionRefused value retains a distinct private child-close cause; the original close fence and ordinary cancellation still govern admission and teardown.
@@ -35,7 +35,7 @@ Native correspondence includes engine construction/configuration, single-use Dia
 Adapter files:
 
 - `internal/workload/guesttcp/engine.go`: `4e61a7a882cbd751e7bf1562907f16d19aef3df74f23c0959ed23b7ce0827038`
-- `internal/workload/guesttcp/listener.go`: `6af08dbb6225309e2599e5d5fef415dfa5cee56393636c5e98e6095a9cf16e96`
+- `internal/workload/guesttcp/listener.go`: `86e2a777dec7c9085f19488780a26c869eeaef323895dc47409f7d6a11f22925`
 
 Pinned gVisor source (commit `1db01ca840f442dd546a1824ce8de1c01c26b017`):
 

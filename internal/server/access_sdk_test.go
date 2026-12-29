@@ -31,13 +31,18 @@ func accessSDKRequest(key, secret, token, service, principal string) *http.Reque
 		r.Header.Set("Content-Type", "application/x-amz-json-1.1")
 		r.Header.Set("X-Amz-Target", "AmazonSSM.GetParameter")
 	}
+	if principal != "" {
+		r.Header.Set("X-Simulator-Principal", principal)
+	}
+	return signSDKRequest(r, body, key, secret, token, service)
+}
+
+// signSDKRequest signs a request with every header that it has.
+func signSDKRequest(r *http.Request, body, key, secret, token, service string) *http.Request {
 	now := time.Now().UTC()
 	r.Header.Set("X-Amz-Date", now.Format("20060102T150405Z"))
 	if token != "" {
 		r.Header.Set("X-Amz-Security-Token", token)
-	}
-	if principal != "" {
-		r.Header.Set("X-Simulator-Principal", principal)
 	}
 	names := []string{"host"}
 	for name := range r.Header {
@@ -123,6 +128,41 @@ func TestAccessSDKWrapperIdentityAndIsolation(t *testing.T) {
 	other.ServeHTTP(w, accessSDKRequest(c.AccessKeyID, c.SecretAccessKey, c.SessionToken, "sts", ""))
 	if w.Code != 403 || calls != 2 {
 		t.Fatal("cross-process session accepted")
+	}
+}
+
+func TestAVirtualMachineHasOnlyTheSignatureOfARoleSession(t *testing.T) {
+	operator := strings.Repeat("d", 64)
+	var principal string
+	calls := 0
+	a, err := NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		principal = r.Header.Get("X-Simulator-Principal") + " " + r.Header.Get("X-Simulator-Access-Role")
+	}), operator, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "web", RoleARN: "arn:aws:iam::000000000000:role/web", RoleID: "generation", SessionName: "i-test", Duration: time.Hour, Validate: func(context.Context) error { return nil }, Snapshot: func(context.Context) (core.Policy, error) { return core.Policy{}, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := func(service string) *http.Request {
+		return accessSDKRequest(c.AccessKeyID, c.SecretAccessKey, c.SessionToken, service, "")
+	}
+	token := httptest.NewRequest("GET", "http://s3.amazonaws.com/", nil)
+	token.Header.Set("X-Simulator-Token", operator)
+	page := role("sts")
+	page.URL.Path = "/_simulator/v1/console-handoffs"
+	for name, r := range map[string]*http.Request{
+		"role": role("ssm"), "operator key": accessSDKRequest("TCSIMOPERATOR", operator, "", "ssm", ""),
+		"access token": token, "own page": page, "other identity": accessSDKRequest(c.AccessKeyID, c.SecretAccessKey, c.SessionToken, "sts", "other"),
+	} {
+		calls = 0
+		w := httptest.NewRecorder()
+		a.serveInstance(w, r)
+		if admitted := name == "role"; admitted != (calls == 1) || admitted != (w.Code == 200) || admitted && principal != "web participant" {
+			t.Fatal(name, w.Code, calls, principal)
+		}
 	}
 }
 

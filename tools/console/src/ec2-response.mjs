@@ -98,13 +98,21 @@ function groupPort(n,name){
   if(!/^[1-9]\d{0,4}$/.test(text)||port>65535)invalid();
   return port;
 }
+// A rule of a stack admits one IPv4 block or one security group.
 function groupIngress(rule){
-  exactFields(rule,['ipProtocol','fromPort','toPort','ipRanges']);
+  exactFields(rule,['ipProtocol','fromPort','toPort','ipRanges','groups']);
   const protocol=value(rule,'ipProtocol',true), from=groupPort(rule,'fromPort'), to=groupPort(rule,'toPort');
-  const ranges=members(rule,'ipRanges',1);
-  if(protocol!=='tcp'||from>to||ranges.length!==1)invalid();
-  exactFields(ranges[0],['cidrIp']);
-  return {from,to,cidr:groupCIDR(value(ranges[0],'cidrIp',true))};
+  const ranges=nodes(rule,'ipRanges').length?members(rule,'ipRanges',1):[], groups=nodes(rule,'groups').length?members(rule,'groups',1):[];
+  if(protocol!=='tcp'||from>to||ranges.length+groups.length!==1)invalid();
+  const [row]=ranges.concat(groups), description=value(row,'description');
+  if(ranges.length){
+    exactFields(row,['cidrIp','description']);
+    return {from,to,source:groupCIDR(value(row,'cidrIp',true)),description};
+  }
+  exactFields(row,['userId','groupId','description']);
+  const source=value(row,'groupId',true);
+  if(!groupId.test(source)||value(row,'userId',true)!=='000000000000')invalid();
+  return {from,to,source,description};
 }
 function securityGroupRow(node){
   exactFields(node,['ownerId','groupId','groupDescription','vpcId','ipPermissions','tagSet']);

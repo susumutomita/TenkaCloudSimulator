@@ -15,7 +15,7 @@ type dialedInstanceRuntime struct {
 	address string
 }
 
-func (r dialedInstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16) (net.Conn, error) {
+func (r dialedInstanceRuntime) DialInstance(ctx context.Context, region, instance string, port uint16, _ *EC2PrivateSource) (net.Conn, error) {
 	switch {
 	case region != "ap-northeast-1" || instance != "i-0123456789abcdef0":
 		return nil, ErrInstanceMissing

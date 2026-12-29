@@ -73,7 +73,7 @@ ReadOnly role で開いている実 AWS の SSM 一覧を閲覧して比較し�
   S3やIAM管理操作、他チームのAPIアクセス許可へ変換しない。
 
 この変更はAWSの全機能・全画面の再現ではない。料金、Health、ウィジェット編集、
-CloudShell、未実装サービス、その他providerのidentity体系は追加していない。
+未実装サービス、その他providerのidentity体系は追加していない。
 
 ## ブラウザ検証
 

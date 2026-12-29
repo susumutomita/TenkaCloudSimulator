@@ -5,6 +5,9 @@ name: battle-hosts
 # host emulates the same x86_64 guest with TCG, so no nested virtualization is
 # needed. The rehearsal stands in for the host; it is not TenkaCloud acceptance.
 # It takes 20 to 50 minutes, so it is started by hand and not by a pull request.
+# With the input "exercise" only that exercise runs instead: its start script is
+# recorded once with the Internet, and then every page in "gets" has to answer on a
+# guest without it.
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +15,19 @@ on:
         description: TenkaCloudChallenge commit holding the unchanged problem
         required: false
         default: 5b5cd1a422e98d2648784aaea7fde02bc722e96d
+      exercise:
+        description: Directory of one exercise in TenkaCloudChallenge, such as battles/NAME
+        required: false
+      parameters:
+        description: Parameters of its template, as Name=Value separated by spaces; made-up values only, the log is public
+        required: false
+      gets:
+        description: What its instance has to answer with 200, as PORT/PATH separated by spaces
+        required: false
+        default: 80/
+      hosts:
+        description: Hosts beside GitHub, Docker Hub and the usual package sites that its start script fetches from, separated by spaces
+        required: false
 permissions:
   contents: read
 env:
@@ -19,6 +35,7 @@ env:
 jobs:
   runtime-unit:
     name: Runtime package tests (${{ matrix.target }})
+    if: ${{ !inputs.exercise }}
     strategy:
       fail-fast: false
       matrix:
@@ -52,6 +69,7 @@ jobs:
           go test -count=1 -race -run 'Battle|StrictRuntime' ./cmd/simulator/
   battle-rehearsal:
     name: Unchanged Hello World Battle (${{ matrix.target }}, QEMU TCG)
+    if: ${{ !inputs.exercise }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,5 +142,75 @@ jobs:
             /tmp/bb/provenance.jsonl
             /tmp/hwb/r1/report.json
             /tmp/hwb/r1/simulator.log
+          if-no-files-found: warn
+          retention-days: 14
+  exercise:
+    name: ${{ inputs.exercise || 'One exercise' }} without the Internet (linux_amd64, QEMU TCG)
+    if: ${{ !!inputs.exercise }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      EXERCISE: ${{ inputs.exercise }}
+      PARAMETERS: ${{ inputs.parameters }}
+      GETS: ${{ inputs.gets }}
+      HOSTS: ${{ inputs.hosts }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudChallenge
+          ref: ${{ env.CHALLENGE_REF }}
+          path: challenge
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Install the emulator and pinned SDK
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install boto3==1.42.0 botocore==1.41.6 jmespath==1.1.0 python-dateutil==2.9.0.post0 s3transfer==0.16.1 six==1.17.0 urllib3==2.8.0
+      - name: Build the simulator under test
+        env:
+          GOTOOLCHAIN: local
+        run: make build
+      - name: Record the start script and build its guest bundle
+        timeout-minutes: 260
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          read -r -d '' -a paths <<< "$GETS" || true
+          if [ "${#paths[@]}" -eq 0 ]; then echo 'The input "gets" is empty.' >&2; exit 1; fi
+          read -r -d '' -a parameters <<< "$PARAMETERS" || true
+          read -r -d '' -a hosts <<< "$HOSTS" || true
+          go run ./tools/stack-user-data exercise "challenge/$EXERCISE/template.yaml" "${parameters[@]}" > "$RUNNER_TEMP/start.sh"
+          python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work --exercise "$RUNNER_TEMP/start.sh" "${hosts[@]/#/--host=}"
+      - name: Start the exercise without the Internet
+        timeout-minutes: 80
+        run: |
+          df -h /tmp
+          read -r -d '' -a parameters <<< "$PARAMETERS" || true
+          read -r -d '' -a paths <<< "$GETS" || true
+          "$RUNNER_TEMP/venv/bin/python" -I test/battle/exercise.py --binary "$PWD/dist/tenkacloud-simulator" \
+            --bundle "$RUNNER_TEMP/bundle" --template "challenge/$EXERCISE/template.yaml" --work /tmp/ex/r1 --minutes 60 \
+            "${paths[@]/#/--get=}" "${parameters[@]}"
+      - name: Retain the evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: exercise-${{ github.run_id }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/bundle/manifest.json
+            ${{ runner.temp }}/bundle/build-summary.json
+            /tmp/bb/recorder-serial.log
+            /tmp/bb/builder-serial.log
+            /tmp/bb/provenance.jsonl
+            /tmp/ex/r1/report.json
           if-no-files-found: warn
           retention-days: 14

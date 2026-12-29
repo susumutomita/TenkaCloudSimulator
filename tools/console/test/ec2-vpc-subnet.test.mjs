@@ -17,7 +17,7 @@ Function('require', 'module', 'exports', outputFiles[0].text)(require, module, m
 const {createElement} = require('react'), {renderToStaticMarkup} = require('react-dom/server');
 const form = {mode:'vpc-subnet', stackName:'sandbox-network', name:'VPC "<&>', cidr:'10.20.0.0/16', subnetCIDR:'10.20.1.0/24'};
 const region = 'us-east-1';
-const id = 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + form.stackName + '/' + 'c'.repeat(32);
+const id = 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + form.stackName + '/' + '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const vpcId = 'vpc-' + 'a'.repeat(17), subnetId = 'subnet-' + 'b'.repeat(17);
 const xmlns = 'http://cloudformation.amazonaws.com/doc/2010-05-15/';
 const xml = (localName, content) => ({localName, namespaceURI:xmlns, children:typeof content === 'string' ? [] : content, textContent:content});

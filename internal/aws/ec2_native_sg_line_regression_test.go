@@ -245,7 +245,7 @@ func TestEC2NativeSGRegressionOwnershipAndInvalidState(t *testing.T) {
 		change func(*EC2NetworkResource)
 	}{
 		{"forbidden native policy", func(r *EC2NetworkResource) {
-			r.Ingress = []EC2IngressRule{{"tcp", 443, 443, "192.0.2.0/24"}}
+			r.Ingress = []EC2IngressRule{{Protocol: "tcp", FromPort: 443, ToPort: 443, CIDR: "192.0.2.0/24"}}
 		}},
 		{"reserved persisted tag", func(r *EC2NetworkResource) { r.Tags = map[string]string{"aws:pinned": "fixture"} }},
 		{"invalid XML text in persisted tag", func(r *EC2NetworkResource) { r.Tags = map[string]string{"test": "bad\x00text"} }},

@@ -19,8 +19,17 @@ import (
 // acknowledging revocation. No production issuer is supplied by this package.
 // A caller implementing this interface does not thereby qualify physical ownership.
 type IssuedProbeResource interface {
+	ExchangeAdmitter
 	Stream() io.ReadWriteCloser
 	Transact(context.Context, OwnedProbeAcceptance, func() error) error
+}
+
+// ExchangeAdmitter decides once, before the first frame, whether an exchange may use
+// its client port. An error refuses it without a frame. closed ends the admission
+// after the last use of the exchange. It is a part of the interfaces that need it, so
+// that a wrapper cannot lose it: a frame that nobody admitted ends the whole NIC.
+type ExchangeAdmitter interface {
+	AdmitExchange(ctx context.Context, client, port uint16) (closed func(), err error)
 }
 
 // OwnedProbeAcceptance is copied inspection data, not an authority credential.
@@ -54,6 +63,7 @@ type OwnedProbeSession struct {
 	config     OwnedProbeConfig
 	stream     io.ReadWriteCloser
 	transact   func(context.Context, OwnedProbeAcceptance, func() error) error
+	admitter   ExchangeAdmitter
 	ctx        context.Context
 	cancel     context.CancelFunc
 	gate       chan struct{}
@@ -116,11 +126,18 @@ func NewOwnedProbeSession(parent context.Context, resource IssuedProbeResource, 
 	}
 	deadline, _ := parent.Deadline()
 	ctx, cancel := context.WithDeadline(parent, deadline)
-	s := &OwnedProbeSession{config: c, stream: stream, transact: resource.Transact, ctx: ctx, cancel: cancel, gate: make(chan struct{}, 1), closed: make(chan struct{})}
+	s := &OwnedProbeSession{config: c, stream: stream, transact: resource.Transact, admitter: resource, ctx: ctx, cancel: cancel, gate: make(chan struct{}, 1), closed: make(chan struct{})}
 	s.gate <- struct{}{}
 	s.facade = &ownedProbeStream{s}
 	go func() { <-ctx.Done(); s.Revoke() }()
 	return s, nil
+}
+
+func (s *OwnedProbeSession) AdmitExchange(ctx context.Context, client, port uint16) (func(), error) {
+	if s == nil {
+		return nil, ErrOwnedProbeSession
+	}
+	return s.admitter.AdmitExchange(ctx, client, port)
 }
 func (s *OwnedProbeSession) Stream() io.ReadWriteCloser {
 	if s == nil {

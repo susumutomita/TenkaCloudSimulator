@@ -31,6 +31,11 @@ var assets embed.FS
 const MaxCodeBytes = 256 << 10
 const MaxExpandedBytes = 1 << 20
 const MaxOutputBytes = 256 << 10
+
+// MaxTimeout is the longest run that a caller can ask for, a simulator choice:
+// a sandbox that runs is one of very few.
+const MaxTimeout = time.Minute
+
 const MaxLogBytes = 64 << 10
 const MaxLogTailBytes = 4 << 10
 
@@ -281,8 +286,8 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if !json.Valid(in.Event) || len(in.Event) > MaxOutputBytes {
 		return Result{}, errors.New("Event must be JSON of at most 256 KiB")
 	}
-	if in.Timeout <= 0 || in.Timeout > 30*time.Second {
-		return Result{}, errors.New("Use a function timeout from greater than zero through thirty seconds")
+	if in.Timeout <= 0 || in.Timeout > MaxTimeout {
+		return Result{}, errors.New("Use a function timeout from greater than zero through sixty seconds")
 	}
 	if len(in.Environment) > 64 || len(in.Context) > 32 {
 		return Result{}, errors.New("Too many function environment or context entries")

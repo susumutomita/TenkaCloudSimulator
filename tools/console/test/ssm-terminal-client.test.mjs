@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createTerminalClient} from '../src/ssm-terminal-client.mjs';
 function fixture(response={SessionId:'session_1',TokenValue:'x'.repeat(64),StreamUrl:'ws://127.0.0.1:4566/_simulator/v1/terminal-channel/session_1'}){
  const requests=[],sockets=[],output=[],states=[];
- const client=createTerminalClient({origin:'http://127.0.0.1:4566',onOutput:v=>output.push(v),onState:v=>states.push(v),request:async(url,init)=>{requests.push({url,init});return Response.json(response);},socket:url=>{const ws={url,sent:[],send(v){this.sent.push(JSON.parse(v));},close(){this.closed=true;}};sockets.push(ws);return ws;}});
+ const client=createTerminalClient({origin:'http://127.0.0.1:4566',onOutput:v=>output.push(new TextDecoder().decode(v)),onState:v=>states.push(v),request:async(url,init)=>{requests.push({url,init});return Response.json(response);},socket:url=>{const ws={url,sent:[],send(v){this.sent.push(JSON.parse(v));},close(){this.closed=true;}};sockets.push(ws);return ws;}});
  return {client,requests,sockets,output,states};
 }
 test('explicit start, first-frame token, input/output and termination',async()=>{
@@ -24,7 +24,10 @@ test('no automatic reconnect, stale output discarded and explicit resume rotates
 });
 test('bounded input/output and no send before ready',async()=>{
  const f=fixture();await f.client.start('i-12345678');assert.throws(()=>f.client.input('x'));const ws=f.sockets[0];ws.onopen();ws.onmessage({data:'{"type":"ready"}'});
- assert.throws(()=>f.client.input('x'.repeat(8193)));assert.throws(()=>f.client.resize(301,80));ws.onmessage({data:'{"type":"output","data":"!"}'});assert.equal(f.client.phase,'disconnected');
+ assert.throws(()=>f.client.input('x'.repeat(65537)));f.client.input('é'.repeat(5000));assert.deepEqual(ws.sent.slice(1).map(m=>atob(m.data).length),[8192,1808]);
+ assert.throws(()=>f.client.resize(301,80));
+ const frame=JSON.stringify({type:'output',data:btoa('x'.repeat(8192))});for(let i=0;i<256;i++)ws.onmessage({data:frame});assert.equal(f.client.phase,'open'); // 2 MiB
+ ws.onmessage({data:'{"type":"output","data":"!"}'});assert.equal(f.client.phase,'disconnected');
 });
 
 function deferredFixture() {

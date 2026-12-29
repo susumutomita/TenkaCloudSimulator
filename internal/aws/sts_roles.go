@@ -229,7 +229,7 @@ func (g *Gateway) stsSessionPolicy(ctx context.Context, expected IAMRole) (core.
 			if !document.Valid {
 				return deny, nil
 			}
-			return core.ParsePolicy([]byte(document.String))
+			return core.ParseRolePolicy([]byte(document.String))
 		}
 		if err != sql.ErrNoRows {
 			return deny, err
@@ -260,7 +260,7 @@ func (g *Gateway) stsSessionPolicy(ctx context.Context, expected IAMRole) (core.
 			if id != expected.RoleID {
 				return deny, bad
 			}
-			return core.ParsePolicy([]byte(policy))
+			return core.ParseRolePolicy([]byte(policy))
 		}
 	}
 	return deny, bad

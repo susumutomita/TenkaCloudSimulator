@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -124,7 +125,8 @@ func (g *Gateway) serveRESTInvocation(w http.ResponseWriter, r *http.Request) {
 		apiError(w, apiFailure("BadRequestException", "REST body exceeds256KiB."))
 		return
 	}
-	if err = g.serveRESTRoute(w, r, restTarget{region: region, api: parts[1], stage: parts[2], path: path}, body); err != nil {
+	client, _ := netip.ParseAddrPort(r.RemoteAddr)
+	if err = g.serveRESTRoute(w, r, restTarget{region: region, api: parts[1], stage: parts[2], path: path, client: client.Addr()}, body); err != nil {
 		apiError(w, err)
 	}
 }

@@ -227,7 +227,8 @@ sees the DNS name and port as `Host` and `198.51.100.2` as the client. Reachable
 are 80, 8080 and up to six more ports that a security group of the instance opens
 as a single TCP port, and only while a rule allows that client address. A closed
 port answers 504, as a dropped packet would end; a port without a listener
-answers 502.
+answers 502. An [Application Load Balancer](elb.md#instance-targets) of the stack
+can stand in front of the instance and reach ports that only its security group opens.
 
 A request may have 256 KiB, an answer 512 KiB, and one exchange eight seconds and
 about 4,000 packets. An instance takes seven connections at once, 1,024 in four
@@ -264,6 +265,9 @@ on Linux), so keep `runtimeDirectory` short. The owned-clock launch
 (`--battle-clock-proof-fd`) still requires the Linux FD4 executable contract and
 is refused on macOS; only the configured clock domain is available there.
 [The local rehearsal](../test/battle/README.md) builds a bundle on either host.
+
+The metadata of a guest also gives it the credentials of its instance role, and
+takes its calls to the AWS API: see [the role of a virtual machine](ec2-instance-role.md).
 
 The provider's `PublicDnsName`/IMDS hostname is a reserved `.simulator.invalid`
 label, not publicly resolvable DNS. Host probing uses authenticated, owner-bound

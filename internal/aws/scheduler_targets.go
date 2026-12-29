@@ -104,7 +104,7 @@ func (g *Gateway) runScheduledFunction(ctx context.Context, functionARN string, 
 	}
 	run := g.savedInvocation(saved, event, time.Duration(saved.Timeout)*time.Second)
 	run.Background = true
-	result, err := runner.Run(ctx, run)
+	result, err := g.runFunction(ctx, runner, saved, run)
 	if err != nil {
 		return errors.New("its execution stopped: time, memory, output, cancellation or sandbox limit")
 	}

@@ -18,7 +18,7 @@ func TestWAFByteMatchPositionsAndBinaryValues(t *testing.T) {
 		if _, e := wafStatement(statement, 0); e != nil {
 			t.Fatal(e)
 		}
-		if got := wafMatch(statement, "", []byte(c.input)); got != c.match {
+		if got := wafMatch(statement, WAFTraffic{Path: "", Body: []byte(c.input), limit: wafBodyLimit}); got != c.match {
 			t.Fatal(c, got)
 		}
 	}
@@ -34,7 +34,7 @@ func TestWAFByteMatchPositionsAndBinaryValues(t *testing.T) {
 	if e = store.Associate(context.Background(), wafTestRegion, stage, summary.ARN); e != nil {
 		t.Fatal(e)
 	}
-	d, e := store.Evaluate(context.Background(), wafTestRegion, stage, "/safe", nil)
+	d, e := store.Evaluate(context.Background(), wafTestRegion, stage, WAFTraffic{Path: "/safe"})
 	if e != nil || d.Action != "BLOCK" || d.TerminatingRuleID != "Default_Action" {
 		t.Fatal(d, e)
 	}
@@ -180,9 +180,9 @@ func TestWAFDamagedStateAndMissingTablesFailClosed(t *testing.T) {
 			var checks []func() error
 			switch table {
 			case "aws_wafv2_acls":
-				checks = []func() error{func() error { _, e := store.Create(ctx, wafTestRegion, wafTestACL()); return e }, func() error { _, _, e := store.Get(ctx, wafTestRegion, summary.ID, summary.Name); return e }, func() error { _, e := store.Update(ctx, wafTestRegion, acl, token); return e }, func() error { _, e := store.List(ctx, wafTestRegion, "", 100); return e }, func() error { _, e := store.ForResource(ctx, wafTestRegion, stage); return e }, func() error { _, e := store.Resources(ctx, wafTestRegion, summary.ARN); return e }, func() error { _, e := store.Tags(ctx, wafTestRegion, summary.ARN); return e }}
+				checks = []func() error{func() error { _, e := store.Create(ctx, wafTestRegion, wafTestACL()); return e }, func() error { _, _, e := store.Get(ctx, wafTestRegion, summary.ID, summary.Name); return e }, func() error { _, e := store.Update(ctx, wafTestRegion, acl, token); return e }, func() error { _, e := store.List(ctx, wafTestRegion, "", 100); return e }, func() error { _, e := store.ForResource(ctx, wafTestRegion, stage); return e }, func() error { _, e := store.Resources(ctx, wafTestRegion, summary.ARN, wafAPIStage); return e }, func() error { _, e := store.Tags(ctx, wafTestRegion, summary.ARN); return e }}
 			case "aws_wafv2_associations":
-				checks = []func() error{func() error { return store.Associate(ctx, wafTestRegion, stage, summary.ARN) }, func() error { return store.Disassociate(ctx, wafTestRegion, stage) }, func() error { return store.Delete(ctx, wafTestRegion, summary.ID, summary.Name, token) }, func() error { _, e := store.Resources(ctx, wafTestRegion, summary.ARN); return e }, func() error { _, e := store.Evaluate(ctx, wafTestRegion, stage, "/safe", nil); return e }}
+				checks = []func() error{func() error { return store.Associate(ctx, wafTestRegion, stage, summary.ARN) }, func() error { return store.Disassociate(ctx, wafTestRegion, stage) }, func() error { return store.Delete(ctx, wafTestRegion, summary.ID, summary.Name, token) }, func() error { _, e := store.Resources(ctx, wafTestRegion, summary.ARN, wafAPIStage); return e }, func() error { _, e := store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/safe"}); return e }}
 			case "aws_wafv2_tags":
 				checks = []func() error{func() error {
 					a := wafTestACL()
@@ -219,7 +219,7 @@ func TestWAFDamagedStateAndMissingTablesFailClosed(t *testing.T) {
 		if _, e = store.List(ctx, wafTestRegion, "", 100); e == nil {
 			t.Fatal("damaged summary listed")
 		}
-		if _, e = store.Evaluate(ctx, wafTestRegion, stage, "/safe", nil); e == nil {
+		if _, e = store.Evaluate(ctx, wafTestRegion, stage, WAFTraffic{Path: "/safe"}); e == nil {
 			t.Fatal("damaged WAF failed open")
 		}
 	}
@@ -244,7 +244,7 @@ func TestWAFRegionalAssociationValidationAndPagination(t *testing.T) {
 		if e = store.Associate(ctx, wafTestRegion, stage, arn); iamCode(e) != "WAFInvalidParameterException" {
 			t.Fatal(e)
 		}
-		if _, e = store.Resources(ctx, wafTestRegion, arn); iamCode(e) != "WAFInvalidParameterException" {
+		if _, e = store.Resources(ctx, wafTestRegion, arn, wafAPIStage); iamCode(e) != "WAFInvalidParameterException" {
 			t.Fatal(e)
 		}
 		if _, e = store.Tags(ctx, wafTestRegion, arn); iamCode(e) != "WAFInvalidParameterException" {

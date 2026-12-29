@@ -125,7 +125,7 @@ func beginNICLaunch(ctx context.Context, spec Spec, pair func() (nicPair, error)
 		// Rejection before attempt ownership leaves both endpoints owned here.
 		n.closeErr = errors.Join(endpoints.child.Close(), n.stream.Close())
 		n.once.Do(func() {})
-		n.cleanupErr = errors.Join(err, n.closeErr)
+		n.cleanupErr = n.closeErr
 		if n.closeErr == nil {
 			n.release()
 		}
@@ -145,7 +145,9 @@ func beginNICLaunch(ctx context.Context, spec Spec, pair func() (nicPair, error)
 		<-a.ctx.Done()
 		_ = n.Close()
 		exit, e := a.WaitCleanup(context.Background())
-		if !exit.Reaped {
+		if a.startedNothing() {
+			e = nil // WaitReady has the reason.
+		} else if !exit.Reaped {
 			e = errors.Join(e, ErrOwnershipUncertain)
 		}
 		_ = n.Close()

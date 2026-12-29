@@ -43,7 +43,7 @@ func TestCompileNetworkResourceAcceptsCanonicalProperties(t *testing.T) {
 		t.Fatalf("subnet not decoded: %+v", subnet)
 	}
 	sg, _ := compileNetworkResource("us-east-1", "stack", "G", "AWS::EC2::SecurityGroup", networkBase()["AWS::EC2::SecurityGroup"])
-	if len(sg.Ingress) != 1 || sg.Ingress[0] != (EC2IngressRule{"tcp", 80, 8080, "203.0.113.0/24"}) {
+	if len(sg.Ingress) != 1 || sg.Ingress[0] != (EC2IngressRule{Protocol: "tcp", FromPort: 80, ToPort: 8080, CIDR: "203.0.113.0/24", Description: "web"}) {
 		t.Fatalf("ingress not canonicalized: %+v", sg.Ingress)
 	}
 	defaults, _ := compileNetworkResource("us-east-1", "stack", "D", "AWS::EC2::VPC", map[string]any{"CidrBlock": "10.2.0.0/16"})
@@ -107,6 +107,7 @@ func TestCompileNetworkResourceRefusesUnboundedProperties(t *testing.T) {
 		{"port beyond range", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["ToPort"] = 70000 })},
 		{"ingress bad CIDR", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["CidrIp"] = "::/0" })},
 		{"ingress bad description", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["Description"] = 5 })},
+		{"ingress control character", "AWS::EC2::SecurityGroup", "SecurityGroupIngress", rule(func(r map[string]any) { r["Description"] = "bad \x01 byte" })},
 	}
 	for _, tc := range cases {
 		props := map[string]any{}

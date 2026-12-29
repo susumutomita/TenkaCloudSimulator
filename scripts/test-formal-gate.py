@@ -1583,10 +1583,10 @@ class FormalGateTests(unittest.TestCase):
             broken['edits'][0]['old'] += 'missing-anchor'
             with self.subTest(mutant=mutant['id']), self.assertRaisesRegex(GateError, 'mutation anchor count mismatch'):
                 apply_mutant(source, entry['id'], broken)
-    def test_waf_models_controls_and_scopes_cannot_be_removed(self):
+    def test_waf_and_stack_models_controls_and_scopes_cannot_be_removed(self):
         path = self.root / 'formal/models.json'
         original = path.read_text()
-        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization'):
+        for name in ('WAFRequestEvaluation', 'WAFAssociationAuthorization', 'WAFRateLimit', 'RDSStackDatabase', 'StackIngressRevocation', 'CloudShellEnvironment'):
             registry = json.loads(original)
             model = next(m for m in registry['models'] if m['id'] == name)
             self.assertIn(name, BASE_MODELS)
@@ -2158,7 +2158,7 @@ class FormalGateTests(unittest.TestCase):
         model = next(m for m in json.loads(original)['models'] if m['id'] == 'ELBTargetLifecycle')
         expected_properties = {'TypeOK', 'ListenerReferencesExist', 'TargetNeedsGroup', 'HealthCurrent', 'ReportedHealthInUse', 'OnlyAuthorizedChanges', 'OtherTeamUnchanged'}
         expected_controls = {'OmitInUseGuard', 'OmitListenerCascade', 'OmitTargetCascade', 'OmitEpochGuard', 'OmitUnuseReset', 'CheckUnusedGroup', 'OmitAuthorization', 'ChangeOtherTeam'}
-        expected_scope = {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/lambda_permissions_api.go', 'internal/aws/lambda_url.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
+        expected_scope = {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/elb_instance.go', 'internal/aws/elb_tags.go', 'internal/aws/elb_cloudformation.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/lambda_permissions_api.go', 'internal/aws/lambda_url.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
         self.assertEqual(set(model['source_scope']), expected_scope)
@@ -2238,7 +2238,7 @@ class FormalGateTests(unittest.TestCase):
         # Independent expectations, not copied from the gate's required maps.
         properties = ['TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched']
         mutants = ['InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel']
-        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go',
+        scope = ['internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_s3.go', 'internal/aws/bridge/boto3.py', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go',
                  'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go',
                  'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py', 'internal/aws/apirouting/response.go']
         self.assertEqual(set(entry['properties']), set(properties))
@@ -3059,7 +3059,7 @@ class FormalGateTests(unittest.TestCase):
             'AWSDelegationPolicy', 'StackPreparation', 'FederatedPoolSignIn',
             'DelegatedRoleRouting', 'EntraApplicationGrant', 'EntraDirectorySAML', 'EntraTenantSignIn', 'RoutedPoolMFA', 'RoutedStackOwnership',
             'CloudFrontViewerRouting', 'DelegatedProviderLifecycle', 'LocalBrowserAdmission',
-            'FleetWiseVehicles',
+            'FleetWiseVehicles', 'WAFRateLimit', 'RDSStackDatabase', 'StackIngressRevocation', 'CloudShellEnvironment',
             'DataZoneSubscriptions',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',
@@ -5762,10 +5762,10 @@ class FormalGateTests(unittest.TestCase):
         original = (self.root / 'formal/models.json').read_text()
         registry = json.loads(original)
         entry = next(m for m in registry['models'] if m['id'] == 'ListenerLifecycle')
-        self.assertEqual(entry['properties'], ['AttemptRetention', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'])
-        self.assertEqual([m['id'] for m in entry['mutants']], ['ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'ForgetWrapperOnCloseError', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'IgnoreRegisteredAcceptJoin', 'ClosedFlagIsNotReturn', 'RewriteFirstSequence'])
+        self.assertEqual(entry['properties'], ['AttemptRetention', 'SessionBound', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'])
+        self.assertEqual([m['id'] for m in entry['mutants']], ['ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'AcceptReleasedPort', 'AcceptSecondConnection', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'IgnoreFrameBudget', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'ReuseHeldPort', 'IgnoreOpenConnection', 'IgnoreSessionBound', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'IgnoreRegisteredAcceptJoin', 'IgnoreUnownedCloseJoin', 'ClosedFlagIsNotReturn', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'KeepWrapperOnCloseError', 'ForgetWrapperBeforeClose', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'RewriteFirstSequence'])
         self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/listener.go', 'go.mod', 'go.sum'])
-        self.assertEqual(entry['bounds'], 'One constructed listener, one fixed external worker reservation, two lifetime Accept calls, one retained connection/port capacity, two source ports/sequences, two frames/three byte units, absolute deadline1; finite unseeded lifecycle.')
+        self.assertEqual(entry['bounds'], 'One constructed listener, one fixed external worker reservation, two Accept calls that own at most one connection each, one session at a time, two source ports with a first and one other sequence number, two frames/three byte units per budget window with any number of windows, absolute deadline1; finite unseeded lifecycle.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
         for field in ('properties', 'mutants', 'source_scope'):
@@ -6222,6 +6222,7 @@ class FormalGateTests(unittest.TestCase):
                                                      'internal/workload/qmp/protocol.go',
                                                      'internal/aws/cloudformation_instance.go',
                                                      'internal/aws/ec2_instance_cloudformation.go',
+                                                     'tools/stack-user-data/main.go',
                                                      'internal/aws/ec2_web.go',
                                                      'internal/aws/ec2_network.go',
                                                      'internal/aws/ec2_network_actor.go',
@@ -6275,14 +6276,17 @@ class FormalGateTests(unittest.TestCase):
                                                    'AllowedWitness'],
                                     'source_scope': ['internal/core/policy_conditions.go',
                                                      'internal/core/policy.go']},
-         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity eight), '
-                                              'one request, one foreign token, time 0..2, lifetime2, '
+         'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
+                                              'one request, one foreign token, a role that is absent, untrusted or '
+                                              'trusted, time 0..2, lifetime2, '
                                               'TTL1or2. Every finite interleaving; no depth cutoff. '
                                               'Issue/read checks linearize at request admission, not '
                                               'response emission.',
                                     'mutants': ['ForeignToken',
                                                 'ExpiredToken',
                                                 'CredentialEndpoint',
+                                                'UntrustedRole',
+                                                'SignedDocument',
                                                 'WrongReadMethod',
                                                 'WrongTokenMethod',
                                                 'InvalidTTL',
@@ -6295,9 +6299,11 @@ class FormalGateTests(unittest.TestCase):
                                                    'TokenAdmission',
                                                    'InstanceBoundRead',
                                                    'NoCredentials',
+                                                   'NoSignedDocument',
                                                    'BoundedExpiry'],
                                     'source_scope': ['internal/aws/ec2_metadata_service_unix.go',
-                                                     'internal/aws/ec2_instance_alias.go']},
+                                                     'internal/aws/ec2_instance_alias.go',
+                                                     'internal/aws/ec2_instance_api.go']},
          'NativeCommandIssuer': {'bounds': 'Three disjoint finite scenarios: one parent '
                                            'intent/token/worker with two delivery opportunities and a '
                                            'single crash/restart, two lease incarnations and three reply '
@@ -6388,8 +6394,9 @@ class FormalGateTests(unittest.TestCase):
          'ParticipantSessionLifecycle': {'bounds': 'One session with two driver generations, one Resume '
                                                    'per generation, two-valued identity/role/target/origin '
                                                    'witnesses, one-use expiring tokens, three '
-                                                   'independently draining guest tasks, Boolean reviewed '
-                                                   'image pin/private channel/explicit opt-in and '
+                                                   'independently draining guest tasks, one old relay '
+                                                   'process that may outlive an unconfirmed end, Boolean '
+                                                   'reviewed image pin/private channel/explicit opt-in and '
                                                    'independent exclusive overlay packaging verdicts. No '
                                                    'pruning constraints or fairness.',
                                          'mutants': ['MissingImagePin',
@@ -6417,7 +6424,9 @@ class FormalGateTests(unittest.TestCase):
                                                      'ExitOnUncertainClose',
                                                      'TerminalBeforeJoin',
                                                      'FabricatedExit',
-                                                     'FreshBeforeJoin'],
+                                                     'FreshBeforeJoin',
+                                                     'GreetingOfOldRelay',
+                                                     'TakeInstanceInUse'],
                                          'properties': ['TypeOK',
                                                         'PreparedEvidence',
                                                         'PreparationOptIn',
@@ -6435,17 +6444,22 @@ class FormalGateTests(unittest.TestCase):
                                                         'GuestDrainEvidence',
                                                         'TerminalEvidence',
                                                         'FreshEvidence',
+                                                        'OneShell',
+                                                        'UseKeepsInstance',
                                                         'RevokeIsNotExit'],
                                          'source_scope': ['guest/ssm-relay/io_linux.go',
                                                           'guest/ssm-relay/main_linux.go',
                                                           'guest/ssm-relay/tenkacloud-session-relay.service',
                                                           'internal/aws/ec2_session_backend_unix.go',
+                                                          'internal/aws/ssm_data_channel.go',
                                                           'internal/aws/ssm_session_auth.go',
                                                           'internal/aws/ssm_sessions.go',
+                                                          'internal/aws/ssm_sessions_end.go',
                                                           'internal/aws/ssm_sessions_native.go',
                                                           'internal/aws/ssm_sessions_shutdown.go',
                                                           'internal/aws/ssm_sessions_state.go',
                                                           'internal/aws/sts_terminal_binding.go',
+                                                          'internal/server/ssm_data_channel.go',
                                                           'internal/server/terminal_channel.go',
                                                           'internal/websocket/websocket.go',
                                                           'internal/server/terminal_handoff.go',
@@ -6486,6 +6500,8 @@ class FormalGateTests(unittest.TestCase):
                                  'source_scope': ['tools/console/src/ssm-terminal-client.mjs',
                                                   'tools/console/src/ssm-terminal.jsx',
                                                   'tools/console/src/session-manager.jsx',
+                                                  'tools/console/src/terminal-frames.mjs',
+                                                  'tools/console/src/terminal-screen.jsx',
                                                   'tools/console/src/main.jsx',
                                                   'internal/server/web/app.js']}}
         registry_path = self.root / 'formal/models.json'

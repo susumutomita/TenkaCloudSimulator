@@ -28,6 +28,20 @@ type stackInstanceAttempt struct {
 	resource StackResource
 }
 
+func (entry *stackInstanceAttempt) revoke() {
+	entry.mu.Lock()
+	entry.revoked = true
+	entry.mu.Unlock()
+}
+
+func (entry *stackInstanceAttempt) isRevoked() bool {
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	return entry.revoked
+}
+
+var errInstanceNotRetained = errors.New("instance cleanup requires retained runtime ownership; no automatic crash adoption")
+
 // ConfigureInstanceRuntime is startup-only, before this store serves requests.
 func (s *StackStore) ConfigureInstanceRuntime(runtime StackInstanceRuntime) error {
 	if runtime == nil || s.instanceRuntime != nil {
@@ -109,6 +123,12 @@ func validateStackInstancePlacement(ctx context.Context, tx *sql.Tx, record Stac
 	}
 	if _, err = owned("AWS::EC2::VPC", subnet.VPCID); err != nil {
 		return err
+	}
+	// The subnet decides about the public address of a local instance.
+	if interfaces, _ := instance.Properties["NetworkInterfaces"].([]any); len(interfaces) == 1 {
+		if public, err := networkBool(object(interfaces[0]), "AssociatePublicIpAddress", subnet.PublicIP); err != nil || public != subnet.PublicIP {
+			return ssmFailure{"ValidationError", "AssociatePublicIpAddress of a local instance must be the same as MapPublicIpOnLaunch of its subnet."}
+		}
 	}
 	groups, ok := instance.Properties["SecurityGroupIds"].([]any)
 	if !ok || len(groups) == 0 || len(groups) > 5 {
@@ -201,6 +221,9 @@ func (s *StackStore) finishStackInstance(record StackRecord, entry *stackInstanc
 	if n != 1 {
 		return fmt.Errorf("stack finalization not persisted")
 	}
+	if err = stackDatabaseEvent(tx, saved); err != nil {
+		return err
+	}
 	if err = appendStackEvent(tx, saved, &entry.resource, status); err != nil {
 		return err
 	}
@@ -229,13 +252,12 @@ func (s *StackStore) sealStackInstance(ctx context.Context, record StackRecord) 
 	}
 	value, ok := s.instanceAttempts.Load(record.ID)
 	if !ok {
-		return fmt.Errorf("instance cleanup requires retained runtime ownership; no automatic crash adoption")
+		return errInstanceNotRetained
 	}
 	entry := value.(*stackInstanceAttempt)
-	entry.mu.Lock()
-	entry.revoked = true
-	entry.mu.Unlock()
-	if err := entry.attempt.Seal(ctx); err != nil {
+	entry.revoke()
+	// Seal cannot tell yet about a machine that is starting, or never did.
+	if err := entry.attempt.Seal(ctx); err != nil && !errors.Is(err, ErrEC2GuestAttachmentPending) {
 		return err
 	}
 	return entry.attempt.WaitCleanup(ctx)

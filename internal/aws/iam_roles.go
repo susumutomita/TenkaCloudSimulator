@@ -40,6 +40,7 @@ type IAMRole struct {
 	AssumeRolePolicyDocument string
 	Description              string
 	MaxSessionDuration       int
+	PermissionsBoundary      string `json:",omitempty"` // the ARN of a managed policy
 }
 
 // MarshalXML leaves the caller's Role/member element and namespace intact. The
@@ -67,6 +68,12 @@ func (role IAMRole) MarshalXML(encoder *xml.Encoder, start xml.StartElement) err
 		name  string
 		value any
 	}{"MaxSessionDuration", role.MaxSessionDuration})
+	if role.PermissionsBoundary != "" {
+		fields = append(fields, struct {
+			name  string
+			value any
+		}{"PermissionsBoundary", iamAttachedBoundary{"Policy", role.PermissionsBoundary}})
+	}
 	for _, field := range fields {
 		if err := encoder.EncodeElement(field.value, xml.StartElement{Name: xml.Name{Local: field.name}}); err != nil {
 			return err
@@ -103,6 +110,13 @@ func (role *IAMRole) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) 
 				target = &role.Description
 			case "MaxSessionDuration":
 				target = &role.MaxSessionDuration
+			case "PermissionsBoundary":
+				var boundary iamAttachedBoundary
+				if err = decoder.DecodeElement(&boundary, &element); err != nil {
+					return err
+				}
+				role.PermissionsBoundary = boundary.ARN
+				continue
 			}
 			if target == nil {
 				err = decoder.Skip()
@@ -137,6 +151,9 @@ func NewIAMRoleStore(db *sql.DB) (*IAMRoleStore, error) {
  document TEXT NOT NULL, PRIMARY KEY(role_name,name));`)
 	if err == nil {
 		err = iamManagedSchema(db)
+	}
+	if err == nil {
+		_, err = db.Exec(iamBoundarySchema)
 	}
 	if err == nil {
 		err = iamBuiltinSchema(db)
@@ -262,12 +279,17 @@ func iamReadRole(ctx context.Context, query interface {
 	var role IAMRole
 	var created string
 	var deleted int
-	err := query.QueryRowContext(ctx, "SELECT name,role_id,trust,created,description,duration,deleted FROM aws_iam_roles WHERE name=?", name).Scan(&role.RoleName, &role.RoleID, &role.AssumeRolePolicyDocument, &created, &role.Description, &role.MaxSessionDuration, &deleted)
+	var boundary sql.NullString
+	err := query.QueryRowContext(ctx, `SELECT r.name,r.role_id,trust,created,description,duration,deleted,b.policy_name FROM aws_iam_roles r
+ LEFT JOIN aws_iam_role_boundaries b ON b.role_name=r.name AND b.role_id=r.role_id WHERE r.name=?`, name).Scan(&role.RoleName, &role.RoleID, &role.AssumeRolePolicyDocument, &created, &role.Description, &role.MaxSessionDuration, &deleted, &boundary)
 	if err == sql.ErrNoRows || err == nil && deleted != 0 && !retired {
 		return role, ssmFailure{"NoSuchEntity", "The role does not exist."}
 	}
 	if err != nil {
 		return role, err
+	}
+	if boundary.Valid {
+		role.PermissionsBoundary = iamManagedKeyARN(boundary.String)
 	}
 	role.CreateDate, err = time.Parse(time.RFC3339Nano, created)
 	role.Path = "/"
@@ -373,12 +395,20 @@ func iamExecutionRole(ctx context.Context, query interface {
 	return nil
 }
 func (s *IAMRoleStore) Create(ctx context.Context, name, trust, description string, duration int) (IAMRole, error) {
+	return s.CreateBounded(ctx, name, trust, description, duration, "")
+}
+
+// CreateBounded creates a role with a permissions boundary, if it has an ARN.
+func (s *IAMRoleStore) CreateBounded(ctx context.Context, name, trust, description string, duration int, boundary string) (IAMRole, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return IAMRole{}, err
 	}
 	defer tx.Rollback()
 	value, err := iamCreateRoleTx(ctx, tx, name, trust, description, duration, "")
+	if err == nil && boundary != "" {
+		value, err = iamSetBoundaryTx(ctx, tx, name, boundary, value.RoleID)
+	}
 	if err != nil {
 		return IAMRole{}, err
 	}
@@ -434,7 +464,7 @@ func iamCreateRoleTx(ctx context.Context, tx *sql.Tx, name, trust, description s
 		return IAMRole{}, ssmFailure{"LimitExceeded", "Local active and retired native role claims are limited to1000."}
 	}
 	var children int
-	if err = tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM aws_iam_role_policies WHERE role_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE role_name=?)+(SELECT count(*) FROM aws_iam_instance_profile_roles WHERE role_name=?)", name, name, name).Scan(&children); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM aws_iam_role_policies WHERE role_name=?)+(SELECT count(*) FROM aws_iam_role_managed_policies WHERE role_name=?)+(SELECT count(*) FROM aws_iam_role_boundaries WHERE role_name=?)+(SELECT count(*) FROM aws_iam_instance_profile_roles WHERE role_name=?)", name, name, name, name).Scan(&children); err != nil {
 		return IAMRole{}, err
 	}
 	if children != 0 {
@@ -475,7 +505,7 @@ func iamSyncPolicy(ctx context.Context, tx *sql.Tx, name string) error {
 	if err != nil {
 		return err
 	}
-	p := core.Policy{Version: "2012-10-17"}
+	p := core.Policy{Version: "2012-10-17", Statement: core.Statements{}}
 	count := 0
 	for rows.Next() {
 		var data []byte
@@ -521,17 +551,20 @@ func iamSyncPolicy(ctx context.Context, tx *sql.Tx, name string) error {
 	if len(p.Statement) > 100 {
 		return ssmFailure{"LimitExceeded", "Local role aggregates support100 statements."}
 	}
+	if p.Boundary, err = iamBoundaryStatements(ctx, tx, role); err != nil {
+		return err
+	}
 	var previous string
 	lookup := tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", name).Scan(&previous)
 	if lookup != nil && lookup != sql.ErrNoRows {
 		return lookup
 	}
 	if lookup == nil {
-		if _, e := core.ParsePolicy([]byte(previous)); e != nil {
+		if _, e := core.ParseRolePolicy([]byte(previous)); e != nil {
 			return e
 		}
 	}
-	if len(p.Statement) == 0 {
+	if len(p.Statement) == 0 && p.Boundary == nil {
 		result, err := tx.ExecContext(ctx, "DELETE FROM identity_policies WHERE name=?", name)
 		if err != nil {
 			return err
@@ -807,6 +840,12 @@ func iamDeleteRoleTx(ctx context.Context, tx *sql.Tx, name string, expectedRoleI
 	}
 	if n != int64(aggregate) {
 		return iamManagedBad()
+	}
+	if role.PermissionsBoundary != "" {
+		if err = iamExactlyOne(tx.ExecContext(ctx, "DELETE FROM aws_iam_role_boundaries WHERE role_name=? AND role_id=?", role.RoleName, role.RoleID)); err != nil {
+			return err
+		}
+		role.PermissionsBoundary = ""
 	}
 	if err = iamExactlyOne(tx.ExecContext(ctx, "UPDATE aws_iam_roles SET deleted=1 WHERE name=? AND role_id=? AND deleted=0", role.RoleName, role.RoleID)); err != nil {
 		return err

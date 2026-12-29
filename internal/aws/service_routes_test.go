@@ -74,6 +74,7 @@ func TestServiceRoutesS3PublicAccessBlock(t *testing.T) {
 		valid        bool
 	}{
 		{"PUT", "/example-bucket?publicAccessBlock", true},
+		{"GET", "/example-bucket?publicAccessBlock&lifecycle", false},
 		{"GET", "/example-bucket?publicAccessBlock=", true},
 		{"DELETE", "/example-bucket?publicAccessBlock", true},
 		{"GET", "/example-bucket/?publicAccessBlock", true},
@@ -91,6 +92,12 @@ func TestServiceRoutesS3PublicAccessBlock(t *testing.T) {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		if q, ok := routedRequest(r, "s3"); ok != tc.valid || ok && q != "publicAccessBlock=" {
 			t.Errorf("%s %s: %q %t", tc.method, tc.path, q, ok)
+		}
+	}
+	for path, valid := range map[string]bool{"/example-bucket?lifecycle": true, "/example-bucket?lifecycle&x-id=PutBucketLifecycleConfiguration": true,
+		"/example-bucket/object?lifecycle": false, "/example-bucket?lifecycle&x-id=PutObject": false, "/example-bucket?lifecycle&versioning": false} {
+		if q, ok := routedRequest(httptest.NewRequest("PUT", path, nil), "s3"); ok != valid || ok && !strings.HasPrefix(q, "lifecycle=") {
+			t.Errorf("%s: %q %t", path, q, ok)
 		}
 	}
 	r := httptest.NewRequest("PUT", "/example-bucket?x-id=PutPublicAccessBlock&publicAccessBlock", nil)

@@ -130,7 +130,7 @@ func (b *CanonicalSSMCommandBackend) target(ctx context.Context, region, instanc
 	}
 	b.runtime.mu.Lock()
 	e := b.runtime.retained[instance]
-	if b.runtime.shutting || e == nil || e.sealed || e.plan.Region != region || e.receipt == nil || e.backend == nil || !e.receipt.Ready() {
+	if b.runtime.shutting || e == nil || e.sealed || e.plan.shell != nil || e.plan.Region != region || e.receipt == nil || e.backend == nil || !e.receipt.Ready() {
 		b.runtime.mu.Unlock()
 		return nil, EC2GuestLease{}, ErrSSMCommandUnknown
 	}

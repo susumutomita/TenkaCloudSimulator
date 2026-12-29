@@ -99,7 +99,7 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 		call(admin, 400, "CreateRoute", "RouteTableId", edge, "DestinationCidrBlock", "10.90.1.0/25", "VpcEndpointId", endpoint) // not a whole subnet
 		call(admin, 200, "CreateRoute", "RouteTableId", edge, "DestinationCidrBlock", []string{"10.90.1.0/24", "10.90.2.0/24"}[i], "VpcEndpointId", endpoint)
 	}
-	reach(501, "ASYMMETRIC 10.90.1.4:80", visitor, "www.example.com") // the way in avoids the firewall
+	reach(501, "ASYMMETRIC 10.90.1.5:80", visitor, "www.example.com") // the way in avoids the firewall
 	ec2Has(t, call(admin, 400, "AssociateRouteTable", "RouteTableId", outside, "GatewayId", internet), "<Code>InvalidParameterValue</Code>")
 	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:AssociateRouteTable","Resource":"arn:aws:ec2:*:*:route-table/*"}]}`))
 	if err != nil || h.gateway.Identities.Set("builder", policy) != nil {
@@ -125,20 +125,20 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 	caller = ""
 	nf(400, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "missing", 1))
 	nf(200, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "edge", 1))
-	reach(200, "PASS 10.90.1.4:80", visitor, "www.example.com")
-	reach(504, "DROP 10.90.1.4:80", visitor, "bad.example.com")
-	reach(504, "DROP 10.90.1.4:80", "203.0.113.7:50000", "www.example.com")
+	reach(200, "PASS 10.90.1.5:80", visitor, "www.example.com")
+	reach(504, "DROP 10.90.1.5:80", visitor, "bad.example.com")
+	reach(504, "DROP 10.90.1.5:80", "203.0.113.7:50000", "www.example.com")
 	var alerts int
 	var stream string
 	if err := h.store.Database().QueryRow(`SELECT count(*), min(stream_name) FROM aws_logs_events WHERE group_name='edge' AND json_extract(message,'$.event.alert.action')='blocked'
-		AND json_extract(message,'$.event.dest_ip') LIKE '10.90._.4' AND (json_extract(message,'$.event.alert.signature_id')=8 OR json_extract(message,'$.event.src_ip')='203.0.113.7')`).Scan(&alerts, &stream); err != nil || alerts != 4 || !strings.HasPrefix(stream, "/aws/network-firewall/alert/edge_") {
+		AND json_extract(message,'$.event.dest_ip') LIKE '10.90._.5' AND (json_extract(message,'$.event.alert.signature_id')=8 OR json_extract(message,'$.event.src_ip')='203.0.113.7')`).Scan(&alerts, &stream); err != nil || alerts != 4 || !strings.HasPrefix(stream, "/aws/network-firewall/alert/edge_") {
 		t.Fatal("alerts of two requests in two zones", err, alerts, stream)
 	}
 
 	call(admin, 400, "DetachInternetGateway", "InternetGatewayId", internet, "VpcId", vpc)
 	call(admin, 400, "DeleteRouteTable", "RouteTableId", edge)
 	nf(200, "DeleteFirewall", `{"FirewallName":"edge"}`)
-	reach(504, "UNREACHABLE 10.90.1.4:80", visitor, "www.example.com")
+	reach(504, "UNREACHABLE 10.90.1.5:80", visitor, "www.example.com")
 	ec2Has(t, call(admin, 200, "DescribeRouteTables", "RouteTableId.1", edge), "<state>blackhole</state>")
 	call(admin, 200, "DisassociateRouteTable", "AssociationId", association)
 	call(admin, 200, "DisassociateRouteTable", "AssociationId", used[0])

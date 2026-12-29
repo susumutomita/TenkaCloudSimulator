@@ -43,13 +43,63 @@ func instanceMetadataHops(p map[string]any) (uint8, error) {
 	return uint8(hops), nil
 }
 
-func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
+// stackInstanceInterface reads the one network interface that a template declares
+// for an instance. Its subnet and groups take the place of SubnetId and
+// SecurityGroupIds; what stays in NetworkInterfaces is AssociatePublicIpAddress.
+func stackInstanceInterface(p map[string]any) error {
+	raw, given := p["NetworkInterfaces"]
+	if !given {
+		return nil
+	}
+	for _, key := range []string{"SubnetId", "SecurityGroupIds"} {
+		if _, both := p[key]; both {
+			return fmt.Errorf("an instance has either NetworkInterfaces or %s", key)
+		}
+	}
+	list, _ := raw.([]any)
+	if len(list) != 1 || object(list[0]) == nil {
+		return errors.New("a local instance has one entry in NetworkInterfaces")
+	}
+	rest := map[string]any{}
+	for key, value := range object(list[0]) {
+		text, _ := stackScalarText(value)
+		switch {
+		case key == "SubnetId":
+			p["SubnetId"] = value
+		case key == "GroupSet":
+			p["SecurityGroupIds"] = value
+		case key == "AssociatePublicIpAddress":
+			rest[key] = value
+		case key == "DeviceIndex" && text == "0", key == "DeleteOnTermination" && (value == true || text == "true"):
+		default:
+			return fmt.Errorf("a local instance does not support this value of NetworkInterfaces.%s: it has a new interface with DeviceIndex 0", key)
+		}
+	}
+	if _, indexed := object(list[0])["DeviceIndex"]; !indexed {
+		return errors.New("NetworkInterfaces requires DeviceIndex")
+	}
+	if _, err := networkBool(rest, "AssociatePublicIpAddress", false); err != nil {
+		return err
+	}
+	p["NetworkInterfaces"] = []any{rest}
+	return nil
+}
+
+// checkInstanceProperties is for the template and for the launch.
+func checkInstanceProperties(p map[string]any) error {
 	for key := range p {
 		switch key {
-		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions":
+		case "ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "SecurityGroupIds", "Tags", "UserData", "MetadataOptions", "NetworkInterfaces":
 		default:
-			return "", fmt.Errorf("unsupported EC2 instance property %s", key)
+			return fmt.Errorf("unsupported EC2 instance property %s", key)
 		}
+	}
+	return nil
+}
+
+func compileStackInstance(stackID, logical string, p map[string]any, attrs map[string]string) (string, error) {
+	if err := checkInstanceProperties(p); err != nil {
+		return "", err
 	}
 	for _, key := range []string{"ImageId", "InstanceType", "IamInstanceProfile", "SubnetId", "UserData"} {
 		v, ok := p[key].(string)
@@ -128,4 +178,30 @@ func stackInstancePermissions(record StackRecord, r StackResource, deleting bool
 		return authorize("ec2:CreateTags", instanceARN)
 	}
 	return nil
+}
+
+// StackUserData returns the decoded UserData that the one instance in a template
+// would have in a stack with that name, with the parameters and functions resolved.
+// It creates nothing.
+func StackUserData(name, template string, parameters map[string]string) ([]byte, error) {
+	record, err := compileStackWithResolvers("ap-northeast-1", name, template, parameters, "CAPABILITY_NAMED_IAM",
+		func(_ string, keys map[string]string) (map[string]string, error) {
+			values := map[string]string{}
+			for name, key := range keys {
+				if !strings.HasPrefix(key, "/aws/service/ami-") {
+					return nil, fmt.Errorf("parameter %s reads %s, which is only known in a running simulator", name, key)
+				}
+				values[name] = "ami-00000000000000000"
+			}
+			return values, nil
+		}, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, resource := range record.Resources {
+		if encoded, ok := resource.Properties["UserData"].(string); ok && resource.Type == "AWS::EC2::Instance" {
+			return base64.StdEncoding.Strict().DecodeString(encoded)
+		}
+	}
+	return nil, errors.New("the template has no AWS::EC2::Instance with UserData")
 }

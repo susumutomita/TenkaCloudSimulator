@@ -56,27 +56,11 @@ func elbNetworkTargetGroup(f *elbForm, tg *ELBTargetGroup) error {
 	if protocol, _ := f.get("Protocol"); protocol != "TCP" {
 		return elbConfig("A target group of type alb needs Protocol TCP.")
 	}
-	port, ok, err := f.integer("Port", 1, 65535)
-	if err != nil {
-		return err
+	tg.Type = elbTargetALB
+	err := elbTargetGroupNetwork(f, tg)
+	if err == nil {
+		tg.Health, err = elbParseHealth(f, elbNetworkHealth())
 	}
-	if !ok {
-		return elbInvalid("Port is required for a target group of type alb.")
-	}
-	tg.Type, tg.Port = elbTargetALB, port
-	if tg.VPCID, _ = f.get("VpcId"); tg.VPCID == "" {
-		return elbInvalid("VpcId is required for a target group of type alb.")
-	}
-	if protocol, ok := f.get("HealthCheckProtocol"); ok && protocol != "HTTP" {
-		return elbConfig("Health checks of an Application Load Balancer use HTTP; the simulator has no TLS listener.")
-	}
-	if on, ok := f.get("HealthCheckPort"); ok && on != "traffic-port" && on != fmt.Sprint(port) {
-		return elbConfig("Health checks use the port of the target group (traffic-port).")
-	}
-	if address, ok := f.get("IpAddressType"); ok && address != "ipv4" {
-		return elbConfig("Only the ipv4 address type is simulated.")
-	}
-	tg.Health, err = elbParseHealth(f, elbNetworkHealth())
 	return err
 }
 
@@ -91,9 +75,9 @@ func elbListenerFits(lb ELBLoadBalancer, listener ELBListener, tg *ELBTargetGrou
 		return elbErr("InvalidLoadBalancerAction", "A Network Load Balancer listener can only forward to a target group.")
 	}
 	if tg != nil && network != (tg.Type == elbTargetALB) {
-		return elbConfig("A Network Load Balancer forwards to a target group of type alb and an Application Load Balancer to one of type lambda.")
+		return elbConfig("A Network Load Balancer forwards to a target group of type alb and an Application Load Balancer to one of type lambda or instance.")
 	}
-	if tg != nil && network && tg.VPCID != lb.VPCID {
+	if tg != nil && tg.Type != "" && tg.VPCID != lb.VPCID {
 		return elbConfig("The target group and the load balancer must be in the same VPC.")
 	}
 	return nil

@@ -113,7 +113,7 @@ func TestLogsHTTPRejectsPartialRepresentationAndMalformedRequests(t *testing.T) 
 	if calls != 0 {
 		t.Fatal("malformed requests reached state authorization", calls)
 	}
-	w := logsHTTP(s, "PutRetentionPolicy", `{}`, auth)
+	w := logsHTTP(s, "PutMetricFilter", `{}`, auth)
 	if w.Code != 501 {
 		t.Fatal(w.Code, w.Body.String())
 	}

@@ -38,6 +38,11 @@ func (a *SSMCommandAPI) instanceTags(ctx context.Context, lease EC2GuestLease) (
 }
 
 func managedInstanceTags(ctx context.Context, tx *sql.Tx, lease EC2GuestLease) (map[string]string, error) {
+	return stackInstanceTags(ctx, tx, lease, "CREATE_COMPLETE")
+}
+
+// stackInstanceTags reads the tags of an instance whose stack has this status.
+func stackInstanceTags(ctx context.Context, tx *sql.Tx, lease EC2GuestLease, status string) (map[string]string, error) {
 	current, _, err := guestLeaseRead(ctx, tx, lease.Owner)
 	if err != nil || current != lease {
 		return nil, ErrSSMCommandInvalid
@@ -47,7 +52,7 @@ func managedInstanceTags(ctx context.Context, tx *sql.Tx, lease EC2GuestLease) (
 		return nil, err
 	}
 	var record StackRecord
-	if len(raw) > 2<<20 || json.Unmarshal([]byte(raw), &record) != nil || ssmEncode(record) != raw || record.ID != lease.Owner.Deployment || record.Region != lease.Owner.Region || record.Status != "CREATE_COMPLETE" {
+	if len(raw) > stackDocumentBytes || json.Unmarshal([]byte(raw), &record) != nil || ssmEncode(record) != raw || record.ID != lease.Owner.Deployment || record.Region != lease.Owner.Region || record.Status != status {
 		return nil, ErrSSMCommandInvalid
 	}
 	var found *StackResource

@@ -81,11 +81,10 @@ func (g *Gateway) serveWAFv2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// A browser session bound to one SSM parameter may not reach WAF at all.
-	_, parameterBound := r.Context().Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary)
+	bound := boundConsole(r.Context())
 	g.WAF.ServeHTTP(w, r, region, func(action, resource string) bool {
 		decision := "allowed"
-		if parameterBound {
+		if bound {
 			decision = "implicitDeny"
 		} else if session || principal != core.Administrator {
 			decision = core.Evaluate(policy, action, resource)

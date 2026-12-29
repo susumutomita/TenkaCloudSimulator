@@ -207,6 +207,9 @@ type Config struct {
 	Account          string
 	DefaultPrincipal string
 	Authorize        Authorizer
+	// AuthorizeTagged is Authorize for a resource whose tags are known, so that a
+	// policy can have conditions on them. Without it, such a condition grants nothing.
+	AuthorizeTagged func(ctx context.Context, principal, action, resource string, tags map[string]string) (string, error)
 	// AuthorizeSnapshot returns one evaluator for an operation with several
 	// dependent IAM checks. Every membership page requests a fresh evaluator.
 	AuthorizeSnapshot func(context.Context, string) (func(action, resource string) string, error)

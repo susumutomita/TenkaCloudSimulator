@@ -88,3 +88,40 @@ func TestCanonicalNICPartialAcquisitionRetainsMemoryDebt(t *testing.T) {
 	}
 	// Conservative retained slot intentionally remains until this test process exits.
 }
+
+// Only a start that surely made no child is as good as an observed exit.
+func TestNICCleanupOfAStartWithoutAChild(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	refused := errors.New("exec format error")
+	for name, c := range map[string]struct {
+		process *Process
+		err     error
+		clean   bool
+	}{
+		"refused":           {nil, refused, true},
+		"uncertain":         {nil, errors.Join(refused, ErrOwnershipUncertain), false},
+		"child not reaped":  {&Process{}, refused, false},
+		"nothing explained": {nil, nil, false},
+	} {
+		parent := &memoryNICEndpoint{done: make(chan struct{})}
+		n, err := beginNICLaunch(ctx, Spec{Executable: "/inert/qemu", Env: []string{}}, func() (nicPair, error) { return nicPair{parent: parent, child: new(os.File)}, nil }, func(ctx context.Context, _ Spec, _ *os.File) (*LaunchAttempt, error) {
+			lifetime, stop := context.WithCancelCause(ctx)
+			a := &LaunchAttempt{ctx: lifetime, cancel: stop, ready: make(chan struct{}), done: make(chan struct{}), process: c.process, launchErr: c.err, cleanupErr: c.err}
+			close(a.ready)
+			close(a.done)
+			stop(errAttemptFinished)
+			return a, nil
+		})
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		err = n.WaitCleanup(ctx)
+		if (err == nil) != c.clean {
+			t.Error(name, err)
+		}
+		if err != nil {
+			n.release() // No child exists here; give the admission back.
+		}
+	}
+}

@@ -41,7 +41,7 @@ var sgRuleOps = []Op{
 }
 
 var sgRuleBounds = []string{
-	"Security group rules allow a protocol and its ports, or an ICMP type and code, for an IPv4 or IPv6 CIDR block, a customer-managed prefix list or a security group of the same VPC. They are records: no packet is filtered. Only groups that EC2 created have them; the ingress rules of a CloudFormation group stay with its stack. A group has at most 60 rules for each direction and address family, where a prefix list counts as many as its MaxEntries. A new group has no egress rule, unlike in AWS. Groups are named by ID, and rules that name a group of a peered VPC are refused.",
+	"Security group rules allow a protocol and its ports, or an ICMP type and code, for an IPv4 or IPv6 CIDR block, a customer-managed prefix list or a security group of the same VPC. They are records: no packet is filtered. Only groups that EC2 created have them. Of a CloudFormation group, only RevokeSecurityGroupIngress removes rules, and the virtual machine of its stack follows. A group has at most 60 rules for each direction and address family, where a prefix list counts as many as its MaxEntries. A new group has no egress rule, unlike in AWS. Groups are named by ID, and rules that name a group of a peered VPC are refused.",
 }
 
 // EC2SecurityGroupRule is one rule. Source is a CIDR block, a prefix list ID or a
@@ -193,7 +193,11 @@ func (q *request) sgPermissions() ([]EC2SecurityGroupRule, error) {
 				if err := ec2Accepts(source, kind.list, kind.member, "Description", "UserId"); err != nil {
 					return nil, err
 				}
-				if err := rule.from(kind.stored, source[kind.member], source["Description"]); err != nil {
+				description := source["Description"]
+				if strings.HasPrefix(q.op.Name, "Revoke") {
+					description = nil // It does not select a rule.
+				}
+				if err := rule.from(kind.stored, source[kind.member], description); err != nil {
 					return nil, err
 				}
 				rules = append(rules, rule)
@@ -216,7 +220,14 @@ func (q *request) sgStart(more []string, members ...string) (string, error) {
 	if group == "" {
 		return "", ec2Refusal("MissingParameter", "The request must contain the parameter GroupId.")
 	}
-	if err := q.plAuthorize(append(q.ec2KindARNs("security-group", group), more...)); err != nil {
+	found, _, err := cwanReadEC2(q.e.store.db, q.region, group)
+	if err != nil {
+		return "", err
+	}
+	if err := q.authorizeTagged("ec2:"+q.op.Name, q.ec2KindARNs("security-group", group)[0], found.Tags); err != nil {
+		return "", err
+	}
+	if err := q.plAuthorize(more); err != nil {
 		return "", err
 	}
 	return group, ec2Accepts(q.input, q.op.Name, append(members, "GroupId")...)
@@ -401,6 +412,11 @@ func (q *request) sgRevoke() (map[string]any, error) {
 	if (len(rules) == 0) == (len(ids) == 0) {
 		return nil, ec2Refusal("InvalidParameterCombination", "Name the rules either by IpPermissions or by SecurityGroupRuleIds.")
 	}
+	if found, ok, err := cwanReadEC2(q.e.store.db, q.region, group); err != nil {
+		return nil, err
+	} else if ok && found.Kind == "AWS::EC2::SecurityGroup" && found.StackID != "ec2:native" && q.op.Name == "RevokeSecurityGroupIngress" {
+		return q.sgRevokeOfStack(group, rules, ids)
+	}
 	var revoked []any
 	err = q.sgChange(group, func(tx *sql.Tx, _ string, have []row) ([]row, error) {
 		network, err := q.ec2Network()
@@ -442,6 +458,54 @@ func (q *request) sgRevoke() (map[string]any, error) {
 		return have, nil
 	})
 	return q.ec2Answer(map[string]any{"Return": true, "RevokedSecurityGroupRules": revoked}), err
+}
+
+// sgRevokeOfStack removes ingress rules from a group that a CloudFormation stack
+// owns. The virtual machine of the stack follows them at once. They have no IDs.
+func (q *request) sgRevokeOfStack(group string, rules []EC2SecurityGroupRule, ids []string) (map[string]any, error) {
+	if len(ids) > 0 {
+		_, err := sgFindID(nil, ids[0])
+		return nil, err
+	}
+	// The engine of the stack's database read its group when the machine started.
+	databases, err := listRegion(q.e.store.db, "rds", q.region, StackDBInstance)
+	if err != nil {
+		return nil, err
+	}
+	for _, database := range databases {
+		if _, declared := database.Document[rdsStackMember]; !declared {
+			continue
+		}
+		for _, used := range erList(database.Document["VpcSecurityGroups"]) {
+			if used["VpcSecurityGroupId"] == group {
+				return nil, ec2Refusal("UnsupportedOperation", "The DB instance %s uses this security group. The simulator gives its rules to the database once, when the virtual machine of the stack starts.", database.Name)
+			}
+		}
+	}
+	network, err := q.ec2Network()
+	if err != nil {
+		return nil, err
+	}
+	if network.RevokeIngress == nil {
+		return nil, ec2Refusal("UnsupportedOperation", "This simulator composition changes only the security groups that EC2 created.")
+	}
+	removed, err := network.RevokeIngress(q.ctx, q.region, group, rules, q.dryRun)
+	if err != nil {
+		return nil, ec2Problem(err)
+	}
+	if q.dryRun {
+		return nil, ec2DryRun()
+	}
+	var revoked []any
+	for _, rule := range removed {
+		r := newSGRule(q.region, q.e.cfg.Account, group, rule)
+		delete(r.Document, "SecurityGroupRuleId")
+		if rule.SourceMember() == "ReferencedGroupInfo" {
+			r.Document["ReferencedGroupId"] = rule.Source
+		}
+		revoked = append(revoked, r.Document)
+	}
+	return q.ec2Answer(map[string]any{"Return": true, "RevokedSecurityGroupRules": revoked}), nil
 }
 
 func sgMissing() error {

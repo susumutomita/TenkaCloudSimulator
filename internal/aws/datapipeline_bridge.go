@@ -70,7 +70,7 @@ func DataPipelineCopy(ctx context.Context, tx *sql.Tx, req catalog.DataPipelineC
 	if err != nil {
 		return none, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return none, dataPipelineProblem("Role %q has an unreadable policy.", req.Role)
 	}

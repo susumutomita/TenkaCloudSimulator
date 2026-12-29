@@ -213,6 +213,34 @@ type ec2VMNICResource struct {
 	descriptor  guesttcp.OwnedProbeDescriptor
 	gate        sync.Mutex
 	sealed      atomic.Bool
+	// admitted holds the service port of every open exchange by its client port.
+	admitted sync.Map
+}
+
+// AdmitExchange is admit for a client outside the VPC.
+func (r *ec2VMNICResource) AdmitExchange(ctx context.Context, client, port uint16) (func(), error) {
+	return r.admit(ctx, port, nil)(client)
+}
+
+// admit asks the security groups once whether a connection opens, for a client outside
+// the VPC or for source. Every exchange passes here before its first frame, because
+// refusing a frame ends the whole NIC. An open connection goes on when its rule is
+// revoked, as a tracked connection does on AWS.
+// https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-connection-tracking.html
+func (r *ec2VMNICResource) admit(ctx context.Context, port uint16, source *EC2PrivateSource) func(uint16) (func(), error) {
+	return func(client uint16) (func(), error) {
+		if r.network == nil {
+			return nil, errGuestLease
+		}
+		err := r.network.Transact(ctx, func(s EC2NetworkSnapshot) error {
+			if !s.allows(r.descriptor.Config.NIC.LocalIP, port, source) {
+				return ErrInstancePortClosed
+			}
+			r.admitted.Store(client, port)
+			return nil
+		})
+		return func() { r.admitted.Delete(client) }, err
+	}
 }
 
 func (r *ec2VMNICResource) Stream() io.ReadWriteCloser { return r }
@@ -280,14 +308,14 @@ func (r *ec2VMNICResource) Transact(ctx context.Context, a guesttcp.OwnedProbeAc
 			if snapshot.StackID != r.issuance.Lease.Owner.Deployment || snapshot.Region != r.issuance.Lease.Owner.Region {
 				return errGuestLease
 			}
-			var port uint16
+			var client, port uint16
 			if a.Observation != nil {
-				port = a.Observation.Route.PeerPort
+				client, port = a.Observation.Route.LocalPort, a.Observation.Route.PeerPort
 			} else if packet, e := guestnet.ParseTCPFrame(a.Frame); e == nil {
 				if a.Direction == guesttcp.ToGuest {
-					port = packet.DestinationPort
+					client, port = packet.SourcePort, packet.DestinationPort
 				} else {
-					port = packet.SourcePort
+					client, port = packet.DestinationPort, packet.SourcePort
 				}
 				// Fixed link-local metadata is private service, not public SG ingress.
 				if packet.SourceIP == r.descriptor.Passive.LocalIP || packet.DestinationIP == r.descriptor.Passive.LocalIP {
@@ -296,7 +324,7 @@ func (r *ec2VMNICResource) Transact(ctx context.Context, a guesttcp.OwnedProbeAc
 			} else {
 				return invoke()
 			} // Owner independently validates exact trusted ARP bytes.
-			if !snapshot.AllowsIngress(r.descriptor.Config.NIC.LocalIP, int(port)) {
+			if open, ok := r.admitted.Load(client); !ok || open != port {
 				return errGuestLease
 			}
 			return invoke()

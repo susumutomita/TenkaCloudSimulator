@@ -26,7 +26,7 @@ func (s *CloudWatchLogsStore) Groups(ctx context.Context, region, prefix, token 
 			return nil, "", err
 		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT g.name,g.created,COALESCE((SELECT sum(length(CAST(e.message AS BLOB))) FROM aws_logs_events e WHERE e.region=g.region AND e.group_name=g.name),0) FROM aws_logs_groups g WHERE g.region=? AND substr(g.name,1,length(?))=? AND g.name>? ORDER BY g.name LIMIT ?`, region, prefix, prefix, c.Name, limit+1)
+	rows, err := s.db.QueryContext(ctx, `SELECT g.name,g.created,COALESCE((SELECT sum(length(CAST(e.message AS BLOB))) FROM aws_logs_events e WHERE e.region=g.region AND e.group_name=g.name),0),COALESCE((SELECT r.days FROM aws_logs_retention r WHERE r.region=g.region AND r.name=g.name),0) FROM aws_logs_groups g WHERE g.region=? AND substr(g.name,1,length(?))=? AND g.name>? ORDER BY g.name LIMIT ?`, region, prefix, prefix, c.Name, limit+1)
 	if err != nil {
 		return nil, "", err
 	}
@@ -34,7 +34,7 @@ func (s *CloudWatchLogsStore) Groups(ctx context.Context, region, prefix, token 
 	result := []LogsGroup{}
 	for rows.Next() {
 		var g LogsGroup
-		if err = rows.Scan(&g.Name, &g.Created, &g.Bytes); err != nil {
+		if err = rows.Scan(&g.Name, &g.Created, &g.Bytes, &g.Retention); err != nil {
 			return nil, "", err
 		}
 		g.LogGroupARN = logsGroupARN(region, g.Name)

@@ -79,5 +79,8 @@ func (a *ec2StackAttempt) WaitCleanup(ctx context.Context) error {
 		return ctx.Err()
 	case <-a.done:
 	}
+	if !a.runtime.reserved(a.plan.InstanceID) {
+		return nil // The only launch of this plan ended before it could start anything.
+	}
 	return a.runtime.WaitCleanup(ctx, a.plan.Region, a.plan.StackID, a.plan.InstanceID)
 }

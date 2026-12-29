@@ -33,14 +33,14 @@ func stackConditionalLinks(value any, resources map[string]any, refs map[string]
 				return fmt.Errorf("unknown attribute resource")
 			}
 			kind := stringValue(object(resource)["Type"])
-			valid := field == "Arn" && (kind == "AWS::IAM::Role" || kind == "AWS::IAM::InstanceProfile" || kind == "AWS::S3::Bucket" || kind == "AWS::Lambda::Function") || field == "Value" && kind == "AWS::SSM::Parameter" || field == "RootResourceId" && kind == "AWS::ApiGateway::RestApi"
+			valid := field == "Arn" && (kind == "AWS::IAM::Role" || kind == "AWS::IAM::InstanceProfile" || kind == "AWS::S3::Bucket" || kind == "AWS::Lambda::Function" || kind == stackLogGroup) || field == "Value" && kind == "AWS::SSM::Parameter" || field == "RootResourceId" && kind == "AWS::ApiGateway::RestApi"
 			if stackWAFAttribute(kind, field) || kind == stackVpcOrigin && (field == "Arn" || field == "Id") {
 				valid = true
 			}
-			if kind == stackTaskDefinition && field == "TaskDefinitionArn" || kind == stackLambdaURL && (field == "FunctionUrl" || field == "FunctionArn") {
+			if kind == stackTaskDefinition && field == "TaskDefinitionArn" || kind == stackManagedPolicy && field == "PolicyArn" || kind == stackLambdaURL && (field == "FunctionUrl" || field == "FunctionArn") {
 				valid = true
 			}
-			if stackNetworkAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {
+			if stackNetworkAttribute(kind, field) || stackELBAttribute(kind, field) || stackRDSAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {
 				valid = true
 			}
 			// The function names the attributes of a custom resource in its answer.

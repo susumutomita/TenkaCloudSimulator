@@ -583,6 +583,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var handler http.Handler
 	var closeState func() error
 	if *battleRuntime != "" {
+		options.InstanceAPI = new(aws.InstanceAPI)
 		handler, closeState, err = newBattleServer(ctx, *battleRuntime, "http://"+l.Addr().String(), *statePath, options, ownedClock)
 	} else if !*unsafe && !*remote {
 		if options.LocalPorts, err = catalog.NewLocalPorts(); err != nil {
@@ -622,6 +623,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		access.VMwareCloud = *vmwareOwner != ""
 		handler = access
 		options.LocalPorts.Admit(access.PortIdentities())
+		access.ServeInstances(options.InstanceAPI)
 		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)

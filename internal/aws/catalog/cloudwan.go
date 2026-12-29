@@ -1078,6 +1078,7 @@ func cwanAttachmentsOf(db querier, core, filter string, args ...any) ([]cwanAtta
 // IPv4 block of a VPC, and CIDR its first one.
 type cwanEC2 struct {
 	Kind, StackID, VPCID, CIDR, AvailabilityZone string
+	Tags                                         map[string]string
 	Blocks                                       []netip.Prefix `json:"-"`
 }
 

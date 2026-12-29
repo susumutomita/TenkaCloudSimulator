@@ -9,9 +9,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from check import running,boto3,Config,sync_playwright,expect,REPORTS,assert_reflow
 
-def client(endpoint,token):
- c=boto3.client('wafv2',endpoint_url=endpoint,region_name='us-east-1',aws_access_key_id='TCSIMLOCAL',aws_secret_access_key='dummy',config=Config(retries={'max_attempts':0}))
- c.meta.events.register('before-sign.wafv2',lambda request,**kwargs:request.headers.add_header('X-Simulator-Token',token))
+def client(endpoint,token,service='wafv2'):
+ c=boto3.client(service,endpoint_url=endpoint,region_name='us-east-1',aws_access_key_id='TCSIMLOCAL',aws_secret_access_key='dummy',config=Config(retries={'max_attempts':0}))
+ c.meta.events.register('before-sign',lambda request,**kwargs:request.headers.add_header('X-Simulator-Token',token))
  return c
 
 def choose(page,label,value):
@@ -93,6 +93,26 @@ with running(authenticated=True) as (endpoint,token),sync_playwright() as p:
  expect(page.get_by_text('Rule saved.',exact=True)).to_be_visible()
  saved=get()['WebACL'];assert saved['Rules'][0]['Action']=={'Block':{}};assert saved['Rules'][0]['Statement']==rule['Statement'];assert saved['VisibilityConfig']==original['VisibilityConfig'];assert saved['Description']=='Changed in another session'
  assert_reflow(page);page.screenshot(path=str(REPORTS/'wafv2-rules-desktop.png'),full_page=True);page.set_viewport_size({'width':390,'height':844});assert_reflow(page);page.screenshot(path=str(REPORTS/'wafv2-rules-mobile.png'),full_page=True);page.set_viewport_size({'width':1440,'height':1000})
+ # A rate-based rule for an Application Load Balancer, both set in the console.
+ ec2,elb=client(endpoint,token,'ec2'),client(endpoint,token,'elbv2')
+ vpc=ec2.create_vpc(CidrBlock='10.93.0.0/16')['Vpc']['VpcId']
+ subnets=[ec2.create_subnet(VpcId=vpc,CidrBlock=f'10.93.{index}.0/24',AvailabilityZone='us-east-1'+zone)['Subnet']['SubnetId'] for index,zone in ((1,'a'),(2,'b'))]
+ group=ec2.create_security_group(GroupName='console-web',Description='local group',VpcId=vpc)['GroupId']
+ balancer=elb.create_load_balancer(Name='console-web',Subnets=subnets,SecurityGroups=[group])['LoadBalancers'][0]['LoadBalancerArn']
+ page.get_by_role('button',name='Add rule',exact=True).click();page.get_by_label('Rule name',exact=True).fill('rate')
+ page.get_by_label('Statement JSON',exact=True).fill(json.dumps({'RateBasedStatement':{'Limit':100,'AggregateKeyType':'IP'}}));choose(page,'Action','Block')
+ page.get_by_role('button',name='Save',exact=True).click()
+ expect(page.get_by_role('radio',name='Select rate',exact=True)).to_be_visible()
+ assert get()['WebACL']['Rules'][1]['Statement']=={'RateBasedStatement':{'Limit':100,'EvaluationWindowSec':300,'AggregateKeyType':'IP'}}
+ page.get_by_role('tab',name='Associated AWS resources',exact=True).click()
+ page.get_by_role('button',name='Add AWS resources',exact=True).click();page.get_by_label('Resource ARN',exact=True).fill(balancer)
+ page.get_by_role('button',name='Add AWS resources',exact=True).click()
+ expect(page.get_by_text('AWS resource associated.',exact=True)).to_be_visible();expect(page.get_by_text(balancer,exact=True)).to_be_visible()
+ assert waf.get_web_acl_for_resource(ResourceArn=balancer)['WebACL']['Id']==identifier
+ assert_reflow(page);page.screenshot(path=str(REPORTS/'wafv2-resources-desktop.png'),full_page=True)
+ page.get_by_role('button',name='Remove association',exact=True).click();page.get_by_role('button',name='Remove association',exact=True).click()
+ expect(page.get_by_text('AWS resource disassociated.',exact=True)).to_be_visible()
+ assert 'WebACL' not in waf.get_web_acl_for_resource(ResourceArn=balancer)
  axe=os.environ.get('AXE_SCRIPT_PATH')
  if axe:
   page.add_script_tag(path=axe)
@@ -100,4 +120,4 @@ with running(authenticated=True) as (endpoint,token),sync_playwright() as p:
    page.set_viewport_size({'width':width,'height':1000});assert_reflow(page);page.screenshot(path=str(REPORTS/('wafv2-audit-'+str(width)+'.png')),full_page=True,animations='disabled');audit=page.evaluate("async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})");assert not audit['violations'],audit['violations']
  page.get_by_role('button',name='Delete web ACL',exact=True).click();page.get_by_label('Enter web ACL name to confirm',exact=True).fill('dummy-console-waf');page.get_by_role('button',name='Delete web ACL',exact=True).click();expect(page.get_by_text('Web ACL deleted.',exact=True)).to_be_visible();assert waf.list_web_acls(Scope='REGIONAL')['WebACLs']==[]
  assert errors==[],errors;assert outside==[],outside;browser.close()
- print(json.dumps({'nativeCloudscapeWAFRoundTrip':True,'countToBlockPreservesStatementAndVisibility':True,'staleLockRejectedAndReloaded':True,'keyboardSave':True,'desktopMobileReflow':True,'axe':bool(axe),'externalRequests':0,'browserErrors':0,'teardown':'DELETED','authenticatedAWSScreenObserved':False,'actualHTTPCountBlockVerifiedHere':False}))
+ print(json.dumps({'nativeCloudscapeWAFRoundTrip':True,'countToBlockPreservesStatementAndVisibility':True,'staleLockRejectedAndReloaded':True,'keyboardSave':True,'loadBalancerRateRule':True,'desktopMobileReflow':True,'axe':bool(axe),'externalRequests':0,'browserErrors':0,'teardown':'DELETED','authenticatedAWSScreenObserved':False,'actualHTTPCountBlockVerifiedHere':False}))

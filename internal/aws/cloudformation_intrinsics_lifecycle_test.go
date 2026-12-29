@@ -55,7 +55,7 @@ func TestStackIntrinsicNativeLifecycleAndRefusalFrame(t *testing.T) {
 	before, peerBefore := stackConditionalDBFrame(t, db.Database()), stackConditionalDBFrame(t, peer.Database())
 	for _, body := range []string{
 		battleIntrinsicTemplate(t),
-		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [1, !GetAZs ""]`, 1),
+		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [3, !GetAZs ""]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [0, !GetAZs unknown-region]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "!Select [0, !GetAZs {Ref: 'AWS::Region'}]", `!Select [0, [good, null]]`, 1),
 		strings.Replace(intrinsicLifecycleTemplate, "${!AEncoded.Value}", "${AEncoded.Value}", 1),
@@ -158,4 +158,56 @@ func intrinsicCompletedFrame(t *testing.T, stacks *StackStore, id string) string
 		t.Fatal("missing deleted history", err)
 	}
 	return stackConditionalFrameExceptHistory(t, stacks.db, id)
+}
+
+// A short name for the resources of one stack, made from the ID of the stack.
+const stackShortName = `
+Resources:
+  AUser:
+    Type: AWS::SSM::Parameter
+    Properties: {Type: String, Value: !Join [/, ["", !Ref Shop, !GetAtt Shop.Value]]}
+  Shop:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: !Join
+        - "-"
+        - - shop
+          - !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
+Outputs:
+  Name: {Value: !Ref Shop}
+`
+
+func TestStackNamesItsResourcesFromItsID(t *testing.T) {
+	db, s3, stacks, parameters := s3StackState(t)
+	g := &Gateway{Store: db, S3: s3, Stacks: stacks, Parameters: parameters, Identities: core.NewIdentities(db)}
+	seen := map[string]bool{}
+	for _, region := range []string{"us-east-1", "eu-west-1"} {
+		record, err := compileStack(region, "shop", stackShortName, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = stacks.Create(record); err != nil {
+			t.Fatal(err)
+		}
+		name, id := record.Outputs["Name"], strings.Split(record.ID, "/")[2]
+		shop, err := parameters.Get(region, name)
+		if want := "shop-" + id[:8]; err != nil || shop.Value != want || !strings.HasPrefix(name, "CFN-Shop-") || seen[name] {
+			t.Fatal(name, shop.Value, want, err)
+		}
+		seen[name] = true
+		var user string
+		for _, resource := range record.Resources {
+			if resource.LogicalID == "AUser" {
+				user = resource.PhysicalID
+			}
+		}
+		if item, err := parameters.Get(region, user); err != nil || item.Value != "/"+name+"/"+shop.Value {
+			t.Fatal(item.Value, err)
+		}
+	}
+	for _, name := range []string{`""`, "null"} {
+		w := conditionBoundarySend(g, "CreateStack", strings.Replace(stackShortName, "Type: String\n", "Type: String\n      Name: "+name+"\n", 1), "", nil)
+		conditionBoundaryError(t, w, 400, "ValidationError", "")
+	}
 }

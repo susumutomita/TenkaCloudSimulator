@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +75,7 @@ func newInstanceConsole(t *testing.T, backend aws.SSMSessionBackend) *instanceCo
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "viewer", RoleARN: "arn:aws:iam::000000000000:role/viewer", RoleID: "original", SessionName: "console", Duration: 15 * time.Minute, Validate: func(context.Context) error {
+	creds, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "viewer", RoleARN: "arn:aws:iam::000000000000:role/viewer", RoleID: "original", SessionName: "console", Duration: time.Hour, Validate: func(context.Context) error {
 		if !valid {
 			return fmt.Errorf("revoked")
 		}
@@ -105,6 +107,9 @@ func (f *instanceConsole) login() {
 		f.t.Fatal("instance handoff login", login.Code, login.Header())
 	}
 	f.cookie = login.Result().Cookies()[0]
+	if left := time.Until(f.cookie.Expires); left < 59*time.Minute || left > time.Hour {
+		f.t.Fatal("the sign-in does not last as long as the session", left)
+	}
 }
 
 func (f *instanceConsole) do(method, path string, headers map[string]string, body string) *httptest.ResponseRecorder {
@@ -300,6 +305,72 @@ func TestConsoleInstanceSessionStartsTerminalWithoutPastedCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.expectOutput(t, "echo:id\n")
+	// A second sign-in of the same browser leaves the open terminal alone, and
+	// signing out of that one ends it.
+	signOut := func(cookie *http.Cookie) {
+		r := httptest.NewRequest("POST", "http://127.0.0.1:4566/_simulator/logout", nil)
+		r.AddCookie(cookie)
+		if w := handoffRequest(f.a, r); w.Code != 204 {
+			t.Fatal("sign-out", w.Code)
+		}
+	}
+	resumed := func() *wsConn {
+		code, raw := flow.control("ResumeSession", `{"SessionId":"`+started.SessionID+`"}`)
+		var next aws.SSMSessionResponse
+		if code != 200 || json.Unmarshal(raw, &next) != nil {
+			t.Fatal("resume", code)
+		}
+		ws, _ := flow.dial(started.SessionID, nil)
+		_ = ws.sendJSON(map[string]string{"type": "open", "token": next.TokenValue})
+		if m, err := ws.next(); err != nil || m["type"] != "ready" {
+			t.Fatalf("ready %v %v", m, err)
+		}
+		return ws
+	}
+	again := func(lifetime time.Duration) *http.Cookie {
+		w := f.issue(`{"InstanceId":"` + instanceID + `","Region":"us-east-1"}`)
+		var out struct{ Code string }
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		f.a.mu.Lock()
+		for key, handoff := range f.a.handoffs {
+			bind := handoff.bind
+			handoff.bind = func(r *http.Request) (*http.Request, aws.SDKIdentity, error) {
+				r, identity, err := bind(r)
+				identity.Expires = time.Now().Add(lifetime)
+				return r, identity, err
+			}
+			f.a.handoffs[key] = handoff
+		}
+		f.a.mu.Unlock()
+		r := httptest.NewRequest("POST", "http://127.0.0.1:4566/_simulator/login", strings.NewReader("handoff="+out.Code))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", "http://127.0.0.1:4566")
+		r.AddCookie(f.cookie)
+		login := handoffRequest(f.a, r)
+		if login.Code != 303 {
+			t.Fatal("second sign-in", login.Code)
+		}
+		return login.Result().Cookies()[0]
+	}
+	ended := func(ws *wsConn, reason string) {
+		if m, err := ws.next(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("terminal open after "+reason, m, err)
+		}
+	}
+	second := again(time.Hour)
+	_ = ws.sendJSON(map[string]string{"type": "input", "data": base64.StdEncoding.EncodeToString([]byte("w\n"))})
+	ws.expectOutput(t, "echo:w\n")
+	signOut(second)
+	ended(ws, "the sign-out")
+	f.login()
+	flow.cookie = f.cookie
+	// So does the end of a shorter second sign-in, without any further request.
+	ws = resumed()
+	again(200 * time.Millisecond)
+	ended(ws, "the end of the second sign-in")
+	f.login()
+	flow.cookie = f.cookie
+	resumed()
 	if code, _ := flow.control("TerminateSession", `{"SessionId":"`+started.SessionID+`"}`); code != 200 {
 		t.Fatal("terminate", code)
 	}

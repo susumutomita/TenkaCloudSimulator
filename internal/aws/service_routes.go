@@ -374,6 +374,58 @@ func routedS3Transfer(method, path string, q url.Values) bool {
 	return false
 }
 
+// signedS3Request returns the canonical query of a signed S3 request whose
+// operation the native store serves.
+func signedS3Request(r *http.Request) (string, bool) {
+	bucket, key, ok := signedS3Target(r.URL)
+	if !ok || r.Header.Get("X-Amz-Target") != "" || !plainObjectPath.MatchString("/"+bucket) {
+		return "", false
+	}
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return "", false
+	}
+	if q.Has("encryption") || q.Has("uploads") || q.Has("uploadId") || q.Has("partNumber") {
+		// UploadPartCopy uses the same PUT query as UploadPart.
+		if len(r.Header.Values("X-Amz-Copy-Source")) != 0 || !routedS3Transfer(r.Method, r.URL.Path, q) {
+			return "", false
+		}
+		return strings.ReplaceAll(q.Encode(), "+", "%20"), true
+	}
+	switch r.Method {
+	case "GET", "PUT", "HEAD", "DELETE":
+	default:
+		return "", false
+	}
+	for kind, actions := range map[string]map[string]string{
+		"publicAccessBlock": {"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"},
+		"lifecycle":         {"GET": "GetBucketLifecycleConfiguration", "PUT": "PutBucketLifecycleConfiguration", "DELETE": "DeleteBucketLifecycle"},
+	} {
+		values, ok := q[kind]
+		if !ok {
+			continue
+		}
+		// This is a bucket subresource, never an object or a list filter.
+		action := actions[r.Method]
+		validID := len(q) == 1 || len(q) == 2 && len(q["x-id"]) == 1 && q.Get("x-id") == action
+		if !ValidBucket(bucket) || key != "" || action == "" || len(values) != 1 || values[0] != "" || !validID {
+			return "", false
+		}
+		return q.Encode(), true
+	}
+	for k, v := range q {
+		switch k {
+		case "x-id", "versionId", "versioning", "versions", "location", "list-type", "prefix", "max-keys", "delimiter", "continuation-token", "encoding-type", "start-after", "key-marker", "version-id-marker", "max-buckets", "bucket-region", "tagging":
+		default:
+			return "", false
+		}
+		if len(v) != 1 {
+			return "", false
+		}
+	}
+	return strings.ReplaceAll(q.Encode(), "+", "%20"), true
+}
+
 // routedRequest bounds the operator's requests to a service that Tenka serves
 // under a route. Dispatch is authorized by both the signing scope and its wire
 // protocol. S3 is path-style, with an unambiguous subset of subresources.
@@ -389,46 +441,7 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	}
 	target := r.Header.Get("X-Amz-Target")
 	if service == "s3" {
-		bucket, key, ok := signedS3Target(r.URL)
-		if !ok || target != "" || !plainObjectPath.MatchString("/"+bucket) {
-			return "", false
-		}
-		q, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil {
-			return "", false
-		}
-		if q.Has("encryption") || q.Has("uploads") || q.Has("uploadId") || q.Has("partNumber") {
-			// UploadPartCopy uses the same PUT query as UploadPart.
-			if len(r.Header.Values("X-Amz-Copy-Source")) != 0 || !routedS3Transfer(r.Method, r.URL.Path, q) {
-				return "", false
-			}
-			return strings.ReplaceAll(q.Encode(), "+", "%20"), true
-		}
-		switch r.Method {
-		case "GET", "PUT", "HEAD", "DELETE":
-		default:
-			return "", false
-		}
-		if values, ok := q["publicAccessBlock"]; ok {
-			// This is a bucket subresource, never an object or a list filter.
-			action := map[string]string{"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"}[r.Method]
-			validID := len(q) == 1 || len(q) == 2 && len(q["x-id"]) == 1 && q.Get("x-id") == action
-			if !ValidBucket(bucket) || key != "" || action == "" || len(values) != 1 || values[0] != "" || !validID {
-				return "", false
-			}
-			return q.Encode(), true
-		}
-		for k, v := range q {
-			switch k {
-			case "x-id", "versionId", "versioning", "versions", "location", "list-type", "prefix", "max-keys", "delimiter", "continuation-token", "encoding-type", "start-after", "key-marker", "version-id-marker", "max-buckets", "bucket-region", "tagging":
-			default:
-				return "", false
-			}
-			if len(v) != 1 {
-				return "", false
-			}
-		}
-		return strings.ReplaceAll(q.Encode(), "+", "%20"), true
+		return signedS3Request(r)
 	}
 	if r.Method != "POST" || r.URL.Path != "/" || r.URL.RawQuery != "" {
 		return "", false

@@ -86,29 +86,54 @@ func (record *StackRecord) know(value any, values stackValues) (err error) {
 	return err
 }
 
-// checkStackCustomUse refuses the compositions that the simulator cannot order:
-// native resources are created together, before any function runs.
+// checkStackCustomUse refuses the compositions that the simulator cannot order.
+// It creates the native resources together, then runs the functions one after the
+// other, and starts the instance last.
 func checkStackCustomUse(resources map[string]any) error {
 	custom := func(key string) bool { return stackCustomKind(stringValue(object(resources[key])["Type"])) }
 	keys := slices.Sorted(maps.Keys(resources))
 	if !slices.ContainsFunc(keys, custom) {
 		return nil
 	}
+	needs := map[string]map[string]bool{}
 	for _, key := range keys {
-		if custom(key) {
-			continue
-		}
-		raw := object(resources[key])
-		if raw["Type"] == "AWS::EC2::Instance" {
-			return errors.New("A stack with a custom resource cannot declare AWS::EC2::Instance in the simulator.")
-		}
-		needs, err := stackDependencies(raw, resources)
-		if err != nil {
+		var err error
+		if needs[key], err = stackDependencies(object(resources[key]), resources); err != nil {
 			return err
 		}
-		for _, name := range slices.Sorted(maps.Keys(needs)) {
+	}
+	seen := map[string]bool{} // resources that do not need the instance
+	var needsInstance func(string) bool
+	needsInstance = func(key string) bool {
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+		for name := range needs[key] {
+			kind := object(resources[name])["Type"]
+			if kind == "AWS::EC2::Instance" || kind == stackDBInstance || needsInstance(name) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, key := range keys {
+		raw := object(resources[key])
+		switch {
+		case custom(key):
+			if needsInstance(key) {
+				return fmt.Errorf("The custom resource %s needs the instance or the DB instance that runs in it. In the simulator an AWS::EC2::Instance starts after all custom resources of its stack.", key)
+			}
+			continue
+		case raw["Type"] == "AWS::EC2::Instance":
+			if usesStackCustom(raw["Properties"], resources) {
+				return fmt.Errorf("%s uses a value of a custom resource. In the simulator an instance can only wait for a custom resource, with DependsOn.", key)
+			}
+			continue
+		}
+		for _, name := range slices.Sorted(maps.Keys(needs[key])) {
 			if custom(name) {
-				return fmt.Errorf("%s depends on the custom resource %s. In the simulator only other custom resources and Outputs can use a custom resource.", key, name)
+				return fmt.Errorf("%s depends on the custom resource %s. In the simulator only other custom resources, an instance and Outputs can use a custom resource.", key, name)
 			}
 		}
 	}
@@ -161,6 +186,9 @@ func compileStackCustom(region string, properties map[string]any, values stackVa
 	return custom, nil
 }
 
+// stackMasked stands for a value that a function answered with NoEcho.
+const stackMasked = "*****"
+
 // resolveDeferred resolves a value with the answers that the functions gave so
 // far. mask hides NoEcho values, for everything that a caller can read. limit
 // bounds this value within what is left for the stack.
@@ -180,7 +208,7 @@ func (record *StackRecord) resolveDeferred(value any, mask bool, limit stackBudg
 		refs[r.LogicalID] = r.PhysicalID
 		for name, text := range r.Custom.Attributes {
 			if mask && r.Custom.NoEcho {
-				text = "*****"
+				text = stackMasked
 			}
 			attrs[r.LogicalID+"."+name] = text
 		}
@@ -231,8 +259,13 @@ func (record *StackRecord) finishOutputs() error {
 		value := record.Deferred.Outputs[key]
 		if _, known := value.(string); !known {
 			var err error
-			if value, err = record.resolveDeferred(value, true, stackValuesBytes); err != nil {
-				return fmt.Errorf("Output %s: %w", key, err)
+			waiting := value
+			if value, err = record.resolveDeferred(waiting, true, stackValuesBytes); err != nil {
+				// Fn::Split finds no parts in a masked value. Mask the whole output then.
+				if _, err = record.resolveDeferred(waiting, false, stackValuesBytes); err != nil {
+					return fmt.Errorf("Output %s: %w", key, err)
+				}
+				value = stackMasked
 			}
 		}
 		text, ok := value.(string)

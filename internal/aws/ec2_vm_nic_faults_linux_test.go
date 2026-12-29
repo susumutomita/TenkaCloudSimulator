@@ -201,8 +201,8 @@ func tcpFrame(src, dst netip.Addr, sport, dport uint16) []byte {
 	return b
 }
 
-// Transact admits a frame only for the exact descriptor and the live security
-// group policy; link-local metadata and non-TCP frames bypass SG ingress.
+// Transact admits a frame only for the exact descriptor and an exchange that the
+// security groups let in; link-local metadata and non-TCP frames bypass SG ingress.
 func TestVMNICTransactEnforcesDescriptorAndSecurityGroup(t *testing.T) {
 	b, c, lease, passive, ctx := heldVMLease(t)
 	receipt, err := c.LaunchVMAndAttach(ctx, ctx, lease, b.Prepared(), b.descriptor, passive, time.Now().Add(3*time.Second))
@@ -231,14 +231,40 @@ func TestVMNICTransactEnforcesDescriptorAndSecurityGroup(t *testing.T) {
 		t.Fatal("foreign descriptor admitted")
 	}
 	allowed := tcpFrame(nic.PeerIP, nic.LocalIP, 80, 40000)
+	if err = r.Transact(ctx, accept(guesttcp.FromGuest, allowed, nil), apply); !errors.Is(err, errGuestLease) {
+		t.Fatal("frame of an exchange that nobody admitted:", err)
+	}
+	for client, port := range map[uint16]uint16{40000: 80, 40001: 8080, 40002: 80} {
+		if _, err = r.AdmitExchange(ctx, client, port); err != nil {
+			t.Fatal("SG-allowed exchange denied:", err)
+		}
+	}
+	if _, err = r.AdmitExchange(ctx, 40003, 22); !errors.Is(err, ErrInstancePortClosed) {
+		t.Fatal("SG-denied exchange admitted:", err)
+	}
 	if err = r.Transact(ctx, accept(guesttcp.FromGuest, allowed, nil), apply); err != nil {
 		t.Fatal("SG-allowed reply denied:", err)
 	}
-	if err = r.Transact(ctx, accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 40000, 8080), nil), apply); err != nil {
+	if err = r.Transact(ctx, accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 40001, 8080), nil), apply); err != nil {
 		t.Fatal("SG-allowed probe denied:", err)
 	}
-	if err = r.Transact(ctx, accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 40000, 22), nil), apply); !errors.Is(err, errGuestLease) {
+	if err = r.Transact(ctx, accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 40003, 22), nil), apply); !errors.Is(err, errGuestLease) {
 		t.Fatal("SG-denied port admitted:", err)
+	}
+	// A source inside the VPC is judged by its own address, for its own connection.
+	open := accept(guesttcp.ToGuest, tcpFrame(nic.LocalIP, nic.PeerIP, 41000, 80), nil)
+	for address, wanted := range map[string][2]error{nic.PeerIP.Next().String(): {}, "192.0.2.9": {ErrInstancePortClosed, errGuestLease}} {
+		closed, err := r.admit(ctx, 80, &EC2PrivateSource{Address: netip.MustParseAddr(address)})(41000)
+		if !errors.Is(err, wanted[0]) {
+			t.Fatal(address, err)
+		}
+		if err = r.Transact(ctx, open, func() error { return nil }); !errors.Is(err, wanted[1]) {
+			t.Fatal(address, err)
+		}
+		closed()
+		if err = r.Transact(ctx, open, func() error { return nil }); !errors.Is(err, errGuestLease) {
+			t.Fatal("the next client got the admission of the last one:", err)
+		}
 	}
 	metadata := tcpFrame(nic.PeerIP, d.Passive.LocalIP, 40001, 22)
 	if err = r.Transact(ctx, accept(guesttcp.FromGuest, metadata, nil), apply); err != nil {
@@ -247,7 +273,7 @@ func TestVMNICTransactEnforcesDescriptorAndSecurityGroup(t *testing.T) {
 	if err = r.Transact(ctx, accept(guesttcp.FromGuest, []byte{0xff, 0xff}, nil), apply); err != nil {
 		t.Fatal("trusted non-TCP frame denied:", err)
 	}
-	obs := &guesttcp.ProbeHTTPObservation{Route: guestnet.TCPRoute{PeerPort: 80}}
+	obs := &guesttcp.ProbeHTTPObservation{Route: guestnet.TCPRoute{LocalPort: 40002, PeerPort: 80}}
 	if err = r.Transact(ctx, accept(guesttcp.ToGuest, nil, obs), apply); err != nil {
 		t.Fatal("observation on allowed port denied:", err)
 	}
@@ -262,6 +288,9 @@ func TestVMNICTransactEnforcesDescriptorAndSecurityGroup(t *testing.T) {
 	r.network = nil
 	if err = r.Transact(ctx, accept(guesttcp.ToGuest, allowed, nil), apply); !errors.Is(err, errGuestLease) {
 		t.Fatal("frame admitted without network policy")
+	}
+	if _, err = r.AdmitExchange(ctx, 40004, 80); !errors.Is(err, errGuestLease) {
+		t.Fatal("exchange admitted without network policy")
 	}
 	r.network = network
 	if err = receipt.Seal(ctx); err != nil {

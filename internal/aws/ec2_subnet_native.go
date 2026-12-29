@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -95,7 +96,8 @@ func nativeSubnetPrefix(text string) (netip.Prefix, bool) {
 }
 
 func nativeSubnetAZ(region, az string) bool {
-	return az == region+"a" || az == region+"b" || az == region+"c"
+	zones, err := localAvailabilityZones(region)
+	return err == nil && slices.Contains(zones, any(az))
 }
 
 func nativeSubnetCreatePermission(region, id string) [2]string {

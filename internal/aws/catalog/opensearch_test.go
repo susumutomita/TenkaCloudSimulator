@@ -1230,6 +1230,22 @@ func TestOpenSearchAccessPolicyNeverOverridesAnIdentityDeny(t *testing.T) {
 			t.Errorf("%s: %d %s", c.statements, r.status, r.raw)
 		}
 	}
+	// A permissions boundary limits what the access policy gives to the role, but
+	// not what it gives to everyone.
+	named := []latticeStatement{{principals: []string{"*", "arn:aws:iam::000000000000:role/reader"}}, {deny: true, principals: []string{"arn:aws:iam::000000000000:role/reader"}}}
+	if counted := beyondBoundary(core.BoundaryDeny, named); len(counted[0].principals) != 1 || counted[0].principals[0] != "*" || len(counted[1].principals) != 1 || len(named[0].principals) != 2 {
+		t.Fatal(counted, named)
+	}
+	h.engine.cfg.Authorize = func(context.Context, string, string, string) (string, error) { return core.BoundaryDeny, nil }
+	for principal, status := range map[string]int{`{"AWS":"arn:aws:iam::000000000000:role/reader"}`: 403, `"*","Condition":{"IpAddress":{"aws:SourceIp":"192.0.2.0/24"}}`: 200} {
+		inject(t, h.db, fmt.Sprintf(`UPDATE aws_catalog_resources SET document=json_set(document,'$.AccessPolicies','{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":%s,"Action":"es:ESHttpGet","Resource":"%smovies/*"}]}') WHERE name='movies'`, principal, osDomainARN))
+		req := httptest.NewRequest("GET", ep+"/films/_doc/1", nil)
+		sign(req, "es", "us-east-1")
+		req.Header.Set("X-Simulator-Principal", "reader")
+		if r := h.do(req); r.status != status {
+			t.Errorf("%s: %d %s", principal, r.status, r.raw)
+		}
+	}
 }
 
 func TestOpenSearchDomainsAcceptOnlyListedEngineVersions(t *testing.T) {

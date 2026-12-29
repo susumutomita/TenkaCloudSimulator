@@ -62,7 +62,12 @@ extra IAM permissions. An explicit version deletion still needs
 `s3:DeleteObjectVersion`. In a bucket bound to the stack, a function cannot
 remove another writer's version or replace a null version written outside
 the stack. In an unversioned bucket, successive functions of the same stack
-can still update the same object with an authorized PUT.
+can still update the same object with an authorized PUT, and a function can
+delete every object that its role permits, whoever wrote it. The usual cleanup
+function that empties its bucket on `Delete` therefore works. In a versioned
+bucket, it only hides the versions of other writers, so the stack stays.
+[DeleteObjects](https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html)
+follows the same rules for each of its keys.
 Buckets outside the stack and stacks created before this tracking was added
 do not qualify for automatic history cleanup.
 
@@ -75,6 +80,28 @@ does not run again.
 `DeleteStack` during creation cancels the request in flight and stops its
 function. A later answer to it is refused.
 
+### An instance in the same stack
+
+An `AWS::EC2::Instance` can wait for custom resources with `DependsOn`. The
+simulator always starts it after all of them, also without `DependsOn`:
+
+1. `CreateStack` creates the native resources, reserves the instance and answers.
+   The network and a target group that names the instance exist from then on.
+   `DescribeInstances` does not list the instance yet.
+2. The functions run one after the other.
+3. The instance starts. The stack is `CREATE_COMPLETE` when it is ready.
+
+`DeleteStack` and a rollback go the other way: the instance stops, then the
+functions get `Delete`, then the native resources go. `DeleteStack` during the
+start ends the start. In a stack without custom resources `CreateStack` still
+answers only when the instance is ready.
+
+A template is refused if a custom resource needs the instance, directly or through
+another resource, or if a property of the instance uses a value of a custom
+resource. If the instance does not become ready, or does not stop within 15
+seconds, the events of the stack say so and the log of the simulator has the cause.
+A start that fails before a machine exists leaves nothing to stop: the stack rolls back.
+
 ### After a stop of the simulator
 
 The request is saved before its function starts. When the simulator starts again
@@ -85,6 +112,8 @@ it continues every unfinished stack:
 | The answer had arrived | It is used. |
 | `Create` without an answer | It is not sent again. The resource fails and the stack rolls back. Its function gets a `Delete`, because nothing tells whether it had started. |
 | `Delete` without an answer | It is sent again with a new request ID. |
+| The instance had not been started | The stack rolls back when its turn comes, because only the process that accepted the stack can start it. |
+| The instance was starting or running | Its stack cannot be removed any more: nothing can tell whether the machine has stopped. A stack in creation ends as `ROLLBACK_FAILED`, and `DeleteStack` as `DELETE_FAILED`. |
 
 ### What a request holds
 
@@ -103,9 +132,9 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
 - `ServiceToken` is a function of the same Region without version or alias. An
   Amazon SNS topic is refused.
 - A native resource cannot depend on a custom resource, because native resources
-  are created together first. Such a template is refused before anything exists.
-  So is one that also declares `AWS::EC2::Instance`, and a Service Catalog product
-  with a custom resource.
+  are created together first. Such a template is refused before anything exists,
+  and so is a Service Catalog product with a custom resource. An
+  [instance](#an-instance-in-the-same-stack) is the exception.
 - `ServiceTimeout` is 1 to 3,600 seconds, 3,600 by default. It counts from the
   start of the function. A request that waits an hour for a sandbox fails.
 - A function that ends without an answer fails its request at once, where AWS
@@ -185,7 +214,8 @@ Delete, an omitted physical ID acknowledges the physical ID from the event.
 Data and NoEcho have no use there and are not sent. A handler that sends its own
 JSON may include them, or name another physical ID, as the AWS module does; the
 stack still deletes the ID that it asked for. On Create or Update an omitted ID
-uses the log stream name of the invocation.
+uses the log stream name of the invocation, which is that of the
+[function's log](cloudwatch-logs.md#lambda-functions) and can be the same for two requests.
 
 The callback store touches only its own SQLite rows. A terminal Delete response
 records the acknowledgement of the function. The stack checks the ownership and
@@ -196,7 +226,8 @@ removal of its native resources itself.
 `test/e2e/cloudformation_custom_resources.py` runs the lifecycle, a restart and
 the HTTP of a function against the real binary with boto3. It also checks that an unrelated version or marker survives a refused deletion and that retry succeeds after its owner removes it. No check of a pull
 request starts it: run it by hand, or with `test/e2e/service_scripts.py`, which a
-full CI run starts. Go tests cover the refusals and the queue. The states are modeled in
+full CI run starts. `test/e2e/lambda_bucket_cleanup.py` empties a bucket of 1,503
+objects while its stack goes, and runs a function for 40 seconds. Go tests cover the refusals and the queue. The states are modeled in
 [CFNCustomResourceStack](../formal/CFNCustomResourceStack.tla) and
 [CFNCallbackLifecycle](../formal/CFNCallbackLifecycle.tla).
 

@@ -129,7 +129,7 @@ func supplyChainRights(ctx context.Context, tx *sql.Tx, author catalog.SupplyCha
 	err := tx.QueryRowContext(ctx, `SELECT document FROM identity_policies WHERE name=?
 		AND coalesce((SELECT role_id FROM aws_iam_roles WHERE name=? AND deleted=0),'')=?`, author.Principal, author.Principal, author.Role).Scan(&document)
 	if err == nil {
-		policy, err = core.ParsePolicy([]byte(document))
+		policy, err = core.ParseRolePolicy([]byte(document))
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err

@@ -166,6 +166,12 @@
                     "$ref": "#/components/schemas/LogsDeleteLogGroupRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/LogsPutRetentionPolicyRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LogsDeleteRetentionPolicyRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/LogsCreateLogStreamRequest"
                   },
                   {
@@ -365,6 +371,27 @@
                   },
                   "x-request-schema": {
                     "$ref": "#/components/schemas/LogsDeleteLogGroupRequest"
+                  }
+                },
+                "LogsPutRetentionPolicy": {
+                  "summary": "PutRetentionPolicy \u2014 X-Amz-Target: Logs_20140328.PutRetentionPolicy; service=logs",
+                  "description": "Static template, not saved state. Create the group first; the simulator removes older events within a minute.",
+                  "value": {
+                    "logGroupName": "/aws/reference-example",
+                    "retentionInDays": 7
+                  },
+                  "x-request-schema": {
+                    "$ref": "#/components/schemas/LogsPutRetentionPolicyRequest"
+                  }
+                },
+                "LogsDeleteRetentionPolicy": {
+                  "summary": "DeleteRetentionPolicy \u2014 X-Amz-Target: Logs_20140328.DeleteRetentionPolicy; service=logs",
+                  "description": "Static template, not saved state. Create the group first; its events then stay.",
+                  "value": {
+                    "logGroupName": "/aws/reference-example"
+                  },
+                  "x-request-schema": {
+                    "$ref": "#/components/schemas/LogsDeleteRetentionPolicyRequest"
                   }
                 },
                 "LogsCreateLogStream": {
@@ -743,6 +770,8 @@
                       "DeleteRolePolicy",
                       "ListRolePolicies",
                       "UpdateAssumeRolePolicy",
+                      "PutRolePermissionsBoundary",
+                      "DeleteRolePermissionsBoundary",
                       "CreateInstanceProfile",
                       "GetInstanceProfile",
                       "ListInstanceProfiles",
@@ -774,6 +803,9 @@
                       "CreateListener",
                       "DescribeListeners",
                       "DeleteListener",
+                      "DescribeTags",
+                      "AddTags",
+                      "RemoveTags",
                       "DescribeAlarms",
                       "GetMetricStatistics",
                       "PutMetricAlarm",
@@ -1238,6 +1270,23 @@
                     "PolicyArn": "arn:aws:iam::000000000000:policy/ReadObjects"
                   }
                 },
+                "PutRolePermissionsBoundary": {
+                  "summary": "PutRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "PutRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor",
+                    "PermissionsBoundary": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "DeleteRolePermissionsBoundary": {
+                  "summary": "DeleteRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "DeleteRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor"
+                  }
+                },
                 "DetachRolePolicy": {
                   "summary": "DetachRolePolicy \u2014 static request template; send for live state",
                   "value": {
@@ -1550,6 +1599,36 @@
                     "Action": "DeleteListener",
                     "Version": "2015-12-01",
                     "ListenerArn": "REPLACE_WITH_LISTENER_ARN"
+                  }
+                },
+                "DescribeTags": {
+                  "summary": "ELBv2: Read the tags of a load balancer",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of a load balancer, target group or listener; ResourceArns takes up to 20 of them.",
+                  "value": {
+                    "Action": "DescribeTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN"
+                  }
+                },
+                "AddTags": {
+                  "summary": "ELBv2: Add or change a tag",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of a load balancer, target group or listener. A tag with the same key gets the new value.",
+                  "value": {
+                    "Action": "AddTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "Tags.member.1.Key": "Stage",
+                    "Tags.member.1.Value": "practice"
+                  }
+                },
+                "RemoveTags": {
+                  "summary": "ELBv2: Remove a tag",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN used for AddTags and the key of the tag.",
+                  "value": {
+                    "Action": "RemoveTags",
+                    "Version": "2015-12-01",
+                    "ResourceArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "TagKeys.member.1": "Stage"
                   }
                 },
                 "DescribeAlarms": {
@@ -2963,6 +3042,15 @@
           },
           {
             "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "lifecycle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selector for PutBucketLifecycleConfiguration. Remove other selectors. PUT replaces every rule and requires a supported checksum. A rule has Status, a Filter with an optional Prefix (or the older Prefix) and Expiration with Days; other actions and filters are refused. Requires s3:PutLifecycleConfiguration."
           }
         ],
         "responses": {
@@ -3029,6 +3117,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/S3DefaultStorageClassConfiguration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/S3LifecycleConfiguration"
                   }
                 ]
               },
@@ -3054,6 +3145,11 @@
                   "value": "<DefaultStorageClassConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><DefaultStorageClass>INTELLIGENT_TIERING</DefaultStorageClass></DefaultStorageClassConfiguration>",
                   "summary": "STATIC request template \u2014 choose the matching query selector before Send",
                   "description": "For this exact minified XML template use ?default-storage-class and Content-MD5: czQXrQn/mcnqqdadLi/6xQ==. Recompute if any body byte changes. This is a static request template, not an executed update."
+                },
+                "lifecycle": {
+                  "value": "<LifecycleConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>expire-logs</ID><Filter><Prefix>logs/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>7</Days></Expiration></Rule></LifecycleConfiguration>",
+                  "summary": "STATIC request template \u2014 choose the matching query selector before Send",
+                  "description": "For this exact minified XML template use ?lifecycle and Content-MD5: QcGVQGrbb2S0kkX1UPghCg==. Recompute if any body byte changes. This is a static request template, not an executed update."
                 }
               }
             }
@@ -3361,6 +3457,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "lifecycle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selector for GetBucketLifecycleConfiguration. Remove list-type and other selectors. A bucket without rules returns NoSuchLifecycleConfiguration. Requires s3:GetLifecycleConfiguration."
           }
         ],
         "responses": {
@@ -3559,6 +3664,15 @@
           },
           {
             "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "lifecycle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selector for DeleteBucketLifecycle: removes the rules and keeps the bucket. Remove other selectors. Requires s3:PutLifecycleConfiguration."
           }
         ],
         "responses": {
@@ -4823,7 +4937,7 @@
                   "Timeout": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 30,
+                    "maximum": 60,
                     "default": 3
                   },
                   "MemorySize": {
@@ -4832,6 +4946,24 @@
                       128
                     ],
                     "default": 128
+                  },
+                  "LoggingConfig": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "LogFormat": {
+                        "type": "string",
+                        "enum": [
+                          "Text"
+                        ],
+                        "default": "Text"
+                      },
+                      "LogGroup": {
+                        "type": "string",
+                        "pattern": "^[.\\-_/#A-Za-z0-9]{1,512}$",
+                        "description": "Log group for the output of the function; /aws/lambda/<name> by default."
+                      }
+                    }
                   },
                   "PackageType": {
                     "type": "string",
@@ -5334,6 +5466,12 @@
                         "type": "integer",
                         "minimum": 3600,
                         "maximum": 43200
+                      },
+                      "PermissionsBoundary": {
+                        "type": "string",
+                        "description": "The ARN of a local customer policy or of a supported AWS-managed policy.",
+                        "minLength": 20,
+                        "maxLength": 2048
                       }
                     }
                   },
@@ -5608,6 +5746,71 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 1000
+                      }
+                    }
+                  },
+                  {
+                    "title": "PutRolePermissionsBoundary",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "RoleName",
+                      "PermissionsBoundary"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "const": "PutRolePermissionsBoundary",
+                        "default": "PutRolePermissionsBoundary"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "const": "2010-05-08",
+                        "default": "2010-05-08"
+                      },
+                      "RoleName": {
+                        "type": "string",
+                        "description": "IAM action-specific field; unsupported fields fail explicitly.",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-zA-Z0-9_-]+$"
+                      },
+                      "PermissionsBoundary": {
+                        "type": "string",
+                        "description": "The ARN of a local customer policy or of a supported AWS-managed policy.",
+                        "minLength": 20,
+                        "maxLength": 2048
+                      }
+                    }
+                  },
+                  {
+                    "title": "DeleteRolePermissionsBoundary",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "Action",
+                      "Version",
+                      "RoleName"
+                    ],
+                    "properties": {
+                      "Action": {
+                        "type": "string",
+                        "const": "DeleteRolePermissionsBoundary",
+                        "default": "DeleteRolePermissionsBoundary"
+                      },
+                      "Version": {
+                        "type": "string",
+                        "const": "2010-05-08",
+                        "default": "2010-05-08"
+                      },
+                      "RoleName": {
+                        "type": "string",
+                        "description": "IAM action-specific field; unsupported fields fail explicitly.",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-zA-Z0-9_-]+$"
                       }
                     }
                   },
@@ -6700,6 +6903,23 @@
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor",
                     "PolicyArn": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "PutRolePermissionsBoundary": {
+                  "summary": "PutRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "PutRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor",
+                    "PermissionsBoundary": "arn:aws:iam::000000000000:policy/ReadObjects"
+                  }
+                },
+                "DeleteRolePermissionsBoundary": {
+                  "summary": "DeleteRolePermissionsBoundary \u2014 static request template; send for live state",
+                  "value": {
+                    "Action": "DeleteRolePermissionsBoundary",
+                    "Version": "2010-05-08",
+                    "RoleName": "practice-executor"
                   }
                 },
                 "DetachRolePolicy": {
@@ -19563,6 +19783,66 @@
           "logGroupName"
         ]
       },
+      "LogsPutRetentionPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "logGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^[.\\-_/#A-Za-z0-9]+$"
+          },
+          "retentionInDays": {
+            "type": "integer",
+            "enum": [
+              1,
+              3,
+              5,
+              7,
+              14,
+              30,
+              60,
+              90,
+              120,
+              150,
+              180,
+              365,
+              400,
+              545,
+              731,
+              1096,
+              1827,
+              2192,
+              2557,
+              2922,
+              3288,
+              3653
+            ]
+          }
+        },
+        "description": "Bounded PutRetentionPolicy JSON1.1 payload. Nulls/duplicate keys are rejected; complete byte/time/cross-field semantics are enforced by the native handler.",
+        "required": [
+          "logGroupName",
+          "retentionInDays"
+        ]
+      },
+      "LogsDeleteRetentionPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "logGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^[.\\-_/#A-Za-z0-9]+$"
+          }
+        },
+        "description": "Bounded DeleteRetentionPolicy JSON1.1 payload. Nulls/duplicate keys are rejected; complete byte/time/cross-field semantics are enforced by the native handler.",
+        "required": [
+          "logGroupName"
+        ]
+      },
       "LogsCreateLogStreamRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -19790,6 +20070,10 @@
         "type": "object",
         "properties": {
           "tooOldLogEventEndIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expiredLogEventEndIndex": {
             "type": "integer",
             "minimum": 0
           },
@@ -23016,6 +23300,67 @@
         },
         "required": [
           "DefaultStorageClass"
+        ]
+      },
+      "S3LifecycleConfiguration": {
+        "type": "object",
+        "title": "LifecycleConfiguration",
+        "description": "Rules that remove the current version of old objects. An object expires at the first midnight UTC after its days are over; the simulator looks once a minute. A bucket with versioning gets a delete marker and keeps the earlier versions.",
+        "xml": {
+          "name": "LifecycleConfiguration",
+          "namespace": "http://s3.amazonaws.com/doc/2006-03-01/"
+        },
+        "properties": {
+          "Rule": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "ID": {
+                  "type": "string",
+                  "description": "Unique name of up to 255 characters; one is generated when it is absent."
+                },
+                "Filter": {
+                  "type": "object",
+                  "description": "An empty Filter selects every object. Tag, size and And filters are refused.",
+                  "properties": {
+                    "Prefix": {
+                      "type": "string",
+                      "description": "Beginning of the object keys."
+                    }
+                  }
+                },
+                "Status": {
+                  "type": "string",
+                  "enum": [
+                    "Enabled",
+                    "Disabled"
+                  ]
+                },
+                "Expiration": {
+                  "type": "object",
+                  "properties": {
+                    "Days": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "Days"
+                  ]
+                }
+              },
+              "required": [
+                "Status",
+                "Expiration"
+              ]
+            }
+          }
+        },
+        "required": [
+          "Rule"
         ]
       }
     },

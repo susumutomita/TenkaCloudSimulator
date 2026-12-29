@@ -1,8 +1,8 @@
 # Security group rules
 
 A rule of a security group that EC2 created is a record of its own, with an ID and tags,
-beside the [group](ec2-read-discovery.md#security-group-readback). No rule filters a
-packet: the simulator saves, checks and answers them. Every operation takes `DryRun` and
+beside the [group](ec2-read-discovery.md#security-group-readback). No rule of such a
+group filters a packet: the simulator saves, checks and answers them. Every operation takes `DryRun` and
 makes all checks in it. `CreateTags`, `DeleteTags` and `DescribeTags` work on
 `sgr-` IDs, and the authorize operations take `TagSpecification.N`.
 
@@ -14,6 +14,9 @@ makes all checks in it. `CreateTags`, `DeleteTags` and `DescribeTags` work on
 | [UpdateSecurityGroupRuleDescriptionsIngress](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_UpdateSecurityGroupRuleDescriptionsIngress.html), [UpdateSecurityGroupRuleDescriptionsEgress](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_UpdateSecurityGroupRuleDescriptionsEgress.html) | `security-group/<id>` |
 | [DescribeSecurityGroupRules](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroupRules.html) | `*` |
 | [GetManagedPrefixListAssociations](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetManagedPrefixListAssociations.html) | `prefix-list/<id>` |
+
+`security-group/<id>` is decided with the tags of the group, so a policy can have a
+condition on `aws:ResourceTag/<key>` or `ec2:ResourceTag/<key>`.
 
 ## What a rule allows
 
@@ -54,8 +57,29 @@ answers the same rules with one permission for each protocol and port range.
 - `GroupName` and the flat members `CidrIp`, `IpProtocol`, `FromPort`, `ToPort` and
   `SourceSecurityGroupName` are refused; use `GroupId` and `IpPermissions`.
 - A rule cannot name a group of a peered VPC or of another account, and no rule is stale.
-- Groups of a CloudFormation stack answer `UnsupportedOperation`. Their ingress rules
-  change with the stack, and `DescribeSecurityGroupRules` does not list them.
+- The groups of a CloudFormation stack take only one of these operations, see below.
+
+## Groups of a CloudFormation stack
+
+The ingress rules of these groups filter the connections to the virtual machine of the
+stack. They have no IDs, and `DescribeSecurityGroupRules` does not list them.
+
+`RevokeSecurityGroupIngress` with `IpPermissions` removes such rules, also while the
+machine runs. After the answer no new connection to the machine uses them. The groups
+of a load balancer [filter nothing](elb.md), so this closes no listener. The rest of
+the stack stays as it is, and `DeleteStack` works as before. What is different from AWS:
+
+- A connection that is open goes on until it ends, after 8 seconds at the latest. AWS
+  tracks connections in the same way, but [ends at once those that it does not
+  track](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-connection-tracking.html),
+  such as those of a rule for `0.0.0.0/0` in a group that lets everything out.
+- All other operations that change rules answer `UnsupportedOperation`, also
+  `AuthorizeSecurityGroupIngress`: the machine gets its ports when it starts. So a
+  rule that was removed comes back only with a new stack.
+- So does the group of the [database of the stack](aws-rds.md#a-database-in-a-cloudformation-stack),
+  which gets its rules when the machine starts.
+- A request waits at most 10 seconds for a packet that the machine does not take, then
+  fails and changes nothing.
 
 ## Console
 

@@ -276,11 +276,11 @@ func TestAttachmentDialKeepsTheNIC(t *testing.T) {
 		}
 		_, _ = io.WriteString(c, "HTTP/1.1 201 Created\r\nContent-Length: 5\r\n\r\nguest")
 	})
-	h := &OwnedProbeAttachment{transport: f.transport}
+	h := &OwnedProbeAttachment{owner: &OwnedProbeSession{admitter: openExchanges{}}, transport: f.transport}
 	get := func(path string, timeout time.Duration) error {
 		ctx, cancel := context.WithTimeout(t.Context(), timeout)
 		defer cancel()
-		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080) }}
+		client := http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) { return h.Dial(ctx, 8080, nil) }}
 		r, _ := http.NewRequestWithContext(ctx, "POST", "http://guest"+path, strings.NewReader("body"))
 		response, err := client.RoundTrip(r)
 		if err != nil {
@@ -319,6 +319,10 @@ func TestAttachmentDialKeepsTheNIC(t *testing.T) {
 	if err := next.Close(); err != nil {
 		t.Error(err)
 	}
+	refusal := errors.New("no rule for this client")
+	if _, err := h.Dial(t.Context(), 8080, func(uint16) (func(), error) { return nil, refusal }); !errors.Is(err, refusal) || errors.Is(err, ErrClosed) {
+		t.Error("a refused exchange:", err)
+	}
 	for _, path := range []string{"/length", "/end"} {
 		if err := get(path, DialLifetime); !errors.Is(err, ErrExchangeBudget) {
 			t.Error(path, err)
@@ -333,7 +337,7 @@ func TestAttachmentDialKeepsTheNIC(t *testing.T) {
 			t.Error(timeout, err)
 		}
 	}
-	if _, err := h.Dial(t.Context(), 22); err == nil {
+	if _, err := h.Dial(t.Context(), 22, nil); err == nil {
 		t.Error("connected to a port that is no service")
 	}
 	if err := get("/", 5*time.Second); err != nil {

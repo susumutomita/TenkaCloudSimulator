@@ -43,7 +43,7 @@ func TestWAFNativeServerCompositionAndRegionalState(t *testing.T) {
 			t.Fatalf("missing CloudFormation capability %s", kind)
 		}
 	}
-	if len(waf["operations"].([]any)) != 10 || waf["bodyInspectionBytes"] != float64(16384) || waf["cloudWatchDelivery"] != false || waf["cloudFormation"] != true {
+	if len(waf["operations"].([]any)) != 11 || waf["bodyInspectionBytes"] != float64(16384) || waf["cloudWatchDelivery"] != false || waf["cloudFormation"] != true {
 		t.Fatal(waf)
 	}
 }

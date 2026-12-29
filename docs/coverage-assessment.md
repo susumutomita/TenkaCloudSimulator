@@ -37,7 +37,7 @@ simulator serves it.
 
 | Issue | Product | Finding |
 | --- | --- | --- |
-| #134 | AWS CloudShell | No botocore model. |
+| #134 | AWS CloudShell | No botocore model. The console has it with [calls of its own](cloudshell.md). |
 | #114 | Red Hat OpenShift Service on AWS | No botocore model. An optional provider serves [local cluster settings through the OpenShift Cluster Manager API](rosa.md). |
 | #93 | Amazon Connect Talent | No botocore model. |
 | #227 | AWS Data Transfer Terminal | No botocore model. |
