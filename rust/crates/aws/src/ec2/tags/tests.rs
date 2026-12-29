@@ -62,8 +62,11 @@ fn metadata_only_atomic_changes() {
         tx.commit()?;
         Ok(())
     };
-    let read =
-        |db: &mut rusqlite::Connection| load(&db.transaction().unwrap(), REGION, ID).unwrap().0;
+    let read = |db: &mut rusqlite::Connection| {
+        load(&db.transaction().unwrap(), REGION, &target(ID).unwrap())
+            .unwrap()
+            .0
+    };
     let set = "Tag.1.Key=k&Tag.1.Value=v";
     assert_eq!(
         run(&mut db, "other", "CreateTags", set).unwrap_err().status,
@@ -112,4 +115,72 @@ fn metadata_only_atomic_changes() {
     run(&mut db, ADMINISTRATOR, "CreateTags", set).unwrap();
     run(&mut db, ADMINISTRATOR, "DeleteTags", "").unwrap();
     assert_eq!(read(&mut db), expected);
+}
+
+#[test]
+fn subnet_tags_are_atomic_with_the_parent() {
+    let sub = "subnet-00000001";
+    assert_eq!(
+        target("subnet-000000001").unwrap_err().code,
+        "InvalidSubnetID.Malformed"
+    );
+    let mut db = crate::schema::test_db().unwrap();
+    for (id, kind, parent, cidr, zone) in [
+        (ID, VPC, "", "10.0.0.0/16", ""),
+        (sub, "AWS::EC2::Subnet", ID, "10.0.1.0/24", "us-east-1a"),
+    ] {
+        let row:Network=serde_json::from_value(serde_json::json!({
+            "ID":id,"Kind":kind,"StackID":NATIVE,"VPCID":parent,"Region":REGION,"CIDR":cidr,"AvailabilityZone":zone,"Revision":1
+        })).unwrap();
+        db.execute("INSERT INTO aws_ec2_network_resources(region,id,stack_id,kind,document,revision) VALUES(?,?,?,?,?,1)",params![REGION,id,NATIVE,kind,encode(&row)]).unwrap();
+    }
+    let change = query(
+        "CreateTags",
+        "ResourceId.2=subnet-00000001&Tag.1.Key=Team&Tag.1.Value=Blue",
+    )
+    .unwrap();
+    assert_eq!(
+        change.targets[1].arn(REGION),
+        "arn:aws:ec2:us-east-1:000000000000:subnet/subnet-00000001"
+    );
+    let run = |db: &mut rusqlite::Connection, query: &Query| -> Result<()> {
+        let tx = db.transaction()?;
+        let policy = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
+        query.change(&tx, REGION, &policy)?;
+        tx.commit()?;
+        Ok(())
+    };
+    db.execute_batch(
+        "CREATE TRIGGER sibling AFTER UPDATE ON aws_ec2_network_resources
+        WHEN NEW.kind='AWS::EC2::Subnet' BEGIN
+            UPDATE aws_ec2_network_resources SET document=json_set(document,'$.Tags.Team','changed')
+            WHERE region=NEW.region AND id=json_extract(NEW.document,'$.VPCID');
+        END",
+    )
+    .unwrap();
+    assert_eq!(run(&mut db, &change).unwrap_err().status, 500);
+    let check = |db: &mut rusqlite::Connection, expected: Option<&str>| {
+        let tx = db.transaction().unwrap();
+        for t in &change.targets {
+            let row = load(&tx, REGION, t).unwrap().0;
+            assert_eq!(row.revision, 1);
+            assert_eq!(
+                row.tags
+                    .as_ref()
+                    .and_then(|m| m.get("Team"))
+                    .map(String::as_str),
+                expected
+            );
+        }
+    };
+    check(&mut db, None);
+    db.execute_batch("DROP TRIGGER sibling").unwrap();
+    run(&mut db, &change).unwrap();
+    check(&mut db, Some("Blue"));
+    run(
+        &mut db,
+        &query("DeleteTags", "ResourceId.2=subnet-00000001").unwrap(),
+    )
+    .unwrap();
+    check(&mut db, None);
 }

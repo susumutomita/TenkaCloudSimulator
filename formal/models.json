@@ -27185,7 +27185,9 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/tags/tests.rs"
       ],
       "mutants": [
         {

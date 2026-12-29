@@ -21548,3 +21548,22 @@ for _subnet_graph in (
             'rust/crates/aws/src/ec2/subnet/read.rs',
             'rust/crates/aws/src/ec2/subnet/tests.rs',
         })
+
+# Native tags check subnet parents before and after updates.
+for _sub_tags in (
+    'AWSServiceRouting',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _sub_tags in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_sub_tags].update({
+            'rust/crates/aws/src/ec2/tags.rs',
+            'rust/crates/aws/src/ec2/tags/tests.rs',
+        })

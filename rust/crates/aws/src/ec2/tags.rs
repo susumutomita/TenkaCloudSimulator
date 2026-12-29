@@ -1,4 +1,4 @@
-//! CreateTags / DeleteTags on native VPCs. See internal/aws/ec2_vpc_tag.go.
+//! CreateTags / DeleteTags on native VPCs and subnets (ec2_vpc_tag.go, ec2_subnet_tag.go).
 //! Validate the entire request, then every ARN, before loading the first row.
 use super::{
     Failure, Result,
@@ -16,7 +16,7 @@ mod tests;
 pub(super) struct Query {
     create: bool,
     dry_run: bool,
-    targets: Vec<String>,
+    targets: Vec<Target>,
     edits: BTreeMap<String, Option<String>>,
 }
 
@@ -44,22 +44,52 @@ fn pair(key: &str, value: &str) -> bool {
         && xml(value)
 }
 
-fn target(id: &str) -> Result<String> {
-    let Some(suffix) = id.strip_prefix("vpc-") else {
-        return Err(Failure::invalid(
-            "InvalidID",
-            "A ResourceId is not the ID of a VPC, subnet, internet gateway, route table, security group, network ACL, volume or snapshot, or of a resource of services.catalog ec2.",
-        ));
-    };
-    if !(8..=17).contains(&suffix.len())
-        || !suffix.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
-    {
-        return Err(Failure::invalid(
-            "InvalidVpcID.Malformed",
-            "A ResourceId is not a valid vpc ID.",
-        ));
+#[derive(Debug)]
+enum Target {
+    Vpc(String),
+    Subnet(String),
+}
+impl Target {
+    fn id(&self) -> &str {
+        match self {
+            Self::Vpc(id) | Self::Subnet(id) => id,
+        }
     }
-    Ok(id.to_owned())
+    fn arn(&self, region: &str) -> String {
+        let kind = match self {
+            Self::Vpc(_) => "vpc",
+            Self::Subnet(_) => "subnet",
+        };
+        format!("arn:aws:ec2:{region}:000000000000:{kind}/{}", self.id())
+    }
+}
+
+fn target(id: &str) -> Result<Target> {
+    let hex = |s: &str| s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'));
+    if let Some(s) = id.strip_prefix("subnet-") {
+        return if matches!(s.len(), 8 | 17) && hex(s) {
+            Ok(Target::Subnet(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidSubnetID.Malformed",
+                "A ResourceId is not a valid subnet ID.",
+            ))
+        };
+    }
+    if let Some(s) = id.strip_prefix("vpc-") {
+        return if (8..=17).contains(&s.len()) && hex(s) {
+            Ok(Target::Vpc(id.into()))
+        } else {
+            Err(Failure::invalid(
+                "InvalidVpcID.Malformed",
+                "A ResourceId is not a valid vpc ID.",
+            ))
+        };
+    }
+    Err(Failure::invalid(
+        "InvalidID",
+        "A ResourceId is not the ID of a VPC, subnet, internet gateway, route table, security group, network ACL, volume or snapshot, or of a resource of services.catalog ec2.",
+    ))
 }
 
 pub(super) fn parse(
@@ -165,7 +195,7 @@ pub(super) fn parse(
     })
 }
 
-fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<(Network, String)> {
+fn load_vpc(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
     let v = store::read(tx, region, id)?
         .filter(|v| v.kind == VPC)
         .ok_or_else(|| {
@@ -187,6 +217,38 @@ fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<(Network, String
     {
         return Err(Failure::internal());
     }
+    Ok(v)
+}
+
+fn load_subnet(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
+    let row = store::read(tx, region, id)?
+        .filter(|v| v.kind == "AWS::EC2::Subnet")
+        .ok_or_else(|| {
+            Failure::invalid(
+                "InvalidSubnetID.NotFound",
+                "The subnet does not exist in this region.",
+            )
+        })?;
+    if row.stack_id != NATIVE {
+        return Err(Failure::invalid(
+            "UnsupportedOperation",
+            "Native tag operations cannot change a CloudFormation-owned subnet.",
+        ));
+    }
+    super::subnet::readback(tx, &row)?;
+    let declared = Declarations::new(tx, region)?;
+    declared.unclaimed(tx, region, id)?;
+    let parent = store::load(tx, region, &row.vpc_id)?;
+    store::verify_main(tx, &parent, &declared)?;
+    Ok(row)
+}
+
+fn load(tx: &Transaction<'_>, region: &str, target: &Target) -> Result<(Network, String)> {
+    let id = target.id();
+    let v = match target {
+        Target::Vpc(_) => load_vpc(tx, region, id)?,
+        Target::Subnet(_) => load_subnet(tx, region, id)?,
+    };
     let prior: String = tx.query_row(
         "SELECT document FROM aws_ec2_network_resources WHERE region=? AND id=?",
         [region, id],
@@ -210,8 +272,8 @@ impl Query {
         } else {
             "ec2:DeleteTags"
         };
-        for id in &self.targets {
-            let arn = format!("arn:aws:ec2:{region}:000000000000:vpc/{id}");
+        for target in &self.targets {
+            let arn = target.arn(region);
             if policy.decision(permission, &arn) != Decision::Allowed {
                 return Err(Failure::denied(
                     "UnauthorizedOperation",
@@ -219,8 +281,8 @@ impl Query {
                 ));
             }
         }
-        for id in &self.targets {
-            self.update(tx, region, id).map_err(|mut f| {
+        for target in &self.targets {
+            self.update(tx, region, target).map_err(|mut f| {
                 if f.status == 500 {
                     f.message =
                         "Local resource tags are unavailable; no tag change was acknowledged."
@@ -242,8 +304,8 @@ impl Query {
         }
         Ok(())
     }
-    fn update(&self, tx: &Transaction<'_>, region: &str, id: &str) -> Result<()> {
-        let (mut row, prior) = load(tx, region, id)?;
+    fn update(&self, tx: &Transaction<'_>, region: &str, target: &Target) -> Result<()> {
+        let (mut row, prior) = load(tx, region, target)?;
         let tags = row.tags.get_or_insert_with(BTreeMap::new);
         let old = tags.clone();
         if !self.create && self.edits.is_empty() {
@@ -266,12 +328,17 @@ impl Query {
             ));
         }
         let next = encode(&row);
+        // A subnet edit must not change its parent or siblings through a trigger.
+        let before = tx.total_changes();
         let n = tx.execute(
             "UPDATE aws_ec2_network_resources SET document=?
             WHERE region=? AND id=? AND kind=? AND stack_id=? AND revision=? AND document=?",
-            params![next, region, id, VPC, NATIVE, row.revision, prior],
+            params![next, region, row.id, row.kind, NATIVE, row.revision, prior],
         )?;
-        if n != 1 || !load(tx, region, id).is_ok_and(|(_, saved)| saved == next) {
+        if n != 1
+            || (matches!(target, Target::Subnet(_)) && tx.total_changes() != before + 1)
+            || !load(tx, region, target).is_ok_and(|(_, saved)| saved == next)
+        {
             return Err(Failure::internal());
         }
         Ok(())
