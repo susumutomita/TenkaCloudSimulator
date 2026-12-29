@@ -108,7 +108,14 @@ fn provision(
         let p = props.object().unwrap_or(&empty);
         let properties = json(&props);
         let mut native_iam = None;
+        let mut waf_ref = None;
         let physical = match kind {
+            k if super::waf::kind(k) => {
+                let (id, reference) =
+                    super::waf::compile(host, record, key, k, &properties, &mut values.attrs)?;
+                waf_ref = Some(reference);
+                id
+            }
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => {
                 super::api::compile(record, key, k, &properties, &mut values.attrs)?
@@ -169,7 +176,9 @@ fn provision(
                 ));
             }
         };
-        let reference = if kind == "AWS::ApiGateway::Stage" {
+        let reference = if let Some(waf_ref) = waf_ref {
+            waf_ref
+        } else if kind == "AWS::ApiGateway::Stage" {
             properties["StageName"]
                 .as_str()
                 .ok_or_else(internal)?

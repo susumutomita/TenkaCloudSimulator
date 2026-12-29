@@ -90,6 +90,21 @@ async fn dispatch(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or_default(),
         )
+        || tenka_sim_rules::waf::matches(
+            parts
+                .headers
+                .get("x-amz-target")
+                .map_or(&[][..], |v| v.as_bytes()),
+            parts
+                .headers
+                .get("x-simulator-service")
+                .map_or(&[][..], |v| v.as_bytes()),
+            parts
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+        )
     {
         (256 << 10) + 1
     } else if tenka_sim_rules::lambda::selected(

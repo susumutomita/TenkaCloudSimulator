@@ -16,6 +16,7 @@ mod logs;
 pub(crate) mod records;
 mod s3;
 mod store;
+mod waf;
 mod yaml;
 use crate::sdk::Verified;
 use http::{Request, Response};

@@ -49,3 +49,5 @@ pub mod sdk;
 #[cfg(feature = "aws")]
 pub mod ssm;
 pub mod terminal;
+#[cfg(feature = "aws")]
+pub mod waf;

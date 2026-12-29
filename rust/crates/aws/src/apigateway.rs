@@ -81,9 +81,28 @@ fn serve(
         let tx = db.transaction()?;
         let route = routing::resolve(&tx, t, method)?;
         let event = routing::event(r, t, &route, ctx.sequence)?;
-        // Until the WAF evaluator is attached, never invoke a protected stage.
-        if tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wafv2_associations WHERE region=? AND api_id=? AND stage_name=?)", [region,&route.api.id,&route.stage.stage_name],|r|r.get::<_,bool>(0))?{return Err(proxy())}
         let integration = route.method.method_integration.as_ref().ok_or_else(proxy)?;
+        let stage = format!(
+            "arn:aws:apigateway:{region}::/restapis/{}/stages/{}",
+            route.api.id, route.stage.stage_name
+        );
+        let client = r.extensions().get::<std::net::SocketAddr>().map(|a| a.ip());
+        let traffic = tenka_sim_rules::waf::Traffic {
+            path: &t.path,
+            body: r.body(),
+            client,
+            balancer: false,
+        };
+        if crate::waf::blocked(&tx, ctx.host, region, &stage, traffic).map_err(|_| proxy())? {
+            tx.commit()?;
+            return Response::builder()
+                .status(403)
+                .header("content-type", "application/json")
+                .body(br#"{"message":"Forbidden"}"#.to_vec())
+                .map_err(|_| internal());
+        }
+        tx.commit()?;
+        let tx = db.transaction()?;
         let prefix = format!(
             "arn:aws:apigateway:{region}:lambda:path/2015-03-31/functions/{}",
             functions::arn(region, "")

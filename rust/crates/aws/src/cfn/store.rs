@@ -53,6 +53,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                     }
                 }
             }
+            k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
             LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
@@ -76,6 +77,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
         FUNCTION => return format!("lambda:{}", stack.region),
         LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
@@ -107,6 +109,18 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if super::waf::kind(&r.kind) {
+            super::waf::create(tx, host, stack, index)?;
+            events::append(
+                tx,
+                host,
+                stack,
+                Some(&stack.resources[index]),
+                "CREATE_COMPLETE",
+                "",
+            )?;
             continue;
         }
         if r.native_iam.is_some() {
@@ -231,6 +245,7 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         events::finish(tx, host, stack, false)?;
     }
     crate::roles::cfn::check(tx, stack, "created")?;
+    super::waf::check(tx, stack, false)?;
     iam::acknowledge(tx, stack, &document)
 }
 
@@ -272,6 +287,7 @@ pub(super) fn delete(
             let target=record.resources.iter_mut().find(|r|r.logical_id==*name&&r.custom.is_some()).ok_or_else(||Error::validation(format!("RetainResources names {name}, which is not a custom resource of the stack. The simulator can retain only custom resources.")))?;
             target.retain = true;
         }
+        super::waf::free(tx, stack)?;
         events::save_token(tx, stack, token)?;
         super::driver::begin_delete(tx, host, &mut record)?;
         return Ok(String::new());
@@ -281,6 +297,7 @@ pub(super) fn delete(
             "RetainResources requires a stack in the DELETE_FAILED state.",
         ));
     }
+    super::waf::free(tx, stack)?;
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
@@ -311,6 +328,7 @@ pub(super) fn remove_native(
         match r.kind.as_str() {
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
+            k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
             #[cfg(all(not(target_family = "wasm"), feature = "python"))]
@@ -346,13 +364,14 @@ pub(super) fn remove_native(
     if remaining != i64::from(!deleting) {
         return Err(internal());
     }
+    super::waf::check(tx, stack, true)?;
     crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
         if super::api::kind(&r.kind) {
             continue;
         }
-        if r.custom.is_some() || r.native_iam.is_some() {
+        if super::waf::kind(&r.kind) || r.custom.is_some() || r.native_iam.is_some() {
             continue;
         }
         if r.kind == LOG_GROUP {

@@ -20,3 +20,5 @@ pub mod query;
 pub mod roles;
 pub mod sdk;
 pub mod ssm;
+mod unique;
+pub mod waf;

@@ -584,6 +584,14 @@ impl<H: Host> Simulator<H> {
                         &self.sequence,
                     ) {
                         reply
+                    } else if tenka_sim_aws::waf::matches(&request) {
+                        tenka_sim_aws::waf::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
+                            &request,
+                        )
                     } else if actor.console_scope.is_none()
                         && tenka_sim_aws::logs::matches(&request)
                     {

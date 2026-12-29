@@ -790,7 +790,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs"
       ],
       "mutants": [
         {
@@ -2648,7 +2654,8 @@
         "rust/crates/aws/src/cfn/driver/request.rs",
         "rust/crates/aws/src/cfn/driver/settle.rs",
         "rust/crates/aws/src/lambda/bridge.rs",
-        "rust/crates/rules/src/cfn.rs"
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/aws/src/unique.rs"
       ],
       "mutants": [
         {
@@ -4013,7 +4020,13 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/rules/src/waf.rs"
       ],
       "mutants": [
         {
@@ -6607,7 +6620,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs"
       ],
       "mutants": [
         {
@@ -9020,7 +9039,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs"
       ],
       "mutants": [
         {
@@ -10152,7 +10177,25 @@
         "rust/crates/aws/src/cfn/api/native.rs",
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/cfn/compile.rs",
-        "rust/crates/aws/src/cfn/store.rs"
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/aws/src/waf/rate.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/waf.rs",
+        "rust/crates/rules/src/waf/evaluate.rs",
+        "rust/crates/rules/src/waf/tests.rs",
+        "rust/crates/rules/src/waf/validate.rs"
       ],
       "mutants": [
         {
@@ -10255,7 +10298,30 @@
       "limits": "A finite transaction/authorization abstraction. The lock represents the shared immediate SQLite transaction; it does not prove SQL locking, context cancellation, IAM parsing, credential security or HTTP implementation refinement.",
       "source_scope": [
         "internal/aws/wafv2_store.go",
-        "internal/aws/wafv2_http.go"
+        "internal/aws/wafv2_http.go",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/aws/src/waf/rate.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/waf.rs",
+        "rust/crates/rules/src/waf/evaluate.rs",
+        "rust/crates/rules/src/waf/tests.rs",
+        "rust/crates/rules/src/waf/validate.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -10331,7 +10397,30 @@
         "internal/aws/wafv2_rate.go",
         "internal/aws/wafv2_match.go",
         "internal/aws/wafv2_store.go",
-        "internal/aws/wafv2_types.go"
+        "internal/aws/wafv2_types.go",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/cfn.rs",
+        "rust/crates/aws/src/cfn/compile.rs",
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/aws/src/waf/rate.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/waf.rs",
+        "rust/crates/rules/src/waf/evaluate.rs",
+        "rust/crates/rules/src/waf/tests.rs",
+        "rust/crates/rules/src/waf/validate.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -19476,7 +19565,13 @@
         "rust/crates/aws/src/cfn/api/compile.rs",
         "rust/crates/aws/src/cfn/api/fingerprint.rs",
         "rust/crates/aws/src/cfn/api/native.rs",
-        "rust/crates/aws/src/cfn/api/tests.rs"
+        "rust/crates/aws/src/cfn/api/tests.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/rules/src/waf.rs"
       ],
       "mutants": [
         {
@@ -46133,7 +46228,25 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/aws/src/waf/rate.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/waf.rs",
+        "rust/crates/rules/src/waf/evaluate.rs",
+        "rust/crates/rules/src/waf/tests.rs",
+        "rust/crates/rules/src/waf/validate.rs"
       ],
       "mutants": [
         {
@@ -63485,7 +63598,13 @@
         "rust/crates/aws/src/cfn/api/native.rs",
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/cfn/compile.rs",
-        "rust/crates/aws/src/cfn/store.rs"
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/rules/src/waf.rs"
       ],
       "mutants": [
         {
@@ -64473,7 +64592,13 @@
         "rust/crates/aws/src/cfn/api/native.rs",
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/cfn/compile.rs",
-        "rust/crates/aws/src/cfn/store.rs"
+        "rust/crates/aws/src/cfn/store.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/rules/src/waf.rs"
       ],
       "mutants": [
         {
@@ -81485,7 +81610,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/cfn/waf/compile.rs",
+        "rust/crates/aws/src/cfn/waf/tests.rs",
+        "rust/crates/aws/src/waf/store.rs",
+        "rust/crates/aws/src/waf/store/resources.rs",
+        "rust/crates/aws/src/waf/store/tests.rs"
       ],
       "mutants": [
         {
@@ -84299,7 +84430,13 @@
         "rust/crates/aws/src/cfn/store.rs",
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
-        "rust/crates/aws/src/lambda/url.rs"
+        "rust/crates/aws/src/lambda/url.rs",
+        "rust/crates/aws/src/cfn/waf.rs",
+        "rust/crates/aws/src/unique.rs",
+        "rust/crates/aws/src/waf.rs",
+        "rust/crates/aws/src/waf/fields.rs",
+        "rust/crates/aws/src/waf/input.rs",
+        "rust/crates/rules/src/waf.rs"
       ],
       "mutants": [
         {
