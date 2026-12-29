@@ -4,6 +4,7 @@ mod changes;
 mod ec2;
 mod monitoring;
 mod routing;
+mod ssm;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -86,6 +87,7 @@ pub(super) struct Check<'a> {
     pub sdk: &'a mut Sdk,
     pub report: Report,
     pub fault: bool,
+    pub(super) ssm: Option<ssm::Tracker>,
     ids: Pairs,
     initiated: Pairs,
     masks: Pairs,
@@ -135,6 +137,7 @@ impl<'a> Check<'a> {
             sdk,
             report: Report::default(),
             fault: false,
+            ssm: None,
             ids: Pairs::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
@@ -566,6 +569,9 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if reply.status == e.status && self.ssm.is_some() && op.starts_with("ssm:") {
+            return self.ssm_response(&path, op, e, &expected, &actual);
+        }
         if reply.status == e.status
             && (op.starts_with("ec2:") || op.starts_with("elasticloadbalancing:"))
         {

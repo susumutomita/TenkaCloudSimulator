@@ -146,6 +146,19 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
                     check.diff(&format!("{path}/{row}/document/SubmittedAt"));
                 }
             }
+            if let Some(ssm) = &check.ssm
+                && matches!(
+                    t.table.as_str(),
+                    "aws_ssm_parameters" | "aws_ssm_document_versions"
+                )
+            {
+                if ssm.saved(&t.table, &t.columns, &a, &b)? {
+                    check.note("bound-ssm", &format!("{path}/{row}"));
+                } else {
+                    check.diff(&format!("{path}/{row}"));
+                }
+                continue;
+            }
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
                 if t.table == "aws_ebs_resources" && name == "document" {
                     // Checked with the row's ID and token above.

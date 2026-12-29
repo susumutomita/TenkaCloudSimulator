@@ -5,6 +5,7 @@ mod fixture;
 mod iam;
 mod models;
 mod request;
+mod ssm;
 mod state;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -229,6 +230,7 @@ fn replay(
     resume: Option<&Path>,
     sdk: &mut Sdk,
     cancel: &AtomicBool,
+    standalone_ssm: bool,
 ) -> Result<Report> {
     let plans = read(records)?;
     let mut events = vec![];
@@ -261,6 +263,9 @@ fn replay(
         }
     }
     let mut check = Check::new(sdk);
+    if standalone_ssm {
+        check.ssm = Some(Default::default());
+    }
     let mut services = BTreeSet::new();
     for (_, i, event) in events {
         ensure!(!cancel.load(Ordering::Relaxed), "replay interrupted");
@@ -372,6 +377,7 @@ pub(crate) fn run(
         resume.map(Path::canonicalize).transpose()?.as_deref(),
         &mut sdk,
         &cancel,
+        false,
     )?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
@@ -518,6 +524,20 @@ pub(crate) fn compare(
         }
         fixtures.push((suite, args));
     }
+    let ssm_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-03") {
+        ensure!(services == ["ssm"], "unexpected S2-03 service selection");
+        fixtures.push((
+            "ssm_native",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("ssm.py").into(),
+                ssm_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     let s3_labels = tempfile::NamedTempFile::new()?;
     if unit == Some("S2-02") {
         ensure!(services == ["s3"], "unexpected S2-02 service selection");
@@ -584,6 +604,9 @@ pub(crate) fn compare(
         }
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
+        } else if suite == "ssm_native" {
+            ssm::verify(ssm_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
         } else if suite == "s3_lifecycle" {
             models::verify_s3(s3_labels.path(), &read(&records)?)?;
             BTreeMap::new()
@@ -599,8 +622,16 @@ pub(crate) fn compare(
             ("left_to_right", &left, Some(right.as_path())),
             ("right_to_left", &right, Some(left.as_path())),
         ] {
-            let mut report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
-                .with_context(|| format!("{suite}/{label}"))?;
+            let mut report = replay(
+                &records,
+                Some(&left),
+                binary,
+                resume,
+                &mut sdk,
+                &cancel,
+                suite == "ssm_native",
+            )
+            .with_context(|| format!("{suite}/{label}"))?;
             report.model_cases = cases.clone();
             if unit.is_some() {
                 report.inventory(&services.iter().map(String::as_str).collect::<Vec<_>>())?;
