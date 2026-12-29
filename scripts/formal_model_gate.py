@@ -22925,3 +22925,33 @@ for _scope in (
             'rust/crates/simulator/src/ingress.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Catalog protocol and modeled wire values
+for _scope in (
+    'AppConfigDeployments',
+    'CatalogResourceLifecycle',
+    'CodeArtifactPackages',
+    'ControlTowerEnabledControls',
+    'GlacierArchiveJobs',
+    'SavingsPlanPurchase',
+    'SecurityIRCases',
+    'TNBPackageOnboarding',
+    'TrustedAdvisorAuthoredState',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/model.rs',
+            'rust/crates/aws-catalog/src/query.rs',
+            'rust/crates/aws-catalog/src/query/form.rs',
+            'rust/crates/aws-catalog/src/query/tests.rs',
+            'rust/crates/aws-catalog/src/raw.rs',
+            'rust/crates/aws-catalog/src/rest.rs',
+            'rust/crates/aws-catalog/src/rest/date.rs',
+            'rust/crates/aws-catalog/src/rest/input.rs',
+            'rust/crates/aws-catalog/src/rest/tests.rs',
+            'rust/crates/aws-catalog/src/xml.rs',
+            'rust/crates/aws-catalog/src/xml/scalar.rs',
+            'rust/crates/aws-catalog/src/xml/tests.rs',
+        })

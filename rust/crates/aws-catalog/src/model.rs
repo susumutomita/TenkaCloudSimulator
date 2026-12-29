@@ -68,6 +68,8 @@ pub struct Operation {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Shape {
+    #[serde(default)]
+    pub flattened: bool,
     #[serde(rename = "type")]
     pub kind: String,
     #[serde(default)]
@@ -103,6 +105,9 @@ pub struct Shape {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Member {
+    #[serde(default)]
+    pub flattened: bool,
+    pub query_name: Option<String>,
     pub shape: String,
     pub location: Option<String>,
     pub location_name: Option<String>,
