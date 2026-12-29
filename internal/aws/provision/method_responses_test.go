@@ -70,7 +70,12 @@ func TestNewResponsesOfAMethodMoveToAHelperOfItsAPI(t *testing.T) {
 func withResponsesOf(t *testing.T, present, next string) (map[string]any, error) {
 	t.Helper()
 	const start = `{"Parameters":{"Code":{"Type":"String","Default":"200"}},"Conditions":{"Open":{"Fn::Equals":["a","a"]}},"Resources":{`
-	template, old := parse(t, start+next+"}}"), parse(t, start+present+"}}")
+	return renderResponseUpdate(t, start+present+"}}", start+next+"}}")
+}
+
+func renderResponseUpdate(t *testing.T, present, next string) (map[string]any, error) {
+	t.Helper()
+	template, old := parse(t, next), parse(t, present)
 	changed, err := template.KeepResponses(template.Values(nil, nil), old.Values(nil, nil))
 	if err != nil {
 		return nil, err
@@ -252,6 +257,47 @@ func TestRetainedDeploymentUsesPreviousValues(t *testing.T) {
 		if first["Condition"] != nil || fields(first["Properties"])["Description"] != "original" {
 			t.Errorf("retained %v", first)
 		}
+	}
+}
+
+func TestStageStartsWithItsFirstLiveDeployment(t *testing.T) {
+	const api = `"Api":{"Type":"AWS::ApiGateway::RestApi"},"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":"200"}]}}`
+	const stage = `,"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":{"Ref":"A"}}}`
+	const deployment = `,"A":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}`
+	const start = `{"Conditions":{"Off":{"Fn::Equals":["yes","no"]}},"Resources":{`
+	off := func(resources string) string {
+		return strings.ReplaceAll(resources, `"Properties"`, `"Condition":"Off","Properties"`)
+	}
+	b := strings.Replace(deployment, `"A"`, `"B"`, 1)
+	old := start + api + off(stage+deployment+b) + `}}`
+	// A change to the method alone must not advance the generation for absent deployments.
+	disabled, err := renderResponseUpdate(t, old, strings.Replace(old, "200", "400", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fields(fields(disabled["ApiTenkaResponses"])["Properties"])["Generation"]; got != "" {
+		t.Errorf("generation for disabled deployments: %v", got)
+	}
+	// B is enabled for the first time. A and the condition disappear.
+	next := `{"Resources":{` + strings.Replace(api, "200", "400", 1) + strings.Replace(stage, `"A"`, `"B"`, 1) + b + `}}`
+	resources, err := renderResponseUpdate(t, old, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := fields(fields(resources["ApiTenkaResponses"])["Properties"])
+	if resources["A"] != nil || referred(fields(fields(helper["Stages"])["Prod"])["First"]) != "B" || fields(fields(helper["Deployments"])["B"])["Snapshot"] == nil {
+		t.Errorf("unexpected deployment for newly enabled stage: %v", resources)
+	}
+	// A live stage must keep its first deployment even when a condition
+	// removes that deployment instead of removing its logical ID.
+	back := start + api + stage + deployment + off(b) + `}}`
+	resources, err = renderResponseUpdate(t, next, back)
+	if err != nil || resources["B"] == nil || fields(resources["B"])["Condition"] != nil {
+		t.Errorf("disabled pinned deployment: %v %v", resources["B"], err)
+	}
+	reused := strings.Replace(back, off(b), `,"B":{"Type":"AWS::SNS::Topic","Condition":"Off"}`, 1)
+	if _, err := renderResponseUpdate(t, next, reused); err == nil || !strings.Contains(err.Error(), "B") {
+		t.Errorf("overwrote another resource with the first deployment: %v", err)
 	}
 }
 

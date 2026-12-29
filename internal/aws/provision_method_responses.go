@@ -19,10 +19,10 @@ const (
 	changesResponse = "UpdateMethodResponse"
 )
 
-// keepResponses returns the REST APIs whose methods get other responses in the update. A
-// policy that gives whole methods to Tenka leaves none of them to the emulator.
+// keepResponses also retains a helper after the last method goes away. Stages
+// can still serve snapshots of that API until the API itself is removed.
 func (s *stackProvisioner) keepResponses(ctx context.Context, region, stack string, template *provision.Template, present []byte, input stackInput) ([]string, error) {
-	if !s.provisions(provision.MethodResponsesType) || s.provisions(stackMethod) || !template.Has(stackMethod) {
+	if !s.provisions(provision.MethodResponsesType) || s.provisions(stackMethod) || !template.Has("AWS::ApiGateway::RestApi") {
 		return nil, nil
 	}
 	now, was, err := s.values(ctx, region, stack, template, present, input)

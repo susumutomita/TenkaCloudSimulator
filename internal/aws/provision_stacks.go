@@ -308,7 +308,9 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
-	if responses && template.Has(stackMethod) {
+	// A stage can select a different deployment even after the last method
+	// was removed. Its helper still needs the caller's original expression.
+	if responses && (template.Has(stackMethod) || template.Has(provision.MethodResponsesType)) {
 		if sealed {
 			return source, present, nil
 		}

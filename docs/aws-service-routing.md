@@ -774,7 +774,7 @@ permissions.
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
 | Changed indexes of a table | `dynamodb:UpdateTable` on the table |
-| Changed responses of a method | `apigateway:GET` on the method, `apigateway:PUT` and `apigateway:DELETE` on its responses and the ones of its integration, `apigateway:POST` on the deployments of the API and `apigateway:PATCH` on its stages. Tenka needs no permission to delete a deployment that it made. |
+| Changed responses of a method | `apigateway:GET` on the method, `apigateway:PUT` and `apigateway:DELETE` on the method and integration responses, `apigateway:POST` on the API's deployments and `apigateway:PATCH` on its stages. To remove obsolete snapshots, Tenka also needs `apigateway:DELETE` on each snapshot's deployment ARN (`arn:aws:apigateway:REGION::/restapis/API_ID/deployments/DEPLOYMENT_ID`). |
 | Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
 | Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
@@ -1093,7 +1093,8 @@ integration. The stack can come from an earlier version of the simulator.
 The first such update adds the resource `<logical ID of the API>TenkaResponses` of the type
 `Custom::TenkaMethodResponses`. It changes the responses through the API Gateway of the
 emulator. For the emulator's CloudFormation each method keeps the responses of its
-creation. The extra resource stays until the API ends.
+creation. The extra resource stays until the API ends, even if the stack removes
+the last method.
 
 A deployment captures the methods at creation. CloudFormation creates new deployments
 before the helper changes the responses. The helper therefore takes a new snapshot for
@@ -1104,8 +1105,12 @@ a deployment leaves the stage responses unchanged.
 - The stage can report a different deployment ID from the stack. The description of
   the snapshot identifies the original deployment and its generation.
 - The stack keeps the first deployment of each stage even when the template removes
-  it. Tenka resolves its parameters and conditions against the previous stack. If a
-  reference still needs a name that the new template removes, the update is refused.
+  it. A stage or deployment that a condition previously excluded is new when the
+  condition first allows it. Tenka resolves the retained deployment's parameters
+  and conditions against the previous stack. Tenka refuses the update if it cannot
+  evaluate the stage or deployment condition, if the new template reuses the
+  retained ID for another resource or parameter, or if a reference still needs
+  a name that the new template removes.
 - The helper retains the previous snapshots for rollback. If the update reaches the
   helper, rollback restores the earlier responses and stage deployments. If another
   method fails **before** the helper runs, the emulator can reset integration responses

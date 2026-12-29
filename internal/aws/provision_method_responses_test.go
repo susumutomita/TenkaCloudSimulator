@@ -286,6 +286,15 @@ func TestAStackNeedsThePermissionToChangeResponses(t *testing.T) {
 	}
 }
 
+func changeGatewayParameter(name, value string) url.Values {
+	form := updateStack("")
+	form.Del("TemplateBody")
+	form.Set("UsePreviousTemplate", "true")
+	form.Set("Parameters.member.1.ParameterKey", name)
+	form.Set("Parameters.member.1.ParameterValue", value)
+	return form
+}
+
 func TestPreviousTemplateChangesMethodResponses(t *testing.T) {
 	c := newGatewayCloud(t)
 	routes := typedRoutes(t, c.fakeEmulator, []string{provision.MethodResponsesType})
@@ -293,12 +302,7 @@ func TestPreviousTemplateChangesMethodResponses(t *testing.T) {
 	const source = `{"Parameters":{"Code":{"Type":"String"}},"Conditions":{"Ok":{"Fn::Equals":[{"Ref":"Code"},"200"]}},"Resources":{"Api":{"Type":"AWS::ApiGateway::RestApi"},"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":{"Fn::If":["Ok","200","400"]}}]}}}}`
 	send := func(code string) {
 		t.Helper()
-		form := updateStack("")
-		form.Del("TemplateBody")
-		form.Set("UsePreviousTemplate", "true")
-		form.Set("Parameters.member.1.ParameterKey", "Code")
-		form.Set("Parameters.member.1.ParameterValue", code)
-		if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
+		if w := operatorCall(t, routes, changeGatewayParameter("Code", code)); w.Code != http.StatusOK {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}
 	}
@@ -311,6 +315,44 @@ func TestPreviousTemplateChangesMethodResponses(t *testing.T) {
 	send("200")
 	if c.stack.Get("UsePreviousTemplate") != "true" || c.stack.Has("TemplateBody") {
 		t.Error("rewrote unchanged template")
+	}
+}
+
+func TestRemovingLastMethodKeepsStageSnapshot(t *testing.T) {
+	c := newGatewayCloud(t)
+	routes := typedRoutes(t, c.fakeEmulator, []string{provision.MethodResponsesType})
+	const api = `"Api":{"Type":"AWS::ApiGateway::RestApi"}`
+	const read = `"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"ResourceId":"path","HttpMethod":"GET","MethodResponses":[{"StatusCode":"200"}]}}`
+	const deployment = `"%s":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}`
+	const stage = `"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":%s}}`
+	c.template = testTemplate(api, read, fmt.Sprintf(deployment, "A"), fmt.Sprintf(stage, `{"Ref":"A"}`))
+	update := func(form url.Values) map[string]any {
+		t.Helper()
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		c.template = c.stack.Get("TemplateBody")
+		return c.sent()
+	}
+	props := func(resources map[string]any) map[string]any {
+		return object(object(resources["ApiTenkaResponses"])["Properties"])
+	}
+	bc := fmt.Sprintf(deployment, "B") + "," + fmt.Sprintf(deployment, "C")
+	changed := testTemplate(api, strings.Replace(read, "200", "400", 1), bc, fmt.Sprintf(stage, `{"Ref":"B"}`))
+	before := props(update(updateStack(changed)))
+	const switchable = `{"Parameters":{"Target":{"Type":"String","Default":"B"}},"Conditions":{"UseB":{"Fn::Equals":[{"Ref":"Target"},"B"]}},"Resources":{%s,%s,%s}}`
+	target := fmt.Sprintf(stage, `{"Fn::If":["UseB",{"Ref":"B"},{"Ref":"C"}]}`)
+	after := update(updateStack(fmt.Sprintf(switchable, api, bc, target)))
+	helper := props(after)
+	if after["Read"] != nil || len(object(helper["Methods"])) != 0 || after["A"] == nil || before == nil ||
+		jsonText(helper["Stages"]) != jsonText(before["Stages"]) || jsonText(helper["Deployments"]) != jsonText(before["Deployments"]) {
+		t.Fatalf("lost the pinned deployment or snapshot: %v", after)
+	}
+	// The helper still has to follow a parameter-only change of deployment.
+	switched := props(update(changeGatewayParameter("Target", "C")))
+	prod := object(object(switched["Stages"])["Prod"])
+	if object(prod["First"])["Ref"] != "A" || object(prod["Deployment"])["Ref"] != "C" {
+		t.Fatalf("stage after parameter update: %v", prod)
 	}
 }
 

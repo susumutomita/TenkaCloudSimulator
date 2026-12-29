@@ -167,6 +167,26 @@ func (t *Template) checkKept(was Values, value any, what string) error {
 	return check(value)
 }
 
+func belongsToAPI(resource map[string]any, kind, api string) bool {
+	return resource["Type"] == kind && parentAPI(fields(resource["Properties"])) == api
+}
+
+// gatewayResource returns a stage or deployment only if CloudFormation
+// creates it. A logical ID alone does not imply an existing snapshot.
+func (v Values) gatewayResource(id string) (map[string]any, error) {
+	resource := fields(v.template.resources[id])
+	if name, ok := resource["Condition"].(string); ok {
+		holds, known := v.condition(name)
+		if !known {
+			return nil, fmt.Errorf("cannot resolve condition %s for %s", name, id)
+		}
+		if !holds {
+			return nil, nil
+		}
+	}
+	return resource, nil
+}
+
 func (v Values) stageDeployment(api string, properties map[string]any) (string, error) {
 	target := v.fixed(properties["DeploymentId"])
 	if target == nil || referred(target) == noValue {
@@ -176,8 +196,11 @@ func (v Values) stageDeployment(api string, properties map[string]any) (string, 
 	if name, attr := attributeOf(target); attr == "DeploymentId" {
 		id = name
 	}
-	resource := fields(v.template.resources[id])
-	if resource["Type"] != gatewayDeploymentType || parentAPI(fields(resource["Properties"])) != api {
+	resource, err := v.gatewayResource(id)
+	if err != nil {
+		return "", err
+	}
+	if !belongsToAPI(resource, gatewayDeploymentType, api) {
 		return "", errors.New("tenka cannot resolve DeploymentId to a deployment of this REST API. Use Ref or Fn::GetAtt with DeploymentId")
 	}
 	return id, nil
@@ -208,6 +231,14 @@ func (t *Template) keepStages(api string, now, was Values, helped map[string]any
 		if parentAPI(properties) != api {
 			return nil
 		}
+		if current, err := now.gatewayResource(id); err != nil || current == nil {
+			return err
+		}
+		before, err := was.gatewayResource(id)
+		if err != nil {
+			return err
+		}
+		existed := belongsToAPI(before, kind, api)
 		if kind == gatewayDeploymentType {
 			if properties["StageName"] != nil {
 				return errors.New("tenka cannot change the responses of methods for a stage that a deployment creates. Give the stage a resource of its own")
@@ -217,13 +248,13 @@ func (t *Template) keepStages(api string, now, was Values, helped map[string]any
 			entry := map[string]any{"Id": map[string]any{"Ref": id}}
 			prior := fields(was.fixed(previous[id]))
 			switch {
+			case !existed || previous != nil && prior["Id"] == nil:
+				kept.generation = fmt.Sprintf("%x", generation[:12])
+				entry["Snapshot"] = kept.generation
 			case prior["Snapshot"] != nil:
 				entry["Snapshot"] = prior["Snapshot"]
 			case legacy[id]:
 				entry["Snapshot"] = "legacy"
-			case previous != nil && prior["Id"] == nil || fields(old[id])["Type"] != kind:
-				kept.generation = fmt.Sprintf("%x", generation[:12])
-				entry["Snapshot"] = kept.generation
 			}
 			kept.snapshots[id] = entry
 			return nil
@@ -237,8 +268,7 @@ func (t *Template) keepStages(api string, now, was Values, helped map[string]any
 			return err
 		}
 		first := next
-		before := fields(old[id])
-		if before["Type"] == kind {
+		if existed {
 			name, err := was.stageDeployment(api, fields(before["Properties"]))
 			if err != nil {
 				return err
@@ -248,25 +278,26 @@ func (t *Template) keepStages(api string, now, was Values, helped map[string]any
 			}
 		}
 		own := map[string]any{"StageName": map[string]any{"Ref": id}, "First": map[string]any{"Ref": first}}
-		if first != next {
-			own["Deployment"] = map[string]any{"Ref": next}
-		}
 		kept.stages[id] = own
-		if t.resources[first] == nil {
-			deployment := fields(was.fixed(old[first]))
-			delete(deployment, "DependsOn")
-			if name, ok := deployment["Condition"].(string); ok {
-				if holds, known := was.condition(name); known && holds {
-					delete(deployment, "Condition")
-				} else if fields(t.document["Conditions"])[name] == nil {
-					return fmt.Errorf("cannot resolve condition %s for the first deployment %s", name, first)
-				}
-			}
-			if err := t.checkKept(was, deployment, "first deployment "+first); err != nil {
-				return err
-			}
-			kept.deployments[first] = deployment
+		if first == next {
+			return nil
 		}
+		own["Deployment"] = map[string]any{"Ref": next}
+		// A condition can remove the first deployment without freeing its name.
+		declared := fields(t.resources[first])
+		if fields(t.document["Parameters"])[first] != nil || declared != nil && !belongsToAPI(declared, gatewayDeploymentType, api) {
+			return fmt.Errorf("the emulator still needs logical ID %s for the first deployment of %s", first, id)
+		}
+		if current, err := now.gatewayResource(first); err != nil || current != nil {
+			return err
+		}
+		deployment := fields(was.fixed(old[first]))
+		delete(deployment, "DependsOn")
+		delete(deployment, "Condition") // was.stageDeployment established that it held.
+		if err := t.checkKept(was, deployment, "first deployment "+first); err != nil {
+			return err
+		}
+		kept.deployments[first] = deployment
 		return nil
 	})
 	t.gateways[api] = kept
