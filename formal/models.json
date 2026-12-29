@@ -8462,7 +8462,23 @@
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
         "rust/crates/rules/src/cfn.rs",
-        "rust/crates/rules/src/cfn/ecs.rs"
+        "rust/crates/rules/src/cfn/ecs.rs",
+        "rust/crates/browser/python/loader.mjs",
+        "rust/crates/browser/python/loader.test.mjs",
+        "rust/crates/browser/python/runner.mjs",
+        "rust/crates/browser/python/runner.test.mjs",
+        "rust/crates/browser/python/wasi.mjs",
+        "rust/crates/browser/python/worker.mjs",
+        "rust/crates/python/Cargo.toml",
+        "rust/crates/python/src/browser.rs",
+        "rust/crates/python/src/browser/platform.rs",
+        "rust/crates/python/src/exchange.rs",
+        "rust/crates/python/src/execution.rs",
+        "rust/crates/python/src/frame.rs",
+        "rust/crates/python/src/lib.rs",
+        "rust/crates/python/src/pinned.rs",
+        "rust/crates/python/src/tree.rs",
+        "rust/crates/python/src/wasi.rs"
       ],
       "mutants": [
         {
@@ -11496,7 +11512,19 @@
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/browser/python/loader.mjs",
+        "rust/crates/browser/python/loader.test.mjs",
+        "rust/crates/browser/python/runner.mjs",
+        "rust/crates/browser/python/runner.test.mjs",
+        "rust/crates/browser/python/wasi.mjs",
+        "rust/crates/browser/python/worker.mjs",
+        "rust/crates/python/Cargo.toml",
+        "rust/crates/python/src/browser.rs",
+        "rust/crates/python/src/browser/platform.rs",
+        "rust/crates/python/src/execution.rs",
+        "rust/crates/python/src/frame.rs",
+        "rust/crates/python/src/pinned.rs"
       ],
       "mutants": [
         {
@@ -23549,7 +23577,20 @@
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/browser/python/loader.mjs",
+        "rust/crates/browser/python/loader.test.mjs",
+        "rust/crates/browser/python/runner.mjs",
+        "rust/crates/browser/python/runner.test.mjs",
+        "rust/crates/browser/python/wasi.mjs",
+        "rust/crates/browser/python/worker.mjs",
+        "rust/crates/python/Cargo.toml",
+        "rust/crates/python/src/browser.rs",
+        "rust/crates/python/src/browser/platform.rs",
+        "rust/crates/python/src/execution.rs",
+        "rust/crates/python/src/frame.rs",
+        "rust/crates/python/src/pinned.rs",
+        "rust/crates/python/src/tree.rs"
       ],
       "mutants": [
         {
@@ -23661,7 +23702,24 @@
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/browser/python/loader.mjs",
+        "rust/crates/browser/python/loader.test.mjs",
+        "rust/crates/browser/python/runner.mjs",
+        "rust/crates/browser/python/runner.test.mjs",
+        "rust/crates/browser/python/wasi.mjs",
+        "rust/crates/browser/python/worker.mjs",
+        "rust/crates/python/Cargo.toml",
+        "rust/crates/python/src/browser.rs",
+        "rust/crates/python/src/browser/platform.rs",
+        "rust/crates/python/src/exchange.rs",
+        "rust/crates/python/src/execution.rs",
+        "rust/crates/python/src/frame.rs",
+        "rust/crates/python/src/lib.rs",
+        "rust/crates/python/src/native/run.rs",
+        "rust/crates/python/src/pinned.rs",
+        "rust/crates/python/src/tree.rs",
+        "rust/crates/python/src/wasi.rs"
       ],
       "mutants": [
         {

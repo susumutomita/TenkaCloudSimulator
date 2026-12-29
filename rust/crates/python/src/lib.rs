@@ -1,10 +1,10 @@
-//! One isolated Python handler. The native interpreter and its assets stay out of browser builds.
+//! Isolated Python handlers. Only native builds embed interpreter assets.
 use anyhow::Result;
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::Duration;
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 mod exchange;
 #[cfg(not(target_family = "wasm"))]
 mod native;
@@ -13,10 +13,16 @@ pub mod package;
 #[cfg(not(target_family = "wasm"))]
 pub use exchange::Exchange;
 #[cfg(not(target_family = "wasm"))]
-pub use native::run::{Execution, Invocation, Termination};
+pub use execution::{Execution, Termination};
 #[cfg(not(target_family = "wasm"))]
+pub use native::run::Invocation;
+#[cfg(all(target_family = "wasm", feature = "browser-host"))]
+mod browser;
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
+mod execution;
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 mod tree;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 mod wasi;
 #[cfg(not(target_family = "wasm"))]
 pub use native::Native;
@@ -34,3 +40,14 @@ pub trait Python {
 }
 
 pub const COMPONENT: &str = "python";
+
+#[cfg(any(
+    all(not(target_family = "wasm"), test),
+    all(target_family = "wasm", feature = "browser-host")
+))]
+mod frame;
+#[cfg(any(
+    all(not(target_family = "wasm"), test),
+    all(target_family = "wasm", feature = "browser-host")
+))]
+mod pinned;

@@ -6,6 +6,12 @@ publish.workspace = true
 rust-version.workspace = true
 license = "MIT AND Apache-2.0"
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+browser-host = ["dep:base64", "dep:flate2"]
+
 [lints]
 workspace = true
 
@@ -21,3 +27,7 @@ getrandom.workspace = true
 regex.workspace = true
 wasmtime.workspace = true
 zip.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+base64 = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }

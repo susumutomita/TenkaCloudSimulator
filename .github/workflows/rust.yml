@@ -55,6 +55,11 @@ jobs:
           artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
           node crates/browser/check.mjs "$artifact"
           gzip -9c "$artifact" | wc -c
+      - name: Exercise the browser Python worker with the pinned interpreter
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host
+          node --no-addons --test crates/browser/python/*.test.mjs
       - name: Build AWS alone
         run: cargo build --locked -p tenka-simulator --no-default-features --features aws
       - name: Build all providers

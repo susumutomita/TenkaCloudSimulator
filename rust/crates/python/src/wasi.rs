@@ -1,14 +1,26 @@
 // Adapted from susumutomita/TenkaCloud rust/crates/python at bacfbfc8b3ece00f6ef2f75e6d1525bbd7053cd8 (Apache-2.0).
 // Changed to use TenkaCloudSimulator's stream protocol and read-only ZIP assets.
+// Shared with the browser worker through bounded interpreter memory copies.
 //! WASI Preview 1 over private streams and two immutable trees.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "The native WASI host supplies bounded waits, clocks and entropy to the interpreter."
+#![cfg_attr(
+    not(target_family = "wasm"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "The native WASI host supplies bounded waits, clocks and entropy to the interpreter."
+    )
 )]
 
+#[cfg(target_family = "wasm")]
+pub(crate) use crate::browser::platform::{Guest, Instant};
 use crate::tree::{Files, Node};
+#[cfg(not(target_family = "wasm"))]
+use std::borrow::Cow;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use std::time::Instant;
+#[cfg(not(target_family = "wasm"))]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const ROOT: u32 = 3;
 
@@ -47,12 +59,15 @@ const fn refused<T>(code: i32) -> Result<T, Stop> {
 }
 
 /// The memory of the interpreter.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) struct Guest<'a>(pub &'a mut [u8]);
 
+#[cfg(not(target_family = "wasm"))]
 impl Guest<'_> {
-    fn take(&self, at: u64, len: u64) -> Result<&[u8], Stop> {
+    fn take(&self, at: u64, len: u64) -> Result<Cow<'_, [u8]>, Stop> {
         self.0
             .get(at as usize..at.saturating_add(len) as usize)
+            .map(Cow::Borrowed)
             .ok_or(Stop::FAULT)
     }
     fn write(&mut self, at: u64, bytes: &[u8]) -> Answer {
@@ -63,6 +78,15 @@ impl Guest<'_> {
             .copy_from_slice(bytes);
         Ok(())
     }
+    fn random(&mut self, at: u64, length: u64) -> Answer {
+        let bytes = self
+            .0
+            .get_mut(at as usize..(at + length) as usize)
+            .ok_or(Stop::FAULT)?;
+        getrandom::fill(bytes).map_err(|_| Stop(29))
+    }
+}
+impl Guest<'_> {
     fn number(&mut self, at: u64, value: usize) -> Answer {
         self.write(at, &(value as u32).to_le_bytes())
     }
@@ -71,10 +95,10 @@ impl Guest<'_> {
     }
     fn read<const N: usize>(&self, at: u64) -> Result<[u8; N], Stop> {
         let bytes = self.take(at, N as u64)?;
-        bytes.try_into().or(Err(Stop::FAULT))
+        bytes.as_ref().try_into().or(Err(Stop::FAULT))
     }
     fn text(&self, at: u64, length: u64) -> Result<String, Stop> {
-        std::str::from_utf8(self.take(at, length)?)
+        std::str::from_utf8(&self.take(at, length)?)
             .map(str::to_owned)
             .or(refused(INVALID))
     }
@@ -107,6 +131,8 @@ pub(crate) struct Host {
     pub stderr: Vec<u8>,
     pub environment: Vec<String>,
     pub exchange: Option<crate::exchange::Channel>,
+    #[cfg(target_family = "wasm")]
+    pub sleep_ms: u32,
     pub answer: Option<Duration>,
     pub answer_timed_out: bool,
     pub closed: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -139,6 +165,8 @@ impl Host {
             stderr: vec![],
             environment: vec![],
             exchange: None,
+            #[cfg(target_family = "wasm")]
+            sleep_ms: 0,
             answer: None,
             answer_timed_out: false,
             closed: None,
@@ -162,6 +190,9 @@ impl Host {
     }
     fn now(&self, clock: u32) -> Result<u64, Stop> {
         match clock {
+            #[cfg(target_family = "wasm")]
+            0 => Ok(crate::browser::platform::wall_nanos()),
+            #[cfg(not(target_family = "wasm"))]
             0 => Ok(SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
@@ -239,11 +270,7 @@ impl Host {
         guest.long(at, self.now(clock)?)
     }
     fn random_get(&mut self, guest: &mut Guest<'_>, at: u64, length: u64) -> Answer {
-        let bytes = guest
-            .0
-            .get_mut(at as usize..(at + length) as usize)
-            .ok_or(Stop::FAULT)?;
-        getrandom::fill(bytes).map_err(|_| Stop(29))
+        guest.random(at, length)
     }
     fn sched_yield(&mut self, _: &mut Guest<'_>) -> Answer {
         Ok(())
@@ -369,6 +396,8 @@ impl Host {
                 {
                     self.deadline = limit;
                     self.answer_timed_out = true;
+                    #[cfg(target_family = "wasm")]
+                    crate::browser::platform::answer(answer);
                 }
                 if self.read == self.input.len()
                     && self.exchange.is_some()
@@ -382,9 +411,13 @@ impl Host {
                         self.input = reply;
                         self.read = 0;
                     } else {
+                        #[cfg(target_family = "wasm")]
+                        return refused(-3);
+                        #[cfg(not(target_family = "wasm"))]
                         while !self.stopped() && Instant::now() < self.deadline {
                             std::thread::sleep(Duration::from_millis(1));
                         }
+                        #[cfg(not(target_family = "wasm"))]
                         return refused(BAD_FILE);
                     }
                 }
@@ -453,7 +486,7 @@ impl Host {
                     if file == 1
                         && let Some(channel) = self.exchange.as_mut()
                     {
-                        if !channel.write(guest.take(at, part)?, &mut self.stdout, self.deadline) {
+                        if !channel.write(&guest.take(at, part)?, &mut self.stdout, self.deadline) {
                             return refused(TOO_LARGE);
                         }
                         written += part as usize;
@@ -468,7 +501,7 @@ impl Host {
                         self.overflow = true;
                         return refused(TOO_LARGE);
                     }
-                    dest.extend_from_slice(guest.take(at, part)?);
+                    dest.extend_from_slice(&guest.take(at, part)?);
                 }
                 _ => return refused(BAD_FILE),
             }
@@ -552,6 +585,14 @@ impl Host {
                     .checked_add(Duration::from_nanos(nanoseconds))
                     .unwrap_or(self.deadline)
                     .min(self.deadline);
+                #[cfg(target_family = "wasm")]
+                {
+                    self.sleep_ms = until
+                        .saturating_duration_since(Instant::now())
+                        .as_nanos()
+                        .div_ceil(1_000_000) as u32;
+                }
+                #[cfg(not(target_family = "wasm"))]
                 while !self.stopped() {
                     let left = until.saturating_duration_since(Instant::now());
                     if left.is_zero() {

@@ -22264,3 +22264,32 @@ for _cfn_tasks in (
             'rust/crates/rules/src/policy.rs',
             'rust/crates/rules/src/policy/validate.rs',
         })
+
+# Browser CPython host and worker.
+for _browser_python in (
+    'CatalogResourceLifecycle',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+):
+    if _browser_python in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_python].update({
+            'rust/crates/browser/python/loader.mjs',
+            'rust/crates/browser/python/loader.test.mjs',
+            'rust/crates/browser/python/runner.mjs',
+            'rust/crates/browser/python/runner.test.mjs',
+            'rust/crates/browser/python/wasi.mjs',
+            'rust/crates/browser/python/worker.mjs',
+            'rust/crates/python/Cargo.toml',
+            'rust/crates/python/src/browser.rs',
+            'rust/crates/python/src/browser/platform.rs',
+            'rust/crates/python/src/exchange.rs',
+            'rust/crates/python/src/execution.rs',
+            'rust/crates/python/src/frame.rs',
+            'rust/crates/python/src/lib.rs',
+            'rust/crates/python/src/native/run.rs',
+            'rust/crates/python/src/package.rs',
+            'rust/crates/python/src/pinned.rs',
+            'rust/crates/python/src/tree.rs',
+            'rust/crates/python/src/wasi.rs',
+        })
