@@ -391,6 +391,12 @@ fn only_seeded_nic_replaces_disabled_device() -> Result<()> {
     args.splice(n..n + 4, ["-nic".into(), "none".into()]);
     assert_eq!(args, old.args);
     assert!(p.nic_invocation([2, 0, 0, 0, 0, 5]).is_err());
+    let denied = p
+        .launch_persistent_nic(&Context::default(), [2, 0, 0, 0, 0, 5])
+        .err()
+        .unwrap();
+    assert_eq!(denied.to_string(), "invalid VM NIC MAC");
+    assert!(denied.launch.is_none());
     let nic = ProbeNic {
         peer_mac: mac,
         local_mac: [2, 0, 0, 0, 0, 1],

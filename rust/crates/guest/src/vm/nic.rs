@@ -66,7 +66,7 @@ impl Prepared {
     ) -> Result<NicLaunch, BeginError> {
         let inv = self
             .nic_invocation(mac)
-            .map_err(|_| process::Error::Invalid)?;
+            .map_err(|e| process::Error::from(std::io::Error::other(e)))?;
         process::begin_nic_launch(
             ctx,
             Spec {
