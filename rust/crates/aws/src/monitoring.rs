@@ -59,7 +59,7 @@ pub fn capabilities() -> serde_json::Value {
         .expect("CloudWatch capabilities")
 }
 fn now(host: &dyn Host) -> i64 {
-    host.unix_millis().saturating_mul(1_000_000)
+    host.unix_nanos().clamp(i64::MIN.into(), i64::MAX.into()) as i64
 }
 pub(crate) fn startup(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     store::evaluate_all(tx, host, now(host), false)?;

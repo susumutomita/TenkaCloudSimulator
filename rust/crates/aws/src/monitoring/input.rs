@@ -67,8 +67,21 @@ fn wire(r: &Input) -> Result<Cow<'_, [u8]>> {
             let p = p.trim();
             p.is_empty()
                 || p.split_once('=').is_some_and(|(k, v)| {
-                    k.trim().eq_ignore_ascii_case("charset")
-                        && v.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
+                    let value = v.trim().trim_matches('"');
+                    if k.trim().eq_ignore_ascii_case("charset*") {
+                        // RFC 2231 extended charset parameter, including optional language.
+                        let mut parts = value.splitn(3, char::from(39));
+                        let encoding = parts.next().unwrap_or_default();
+                        let _lang = parts.next();
+                        return (encoding.eq_ignore_ascii_case("utf-8")
+                            || encoding.eq_ignore_ascii_case("us-ascii"))
+                            && parts.next().is_some_and(|v| {
+                                percent_encoding::percent_decode_str(v)
+                                    .decode_utf8()
+                                    .is_ok_and(|s| s.eq_ignore_ascii_case("utf-8"))
+                            });
+                    }
+                    k.trim().eq_ignore_ascii_case("charset") && value.eq_ignore_ascii_case("utf-8")
                 })
         })
     {
@@ -94,7 +107,14 @@ fn wire(r: &Input) -> Result<Cow<'_, [u8]>> {
         "" => Ok(Cow::Borrowed(wire)),
         "gzip" => {
             let mut gz = GzDecoder::new(wire);
-            if gz.header().is_none() {
+            // Go gzip.Reader bounds each zero-terminated name and comment to
+            // 512 bytes, counting the terminator.
+            if gz.header().is_none_or(|h| {
+                [h.filename(), h.comment()]
+                    .into_iter()
+                    .flatten()
+                    .any(|v| v.len() >= 512)
+            }) {
                 return Err(invalid("Invalid compressed metric request."));
             }
             let mut data = Vec::new();
@@ -134,15 +154,20 @@ pub(super) fn parse(r: &Input) -> Result<(String, Form)> {
                 .iter()
                 .map(|&v| if v == b'+' { b' ' } else { v })
                 .collect::<Vec<_>>();
-            percent_encoding::percent_decode(&bytes)
-                .decode_utf8()
-                .map(|s| s.into_owned())
-                .map_err(|_| invalid("Malformed URL-encoded metric request."))
+            percent_encoding::percent_decode(&bytes).collect::<Vec<u8>>()
         };
-        if fields.insert(part()?, part()?).is_some() {
+        if fields.insert(part(), part()).is_some() {
             return Err(invalid("Duplicate Query field."));
         }
     }
+    // Keep the original bytes for duplicate detection. An invalid UTF-8
+    // sequence must fail the consuming field's validator after IAM, never
+    // be accepted as printable text via a replacement character.
+    let field = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|_| String::from("\0"));
+    let mut fields: std::collections::BTreeMap<_, _> = fields
+        .into_iter()
+        .map(|(k, v)| (field(k), field(v)))
+        .collect();
     let action = fields.remove("Action").unwrap_or_default();
     if fields.remove("Version").as_deref() != Some("2010-08-01") {
         return Err(invalid("Expected CloudWatch version 2010-08-01."));

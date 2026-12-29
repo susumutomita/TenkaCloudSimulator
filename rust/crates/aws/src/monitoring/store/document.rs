@@ -5,33 +5,61 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::io;
 
-pub(crate) fn float(value: f64) -> String {
-    if value != 0. && !(1e-4..1e6).contains(&value.abs()) {
-        let scientific = format!("{value:e}");
-        if let Some((m, e)) = scientific.split_once('e')
-            && let Ok(n) = e.parse::<i32>()
-        {
-            return format!("{m}e{n:+03}");
+// An implicit precision can round the last digit of a shortest
+// representation away from zero when the exact value is halfway.
+// Use the shortest length with explicit precision for ties to even.
+fn number(v: f64, xml: bool) -> String {
+    let shortest = format!("{v:e}");
+    let Some((mantissa, exponent)) = shortest.split_once('e') else {
+        return v.to_string();
+    };
+    let Ok(exp) = exponent.parse::<i32>() else {
+        return v.to_string();
+    };
+    let precision = mantissa
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len());
+    let fixed = if xml { -4..6 } else { -6..21 };
+    if fixed.contains(&exp) {
+        if exp > precision as i32 {
+            // Display retains the shortest significant digits for large integers.
+            return v.to_string();
         }
+        let places = (precision as i32 - exp) as usize;
+        return format!("{v:.places$}");
     }
-    value.to_string()
+    let rounded = format!("{v:.precision$e}");
+    let mantissa = rounded.split_once('e').map_or(mantissa, |(m, _)| m);
+    if xml {
+        format!("{mantissa}e{exp:+03}")
+    } else {
+        format!("{mantissa}e{exp:+}")
+    }
 }
-
+pub(crate) fn float(value: f64) -> String {
+    number(value, true)
+}
 struct Numbers;
 impl serde_json::ser::Formatter for Numbers {
     fn write_f64<W: io::Write + ?Sized>(&mut self, out: &mut W, v: f64) -> io::Result<()> {
-        if v != 0. && !(1e-6..1e21).contains(&v.abs()) {
-            let text = format!("{v:e}");
-            if let Some((m, e)) = text.split_once('e')
-                && !e.starts_with('-')
-            {
-                return write!(out, "{m}e+{e}");
-            }
-            out.write_all(text.as_bytes())
-        } else {
-            write!(out, "{v}")
-        }
+        out.write_all(number(v, false).as_bytes())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn shortest_halfway_values_use_even_last_digit() {
+    let v = 2f64.powi(50) + 0.25;
+    assert_eq!(float(v), "1.1258999068426242e+15");
+    assert_eq!(number(v, false), "1125899906842624.2");
+    assert_eq!(float(1e-5), "1e-05");
+    assert_eq!(number(1e-5, false), "0.00001");
+    assert_eq!(number(1e20, false), "100000000000000000000");
+    assert_eq!(
+        number(1_000_000_000_000_000_200.0, false),
+        "1000000000000000200"
+    );
+    assert_eq!(number(-0.0, false), "-0");
 }
 pub(super) fn encode(v: &impl Serialize) -> Result<String> {
     let mut raw = Vec::new();
