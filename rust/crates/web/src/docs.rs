@@ -152,3 +152,20 @@ mod tests {
         );
     }
 }
+
+/// Console metadata requires a valid session even when the reference is public.
+pub fn catalog(request: &Input) -> Option<Reply> {
+    let render = super::reference::catalog(request.uri().path())?;
+    let response = Response::builder();
+    Some(if request.method() == "GET" {
+        response
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(render())
+            .unwrap()
+    } else {
+        response
+            .status(StatusCode::METHOD_NOT_ALLOWED)
+            .body(Vec::new())
+            .unwrap()
+    })
+}
