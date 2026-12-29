@@ -9243,6 +9243,10 @@
       "source_scope": [
         "internal/workload/python/bootstrap.py",
         "internal/workload/python/runtime.go",
+        "rust/crates/python/src/lib.rs",
+        "rust/crates/python/src/native.rs",
+        "rust/crates/python/src/tree.rs",
+        "rust/crates/python/src/wasi.rs",
         "internal/workload/python/library.go",
         "internal/workload/python/compile_library.py",
         "internal/workload/python/runtime_log_tail_test.go",
