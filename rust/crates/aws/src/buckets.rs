@@ -145,29 +145,34 @@ impl Call<'_> {
     fn execute(&mut self, db: &mut Connection, host: &dyn Host) -> Result<Reply, Failure> {
         let keys = preflight(self.op, self.request.headers(), &self.params)?;
         let (action, resource) = self.op.permission(self.name);
-        let decision = Identities::new(db)
-            .decision(self.principal, action, &resource)
-            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| internal())?;
+        let decision = Identities::snapshot_in(&tx, self.principal)
+            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?
+            .decision(action, &resource);
         self.decision = Some(decision);
         rules::authorize(decision, self.principal, action)?;
         options(self.request.headers())?;
         self.op.check(self.name, &keys)?;
-        match self.op {
-            Operation::List => xml::list(state::list(db, host)?),
+        let reply = match self.op {
+            Operation::List => xml::list(state::list(&tx, host)?)?,
             Operation::Create => {
                 let region = xml::region(self.request.body())?;
-                state::create(db, host, self.name, &region)?;
-                Ok(Response::builder()
+                state::create(&tx, host, self.name, &region)?;
+                Response::builder()
                     .header("location", format!("/{}", self.name))
                     .header("x-amz-bucket-region", region)
                     .body(Vec::new())
-                    .unwrap())
+                    .unwrap()
             }
             Operation::Delete => {
-                state::delete(db, self.name)?;
-                Ok(Response::builder().status(204).body(Vec::new()).unwrap())
+                state::delete(&tx, self.name)?;
+                Response::builder().status(204).body(Vec::new()).unwrap()
             }
-        }
+        };
+        tx.commit().map_err(|_| internal())?;
+        Ok(reply)
     }
 }
 
@@ -215,9 +220,18 @@ pub fn handle(
     };
     let id = id::random_text(host).map(|s| s[..16].to_owned());
     let mut reply = match &id {
-        Ok(id) => call
-            .execute(db, host)
-            .unwrap_or_else(|err| xml::error(err, &path, id)),
+        Ok(id) => call.execute(db, host).unwrap_or_else(|err| {
+            // The Go reader closes HTTP/1.1 only if XML decoding actually
+            // crossed the cap. Admission failures never read the body.
+            let overflow = err.code == "MalformedXML" && request.body().len() > 4096;
+            let mut reply = xml::error(err, &path, id);
+            if overflow && request.version() == http::Version::HTTP_11 {
+                reply
+                    .headers_mut()
+                    .insert(http::header::CONNECTION, HeaderValue::from_static("close"));
+            }
+            reply
+        }),
         Err(_) => xml::error(internal(), &path, ""),
     };
     let headers = reply.headers_mut();

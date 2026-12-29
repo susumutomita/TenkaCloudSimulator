@@ -1,3 +1,4 @@
+use super::{Connection, Failure};
 use super::{Host, Identities, Operation, state, xml};
 use std::time::Duration;
 use tenka_sim_core::{
@@ -31,16 +32,14 @@ fn config_and_bucket_commit_together() -> Result<()> {
     let mut db = crate::schema::test_db()?;
     db.execute_batch("CREATE TRIGGER deny_config BEFORE INSERT ON aws_s3_config BEGIN SELECT RAISE(ABORT,'refused'); END;")?;
     assert_eq!(
-        state::create(&mut db, &Fixture, "example", "us-east-1")
-            .unwrap_err()
-            .code,
+        create(&mut db, "example", "us-east-1").unwrap_err().code,
         "InternalError"
     );
-    assert!(state::list(&mut db, &Fixture).unwrap().is_empty());
+    assert!(state::list(&db, &Fixture).unwrap().is_empty());
     db.execute_batch("DROP TRIGGER deny_config")?;
-    state::create(&mut db, &Fixture, "example", "us-east-1").unwrap();
+    create(&mut db, "example", "us-east-1").unwrap();
     assert_eq!(
-        state::list(&mut db, &Fixture).unwrap()[0].created,
+        state::list(&db, &Fixture).unwrap()[0].created,
         "1970-01-01T00:00:00.123Z"
     );
     let initialized:bool=db.query_row("SELECT status='' AND default_storage_class='STANDARD' AND json_extract(public_access,'$.BlockPublicAcls')=1 FROM aws_s3_config WHERE bucket='example'",[],|r|r.get(0))?;
@@ -49,26 +48,18 @@ fn config_and_bucket_commit_together() -> Result<()> {
         ("us-east-1", "BucketAlreadyOwnedByYou"),
         ("us-west-2", "BucketAlreadyExists"),
     ] {
-        assert_eq!(
-            state::create(&mut db, &Fixture, "example", region)
-                .unwrap_err()
-                .code,
-            reason
-        );
+        assert_eq!(create(&mut db, "example", region).unwrap_err().code, reason);
     }
-    state::delete(&mut db, "example").unwrap();
+    delete(&mut db, "example").unwrap();
     assert!(!db.prepare("SELECT 1 FROM aws_s3_config")?.exists([])?);
-    assert_eq!(
-        state::delete(&mut db, "example").unwrap_err().code,
-        "NoSuchBucket"
-    );
+    assert_eq!(delete(&mut db, "example").unwrap_err().code, "NoSuchBucket");
     Ok(())
 }
 
 #[test]
 fn deletion_considers_each_storage_family() -> Result<()> {
     let mut db = crate::schema::test_db()?;
-    state::create(&mut db, &Fixture, "example", "us-east-1").unwrap();
+    create(&mut db, "example", "us-east-1").unwrap();
     for sql in [
         "INSERT INTO objects VALUES('example','k','','','',x'')",
         "INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data) VALUES('example','k','v',1,'','','',x'')",
@@ -76,14 +67,14 @@ fn deletion_considers_each_storage_family() -> Result<()> {
     ] {
         db.execute_batch(sql)?;
         assert_eq!(
-            state::delete(&mut db, "example").unwrap_err().code,
+            delete(&mut db, "example").unwrap_err().code,
             "BucketNotEmpty"
         );
         db.execute_batch(
             "DELETE FROM objects; DELETE FROM aws_s3_versions; DELETE FROM aws_s3_uploads;",
         )?;
     }
-    state::delete(&mut db, "example").unwrap();
+    delete(&mut db, "example").unwrap();
     Ok(())
 }
 
@@ -130,4 +121,17 @@ fn configuration_uses_last_direct_constraint() {
         xml::region(doc.as_bytes()).unwrap_err().code,
         "MalformedXML"
     );
+}
+
+fn create(db: &mut Connection, name: &str, region: &str) -> std::result::Result<(), Failure> {
+    let tx = db.transaction().unwrap();
+    state::create(&tx, &Fixture, name, region)?;
+    tx.commit().unwrap();
+    Ok(())
+}
+fn delete(db: &mut Connection, name: &str) -> std::result::Result<(), Failure> {
+    let tx = db.transaction().unwrap();
+    state::delete(&tx, name)?;
+    tx.commit().unwrap();
+    Ok(())
 }
