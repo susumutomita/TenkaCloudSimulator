@@ -20912,3 +20912,81 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/sns.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# DynamoDB regional admission, key validation, generation-bound table and item state.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/unique.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBAdmission'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/unique.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBConsoleEpoch'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/unique.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

@@ -462,6 +462,8 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
+                            capabilities["services"]["dynamodb"] =
+                                tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
                             capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
@@ -547,6 +549,20 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    if actor.console_scope.is_none() && tenka_sim_aws::dynamodb::matches(&request) {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(tenka_sim_aws::dynamodb::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        ));
+                    }
                     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
                     {
                         let visit = request.uri().path().starts_with("/_lambda-url/")

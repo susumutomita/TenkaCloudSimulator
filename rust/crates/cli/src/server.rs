@@ -72,6 +72,12 @@ async fn dispatch(
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
+    } else if parts
+        .headers
+        .get("x-amz-target")
+        .is_some_and(|v| v.as_bytes().starts_with(b"DynamoDB_20120810."))
+    {
+        (1 << 20) + 1
     } else if (parts.uri.path().starts_with("/_lambda-url/")
         && parts
             .headers

@@ -10,6 +10,7 @@ pub mod apigateway;
 pub mod buckets;
 pub mod cfn;
 pub mod documents;
+pub mod dynamodb;
 pub mod identity;
 pub mod inventory;
 #[cfg(all(not(target_family = "wasm"), feature = "python"))]

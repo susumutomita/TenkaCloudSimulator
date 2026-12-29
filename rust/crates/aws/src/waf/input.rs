@@ -142,7 +142,7 @@ fn shape(
 pub(crate) fn decode<T: Document>(body: &[u8]) -> Result<T> {
     let mut data = normalize(body);
     let mut d = serde_json::Deserializer::from_slice(&data);
-    Unique(0).deserialize(&mut d).map_err(message)?;
+    Unique::<32>(0).deserialize(&mut d).map_err(message)?;
     d.end().map_err(|_| invalid("trailing JSON content"))?;
     let mut scalar = None;
     let mut zeros = Vec::new();

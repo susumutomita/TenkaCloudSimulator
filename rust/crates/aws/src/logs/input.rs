@@ -122,7 +122,7 @@ pub(super) fn decode(op: &str, bytes: &[u8]) -> Result<Input> {
     }
     let data = normalize(bytes);
     let mut decoder = serde_json::Deserializer::from_slice(&data);
-    Unique(0)
+    Unique::<32>(0)
         .deserialize(&mut decoder)
         .map_err(|_| Error::invalid("Expected one non-null JSON object with unique fields."))?;
     decoder

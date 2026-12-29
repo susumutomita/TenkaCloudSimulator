@@ -1,0 +1,16 @@
+{
+  "conditions": "attribute_exists/attribute_not_exists of the partition key only",
+  "indexes": false,
+  "itemBytes": 409600,
+  "itemsPerTable": 10000,
+  "operations": [
+    "CreateTable",
+    "ListTables",
+    "DescribeTable",
+    "DeleteTable",
+    "PutItem",
+    "GetItem",
+    "DeleteItem"
+  ],
+  "tableLimit": 100
+}

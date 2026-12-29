@@ -1,19 +1,19 @@
 //! Bounded, duplicate-free JSON preflight shared by WAF and Logs.
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use std::{collections::BTreeSet, fmt};
-pub(crate) struct Unique(pub(crate) u8);
+pub(crate) struct Unique<const LIMIT: u8 = 32>(pub(crate) u8);
 type Parsed<T, E> = std::result::Result<T, E>;
-impl<'de> DeserializeSeed<'de> for Unique {
+impl<'de, const LIMIT: u8> DeserializeSeed<'de> for Unique<LIMIT> {
     type Value = ();
     fn deserialize<D: de::Deserializer<'de>>(self, decoder: D) -> Parsed<(), D::Error> {
-        if self.0 > 32 {
+        if self.0 > LIMIT {
             return Err(de::Error::custom("JSON nesting exceeds simulator limit"));
         }
         decoder.deserialize_any(self)
     }
 }
 
-impl<'de> Visitor<'de> for Unique {
+impl<'de, const LIMIT: u8> Visitor<'de> for Unique<LIMIT> {
     type Value = ();
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("a non-null JSON value")
@@ -37,7 +37,7 @@ impl<'de> Visitor<'de> for Unique {
         Ok(())
     }
     fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Parsed<(), S::Error> {
-        while seq.next_element_seed(Unique(self.0 + 1))?.is_some() {}
+        while seq.next_element_seed(Self(self.0 + 1))?.is_some() {}
         Ok(())
     }
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Parsed<(), M::Error> {
@@ -46,7 +46,7 @@ impl<'de> Visitor<'de> for Unique {
             if !names.insert(name.clone()) {
                 return Err(de::Error::custom(format!("duplicate field {name}")));
             }
-            map.next_value_seed(Unique(self.0 + 1))?;
+            map.next_value_seed(Self(self.0 + 1))?;
         }
         Ok(())
     }
