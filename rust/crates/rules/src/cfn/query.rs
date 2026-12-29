@@ -1,4 +1,5 @@
 use alloc::{collections::BTreeMap, format, string::String};
+pub const TOO_LARGE: &str = "Query request exceeds 1 MiB.";
 pub const LIMIT: usize = 1 << 20;
 pub type Form = BTreeMap<String, String>;
 #[derive(Debug, PartialEq, Eq)]
@@ -54,7 +55,7 @@ pub fn region<'a>(
         return Err(Error::validation("Unsupported region or session token."));
     }
     if size > LIMIT {
-        return Err(Error::validation("Query request exceeds 1 MiB."));
+        return Err(Error::validation(TOO_LARGE));
     }
     Ok(region)
 }

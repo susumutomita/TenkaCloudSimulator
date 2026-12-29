@@ -3,6 +3,10 @@ use alloc::collections::BTreeMap;
 
 pub mod s3;
 
+/// Go sts_signature.go limits reserved SDK requests before service dispatch.
+/// This includes CloudFormation even though its Query parser accepts 1 MiB.
+pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Sts,

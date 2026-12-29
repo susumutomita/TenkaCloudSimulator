@@ -1559,6 +1559,7 @@ dependencies = [
  "httpdate",
  "md-5",
  "percent-encoding",
+ "regex",
  "roxmltree",
  "rusqlite",
  "serde",
@@ -1707,8 +1708,6 @@ dependencies = [
 name = "tenka-sim-rules"
 version = "0.1.0"
 dependencies = [
- "base64",
- "regex",
  "serde",
  "unicode-case-mapping",
 ]

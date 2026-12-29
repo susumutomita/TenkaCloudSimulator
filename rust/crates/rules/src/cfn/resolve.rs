@@ -5,8 +5,8 @@ use super::{
     sub_parts, value_intrinsic_shape,
 };
 use crate::aws::REGIONS;
+use crate::aws::base64;
 use alloc::{format, string::String, vec::Vec};
-use base64::{Engine, engine::general_purpose::STANDARD};
 
 fn append(out: &mut String, text: &str, error: &str) -> Result<()> {
     if text.len() > STRING_BYTES - out.len() {
@@ -138,7 +138,7 @@ impl Values {
                 if text.len().div_ceil(3) * 4 > STRING_BYTES {
                     return Err("Base64 result exceeds local byte bound".into());
                 }
-                Ok(Value::String(STANDARD.encode(text.as_bytes())))
+                Ok(Value::String(base64::encode(text.as_bytes())))
             }
             "Fn::GetAZs" => {
                 let Value::String(mut region) = self.node(raw, depth, nodes)? else {
