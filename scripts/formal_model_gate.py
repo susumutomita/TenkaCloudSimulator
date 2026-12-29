@@ -22619,3 +22619,23 @@ for _scope in (
             'rust/crates/guest/src/probe/wire.rs',
             'rust/crates/guest/src/probe/wire/tests.rs',
         })
+
+# Battle registry and signed operator responses
+for _scope in (
+    'CanonicalVMComposition',
+    'OwnedClockQualification',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/battle.rs',
+            'rust/crates/guest/src/battle/capabilities.rs',
+            'rust/crates/guest/src/battle/capabilities/registry.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/origin.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/registration.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/tests.rs',
+            'rust/crates/guest/src/battle/capabilities/response.rs',
+            'rust/crates/guest/src/battle/capabilities/response/tests.rs',
+            'rust/crates/guest/src/battle/capabilities/tests.rs',
+            'rust/crates/guest/src/battle/document.rs',
+            'rust/crates/guest/src/probeclock/http.rs',
+        })

@@ -20076,7 +20076,15 @@
         "rust/crates/guest/src/probeclock/platform/tests.rs",
         "rust/crates/guest/src/probeclock/tests.rs",
         "rust/crates/guest/src/battle/loader.rs",
-        "rust/crates/guest/src/battle/loader/tests.rs"
+        "rust/crates/guest/src/battle/loader/tests.rs",
+        "rust/crates/guest/src/battle/capabilities.rs",
+        "rust/crates/guest/src/battle/capabilities/registry.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/origin.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/registration.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/response.rs",
+        "rust/crates/guest/src/battle/capabilities/response/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -21906,7 +21914,15 @@
         "rust/crates/guest/src/probe/scope.rs",
         "rust/crates/guest/src/probe/scope/tests.rs",
         "rust/crates/guest/src/probe/wire.rs",
-        "rust/crates/guest/src/probe/wire/tests.rs"
+        "rust/crates/guest/src/probe/wire/tests.rs",
+        "rust/crates/guest/src/battle/capabilities.rs",
+        "rust/crates/guest/src/battle/capabilities/registry.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/origin.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/registration.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/response.rs",
+        "rust/crates/guest/src/battle/capabilities/response/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/tests.rs"
       ],
       "mutants": [
         {

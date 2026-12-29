@@ -1,6 +1,8 @@
 //! Read-only Battle configuration admission. Parsing these operator inputs
 //! does not load assets, establish a physical lease or start a server.
 mod admission;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod capabilities;
 mod document;
 pub mod loader;
 mod storage;

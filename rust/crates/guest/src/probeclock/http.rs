@@ -64,6 +64,29 @@ impl Clock {
         request: Request<impl std::io::Read>,
         next: impl FnOnce(Request<Vec<u8>>) -> Response<Vec<u8>>,
     ) -> Response<Vec<u8>> {
+        match self.begin(request) {
+            Ok((header, req)) => self.finish(header, next(req)),
+            Err(reason) => error(400, reason),
+        }
+    }
+
+    /// Share request validation and reply authentication with the synchronous
+    /// entry point, allowing owner cleanup to be awaited without blocking.
+    pub async fn signed_handler_async<F: Future<Output = Response<Vec<u8>>>>(
+        &self,
+        request: Request<Vec<u8>>,
+        next: impl FnOnce(Request<Vec<u8>>) -> F,
+    ) -> Response<Vec<u8>> {
+        match self.begin(request.map(std::io::Cursor::new)) {
+            Ok((header, req)) => self.finish(header, next(req).await),
+            Err(reason) => error(400, reason),
+        }
+    }
+
+    fn begin(
+        &self,
+        request: Request<impl std::io::Read>,
+    ) -> Result<(String, Request<Vec<u8>>), &'static str> {
         use std::io::Read;
         let (parts, stream) = request.into_parts();
         let Some(nonce) = parts
@@ -72,21 +95,24 @@ impl Clock {
             .and_then(|v| v.to_str().ok())
             .filter(|v| valid_nonce(v))
         else {
-            return error(400, "Clock nonce required");
+            return Err("Clock nonce required");
         };
         let mut raw = Vec::new();
         if stream.take(8193).read_to_end(&mut raw).is_err() || raw.len() > 8192 {
-            return error(400, "Clock request exceeds bound");
+            return Err("Clock request exceeds bound");
         }
         let Some(path) = escaped(parts.uri.path()) else {
-            return error(400, "Bad Request");
+            return Err("Bad Request");
         };
         let digest = super::hex(&Sha256::digest(&raw));
-        let mut header = format!(
+        let header = format!(
             "TCS-RESPONSE-3\n{}\n{nonce}\n{}\n{path}\n{digest}\n",
             self.domain, parts.method
         );
-        let mut reply = next(Request::from_parts(parts, raw));
+        Ok((header, Request::from_parts(parts, raw)))
+    }
+
+    fn finish(&self, mut header: String, mut reply: Response<Vec<u8>>) -> Response<Vec<u8>> {
         let body = reply.body();
         if body.len() > 65536 {
             return error(500, "Clock reply exceeds bound");

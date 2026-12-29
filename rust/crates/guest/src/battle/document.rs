@@ -76,7 +76,7 @@ pub fn strict_manifest(raw: &[u8]) -> Result<Manifest> {
 
 // encoding/json prefers exact names, then matches ASCII tags using Unicode
 // simple folding. Long S and Kelvin sign can also fold into ASCII.
-fn field(name: &str) -> String {
+pub(super) fn field(name: &str) -> String {
     name.replace('ſ', "s")
         .replace('K', "k")
         .to_ascii_lowercase()
@@ -85,14 +85,14 @@ fn unknown(key: &str) -> anyhow::Error {
     anyhow::anyhow!("json: unknown field {key:?}")
 }
 
-fn members(raw: &str) -> Result<Vec<(String, &RawValue)>> {
+pub(super) fn members(raw: &str) -> Result<Vec<(String, &RawValue)>> {
     if raw == "null" {
         return Ok(Vec::new());
     }
     Ok(serde_json::from_str::<Members>(raw)?.0)
 }
 
-fn scalar<'a, T: Deserialize<'a>>(raw: &'a RawValue, target: &mut T) -> Result<()> {
+pub(super) fn scalar<'a, T: Deserialize<'a>>(raw: &'a RawValue, target: &mut T) -> Result<()> {
     if let Some(value) = serde_json::from_str(raw.get())? {
         *target = value
     }
@@ -101,7 +101,7 @@ fn scalar<'a, T: Deserialize<'a>>(raw: &'a RawValue, target: &mut T) -> Result<(
 
 // Preserve the exact integral token, including -0, which Go accepts as
 // zero. A floating-point round trip would also lose large millisecond values.
-fn integer(raw: &RawValue, target: &mut i64) -> Result<()> {
+pub(super) fn integer(raw: &RawValue, target: &mut i64) -> Result<()> {
     if raw.get() != "null" {
         *target = raw.get().parse()?;
     }
