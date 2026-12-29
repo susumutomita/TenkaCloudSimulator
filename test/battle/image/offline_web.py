@@ -8,8 +8,8 @@ answers such requests with what the image builder recorded:
   offline_web.py STORE         answers from STORE; anything else is a 504
   offline_web.py STORE RELAY   fetches through repo_relay.py and fills STORE
 
-A signed request to AWS is neither recorded nor kept: in the guest the simulator
-answers it at the metadata address. In the recording it is refused.
+Signed AWS requests and private ECR registry traffic go to the simulator at the
+metadata address. The recording refuses both, including the Docker login probe.
 
 curl, git and dockerd reach it through HTTPS_PROXY. It ends their TLS with
 certificates of a CA that the builder creates for this one image, so only
@@ -21,7 +21,6 @@ answer: method, URL, Range and body select it. Answers to dockerd of more than
 import hashlib
 import http.client
 import http.server
-import io
 import json
 import os
 import pathlib
@@ -39,6 +38,8 @@ LAYER = 4 << 20
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection',
        'te', 'trailer', 'transfer-encoding', 'upgrade', 'set-cookie'}
 AWS = '.amazonaws.com'
+REGISTRY = re.compile(r'https://[0-9]{12}\.dkr\.ecr\.[a-z0-9-]{1,32}\.amazonaws\.com')
+BLOCK = 64 << 10
 METADATA = '169.254.169.254:80'
 LABEL = re.compile(r'[a-z0-9-]{1,63}')
 
@@ -103,49 +104,89 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.origin:
             self.connection.close()
 
+    def blocks(self, size):
+        while size > 0:
+            data = self.rfile.read(min(size, BLOCK))
+            if not data:
+                raise ValueError('short request body')
+            size -= len(data)
+            yield data
+
     def content(self):
-        if 'chunked' not in self.headers.get('Transfer-Encoding', '').lower():
-            return self.rfile.read(int(self.headers.get('Content-Length') or 0))
-        chunks = []
-        while size := int(self.rfile.readline(1024).split(b';')[0], 16):
-            chunks.append(self.rfile.read(size))
-            self.rfile.readline(1024)
+        """Yield the decoded body without allocating a whole layer or even one HTTP chunk."""
+        if 'Transfer-Encoding' not in self.headers:
+            yield from self.blocks(int(self.headers.get('Content-Length') or 0))
+            return
+        while True:
+            line = self.rfile.readline(1024)
+            size = int(line.split(b';')[0], 16)
+            if not line.endswith(b'\r\n') or size < 0:
+                raise ValueError('bad chunk size')
+            if not size:
+                break
+            yield from self.blocks(size)
+            if self.rfile.read(2) != b'\r\n':
+                raise ValueError('bad chunk ending')
         while self.rfile.readline(65536).strip():
             pass
-        return b''.join(chunks)
 
-    def call_aws(self, body):
-        """The simulator answers under the name that the client signed as its host."""
+    def registry_body(self):
+        lengths = self.headers.get_all('Content-Length', [])
+        transfers = self.headers.get_all('Transfer-Encoding', [])
+        if transfers:
+            if lengths or [v.lower() for v in transfers] != ['chunked']:
+                raise ValueError('ambiguous transfer encoding')
+        elif not lengths:
+            return None
+        elif len(lengths) != 1 or not re.fullmatch('[0-9]+', lengths[0]):
+            raise ValueError('invalid content length')
+        return self.content()
+
+    def call_aws(self, registry):
+        """Only the fixed simulator address receives these requests, never the recording relay."""
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP | {'expect'}}
+        if registry:
+            # Bind Host to the CONNECT destination, including for the unsigned GET /v2/.
+            headers = {k: v for k, v in headers.items() if k.lower() != 'host'}
+            headers['Host'] = self.origin.removeprefix('https://')
         connection = http.client.HTTPConnection(self.aws, timeout=90)
         try:
-            connection.request(self.command, self.path, body or None, headers)
+            body = self.registry_body() if registry else b''.join(self.content()) or None
+            connection.request(self.command, self.path, body, headers)
             response = connection.getresponse()
-            data = response.read()
+        except ValueError:
+            connection.close()
+            self.send_error(400, 'invalid body')
+            return
         except (OSError, http.client.HTTPException) as error:
+            connection.close()
             self.log_message('AWS request failed: %r', error)
             self.send_error(502, 'the simulator did not answer')
             return
+        try:
+            kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
+            self.reply(response.status, kept, response, response.length)
+            if response.length:
+                self.close_connection = True
         finally:
             connection.close()
-        kept = [[k, v] for k, v in response.getheaders() if k.lower() not in HOP]
-        self.reply(response.status, kept, io.BytesIO(data), len(data))
 
     def answer(self):
         url = self.origin + self.path
         if not self.origin and urllib.parse.urlsplit(url).scheme != 'http':
             self.send_error(400)
             return
-        body = self.content()
-        # Public downloads have names of AWS too; only a call of its API is signed.
+        # Docker probes the registry without credentials before sending Basic auth.
         called = self.store / 'aws-called'
-        if self.origin.endswith(AWS) and self.headers.get('Authorization', '').startswith('AWS4-HMAC-SHA256 '):
+        registry = REGISTRY.fullmatch(self.origin) is not None
+        if registry or (self.origin.endswith(AWS) and self.headers.get('Authorization', '').startswith('AWS4-HMAC-SHA256 ')):
             if self.relay is None:
-                self.call_aws(body)
+                self.call_aws(registry)
                 return
             called.write_text(self.origin.removeprefix('https://'))
             self.send_error(403, 'the recording has no AWS')
             return
+        body = b''.join(self.content())
         if self.relay is not None:
             called.unlink(missing_ok=True)  # The script went on after that call.
         key = hashlib.sha256(json.dumps([self.command, url, self.headers.get('Range'), hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
@@ -160,7 +201,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(self.store / f'{key}.body', 'rb') as source:
             self.reply(kept['status'], kept['headers'], source, os.fstat(source.fileno()).st_size)
 
-    do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = answer
+    do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = answer
 
     def reply(self, status, headers, source, size):
         self.send_response_only(status)
@@ -168,7 +209,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if name.lower() != 'content-length' or self.command == 'HEAD':
                 self.send_header(one_line(name), one_line(value))
         if self.command != 'HEAD' and status not in (204, 304):
-            self.send_header('Content-Length', str(size))
+            if size is None:  # http.client has already removed the upstream chunk framing.
+                self.send_header('Connection', 'close')
+                self.close_connection = True
+            else:
+                self.send_header('Content-Length', str(size))
         self.end_headers()
         if self.command != 'HEAD':
             shutil.copyfileobj(source, self.wfile, 1 << 20)

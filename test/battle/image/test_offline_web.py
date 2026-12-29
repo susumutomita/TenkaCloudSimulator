@@ -152,6 +152,95 @@ class OfflineWebTests(unittest.TestCase):
         self.handler.relay = None
         self.assertEqual(self.get('awscli.amazonaws.com', '/small'), download)
 
+    def test_private_registry_streams_both_ways_and_never_reaches_the_recorder(self):
+        host = '000000000000.dkr.ecr.us-east-1.amazonaws.com'
+        first, resume = threading.Event(), threading.Event()
+        path = '/v2/team/app/blobs/uploads/id'
+        block = b'x' * (1 << 20)
+        seen = []
+
+        class Registry(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == '/v2/':
+                    self.send_response(401)
+                    self.send_header('WWW-Authenticate', 'Basic realm="registry"')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header('Docker-Content-Digest', 'sha256:abc')
+                self.send_header('Content-Length', str(2 * len(block)))
+                self.end_headers()
+                self.wfile.write(block)
+                if resume.wait(10):
+                    self.wfile.write(block)
+
+            def do_PATCH(self):
+                chunked = self.headers.get('Transfer-Encoding') == 'chunked'
+                size = int(self.rfile.readline(), 16) if chunked else int(self.headers['Content-Length'])
+                total = 0
+                while size:
+                    data = self.rfile.read(min(size, offline_web.BLOCK))
+                    if not data:
+                        break
+                    first.set()
+                    total += len(data)
+                    size -= len(data)
+                    if chunked and not size:
+                        self.rfile.readline()
+                        size = int(self.rfile.readline(), 16)
+                seen.append((self.headers['Host'], self.headers['Authorization'], self.path, total))
+                self.send_response(202)
+                self.send_header('Location', path)
+                self.send_header('Docker-Upload-UUID', 'id')
+                self.send_header('Range', f'0-{total - 1}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        registry = serve(Registry)
+        self.addCleanup(registry.server_close)
+        self.addCleanup(registry.shutdown)
+        self.handler.aws = '127.0.0.1:%d' % registry.server_address[1]
+        trust = ssl.create_default_context(cafile=str(self.store / 'ca.pem'))
+        connection = http.client.HTTPSConnection(*self.proxy, context=trust, timeout=20)
+        self.addCleanup(connection.close)
+        connection.set_tunnel(host, 443)
+        connection.request('GET', '/v2/')
+        response = connection.getresponse()
+        self.assertEqual((response.status, response.getheader('WWW-Authenticate'), response.read()), (401, 'Basic realm="registry"', b''))
+
+        def upload():
+            yield block
+            self.assertTrue(first.wait(10), 'proxy buffered the upload')
+            yield block
+
+        for length in ({}, {'Content-Length': str(len(block) * 2)}):
+            first.clear()
+            connection.request('PATCH', path, upload(), {'Authorization': 'Basic test', **length})
+            response = connection.getresponse()
+            self.assertEqual((response.status, response.getheader('Location'), response.getheader('Range'),
+                              response.getheader('Docker-Upload-UUID'), response.read()), (202, path, '0-2097151', 'id', b''))
+        self.assertEqual(seen, [(host, 'Basic test', path, 2 * len(block))] * 2)
+        connection.request('GET', '/v2/team/app/blobs/sha256:abc', headers={'Range': 'bytes=1-'})
+        response = connection.getresponse()
+        self.assertEqual((response.status, response.getheader('Docker-Content-Digest')), (206, 'sha256:abc'))
+        self.assertEqual(response.read(len(block)), block)
+        resume.set()
+        self.assertEqual(response.read(), block)
+        self.assertEqual({p.name for p in self.store.iterdir()}, {'ca.pem', 'ca.key'})
+
+        relay = serve(Relay)
+        self.addCleanup(relay.server_close)
+        self.addCleanup(relay.shutdown)
+        self.handler.relay = '127.0.0.1:%d' % relay.server_address[1]
+        connection.request('PATCH', path, b'payload', {'Authorization': 'Basic test'})
+        self.assertEqual(connection.getresponse().status, 403)
+        self.assertEqual((self.store / 'aws-called').read_text(), host)
+        self.assertEqual((len(seen), Relay.seen), (2, []))
+
     def test_only_https_names_get_a_tunnel(self):
         for target in ('tools.example.com:80', '127.0.0.1:443', 'localhost:443', 'a.example.com/x:443',
                        'a-.example.com:443', 'a..example.com:443', 'A.example.com:443'):
