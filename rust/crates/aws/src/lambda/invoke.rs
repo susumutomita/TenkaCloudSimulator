@@ -29,6 +29,16 @@ enum Message {
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
 }
 
+#[derive(Clone, Copy)]
+enum Caller<'a> {
+    Direct,
+    Gateway(Option<(Duration, Instant)>),
+    Balancer {
+        answer: Duration,
+        stopping: &'a dyn Fn() -> bool,
+    },
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "Native WASI invocation has an independent worker and monotonic deadline"
@@ -40,17 +50,24 @@ fn run(
     dest: &Destination,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
-    proxy: Option<Option<(Duration, Instant)>>,
+    caller: Caller<'_>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
+    let proxy = match caller {
+        Caller::Gateway(info) => Some(info),
+        _ => None,
+    };
     let input = Invocation {
         background: background.is_some(),
         nested: proxy.flatten().is_some(),
-        answer: proxy
-            .flatten()
-            .map(|(timeout, _)| timeout)
-            .unwrap_or_default(),
+        answer: match caller {
+            Caller::Balancer { answer, .. } => answer,
+            _ => proxy
+                .flatten()
+                .map(|(timeout, _)| timeout)
+                .unwrap_or_default(),
+        },
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -95,7 +112,9 @@ fn run(
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
         loop {
-            if proxy_deadline.is_some_and(|end| Instant::now() >= end) {
+            if proxy_deadline.is_some_and(|end| Instant::now() >= end)
+                || matches!(caller,Caller::Balancer{stopping,..} if stopping())
+            {
                 cancelled.store(true, std::sync::atomic::Ordering::Release);
             }
             let message = match rx.recv_timeout(Duration::from_millis(100)) {
@@ -273,7 +292,7 @@ impl Context<'_> {
             .ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
-        self.execute_with(f, event, None, None)
+        self.execute_with(f, event, None, Caller::Direct)
     }
     pub(crate) fn execute_proxy(
         &self,
@@ -281,7 +300,16 @@ impl Context<'_> {
         event: Vec<u8>,
         answer: Option<(Duration, Instant)>,
     ) -> Result<Execution> {
-        self.execute_with(f, event, None, Some(answer))
+        self.execute_with(f, event, None, Caller::Gateway(answer))
+    }
+    pub(crate) fn execute_balancer(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        answer: Duration,
+        stopping: &dyn Fn() -> bool,
+    ) -> Result<Execution> {
+        self.execute_with(f, event, None, Caller::Balancer { answer, stopping })
     }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
         let event = std::mem::take(&mut work.event);
@@ -290,7 +318,7 @@ impl Context<'_> {
             started: false,
             stopping,
         };
-        let result = self.execute_with(&work.function, event, Some(&mut b), None);
+        let result = self.execute_with(&work.function, event, Some(&mut b), Caller::Direct);
         let reason = match result {
             _ if !b.started => "The simulator could not start the function.".into(),
             Ok(e) if e.stopped == Some(Termination::Deadline) => {
@@ -318,7 +346,7 @@ impl Context<'_> {
         f: &Function,
         event: Vec<u8>,
         background: Option<&mut Background<'_>>,
-        proxy: Option<Option<(Duration, Instant)>>,
+        caller: Caller<'_>,
     ) -> Result<Execution> {
         let runtime = self.runtime;
         let runner = self.runner()?;
@@ -339,6 +367,6 @@ impl Context<'_> {
         if let Some(b) = &background {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }
-        run(self, runner, f, &dest, event, background, proxy)
+        run(self, runner, f, &dest, event, background, caller)
     }
 }

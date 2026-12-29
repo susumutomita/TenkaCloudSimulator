@@ -296,3 +296,22 @@ pub(crate) fn target_key(target: &str, port: i64) -> String {
         target.into()
     }
 }
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod codec;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod health;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod traffic;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub use traffic::traffic;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub fn check_targets(ctx: &crate::lambda::Context<'_>, stopping: impl Fn() -> bool) {
+    if traffic::sweep(ctx, stopping).is_err() {
+        ctx.host
+            .log("Load balancer health checks could not be applied");
+    }
+}
+
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("elb/capabilities.json")).expect("ELB capabilities")
+}

@@ -21901,3 +21901,44 @@ for _elb_control in (
             'rust/crates/aws/src/lib.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# ELB listener traffic and target checks.
+for _elb_listener in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CFNCallbackLifecycle',
+    'CFNCustomResourceStack',
+    'CFNFinalCleanupACK',
+    'CFNPhysicalResourceACK',
+    'CatalogResourceLifecycle',
+    'CloudWatchLogsLifecycle',
+    'DelegatedRoleRouting',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'GatewayMethods',
+    'IAMConditionEvaluation',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+    'NativeIAMOwnership',
+    'RESTDeploymentSnapshot',
+    'RESTProxyEventBoundary',
+    'RESTRouteMatching',
+    'STSSessionLifecycle',
+    'StackOwnership',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_listener in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_listener].update({
+            'rust/crates/aws/src/elb.rs',
+            'rust/crates/aws/src/elb/capabilities.json',
+            'rust/crates/aws/src/elb/codec.rs',
+            'rust/crates/aws/src/elb/health.rs',
+            'rust/crates/aws/src/elb/health/tests.rs',
+            'rust/crates/aws/src/elb/traffic.rs',
+            'rust/crates/aws/src/lambda/invoke.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

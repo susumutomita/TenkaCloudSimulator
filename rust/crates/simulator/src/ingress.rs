@@ -263,6 +263,19 @@ impl<H: Host> Simulator<H> {
     }
 
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    pub fn check_targets(&self, stopping: impl Fn() -> bool) {
+        let ctx = tenka_sim_aws::lambda::Context {
+            runtime: &self.lambda,
+            sequence: &self.sequence,
+            state: &self._state,
+            host: &self.host,
+            principal: "",
+            bound: false,
+            key: self.ssm_key.as_ref(),
+        };
+        tenka_sim_aws::elb::check_targets(&ctx, stopping);
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn pending_stacks(&self, recheck: bool) -> Vec<String> {
         if !self
             .stack_wake
@@ -483,6 +496,8 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["cloudwatch"] =
                                 tenka_sim_aws::monitoring::capabilities();
+                            capabilities["services"]["elasticloadbalancing"] =
+                                tenka_sim_aws::elb::capabilities();
                             capabilities["services"]["route53"] =
                                 tenka_sim_aws::route53::capabilities();
                             capabilities["services"]["ec2"] = tenka_sim_aws::ec2::capabilities();
@@ -632,6 +647,32 @@ impl<H: Host> Simulator<H> {
                         ));
                     }
                     if tenka_sim_aws::elb::matches(&request) {
+                        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+                        if request.uri().path().starts_with("/_elb/")
+                            && [
+                                "authorization",
+                                "x-simulator-service",
+                                "x-simulator-region",
+                                "x-simulator-principal",
+                                "x-amz-target",
+                                "x-amz-security-token",
+                            ]
+                            .iter()
+                            .all(|key| request.headers().get_all(*key).iter().count() <= 1)
+                        {
+                            let ctx = tenka_sim_aws::lambda::Context {
+                                runtime: &self.lambda,
+                                sequence: &self.sequence,
+                                state: &self._state,
+                                host: &self.host,
+                                principal: "",
+                                bound: false,
+                                key: self.ssm_key.as_ref(),
+                            };
+                            return Self::service_headers(tenka_sim_aws::elb::traffic(
+                                &ctx, request,
+                            ));
+                        }
                         let Ok(mut db) = self._state.lock() else {
                             return error(
                                 StatusCode::INTERNAL_SERVER_ERROR,

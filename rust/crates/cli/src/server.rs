@@ -115,6 +115,7 @@ async fn dispatch(
                 .and_then(|(_, s)| s.split('/').nth(3))
                 == Some(tenka_sim_rules::plans::SERVICE)
         })
+        || parts.uri.path().starts_with("/_elb/")
         || (parts.uri.path().starts_with("/_lambda-url/")
             && parts
                 .headers
@@ -471,6 +472,7 @@ pub async fn run(opts: Options) -> Result<()> {
     tokio::pin!(stop);
     let (close, closing) = tokio::sync::watch::channel(false);
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
+    let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -485,7 +487,7 @@ pub async fn run(opts: Options) -> Result<()> {
                     let secure=tls.is_some();
                     let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
                     let mut server=http1::Builder::new();
-                    server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
+                    server.title_case_headers(true).timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(secure,peer,sim.clone(),req))).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
@@ -508,10 +510,31 @@ pub async fn run(opts: Options) -> Result<()> {
         profile.close()?;
     }
     stacks.await??;
+    health.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+async fn health_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
+    loop {
+        tokio::select! {
+            biased;
+            _=closing.changed()=>return Ok(()),
+            _=timer.tick()=>{
+                let sim=sim.clone();
+                let stop=closing.clone();
+                tokio::task::spawn_blocking(move||sim.check_targets(||*stop.borrow())).await?;
+            }
+        }
+    }
 }
 
 // The first tick is immediate. Wait for each blocking sweep to finish before
