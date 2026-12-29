@@ -10,7 +10,7 @@ use http::{
     header::{self, HeaderValue},
 };
 use std::sync::Mutex;
-use tenka_sim_rules::access::{self, Admission, Rejection};
+use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 type Reply = Response<Vec<u8>>;
 type Provider = Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>;
@@ -33,13 +33,64 @@ fn error(status: StatusCode, message: &str) -> Reply {
     reply
 }
 
-fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode, &'static str)> {
-    let h = request.headers();
-    let host = h
+fn request_host(request: &Request<Vec<u8>>) -> &str {
+    request
+        .headers()
         .get(header::HOST)
         .and_then(|s| s.to_str().ok())
         .or_else(|| request.uri().authority().map(|a| a.as_str()))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+// Go's url.Parse checks escapes in the authority, path and fragment. It
+// preserves the query verbatim and does not require an empty path here.
+fn parse_origin(value: &HeaderValue) -> Option<http::Uri> {
+    let raw = value.to_str().ok()?;
+    let (url, fragment) = raw.split_once('#').unwrap_or((raw, ""));
+    let prefix = url.split_once('?').map_or(url, |(path, _)| path);
+    for part in [prefix, fragment] {
+        if part.split('%').skip(1).any(|suffix| {
+            !suffix
+                .as_bytes()
+                .get(..2)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+        }) {
+            return None;
+        }
+    }
+    url.parse().ok()
+}
+
+fn validate_development(request: &Request<Vec<u8>>) -> Result<(), &'static str> {
+    let headers = request.headers();
+    let raw = headers
+        .get(header::ORIGIN)
+        .filter(|value| !value.is_empty());
+    let parsed = raw.and_then(parse_origin);
+    let origin = match parsed
+        .as_ref()
+        .and_then(|u| u.scheme_str().zip(u.authority()))
+    {
+        Some((scheme, authority)) => Origin::Parsed {
+            scheme,
+            // url.Parse separates user info from the host, retaining the port.
+            authority: authority.as_str().rsplit('@').next().unwrap_or_default(),
+        },
+        None if raw.is_none() => Origin::Missing,
+        None => Origin::Invalid,
+    };
+    access::admit_development(
+        request_host(request),
+        origin,
+        headers
+            .get("sec-fetch-site")
+            .is_some_and(|v| v == "cross-site"),
+    )
+}
+
+fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode, &'static str)> {
+    let h = request.headers();
+    let host = request_host(request);
     let forbidden = StatusCode::FORBIDDEN;
     let authority = host
         .parse::<http::uri::Authority>()
@@ -71,6 +122,43 @@ fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode,
         Rejection::EncodedPath => (StatusCode::BAD_REQUEST, "Encoded simulator path rejected"),
         Rejection::CrossSite => (forbidden, "Cross-site request rejected"),
     })
+}
+
+// Only subtree patterns that reach ServeMux get the slash redirect. Bare
+// /v1/iam and /v1/lambda are rejected by the management allowlist first.
+fn subtree_redirect(request: &Request<Vec<u8>>) -> Option<Reply> {
+    let path = request.uri().path();
+    if !matches!(
+        path,
+        "/_simulator/providers"
+            | "/_simulator/cloudfront/distributions"
+            | "/_simulator/cognito/pools"
+    ) {
+        return None;
+    }
+    let mut target = format!("{path}/");
+    if let Some(query) = request.uri().query().filter(|q| !q.is_empty()) {
+        target.push('?');
+        target.push_str(query);
+    }
+    let mut reply = Response::builder()
+        .status(StatusCode::TEMPORARY_REDIRECT)
+        .header(header::LOCATION, &target);
+    if matches!(*request.method(), http::Method::GET | http::Method::HEAD) {
+        reply = reply.header(header::CONTENT_TYPE, "text/html; charset=utf-8");
+    }
+    let body = if request.method() == "GET" {
+        let escaped = target
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&#34;")
+            .replace('\'', "&#39;");
+        format!("<a href=\"{escaped}\">Temporary Redirect</a>.\n\n").into_bytes()
+    } else {
+        Vec::new()
+    };
+    Some(reply.body(body).expect("URI is a valid location"))
 }
 
 impl<H: Host> Simulator<H> {
@@ -162,8 +250,18 @@ impl<H: Host> Simulator<H> {
         reply
     }
     fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
-        if let Err((status, msg)) = validate(&request, self.remote) {
-            return error(status, msg);
+        if self.access.is_some() {
+            if let Err((status, msg)) = validate(&request, self.remote) {
+                return error(status, msg);
+            }
+        } else if let Err(msg) = validate_development(&request) {
+            let mut reply = Self::service_headers(error(StatusCode::FORBIDDEN, msg));
+            if request.uri().path().starts_with("/_simulator/docs/") {
+                reply.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
+                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+                ));
+            }
+            return reply;
         }
         let path = request.uri().path();
         let login =
@@ -301,6 +399,9 @@ impl<H: Host> Simulator<H> {
             }
         }
         let path = request.uri().path();
+        if let Some(redirect) = subtree_redirect(&request) {
+            return Self::service_headers(redirect);
+        }
         if path.starts_with(PREFIX)
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
@@ -359,6 +460,109 @@ mod tests {
         assert_eq!(login.status(), StatusCode::NOT_FOUND);
         assert!(!login.headers().contains_key("x-simulator-authentication"));
         assert!(sim.with_remote_host(true).is_err());
+    }
+
+    #[test]
+    fn development_uses_inner_origin_and_fetch_checks() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let get = |path, origin, site| {
+            sim.handle(
+                Request::get(path)
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::ORIGIN, origin)
+                    .header("sec-fetch-mode", "navigate")
+                    .header("sec-fetch-dest", "document")
+                    .header("sec-fetch-site", site)
+                    .body(Vec::new())
+                    .unwrap(),
+            )
+        };
+        let health = "/_simulator/health";
+        for origin in [
+            "",
+            "HTTP://127.0.0.1:9000",
+            "https://127.0.0.1:9000",
+            "https://127.0.0.1:9000/path?x=1",
+            "http://127.0.0.1:9000/?a=%no",
+        ] {
+            assert_eq!(get(health, origin, "same-origin").status(), 200, "{origin}");
+        }
+        for origin in [
+            "null",
+            "https://other",
+            "https://127.0.0.1",
+            "ftp://127.0.0.1:9000",
+            "http://127.0.0.1:9000/%no",
+            "http://127.0.0.1:9000/#%no",
+        ] {
+            let reply = get(health, origin, "cross-site");
+            assert_eq!(reply.status(), 403, "{origin}");
+            assert_eq!(reply.body(), b"Cross-origin requests are not allowed\n");
+            assert_eq!(reply.headers()["x-tenkacloud-simulator"], "true");
+            assert_eq!(reply.headers()[header::REFERRER_POLICY], "no-referrer");
+        }
+        let reply = get("/_simulator/login", "", "cross-site");
+        assert_eq!(reply.status(), 403);
+        assert_eq!(reply.body(), b"Cross-site requests are not allowed\n");
+        assert!(!reply.headers().contains_key("x-simulator-authentication"));
+    }
+
+    #[test]
+    fn only_registered_subtrees_redirect_after_authentication() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = Simulator::new(host, &token, db).unwrap();
+        let call = |method: &str, path: &str, key: &str, origin: &str| {
+            sim.handle(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/_simulator/{path}"))
+                    .header(header::HOST, "localhost")
+                    .header(header::ORIGIN, origin)
+                    .header("x-simulator-token", key)
+                    .body(Vec::new())
+                    .unwrap(),
+            )
+        };
+        assert_eq!(call("GET", "providers", "", "").status(), 401);
+        assert_eq!(
+            call("GET", "providers", &token, "https://localhost").status(),
+            403
+        );
+        for path in ["providers", "cloudfront/distributions", "cognito/pools"] {
+            let reply = call("GET", path, &token, "");
+            assert_eq!(reply.status(), 307);
+            assert_eq!(
+                reply.headers()[header::LOCATION],
+                format!("/_simulator/{path}/")
+            );
+        }
+        let get = call("GET", "providers?x=1&y=2", &token, "");
+        assert_eq!(
+            get.headers()[header::LOCATION],
+            "/_simulator/providers/?x=1&y=2"
+        );
+        assert_eq!(
+            get.body(),
+            b"<a href=\"/_simulator/providers/?x=1&amp;y=2\">Temporary Redirect</a>.\n\n"
+        );
+        for method in ["HEAD", "POST"] {
+            let reply = call(method, "providers", &token, "");
+            assert_eq!(reply.status(), 307);
+            assert!(reply.body().is_empty());
+            assert_eq!(
+                reply.headers().contains_key(header::CONTENT_TYPE),
+                method == "HEAD"
+            );
+        }
+        for path in ["v1/iam", "v1/lambda", "v1/events"] {
+            let reply = call("GET", path, &token, "");
+            assert_eq!(reply.status(), 404);
+            assert_eq!(reply.body(), b"404 page not found\n");
+        }
     }
 
     #[test]
