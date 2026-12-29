@@ -1,0 +1,171 @@
+//! Process-local role sessions. Only the response contains the raw secret.
+//! The session keeps a keyed MAC state and a digest of the random token.
+use super::{Authority, Hmac256, Verified};
+use crate::roles;
+use hmac::KeyInit;
+use rusqlite::Connection;
+use sha2::{Digest, Sha256};
+use tenka_sim_core::{
+    Host, id,
+    policy::{Decision, Identities, Snapshot},
+};
+use tenka_sim_rules::sdk::{self, DENIED, QueryError};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+pub(super) struct Credential {
+    mac: Hmac256,
+    token: [u8; 32],
+    identity: Session,
+}
+
+#[derive(Clone)]
+pub struct Session {
+    name: String,
+    generation: String,
+    user_id: String,
+    arn: String,
+    expires: i64,
+}
+
+impl Session {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn user_id(&self) -> &str {
+        &self.user_id
+    }
+    pub fn expires(&self) -> i64 {
+        self.expires
+    }
+    pub fn snapshot(&self, db: &Connection) -> Option<Snapshot> {
+        let role = roles::get(db, &self.name).ok()?;
+        if role.name != self.name || role.id != self.generation {
+            return None;
+        }
+        Identities::snapshot_in(db, &self.name).ok()
+    }
+}
+
+impl Verified {
+    pub fn caller(&self) -> (&str, &str, &str) {
+        match &self.session {
+            None => (
+                "simulator-admin",
+                "999999999999",
+                "arn:aws:iam::999999999999:root",
+            ),
+            Some(s) => (&s.user_id, "000000000000", &s.arn),
+        }
+    }
+}
+
+impl Authority {
+    pub(super) fn lookup(
+        &self,
+        key: &str,
+        token: &str,
+        now: i64,
+    ) -> Option<(Hmac256, Option<Session>)> {
+        if key == "TCSIMOPERATOR" {
+            return token.is_empty().then(|| (self.0.clone(), None));
+        }
+        let mut sessions = self.1.lock().ok()?;
+        let credential = sessions.get(key)?;
+        if credential.identity.expires <= now {
+            sessions.remove(key);
+            return None;
+        }
+        if !constant_time_eq::constant_time_eq_32(&credential.token, &Sha256::digest(token).into())
+        {
+            return None;
+        }
+        Some((credential.mac.clone(), Some(credential.identity.clone())))
+    }
+
+    pub fn assume(
+        &self,
+        caller: &Verified,
+        fields: &sdk::Fields,
+        db: &mut Connection,
+        host: &dyn Host,
+    ) -> Result<String, QueryError> {
+        let input = sdk::assume(fields)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| DENIED)?;
+        let role = roles::get(&tx, input.role).map_err(|_| DENIED)?;
+        if role.name != input.role {
+            return Err(DENIED);
+        }
+        sdk::duration_allowed(input.duration, role.duration, caller.session.is_some())?;
+        let (_, account, arn) = caller.caller();
+        let name = if let Some(s) = &caller.session {
+            let snapshot = s.snapshot(&tx).ok_or(DENIED)?;
+            let values = tenka_sim_rules::policy::PolicyContext::from([(
+                "aws:userid".into(),
+                s.user_id.clone(),
+            )]);
+            if s.expires <= host.unix_millis()
+                || snapshot.decision_known("sts:AssumeRole", &role.arn(), &values, &[])
+                    != Decision::Allowed
+            {
+                return Err(DENIED);
+            }
+            s.name()
+        } else {
+            tenka_sim_core::policy::ADMINISTRATOR
+        };
+        if !role
+            .trust_allows(account, name, arn, input.external)
+            .map_err(|_| QueryError::invalid("Unsupported or invalid role trust policy."))?
+        {
+            return Err(DENIED);
+        }
+        let mut sessions = self.1.lock().map_err(|_| DENIED)?;
+        let now = host.unix_millis();
+        sessions.retain(|_, c| c.identity.expires > now);
+        if sessions.len() >= 1000 {
+            return Err(DENIED);
+        }
+        let expires = now.checked_add(input.duration * 1000).ok_or(DENIED)?;
+        let expiry = OffsetDateTime::from_unix_timestamp_nanos(i128::from(expires) * 1_000_000)
+            .map_err(|_| DENIED)?
+            .format(&Rfc3339)
+            .map_err(|_| DENIED)?;
+        let key = format!(
+            "TCSIMASIA{}",
+            id::random_hex::<16>(host).map_err(|_| DENIED)?
+        );
+        if sessions.contains_key(&key) {
+            return Err(DENIED);
+        }
+        let secret = id::random_hex::<32>(host).map_err(|_| DENIED)?;
+        let token = id::random_hex::<32>(host).map_err(|_| DENIED)?;
+        let mac =
+            Hmac256::new_from_slice(format!("AWS4{secret}").as_bytes()).map_err(|_| DENIED)?;
+        let identity = Session {
+            user_id: format!("{}:{}", role.id, input.name),
+            arn: format!(
+                "arn:aws:sts::000000000000:assumed-role/{}/{}",
+                role.name, input.name
+            ),
+            name: role.name,
+            generation: role.id,
+            expires,
+        };
+        let xml = format!(
+            "<Credentials><AccessKeyId>{key}</AccessKeyId><SecretAccessKey>{secret}</SecretAccessKey><SessionToken>{token}</SessionToken><Expiration>{expiry}</Expiration></Credentials><AssumedRoleUser><AssumedRoleId>{}</AssumedRoleId><Arn>{}</Arn></AssumedRoleUser>",
+            identity.user_id, identity.arn
+        );
+        tx.commit().map_err(|_| DENIED)?;
+        sessions.insert(
+            key,
+            Credential {
+                mac,
+                token: Sha256::digest(token).into(),
+                identity,
+            },
+        );
+        Ok(xml)
+    }
+}

@@ -29,6 +29,7 @@ fn malformed_path(uri: &hyper::Uri) -> bool {
 }
 
 async fn dispatch(
+    peer: std::net::SocketAddr,
     sim: Arc<Simulator<NativeHost>>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
@@ -40,13 +41,42 @@ async fn dispatch(
             .body(Full::new(Bytes::from_static(b"400 Bad Request")))
             .expect("constant HTTP error response"));
     }
-    let (parts, mut body) = req.into_parts();
+    let (mut parts, mut body) = req.into_parts();
+    parts.extensions.insert(peer);
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
+    } else if parts
+        .headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(tenka_sim_rules::sdk::reserved)
+    {
+        (256 << 10) + 1
+    } else if tenka_sim_rules::roles::http::matches(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::roles::http::BODY_LIMIT + 1
     } else {
-        4097
+        if parts
+            .headers
+            .get("x-amz-target")
+            .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
+        {
+            (48 << 10) + 1
+        } else {
+            4097
+        }
     };
     let read = async {
         let mut bytes = Vec::new();
@@ -157,9 +187,21 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
+    let path = opts.get("token-file").unwrap();
+    let key = opts
+        .get("ssm-key-file")
+        .filter(|v| !v.is_empty())
+        .map(|file| {
+            tenka_simulator::keys::ssm_key(
+                Path::new(file),
+                Path::new(path),
+                Path::new(opts.get("state").unwrap()),
+                &host,
+            )
+        })
+        .transpose()?;
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
-    let path = opts.get("token-file").unwrap();
     let token = if development {
         None
     } else {
@@ -172,6 +214,7 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| sim.with_ssm_key(key))
         .map_err(anyhow::Error::msg)?,
     );
     let stop = shutdown()?;
@@ -204,13 +247,13 @@ pub async fn run(opts: Options) -> Result<()> {
             result=&mut stop=>{result?;break}
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
-                let (socket,_)=socket?;
+                let (socket,peer)=socket?;
                 let sim=sim.clone();
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
-                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(sim.clone(),req))).with_upgrades();
+                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(peer,sim.clone(),req))).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
                         _=&mut connection=>{}

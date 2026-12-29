@@ -217,7 +217,7 @@ pub(super) fn document(bytes: &[u8], role: bool) -> Result<Policy> {
 
 // Go's encoding/json replaces each invalid UTF-8 byte and each unpaired
 // surrogate with U+FFFD. Keep valid pairs and escaped backslashes intact.
-fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
+pub fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     fn unit(s: &[u8]) -> Option<u16> {
         let digits = s.strip_prefix(b"\\u")?.get(..4)?;
         if !digits.iter().all(u8::is_ascii_hexdigit) {

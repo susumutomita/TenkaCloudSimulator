@@ -7,3 +7,7 @@ pub mod keys;
 
 pub mod buckets;
 pub mod identity;
+pub mod parameters;
+pub mod query;
+pub mod roles;
+pub mod sdk;

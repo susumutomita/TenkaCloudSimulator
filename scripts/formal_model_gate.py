@@ -17610,6 +17610,90 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
     })
 
 # Rule and provider routing boundaries.
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'SSMParameterState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMParameterState'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'SSMBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMBatchDeletion'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'SSMSecureString' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMSecureString'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
 for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'rust/crates/sakura/src/schema.rs' in _scope:
         _scope.update({
@@ -17653,6 +17737,15 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/rules/src/policy/printable.rs',
         })
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/rules/src/buckets.rs',
+        'rust/crates/aws/src/buckets/state.rs',
+        'rust/crates/aws/src/buckets/tests.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/buckets/xml/tests.rs',
+    })
 if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
         'rust/crates/simulator/src/access/terminal.rs',
@@ -17663,14 +17756,24 @@ if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/simulator/src/access/terminal.rs',
         'rust/crates/rules/src/terminal.rs',
     })
-if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
-    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
-        'rust/crates/aws/src/buckets.rs',
-        'rust/crates/rules/src/buckets.rs',
-        'rust/crates/aws/src/buckets/state.rs',
-        'rust/crates/aws/src/buckets/tests.rs',
-        'rust/crates/aws/src/buckets/xml.rs',
-        'rust/crates/aws/src/buckets/xml/tests.rs',
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/aws/src/query.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/rules/src/sdk.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/rules/src/sdk.rs',
     })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
