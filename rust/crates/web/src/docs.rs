@@ -57,6 +57,14 @@ pub fn serve(request: &Input) -> Option<Reply> {
             || (dynamic && !name.contains('/') && asset(&format!("{name}.html")).is_some()))
     {
         redirect(&format!("{base}/"), request)
+    } else if let Some(entries) = super::reference::files(clean) {
+        listing(entries)
+    } else if let Some(data) = super::reference::render(clean) {
+        if name.ends_with('/') {
+            redirect(&format!("../{base}"), request)
+        } else {
+            file(request, "application/json", &data)
+        }
     } else if let Some(entries) = directory(clean) {
         listing(entries)
     } else if dynamic || name == "azure-queue/openapi.json" {
@@ -70,4 +78,35 @@ pub fn serve(request: &Input) -> Option<Reply> {
         .headers_mut()
         .insert(header::CONTENT_SECURITY_POLICY, POLICY.parse().unwrap());
     Some(finish(request, reply))
+}
+
+#[cfg(feature = "azure")]
+pub fn queue_reference(request: &Input, owner: bool) -> Reply {
+    let mut reply = queue_reply(request, owner);
+    reply
+        .headers_mut()
+        .insert(header::CONTENT_SECURITY_POLICY, POLICY.parse().unwrap());
+    finish(request, reply)
+}
+
+#[cfg(feature = "azure")]
+fn queue_reply(request: &Input, owner: bool) -> Reply {
+    if request.method() != "GET" {
+        return Response::builder()
+            .status(StatusCode::METHOD_NOT_ALLOWED)
+            .header(header::ALLOW, "GET")
+            .body(vec![])
+            .unwrap();
+    }
+    if !owner {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Local Azure storage account owner required\n",
+        );
+    }
+    let doc = super::reference::document("azure-queue/openapi.json").unwrap();
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(super::reference::encode(&doc, false))
+        .unwrap()
 }

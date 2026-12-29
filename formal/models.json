@@ -6209,7 +6209,8 @@
         "rust/crates/web/src/docs.rs",
         "rust/crates/web/build.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/web/src/reference.rs"
       ],
       "mutants": [
         {
@@ -7182,7 +7183,30 @@
         "rust/crates/core/src/policy/tests.rs",
         "rust/crates/core/src/schema/azure.rs",
         "rust/crates/core/src/schema/gcp.rs",
-        "rust/crates/core/src/schema/aws.rs"
+        "rust/crates/core/src/schema/aws.rs",
+        "rust/crates/web/build/aws.rs",
+        "rust/crates/web/src/reference/aws.rs",
+        "rust/crates/web/src/reference/aws/extended.rs",
+        "rust/crates/web/src/reference/aws/json_protocol.rs",
+        "rust/crates/web/src/reference/aws/query.rs",
+        "rust/crates/web/src/reference/aws/query/form.rs",
+        "rust/crates/web/src/reference/aws/rest.rs",
+        "rust/crates/web/src/reference/aws/rest/media.rs",
+        "rust/crates/web/src/reference/aws/rest/responses.rs",
+        "rust/crates/web/src/reference/aws/shape.rs",
+        "rust/crates/web/build/azure.rs",
+        "rust/crates/web/src/reference/azure.rs",
+        "rust/crates/web/src/reference/azure/schema.rs",
+        "rust/crates/web/src/reference/azure_data.rs",
+        "rust/crates/web/src/reference/azure_data/queue.rs",
+        "rust/crates/web/build/partners.rs",
+        "rust/crates/web/src/reference/partners.rs",
+        "rust/crates/web/src/reference/partners/rosa.rs",
+        "rust/crates/web/src/reference/partners/vmware.rs",
+        "rust/crates/web/build/gcp.rs",
+        "rust/crates/web/src/reference/gcp.rs",
+        "rust/crates/web/src/lib.rs",
+        "rust/crates/web/src/reference.rs"
       ],
       "mutants": [
         {
@@ -22362,7 +22386,12 @@
         "internal/server/server.go",
         "internal/server/cloud_storage.go",
         "internal/azure/queue/handler.go",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/web/build/azure.rs",
+        "rust/crates/web/src/reference/azure.rs",
+        "rust/crates/web/src/reference/azure/schema.rs",
+        "rust/crates/web/src/reference/azure_data.rs",
+        "rust/crates/web/src/reference/azure_data/queue.rs"
       ],
       "mutants": [
         {
@@ -44932,7 +44961,9 @@
         "internal/gcp/catalog/apis_compute.go",
         "internal/gcp/catalog/engine.go",
         "internal/gcp/catalog/semantics.go",
-        "internal/gcp/catalog/spec.go"
+        "internal/gcp/catalog/spec.go",
+        "rust/crates/web/build/gcp.rs",
+        "rust/crates/web/src/reference/gcp.rs"
       ],
       "mutants": [
         {
@@ -45079,7 +45110,9 @@
         "tools/console/src/gcp-catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-inputs.json",
-        "tools/console/bundle-digests.json"
+        "tools/console/bundle-digests.json",
+        "rust/crates/web/build/gcp.rs",
+        "rust/crates/web/src/reference/gcp.rs"
       ],
       "mutants": [
         {
@@ -46463,7 +46496,17 @@
         "internal/aws/catalog/timestream_query.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/timestream-write.json",
-        "internal/aws/catalog/models/timestream-query.json"
+        "internal/aws/catalog/models/timestream-query.json",
+        "rust/crates/web/build/aws.rs",
+        "rust/crates/web/src/reference/aws.rs",
+        "rust/crates/web/src/reference/aws/extended.rs",
+        "rust/crates/web/src/reference/aws/json_protocol.rs",
+        "rust/crates/web/src/reference/aws/query.rs",
+        "rust/crates/web/src/reference/aws/query/form.rs",
+        "rust/crates/web/src/reference/aws/rest.rs",
+        "rust/crates/web/src/reference/aws/rest/media.rs",
+        "rust/crates/web/src/reference/aws/rest/responses.rs",
+        "rust/crates/web/src/reference/aws/shape.rs"
       ],
       "mutants": [
         {
@@ -48386,7 +48429,17 @@
         "internal/server/web/app.js",
         "tools/console/bundle-inputs.json",
         "tools/console/bundle-digests.json",
-        "rust/crates/core/src/schema/aws.rs"
+        "rust/crates/core/src/schema/aws.rs",
+        "rust/crates/web/build/aws.rs",
+        "rust/crates/web/src/reference/aws.rs",
+        "rust/crates/web/src/reference/aws/extended.rs",
+        "rust/crates/web/src/reference/aws/json_protocol.rs",
+        "rust/crates/web/src/reference/aws/query.rs",
+        "rust/crates/web/src/reference/aws/query/form.rs",
+        "rust/crates/web/src/reference/aws/rest.rs",
+        "rust/crates/web/src/reference/aws/rest/media.rs",
+        "rust/crates/web/src/reference/aws/rest/responses.rs",
+        "rust/crates/web/src/reference/aws/shape.rs"
       ],
       "mutants": [
         {
@@ -48653,7 +48706,17 @@
         "tools/console/src/application-autoscaling.jsx",
         "tools/console/src/application-autoscaling.mjs",
         "tools/console/src/catalog.jsx",
-        "rust/crates/core/src/schema/aws.rs"
+        "rust/crates/core/src/schema/aws.rs",
+        "rust/crates/web/build/aws.rs",
+        "rust/crates/web/src/reference/aws.rs",
+        "rust/crates/web/src/reference/aws/extended.rs",
+        "rust/crates/web/src/reference/aws/json_protocol.rs",
+        "rust/crates/web/src/reference/aws/query.rs",
+        "rust/crates/web/src/reference/aws/query/form.rs",
+        "rust/crates/web/src/reference/aws/rest.rs",
+        "rust/crates/web/src/reference/aws/rest/media.rs",
+        "rust/crates/web/src/reference/aws/rest/responses.rs",
+        "rust/crates/web/src/reference/aws/shape.rs"
       ],
       "mutants": [
         {
@@ -78613,7 +78676,9 @@
         "internal/gcp/mediacdn/mediacdn_test.go",
         "internal/gcp/mediacdn/store.go",
         "test/e2e/gcp_services_browser.py",
-        "rust/crates/core/src/schema/gcp.rs"
+        "rust/crates/core/src/schema/gcp.rs",
+        "rust/crates/web/build/gcp.rs",
+        "rust/crates/web/src/reference/gcp.rs"
       ],
       "mutants": [
         {
@@ -82668,7 +82733,11 @@
         "rust/crates/core/src/schema.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/cli/src/startup.rs",
-        "rust/crates/core/src/keys.rs"
+        "rust/crates/core/src/keys.rs",
+        "rust/crates/web/build/partners.rs",
+        "rust/crates/web/src/reference/partners.rs",
+        "rust/crates/web/src/reference/partners/rosa.rs",
+        "rust/crates/web/src/reference/partners/vmware.rs"
       ],
       "mutants": [
         {

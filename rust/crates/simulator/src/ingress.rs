@@ -131,12 +131,26 @@ impl<H: Host> Simulator<H> {
         if !login && !asset {
             match self.access.handle(&self.host, &request) {
                 Ok(principal) => {
+                    #[cfg(all(
+                        feature = "azure",
+                        feature = "console",
+                        not(target_family = "wasm")
+                    ))]
+                    if request.uri().path() == "/_simulator/docs/azure-queue/openapi.json" {
+                        return tenka_sim_web::docs::queue_reference(
+                            &request,
+                            principal.selected == "simulator-admin"
+                                && principal.console_scope.is_none(),
+                        );
+                    }
                     if request.uri().path() == "/_simulator/v1/capabilities" {
                         if request.method() != "GET" {
-                            return http::Response::builder()
-                                .status(StatusCode::METHOD_NOT_ALLOWED)
-                                .body(Vec::new())
-                                .unwrap();
+                            return Self::service_headers(
+                                http::Response::builder()
+                                    .status(StatusCode::METHOD_NOT_ALLOWED)
+                                    .body(Vec::new())
+                                    .unwrap(),
+                            );
                         }
                         // Operators may choose an exercise identity. An empty
                         // selection tells the console to show the operator.
@@ -152,7 +166,7 @@ impl<H: Host> Simulator<H> {
                         };
                         // Only register services once they can handle requests.
                         // Compiled components alone do not imply support.
-                        let capabilities = serde_json::json!({
+                        let mut capabilities = serde_json::json!({
                             "protocolVersion": "2026-11-03",
                             "simulatorVersion": env!("CARGO_PKG_VERSION"),
                             "principal": selected,
@@ -162,12 +176,17 @@ impl<H: Host> Simulator<H> {
                             "services": {},
                             "cloudStorage": {}
                         });
+                        if let Some(scope) = principal.console_scope {
+                            capabilities["consoleScope"] = serde_json::json!(scope);
+                        }
                         let mut body = capabilities.to_string().into_bytes();
                         body.push(b'\n');
-                        return http::Response::builder()
-                            .header(header::CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .unwrap();
+                        return Self::service_headers(
+                            http::Response::builder()
+                                .header(header::CONTENT_TYPE, "application/json")
+                                .body(body)
+                                .unwrap(),
+                        );
                     }
                     request
                         .extensions_mut()
@@ -203,7 +222,10 @@ impl<H: Host> Simulator<H> {
                 }
             }
         }
-        let mut reply = handle_public(&request);
+        Self::service_headers(handle_public(&request))
+    }
+
+    fn service_headers(mut reply: Reply) -> Reply {
         let headers = reply.headers_mut();
         headers.insert("x-tenkacloud-simulator", HeaderValue::from_static("true"));
         headers.insert(

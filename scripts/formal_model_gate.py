@@ -17477,3 +17477,62 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/core/src/schema/aws.rs',
         })
+
+# Reference document generators share the provider model inputs.
+for _model in (
+        'CatalogResourceLifecycle',
+        'ApplicationScalingWorker',
+        'KinesisStreamRecords',
+        'TimestreamRecordLifecycle',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/aws.rs',
+        'rust/crates/web/src/reference/aws.rs',
+        'rust/crates/web/src/reference/aws/extended.rs',
+        'rust/crates/web/src/reference/aws/json_protocol.rs',
+        'rust/crates/web/src/reference/aws/query.rs',
+        'rust/crates/web/src/reference/aws/query/form.rs',
+        'rust/crates/web/src/reference/aws/rest.rs',
+        'rust/crates/web/src/reference/aws/rest/media.rs',
+        'rust/crates/web/src/reference/aws/rest/responses.rs',
+        'rust/crates/web/src/reference/aws/shape.rs',
+    })
+for _model in (
+        'CatalogResourceLifecycle',
+        'AzureQueueOwnerAccess',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/azure.rs',
+        'rust/crates/web/src/reference/azure.rs',
+        'rust/crates/web/src/reference/azure/schema.rs',
+        'rust/crates/web/src/reference/azure_data.rs',
+        'rust/crates/web/src/reference/azure_data/queue.rs',
+    })
+for _model in (
+        'CatalogResourceLifecycle',
+        'ROSAClusters',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/partners.rs',
+        'rust/crates/web/src/reference/partners.rs',
+        'rust/crates/web/src/reference/partners/rosa.rs',
+        'rust/crates/web/src/reference/partners/vmware.rs',
+    })
+for _model in (
+        'CatalogResourceLifecycle',
+        'CrossSiteNetworkMutation',
+        'GCPInterconnectLocationDirectory',
+        'GCPServiceOperations',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/gcp.rs',
+        'rust/crates/web/src/reference/gcp.rs',
+    })
+for _model in (
+        'LandingAccessAdmission',
+        'CatalogResourceLifecycle',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/src/lib.rs',
+        'rust/crates/web/src/reference.rs',
+    })

@@ -1,4 +1,12 @@
 //! Match the Go embed tree at compile time, without a runtime filesystem.
+#[path = "build/aws.rs"]
+mod aws;
+#[path = "build/azure.rs"]
+mod azure;
+#[path = "build/gcp.rs"]
+mod gcp;
+#[path = "build/partners.rs"]
+mod partners;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 fn provider(name: &str) -> &'static str {
@@ -89,6 +97,18 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("wasm") {
         return;
     }
+    if env::var_os("CARGO_FEATURE_AZURE").is_some() {
+        azure::generate();
+    }
+    if env::var_os("CARGO_FEATURE_AWS").is_some() {
+        aws::generate();
+    }
+    if env::var_os("CARGO_FEATURE_GCP").is_some() {
+        gcp::generate();
+    }
+    if env::var_os("CARGO_FEATURE_PARTNERS").is_some() {
+        partners::generate();
+    }
     let root = Path::new("../../../internal/server/apidocs");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut names = Vec::new();
@@ -124,6 +144,14 @@ fn main() {
     let output = env::var_os("OUT_DIR").unwrap();
     notices(Path::new(&output));
     fs::write(Path::new(&output).join("docs.rs"), code).unwrap();
+    if directories.is_empty() {
+        fs::write(
+            Path::new(&output).join("directories.rs"),
+            "{ let _ = name; None }",
+        )
+        .unwrap();
+        return;
+    }
     let mut index = String::from("match name {\n");
     for (dir, entries) in directories {
         index.push_str(&format!("{dir:?} => Some(&{entries:?}[..]),\n"));
