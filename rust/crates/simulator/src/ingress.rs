@@ -142,7 +142,8 @@ impl<H: Host> Simulator<H> {
                 *request.uri_mut() = http::Uri::from_static("/_simulator/console/");
                 request.headers_mut().remove("sec-fetch-site");
             }
-            if request.uri().path().starts_with("/_simulator/console/")
+            if request.uri().path() == "/_simulator/console"
+                || request.uri().path().starts_with("/_simulator/console/")
                 || request.uri().path() == "/_simulator/docs"
                 || request.uri().path().starts_with("/_simulator/docs/")
                 || tenka_sim_web::landing::handles(request.uri().path())

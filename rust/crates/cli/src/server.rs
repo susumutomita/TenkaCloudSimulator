@@ -31,45 +31,48 @@ fn operator_token(path: &Path, host: &dyn Host) -> Result<String> {
         use std::os::unix::fs::OpenOptionsExt;
         create.mode(0o600);
     }
-    match create.open(path) {
-        Ok(mut file) => {
-            let mut bytes = [0; 32];
-            host.random(&mut bytes).map_err(anyhow::Error::msg)?;
-            let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-            writeln!(file, "{token}")?;
-            Ok(token)
+    if let Err(e) = path.symlink_metadata() {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            return Err(e.into());
         }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            const INVALID: &str =
-                "token file must be a regular private file (0600) of at most 512 bytes";
-            ensure!(path.symlink_metadata()?.is_file(), INVALID);
-            let mut options = OpenOptions::new();
-            options.read(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        let mut bytes = [0; 32];
+        host.random(&mut bytes).map_err(anyhow::Error::msg)?;
+        match create.open(path) {
+            Ok(mut file) => {
+                let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                writeln!(file, "{token}")?;
+                return Ok(token);
             }
-            let file = options.open(path)?;
-            let meta = file.metadata()?;
-            ensure!(meta.is_file() && meta.len() <= 512, INVALID);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                ensure!(meta.permissions().mode() & 0o077 == 0, INVALID);
-            }
-            let mut text = String::new();
-            file.take(513).read_to_string(&mut text)?;
-            ensure!(text.len() <= 512, INVALID);
-            let token = text.trim();
-            ensure!(
-                (32..=256).contains(&token.len()),
-                "invalid operator token file length"
-            );
-            Ok(token.to_owned())
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
         }
-        Err(e) => Err(e.into()),
     }
+    const INVALID: &str = "token file must be a regular private file (0600) of at most 512 bytes";
+    ensure!(path.symlink_metadata()?.is_file(), INVALID);
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file() && meta.len() <= 512, INVALID);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        ensure!(meta.permissions().mode() & 0o077 == 0, INVALID);
+    }
+    let mut text = String::new();
+    file.take(513).read_to_string(&mut text)?;
+    ensure!(text.len() <= 512, INVALID);
+    let token = text.trim();
+    ensure!(
+        (32..=256).contains(&token.len()),
+        "invalid operator token file length"
+    );
+    Ok(token.to_owned())
 }
 
 async fn dispatch(

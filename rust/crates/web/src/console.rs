@@ -19,7 +19,34 @@ pub struct StyleNonce(pub [u8; 30]);
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
 
+// Go's ServeMux canonicalizes the directory before StripPrefix and FileServer.
+pub(crate) fn root_redirect(request: &Input, location: &str) -> Reply {
+    let mut reply = redirect(location, request);
+    *reply.status_mut() = StatusCode::TEMPORARY_REDIRECT;
+    if matches!(*request.method(), Method::GET | Method::HEAD) {
+        reply
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(HTML));
+        if request.method() == Method::GET {
+            let target = reply.headers()[header::LOCATION]
+                .to_str()
+                .unwrap()
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&#34;")
+                .replace('\'', "&#39;");
+            *reply.body_mut() =
+                format!("<a href=\"{target}\">Temporary Redirect</a>.\n\n").into_bytes();
+        }
+    }
+    finish(request, reply)
+}
+
 pub fn serve(request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
+    if request.uri().path() == "/_simulator/console" {
+        return Some(root_redirect(request, "/_simulator/console/"));
+    }
     let path = request.uri().path().strip_prefix("/_simulator/console/")?;
     let reply = match path {
         "" if read_method(request) => page(request),
