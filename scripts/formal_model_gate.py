@@ -22149,3 +22149,38 @@ for _iam_caps in (
             'rust/crates/aws/src/roles/tests.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# CloudFormation capabilities.
+for _cfn_caps in (
+    'AWSServiceRouting',
+    'CFNConditionAdmission',
+    'CFNConditionMemoDepth',
+    'CFNCustomResourceStack',
+    'CFNEventHistory',
+    'CFNFinalCleanupACK',
+    'CFNNativeIAMTransaction',
+    'CFNParameterRuleAdmission',
+    'CFNParameterSnapshot',
+    'CFNPhysicalResourceACK',
+    'CFNWAFBinding',
+    'CanonicalVMComposition',
+    'CatalogResourceLifecycle',
+    'EC2InternetGatewayInventoryPages',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeVPCChildren',
+    'EC2RouteTableInventoryPages',
+    'ECSTaskRevisionLifecycle',
+    'IAMBuiltinPinTransaction',
+    'IAMConditionEvaluation',
+    'SSMInventorySnapshots',
+    'STSSessionLifecycle',
+    'StackOwnership',
+    'VpcOriginReferenceLifecycle',
+):
+    if _cfn_caps in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_cfn_caps].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/capabilities.json',
+            'rust/crates/simulator/src/ingress.rs',
+        })

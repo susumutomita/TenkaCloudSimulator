@@ -502,6 +502,8 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::route53::capabilities();
                             capabilities["services"]["ec2"] = tenka_sim_aws::ec2::capabilities();
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["cloudformation"] =
+                                tenka_sim_aws::cfn::capabilities();
                             capabilities["services"]["simpledb"] =
                                 tenka_sim_aws::simpledb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();

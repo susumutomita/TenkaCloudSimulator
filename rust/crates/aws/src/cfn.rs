@@ -317,3 +317,44 @@ mod tests {
         assert!(yaml::parse(&format!("x: {}x{}", "[".repeat(34), "]".repeat(34))).is_err());
     }
 }
+
+/// The Go inventory includes resource handlers that may not be compiled in.
+pub fn capabilities() -> serde_json::Value {
+    let mut caps: serde_json::Value = serde_json::from_str(include_str!("cfn/capabilities.json"))
+        .expect("CloudFormation capabilities");
+    caps["resourceTypes"]
+        .as_array_mut()
+        .expect("resource type list")
+        .retain(|kind| {
+            let k = kind.as_str().expect("resource type");
+            match k {
+                "AWS::ECS::TaskDefinition" | "AWS::CloudFront::VpcOrigin" => false,
+                k if k.starts_with("AWS::Lambda::") || k.starts_with("AWS::ApiGateway::") => {
+                    cfg!(all(feature = "python", not(target_family = "wasm")))
+                }
+                _ => declarations::supported(k),
+            }
+        });
+    caps
+}
+
+#[test]
+fn advertised_stack_resources_follow_the_runtime() {
+    let caps = capabilities();
+    let kinds = caps["resourceTypes"].as_array().unwrap();
+    let python = cfg!(all(feature = "python", not(target_family = "wasm")));
+    assert_eq!(caps["operations"].as_array().unwrap().len(), 6);
+    assert!(kinds.iter().any(|v| v == "AWS::SSM::Parameter"));
+    for k in [
+        "AWS::Lambda::Function",
+        "AWS::Lambda::Permission",
+        "AWS::ApiGateway::Stage",
+    ] {
+        assert_eq!(kinds.iter().any(|v| v == k), python);
+    }
+    assert!(
+        kinds
+            .iter()
+            .all(|v| declarations::supported(v.as_str().unwrap()))
+    );
+}
