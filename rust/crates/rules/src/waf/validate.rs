@@ -1,7 +1,7 @@
 use super::*;
 use crate::aws::REGIONS;
+use crate::aws::base64;
 use alloc::{collections::BTreeSet, format};
-use base64::{Engine, engine::general_purpose::STANDARD};
 
 pub type Failure = (&'static str, &'static str);
 type Check<T> = Result<T, Failure>;
@@ -93,9 +93,7 @@ pub(super) fn word(b: u8) -> bool {
 
 impl ByteMatch {
     pub(super) fn search(&self) -> Check<Vec<u8>> {
-        STANDARD
-            .decode(self.search_string.replace(['\r', '\n'], ""))
-            .ok()
+        base64::decode(&self.search_string)
             .filter(|s| (1..=200).contains(&s.len()))
             .ok_or_else(|| invalid("SearchString must be base64 encoding of 1–200 bytes."))
     }

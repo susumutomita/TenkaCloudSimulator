@@ -1,6 +1,6 @@
 use super::*;
+use crate::aws::base64;
 use alloc::vec;
-use base64::{Engine, engine::general_purpose::STANDARD};
 
 fn transform(priority: i64, kind: &str) -> Transformation {
     Transformation {
@@ -11,7 +11,7 @@ fn transform(priority: i64, kind: &str) -> Transformation {
 fn path(position: &str, search: &str) -> Statement {
     Statement {
         byte_match_statement: Some(ByteMatch {
-            search_string: STANDARD.encode(search),
+            search_string: base64::encode(search.as_bytes()),
             positional_constraint: position.into(),
             field_to_match: Field {
                 uri_path: Some(Empty {}),
