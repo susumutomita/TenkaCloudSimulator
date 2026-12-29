@@ -25,6 +25,7 @@ vm = ["dep:tenka-sim-guest"]
 official-aws = ["dep:tenka-sim-hybrid"]
 
 [dependencies]
+tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 rusqlite.workspace = true
 http = "1"
 tenka-sim-core = { version = "0.1.0", path = "../core" }

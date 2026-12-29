@@ -12,9 +12,9 @@ use sha2::{Digest, Sha256};
 use tenka_sim_core::Host;
 use time::{OffsetDateTime, format_description};
 
-const ADMIN: &str = "simulator-admin";
-const TTL_MS: i64 = 15 * 60 * 1000;
-const LIMIT: usize = 1000;
+#[cfg(test)]
+use rules::{LIMIT, TTL_MS};
+use tenka_sim_rules::{access as rules, policy::ADMINISTRATOR as ADMIN};
 const MAX_BODY: usize = 4096;
 
 type Key = [u8; 32];
@@ -29,7 +29,7 @@ pub struct Principal {
 
 impl Principal {
     pub fn is_operator(&self) -> bool {
-        self.authenticated == ADMIN
+        rules::operator(&self.authenticated)
     }
 }
 
@@ -54,14 +54,17 @@ struct Sessions {
 
 impl Sessions {
     fn prune(&mut self, now: i64) {
-        self.pending.retain(|_, b| now < b.expires);
-        self.bound.retain(|_, b| now < b.expires);
-        self.browsers.retain(|_, b| now < b.session.expires);
+        self.pending.retain(|_, b| rules::active(now, b.expires));
+        self.bound.retain(|_, b| rules::active(now, b.expires));
+        self.browsers
+            .retain(|_, b| rules::active(now, b.session.expires));
     }
 
     fn browser_full(&self, old: Option<Key>) -> bool {
-        self.browsers.len() + self.bound.len() >= LIMIT
-            && !old.is_some_and(|key| self.has_browser(&key))
+        rules::full(
+            self.browsers.len() + self.bound.len(),
+            old.is_some_and(|key| self.has_browser(&key)),
+        )
     }
 
     fn has_browser(&self, key: &Key) -> bool {
@@ -100,11 +103,6 @@ fn hex(bytes: &[u8]) -> String {
 
 fn fresh(host: &dyn Host) -> Option<String> {
     tenka_sim_core::id::random_hex::<32>(host).ok()
-}
-
-fn valid_name(name: &str) -> bool {
-    name.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn empty(status: u16) -> Reply {
@@ -180,7 +178,7 @@ fn issue_name(body: &[u8]) -> Option<String> {
     let mut decoder = serde_json::Deserializer::from_slice(body);
     let name = de::Deserializer::deserialize_map(&mut decoder, Issue).ok()?;
     decoder.end().ok()?;
-    ((1..=64).contains(&name.len()) && name != ADMIN && valid_name(&name)).then_some(name)
+    rules::participant(&name).then_some(name)
 }
 
 fn valid_form(bytes: &[u8]) -> bool {
@@ -225,9 +223,8 @@ fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
     }
     let fields: Vec<_> = form_urlencoded::parse(request.body()).collect();
     if let Some((_, code)) = fields.iter().find(|(k, _)| k == "handoff") {
-        if fields.len() != 1 || !query.is_empty() {
-            return Err((400, "Invalid handoff request"));
-        }
+        tenka_sim_rules::handoff::login_form(fields.len(), !query.is_empty())
+            .map_err(|why| (400, why))?;
         return Ok(Login::Handoff(code.to_string()));
     }
     Ok(Login::Token(
@@ -250,7 +247,7 @@ fn timestamp(millis: i64) -> Option<OffsetDateTime> {
 
 impl Access {
     pub fn new(operator_token: &str) -> Result<Self, &'static str> {
-        if !(32..=256).contains(&operator_token.len()) || !valid_name(operator_token) {
+        if !rules::operator_token(operator_token) {
             return Err("operator token must contain 32–256 URL-safe characters");
         }
         let operator = digest(operator_token.as_bytes());
@@ -289,7 +286,7 @@ impl Access {
             });
         }
         let session = state.participants.get(&key)?;
-        if session.expires <= now {
+        if !rules::active(now, session.expires) {
             state.participants.remove(&key);
             return None;
         }
@@ -310,12 +307,13 @@ impl Access {
         let browser = state.browsers.get(&key)?;
         let session = browser.session.clone();
         let parent = browser.parent;
-        if now < session.expires
-            && self
-                .credential(state, parent, now)
-                .is_some_and(|s| s.name == session.name)
-        {
-            return Some(session.name);
+        if rules::active(now, session.expires) {
+            let parent = self.credential(state, parent, now);
+            if let Some(name) =
+                rules::browser_identity(session.name, parent.as_ref().map(|s| s.name.as_str()))
+            {
+                return Some(name);
+            }
         }
         state.browsers.remove(&key);
         None
@@ -398,7 +396,7 @@ impl Access {
         if key == self.operator || state.occupied(&key) {
             return internal();
         }
-        session.expires = session.expires.min(now.saturating_add(TTL_MS));
+        session.expires = rules::expires(now, session.expires);
         let Some(expires) = cookie_expiry(session.expires) else {
             return internal();
         };
@@ -433,14 +431,16 @@ impl Access {
         let Ok(mut state) = self.sessions.lock() else {
             return internal();
         };
-        state.participants.retain(|_, s| now < s.expires);
-        if state.participants.len() >= LIMIT {
+        state
+            .participants
+            .retain(|_, s| rules::active(now, s.expires));
+        if rules::full(state.participants.len(), false) {
             return error(429, "Access-session limit reached");
         }
         if key == self.operator || state.occupied(&key) {
             return internal();
         }
-        let expires = now.saturating_add(TTL_MS);
+        let expires = rules::expires(now, i64::MAX);
         let Some(date) = timestamp(expires)
             .and_then(|t| t.format(&format_description::well_known::Rfc3339).ok())
         else {
@@ -485,20 +485,12 @@ impl Access {
             .get("x-simulator-principal")
             .map(|s| s.as_bytes())
             .unwrap_or_default();
-        let selected = if authenticated == ADMIN && !selected.is_empty() {
-            String::from_utf8_lossy(selected).into_owned()
-        } else {
-            if !selected.is_empty()
-                && selected != authenticated.as_bytes()
-                && path != "/_simulator/v1/capabilities"
-            {
-                return Err(error(
-                    403,
-                    "Cannot select another identity with this access token",
-                ));
-            }
-            authenticated.clone()
-        };
+        let selected = rules::select(
+            &authenticated,
+            selected,
+            path == "/_simulator/v1/capabilities",
+        )
+        .ok_or_else(|| error(403, "Cannot select another identity with this access token"))?;
         let actor = Principal {
             authenticated,
             selected,
@@ -508,11 +500,8 @@ impl Access {
             return Err(self.issue_handoff(host, request, signed));
         }
         if path == "/_simulator/v1/access" {
-            return Err(if actor.is_operator() {
-                self.issue(host, request)
-            } else {
-                error(403, "Only the host may issue participant access")
-            });
+            rules::issue_participant(&actor.authenticated).map_err(|why| error(403, why))?;
+            return Err(self.issue(host, request));
         }
         Ok(actor)
     }

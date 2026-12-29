@@ -6,10 +6,14 @@ use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params}
 use serde::Serialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-pub const MAX_OBJECT_BYTES: usize = 8 << 20;
-pub const MAX_STORED_BYTES: usize = 64 << 20;
-pub const MAX_BUCKETS: usize = 1000;
-pub const MAX_OBJECTS: usize = 10_000;
+pub use rules::{MAX_BUCKETS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_STORED_BYTES};
+use tenka_sim_rules::store as rules;
+
+impl From<rules::Error> for Error {
+    fn from(reason: rules::Error) -> Self {
+        Self::new(reason.code, reason.message)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Error {
@@ -29,7 +33,6 @@ impl Error {
         Self { code, message }
     }
     const INTERNAL: Self = Self::new("InternalError", "Simulator state operation failed.");
-    const NO_BUCKET: Self = Self::new("NoSuchBucket", "The specified bucket does not exist.");
 }
 
 impl From<rusqlite::Error> for Error {
@@ -90,13 +93,10 @@ fn object_row(row: &Row<'_>) -> rusqlite::Result<Object> {
 }
 
 fn require_bucket(tx: &Transaction<'_>, name: &str) -> Result<()> {
-    if !tx
-        .prepare("SELECT 1 FROM buckets WHERE name=?")?
-        .exists([name])?
-    {
-        return Err(Error::NO_BUCKET);
-    }
-    Ok(())
+    let row = tx
+        .query_row("SELECT 1 FROM buckets WHERE name=?", [name], |_| Ok(()))
+        .optional()?;
+    rules::bucket(row).map_err(Into::into)
 }
 
 /// Borrow the connection for the duration of a request. Closing it while
@@ -135,26 +135,9 @@ impl<'a> Store<'a> {
                     r.get(0)
                 })
                 .optional()?;
-            if let Some(current) = existing {
-                return Err(if current == region {
-                    Error::new(
-                        "BucketAlreadyOwnedByYou",
-                        "The bucket already exists in this simulator.",
-                    )
-                } else {
-                    Error::new(
-                        "BucketAlreadyExists",
-                        "A bucket with this name already exists.",
-                    )
-                });
-            }
+            rules::create(existing.as_deref(), region)?;
             let count: i64 = tx.query_row("SELECT count(*) FROM buckets", [], |r| r.get(0))?;
-            if count >= MAX_BUCKETS as i64 {
-                return Err(Error::new(
-                    "ServiceUnavailable",
-                    "Simulator bucket limit reached.",
-                ));
-            }
+            rules::bucket_capacity(count)?;
             let created = clock::timestamp(host).map_err(|_| Error::INTERNAL)?;
             tx.execute(
                 "INSERT INTO buckets VALUES(?,?,?)",
@@ -188,14 +171,14 @@ impl<'a> Store<'a> {
             return Err(Error::INTERNAL);
         }
         self.transaction(|tx| {
-            let mut bucket = tx
+            let row = tx
                 .query_row(
                     "SELECT name,region,created FROM buckets WHERE name=?",
                     [name],
                     bucket_row,
                 )
-                .optional()?
-                .ok_or(Error::NO_BUCKET)?;
+                .optional()?;
+            let mut bucket = rules::bucket(row)?;
             let mut stmt = tx.prepare(
                 "SELECT key,length(data),etag,modified,content_type
                  FROM objects WHERE bucket=? ORDER BY key",
@@ -216,15 +199,10 @@ impl<'a> Store<'a> {
     pub fn delete_bucket(&mut self, name: &str) -> Result<()> {
         self.transaction(|tx| {
             require_bucket(tx, name)?;
-            if tx
-                .prepare("SELECT 1 FROM objects WHERE bucket=?")?
-                .exists([name])?
-            {
-                return Err(Error::new(
-                    "BucketNotEmpty",
-                    "Delete all objects before deleting this bucket.",
-                ));
-            }
+            rules::delete_bucket(
+                tx.prepare("SELECT 1 FROM objects WHERE bucket=?")?
+                    .exists([name])?,
+            )?;
             tx.execute("DELETE FROM buckets WHERE name=?", [name])?;
             Ok(())
         })
@@ -239,12 +217,7 @@ impl<'a> Store<'a> {
         if_match: &str,
         if_none_match: &str,
     ) -> Result<Object> {
-        if data.len() > MAX_OBJECT_BYTES {
-            return Err(Error::new(
-                "EntityTooLarge",
-                "Object exceeds the 8 MiB simulator limit.",
-            ));
-        }
+        rules::object_size(data.len())?;
         let host = self.host;
         self.transaction(|tx| {
             require_bucket(tx, name)?;
@@ -256,33 +229,18 @@ impl<'a> Store<'a> {
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
-            let matches = |value: &str| {
-                old.as_ref()
-                    .is_some_and(|(etag, _)| value == "*" || value == etag)
-            };
-            if (!if_match.is_empty() && !matches(if_match))
-                || (!if_none_match.is_empty() && matches(if_none_match))
-            {
-                return Err(Error::new(
-                    "PreconditionFailed",
-                    "An object precondition failed.",
-                ));
-            }
+            rules::preconditions(
+                old.as_ref().map(|(etag, _)| etag.as_str()),
+                if_match,
+                if_none_match,
+            )?;
             let (total, count): (i64, i64) = tx.query_row(
                 "SELECT coalesce(sum(length(data)),0),count(*)
                  FROM objects",
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            let old_size = old.as_ref().map_or(0, |(_, size)| *size);
-            if total - old_size > (MAX_STORED_BYTES - data.len()) as i64
-                || (old.is_none() && count >= MAX_OBJECTS as i64)
-            {
-                return Err(Error::new(
-                    "ServiceUnavailable",
-                    "Simulator storage limit reached.",
-                ));
-            }
+            rules::capacity(total, count, old.map(|(_, size)| size), data.len())?;
             // Wire-compatible ETag only. This is not an authentication hash.
             let etag = format!("\"{:x}\"", Md5::digest(data));
             let modified = clock::timestamp(host).map_err(|_| Error::INTERNAL)?;
@@ -307,18 +265,19 @@ impl<'a> Store<'a> {
     pub fn get(&mut self, name: &str, key: &str) -> Result<Object> {
         self.transaction(|tx| {
             require_bucket(tx, name)?;
-            tx.query_row(
-                "SELECT key,length(data),etag,modified,content_type,data
+            let row = tx
+                .query_row(
+                    "SELECT key,length(data),etag,modified,content_type,data
                  FROM objects WHERE bucket=? AND key=?",
-                [name, key],
-                |r| {
-                    let mut object = object_row(r)?;
-                    object.data = Some(r.get(5)?);
-                    Ok(object)
-                },
-            )
-            .optional()?
-            .ok_or(Error::new("NoSuchKey", "The specified key does not exist."))
+                    [name, key],
+                    |r| {
+                        let mut object = object_row(r)?;
+                        object.data = Some(r.get(5)?);
+                        Ok(object)
+                    },
+                )
+                .optional()?;
+            rules::object(row).map_err(Into::into)
         })
     }
 
@@ -422,6 +381,18 @@ mod tests {
         );
         store.foreign_key_check().unwrap();
         assert_eq!(store.get("bucket", "key").unwrap().data.unwrap(), b"winner");
+    }
+
+    #[test]
+    fn missing_bucket_precedes_missing_object() {
+        let mut db = schema::unbound_memory().unwrap();
+        let mut store = Store::new(&mut db, &Clock);
+        assert_eq!(store.bucket("b").unwrap_err().code, "NoSuchBucket");
+        assert_eq!(store.get("b", "k").unwrap_err().code, "NoSuchBucket");
+        assert_eq!(store.delete("b", "k").unwrap_err().code, "NoSuchBucket");
+        store.create("b", "east").unwrap();
+        assert_eq!(store.get("b", "k").unwrap_err().code, "NoSuchKey");
+        store.delete("b", "k").unwrap();
     }
 
     #[test]

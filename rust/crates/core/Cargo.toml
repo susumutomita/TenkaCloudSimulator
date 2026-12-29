@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 rusqlite.workspace = true
 md-5 = "0.10.6"
-unicode-case-mapping = "=0.5.0"
+tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 serde.workspace = true
 serde_json.workspace = true
 time = { workspace = true, features = ["formatting"] }

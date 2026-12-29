@@ -3,7 +3,8 @@ use http::{
     Request, Response, StatusCode,
     header::{self, HeaderValue},
 };
-use std::{net::IpAddr, sync::Mutex};
+use std::sync::Mutex;
+use tenka_sim_rules::access::{self, Admission, Rejection};
 
 type Reply = Response<Vec<u8>>;
 pub struct Simulator<H> {
@@ -38,37 +39,28 @@ fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)
         .host()
         .trim_start_matches('[')
         .trim_end_matches(']');
-    if host.contains('@')
-        || (name != "localhost"
-            && !name
-                .parse::<IpAddr>()
-                .is_ok_and(|ip| ip.to_canonical().is_loopback()))
-    {
-        return Err((forbidden, "Unrecognized simulator host"));
-    }
-    if let Some(origin) = h.get(header::ORIGIN).filter(|o| !o.is_empty()) {
-        let scheme = request.uri().scheme_str().unwrap_or("http");
-        if origin.as_bytes() != format!("{scheme}://{host}").as_bytes() {
-            return Err((forbidden, "Cross-origin request rejected"));
-        }
-    }
+    let scheme = request.uri().scheme_str().unwrap_or("http");
     let path = request.uri().path();
-    if !path.starts_with("/_simulator/")
-        && percent_encoding::percent_decode_str(path)
-            .decode_utf8_lossy()
-            .starts_with("/_simulator/")
-    {
-        return Err((StatusCode::BAD_REQUEST, "Encoded simulator path rejected"));
-    }
-    let navigation = request.method() == "GET"
-        && matches!(path, "/_simulator/login" | "/_simulator/terminal")
-        && request.uri().query().unwrap_or_default().is_empty()
-        && h.get("sec-fetch-mode").is_some_and(|v| v == "navigate")
-        && h.get("sec-fetch-dest").is_some_and(|v| v == "document");
-    if !navigation && h.get("sec-fetch-site").is_some_and(|v| v == "cross-site") {
-        return Err((forbidden, "Cross-site request rejected"));
-    }
-    Ok(())
+    access::admit(&Admission {
+        hostname: name,
+        userinfo: host.contains('@'),
+        same_origin: h.get(header::ORIGIN).is_none_or(|o| {
+            o.is_empty() || o.as_bytes() == format!("{scheme}://{host}").as_bytes()
+        }),
+        path,
+        decoded: &percent_encoding::percent_decode_str(path).decode_utf8_lossy(),
+        get: request.method() == "GET",
+        query: !request.uri().query().unwrap_or_default().is_empty(),
+        document_navigation: h.get("sec-fetch-mode").is_some_and(|v| v == "navigate")
+            && h.get("sec-fetch-dest").is_some_and(|v| v == "document"),
+        cross_site: h.get("sec-fetch-site").is_some_and(|v| v == "cross-site"),
+    })
+    .map_err(|reason| match reason {
+        Rejection::Host => (forbidden, "Unrecognized simulator host"),
+        Rejection::Origin => (forbidden, "Cross-origin request rejected"),
+        Rejection::EncodedPath => (StatusCode::BAD_REQUEST, "Encoded simulator path rejected"),
+        Rejection::CrossSite => (forbidden, "Cross-site request rejected"),
+    })
 }
 
 impl<H: Host> Simulator<H> {
@@ -143,8 +135,10 @@ impl<H: Host> Simulator<H> {
                     if request.uri().path() == "/_simulator/docs/azure-queue/openapi.json" {
                         return tenka_sim_web::docs::queue_reference(
                             &request,
-                            principal.selected == "simulator-admin"
-                                && principal.console_scope.is_none(),
+                            access::queue_owner(
+                                &principal.selected,
+                                principal.console_scope.is_some(),
+                            ),
                         );
                     }
                     if request.uri().path() == "/_simulator/v1/capabilities" {

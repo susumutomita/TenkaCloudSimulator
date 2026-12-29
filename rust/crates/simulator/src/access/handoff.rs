@@ -2,10 +2,20 @@
 //! neither the STS credential nor an independent local access token.
 pub(crate) mod scope;
 use super::{
-    ADMIN, Access, Host, Input, LIMIT, Reply, cookie_expiry, digest, empty, error, fresh, internal,
-    timestamp, unauthorized,
+    Access, Host, Input, Reply, cookie_expiry, digest, empty, error, fresh, internal, timestamp,
+    unauthorized,
 };
 use http::{Response, header};
+use tenka_sim_rules::handoff::{self as rules, Denial};
+
+fn denied(why: Denial) -> Reply {
+    match why {
+        Denial::CredentialsRequired => error(403, "Participant STS credentials required"),
+        Denial::InvalidParticipant => error(401, "Invalid participant session"),
+        Denial::InvalidCode => error(401, "Invalid or expired handoff"),
+        Denial::ExpiredParent => error(401, "Invalid or expired participant session"),
+    }
+}
 pub use scope::Scope;
 use std::sync::Arc;
 use time::format_description::well_known::Rfc3339;
@@ -86,17 +96,15 @@ impl Access {
         if !auth.contains("Credential=TCSIMASIA") && !auth.contains("Credential=TCSIMOPERATOR/") {
             return Ok(None);
         }
-        if self.browser_key(r).is_some()
-            || r.headers()
-                .get("x-simulator-token")
-                .is_some_and(|v| !v.is_empty())
-        {
-            return Err(sdk_error(r));
-        }
+        let browser = self.browser_key(r).is_some();
+        let token = r
+            .headers()
+            .get("x-simulator-token")
+            .is_some_and(|v| !v.is_empty());
         let participant = r
             .extensions()
             .get::<VerifiedParticipant>()
-            .filter(|p| !p.name.is_empty() && p.name != ADMIN)
+            .filter(|p| rules::verified(&p.name, browser, token))
             .ok_or_else(|| sdk_error(r))?;
         Ok(Some(participant))
     }
@@ -110,26 +118,25 @@ impl Access {
         if r.method() != "POST" {
             return empty(405);
         }
-        let scope = match Scope::decode(r.body(), signed.is_some_and(|s| s.inventory_available)) {
+        let scope = match scope::decode(r.body(), signed.is_some_and(|s| s.inventory_available)) {
             Ok(scope) => scope,
             Err(reply) => return reply,
         };
-        let denied = || error(403, "Participant STS credentials required");
-        let Some(identity) = signed else {
-            return denied();
+        let Some((identity, revalidate)) =
+            signed.and_then(|identity| (identity.bind)(&scope).map(|check| (identity, check)))
+        else {
+            return denied(Denial::CredentialsRequired);
         };
-        let Some(revalidate) = (identity.bind)(&scope) else {
-            return denied();
-        };
-        if !revalidate(r) || host.unix_millis() >= identity.expires {
-            return error(401, "Invalid participant session");
+        let revalidated_at = revalidate(r).then(|| host.unix_millis());
+        if let Err(why) = rules::issue(revalidated_at, identity.expires) {
+            return denied(why);
         }
         let Some(code) = fresh(host) else {
             return internal();
         };
         let key = digest(code.as_bytes());
         let now = host.unix_millis();
-        let expires = identity.expires.min(now.saturating_add(60_000));
+        let expires = rules::expires(now, identity.expires);
         let Some(date) = timestamp(expires).and_then(|t| t.format(&Rfc3339).ok()) else {
             return internal();
         };
@@ -137,7 +144,7 @@ impl Access {
             return internal();
         };
         state.prune(now);
-        if state.pending.len() >= LIMIT {
+        if super::rules::full(state.pending.len(), false) {
             return error(429, "Console-handoff limit reached");
         }
         if key == self.operator || state.occupied(&key) {
@@ -161,9 +168,8 @@ impl Access {
     }
 
     pub(super) fn redeem(&self, host: &dyn Host, r: &Input, code: &str) -> Reply {
-        let invalid = || error(401, "Invalid or expired handoff");
-        if code.len() != 64 {
-            return invalid();
+        if let Err(why) = rules::validate_code(code) {
+            return denied(why);
         }
         let key = digest(code.as_bytes());
         // Consume before checking the parent. Even a failed redemption spends
@@ -175,27 +181,28 @@ impl Access {
             state.pending.remove(&key)
         };
         let Some(mut binding) = pending else {
-            return invalid();
+            return denied(Denial::InvalidCode);
         };
-        if host.unix_millis() >= binding.expires {
-            return invalid();
+        if let Err(why) = rules::redeem(host.unix_millis(), binding.expires) {
+            return denied(why);
         }
-        if !(binding.revalidate)(r) {
-            return error(401, "Invalid or expired participant session");
-        }
+        binding.expires =
+            match rules::browser_expiry((binding.revalidate)(r), binding.session_expires) {
+                Ok(expiry) => expiry,
+                Err(why) => return denied(why),
+            };
         let Some(token) = fresh(host) else {
             return internal();
         };
         let browser_key = digest(token.as_bytes());
         let old = self.browser_key(r);
         let destination = binding.scope.destination();
-        binding.expires = binding.session_expires;
         let Some(expires) = cookie_expiry(binding.expires) else {
             return internal();
         };
         let now = host.unix_millis();
-        if now >= binding.expires {
-            return error(401, "Invalid or expired participant session");
+        if let Err(why) = rules::activate(now, binding.expires) {
+            return denied(why);
         }
         let Ok(mut state) = self.sessions.lock() else {
             return internal();
@@ -246,7 +253,7 @@ impl Access {
             let Some(binding) = state.bound.get(&key) else {
                 return Ok(None);
             };
-            if binding.expires <= now {
+            if !super::rules::active(now, binding.expires) {
                 state.bound.remove(&key);
                 return Err(unauthorized(r));
             }
@@ -255,7 +262,7 @@ impl Access {
         if !(binding.revalidate)(r) {
             return Err(unauthorized(r));
         }
-        if !binding.scope.allows(r) {
+        if !scope::allows(&binding.scope, r) {
             return Err(error(403, "Request outside console session scope"));
         }
         Ok(Some(binding))

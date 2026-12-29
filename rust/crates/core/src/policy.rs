@@ -1,18 +1,15 @@
 //! Simulator identity policies. Callers must supply trusted provider context,
 //! never values taken directly from client headers.
 use serde::Serialize;
-use std::{collections::BTreeMap, fmt};
+use std::fmt;
+use tenka_sim_rules::policy::Policy as Validated;
+pub use tenka_sim_rules::policy::{ADMINISTRATOR, Decision, PolicyContext};
 
-mod evaluate;
 mod identities;
 mod parse;
 pub use identities::{Identities, Snapshot};
 #[cfg(test)]
 mod tests;
-
-pub const ADMINISTRATOR: &str = "simulator-admin";
-pub type PolicyContext = BTreeMap<String, String>;
-type Conditions = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 
 #[derive(Debug)]
 pub enum Error {
@@ -41,29 +38,20 @@ impl std::error::Error for Error {}
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "PascalCase")]
-struct Statement {
-    #[serde(skip_serializing_if = "String::is_empty")]
-    sid: String,
-    effect: String,
-    action: Vec<String>,
-    resource: Vec<String>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    condition: Conditions,
-}
+#[serde(transparent)]
+pub struct Policy(Validated);
 
-/// Only validated statements enter the evaluator. User documents must use
-/// parse(), and cannot set their own permissions boundary.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct Policy {
-    version: String,
-    statement: Option<Vec<Statement>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    boundary: Option<Vec<Statement>>,
+impl std::ops::Deref for Policy {
+    type Target = Validated;
+    fn deref(&self) -> &Validated {
+        &self.0
+    }
 }
 
 impl Policy {
+    pub fn about(&self, action: &str) -> Self {
+        Self(self.0.about(action))
+    }
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         parse::document(bytes, false)
     }
@@ -80,25 +68,5 @@ impl Policy {
             .replace('>', r"\u003e")
             .replace('\u{2028}', r"\u2028")
             .replace('\u{2029}', r"\u2029"))
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Decision {
-    Allowed,
-    ImplicitDeny,
-    ExplicitDeny,
-    BoundaryDeny,
-}
-
-impl Decision {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Allowed => "allowed",
-            Self::ImplicitDeny => "implicitDeny",
-            Self::ExplicitDeny => "explicitDeny",
-            Self::BoundaryDeny => "boundaryDeny",
-        }
     }
 }
