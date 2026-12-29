@@ -1,6 +1,8 @@
 //! Extract immutable IAM pins from the Go declaration. Only string literals,
 //! named string constants, concatenation and integer versions are accepted.
 //! A change to the declaration shape must fail the build, never omit a pin.
+#[path = "build/capabilities.rs"]
+mod capabilities;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 fn literal(expr: &str) -> String {
@@ -84,5 +86,6 @@ fn main() {
     assert!(generated.contains("Pin {"), "empty IAM policy pin list");
     generated.push(']');
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    capabilities::export(&out);
     fs::write(out.join("iam_pins.rs"), generated).unwrap();
 }

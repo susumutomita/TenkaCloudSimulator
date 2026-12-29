@@ -20,6 +20,7 @@ pub(super) struct Credential {
 
 #[derive(Clone)]
 pub struct Session {
+    owner_ref: String,
     name: String,
     generation: String,
     user_id: String,
@@ -28,6 +29,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// The retained SSM store binds a row to one issuance, even if a caller
+    /// uses the same role and session name again. No raw key enters SQLite.
+    pub(crate) fn owner_ref(&self) -> &str {
+        &self.owner_ref
+    }
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -155,6 +161,7 @@ impl Authority {
         let mac =
             Hmac256::new_from_slice(format!("AWS4{secret}").as_bytes()).map_err(|_| DENIED)?;
         let identity = Session {
+            owner_ref: super::digest_text(key.as_bytes()),
             user_id: format!("{}:{}", role.id, input.name),
             arn: format!(
                 "arn:aws:sts::000000000000:assumed-role/{}/{}",
