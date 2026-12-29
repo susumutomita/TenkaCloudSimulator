@@ -229,7 +229,7 @@ impl<H: Host> Simulator<H> {
         let mut reply = self.route(request);
         let cache = !matches!(reply.status().as_u16(), 404 | 416);
         let headers = reply.headers_mut();
-        if cache {
+        if cache && !Self::signed_object(headers) {
             headers
                 .entry(header::CACHE_CONTROL)
                 .or_insert(HeaderValue::from_static("no-store"));
@@ -382,7 +382,7 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
-                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket"]});
+                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions"]});
                         }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
@@ -524,11 +524,20 @@ impl<H: Host> Simulator<H> {
         Self::service_headers(handle_public(&request))
     }
 
+    fn signed_object(headers: &http::HeaderMap) -> bool {
+        headers.contains_key("x-amz-request-id")
+            && headers.get(header::VARY).is_some_and(|v| {
+                v == "Authorization, Cookie, X-Simulator-Principal, X-Simulator-Token"
+            })
+    }
+
     fn service_headers(mut reply: Reply) -> Reply {
         let headers = reply.headers_mut();
-        headers
-            .entry(header::CACHE_CONTROL)
-            .or_insert(HeaderValue::from_static("no-store"));
+        if !Self::signed_object(headers) {
+            headers
+                .entry(header::CACHE_CONTROL)
+                .or_insert(HeaderValue::from_static("no-store"));
+        }
         headers.insert("x-tenkacloud-simulator", HeaderValue::from_static("true"));
         headers.insert(
             header::REFERRER_POLICY,

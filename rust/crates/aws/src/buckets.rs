@@ -1,8 +1,12 @@
 //! S3 REST bucket operations after the simulator selected a principal.
 //! Object and configuration subresources are dispatched separately.
+mod attributes;
+mod objects;
 mod state;
 #[cfg(test)]
 mod tests;
+mod versioning;
+mod versions;
 mod xml;
 
 use http::{HeaderMap, HeaderValue, Request, Response};
@@ -21,6 +25,21 @@ fn internal() -> Failure {
     Failure::new("InternalError", "Simulator S3 state operation failed.")
 }
 
+fn valid_pair(part: &str) -> bool {
+    !part.contains(';')
+        && part.match_indices('%').all(|(i, _)| {
+            part.as_bytes()
+                .get(i + 1..i + 3)
+                .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+        })
+}
+fn valid_query(raw: &str) -> bool {
+    raw.match_indices('&')
+        .nth(rules::MAX_QUERY_FIELDS - 1)
+        .is_none()
+        && raw.split('&').all(valid_pair)
+}
+
 // ParseQuery retains well-formed pairs even if a separate pair contains an
 // unescaped semicolon or malformed percent escape.
 fn query(raw: &str) -> Vec<(String, String)> {
@@ -34,14 +53,7 @@ fn query(raw: &str) -> Vec<(String, String)> {
         return Vec::new();
     }
     raw.split('&')
-        .filter(|part| {
-            !part.contains(';')
-                && part.match_indices('%').all(|(index, _)| {
-                    part.as_bytes()
-                        .get(index + 1..index + 3)
-                        .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-                })
-        })
+        .filter(|part| valid_pair(part))
         .flat_map(|part| form_urlencoded::parse(part.as_bytes()).into_owned())
         .collect()
 }
@@ -50,8 +62,30 @@ fn value<'a>(headers: &'a HeaderMap, name: &str) -> &'a [u8] {
     headers.get(name).map(|v| v.as_bytes()).unwrap_or_default()
 }
 
+// form_urlencoded replaces malformed input with U+FFFD. Go checks the raw
+// decoded octets for selected fields and also accepts an actual U+FFFD.
+fn selection_utf8(request: &Input, names: &[&str]) -> bool {
+    request
+        .uri()
+        .query()
+        .unwrap_or_default()
+        .split('&')
+        .all(|pair| {
+            let Some((key, value)) = pair.split_once('=') else {
+                return true;
+            };
+            if !valid_pair(pair) {
+                return true;
+            }
+            !matches!(
+                percent_decode_str(key).decode_utf8().as_deref(),
+                Ok(name) if names.contains(&name)
+            ) || percent_decode_str(value).decode_utf8().is_ok()
+        })
+}
+
 fn preflight(
-    op: Operation,
+    deleting: bool,
     h: &HeaderMap,
     params: &[(String, String)],
 ) -> Result<Vec<String>, Failure> {
@@ -69,8 +103,8 @@ fn preflight(
         .flat_map(|v| v.as_bytes().split(|b| *b == b','))
         .map(|v| std::str::from_utf8(v).unwrap_or_default().trim())
         .collect();
-    rules::preflight(
-        op,
+    rules::common(
+        deleting,
         params,
         &rules::Preflight {
             credential,
@@ -91,8 +125,17 @@ fn options(h: &HeaderMap, keys: &[String]) -> Result<(), Failure> {
     rules::options(&headers, keys)
 }
 
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Bucket(Operation),
+    Object(&'a str),
+    Versioning(bool),
+}
+
 struct Call<'a> {
-    op: Operation,
+    target: Target<'a>,
+    extra: HeaderMap,
+    utf8: bool,
     name: &'a str,
     principal: &'a str,
     request: &'a Input,
@@ -102,19 +145,59 @@ struct Call<'a> {
 
 impl Call<'_> {
     fn execute(&mut self, db: &mut Connection, host: &dyn Host) -> Result<Reply, Failure> {
-        let keys = preflight(self.op, self.request.headers(), &self.params)?;
-        let (action, resource) = self.op.permission(self.name);
+        let method = self.request.method().as_str();
+        let keys = preflight(method == "DELETE", self.request.headers(), &self.params)?;
+        let (action, resource) = match self.target {
+            Target::Bucket(op) => op.permission(self.name),
+            Target::Object(key) => rules::objects::permission(
+                method,
+                self.name,
+                key,
+                keys.iter().any(|k| k == "versionId"),
+            ),
+            Target::Versioning(list) => (
+                if list {
+                    "s3:ListBucketVersions"
+                } else if method == "PUT" {
+                    "s3:PutBucketVersioning"
+                } else {
+                    "s3:GetBucketVersioning"
+                },
+                format!("arn:aws:s3:::{}", self.name),
+            ),
+        };
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| internal())?;
-        let decision = Identities::snapshot_in(&tx, self.principal)
-            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?
-            .decision(action, &resource);
+        let snapshot = Identities::snapshot_in(&tx, self.principal)
+            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?;
+        let decision = snapshot.decision(action, &resource);
         self.decision = Some(decision);
         rules::authorize(decision, self.principal, action)?;
+        let op = match self.target {
+            Target::Bucket(op) => op,
+            Target::Object(key) => return self.object(tx, host, key, &keys, &snapshot),
+            Target::Versioning(list) => {
+                options(self.request.headers(), &keys)?;
+                rules::objects::versioning(self.name, &self.params, list)?;
+                let result = versioning::handle(&tx, self.name, self.request, &self.params);
+                // Listing imports legacy rows before looking up a version cursor.
+                if result.is_ok()
+                    || list
+                        && result.as_ref().is_err_and(|e| {
+                            e.code == "InvalidArgument"
+                                && e.message
+                                    == "The version cursor does not identify an existing version."
+                        })
+                {
+                    tx.commit().map_err(|_| internal())?;
+                }
+                return result;
+            }
+        };
         options(self.request.headers(), &keys)?;
-        self.op.check(self.name, &keys)?;
-        let reply = match self.op {
+        op.check(self.name, &keys)?;
+        let reply = match op {
             Operation::List => xml::list(state::list(&tx, host)?)?,
             Operation::Create => {
                 let region = xml::region(self.request.body())?;
@@ -159,18 +242,38 @@ pub fn handle(
     let path = percent_decode_str(request.uri().path()).decode_utf8_lossy();
     let rest = path.strip_prefix('/')?;
     let (name, key) = rest.split_once('/').unwrap_or((rest, ""));
-    let op = match (request.method().as_str(), name, key) {
-        ("GET", "", "") => Operation::List,
-        ("PUT", name, "") if !name.is_empty() => Operation::Create,
-        ("DELETE", name, "") if !name.is_empty() => Operation::Delete,
-        _ => return None,
-    };
     let params = query(request.uri().query().unwrap_or_default());
-    if op != Operation::List && params.iter().any(|(key, _)| rules::subresource(key)) {
-        return None;
-    }
+    let target = if !name.is_empty() && !key.is_empty() {
+        if params.iter().any(|(k, _)| rules::multipart(k))
+            || request.method() == "PUT" && !value(headers, "x-amz-copy-source").is_empty()
+        {
+            return None;
+        }
+        Target::Object(key)
+    } else if !name.is_empty()
+        && params
+            .iter()
+            .any(|(k, _)| k == "versions" || k == "versioning")
+    {
+        Target::Versioning(params.iter().any(|(k, _)| k == "versions"))
+    } else {
+        let op = match (request.method().as_str(), name, key) {
+            ("GET", "", "") => Operation::List,
+            ("PUT", name, "") if !name.is_empty() => Operation::Create,
+            ("DELETE", name, "") if !name.is_empty() => Operation::Delete,
+            _ => return None,
+        };
+        if op != Operation::List && params.iter().any(|(key, _)| rules::subresource(key)) {
+            return None;
+        }
+        Target::Bucket(op)
+    };
     let mut call = Call {
-        op,
+        target,
+        extra: HeaderMap::new(),
+        utf8: percent_decode_str(request.uri().path())
+            .decode_utf8()
+            .is_ok(),
         name,
         principal,
         request,
@@ -194,6 +297,7 @@ pub fn handle(
         Err(_) => xml::error(internal(), &path, ""),
     };
     let headers = reply.headers_mut();
+    headers.extend(call.extra);
     if let Ok(id) = id {
         headers.insert("x-amz-request-id", HeaderValue::from_str(&id).unwrap());
     }

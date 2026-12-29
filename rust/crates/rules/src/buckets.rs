@@ -1,5 +1,9 @@
 //! S3 bucket decisions. The adapter supplies decoded request fields and
 //! reads the relevant rows under a single write transaction.
+pub mod attributes;
+pub mod objects;
+pub mod versioning;
+pub mod versions;
 use crate::{aws::REGIONS, policy::Decision, store};
 use alloc::{borrow::Cow, collections::BTreeMap, format, string::String, vec::Vec};
 use core::net::Ipv4Addr;
@@ -78,7 +82,7 @@ pub fn empty(occupied: bool) -> Result<(), Failure> {
 
 pub use crate::aws::MAX_QUERY_FIELDS;
 
-fn multipart(name: &str) -> bool {
+pub fn multipart(name: &str) -> bool {
     matches!(
         name,
         "uploads"
@@ -120,6 +124,13 @@ pub struct Preflight<'a> {
 /// These rejections precede IAM evaluation, so they carry no IAM decision.
 pub fn preflight(
     op: Operation,
+    params: &[(String, String)],
+    input: &Preflight<'_>,
+) -> Result<Vec<String>, Failure> {
+    common(op == Operation::Delete, params, input)
+}
+pub fn common(
+    deleting: bool,
     params: &[(String, String)],
     input: &Preflight<'_>,
 ) -> Result<Vec<String>, Failure> {
@@ -169,7 +180,7 @@ pub fn preflight(
             "Streaming signatures are not supported. Use a buffered body and optional checksums.",
         ));
     }
-    if op == Operation::Delete && (input.if_match || input.if_none_match) {
+    if deleting && (input.if_match || input.if_none_match) {
         return Err(Failure::unsupported("Conditional DELETE is unsupported."));
     }
     Ok(keys)
@@ -178,6 +189,14 @@ pub fn preflight(
 /// After IAM, check named options in Go's fixed order before considering
 /// other x-amz headers. Each lower-case name carries its first value.
 pub fn options(headers: &[(&str, &[u8])], keys: &[String]) -> Result<(), Failure> {
+    request_options(headers, keys, "", false)
+}
+pub fn request_options(
+    headers: &[(&str, &[u8])],
+    keys: &[String],
+    object_method: &str,
+    class_ok: bool,
+) -> Result<(), Failure> {
     for name in [
         "x-amz-expected-bucket-owner",
         "x-amz-request-payer",
@@ -195,7 +214,15 @@ pub fn options(headers: &[(&str, &[u8])], keys: &[String]) -> Result<(), Failure
     }
     let multipart = keys.iter().any(|key| multipart(key));
     for &(name, _) in headers {
+        if object_method == "PUT" && name.starts_with("x-amz-meta-")
+            || matches!(object_method, "GET" | "HEAD") && name == "x-amz-checksum-mode"
+        {
+            continue;
+        }
         if name == "x-amz-storage-class" {
+            if object_method == "PUT" && class_ok && keys.iter().all(|key| key == "x-id") {
+                continue;
+            }
             return Err(Failure::unsupported(
                 "Unsupported option: x-amz-storage-class",
             ));

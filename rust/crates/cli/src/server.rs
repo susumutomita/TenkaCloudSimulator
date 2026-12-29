@@ -107,6 +107,8 @@ async fn dispatch(
             } else {
                 (48 << 10) + 1
             }
+        } else if parts.method == hyper::Method::PUT {
+            tenka_sim_rules::store::MAX_OBJECT_BYTES + 1
         } else {
             4097
         }
