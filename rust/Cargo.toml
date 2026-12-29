@@ -64,3 +64,21 @@ opt-level = 1
 [profile.release.package.cranelift-codegen]
 opt-level = 0
 codegen-units = 128
+
+# Split the rest of the Wasmtime compilation pipeline into smaller units.
+# Keep the same guest compiler, runtime checks, and optimization strategy.
+[profile.release.package.wasmtime]
+opt-level = 0
+codegen-units = 128
+
+[profile.release.package.wasmtime-internal-cranelift]
+opt-level = 0
+codegen-units = 128
+
+[profile.release.package.wasmtime-environ]
+opt-level = 0
+codegen-units = 128
+
+[profile.release.package.wasmparser]
+opt-level = 0
+codegen-units = 128
