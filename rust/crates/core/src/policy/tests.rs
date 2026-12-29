@@ -107,7 +107,7 @@ fn permissions_boundary_limits_grants_and_survives_action_projection() {
 
 #[test]
 fn snapshots_limits_and_storage_failures_are_independent() {
-    let mut db = crate::schema::unbound_memory(&Default::default()).unwrap();
+    let mut db = crate::schema::unbound_memory().unwrap();
     let mut ids = Identities::new(&mut db);
     let allow = policy(ALL);
     assert!(ids.set(ADMINISTRATOR, &allow).is_err());

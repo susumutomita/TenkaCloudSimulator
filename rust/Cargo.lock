@@ -1295,6 +1295,13 @@ dependencies = [
 [[package]]
 name = "tenka-sim-aws"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tenka-sim-core",
+ "time",
+]
 
 [[package]]
 name = "tenka-sim-aws-catalog"
@@ -1314,6 +1321,10 @@ dependencies = [
 [[package]]
 name = "tenka-sim-azure"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-browser"
@@ -1384,6 +1395,10 @@ version = "0.1.0"
 [[package]]
 name = "tenka-sim-gcp"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-guest"
@@ -1396,6 +1411,10 @@ version = "0.1.0"
 [[package]]
 name = "tenka-sim-partners"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-python"
@@ -1415,6 +1434,10 @@ dependencies = [
 [[package]]
 name = "tenka-sim-sakura"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-core",
+]
 
 [[package]]
 name = "tenka-sim-web"
@@ -1451,9 +1474,11 @@ dependencies = [
  "getrandom",
  "http",
  "percent-encoding",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tenka-sim-aws",
  "tenka-sim-aws-catalog",
  "tenka-sim-azure",
