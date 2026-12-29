@@ -65,3 +65,23 @@ pub(super) fn verify(
     );
     Ok(cases)
 }
+
+/// Several S3 operations share an HTTP method and path. Check the observed
+/// selectors against the pinned SDK's operation names before counting them.
+pub(super) fn verify_s3(labels: &Path, plans: &[Plan]) -> Result<()> {
+    let labels: Vec<(String, u16)> = serde_json::from_reader(File::open(labels)?)?;
+    let mut labels = labels.into_iter();
+    for exchange in plans.iter().flat_map(|p| &p.exchanges) {
+        let name = request::operation(exchange)?;
+        if name == "simulator:Health" {
+            continue;
+        }
+        let (operation, status) = labels.next().context("unexpected S3 request")?;
+        ensure!(
+            operation == name && exchange.status == status,
+            "S3 transcript disagrees with SDK for {name}"
+        );
+    }
+    ensure!(labels.next().is_none(), "unrecorded S3 SDK calls");
+    Ok(())
+}

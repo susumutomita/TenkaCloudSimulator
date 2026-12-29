@@ -463,6 +463,25 @@ pub(crate) fn compare(
         }
         fixtures.push((suite, args));
     }
+    let s3_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-02") {
+        ensure!(services == ["s3"], "unexpected S2-02 service selection");
+        // The standard SDK predates the two default-storage-class operations.
+        // Only this additional fixture uses the repository's separate SDK pin.
+        let python = std::env::var_os("TENKA_S3_SDK_PYTHON").context(
+            "S2-02 requires TENKA_S3_SDK_PYTHON from test/e2e/requirements-s3-default-storage-class.txt",
+        )?;
+        fixtures.push((
+            "s3_lifecycle",
+            vec![
+                python,
+                "-I".into(),
+                "-c".into(),
+                include_str!("s3_lifecycle.py").into(),
+                s3_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     let labels = tempfile::NamedTempFile::new()?;
     if !modeled.is_empty() {
         fixtures.push((models::SUITE, models::command(&modeled, labels.path())));
@@ -505,6 +524,9 @@ pub(crate) fn compare(
         ensure!(output.success(), "recording {suite} failed ({output})");
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
+        } else if suite == "s3_lifecycle" {
+            models::verify_s3(s3_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
         } else if suite == "list_cases" {
             request::register_lists(routes.path(), &lists)?;
             BTreeMap::new()

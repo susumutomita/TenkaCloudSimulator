@@ -83,6 +83,7 @@ pub(super) struct Check<'a> {
     pub report: Report,
     pub fault: bool,
     ids: Pairs,
+    initiated: Pairs,
     masks: Pairs,
     tokens: Pairs,
     clock: Timeline,
@@ -95,6 +96,12 @@ static MARK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\[redacted:[a-f0-9]{64}\]$").unwrap());
 static XML: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<(Id|Marker|RequestId|CreateDate|SubmittedAt|LastModified|VersionId|RoleId|InstanceProfileId)>([^<]*)<").unwrap()
+});
+
+static MULTIPART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<(RequestId|LastModified|UploadId|Initiated)>([^<]*)<").unwrap());
+static INITIATED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z$").unwrap()
 });
 
 pub(super) fn date(value: &str) -> Result<f64> {
@@ -120,6 +127,7 @@ impl<'a> Check<'a> {
             report: Report::default(),
             fault: false,
             ids: Pairs::default(),
+            initiated: Pairs::default(),
             masks: Pairs::default(),
             tokens: Pairs::default(),
             clock: Timeline::default(),
@@ -197,6 +205,25 @@ impl<'a> Check<'a> {
     }
 
     pub fn string(&mut self, path: &str, key: &str, x: &str, y: &str) -> Result<()> {
+        if key == "UploadId" && path.starts_with("s3:CreateMultipartUpload ") {
+            self.id(
+                path,
+                x,
+                y,
+                HEX.is_match(x) && HEX.is_match(y) && !self.ids.forward.contains_key(x),
+            );
+            return Ok(());
+        }
+        if (key == "Initiated" && path.starts_with("s3:ListMultipartUploads "))
+            || (key == "initiated" && path.contains("/sqlite/aws_s3_uploads/"))
+        {
+            if !INITIATED.is_match(x) || !INITIATED.is_match(y) || !self.initiated.link(x, y) {
+                self.diff(path);
+            } else {
+                self.time(path, date(x)?, date(y)?);
+            }
+            return Ok(());
+        }
         if let Some(existing) = self.ids.forward.get(x) {
             if existing != y {
                 self.diff(path)
@@ -418,10 +445,18 @@ impl<'a> Check<'a> {
     }
 
     fn xml(&mut self, path: &str, x: &str, y: &str) -> Result<()> {
-        if XML.replace_all(x, "<$1><") != XML.replace_all(y, "<$1><") {
+        let fields = if path.starts_with("s3:CreateMultipartUpload ")
+            || path.starts_with("s3:ListMultipartUploads ")
+            || path.starts_with("s3:ListParts ")
+        {
+            &*MULTIPART
+        } else {
+            &*XML
+        };
+        if fields.replace_all(x, "<$1><") != fields.replace_all(y, "<$1><") {
             self.diff(path);
         }
-        for (a, b) in XML.captures_iter(x).zip(XML.captures_iter(y)) {
+        for (a, b) in fields.captures_iter(x).zip(fields.captures_iter(y)) {
             self.string(&format!("{path}/{}", &a[1]), &a[1], &a[2], &b[2])?;
         }
         Ok(())
