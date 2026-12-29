@@ -129,7 +129,7 @@ func (s *StackStore) stackTemplateSource(ctx context.Context, form url.Values) (
 
 func supportedStackResourceType(kind string) bool {
 	switch kind {
-	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", stackManagedPolicy, stackLogGroup, "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
+	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", stackManagedPolicy, stackLogGroup, stackRepository, "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
 		return true
 	default:
 		return stackAPIKind(kind) || stackELBKind(kind) || stackRDSKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)

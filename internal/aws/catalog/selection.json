@@ -1761,9 +1761,14 @@
     "UpdateSecurityGroupRuleDescriptionsIngress"
   ],
   "ecr": [
+    "BatchDeleteImage",
+    "BatchGetImage",
     "CreateRepository",
     "DeleteRepository",
+    "DescribeImages",
     "DescribeRepositories",
+    "GetAuthorizationToken",
+    "ListImages",
     "ListTagsForResource",
     "PutImageScanningConfiguration",
     "PutImageTagMutability",
