@@ -1241,6 +1241,11 @@ version = "0.1.0"
 [[package]]
 name = "tenka-sim-core"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "tenka-sim-entra"
@@ -1317,6 +1322,10 @@ dependencies = [
  "tenka-sim-wire",
  "tenka-sim-workload",
 ]
+
+[[package]]
+name = "tenkacloud-simulator"
+version = "0.1.0"
 
 [[package]]
 name = "termcolor"

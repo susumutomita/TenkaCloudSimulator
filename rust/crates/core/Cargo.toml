@@ -16,3 +16,12 @@ azure = []
 entra = []
 sakura = []
 partners = []
+
+[dependencies]
+rusqlite.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
