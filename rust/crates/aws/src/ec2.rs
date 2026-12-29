@@ -3,6 +3,8 @@ mod acl;
 pub(crate) mod gateway;
 mod input;
 mod instances;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod lease;
 mod preflight;
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("ec2/capabilities.json")).expect("EC2 capabilities")

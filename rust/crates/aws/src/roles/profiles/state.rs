@@ -16,6 +16,16 @@ pub(in crate::roles) fn native(role: &Role) -> Result<()> {
 }
 
 pub(in crate::roles) fn read(tx: &Transaction<'_>, name: &str) -> Result<Option<Profile>> {
+    read_with_errors(tx, name)
+}
+
+pub(in crate::roles) fn read_with_errors<E>(
+    tx: &Transaction<'_>,
+    name: &str,
+) -> std::result::Result<Option<Profile>, E>
+where
+    E: From<rusqlite::Error> + From<crate::roles::Error>,
+{
     let Some((name, id, created, deleted)) = tx
         .query_row(
             "SELECT name, profile_id, created, deleted FROM aws_iam_instance_profiles WHERE name=?",

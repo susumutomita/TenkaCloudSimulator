@@ -46,3 +46,10 @@ tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, fea
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
+tenka-sim-guest = { version = "0.1.0", path = "../guest" }
+tokio = {version="1",features=["time"]}
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]
+tokio = {version="1",features=["rt","macros"]}

@@ -22699,3 +22699,23 @@ for _scope in (
             'rust/crates/guest/src/qga/readiness.rs',
             'rust/crates/guest/src/qga/readiness/tests.rs',
         })
+
+# SQLite guest lease generations and IAM profile identity
+for _scope in (
+    'CanonicalVMComposition',
+    'DurableGuestLease',
+    'EC2GuestAttachmentLifecycle',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/lease.rs',
+            'rust/crates/aws/src/ec2/lease/attachment.rs',
+            'rust/crates/aws/src/ec2/lease/database.rs',
+            'rust/crates/aws/src/ec2/lease/error.rs',
+            'rust/crates/aws/src/ec2/lease/tests.rs',
+            'rust/crates/aws/src/roles.rs',
+            'rust/crates/aws/src/roles/profiles/state.rs',
+        })
