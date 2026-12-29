@@ -33,22 +33,19 @@ fn private_file(
             create.write(true).create_new(true);
             #[cfg(unix)]
             create.mode(0o600);
-            match create.open(path) {
-                Ok(mut file) => {
-                    if let Err(err) = file.write_all(&data).and_then(|()| file.sync_all()) {
-                        drop(file);
-                        // cmd/simulator/local_sdk.go removes incomplete SSM
-                        // keys. The Go operator-token path leaves the file.
-                        if remove_failed_write && let Err(cleanup) = std::fs::remove_file(path) {
-                            return Err(Error::new(err.kind(), format!("{err}\n{cleanup}")));
-                        }
-                        return Err(err);
-                    }
-                    return Ok(data);
+            // Both Go callers propagate O_EXCL failures. A file that
+            // appeared during generation belongs to the other creator.
+            let mut file = create.open(path)?;
+            if let Err(err) = file.write_all(&data).and_then(|()| file.sync_all()) {
+                drop(file);
+                // cmd/simulator/local_sdk.go removes incomplete SSM
+                // keys. The Go operator-token path leaves the file.
+                if remove_failed_write && let Err(cleanup) = std::fs::remove_file(path) {
+                    return Err(Error::new(err.kind(), format!("{err}\n{cleanup}")));
                 }
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
+                return Err(err);
             }
+            return Ok(data);
         }
         Err(e) => return Err(e),
         Ok(meta) if !meta.is_file() => return Err(invalid(message)),
@@ -168,6 +165,21 @@ mod tests {
         fn log(&self, _: &str) {
             unreachable!()
         }
+    }
+
+    #[test]
+    fn concurrent_creation_does_not_adopt_or_overwrite_the_winner() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("operator");
+        let error = private_file(&path, 0..=512, "invalid", false, || {
+            // This callback runs between the metadata check and create_new.
+            operator_token(&path, &Fixture(Some(1)))?;
+            Ok(vec![2; 64])
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists);
+        assert_eq!(operator_token(&path, &Fixture(None))?, "01".repeat(32));
+        Ok(())
     }
 
     #[test]
