@@ -3,17 +3,36 @@ use Decision::{Allowed, BoundaryDeny, ExplicitDeny, ImplicitDeny};
 
 const USER: &str = "aws:userid";
 
+// Go uses strings.EqualFold for context and variable lookup. Unicode simple
+// folding equates σ and ς, but never expands ß to two characters.
+pub(super) fn equal_fold(a: &str, b: &str) -> bool {
+    fn fold(c: char) -> u32 {
+        unicode_case_mapping::case_folded(c).map_or(c as u32, |v| v.get())
+    }
+    a.chars().map(fold).eq(b.chars().map(fold))
+}
+
+// strings.ToLower maps one rune at a time. The first scalar of the Unicode
+// lowercase mapping also gives the simple lowercase of dotted capital I.
+pub(super) fn lower(text: &str) -> String {
+    text.chars()
+        .map(|c| match unicode_case_mapping::to_lowercase(c)[0] {
+            0 => c,
+            code => char::from_u32(code).unwrap_or(c),
+        })
+        .collect()
+}
+
 struct Context<'a> {
     values: Option<&'a PolicyContext>,
     absent: Option<&'a [&'a str]>,
 }
 impl Context<'_> {
     fn value(&self, key: &str) -> Option<&str> {
-        let key = key.to_lowercase();
         let mut entries = self
             .values?
             .iter()
-            .filter(|(name, _)| name.to_lowercase() == key);
+            .filter(|(name, _)| equal_fold(name, key));
         let (_, value) = entries.next()?;
         (entries.next().is_none() && value.len() <= 4096 && !value.contains('\0')).then_some(value)
     }
@@ -23,9 +42,12 @@ impl Context<'_> {
         };
         self.value(key).is_some()
             || absent.iter().any(|name| {
-                let key = key.to_lowercase();
-                let name = name.to_lowercase();
-                name == key || (name.ends_with('/') && key.starts_with(&name))
+                equal_fold(name, key)
+                    || (name.ends_with('/')
+                        && key.len() > name.len()
+                        && key
+                            .get(..name.len())
+                            .is_some_and(|prefix| equal_fold(name, prefix)))
             })
     }
 }
@@ -53,7 +75,7 @@ fn matches(pattern: &str, value: &str, user: Option<&str>, glob: bool) -> bool {
             let Some((variable, rest)) = pattern.split_once('}') else {
                 return false;
             };
-            if !variable.eq_ignore_ascii_case("${aws:userid") {
+            if !equal_fold(variable, "${aws:userid") {
                 return false;
             }
             let Some(user) = user.filter(|id| !id.is_empty()) else {
@@ -114,7 +136,7 @@ impl Statement {
     fn action_matches(&self, action: &str) -> bool {
         self.action
             .iter()
-            .any(|p| matches(&p.to_lowercase(), action, None, true))
+            .any(|p| matches(&lower(p), action, None, true))
     }
 
     fn resource_matches(&self, resource: &str, ctx: &Context) -> Fit {
@@ -235,7 +257,7 @@ impl Policy {
     }
 
     fn decide(&self, action: &str, resource: &str, context: Context) -> Decision {
-        let action = action.to_lowercase();
+        let action = lower(action);
         let result = decide(
             self.statement.as_deref().unwrap_or_default(),
             &action,
@@ -258,7 +280,7 @@ impl Policy {
     /// Restrict repeated checks to one action, retaining an empty boundary.
     pub fn about(&self, action: &str) -> Self {
         let mut projected = self.clone();
-        let lower = action.to_lowercase();
+        let lower = lower(action);
         for list in [&mut projected.statement, &mut projected.boundary]
             .into_iter()
             .flatten()

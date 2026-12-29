@@ -134,3 +134,37 @@ fn snapshots_limits_and_storage_failures_are_independent() {
     db.execute_batch("DROP TABLE identity_policies").unwrap();
     assert!(Identities::new(&mut db).snapshot("reader").is_err());
 }
+
+#[test]
+fn context_and_variable_names_use_simple_case_folding() {
+    let allow = r#"{"Effect":"Allow","Action":"*","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Σ":"yes"}}}"#;
+    let p = policy(allow);
+    let mut values = PolicyContext::from([("aws:ResourceTag/ς".into(), "yes".into())]);
+    assert_eq!(p.evaluate_known("get", "r", &values, &[]), Allowed);
+    values.insert("aws:ResourceTag/σ".into(), "yes".into());
+    assert_eq!(
+        p.evaluate_with_context("get", "r", Some(&values)),
+        ImplicitDeny
+    );
+
+    let deny = allow.replace("Allow", "Deny");
+    let p = policy(&format!("[{ALL},{deny}]"));
+    assert_eq!(
+        p.evaluate_known("get", "r", &PolicyContext::new(), &["aws:ResourceTag/ς"]),
+        Allowed
+    );
+
+    let p = policy(r#"{"Effect":"Allow","Action":"*","Resource":"user/${awſ:userid}"}"#);
+    let ctx = PolicyContext::from([("aws:userid".into(), "reader".into())]);
+    assert_eq!(
+        p.evaluate_with_context("get", "user/reader", Some(&ctx)),
+        Allowed
+    );
+}
+
+#[test]
+fn action_case_mapping_is_lowercase_per_rune() {
+    let p = policy(r#"{"Effect":"Allow","Action":"AΣ","Resource":"*"}"#);
+    assert_eq!(p.evaluate("aσ", "r"), Allowed);
+    assert_eq!(p.evaluate("aς", "r"), ImplicitDeny);
+}

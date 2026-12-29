@@ -1,3 +1,4 @@
+use super::evaluate::{equal_fold, lower};
 use super::{BTreeMap, Conditions, Error, Policy, Result, Statement, fmt};
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use std::collections::BTreeSet;
@@ -45,7 +46,7 @@ impl<'de> Visitor<'de> for Read {
         let mut fields = Fields::new();
         let mut seen = BTreeSet::new();
         while let Some(name) = map.next_key::<String>()? {
-            if !seen.insert(name.to_lowercase()) {
+            if !seen.insert(lower(&name)) {
                 return Err(de::Error::custom("duplicate policy field"));
             }
             fields.insert(name, map.next_value_seed(Read(self.0 + 1))?);
@@ -91,7 +92,7 @@ fn resource_variables_supported(mut pattern: &str) -> bool {
         let Some((name, rest)) = suffix.split_once('}') else {
             return false;
         };
-        if !name.eq_ignore_ascii_case("aws:userid") {
+        if !equal_fold(name, "aws:userid") {
             return false;
         }
         pattern = rest;
@@ -100,13 +101,10 @@ fn resource_variables_supported(mut pattern: &str) -> bool {
 }
 
 fn variable_supported(pattern: &str) -> bool {
-    !pattern
-        .to_lowercase()
-        .replace("${aws:userid}", "")
-        .contains("${")
+    !lower(pattern).replace("${aws:userid}", "").contains("${")
 }
 fn supported(key: &str) -> bool {
-    let key = key.to_lowercase();
+    let key = lower(key);
     matches!(
         key.as_str(),
         "aws:userid" | "iam:passedtoservice" | "iam:permissionsboundary" | "iam:policyarn"
