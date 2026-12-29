@@ -6,6 +6,7 @@ import unittest
 
 from jsonschema import ValidationError
 from route53_openapi import validate_route53
+from test_sakura_openapi import project_before_function_urls
 from autoscaling_plans_openapi import validate_autoscaling_plans
 from openapi_json10 import (DYNAMODB_OPERATIONS, MEDIA, request_schema,
                             validate_json10_examples, validate_json10_response, validator)
@@ -172,6 +173,15 @@ class SharedJSON10Schemas(unittest.TestCase):
     def test_json11_templates_remain_admitted_by_shared_schema(self):
         media = self.spec['paths']['/']['post']['requestBody']['content']['application/x-amz-json-1.1']
         shared = validator(self.spec, media['schema'])
+        self.assertEqual(len(media['examples']), 50)
+        for example in media['examples'].values():
+            shared.validate(example['value'])
+
+        # Verify the retention additions before rechecking all 48 inherited examples.
+        preceding = copy.deepcopy(self.spec)
+        project_before_function_urls(preceding)
+        media = preceding['paths']['/']['post']['requestBody']['content']['application/x-amz-json-1.1']
+        shared = validator(preceding, media['schema'])
         self.assertEqual(set(media['examples']), {
             'SSMGetParameter', 'SSMDeleteParameters', 'KMSCreateKey', 'KMSDescribeKey', 'KMSListKeys',
             'KMSEnableKey', 'KMSDisableKey', 'KMSGetKeyPolicy', 'KMSEncrypt', 'KMSDecrypt',
