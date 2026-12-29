@@ -658,6 +658,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs",
         "rust/crates/aws/build.rs",
@@ -790,6 +791,7 @@
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs"
       ],
@@ -856,6 +858,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs"
       ],
@@ -8286,6 +8289,7 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs"
         "rust/crates/rules/src/sdk/s3/target.rs"
       ],
       "mutants": [
@@ -9077,6 +9081,7 @@
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs"
       ],
@@ -18632,6 +18637,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs"
       ],
@@ -19066,6 +19072,7 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/aws/src/ssm.rs",
         "rust/crates/aws/src/ssm/state.rs",
@@ -62379,6 +62386,7 @@
         "rust/crates/aws/src/sdk/s3/tests.rs",
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/aws/build.rs",
         "rust/crates/aws/build/capabilities.rs",
@@ -63333,6 +63341,7 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/chunks.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
         "rust/crates/simulator/src/access.rs"
       ],

@@ -1,4 +1,4 @@
-//! Verify an unmodified native S3 request received over local HTTP. Never
+//! Verify an unmodified native S3 request received over the local listener. Never
 //! infer TLS, trusted instance routing or delegation from caller headers.
 use super::{Authority, Host, Input, Verified, digest_text, field, verify_mac};
 use http::HeaderMap;
@@ -44,26 +44,35 @@ fn query(input: &str) -> Result<Query, Error> {
     Ok(values)
 }
 
+const TRAILER: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
+fn secure(r: &Input) -> bool {
+    r.extensions().get::<rules::LocalTls>().is_some() && r.uri().scheme_str() == Some("https")
+}
+fn trailer(r: &Input) -> bool {
+    secure(r) && r.method() == "PUT" && field(r, "x-amz-content-sha256") == Some(TRAILER)
+}
+
 fn canonical_query(r: &Input) -> Result<String, Error> {
     let uri = r.uri();
     let headers = r.headers();
-    if uri.scheme().is_some()
-        || uri.authority().is_some()
+    if !secure(r) && (uri.scheme().is_some() || uri.authority().is_some())
         || uri.query() == Some("")
-        || headers.contains_key("transfer-encoding")
+        || !trailer(r) && headers.contains_key("transfer-encoding")
         || headers.contains_key("trailer")
         || headers
             .keys()
             .any(|k| k.as_str().starts_with("x-simulator-"))
         || headers.get("x-amz-target").is_some_and(|v| !v.is_empty())
-        || headers
-            .get("x-amz-content-sha256")
-            .is_some_and(|v| v.as_bytes().starts_with(b"STREAMING-"))
-        || headers.get_all("content-encoding").iter().any(|v| {
-            v.as_bytes()
-                .split(|&b| b == b',')
-                .any(|c| c.trim_ascii().eq_ignore_ascii_case(b"aws-chunked"))
-        })
+        || !trailer(r)
+            && headers
+                .get("x-amz-content-sha256")
+                .is_some_and(|v| v.as_bytes().starts_with(b"STREAMING-"))
+        || !trailer(r)
+            && headers.get_all("content-encoding").iter().any(|v| {
+                v.as_bytes()
+                    .split(|&b| b == b',')
+                    .any(|c| c.trim_ascii().eq_ignore_ascii_case(b"aws-chunked"))
+            })
     {
         return Err(Error::Unrouted);
     }
@@ -207,8 +216,13 @@ impl Authority {
         {
             return Err(Error::Signature);
         }
-        let payload = digest_text(r.body());
+
         let supplied = field(r, "x-amz-content-sha256").ok_or(Error::Signature)?;
+        let payload = match supplied {
+            TRAILER if trailer(r) => TRAILER.to_owned(),
+            "UNSIGNED-PAYLOAD" if secure(r) => supplied.to_owned(),
+            _ => digest_text(r.body()),
+        };
         if !supplied.is_empty() && supplied != payload {
             return Err(Error::Signature);
         }
@@ -231,5 +245,61 @@ impl Verified {
     pub fn check_s3_time(&self, now: i64) -> Result<(), Error> {
         let signed = self.s3_signed_millis.ok_or(Error::Signature)?;
         rules::lifetime(signed, now, self.role().map(|s| s.expires()))
+    }
+}
+
+impl Verified {
+    /// Apply the SDK framing only after the signature check. Preserve any
+    /// object encoding that preceded the aws-chunked wrapper.
+    pub fn finish_s3(&self, r: &mut Input) -> Result<(), Error> {
+        if self.service() != Service::S3 || !trailer(r) {
+            return Ok(());
+        }
+        let name = field(r, "x-amz-trailer")
+            .ok_or(Error::Chunks)?
+            .to_ascii_lowercase();
+        let key = http::HeaderName::from_bytes(name.as_bytes()).map_err(|_| Error::Chunks)?;
+        if r.headers().get(&key).is_some_and(|v| !v.is_empty()) {
+            return Err(Error::Chunks);
+        }
+        let length = field(r, "x-amz-decoded-content-length")
+            .and_then(|v| v.parse().ok())
+            .ok_or(Error::Chunks)?;
+        let (content, sum) = rules::chunks::decode(r.body(), length, &name)?;
+        let value = http::HeaderValue::from_bytes(sum).map_err(|_| Error::Chunks)?;
+        let mut codings = Vec::new();
+        for raw in r.headers().get_all("content-encoding") {
+            for item in raw
+                .to_str()
+                .map_err(|_| Error::Chunks)?
+                .split(',')
+                .map(str::trim)
+            {
+                if !item.is_empty() && !item.eq_ignore_ascii_case("aws-chunked") {
+                    codings.push(item)
+                }
+            }
+        }
+        let coding = codings.join(",");
+        let h = r.headers_mut();
+        for k in [
+            "x-amz-trailer",
+            "x-amz-decoded-content-length",
+            "x-amz-content-sha256",
+            "content-encoding",
+            "transfer-encoding",
+        ] {
+            h.remove(k);
+        }
+        if !coding.is_empty() {
+            h.insert(
+                "content-encoding",
+                coding.parse().map_err(|_| Error::Chunks)?,
+            );
+        }
+        h.insert(key, value);
+        h.insert("content-length", length.into());
+        *r.body_mut() = content;
+        Ok(())
     }
 }
