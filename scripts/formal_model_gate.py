@@ -17349,3 +17349,16 @@ REQUIRED_SOURCE_SCOPES['SakuraObjectStorageConsole'] = {
     'tools/console/src/sakura-object-storage.mjs',
     'tools/console/test/sakura-object-storage.test.mjs',
 }
+
+# Keep the Rust entry points under the same exact pins as their Go counterparts.
+# Derive this from the reviewed pins, independently of the registry under test.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'internal/core/store.go' in _scope:
+        _scope.update({'rust/crates/core/build.rs', 'rust/crates/core/src/schema.rs'})
+    if 'cmd/simulator/main.go' in _scope:
+        _scope.update({
+            'rust/crates/cli/generate.py',
+            'rust/crates/cli/src/declarations.rs',
+            'rust/crates/cli/src/lib.rs',
+            'rust/crates/cli/src/main.rs',
+        })

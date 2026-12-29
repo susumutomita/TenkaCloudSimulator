@@ -566,7 +566,9 @@
       "source_scope": [
         "internal/core/store.go",
         "internal/core/policy.go",
-        "internal/aws/s3.go"
+        "internal/aws/s3.go",
+        "rust/crates/core/build.rs",
+        "rust/crates/core/src/schema.rs"
       ],
       "mutants": [
         {
@@ -813,7 +815,11 @@
         "cmd/simulator/umask_unix.go",
         "cmd/simulator/umask_other.go",
         "cmd/simulator/umask_unix_test.go",
-        "test/start/check_start.py"
+        "test/start/check_start.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -1579,7 +1585,11 @@
         "internal/server/cloud_storage.go",
         "internal/server/server.go",
         "cmd/simulator/main.go",
-        "cmd/simulator/cloud_owner_test.go"
+        "cmd/simulator/cloud_owner_test.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -4118,7 +4128,11 @@
         "cmd/simulator/sakura_flags.go",
         "cmd/simulator/main.go",
         "internal/server/server.go",
-        "internal/server/sakura_provider.go"
+        "internal/server/sakura_provider.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -17289,7 +17303,11 @@
         "cmd/simulator/battle_platform.go",
         "internal/server/sakura_provider.go",
         "rust/crates/guest/src/lib.rs",
-        "rust/crates/workload/src/lib.rs"
+        "rust/crates/workload/src/lib.rs",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18753,7 +18771,11 @@
         "internal/workload/probeclock/clock_other.go",
         "internal/workload/probeclock/http.go",
         "internal/workload/guesttcp/http_probe_command_v2.go",
-        "cmd/simulator/main.go"
+        "cmd/simulator/main.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -19487,7 +19509,11 @@
         "internal/server/claude_platform.go",
         "internal/server/sakura_provider.go",
         "internal/server/server.go",
-        "native/apple/main.swift"
+        "native/apple/main.swift",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -22926,7 +22952,11 @@
         "internal/aws/catalog/semantics.go",
         "internal/aws/rds_private_postgres_topology.go",
         "internal/server/sakura_provider.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -23231,7 +23261,11 @@
         "internal/server/rds_owned_operator_linux_amd64.go",
         "internal/server/rds_owned_operator_unsupported.go",
         "internal/server/sakura_provider.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -25145,7 +25179,11 @@
       "source_scope": [
         "cmd/simulator/main.go",
         "cmd/simulator/azure_entra_fixture.go",
-        "internal/azure/entra/verification_fixture.go"
+        "internal/azure/entra/verification_fixture.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -26195,7 +26233,11 @@
         "internal/aws/cognitoidp/pools.go",
         "internal/server/cognito_user_pools_capabilities.go",
         "internal/server/sakura_provider.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -29302,7 +29344,11 @@
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_route_tables_native.go",
         "internal/aws/ec2_route_tables_read.go",
-        "internal/aws/ec2_vpc.go"
+        "internal/aws/ec2_vpc.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -31729,7 +31775,11 @@
         "cmd/simulator/local_saml_interactive.go",
         "cmd/simulator/main.go",
         "internal/azure/entraidp/interactive.html",
-        "internal/azure/entraidp/interactive_view.go"
+        "internal/azure/entraidp/interactive_view.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -31975,7 +32025,11 @@
         "internal/azure/entraidp/interactive.go",
         "internal/azure/entraidp/saml.go",
         "internal/server/cognito_hosted.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -32328,7 +32382,9 @@
       "limits": "Initialized in-process memory stores only. Store identity denotes a unique retained memdb namespace; cryptographic name uniqueness, initialization/Close failures, exact SQLite schema/values/SQL/locking, goroutines, driver cancellation timing, actual PRAGMA values, external handles, file-backed/crash/process restart persistence and Go refinement are not proved. ConnectionPragmasApplied is a normalized configured witness, not validation of foreign_keys or busy_timeout. Native TestStoreConnectionTurnover separately verifies file/default/:memory: paths, provider/core committed data, cancellation, explicit ErrBadConn turnover, FK and timeout. TestMemoryStoreOwnsItsBackingUntilClose verifies same-name independent stores, read-only backing absence after Close, and fresh-store isolation.",
       "source_scope": [
         "internal/core/store.go",
-        "internal/core/store_connection_test.go"
+        "internal/core/store_connection_test.go",
+        "rust/crates/core/build.rs",
+        "rust/crates/core/src/schema.rs"
       ],
       "mutants": [
         {
@@ -45377,7 +45433,11 @@
         "internal/server/server.go",
         "tools/console/src/cost-explorer.jsx",
         "internal/aws/s3_tags.go",
-        "internal/aws/s3tags/tags.go"
+        "internal/aws/s3tags/tags.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -47009,7 +47069,11 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/ecr-tag-mutability.jsx",
         "tools/console/src/ecr-tag-mutability.mjs",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -47619,7 +47683,11 @@
         "internal/server/organizations_test.go",
         "internal/aws/organizations/transaction_test.go",
         "internal/aws/catalog/openapi.go",
-        "internal/aws/organizations/recovery_test.go"
+        "internal/aws/organizations/recovery_test.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -47786,7 +47854,11 @@
         "internal/aws/iam_roles.go",
         "internal/server/sakura_provider.go",
         "internal/server/server.go",
-        "tools/console/src/firehose-records.jsx"
+        "tools/console/src/firehose-records.jsx",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -49034,7 +49106,11 @@
         "tools/console/src/console-navigation.mjs",
         "internal/server/apidocs/gcp-license-manager-init.js",
         "internal/server/apidocs/gcp-license-manager/licensemanager.v1.json",
-        "test/e2e/gcp_license_manager.py"
+        "test/e2e/gcp_license_manager.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -55794,7 +55870,11 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "tools/console/test/savings-plans.test.mjs",
-        "internal/aws/catalog/protocol.go"
+        "internal/aws/catalog/protocol.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -58289,7 +58369,11 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/test/launch-wizard.test.mjs"
+        "tools/console/test/launch-wizard.test.mjs",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -58416,7 +58500,11 @@
         "tools/console/test/control-tower.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -58535,7 +58623,11 @@
         "tools/console/src/aws-navigation-coverage.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -58760,7 +58852,11 @@
         "tools/console/bundle-inputs.json",
         "tools/console/test/trusted-advisor.test.mjs",
         "formal/TrustedAdvisorAuthoredState.tla",
-        "formal/TrustedAdvisorAuthoredState.cfg"
+        "formal/TrustedAdvisorAuthoredState.cfg",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -59447,7 +59543,11 @@
         "tools/console/bundle-inputs.json",
         "tools/console/test/compute-optimizer.test.mjs",
         "formal/ComputeOptimizerEnrollment.tla",
-        "formal/ComputeOptimizerEnrollment.cfg"
+        "formal/ComputeOptimizerEnrollment.cfg",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -59878,7 +59978,11 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/test/artifact-documents.test.mjs"
+        "tools/console/test/artifact-documents.test.mjs",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -61084,7 +61188,11 @@
         "tools/codebuild-node/launch.py",
         "tools/codebuild-node/read.cjs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/hybrid/src/lib.rs"
+        "rust/crates/hybrid/src/lib.rs",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -61261,7 +61369,11 @@
         "test/e2e/check.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -61689,7 +61801,11 @@
         "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/templates.go",
         "internal/azure/entragraph/users.go",
-        "internal/azure/entragraph/users_test.go"
+        "internal/azure/entragraph/users_test.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -62459,7 +62575,11 @@
         "internal/aws/provision/distribution.go",
         "internal/aws/provision/distribution_test.go",
         "internal/aws/service_routes.go",
-        "internal/aws/service_routes_test.go"
+        "internal/aws/service_routes_test.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -66008,7 +66128,11 @@
         "tools/console/test/devops-guru.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -77264,7 +77388,11 @@
         "internal/aws/delegation_routes_test.go",
         "internal/aws/provision/template.go",
         "internal/aws/service_routes.go",
-        "internal/aws/signing_names.go"
+        "internal/aws/signing_names.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -77705,7 +77833,11 @@
         "internal/aws/routed_signin_test.go",
         "internal/aws/routed_signin_unix_test.go",
         "internal/aws/routed_stacks.go",
-        "internal/aws/service_routes.go"
+        "internal/aws/service_routes.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -77960,7 +78092,11 @@
         "internal/aws/stack_operations.go",
         "internal/aws/stand_in_role.go",
         "internal/aws/stand_in_role_test.go",
-        "tools/aws-public-layers/catalog.py"
+        "tools/aws-public-layers/catalog.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -78610,7 +78746,11 @@
         "test/e2e/catalog_fixtures/continuum.json",
         "test/e2e/aws_catalog_fixtures.py",
         "internal/aws/catalog/describe.go",
-        "tools/console/src/catalog.jsx"
+        "tools/console/src/catalog.jsx",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -79411,7 +79551,11 @@
         "tools/console/src/console-navigation.mjs",
         "internal/server/apidocs/gcp-telco-automation-init.js",
         "internal/server/apidocs/gcp-telco-automation/telcoautomation.v1.json",
-        "test/e2e/gcp_telco_automation.py"
+        "test/e2e/gcp_telco_automation.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -79668,7 +79812,11 @@
         "internal/server/apidocs/codecatalyst.html",
         "internal/server/apidocs/codecatalyst.json",
         "internal/server/apidocs/codecatalyst-init.js",
-        "test/e2e/codecatalyst.py"
+        "test/e2e/codecatalyst.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -79877,7 +80025,11 @@
         "internal/server/apidocs/repostspace-member.html",
         "internal/server/apidocs/repostspace-member.json",
         "internal/server/apidocs/repostspace-member-init.js",
-        "test/e2e/repostspace_member.py"
+        "test/e2e/repostspace_member.py",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -81747,7 +81899,11 @@
         "cmd/simulator/main.go",
         "internal/githubapp/forgejo.go",
         "internal/githubapp/grants.go",
-        "internal/githubapp/service.go"
+        "internal/githubapp/service.go",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
@@ -82252,7 +82408,11 @@
         "test/sdk/rosa/main.go",
         "tools/console/src/rosa.jsx",
         "tools/console/src/rosa.mjs",
-        "tools/console/test/rosa.test.mjs"
+        "tools/console/test/rosa.test.mjs",
+        "rust/crates/cli/generate.py",
+        "rust/crates/cli/src/declarations.rs",
+        "rust/crates/cli/src/lib.rs",
+        "rust/crates/cli/src/main.rs"
       ],
       "mutants": [
         {
