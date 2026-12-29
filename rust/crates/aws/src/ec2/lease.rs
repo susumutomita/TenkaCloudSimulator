@@ -26,7 +26,7 @@ pub(super) const ACCOUNT: &str = "000000000000";
 pub(super) const LIMIT: usize = 1024;
 pub type Database = Arc<Mutex<Connection>>;
 
-fn name(s: &str) -> bool {
+pub(super) fn name(s: &str) -> bool {
     (1..=256).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b":_./-".contains(&b))

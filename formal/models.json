@@ -12820,7 +12820,18 @@
         "rust/crates/aws/src/ec2/coordinator/capture.rs",
         "rust/crates/aws/src/ec2/coordinator/journal.rs",
         "rust/crates/aws/src/ec2/coordinator/tests.rs",
-        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs"
+        "rust/crates/aws/src/ec2/coordinator/tests/mock.rs",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/commands.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/commands/worker.rs",
+        "rust/crates/guest/src/battle/instance/sessions.rs",
+        "rust/crates/guest/src/battle/instance/sessions/channel.rs",
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -20237,7 +20248,17 @@
         "rust/crates/aws/src/ec2/network/actor.rs",
         "rust/crates/aws/src/ec2/network/database.rs",
         "rust/crates/aws/src/ec2/network/tests.rs",
-        "rust/crates/aws/src/ec2/network/topology.jsonl"
+        "rust/crates/aws/src/ec2/network/topology.jsonl",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/commands/worker.rs",
+        "rust/crates/guest/src/battle/instance/sessions.rs",
+        "rust/crates/guest/src/battle/instance/sessions/channel.rs",
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -21383,7 +21404,20 @@
         "internal/aws/ssm_commands_native_wire.go",
         "rust/crates/aws/src/ssm.rs",
         "rust/crates/rules/src/ssm.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/tests.rs",
+        "rust/crates/aws/src/ec2/lease.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/commands.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/commands/worker.rs",
+        "rust/crates/guest/src/battle/instance/sessions.rs",
+        "rust/crates/guest/src/battle/instance/sessions/channel.rs",
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -21689,7 +21723,20 @@
         "rust/crates/guest/src/vm/recover.rs",
         "rust/crates/guest/src/vm/recover/storage.rs",
         "rust/crates/guest/src/vm/recover/tests.rs",
-        "rust/crates/guest/src/vm/session.rs"
+        "rust/crates/guest/src/vm/session.rs",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/command_journal.rs",
+        "rust/crates/aws/src/ec2/command_journal/record.rs",
+        "rust/crates/aws/src/ec2/command_journal/tests.rs",
+        "rust/crates/aws/src/ec2/lease.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/commands.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/commands/worker.rs",
+        "rust/crates/guest/src/battle/instance/sessions.rs",
+        "rust/crates/guest/src/battle/instance/sessions/channel.rs",
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs"
       ],
       "mutants": [
         {

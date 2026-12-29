@@ -22786,3 +22786,27 @@ for _scope in (
             'rust/crates/aws/src/ec2/network/topology.jsonl',
             'rust/crates/aws/src/ec2/store.rs',
         })
+
+# Canonical EC2 commands and participant session adapters
+for _scope in (
+    'CanonicalVMComposition',
+    'DurableGuestLease',
+    'NativeCommandIssuer',
+    'ParticipantSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/command_journal.rs',
+            'rust/crates/aws/src/ec2/command_journal/record.rs',
+            'rust/crates/aws/src/ec2/command_journal/tests.rs',
+            'rust/crates/aws/src/ec2/lease.rs',
+            'rust/crates/guest/src/battle/instance.rs',
+            'rust/crates/guest/src/battle/instance/commands.rs',
+            'rust/crates/guest/src/battle/instance/commands/tests.rs',
+            'rust/crates/guest/src/battle/instance/commands/tests/mock.rs',
+            'rust/crates/guest/src/battle/instance/commands/worker.rs',
+            'rust/crates/guest/src/battle/instance/sessions.rs',
+            'rust/crates/guest/src/battle/instance/sessions/channel.rs',
+            'rust/crates/guest/src/battle/instance/sessions/tests.rs',
+        })

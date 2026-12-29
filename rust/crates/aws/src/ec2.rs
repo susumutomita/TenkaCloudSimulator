@@ -1,6 +1,8 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
 mod acl;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod command_journal;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod coordinator;
 pub(crate) mod gateway;
 mod input;
