@@ -100,7 +100,8 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                 .next()
                 .unwrap_or(""),
         ) {
-            ("GET", false, "") if path == "/" => "ListBuckets",
+            ("GET", false, "" | "max-buckets") if path == "/" => "ListBuckets",
+            ("PUT", false, "publicAccessBlock") => "PutPublicAccessBlock",
             ("GET", false, "versions") => "ListObjectVersions",
             ("PUT", false, "versioning") => "PutBucketVersioning",
             ("PUT", false, "") => "CreateBucket",

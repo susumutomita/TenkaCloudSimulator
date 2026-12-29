@@ -3,6 +3,7 @@
 mod check;
 mod fixture;
 mod iam;
+mod models;
 mod request;
 mod state;
 
@@ -183,6 +184,8 @@ struct Counts {
 #[derive(Default, Serialize)]
 struct Report {
     operations: BTreeMap<String, Counts>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    model_cases: BTreeMap<String, u16>,
     normalized: BTreeSet<String>,
     differences: Vec<String>,
     launches: usize,
@@ -415,13 +418,13 @@ pub(crate) fn compare(
     let right = right.canonicalize()?;
     let mut results = BTreeMap::new();
     let mut differences = 0;
+    let mut fixtures = Vec::new();
+    let mut seen = BTreeSet::new();
     for service in services {
-        let Some((_, suite)) = CASES.iter().find(|c| c.0 == service) else {
+        let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             bail!("no fixture for {service}")
         };
-        ensure!(!results.contains_key(suite), "duplicate fixture");
-        let scratch = TempDir::new()?;
-        let records = scratch.path().join("records");
+        ensure!(seen.insert(service), "duplicate fixture");
         let mut args = vec![
             OsString::from("python3"),
             format!("test/e2e/{suite}.py").into(),
@@ -429,6 +432,13 @@ pub(crate) fn compare(
         if service == "acm" {
             args.push("acm".into());
         }
+        fixtures.push((suite, args));
+    }
+    let labels = tempfile::NamedTempFile::new()?;
+    fixtures.push((models::SUITE, models::command(services, labels.path())));
+    for (suite, args) in fixtures {
+        let scratch = TempDir::new()?;
+        let records = scratch.path().join("records");
         let output = Command::new(std::env::current_exe()?)
             .arg("record")
             .arg("--binary")
@@ -441,14 +451,20 @@ pub(crate) fn compare(
             .stdout(Stdio::null())
             .status()?;
         ensure!(output.success(), "recording {suite} failed ({output})");
+        let cases = if suite == models::SUITE {
+            models::verify(services, labels.path(), &read(&records)?)?
+        } else {
+            BTreeMap::new()
+        };
         let mut trials = BTreeMap::new();
         for (label, binary, resume) in [
             ("right", &right, None),
             ("left_to_right", &left, Some(right.as_path())),
             ("right_to_left", &right, Some(left.as_path())),
         ] {
-            let report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
+            let mut report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
                 .with_context(|| format!("{suite}/{label}"))?;
+            report.model_cases = cases.clone();
             differences += report.differences.len();
             eprintln!(
                 "{suite}/{label}: {} requests, {} rows, {} differences",
