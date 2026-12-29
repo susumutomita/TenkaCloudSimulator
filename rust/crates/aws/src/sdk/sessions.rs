@@ -1,7 +1,9 @@
 //! Process-local role sessions. Only the response contains the raw secret.
 //! The session keeps a keyed MAC state and a digest of the random token.
 use super::{Authority, Hmac256, Verified};
-use crate::roles;
+mod role;
+#[cfg(test)]
+mod tests;
 use hmac::KeyInit;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -49,17 +51,21 @@ impl Session {
 
     pub fn checked_snapshot(&self, db: &Connection) -> Result<Snapshot, sdk::s3::Error> {
         use sdk::s3::Error;
-        let role = roles::get(db, &self.name).map_err(|e| {
-            if e.code == "NoSuchEntity" {
-                Error::Key
-            } else {
-                Error::State
-            }
-        })?;
-        if role.name != self.name || role.id != self.generation {
+        // Bind the ownership/generation and the current policy to one read,
+        // including callers outside a service transaction.
+        let read = db
+            .is_autocommit()
+            .then(|| db.unchecked_transaction())
+            .transpose()
+            .map_err(|_| Error::State)?;
+        if self.generation.is_empty() || role::generation(db, &self.name)? != self.generation {
             return Err(Error::Key);
         }
-        Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)
+        let snapshot = Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)?;
+        if let Some(tx) = read {
+            tx.commit().map_err(|_| Error::State)?;
+        }
+        Ok(snapshot)
     }
 }
 
@@ -110,7 +116,7 @@ impl Authority {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| DENIED)?;
-        let role = roles::get(&tx, input.role).map_err(|_| DENIED)?;
+        let role = role::resolve(&tx, input.role).map_err(|_| DENIED)?;
         if role.name != input.role {
             return Err(DENIED);
         }

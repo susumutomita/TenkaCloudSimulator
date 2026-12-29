@@ -22044,3 +22044,33 @@ for _sdk_regional in (
             'rust/crates/aws/src/sdk.rs',
             'rust/crates/rules/src/sdk.rs',
         })
+
+# Stack-owned STS identities.
+for _stack_session in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'ConsoleHandoff',
+    'DelegatedRoleRouting',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+    'NativeIAMOwnership',
+    'ObjectStore',
+    'ParticipantSessionLifecycle',
+    'S3MultipartState',
+    'S3Versions',
+    'STSSessionLifecycle',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _stack_session in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_stack_session].update({
+            'rust/crates/aws/src/sdk/sessions.rs',
+            'rust/crates/aws/src/sdk/sessions/role.rs',
+            'rust/crates/aws/src/sdk/sessions/tests.rs',
+        })
