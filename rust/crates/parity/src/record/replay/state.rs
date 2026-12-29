@@ -177,7 +177,12 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
                 }
                 continue;
             }
+            let linked = check.sqs.row(&t.table, &t.columns, &a, &b)?;
             for ((name, x), y) in t.columns.iter().zip(a).zip(b) {
+                if linked.contains(&name.as_str()) {
+                    check.note("SQS linked value", &format!("{path}/{row}/{name}"));
+                    continue;
+                }
                 if t.table == "aws_ebs_resources" && name == "document" {
                     // Checked with the row's ID and token above.
                     continue;

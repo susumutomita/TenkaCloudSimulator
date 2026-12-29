@@ -103,7 +103,9 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "ssm"
+            "sns"
+                | "sqs"
+                | "ssm"
                 | "s3"
                 | "iam"
                 | "sts"
@@ -200,6 +202,18 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             })
             .context("unregistered list request")?;
         return Ok(format!("{}:{}", route.service, route.operation));
+    }
+    if service == "sns" {
+        ensure!(
+            method == "POST" && path == "/" && target.is_empty(),
+            "unsupported SNS route"
+        );
+    }
+    if service == "sqs" {
+        ensure!(
+            method == "POST" && path == "/" && target.starts_with("AmazonSQS."),
+            "unsupported SQS route"
+        );
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
@@ -379,7 +393,7 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             );
             op
         }
-        "iam" | "sts" => text(&e.request.body)?
+        "iam" | "sts" | "sns" => text(&e.request.body)?
             .split('&')
             .find_map(|v| v.strip_prefix("Action="))
             .context("missing Query action")?,
@@ -493,6 +507,12 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live, host: &str) ->
             1,
         );
         ensure!(!body.contains("[redacted:"), "unbound IAM input marker");
+    }
+    if op.starts_with("sns:") {
+        body = check.sqs.sns.rebind(&body);
+    }
+    if op.starts_with("sqs:") {
+        body = check.sqs.rebind(&body);
     }
     if op.starts_with("simpledb:") {
         let value = check
@@ -656,6 +676,11 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     } else {
         None
     };
+    let batch = if op == "sqs:DeleteMessageBatch" {
+        check.sqs.inject(&server.db, &body)?
+    } else {
+        None
+    };
     let mut conn = TcpStream::connect_timeout(
         &([127, 0, 0, 1], server.port).into(),
         Duration::from_secs(5),
@@ -666,6 +691,9 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     let data = read_response(conn, &e.method)?;
     if let Some(db) = db {
         db.execute_batch("DROP TRIGGER ssm_batch_fixture_abort")?;
+    }
+    if let Some(batch) = batch {
+        batch.verify()?
     }
     http::reply(&e.method, &data)
 }

@@ -1531,6 +1531,7 @@ dependencies = [
  "clap",
  "getrandom",
  "httparse",
+ "md-5",
  "regex",
  "regex-automata",
  "regex-syntax",

@@ -91,6 +91,7 @@ pub(super) struct Check<'a> {
     pub report: Report,
     pub fault: bool,
     pub(super) ssm: Option<ssm::Tracker>,
+    pub sqs: super::sqs::Tracker,
     ids: Pairs,
     rest: rest::Rest,
     simpledb_ids: Pairs,
@@ -176,6 +177,7 @@ impl<'a> Check<'a> {
             report: Report::default(),
             fault: false,
             ssm: None,
+            sqs: Default::default(),
             ids: Pairs::default(),
             rest: rest::Rest::default(),
             simpledb_ids: Pairs::default(),
@@ -198,6 +200,7 @@ impl<'a> Check<'a> {
             e.method == "GET" && e.target == "/_simulator/health" && e.status == 200,
             "missing operator readiness request"
         );
+        self.sqs.sns.sequence = 0;
         let marker = header(e, "x-simulator-token")?.context("operator marker")?;
         ensure!(
             MARK.is_match(marker) && !token.is_empty() && self.tokens.link(marker, token),
@@ -725,6 +728,36 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if op.starts_with("sns:") {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SNS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SNS Date")?;
+            let body = self.sqs.sns.xml(op, e.status, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SNS generated identifier", &path);
+            }
+            return Ok(());
+        }
+        if op.starts_with("sqs:") && e.status == 200 && reply.status == 200 {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SQS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SQS Date")?;
+            let body = self.sqs.compare(op, e, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SQS generated fields", &path);
+            }
+            return Ok(());
+        }
         if op.starts_with("simpledb:") {
             if self.clock.dates.len() != dates_before + 1 {
                 self.diff(&format!("{ctx}/headers/date"));
