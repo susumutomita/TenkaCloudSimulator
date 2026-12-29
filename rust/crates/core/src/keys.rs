@@ -21,6 +21,7 @@ fn private_file(
     path: &Path,
     sizes: std::ops::RangeInclusive<usize>,
     message: &'static str,
+    remove_failed_write: bool,
     generate: impl FnOnce() -> io::Result<Vec<u8>>,
 ) -> io::Result<Vec<u8>> {
     use std::fs::OpenOptions;
@@ -34,8 +35,15 @@ fn private_file(
             create.mode(0o600);
             match create.open(path) {
                 Ok(mut file) => {
-                    file.write_all(&data)?;
-                    file.sync_all()?;
+                    if let Err(err) = file.write_all(&data).and_then(|()| file.sync_all()) {
+                        drop(file);
+                        // cmd/simulator/local_sdk.go removes incomplete SSM
+                        // keys. The Go operator-token path leaves the file.
+                        if remove_failed_write && let Err(cleanup) = std::fs::remove_file(path) {
+                            return Err(Error::new(err.kind(), format!("{err}\n{cleanup}")));
+                        }
+                        return Err(err);
+                    }
                     return Ok(data);
                 }
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
@@ -72,6 +80,7 @@ pub fn operator_token(path: &Path, host: &dyn Host) -> io::Result<String> {
         path,
         0..=512,
         "token file must be a regular private file (0600) of at most 512 bytes",
+        false,
         || {
             let mut text = id::random_hex::<32>(host).map_err(Error::other)?;
             text.push('\n');
@@ -114,6 +123,7 @@ pub fn ssm_key(path: &Path, token: &Path, state: &Path, host: &dyn Host) -> io::
         &path,
         SIZE..=SIZE,
         "SSM key must be a private regular simulator key file",
+        true,
         || {
             let mut data = vec![0; SIZE];
             data[..PREFIX.len()].copy_from_slice(PREFIX);
