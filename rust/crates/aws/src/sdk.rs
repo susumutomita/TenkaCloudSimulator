@@ -1,6 +1,6 @@
 //! Verify local SigV4 requests. A derived MAC state stays with the simulator
 //! instance. No operator token, key material or signed input enters diagnostics.
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use http::Request;
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
@@ -122,7 +122,7 @@ impl Authority {
             return None;
         }
         let block = canonical(r, sig.headers)?;
-        let payload = format!("{:x}", Sha256::digest(r.body()));
+        let payload = digest_text(r.body());
         let supplied = field(r, "x-amz-content-sha256")?;
         if !supplied.is_empty() && supplied != payload {
             return None;
@@ -133,8 +133,8 @@ impl Authority {
             r.uri().path(),
             sig.headers
         );
-        let hash = Sha256::digest(input);
-        let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash:x}", sig.scope);
+        let hash = digest_text(input.as_bytes());
+        let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash}", sig.scope);
         let mut mac = self.0.clone();
         for part in sig.scope.split('/') {
             mac.update(part.as_bytes());
@@ -146,4 +146,12 @@ impl Authority {
             service: sig.service,
         })
     }
+}
+
+fn digest_text(value: &[u8]) -> String {
+    let mut text = String::with_capacity(64);
+    for byte in Sha256::digest(value) {
+        write!(&mut text, "{byte:02x}").expect("write to string");
+    }
+    text
 }

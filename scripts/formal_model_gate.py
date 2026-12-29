@@ -17575,6 +17575,84 @@ for _model in (
     })
 
 # Rule and provider routing boundaries.
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/trust.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles/document.rs',
+        'rust/crates/aws/src/roles/store.rs',
+        'rust/crates/aws/src/roles/store/managed.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'SSMParameterState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMParameterState'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'SSMBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMBatchDeletion'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'SSMSecureString' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMSecureString'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/parameters.rs',
+        'rust/crates/rules/src/parameters.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/parameters/secure.rs',
+        'rust/crates/aws/src/parameters/tests.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
 for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'rust/crates/sakura/src/schema.rs' in _scope:
         _scope.update({

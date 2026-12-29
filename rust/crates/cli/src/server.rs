@@ -36,7 +36,15 @@ async fn dispatch(
     {
         (256 << 10) + 1
     } else {
-        4097
+        if parts
+            .headers
+            .get("x-amz-target")
+            .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
+        {
+            (48 << 10) + 1
+        } else {
+            4097
+        }
     };
     let read = async {
         let mut bytes = Vec::new();
@@ -147,9 +155,21 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
+    let path = opts.get("token-file").unwrap();
+    let key = opts
+        .get("ssm-key-file")
+        .filter(|v| !v.is_empty())
+        .map(|file| {
+            tenka_simulator::keys::ssm_key(
+                Path::new(file),
+                Path::new(path),
+                Path::new(opts.get("state").unwrap()),
+                &host,
+            )
+        })
+        .transpose()?;
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
-    let path = opts.get("token-file").unwrap();
     let token = if development {
         None
     } else {
@@ -162,6 +182,7 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| sim.with_ssm_key(key))
         .map_err(anyhow::Error::msg)?,
     );
     let stop = shutdown()?;

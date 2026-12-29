@@ -708,7 +708,15 @@
         "rust/crates/aws/src/identity.rs",
         "rust/crates/simulator/src/identity.rs",
         "rust/crates/rules/src/identity_api.rs",
-        "rust/crates/rules/src/policy/printable.rs"
+        "rust/crates/rules/src/policy/printable.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/xml.rs"
       ],
       "mutants": [
         {
@@ -773,7 +781,13 @@
       "source_scope": [
         "internal/aws/parameters.go",
         "internal/aws/ssm.go",
-        "internal/server/ssm_model_contract_test.go"
+        "internal/server/ssm_model_contract_test.go",
+        "rust/crates/aws/src/parameters.rs",
+        "rust/crates/rules/src/parameters.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/parameters/secure.rs",
+        "rust/crates/aws/src/parameters/tests.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -3270,7 +3284,15 @@
         "rust/crates/aws/src/iam.rs",
         "rust/crates/aws/build.rs",
         "rust/crates/aws/src/lib.rs",
-        "rust/crates/rules/src/aws/iam.rs"
+        "rust/crates/rules/src/aws/iam.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/xml.rs"
       ],
       "mutants": [
         {
@@ -8053,7 +8075,15 @@
         "rust/crates/rules/src/handoff.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/aws/src/query.rs"
+        "rust/crates/aws/src/query.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles/document.rs",
+        "rust/crates/aws/src/roles/store.rs",
+        "rust/crates/aws/src/roles/store/managed.rs",
+        "rust/crates/aws/src/roles/xml.rs"
       ],
       "mutants": [
         {
@@ -8893,7 +8923,13 @@
         "rust/crates/wire/src/local/unicode.rs",
         "rust/crates/rules/src/local.rs",
         "rust/crates/simulator/src/access/terminal.rs",
-        "rust/crates/rules/src/terminal.rs"
+        "rust/crates/rules/src/terminal.rs",
+        "rust/crates/aws/src/parameters.rs",
+        "rust/crates/rules/src/parameters.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/parameters/secure.rs",
+        "rust/crates/aws/src/parameters/tests.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -11432,7 +11468,13 @@
       "limits": "Bounded contract checking only. Raw 1..10 count and first-occurrence duplicate handling are the simulator policy; response order is not claimed as an AWS guarantee. Shape/name validity and immutable IAM decisions are abstract inputs, not parser/ARN/policy proofs. A single serial transaction stages writes privately; the model does not prove Go/SQL refinement, actual commit/cancellation races, snapshot acquisition, physical crash recovery, concurrent requests, all possible record contents, live AWS parity, or code coverage. Cancellation after committed success cannot undo a commit.",
       "source_scope": [
         "internal/aws/parameters.go",
-        "internal/aws/ssm.go"
+        "internal/aws/ssm.go",
+        "rust/crates/aws/src/parameters.rs",
+        "rust/crates/rules/src/parameters.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/parameters/secure.rs",
+        "rust/crates/aws/src/parameters/tests.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -61984,7 +62026,13 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/parameters.rs",
+        "rust/crates/rules/src/parameters.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/parameters/secure.rs",
+        "rust/crates/aws/src/parameters/tests.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -65100,7 +65148,13 @@
         "internal/server/cloudtrail_native_events_test.go",
         "test/e2e/cloudtrail_native_events.py",
         "internal/aws/catalog/cloudtrail_synthetic.go",
-        "internal/aws/catalog/cloudtrail_synthetic_test.go"
+        "internal/aws/catalog/cloudtrail_synthetic_test.go",
+        "rust/crates/aws/src/parameters.rs",
+        "rust/crates/rules/src/parameters.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/parameters/secure.rs",
+        "rust/crates/aws/src/parameters/tests.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {

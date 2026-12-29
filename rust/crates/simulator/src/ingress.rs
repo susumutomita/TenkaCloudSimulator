@@ -39,6 +39,8 @@ pub struct Simulator<H> {
     access: Option<Access>,
     remote: bool,
     persistent: bool,
+    #[cfg(feature = "aws")]
+    ssm_key: Option<[u8; 32]>,
     _state: Mutex<schema::Database>,
 }
 
@@ -153,6 +155,8 @@ impl<H: Host> Simulator<H> {
             access: Some(Access::new(operator)?),
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
+            #[cfg(feature = "aws")]
+            ssm_key: None,
             _state: Mutex::new(state),
         })
     }
@@ -183,8 +187,18 @@ impl<H: Host> Simulator<H> {
             access: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
+            #[cfg(feature = "aws")]
+            ssm_key: None,
             _state: Mutex::new(state),
         })
+    }
+
+    #[cfg(feature = "aws")]
+    pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
+        let db = self._state.get_mut().map_err(|_| "state unavailable")?;
+        tenka_sim_aws::parameters::check_key(db, key.as_ref())?;
+        self.ssm_key = key;
+        Ok(self)
     }
 
     /// Register the owning provider before sharing the instance with workers.
@@ -422,6 +436,20 @@ impl<H: Host> Simulator<H> {
                         return Self::service_headers(reply);
                     }
                     match self._state.lock() {
+                        Ok(mut db)
+                            if request
+                                .headers()
+                                .get("x-amz-target")
+                                .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM.")) =>
+                        {
+                            tenka_sim_aws::parameters::handle(
+                                &mut db,
+                                &self.host,
+                                self.ssm_key.as_ref(),
+                                tenka_sim_aws::parameters::Principal::Local(&actor.selected),
+                                &request,
+                            )
+                        }
                         Ok(mut db) => tenka_sim_aws::buckets::handle(
                             &mut db,
                             &self.host,
