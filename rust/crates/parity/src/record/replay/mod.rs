@@ -278,6 +278,7 @@ fn replay(
         let plan = &plans[i];
         check.observations.select(&plan.launch.state);
         check.lambda.team.clone_from(&plan.launch.state);
+        check.waf.team.clone_from(&plan.launch.state);
         match event {
             Event::Start => {
                 let id = &plan.launch.state;
@@ -469,6 +470,18 @@ pub(crate) fn compare(
     let mut modeled = Vec::new();
     let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
+    if unit == Some("S2-10") {
+        ensure!(services == ["wafv2"], "unexpected S2-10 service selection");
+        fixtures.push((
+            "wafv2",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("waf_native.py").into(),
+            ],
+        ));
+    }
     if unit == Some("S2-11") {
         ensure!(
             services == ["apigateway"],
@@ -569,7 +582,7 @@ pub(crate) fn compare(
     for service in services {
         if matches!(
             unit,
-            Some("S2-06" | "S2-07" | "S2-11" | "S2-12" | "S2-13" | "S2-15")
+            Some("S2-06" | "S2-07" | "S2-10" | "S2-11" | "S2-12" | "S2-13" | "S2-15")
         ) {
             continue;
         }
@@ -714,8 +727,8 @@ pub(crate) fn compare(
             .stdout(Stdio::null())
             .status()?;
         ensure!(output.success(), "recording {suite} failed ({output})");
-        if suite == "monitoring" {
-            verify_monitoring(&read(&records)?, services)?;
+        if matches!(suite, "monitoring" | "wafv2") {
+            verify_two_teams(&read(&records)?, services, suite)?;
         }
         if suite == "apigateway" {
             gateway::verify(&read(&records)?)?;
@@ -798,10 +811,10 @@ pub(crate) fn compare(
 
 // Require the complete inventory on each state separately. A successful
 // prerequisite DynamoDB call never counts as a scaling-plan operation.
-fn verify_monitoring(plans: &[Plan], services: &[String]) -> Result<()> {
+fn verify_two_teams(plans: &[Plan], services: &[String], suite: &str) -> Result<()> {
     let inv: crate::Items =
         serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
-    let required = inv["aws.native.ops"]
+    let mut required = inv["aws.native.ops"]
         .iter()
         .filter(|name| {
             name.split_once(':')
@@ -809,15 +822,20 @@ fn verify_monitoring(plans: &[Plan], services: &[String]) -> Result<()> {
         })
         .cloned()
         .collect::<BTreeSet<_>>();
+    let waf = suite == "wafv2";
+    if waf {
+        required.insert("wafv2:GetRateBasedStatementManagedKeys".into());
+    }
     ensure!(
         plans.len() == 4 && plans[0].launch.state != plans[1].launch.state && !required.is_empty(),
-        "expected two monitoring teams and two restarts"
+        "expected two {suite} teams and two restarts"
     );
     for (first, next) in plans[..2].iter().zip(&plans[2..]) {
         ensure!(
             first.launch.state == next.launch.state,
-            "monitoring state was not reopened"
+            "{suite} state was not reopened"
         );
+        let mut stale = 0;
         let mut ok = BTreeSet::new();
         let mut denied = BTreeSet::new();
         for e in first.exchanges.iter().chain(&next.exchanges) {
@@ -827,16 +845,17 @@ fn verify_monitoring(plans: &[Plan], services: &[String]) -> Result<()> {
                     200 => {
                         ok.insert(op);
                     }
+                    400 if waf && op == "wafv2:UpdateWebACL" => stale += 1,
                     403 => {
                         denied.insert(op);
                     }
-                    _ => anyhow::bail!("unexpected monitoring status for {op}"),
+                    _ => anyhow::bail!("unexpected {suite} status for {op}"),
                 }
             }
         }
         ensure!(
-            ok == required && denied == required,
-            "incomplete S2-06 success or denial coverage"
+            ok == required && denied == required && stale == i32::from(waf),
+            "incomplete {suite} success or denial coverage"
         );
     }
     Ok(())

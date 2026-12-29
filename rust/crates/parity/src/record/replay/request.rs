@@ -119,6 +119,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
                 | "monitoring"
                 | "logs"
                 | "autoscaling-plans"
+                | "wafv2"
                 | "apigateway"
         ) || (*service == "lambda" && super::lambda::active())
             || LISTS
@@ -282,6 +283,33 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                 "unsupported monitoring operation"
             );
             return Ok(format!("{service}:{action}"));
+        }
+        "wafv2" => {
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected WAF route"
+            );
+            let action = target
+                .strip_prefix("AWSWAF_20190729.")
+                .context("unknown WAF request")?;
+            ensure!(
+                matches!(
+                    action,
+                    "AssociateWebACL"
+                        | "CreateWebACL"
+                        | "DeleteWebACL"
+                        | "DisassociateWebACL"
+                        | "GetWebACL"
+                        | "GetWebACLForResource"
+                        | "ListResourcesForWebACL"
+                        | "ListTagsForResource"
+                        | "ListWebACLs"
+                        | "UpdateWebACL"
+                        | "GetRateBasedStatementManagedKeys"
+                ),
+                "unknown WAF operation"
+            );
+            action
         }
         "apigateway" => {
             ensure!(
@@ -521,6 +549,9 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live, host: &str) ->
         let signed = value.as_str().context("missing SimpleDB Query body")?;
         ensure!(!signed.contains("[redacted:"), "unbound SimpleDB field");
         return Ok(signed.as_bytes().to_vec());
+    }
+    if op.starts_with("wafv2:") {
+        body = check.waf.rebind(op, &body)?;
     }
     if body.contains("[redacted:") {
         let mut data: Value = serde_json::from_str(&body)?;

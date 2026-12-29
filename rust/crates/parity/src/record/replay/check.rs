@@ -8,6 +8,7 @@ mod monitoring;
 mod rest;
 mod routing;
 mod ssm;
+mod waf;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -100,6 +101,7 @@ pub(super) struct Check<'a> {
     stacks: cloudformation::Stacks,
     pub(super) ec2: ec2::Storage,
     pub(super) lambda: lambda::Tracker,
+    pub(super) waf: waf::Tracker,
     pub(super) changes: changes::Changes,
     registration: Option<(f64, f64)>,
     elb_created: BTreeMap<String, (String, String)>,
@@ -186,6 +188,7 @@ impl<'a> Check<'a> {
             stacks: cloudformation::Stacks::default(),
             ec2: ec2::Storage::default(),
             lambda: lambda::Tracker::default(),
+            waf: waf::Tracker::default(),
             changes: changes::Changes::default(),
             registration: None,
             elb_created: BTreeMap::new(),
@@ -721,6 +724,23 @@ impl<'a> Check<'a> {
         {
             let v: Value = serde_json::from_slice(actual)?;
             self.sdk.call(json!({"action":"verify","reply":v}))?;
+        }
+        if let Some(action) = op.strip_prefix("wafv2:") {
+            if e.status == 200 && reply.status == 200 {
+                let input = plain(&e.request.body)?;
+                if self
+                    .waf
+                    .compare(&mut self.ids, action, &input, &expected, actual)
+                    .is_err()
+                {
+                    self.diff(&path);
+                } else if expected != *actual {
+                    self.note("wafv2-binding", &path);
+                }
+            } else if expected != *actual {
+                self.diff(&path);
+            }
+            return Ok(());
         }
         let policy = Payload::for_target(
             &e.method,

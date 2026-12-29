@@ -356,6 +356,18 @@ python3 -m pip install --no-deps --target "$TENKA_NEWER_MODELS" \
 ```
 
 
+#### S2-10 の WAFv2 管理 API 比較
+
+`compare --unit S2-10` は `waf_native.py` で 2 チームに同名の Web ACL を作る。
+各チームで台帳の 10 操作と GetRateBasedStatementManagedKeys の成功と
+権限拒否を調べる。API Gateway のステージを関連付け、設定とタグ、関連付けを
+再起動後にも確認する。ステージに対する通信は行わない。
+更新前の LockToken を再度使った変更が拒否されることも確認する。
+
+記録中の LockToken は伏せたまま、再生中だけチーム、ACL、版に対応付けて使う。
+SQLite に残る ACL、関連付け、タグと API の応答を照合する。
+API Gateway の準備と削除は WAF の操作数には含めない。
+
 #### S2-11 の API Gateway 比較
 
 `compare --unit S2-11` は `apigateway.py` で 2 チームに同名の REST API を作る。

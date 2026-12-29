@@ -113,6 +113,10 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
         }
         for (row, (a, b)) in a.rows.into_iter().zip(b.rows).enumerate() {
             check.report.state_rows += 1;
+            if check.waf.active() && t.table.starts_with("aws_wafv2_") {
+                check.waf_row(&t.table, &t.columns, &format!("{path}/{row}"), &a, &b)?;
+                continue;
+            }
             if t.table.starts_with("aws_apigateway_") {
                 check.rest_row(&t.table, &t.columns, &format!("{path}/{row}"), &a, &b)?;
                 continue;
