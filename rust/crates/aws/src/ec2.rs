@@ -1,4 +1,5 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
+mod gateway;
 mod input;
 mod routes;
 mod selection;
@@ -55,6 +56,7 @@ pub fn matches(r: &Input) -> bool {
     input::matches(r)
 }
 pub struct RoutePages<'a> {
+    pub gateway_key: &'a std::sync::OnceLock<[u8; 32]>,
     pub key: &'a std::sync::OnceLock<[u8; 32]>,
     pub actor: [&'a str; 3],
 }
@@ -127,7 +129,7 @@ pub fn handle(
         };
         if let Operation::Subnet(q) = &op {
             q.authorize(region, &policy)?;
-        } else if !matches!(op, Operation::Tags(_)) {
+        } else if !matches!(op, Operation::Tags(_) | Operation::Gateway(_)) {
             check(&action)?;
         }
         if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
@@ -145,6 +147,8 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Gateway(q) => q.execute(&tx, host, region, &policy, pages)?,
+
             Operation::Subnet(q) => q.apply(&tx, host, region, &policy)?,
             Operation::Subnets(q) => {
                 let all=subnet::describe(&tx,region).map_err(|mut f|{

@@ -21567,3 +21567,36 @@ for _sub_tags in (
             'rust/crates/aws/src/ec2/tags.rs',
             'rust/crates/aws/src/ec2/tags/tests.rs',
         })
+
+# Native gateway inventory, attachment and route references.
+for _igw_native in (
+    'AWSServiceRouting',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayInventoryPages',
+    'EC2InternetGatewayLifecycle',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _igw_native in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_igw_native].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/gateway.rs',
+            'rust/crates/aws/src/ec2/gateway/attachment.rs',
+            'rust/crates/aws/src/ec2/gateway/attachment/routes.rs',
+            'rust/crates/aws/src/ec2/gateway/inventory.rs',
+            'rust/crates/aws/src/ec2/gateway/page.rs',
+            'rust/crates/aws/src/ec2/gateway/query.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/tags.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

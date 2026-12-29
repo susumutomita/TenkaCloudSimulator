@@ -40,6 +40,7 @@ pub struct Simulator<H> {
     remote: bool,
     persistent: bool,
     #[cfg(feature = "aws")]
+    gateway_key: std::sync::OnceLock<[u8; 32]>,
     route_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
@@ -164,6 +165,7 @@ impl<H: Host> Simulator<H> {
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
+            gateway_key: Default::default(),
             route_key: Default::default(),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
@@ -204,6 +206,7 @@ impl<H: Host> Simulator<H> {
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
+            gateway_key: Default::default(),
             route_key: Default::default(),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
@@ -612,6 +615,7 @@ impl<H: Host> Simulator<H> {
                             &self.sequence,
                             tenka_sim_aws::ec2::RoutePages {
                                 key: &self.route_key,
+                                gateway_key: &self.gateway_key,
                                 actor: [
                                     &actor.authenticated,
                                     &actor.selected,

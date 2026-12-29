@@ -31,12 +31,12 @@ fn index(s: &str) -> Option<usize> {
     s.parse().ok()
 }
 
-fn xml(s: &str) -> bool {
+pub(super) fn xml(s: &str) -> bool {
     !s.chars().any(
         |c| matches!(c,'\0'..='\u{8}'|'\u{b}'|'\u{c}'|'\u{e}'..='\u{1f}'|'\u{fffe}'|'\u{ffff}'),
     )
 }
-fn pair(key: &str, value: &str) -> bool {
+pub(super) fn pair(key: &str, value: &str) -> bool {
     (1..=128).contains(&key.len())
         && value.len() <= 256
         && !key.to_ascii_lowercase().starts_with("aws:")

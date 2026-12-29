@@ -81,7 +81,7 @@ impl Network {
 }
 
 #[derive(Default)]
-pub(in crate::ec2) struct Declarations(BTreeMap<String, Vec<(String, String)>>);
+pub(in crate::ec2) struct Declarations(pub(in crate::ec2) BTreeMap<String, Vec<(String, String)>>);
 fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     let mut fields = doc
         .as_object()
@@ -228,7 +228,11 @@ pub(in crate::ec2) fn verify_main(
     declared.unclaimed(tx, &v.region, &t.id)?;
     require(read(tx, &v.region, &association)?.is_none())
 }
-pub(super) fn table(tx: &Transaction<'_>, t: &Network, declared: &Declarations) -> Result<()> {
+pub(in crate::ec2) fn table(
+    tx: &Transaction<'_>,
+    t: &Network,
+    declared: &Declarations,
+) -> Result<()> {
     table_fields(t)?;
     let v = load(tx, &t.region, &t.vpc_id)?;
     require(

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Gateway(super::gateway::Query),
     Subnet(super::subnet::Mutation),
     Subnets(selection::Selection),
     Routes(super::routes::Query),
@@ -168,6 +169,11 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "CreateInternetGateway"
+                | "DescribeInternetGateways"
+                | "DeleteInternetGateway"
+                | "AttachInternetGateway"
+                | "DetachInternetGateway"
                 | "DescribeSubnets"
                 | "ModifySubnetAttribute"
                 | "CreateSubnet"
@@ -220,6 +226,21 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: q.dry_run,
             op: Operation::Subnets(q),
+        });
+    }
+    if matches!(
+        action,
+        "CreateInternetGateway"
+            | "DescribeInternetGateways"
+            | "DeleteInternetGateway"
+            | "AttachInternetGateway"
+            | "DetachInternetGateway"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Gateway(super::gateway::parse(action, &fields, raw)?),
         });
     }
     if action == "DescribeVpcs" {

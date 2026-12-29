@@ -19869,7 +19869,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -23305,7 +23311,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -27187,7 +27199,13 @@
         "rust/crates/aws/src/ec2/subnet/read.rs",
         "rust/crates/aws/src/ec2/subnet/tests.rs",
         "rust/crates/aws/src/ec2/tags.rs",
-        "rust/crates/aws/src/ec2/tags/tests.rs"
+        "rust/crates/aws/src/ec2/tags/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -27681,7 +27699,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -29450,7 +29474,14 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -29630,7 +29661,19 @@
         "internal/aws/ec2_read.go",
         "internal/server/server.go",
         "tools/console/src/ec2-internet-gateways.mjs",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/store.rs",
+        "rust/crates/aws/src/ec2/store/ownership.rs",
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -29835,7 +29878,14 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -30056,7 +30106,14 @@
         "rust/crates/aws/src/ec2.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs",
+        "rust/crates/aws/src/ec2/tags.rs"
       ],
       "mutants": [
         {
@@ -31583,7 +31640,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -32422,7 +32485,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -33135,7 +33204,13 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/parameters/wire.rs",
         "rust/crates/aws/src/ec2/tags.rs",
-        "rust/crates/aws/src/ec2/tags/tests.rs"
+        "rust/crates/aws/src/ec2/tags/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -33758,7 +33833,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -53717,7 +53798,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {
@@ -64554,7 +64641,13 @@
         "rust/crates/aws/src/ec2/subnet/acl.rs",
         "rust/crates/aws/src/ec2/subnet/catalog_state.rs",
         "rust/crates/aws/src/ec2/subnet/read.rs",
-        "rust/crates/aws/src/ec2/subnet/tests.rs"
+        "rust/crates/aws/src/ec2/subnet/tests.rs",
+        "rust/crates/aws/src/ec2/gateway.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment.rs",
+        "rust/crates/aws/src/ec2/gateway/attachment/routes.rs",
+        "rust/crates/aws/src/ec2/gateway/inventory.rs",
+        "rust/crates/aws/src/ec2/gateway/page.rs",
+        "rust/crates/aws/src/ec2/gateway/query.rs"
       ],
       "mutants": [
         {

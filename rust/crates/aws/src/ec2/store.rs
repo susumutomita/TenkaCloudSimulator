@@ -235,8 +235,21 @@ pub(super) fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Netw
 pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resource>> {
     let declared = Declarations::new(tx, region)?;
     let mut out = declared.owned(tx, region)?;
-    for v in native_rows(tx, region)? {
+    let rows = native_rows(tx, region)?;
+    if rows.iter().any(|v| {
+        matches!(
+            v.kind.as_str(),
+            super::gateway::KIND | super::gateway::LINK | "AWS::EC2::Route"
+        ) || v.id.starts_with("igwattach-")
+            || v.id.starts_with("rtbroute-")
+    }) {
+        super::gateway::graph(tx, region)?;
+    }
+    for v in rows {
         match v.kind.as_str() {
+            super::gateway::KIND if super::gateway::valid(&v) => {}
+            super::gateway::LINK if super::gateway::valid_link(&v) => {}
+            "AWS::EC2::Route" => {}
             VPC => {
                 verify_main(tx, &v, &declared)?;
                 out.push(Resource::new(v));
@@ -380,6 +393,34 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
 }
 
 impl Network {
+    pub(super) fn gateway(id: String, region: String, tags: BTreeMap<String, String>) -> Self {
+        Self {
+            id,
+            region,
+            tags: Some(tags),
+            revision: 1,
+            kind: super::gateway::KIND.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn gateway_link(
+        id: String,
+        region: String,
+        gateway_id: String,
+        vpc_id: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            gateway_id,
+            vpc_id,
+            revision: 1,
+            kind: super::gateway::LINK.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
     pub(super) fn subnet(
         id: String,
         region: String,
