@@ -83,9 +83,25 @@ pub fn media_type(header: &str) -> bool {
             }
             value.split_at(end)
         };
-        if seen.insert(key, field).is_some_and(|old| old != field) {
+        let mut chars = field.chars().peekable();
+        let mut decoded = alloc::string::String::new();
+        while let Some(c) = chars.next() {
+            if c == '\\'
+                && chars
+                    .peek()
+                    .is_some_and(|ch| "()<>@,;:\\\"/[]?=".contains(*ch))
+            {
+                if let Some(ch) = chars.next() {
+                    decoded.push(ch);
+                }
+                continue;
+            }
+            decoded.push(c);
+        }
+        if seen.get(&key).is_some_and(|old| old != &decoded) {
             return false;
         }
+        seen.insert(key, decoded);
         if tail.trim().is_empty() {
             break;
         }
@@ -105,6 +121,12 @@ mod tests {
         assert!(media_type("Application/X-Amz-Json-1.1; charset=\"utf-8\""));
         assert!(media_type("application/x-amz-json-1.1; boundary=\"a;b\";"));
         assert!(!media_type("application/x-amz-json-1.1; a=1; A=2"));
+        assert!(media_type(
+            r#"application/x-amz-json-1.1; a="x\;y"; a="x;y""#
+        ));
+        assert!(!media_type(
+            r#"application/x-amz-json-1.1; a="x\ay"; a="xay""#
+        ));
         assert!(!media_type("application/x-amz-json-1.1; broken"));
         assert!(!media_type("application/x-amz-json-1.1; a=\"open"));
     }
