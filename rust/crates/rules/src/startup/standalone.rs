@@ -1,0 +1,282 @@
+//! Standalone startup decisions. Paths and command metadata arrive as
+//! values so validation never touches the filesystem or opens a listener.
+use super::Check;
+use crate::scope;
+use alloc::{format, string::String};
+
+pub struct Early {
+    pub routes: bool,
+    pub policy: bool,
+    pub print_delegation: bool,
+    pub owned_postgres: bool,
+    pub battle: bool,
+    pub discovery: bool,
+}
+
+impl Early {
+    pub fn validate(&self) -> Check {
+        if self.routes && (self.policy || self.print_delegation) {
+            return Err("--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation".into());
+        }
+        if self.owned_postgres {
+            if self.battle {
+                return Err(
+                    "--rds-owned-postgres-config cannot be combined with --battle-runtime-config"
+                        .into(),
+                );
+            }
+            if self.discovery {
+                return Err("--rds-owned-postgres-config cannot be combined with --discovery-cloud-map-service: it serves no AWS catalog".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn owners(unauthenticated: bool, rosa: Option<&str>, vmware: Option<&str>) -> Check {
+    let invalid = |name: &str| unauthenticated || !scope::owner(name);
+    if rosa.is_some_and(invalid) {
+        return Err("--rosa-owner requires authentication and 1–64 ASCII letters, digits, underscores or hyphens".into());
+    }
+    if vmware.is_some_and(invalid) {
+        return Err("--vmware-cloud-owner must contain 1–64 ASCII letters, digits, underscores or hyphens, and needs authentication".into());
+    }
+    Ok(())
+}
+
+/// Immutable exercise configuration, never taken from an HTTP request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sakura<'a> {
+    pub environment: &'a str,
+    pub project: &'a str,
+    pub zone: &'a str,
+    pub owner: &'a str,
+}
+
+impl<'a> Sakura<'a> {
+    pub fn configure(
+        enabled: bool,
+        unauthenticated: bool,
+        fields: [Option<&'a str>; 4],
+    ) -> Result<Option<Self>, String> {
+        if !enabled {
+            // An explicitly empty flag still configures a scope.
+            if fields.iter().any(Option::is_some) {
+                return Err("Sakura scope flags require --enable-sakura-disks".into());
+            }
+            return Ok(None);
+        }
+        if unauthenticated {
+            return Err("--enable-sakura-disks requires authenticated access; cannot combine with --unsafe-no-auth".into());
+        }
+        let [environment, project, zone, owner] = fields.map(Option::unwrap_or_default);
+        for (field, value) in [("environment", environment), ("project", project)] {
+            if !scope::field(value) {
+                return Err(format!(
+                    "invalid disk configuration: explicit local {field} is required"
+                ));
+            }
+        }
+        if !(1..=64).contains(&owner.len()) {
+            return Err("invalid disk configuration: owner must contain 1-64 ASCII letters, digits, underscores or hyphens".into());
+        }
+        if !scope::owner(owner) {
+            return Err("invalid disk configuration: invalid local owner syntax".into());
+        }
+        if !(1..=32).contains(&zone.len()) {
+            return Err(
+                "invalid disk configuration: explicit literal local zone is required".into(),
+            );
+        }
+        if zone.starts_with('-') || !super::lower_label(zone, 32) {
+            return Err("invalid disk configuration: invalid local zone syntax".into());
+        }
+        Ok(Some(Self {
+            environment,
+            project,
+            zone,
+            owner,
+        }))
+    }
+}
+
+pub fn cost_explorer(rate: i64) -> Result<bool, String> {
+    if !(0..=1_000_000).contains(&rate) {
+        return Err(
+            "the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day"
+                .into(),
+        );
+    }
+    Ok(rate != 0)
+}
+
+pub fn enrollment(enabled: bool, products: &[String]) -> Check {
+    if !products.is_empty() && (!enabled || products.len() > 15) {
+        return Err(
+            "enable License Manager before enrolling up to 15 additional product IDs".into(),
+        );
+    }
+    super::products(products)
+}
+
+pub struct Directory<'a> {
+    pub absolute: bool,
+    pub name: Option<&'a str>,
+}
+
+pub struct Emulator<'a> {
+    pub dir: Option<Directory<'a>>,
+    pub support: Option<Directory<'a>>,
+    pub entra: Option<Directory<'a>>,
+    pub layer: bool,
+    pub hosted_zone: bool,
+    pub metadata_ca: bool,
+    pub build: bool,
+}
+
+impl Emulator<'_> {
+    pub fn validate(&self, implicit: bool, routes: &[String], signing_names: &str) -> Check {
+        const INVALID: &str = "--aws-emulator-dir must be an absolute AWS Emulator port directory";
+        if !implicit {
+            let external = super::routes(routes, signing_names)?;
+            if self.dir.is_some() && !external {
+                return Err("--aws-emulator-dir requires an aws-emulator route".into());
+            }
+            if external && self.dir.is_none() {
+                return Err(INVALID.into());
+            }
+        }
+        if let Some(dir) = &self.dir
+            && (!dir.absolute || !dir.name.is_some_and(super::port))
+        {
+            return Err(INVALID.into());
+        }
+        if let Some(support) = &self.support {
+            if !support.absolute {
+                return Err("--aws-support-dir must be an absolute path".into());
+            }
+            if self.dir.is_none() {
+                return Err("--aws-support-dir requires --aws-emulator-dir".into());
+            }
+        }
+        if self.dir.is_some() || implicit {
+            return Ok(());
+        }
+        if self.layer {
+            return Err("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function".into());
+        }
+        if self.hosted_zone {
+            return Err("--hosted-zone requires Amazon Route 53 and CloudFormation in the AWS Emulator, and a policy that lets tenka provision a type".into());
+        }
+        if self.metadata_ca {
+            return Err("--aws-saml-metadata-ca requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation".into());
+        }
+        if let Some(entra) = &self.entra {
+            if !entra.absolute {
+                return Err("--entra-directory must be an absolute path".into());
+            }
+            if routes.is_empty() {
+                return Err("--entra-directory requires --aws-emulator-dir".into());
+            }
+            if !self.build {
+                return Err("--entra-directory requires container builds or a policy that lets tenka provision AWS::Lambda::Function".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// An omitted engine differs from a path supplied but unusable. The adapter
+/// inspects each engine only after prior option and routing checks pass.
+pub enum Engine {
+    Omitted,
+    Invalid,
+    Available,
+}
+
+impl Engine {
+    pub fn build(&self, local: bool, has_options: bool) -> Check {
+        let message = match self {
+            Self::Omitted if has_options => {
+                "--build-image, --build-network, --build-host and --build-privileged require --build-engine"
+            }
+            Self::Invalid => {
+                "--build-engine must be the absolute path of a Docker-compatible command"
+            }
+            Self::Available if local => {
+                "--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator"
+            }
+            _ => return Ok(()),
+        };
+        Err(message.into())
+    }
+
+    pub fn lambda(&self, local: bool, has_options: bool) -> Check {
+        let message = match self {
+            Self::Omitted if has_options => {
+                "--aws-lambda-agent-image and --aws-lambda-network require --aws-lambda-engine"
+            }
+            Self::Invalid => {
+                "--aws-lambda-engine must be the absolute path of a Docker-compatible command"
+            }
+            Self::Available if local => {
+                "--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator"
+            }
+            _ => return Ok(()),
+        };
+        Err(message.into())
+    }
+}
+
+pub struct Worker<'a> {
+    pub fd: i64,
+    pub clock: i64,
+    pub local: bool,
+    pub routes: &'a [String],
+    pub battle: bool,
+    pub owned_postgres: bool,
+    pub private_topology: bool,
+}
+
+impl Worker<'_> {
+    fn native(&self, service: &str) -> bool {
+        self.routes
+            .iter()
+            .any(|s| s == "*=tenka" || s.split_once('=') == Some((service, "tenka")))
+    }
+
+    pub fn options(&self, child: i64, history: bool, actions: &[String]) -> Check {
+        super::worker_options(self.fd, child, history, actions)?;
+        if self.local {
+            for action in actions {
+                let service = action.split_once(':').unwrap_or_default().0;
+                if !matches!(service, "ssm" | "codebuild") || !self.native(service) {
+                    return Err(format!("no compatible route for {action}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn launch(&self) -> Check {
+        if self.fd != 0
+            && (!(3..=1023).contains(&self.fd)
+                || self.battle
+                || self.clock != 0
+                || (self.local && !self.native("codebuild")))
+        {
+            return Err(
+                "isolated worker requires authenticated local CodeBuild and IAM routes".into(),
+            );
+        }
+        if self.owned_postgres && !self.private_topology {
+            return Err(
+                "--rds-owned-postgres-config requires --rds-private-postgres-topology".into(),
+            );
+        }
+        if self.clock != 0 && !(self.clock == 3 && self.battle) {
+            return Err("invalid owned clock launch".into());
+        }
+        Ok(())
+    }
+}

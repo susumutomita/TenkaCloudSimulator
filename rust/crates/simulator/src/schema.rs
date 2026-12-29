@@ -3,14 +3,7 @@
 use rusqlite::Connection;
 pub use tenka_sim_core::schema::Database;
 use tenka_sim_core::schema::{self, Result};
-/// Immutable exercise configuration, never taken from an HTTP request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Sakura<'a> {
-    pub environment: &'a str,
-    pub project: &'a str,
-    pub zone: &'a str,
-    pub owner: &'a str,
-}
+pub use tenka_sim_rules::startup::standalone::Sakura;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Options<'a> {

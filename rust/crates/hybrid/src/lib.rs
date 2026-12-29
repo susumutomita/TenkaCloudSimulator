@@ -5,9 +5,8 @@ use std::{
     collections::BTreeSet,
     io::{self, Write},
 };
+use tenka_sim_rules::delegation::{Rule, owner};
 use universe::{BROWSER, DEFAULT, NAMESPACES, OPERATIONS, SERVICES};
-
-struct Rule(bool, &'static str, &'static str, &'static str);
 
 /// Only for the two bundled policies. A forbid takes precedence, and
 /// ambiguous or missing owners stop startup.
@@ -17,23 +16,7 @@ pub fn write_default(mut out: impl Write, browser: bool) -> io::Result<()> {
         .chain(if browser { BROWSER } else { &[] })
         .collect();
     let mut write = |action: &str, resource: &str| -> io::Result<()> {
-        let mut owners = ["aws", "tenka"].into_iter().filter(|owner| {
-            let mut permitted = false;
-            for &&Rule(allow, who, verb, target) in &rules {
-                if *owner == who && action == verb && (target == "*" || target == resource) {
-                    if !allow {
-                        return false;
-                    }
-                    permitted = true;
-                }
-            }
-            permitted
-        });
-        let Some(owner) = owners.next().filter(|_| owners.next().is_none()) else {
-            return Err(io::Error::other(format!(
-                "expected one owner for {action} {resource}"
-            )));
-        };
+        let owner = owner(&rules, action, resource).map_err(io::Error::other)?;
         writeln!(out, "{action:<10} {resource:<34} {owner}")
     };
     write("serve", "*")?;

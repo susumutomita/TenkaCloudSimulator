@@ -2,6 +2,9 @@
 use alloc::{collections::BTreeMap, format, string::String};
 use core::net::IpAddr;
 
+pub mod flags;
+pub mod standalone;
+
 type Check = Result<(), String>;
 
 fn lower_label(value: &str, max: usize) -> bool {

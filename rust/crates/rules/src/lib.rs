@@ -10,12 +10,16 @@ pub mod access;
 pub mod aws;
 #[cfg(feature = "azure")]
 pub mod azure;
+#[cfg(feature = "hybrid")]
+pub mod delegation;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
+pub mod keys;
 pub mod local;
 pub mod policy;
 pub mod scope;
+pub mod state;
 pub mod store;
 
 pub mod registry;

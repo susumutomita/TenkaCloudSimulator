@@ -7,6 +7,7 @@ use std::{
     io::{self, Error, ErrorKind, Read, Write},
     path::Path,
 };
+use tenka_sim_rules::keys;
 
 fn invalid(message: &'static str) -> Error {
     Error::new(ErrorKind::InvalidData, message)
@@ -57,11 +58,11 @@ pub fn private_file(
     read.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     let file = read.open(path)?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > *sizes.end() as u64 || meta.len() < *sizes.start() as u64 {
-        return Err(invalid(message));
-    }
     #[cfg(unix)]
-    if meta.permissions().mode() & 0o077 != 0 {
+    let mode = Some(meta.permissions().mode());
+    #[cfg(not(unix))]
+    let mode = None;
+    if !keys::check_file(meta.is_file(), meta.len(), mode, &sizes) {
         return Err(invalid(message));
     }
     let mut bytes = Vec::new();
@@ -84,13 +85,10 @@ pub fn operator_token(path: &Path, host: &dyn Host) -> io::Result<String> {
             Ok(text.into_bytes())
         },
     )?;
-    let token = std::str::from_utf8(&bytes)
-        .map_err(|_| invalid("invalid operator token file"))?
-        .trim();
-    if !(32..=256).contains(&token.len()) {
-        return Err(invalid("invalid operator token file length"));
-    }
-    Ok(token.to_owned())
+    let text = std::str::from_utf8(&bytes).map_err(|_| invalid("invalid operator token file"))?;
+    keys::operator_token(text)
+        .map(str::to_owned)
+        .map_err(invalid)
 }
 
 #[cfg(test)]

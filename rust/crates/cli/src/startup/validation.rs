@@ -1,32 +1,28 @@
 //! Standalone startup checks in simulator initialization order. Passing a
 //! check does not activate a feature or opt it into the supported set.
 use crate::{Options, duration_nanos};
-use anyhow::{Error, Result, ensure};
+use anyhow::{Error, Result};
 use std::path::Path;
-use tenka_sim_rules::startup as rules;
+use tenka_sim_rules::startup::{
+    self as rules,
+    standalone::{Directory, Early, Emulator, Engine, Worker},
+};
 
 fn provided(opts: &Options, name: &str) -> bool {
     opts.get(name).is_some_and(|s| !s.is_empty())
 }
 
 pub(super) fn early(opts: &Options) -> Result<()> {
-    ensure!(
-        !opts.supplied("aws-route")
-            || !(opts.supplied("aws-delegation-policy")
-                || opts.get("print-aws-delegation") == Some("true")),
-        "--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation"
-    );
-    if provided(opts, "rds-owned-postgres-config") {
-        ensure!(
-            !provided(opts, "battle-runtime-config"),
-            "--rds-owned-postgres-config cannot be combined with --battle-runtime-config"
-        );
-        ensure!(
-            !opts.supplied("discovery-cloud-map-service"),
-            "--rds-owned-postgres-config cannot be combined with --discovery-cloud-map-service: it serves no AWS catalog"
-        );
+    Early {
+        routes: opts.supplied("aws-route"),
+        policy: opts.supplied("aws-delegation-policy"),
+        print_delegation: opts.get("print-aws-delegation") == Some("true"),
+        owned_postgres: provided(opts, "rds-owned-postgres-config"),
+        battle: provided(opts, "battle-runtime-config"),
+        discovery: opts.supplied("discovery-cloud-map-service"),
     }
-    Ok(())
+    .validate()
+    .map_err(Error::msg)
 }
 
 fn implicit_routes(opts: &Options) -> bool {
@@ -64,68 +60,26 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
     }
     .validate(routes)
     .map_err(Error::msg)?;
-    let dir = opts.get("aws-emulator-dir").unwrap_or_default();
-    if !implicit_routes(opts) {
-        let external = rules::routes(routes, SIGNING_NAMES).map_err(Error::msg)?;
-        ensure!(
-            dir.is_empty() || external,
-            "--aws-emulator-dir requires an aws-emulator route"
-        );
-        ensure!(
-            !external || !dir.is_empty(),
-            "--aws-emulator-dir must be an absolute AWS Emulator port directory"
-        );
+    let directory = |name| {
+        opts.get(name).filter(|s| !s.is_empty()).map(|s| {
+            let path = Path::new(s);
+            Directory {
+                absolute: path.is_absolute(),
+                name: path.file_name().and_then(|s| s.to_str()),
+            }
+        })
+    };
+    Emulator {
+        dir: directory("aws-emulator-dir"),
+        support: directory("aws-support-dir"),
+        entra: directory("entra-directory"),
+        layer: opts.supplied("aws-lambda-layer"),
+        hosted_zone: opts.supplied("hosted-zone"),
+        metadata_ca: opts.supplied("aws-saml-metadata-ca"),
+        build: provided(opts, "build-engine"),
     }
-    if !dir.is_empty() {
-        let path = Path::new(dir);
-        ensure!(
-            path.is_absolute()
-                && path
-                    .file_name()
-                    .and_then(|v| v.to_str())
-                    .is_some_and(rules::port),
-            "--aws-emulator-dir must be an absolute AWS Emulator port directory"
-        );
-    }
-    if let Some(path) = opts.get("aws-support-dir").filter(|s| !s.is_empty()) {
-        ensure!(
-            Path::new(path).is_absolute(),
-            "--aws-support-dir must be an absolute path"
-        );
-        ensure!(
-            !dir.is_empty(),
-            "--aws-support-dir requires --aws-emulator-dir"
-        );
-    }
-    if dir.is_empty() && !implicit_routes(opts) {
-        ensure!(
-            !opts.supplied("aws-lambda-layer"),
-            "--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function"
-        );
-        ensure!(
-            !opts.supplied("hosted-zone"),
-            "--hosted-zone requires Amazon Route 53 and CloudFormation in the AWS Emulator, and a policy that lets tenka provision a type"
-        );
-        ensure!(
-            !opts.supplied("aws-saml-metadata-ca"),
-            "--aws-saml-metadata-ca requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation"
-        );
-        if let Some(path) = opts.get("entra-directory").filter(|s| !s.is_empty()) {
-            ensure!(
-                Path::new(path).is_absolute(),
-                "--entra-directory must be an absolute path"
-            );
-            ensure!(
-                !routes.is_empty(),
-                "--entra-directory requires --aws-emulator-dir"
-            );
-            ensure!(
-                provided(opts, "build-engine"),
-                "--entra-directory requires container builds or a policy that lets tenka provision AWS::Lambda::Function"
-            );
-        }
-    }
-    Ok(())
+    .validate(implicit_routes(opts), routes, SIGNING_NAMES)
+    .map_err(Error::msg)
 }
 
 // Go splits host and port before validating optional services, and leaves
@@ -186,95 +140,50 @@ pub(super) fn listener(opts: &Options, sakura_scope: bool) -> Result<()> {
     clippy::disallowed_methods,
     reason = "native CLI validates local command metadata before starting containers"
 )]
-fn engine(path: &str) -> bool {
-    Path::new(path).is_absolute() && Path::new(path).is_file()
-}
-
-fn engines(opts: &Options, local: bool) -> Result<()> {
-    if let Some(path) = opts.get("build-engine").filter(|s| !s.is_empty()) {
-        ensure!(
-            engine(path),
-            "--build-engine must be the absolute path of a Docker-compatible command"
-        );
-        ensure!(
-            !local,
-            "--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator"
-        );
-    } else {
-        ensure!(
-            !opts.supplied("build-image")
-                && !opts.supplied("build-host")
-                && !provided(opts, "build-network")
-                && opts.get("build-privileged") != Some("true"),
-            "--build-image, --build-network, --build-host and --build-privileged require --build-engine"
-        );
+fn engine(path: Option<&str>) -> Engine {
+    match path.filter(|s| !s.is_empty()).map(Path::new) {
+        None => Engine::Omitted,
+        Some(p) if p.is_absolute() && p.is_file() => Engine::Available,
+        Some(_) => Engine::Invalid,
     }
-    if let Some(path) = opts.get("aws-lambda-engine").filter(|s| !s.is_empty()) {
-        ensure!(
-            engine(path),
-            "--aws-lambda-engine must be the absolute path of a Docker-compatible command"
-        );
-        ensure!(
-            !local,
-            "--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator"
-        );
-    } else {
-        ensure!(
-            !provided(opts, "aws-lambda-agent-image") && !provided(opts, "aws-lambda-network"),
-            "--aws-lambda-agent-image and --aws-lambda-network require --aws-lambda-engine"
-        );
-    }
-    Ok(())
 }
 
 pub(super) fn workers(opts: &Options) -> Result<()> {
     let fd = |name: &str| opts.get(name).unwrap_or("0").parse::<i64>();
     let worker = fd("codebuild-worker-fd")?;
     let child = fd("codebuild-child-worker-fd")?;
-    let clock = fd("battle-clock-proof-fd")?;
-    let actions = opts.values("codebuild-allow-action");
-    rules::worker_options(
-        worker,
-        child,
-        opts.supplied("codebuild-history-env"),
-        actions,
-    )
-    .map_err(Error::msg)?;
-    let local = !implicit_routes(opts) && !provided(opts, "aws-emulator-dir");
-    let native = |service: &str| {
-        opts.values("aws-route")
-            .iter()
-            .any(|s| s == "*=tenka" || s.split_once('=') == Some((service, "tenka")))
+    let worker = Worker {
+        fd: worker,
+        clock: fd("battle-clock-proof-fd")?,
+        local: !implicit_routes(opts) && !provided(opts, "aws-emulator-dir"),
+        routes: opts.values("aws-route"),
+        battle: provided(opts, "battle-runtime-config"),
+        owned_postgres: provided(opts, "rds-owned-postgres-config"),
+        private_topology: opts.get("rds-private-postgres-topology") == Some("true"),
     };
-    if local {
-        for action in actions {
-            let service = action.split_once(':').unwrap_or_default().0;
-            ensure!(
-                matches!(service, "ssm" | "codebuild") && native(service),
-                "no compatible route for {action}"
-            );
-        }
-    }
-    engines(opts, local)?;
-    let battle = provided(opts, "battle-runtime-config");
-    if worker != 0 {
-        ensure!(
-            (3..=1023).contains(&worker)
-                && !battle
-                && clock == 0
-                && (!local || native("codebuild")),
-            "isolated worker requires authenticated local CodeBuild and IAM routes"
-        );
-    }
-    ensure!(
-        !provided(opts, "rds-owned-postgres-config")
-            || opts.get("rds-private-postgres-topology") == Some("true"),
-        "--rds-owned-postgres-config requires --rds-private-postgres-topology"
-    );
-    ensure!(
-        clock == 0 || (clock == 3 && battle),
-        "invalid owned clock launch"
-    );
+    worker
+        .options(
+            child,
+            opts.supplied("codebuild-history-env"),
+            opts.values("codebuild-allow-action"),
+        )
+        .map_err(Error::msg)?;
+    engine(opts.get("build-engine"))
+        .build(
+            worker.local,
+            opts.supplied("build-image")
+                || opts.supplied("build-host")
+                || provided(opts, "build-network")
+                || opts.get("build-privileged") == Some("true"),
+        )
+        .map_err(Error::msg)?;
+    engine(opts.get("aws-lambda-engine"))
+        .lambda(
+            worker.local,
+            provided(opts, "aws-lambda-agent-image") || provided(opts, "aws-lambda-network"),
+        )
+        .map_err(Error::msg)?;
+    worker.launch().map_err(Error::msg)?;
     rules::members(opts.values("organizations-member")).map_err(Error::msg)
 }
 
@@ -283,12 +192,7 @@ pub(super) fn projects(opts: &Options) -> Result<()> {
         opts.get("gcp-project").unwrap_or_default(),
         opts.get("gcp-project-number").unwrap_or_default(),
     )
-    .map_err(Error::msg)?;
-    let products = opts.values("license-manager-product");
-    if opts.get("enable-license-manager") == Some("true") && products.len() <= 15 {
-        rules::products(products).map_err(Error::msg)?;
-    }
-    Ok(())
+    .map_err(Error::msg)
 }
 
 // Service model signing names from internal/aws/signing_names.go.
