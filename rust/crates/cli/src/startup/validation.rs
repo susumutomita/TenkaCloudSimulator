@@ -5,7 +5,7 @@ use anyhow::{Error, Result};
 use std::path::Path;
 use tenka_sim_rules::startup::{
     self as rules,
-    standalone::{Directory, Early, Emulator, Engine, Worker},
+    standalone::{Directory, Early, Emulator, Engine, Support, Worker},
 };
 
 fn provided(opts: &Options, name: &str) -> bool {
@@ -50,13 +50,15 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
     .map_err(Error::msg)?;
 
     let routes = opts.values("aws-route");
+    let implicit = implicit_routes(opts);
+    let sdk = provided(opts, "aws-sdk-dir");
     rules::Routing {
-        implicit: implicit_routes(opts),
+        implicit,
         unauthenticated,
         remote: opts.get("allow-remote") == Some("true"),
         battle: provided(opts, "battle-runtime-config"),
         ephemeral: opts.get("state") == Some(":memory:"),
-        sdk: provided(opts, "aws-sdk-dir"),
+        sdk,
     }
     .validate(routes)
     .map_err(Error::msg)?;
@@ -69,17 +71,47 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
             }
         })
     };
-    Emulator {
+    let emulator = Emulator {
+        implicit,
         dir: directory("aws-emulator-dir"),
-        support: directory("aws-support-dir"),
         entra: directory("entra-directory"),
         layer: opts.supplied("aws-lambda-layer"),
         hosted_zone: opts.supplied("hosted-zone"),
         metadata_ca: opts.supplied("aws-saml-metadata-ca"),
         build: provided(opts, "build-engine"),
+    };
+    emulator.routes(routes, SIGNING_NAMES).map_err(Error::msg)?;
+    if let Some(path) = opts.get("aws-support-dir").filter(|s| !s.is_empty()) {
+        emulator
+            .support_path(
+                Path::new(path).is_absolute(),
+                sdk,
+                provided(opts, "aws-lambda-engine"),
+            )
+            .map_err(Error::msg)?;
+        emulator.support(support(path)?).map_err(Error::msg)?;
     }
-    .validate(implicit_routes(opts), routes, SIGNING_NAMES)
-    .map_err(Error::msg)
+    emulator.services(routes).map_err(Error::msg)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "native CLI inspects existing support directory metadata without creating files"
+)]
+fn support(path: &str) -> Result<Support<'_>> {
+    let meta = match Path::new(path).metadata() {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Support::Missing),
+        Err(e) => return Err(Error::msg(format!("--aws-support-dir: {e}"))),
+    };
+    if !meta.is_dir() {
+        return Ok(Support::NotDirectory(path));
+    }
+    #[cfg(unix)]
+    let mode = Some(std::os::unix::fs::PermissionsExt::mode(&meta.permissions()));
+    #[cfg(not(unix))]
+    let mode = None;
+    Ok(Support::Directory { mode })
 }
 
 // Go splits host and port before validating optional services, and leaves

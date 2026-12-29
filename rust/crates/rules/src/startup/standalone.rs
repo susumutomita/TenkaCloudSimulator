@@ -124,9 +124,15 @@ pub struct Directory<'a> {
     pub name: Option<&'a str>,
 }
 
+pub enum Support<'a> {
+    Missing,
+    NotDirectory(&'a str),
+    Directory { mode: Option<u32> },
+}
+
 pub struct Emulator<'a> {
+    pub implicit: bool,
     pub dir: Option<Directory<'a>>,
-    pub support: Option<Directory<'a>>,
     pub entra: Option<Directory<'a>>,
     pub layer: bool,
     pub hosted_zone: bool,
@@ -135,9 +141,9 @@ pub struct Emulator<'a> {
 }
 
 impl Emulator<'_> {
-    pub fn validate(&self, implicit: bool, routes: &[String], signing_names: &str) -> Check {
+    pub fn routes(&self, routes: &[String], signing_names: &str) -> Check {
         const INVALID: &str = "--aws-emulator-dir must be an absolute AWS Emulator port directory";
-        if !implicit {
+        if !self.implicit {
             let external = super::routes(routes, signing_names)?;
             if self.dir.is_some() && !external {
                 return Err("--aws-emulator-dir requires an aws-emulator route".into());
@@ -151,15 +157,41 @@ impl Emulator<'_> {
         {
             return Err(INVALID.into());
         }
-        if let Some(support) = &self.support {
-            if !support.absolute {
-                return Err("--aws-support-dir must be an absolute path".into());
-            }
-            if self.dir.is_none() {
-                return Err("--aws-support-dir requires --aws-emulator-dir".into());
-            }
+        Ok(())
+    }
+
+    pub fn support_path(&self, absolute: bool, sdk: bool, lambda: bool) -> Check {
+        if !sdk && (self.build || lambda) {
+            return Err("--build-engine and --aws-lambda-engine require --aws-sdk-dir".into());
         }
-        if self.dir.is_some() || implicit {
+        if !absolute {
+            return Err("--aws-support-dir must be an absolute path".into());
+        }
+        Ok(())
+    }
+
+    // OpenSupport checks an existing directory before UseSupport requires
+    // an emulator. A new directory would be created with owner-only access.
+    pub fn support(&self, path: Support<'_>) -> Check {
+        match path {
+            Support::NotDirectory(path) => {
+                return Err(format!("--aws-support-dir: mkdir {path}: not a directory"));
+            }
+            Support::Directory { mode: Some(bits) } if bits & 0o077 != 0 => {
+                return Err(
+                    "--aws-support-dir must be a directory that only its owner can read".into(),
+                );
+            }
+            _ => {}
+        }
+        if self.dir.is_none() {
+            return Err("--aws-support-dir requires --aws-emulator-dir".into());
+        }
+        Ok(())
+    }
+
+    pub fn services(&self, routes: &[String]) -> Check {
+        if self.dir.is_some() || self.implicit {
             return Ok(());
         }
         if self.layer {
@@ -279,4 +311,26 @@ impl Worker<'_> {
         }
         Ok(())
     }
+}
+
+#[test]
+fn support_permissions_precede_the_missing_emulator() {
+    let local = Emulator {
+        implicit: false,
+        dir: None,
+        entra: None,
+        layer: false,
+        hosted_zone: false,
+        metadata_ca: false,
+        build: false,
+    };
+    let existing = |bits| local.support(Support::Directory { mode: Some(bits) });
+    assert_eq!(
+        existing(0o750).unwrap_err(),
+        "--aws-support-dir must be a directory that only its owner can read"
+    );
+    assert_eq!(
+        existing(0o700).unwrap_err(),
+        "--aws-support-dir requires --aws-emulator-dir"
+    );
 }
