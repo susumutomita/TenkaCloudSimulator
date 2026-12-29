@@ -93,7 +93,7 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 	})
 	err = t.each([]string{methodType}, func(id, kind string, _, properties map[string]any) error {
 		before, api := fields(old[id]), parentAPI(properties)
-		if before["Type"] != kind || fields(t.resources[api])["Type"] != restAPIType {
+		if !belongsToAPI(before, kind, api) || fields(t.resources[api])["Type"] != restAPIType {
 			return nil // The emulator creates it, or Tenka cannot tell whose API it is.
 		}
 		present, _ := was.fixed(before["Properties"]).(map[string]any)
@@ -101,6 +101,13 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		kept := responseProperties(present)
 		if fields(helped(api)["Methods"])[id] == nil && !refusesResponses(kept, responseProperties(wanted)) {
 			return nil
+		}
+		// Only an in-place update needs the method's original responses.
+		// A condition can create or remove the method under the same ID.
+		for _, values := range []Values{now, was} {
+			if method, err := values.gatewayResource(id); err != nil || method == nil {
+				return err
+			}
 		}
 		if computed(fields(present["Integration"])) || computed(fields(wanted["Integration"])) {
 			return errors.New("tenka cannot determine Integration for a method whose responses it manages")
@@ -171,8 +178,8 @@ func belongsToAPI(resource map[string]any, kind, api string) bool {
 	return resource["Type"] == kind && parentAPI(fields(resource["Properties"])) == api
 }
 
-// gatewayResource returns a stage or deployment only if CloudFormation
-// creates it. A logical ID alone does not imply an existing snapshot.
+// gatewayResource returns a method, stage or deployment only if its
+// condition allows CloudFormation to create it.
 func (v Values) gatewayResource(id string) (map[string]any, error) {
 	resource := fields(v.template.resources[id])
 	if name, ok := resource["Condition"].(string); ok {

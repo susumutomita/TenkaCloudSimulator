@@ -1093,8 +1093,9 @@ integration. The stack can come from an earlier version of the simulator.
 The first such update adds the resource `<logical ID of the API>TenkaResponses` of the type
 `Custom::TenkaMethodResponses`. It changes the responses through the API Gateway of the
 emulator. For the emulator's CloudFormation each method keeps the responses of its
-creation. The extra resource stays until the API ends, even if the stack removes
-the last method.
+creation. A method enabled for the first time by a condition starts with the
+responses in the new template. The extra resource stays until the API ends,
+even if the stack removes the last method.
 
 A deployment captures the methods at creation. CloudFormation creates new deployments
 before the helper changes the responses. The helper therefore takes a new snapshot for

@@ -25,6 +25,10 @@ func TestNewResponsesOfAMethodMoveToAHelperOfItsAPI(t *testing.T) {
 		return strings.Replace(text, `"Properties":{"RestApiId":{"Ref":"Api"}`, `"Properties":{"RestApiId":"id"`, 1)
 	}
 	both := ok + "," + bad
+	withModel := with(`{"StatusCode":"200","ResponseModels":{"a":{"Ref":"Boat"}}}`, ok)
+	off := func(source string) string {
+		return strings.Replace(source, `"Read":{`, `"Read":{"Condition":"Closed",`, 1)
+	}
 	for name, test := range map[string]struct {
 		present, next string
 		wanted        string // the responses that the helper gets
@@ -39,7 +43,9 @@ func TestNewResponsesOfAMethodMoveToAHelperOfItsAPI(t *testing.T) {
 		"the first responses":                 {with("", ""), with(ok, ok), "", ""},
 		"a new method":                        {api, with(both, ok), "", ""},
 		"an API of another stack":             {foreign(with(ok, ok)), foreign(with(both, both)), "", ""},
-		"a name that is gone":                 {with(`{"StatusCode":"200","ResponseModels":{"a":{"Ref":"Boat"}}}`, ok) + `,"Boat":{"Type":"AWS::ApiGateway::Model"}`, with(ok, ok), "", "Read: the emulator still reads the resource Boat for the first responses of Read. Keep Boat in"},
+		"a newly enabled method":              {off(withModel) + `,"Boat":{"Type":"AWS::ApiGateway::Model","Condition":"Closed"}`, with(ok, ok), "", ""},
+		"a newly disabled method":             {withModel + `,"Boat":{"Type":"AWS::ApiGateway::Model"}`, off(with(ok, ok)), "", ""},
+		"a name that is gone":                 {withModel + `,"Boat":{"Type":"AWS::ApiGateway::Model"}`, with(ok, ok), "", "Read: the emulator still reads the resource Boat for the first responses of Read. Keep Boat in"},
 		"a reserved logical ID":               {with(ok, ok), with(both, both) + `,"ApiTenkaResponses":{"Type":"AWS::SNS::Topic"}`, "", "logical ID ApiTenkaResponses is reserved"},
 		"a stage of a deployment":             {with(ok, ok), with(both, both) + `,"Out":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"},"StageName":"prod"}}`, "", "Out: tenka cannot change the responses of methods for a stage that a deployment creates"},
 	} {
@@ -69,7 +75,7 @@ func TestNewResponsesOfAMethodMoveToAHelperOfItsAPI(t *testing.T) {
 // prepared template has.
 func withResponsesOf(t *testing.T, present, next string) (map[string]any, error) {
 	t.Helper()
-	const start = `{"Parameters":{"Code":{"Type":"String","Default":"200"}},"Conditions":{"Open":{"Fn::Equals":["a","a"]}},"Resources":{`
+	const start = `{"Parameters":{"Code":{"Type":"String","Default":"200"}},"Conditions":{"Open":{"Fn::Equals":["a","a"]},"Closed":{"Fn::Equals":["a","b"]}},"Resources":{`
 	return renderResponseUpdate(t, start+present+"}}", start+next+"}}")
 }
 
