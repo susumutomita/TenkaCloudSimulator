@@ -1,4 +1,5 @@
 //! Request transaction and HTTP representation of an S3 object version.
+use super::Authorization;
 use super::{
     Call, Failure, HeaderMap, HeaderValue, Host, Reply, Response, attributes, internal, rules,
     value, versions,
@@ -6,7 +7,6 @@ use super::{
 use md5::{Digest, Md5};
 use rules::objects;
 use rusqlite::Transaction;
-use tenka_sim_core::policy::Snapshot;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub(super) fn text<'a>(h: &'a HeaderMap, key: &str) -> &'a str {
@@ -23,7 +23,7 @@ impl Call<'_> {
         host: &dyn Host,
         key: &str,
         keys: &[String],
-        snapshot: &Snapshot,
+        snapshot: &Authorization,
         source: Option<rules::copy::Source>,
     ) -> Result<Reply, Failure> {
         let method = self.request.method().as_str();

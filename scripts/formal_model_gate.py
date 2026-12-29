@@ -18283,3 +18283,149 @@ if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# Local signed S3 request handling, including live role revalidation.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/buckets/batch.rs',
+        'rust/crates/aws/src/buckets/objects.rs',
+        'rust/crates/aws/src/buckets/xml.rs',
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/aws/src/sdk/s3/tests.rs',
+        'rust/crates/aws/src/sdk/s3.rs',
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })

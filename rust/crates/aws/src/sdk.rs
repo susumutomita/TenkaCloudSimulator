@@ -11,6 +11,7 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+mod s3;
 mod sessions;
 pub use sessions::Session;
 pub struct Authority(
@@ -21,6 +22,7 @@ pub struct Authority(
 pub struct Verified {
     service: Service,
     session: Option<Session>,
+    s3_signed_millis: Option<i64>,
 }
 impl Verified {
     pub fn role(&self) -> Option<&Session> {
@@ -91,7 +93,7 @@ impl Authority {
             return None;
         }
         let sig = sdk::parse(field(r, "authorization")?)?;
-        let (mut mac, session) = self.lookup(
+        let (mac, session) = self.lookup(
             sig.key,
             field(r, "x-amz-security-token")?,
             host.unix_millis(),
@@ -145,15 +147,7 @@ impl Authority {
             r.uri().path(),
             sig.headers
         );
-        let hash = digest_text(input.as_bytes());
-        let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash}", sig.scope);
-
-        for part in sig.scope.split('/') {
-            mac.update(part.as_bytes());
-            mac = Hmac256::new_from_slice(&mac.finalize().into_bytes()).ok()?;
-        }
-        mac.update(message.as_bytes());
-        mac.verify_slice(&sig.signature).ok()?;
+        verify_mac(mac, &sig, stamp, input.as_bytes())?;
         let finished = host.unix_millis();
         if session.as_ref().is_some_and(|s| s.expires() <= finished) {
             return None;
@@ -161,6 +155,7 @@ impl Authority {
         sdk::fresh(finished, millis).then_some(Verified {
             session,
             service: sig.service,
+            s3_signed_millis: None,
         })
     }
 }
@@ -171,4 +166,19 @@ fn digest_text(value: &[u8]) -> String {
         write!(&mut text, "{byte:02x}").expect("write to string");
     }
     text
+}
+
+// The canonical request differs by protocol. All use the same MAC
+// verification and keep derived key material inside this adapter.
+fn verify_mac(mut mac: Hmac256, sig: &sdk::Signature<'_>, stamp: &str, input: &[u8]) -> Option<()> {
+    let hash = digest_text(input);
+    let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash}", sig.scope);
+
+    for part in sig.scope.split('/') {
+        mac.update(part.as_bytes());
+        mac = Hmac256::new_from_slice(&mac.finalize().into_bytes()).ok()?;
+    }
+    mac.update(message.as_bytes());
+    mac.verify_slice(&sig.signature).ok()?;
+    Some(())
 }

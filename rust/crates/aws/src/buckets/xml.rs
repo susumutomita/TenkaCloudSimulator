@@ -52,7 +52,10 @@ pub(super) fn error(err: Failure, path: &str, id: &str) -> Reply {
         | "BucketAlreadyOwnedByYou"
         | "ConditionalRequestConflict" => 409,
         "NotImplemented" => 501,
-        "AccessDenied" => 403,
+        "AccessDenied"
+        | "InvalidAccessKeyId"
+        | "RequestTimeTooSkewed"
+        | "SignatureDoesNotMatch" => 403,
         "ServiceUnavailable" => 503,
         _ => 400,
     };

@@ -1,8 +1,8 @@
 //! DeleteObjects uses one policy snapshot and one request transaction.
 //! An individual refusal rolls back only the current savepoint.
+use super::Authorization;
 use super::{Call, Failure, Host, Reply, attributes, internal, value, versions, xml};
 use rusqlite::Transaction;
-use tenka_sim_core::policy::Snapshot;
 use tenka_sim_rules::buckets::batch::{self as rules, Object};
 
 mod document;
@@ -36,7 +36,7 @@ impl Call<'_> {
         &mut self,
         tx: Transaction<'_>,
         host: &dyn Host,
-        snapshot: &Snapshot,
+        snapshot: &Authorization,
     ) -> Result<Reply, Failure> {
         let h = self.request.headers();
         let body = self.request.body();

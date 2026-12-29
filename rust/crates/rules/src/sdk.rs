@@ -1,11 +1,14 @@
 //! Admission rules for the simulator's local SDK credential surface.
 use alloc::collections::BTreeMap;
 
+pub mod s3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Sts,
     Iam,
     Ssm,
+    S3,
 }
 impl Service {
     pub fn as_str(self) -> &'static str {
@@ -13,6 +16,7 @@ impl Service {
             Self::Sts => "sts",
             Self::Iam => "iam",
             Self::Ssm => "ssm",
+            Self::S3 => "s3",
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
@@ -33,6 +37,8 @@ impl Service {
                     && target.is_empty()
                     && mime.starts_with("application/x-www-form-urlencoded")
             }
+            // Native S3 requires its own route and canonical query checks.
+            Self::S3 => false,
             Self::Ssm => {
                 path == "/"
                     && target.starts_with("AmazonSSM.")
@@ -57,6 +63,14 @@ pub fn reserved(header: &str) -> bool {
 }
 
 pub fn parse(header: &str) -> Option<Signature<'_>> {
+    let sig = parse_scope(header)?;
+    if sig.service == Service::S3 || !valid_names(sig.headers) {
+        return None;
+    }
+    Some(sig)
+}
+
+fn parse_scope(header: &str) -> Option<Signature<'_>> {
     if header.len() > 4096 {
         return None;
     }
@@ -76,6 +90,7 @@ pub fn parse(header: &str) -> Option<Signature<'_>> {
     let region = parts.next()?;
     let service = match parts.next()? {
         "iam" => Service::Iam,
+        "s3" => Service::S3,
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
         _ => return None,
@@ -100,22 +115,6 @@ pub fn parse(header: &str) -> Option<Signature<'_>> {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
     }
     let headers = *fields.get("SignedHeaders")?;
-    let mut previous = "";
-    let mut count = 0;
-    for name in headers.split(';') {
-        if previous >= name
-            || !name
-                .bytes()
-                .all(|b| b == b'-' || b.is_ascii_lowercase() || b.is_ascii_digit())
-        {
-            return None;
-        }
-        previous = name;
-        count += 1;
-    }
-    if !(2..=64).contains(&count) {
-        return None;
-    }
     Some(Signature {
         key,
         date,
@@ -125,6 +124,23 @@ pub fn parse(header: &str) -> Option<Signature<'_>> {
         headers,
         signature,
     })
+}
+
+fn valid_names(headers: &str) -> bool {
+    let mut previous = "";
+    let mut count = 0;
+    for name in headers.split(';') {
+        if previous >= name
+            || !name
+                .bytes()
+                .all(|b| b == b'-' || b.is_ascii_lowercase() || b.is_ascii_digit())
+        {
+            return false;
+        }
+        previous = name;
+        count += 1;
+    }
+    (2..=64).contains(&count)
 }
 
 pub const UNIQUE: [&str; 8] = [

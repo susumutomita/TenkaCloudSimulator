@@ -650,7 +650,16 @@
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
         "rust/crates/rules/src/buckets/public_access.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
@@ -771,7 +780,15 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/buckets/state.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
@@ -824,7 +841,20 @@
         "rust/crates/aws/src/roles/store/managed.rs",
         "rust/crates/aws/src/roles/xml.rs",
         "rust/crates/rules/src/roles/http.rs",
-        "rust/crates/aws/src/roles/http.rs"
+        "rust/crates/aws/src/roles/http.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
@@ -8247,7 +8277,13 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs"
       ],
       "mutants": [
         {
@@ -9031,7 +9067,15 @@
         "rust/crates/rules/src/buckets/public_access.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
@@ -18560,7 +18604,20 @@
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
         "rust/crates/rules/src/policy/validate.rs",
-        "rust/crates/rules/src/policy/printable.rs"
+        "rust/crates/rules/src/policy/printable.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
@@ -18981,7 +19038,16 @@
         "rust/crates/rules/src/terminal.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/aws/src/sdk/sessions.rs"
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs"
       ],
       "mutants": [
         {
@@ -62275,7 +62341,11 @@
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
         "rust/crates/rules/src/buckets/public_access.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs"
       ],
       "mutants": [
         {
@@ -63210,7 +63280,20 @@
         "internal/aws/service_names_test.go",
         "internal/aws/stack_operations.go",
         "internal/aws/stand_in_role.go",
-        "internal/aws/stand_in_role_test.go"
+        "internal/aws/stand_in_role_test.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/aws/src/buckets/batch.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/aws/src/sdk/s3/tests.rs",
+        "rust/crates/aws/src/sdk/s3.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/rules/src/sdk/s3.rs",
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/simulator/src/access.rs"
       ],
       "mutants": [
         {
