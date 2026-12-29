@@ -2,71 +2,82 @@ package aws
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// registryPasswordLife is how long the password of a registry is valid in AWS.
 // https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetAuthorizationToken.html
 const registryPasswordLife = 12 * time.Hour
 
 var errRegistryPassword = errors.New("invalid or expired registry password")
 
-// RegistryPassword makes the password of the image registry of one Region for the
-// session that signed the request. It ends with that session, or after 12 hours.
+// An instance renews its AWS credentials before a Docker password expires.
+// Keep only the role binding, never the session secret or the password.
+type registryGrant struct {
+	region   string
+	identity SDKIdentity
+	validate func(context.Context) error
+	snapshot func(context.Context) (core.Policy, error)
+}
+
+// RegistryPassword issues a regional password for a verified local SDK caller.
 func RegistryPassword(ctx context.Context, region string) (string, time.Time, error) {
 	a, ok := STSAuthorityFromContext(ctx)
 	key, signed := ctx.Value(sdkSessionKeyContextKey{}).(string)
 	if !ok || !signed {
-		return "", time.Time{}, errors.New("the request is not signed with local credentials")
+		return "", time.Time{}, errRegistryPassword
 	}
-	secret, _, identity, err := a.PortKey(ctx, key)
-	if err != nil {
-		return "", time.Time{}, err
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	identity, ok := SDKIdentityFromContext(ctx)
+	if !ok || !identity.Expires.IsZero() && !now.Before(identity.Expires) {
+		return "", time.Time{}, errRegistryPassword
 	}
-	expires := a.now().Add(registryPasswordLife).Truncate(time.Second)
-	if !identity.Expires.IsZero() && identity.Expires.Before(expires) {
-		expires = identity.Expires.Truncate(time.Second)
+	session := a.sessions[key]
+	if identity.Principal != core.Administrator && (session.identity != identity || session.snapshot == nil) {
+		return "", time.Time{}, errRegistryPassword
 	}
-	until := strconv.FormatInt(expires.Unix(), 10)
-	text := strings.Join([]string{key, until, registryProof(secret, key, until, region)}, "|")
-	return base64.RawURLEncoding.EncodeToString([]byte(text)), expires, nil
+	if a.registry == nil {
+		a.registry = make(map[[32]byte]registryGrant)
+	}
+	for id, grant := range a.registry {
+		if !now.Before(grant.identity.Expires) {
+			delete(a.registry, id)
+		}
+	}
+	if len(a.registry) >= 1000 {
+		return "", time.Time{}, errors.New("local registry password limit reached")
+	}
+	password := randomCredential(32)
+	identity.Expires = now.Add(registryPasswordLife).Truncate(time.Second)
+	a.registry[sha256.Sum256([]byte(password))] = registryGrant{region, identity, session.validate, session.snapshot}
+	return password, identity.Expires, nil
 }
 
-func registryProof(secret, key, until, region string) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write([]byte("ecr-registry\n" + key + "\n" + until + "\n" + region))
-	return hex.EncodeToString(mac.Sum(nil))
-}
-
-// AuthenticateRegistry verifies the password of a docker client. The request then
-// has the permissions that the role of the session has now.
+// AuthenticateRegistry checks the original role generation and reads its current
+// policy together on every request. An operator cannot sign in from a guest.
 func (a *STSAuthority) AuthenticateRegistry(r *http.Request, region string) (*http.Request, SDKIdentity, error) {
 	user, password, ok := r.BasicAuth()
-	text, err := base64.RawURLEncoding.DecodeString(password)
-	parts := strings.Split(string(text), "|")
-	if !ok || user != "AWS" || err != nil || len(parts) != 3 {
+	if !ok || user != "AWS" {
 		return nil, SDKIdentity{}, errRegistryPassword
 	}
-	until, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || !a.now().Before(time.Unix(until, 0)) {
+	a.mu.Lock()
+	grant := a.registry[sha256.Sum256([]byte(password))]
+	a.mu.Unlock()
+	if grant.region != region || grant.identity.Principal == core.Administrator || !a.now().Before(grant.identity.Expires) || grant.validate(r.Context()) != nil {
 		return nil, SDKIdentity{}, errRegistryPassword
 	}
-	secret, live, identity, err := a.PortKey(r.Context(), parts[0])
-	if err != nil {
+	policy, err := grant.snapshot(r.Context())
+	if err != nil || !a.now().Before(grant.identity.Expires) {
 		return nil, SDKIdentity{}, errRegistryPassword
 	}
-	if !hmac.Equal([]byte(parts[2]), []byte(registryProof(secret, parts[0], parts[1], region))) {
-		return nil, SDKIdentity{}, errRegistryPassword
-	}
-	clone := r.Clone(live)
+	ctx := context.WithValue(r.Context(), sdkIdentityContextKey{}, grant.identity)
+	clone := r.Clone(context.WithValue(ctx, sdkPolicyContextKey{}, policy))
 	clone.Header.Del("Authorization")
-	return clone, identity, nil
+	return clone, grant.identity, nil
 }

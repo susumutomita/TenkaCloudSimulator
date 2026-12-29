@@ -47,10 +47,16 @@ CREATE INDEX IF NOT EXISTS aws_ecr_layers_blob ON aws_ecr_layers(blob);
 CREATE TRIGGER IF NOT EXISTS aws_ecr_last_link AFTER DELETE ON aws_ecr_layers
  WHEN NOT EXISTS(SELECT 1 FROM aws_ecr_layers WHERE blob=OLD.blob)
  BEGIN DELETE FROM aws_ecr_blobs WHERE id=OLD.blob; END;
+CREATE TABLE IF NOT EXISTS aws_ecr_manifests(
+ digest TEXT PRIMARY KEY, manifest BLOB NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS aws_ecr_images(
  id INTEGER PRIMARY KEY AUTOINCREMENT, repository TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
- digest TEXT NOT NULL, media TEXT NOT NULL, artifact TEXT NOT NULL, manifest BLOB NOT NULL, pushed INTEGER NOT NULL,
+ digest TEXT NOT NULL REFERENCES aws_ecr_manifests(digest), media TEXT NOT NULL, artifact TEXT NOT NULL, pushed INTEGER NOT NULL,
  UNIQUE(repository, digest));
+CREATE INDEX IF NOT EXISTS aws_ecr_images_digest ON aws_ecr_images(digest);
+CREATE TRIGGER IF NOT EXISTS aws_ecr_last_image AFTER DELETE ON aws_ecr_images
+ WHEN NOT EXISTS(SELECT 1 FROM aws_ecr_images WHERE digest=OLD.digest)
+ BEGIN DELETE FROM aws_ecr_manifests WHERE digest=OLD.digest; END;
 CREATE TABLE IF NOT EXISTS aws_ecr_image_layers(
  image INTEGER NOT NULL REFERENCES aws_ecr_images(id) ON DELETE CASCADE,
  repository TEXT NOT NULL, blob INTEGER NOT NULL, PRIMARY KEY(image, blob),
@@ -73,7 +79,8 @@ func ecrRoom(tx *sql.Tx, size int64) error {
 	if err := tx.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file); err != nil {
 		return err
 	}
-	if err := tx.QueryRow("SELECT COALESCE(SUM(size), 0) FROM aws_ecr_blobs").Scan(&stored); err != nil {
+	if err := tx.QueryRow(`SELECT (SELECT COALESCE(SUM(size), 0) FROM aws_ecr_blobs)
+		+ (SELECT COALESCE(SUM(length(manifest)), 0) FROM aws_ecr_manifests)`).Scan(&stored); err != nil {
 		return err
 	}
 	limit := int64(ecrStoredBytes)
@@ -81,7 +88,7 @@ func ecrRoom(tx *sql.Tx, size int64) error {
 		limit = ecrMemoryBytes
 	}
 	if stored+size > limit {
-		return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("The simulator stores at most %d MiB of image layers. Delete images that you no longer need.", limit>>20)}
+		return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("The simulator stores at most %d MiB of layers and manifests. Delete images that you no longer need.", limit>>20)}
 	}
 	return nil
 }
@@ -157,7 +164,7 @@ func (m *ecrManifest) blobs() (digests []string) {
 	return digests
 }
 
-const ecrImageColumns = "id, digest, media, artifact, manifest, pushed"
+const ecrImageColumns = "id, digest, media, artifact, pushed"
 
 // ecrFind reads one image by its digest, its tag or both. A tag of another image
 // than the digest gives no image and says so.
@@ -172,8 +179,8 @@ func ecrFind(tx querier, repository, digest, tag string) (image ecrImage, mismat
 		}
 		digest = tagged
 	}
-	err = tx.QueryRow("SELECT "+ecrImageColumns+" FROM aws_ecr_images WHERE repository=? AND digest=?", repository, digest).
-		Scan(&image.id, &image.digest, &image.media, &image.artifact, &image.manifest, &image.pushed)
+	err = tx.QueryRow("SELECT "+ecrImageColumns+", manifest FROM aws_ecr_images JOIN aws_ecr_manifests USING(digest) WHERE repository=? AND digest=?", repository, digest).
+		Scan(&image.id, &image.digest, &image.media, &image.artifact, &image.pushed, &image.manifest)
 	return image, false, err
 }
 
@@ -191,7 +198,7 @@ func ecrList(tx *sql.Tx, repository string) ([]ecrImage, error) {
 	var images []ecrImage
 	err := eachRow(tx, func(s scanner) error {
 		var i ecrImage
-		err := s.Scan(&i.id, &i.digest, &i.media, &i.artifact, &i.manifest, &i.pushed)
+		err := s.Scan(&i.id, &i.digest, &i.media, &i.artifact, &i.pushed)
 		i.tags = tags[i.digest]
 		images = append(images, i)
 		return err
@@ -236,7 +243,7 @@ func ecrAuthorizationToken(q *request) (map[string]any, error) {
 			return nil, &fault{kind: "unsupported", message: "The registry needs a request that is signed with local credentials."}
 		}
 		data = append(data, map[string]any{
-			"authorizationToken": base64.StdEncoding.EncodeToString([]byte("AWS:" + password)), "expiresAt": expires,
+			"authorizationToken": base64.StdEncoding.EncodeToString([]byte("AWS:" + password)), "expiresAt": expires.Unix(),
 			"proxyEndpoint": "https://" + id.(string) + ".dkr.ecr." + q.region + ".amazonaws.com"})
 	}
 	return map[string]any{"authorizationData": data}, nil
@@ -354,7 +361,7 @@ func ecrDescribeImages(q *request) (out map[string]any, err error) {
 				continue
 			}
 			detail := map[string]any{"registryId": q.e.cfg.Account, "repositoryName": repository.Name, "imageDigest": image.digest,
-				"imageSizeInBytes": sizes[image.id], "imagePushedAt": time.UnixMilli(image.pushed).UTC(), "imageManifestMediaType": image.media}
+				"imageSizeInBytes": sizes[image.id], "imagePushedAt": float64(image.pushed) / 1000, "imageManifestMediaType": image.media}
 			if image.artifact != "" {
 				detail["artifactMediaType"] = image.artifact
 			}
@@ -522,7 +529,7 @@ func ecrIndexOf(tx *sql.Tx, repository, digest string) (parent string, err error
 			parent = index
 		}
 		return nil
-	}, "SELECT digest, manifest FROM aws_ecr_images WHERE repository=? AND media IN (?, ?)", repository, ecrDockerList, ecrOCIIndex)
+	}, "SELECT digest, manifest FROM aws_ecr_images JOIN aws_ecr_manifests USING(digest) WHERE repository=? AND media IN (?, ?)", repository, ecrDockerList, ecrOCIIndex)
 	return parent, err
 }
 

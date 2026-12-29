@@ -10,7 +10,6 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 type sdkAuthority = aws.STSAuthority
@@ -74,7 +73,7 @@ func (a *Access) serveInstance(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			request, ok = withPrincipal(request, identity.Principal)
 		}
-		if err != nil || !ok || identity.Principal == core.Administrator {
+		if err != nil || !ok || !strings.HasPrefix(r.Host, "000000000000.") {
 			catalog.RefuseRegistry(w, r)
 			return
 		}

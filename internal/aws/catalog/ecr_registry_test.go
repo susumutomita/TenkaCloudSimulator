@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,8 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"context"
 )
 
 const ecrTestHost = "000000000000.dkr.ecr.us-east-1.amazonaws.com"
@@ -245,4 +244,33 @@ func TestECRRefusesWhatDoesNotFit(t *testing.T) {
 		t.Fatalf("GetAuthorizationToken: %s", token.raw)
 	}
 	expect(t, c.json1("ecr", "GetAuthorizationToken", map[string]any{"registryIds": []any{"111122223333"}}), 400, "InvalidParameterException")
+}
+
+func TestECRStorageLimit(t *testing.T) {
+	c := registryClient{newHarness(t, ecr)}
+	for _, name := range []string{"team/one", "team/two"} {
+		expect(t, c.json1("ecr", "CreateRepository", map[string]any{"repositoryName": name}), 200, "")
+	}
+	// Exercise the real file-backed accounting without writing four GiB of padding.
+	index := ecrTestManifest(ecrOCIIndex, map[string]any{"manifests": []any{}})
+	if _, err := c.db.Exec("INSERT INTO aws_ecr_blobs(digest, size) VALUES(?, ?)", ecrDigest(nil), int64(4<<30)-int64(len(index))-1); err != nil {
+		t.Fatal(err)
+	}
+	c.layer("team/one", []byte("a"))
+	// One copy fits exactly. The other repository links to the same bytes.
+	for _, name := range []string{"team/one", "team/two"} {
+		c.want(c.send("PUT", "/v2/"+name+"/manifests/v1", ecrOCIIndex, index), 201, "")
+	}
+	at := c.want(c.send("POST", "/v2/team/two/blobs/uploads/", "", nil), 202, "").Header.Get("Location")
+	c.want(c.send("PATCH", at, "", []byte("b")), 403, "4096 MiB")
+	c.want(c.send("PUT", "/v2/team/two/manifests/v2", ecrOCIIndex, append(index, ' ')), 403, "4096 MiB")
+	c.want(c.send("GET", "/v2/team/two/manifests/v2", "", nil), 404, "MANIFEST_UNKNOWN")
+	expect(t, c.json1("ecr", "DeleteRepository", map[string]any{"repositoryName": "team/one", "force": true}), 200, "")
+	c.want(c.send("GET", "/v2/team/two/manifests/v1", "", nil), 200, "")
+	c.want(c.send("PATCH", at, "", []byte("b")), 202, "")
+	expect(t, c.json1("ecr", "DeleteRepository", map[string]any{"repositoryName": "team/two", "force": true}), 200, "")
+	var left int
+	if err := c.db.QueryRow("SELECT count(*) FROM aws_ecr_manifests").Scan(&left); err != nil || left != 0 {
+		t.Fatal("unreferenced manifests", left, err)
+	}
 }

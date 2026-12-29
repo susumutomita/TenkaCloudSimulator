@@ -601,8 +601,19 @@ func (c *registryCall) insertImage(tx *sql.Tx, repository row, manifest ecrManif
 	if manifest.Config != nil {
 		image.artifact = manifest.Config.MediaType
 	}
-	stored, err := tx.Exec("INSERT INTO aws_ecr_images(repository, digest, media, artifact, manifest, pushed) VALUES(?, ?, ?, ?, ?, ?)",
-		repository.ARN, image.digest, image.media, image.artifact, image.manifest, c.e.cfg.Now().UnixMilli())
+	added, err := tx.Exec("INSERT INTO aws_ecr_manifests VALUES(?, ?) ON CONFLICT(digest) DO NOTHING", image.digest, image.manifest)
+	if err != nil {
+		return 0, err
+	}
+	if n, err := added.RowsAffected(); err != nil {
+		return 0, err
+	} else if n != 0 {
+		if err = ecrRoom(tx, 0); err != nil {
+			return 0, err
+		}
+	}
+	stored, err := tx.Exec("INSERT INTO aws_ecr_images(repository, digest, media, artifact, pushed) VALUES(?, ?, ?, ?, ?)",
+		repository.ARN, image.digest, image.media, image.artifact, c.e.cfg.Now().UnixMilli())
 	if err != nil {
 		return 0, err
 	}

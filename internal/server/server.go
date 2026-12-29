@@ -694,6 +694,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			http.Error(w, "Cross-site requests are not allowed", 403)
 			return
 		}
+		if region, ok := catalog.RegistryRegion(r.Host); ok {
+			catalogEngine.ServeRegistry(w, r, region)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, healthAppointmentPrefix) {
 			healthPractice.ServeHTTP(w, r)
 			return
@@ -718,10 +722,6 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		if terminal, ok := options.terminalSessions.(*terminalHandler); ok && strings.HasPrefix(r.URL.Path, aws.DataChannelPath) {
 			terminal.serveDataChannel(w, r)
-			return
-		}
-		if region, ok := catalog.RegistryRegion(r.Host); ok {
-			catalogEngine.ServeRegistry(w, r, region)
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, "/_simulator/") || strings.HasPrefix(r.URL.Path, provider.Prefix) {
