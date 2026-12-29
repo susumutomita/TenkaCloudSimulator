@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Subnet(super::subnet::Mutation),
+    Subnets(selection::Selection),
     Routes(super::routes::Query),
     Tags(super::tags::Query),
     Create {
@@ -166,6 +168,10 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "DescribeSubnets"
+                | "ModifySubnetAttribute"
+                | "CreateSubnet"
+                | "DeleteSubnet"
                 | "DescribeRouteTables"
                 | "CreateTags"
                 | "DeleteTags"
@@ -193,6 +199,27 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: false,
             op: Operation::Routes(super::routes::parse(&fields)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateSubnet" | "DeleteSubnet" | "ModifySubnetAttribute"
+    ) {
+        let q = super::subnet::parse(action, &fields)?;
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: q.dry_run,
+            op: Operation::Subnet(q),
+        });
+    }
+    if action == "DescribeSubnets" {
+        let q = selection::parse_subnet(&fields)?;
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: q.dry_run,
+            op: Operation::Subnets(q),
         });
     }
     if action == "DescribeVpcs" {

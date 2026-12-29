@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use std::net::Ipv4Addr;
 
-pub(super) fn derived(prefix: &str, key: String) -> String {
+pub(in crate::ec2) fn derived(prefix: &str, key: String) -> String {
     let digest = Sha256::digest(key.as_bytes());
     let mut out = prefix.to_owned();
     for b in &digest[..9] {
@@ -23,7 +23,7 @@ pub(in crate::ec2) fn main_id(prefix: &str, region: &str, id: &str) -> String {
 pub(super) fn main_table(region: &str, id: &str) -> String {
     main_id("rtb-", region, id)
 }
-pub(super) fn default_acl(region: &str, id: &str) -> String {
+pub(in crate::ec2) fn default_acl(region: &str, id: &str) -> String {
     derived(
         "acl-",
         format!("tenkacloud/ec2/native-acl/v1\0acl-\0{region}\0{id}\0{}", 1),
@@ -143,7 +143,12 @@ impl Declarations {
         }
         Ok(result)
     }
-    fn unclaimed(&self, tx: &Transaction<'_>, region: &str, id: &str) -> Result<()> {
+    pub(in crate::ec2) fn unclaimed(
+        &self,
+        tx: &Transaction<'_>,
+        region: &str,
+        id: &str,
+    ) -> Result<()> {
         let claimed:bool=tx.query_row("SELECT EXISTS(SELECT 1
         FROM aws_cfn_ownership
         WHERE physical_id=?

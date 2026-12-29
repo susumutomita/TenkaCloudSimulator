@@ -43,14 +43,14 @@ impl Resource {
         Err(Failure::internal())
     }
 }
-struct Block {
-    id: String,
-    vpc: String,
-    subnet: String,
-    block: String,
-    ipv4: bool,
+pub(in crate::ec2) struct Block {
+    pub(in crate::ec2) id: String,
+    pub(in crate::ec2) vpc: String,
+    pub(in crate::ec2) subnet: String,
+    pub(in crate::ec2) block: String,
+    pub(in crate::ec2) ipv4: bool,
 }
-fn blocks(tx: &Transaction<'_>, region: &str) -> Result<Vec<Block>> {
+pub(in crate::ec2) fn blocks(tx: &Transaction<'_>, region: &str) -> Result<Vec<Block>> {
     let mut stmt = tx.prepare(
         "SELECT id,vpc,subnet,block FROM aws_ec2_cidr_blocks WHERE region=? ORDER BY seq",
     )?;

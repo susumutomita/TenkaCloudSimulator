@@ -3,6 +3,7 @@ mod input;
 mod routes;
 mod selection;
 pub(crate) mod store;
+mod subnet;
 mod tags;
 mod xml;
 use http::{Request, Response};
@@ -103,7 +104,10 @@ pub fn handle(
                 ..Failure::internal()
             })?
         };
-        let arn = if matches!(op, Operation::Describe(_) | Operation::Routes(_)) {
+        let arn = if matches!(
+            op,
+            Operation::Describe(_) | Operation::Subnets(_) | Operation::Routes(_)
+        ) {
             "*".to_string()
         } else {
             format!(
@@ -121,7 +125,9 @@ pub fn handle(
             }
             Ok(())
         };
-        if !matches!(op, Operation::Tags(_)) {
+        if let Operation::Subnet(q) = &op {
+            q.authorize(region, &policy)?;
+        } else if !matches!(op, Operation::Tags(_)) {
             check(&action)?;
         }
         if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
@@ -139,6 +145,15 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Subnet(q) => q.apply(&tx, host, region, &policy)?,
+            Operation::Subnets(q) => {
+                let all=subnet::describe(&tx,region).map_err(|mut f|{
+                    if f.status==500 {f.message="Local discovery state is inconsistent or exceeds the 1000-resource bound.".into();}
+                    f
+                })?;
+                let (items, next) = selection::choose_subnets(q, region, all, host.unix_millis())?;
+                subnet::list(&items, &next)
+            }
             Operation::Routes(q) => {
                 let key = || {
                     if let Some(key) = pages.key.get() {

@@ -21515,3 +21515,36 @@ for _route_read in (
             'rust/crates/aws/src/ec2/store/ownership.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# Native subnet lifecycle, parent and ACL checks.
+for _subnet_graph in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetPublicIPv4',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'EVSSelfDeployed',
+    'IAMConditionEvaluation',
+):
+    if _subnet_graph in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_subnet_graph].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/subnet.rs',
+            'rust/crates/aws/src/ec2/subnet/acl.rs',
+            'rust/crates/aws/src/ec2/subnet/catalog_state.rs',
+            'rust/crates/aws/src/ec2/subnet/read.rs',
+            'rust/crates/aws/src/ec2/subnet/tests.rs',
+        })

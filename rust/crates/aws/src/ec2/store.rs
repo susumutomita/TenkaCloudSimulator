@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
-mod catalog;
-mod ownership;
+pub(super) mod catalog;
+pub(super) mod ownership;
 pub(super) use ownership::{Declarations, main_id, verify_main};
 use ownership::{default_acl, main_table};
 #[cfg(test)]
@@ -46,7 +46,7 @@ pub(crate) struct Network {
     #[serde(rename = "NativeDNSUpdates", skip_serializing_if = "zero")]
     pub native_dns_updates: i64,
     #[serde(rename = "NativeACLRules", skip_serializing_if = "Option::is_none")]
-    native_acl_rules: Option<Value>,
+    pub(super) native_acl_rules: Option<Value>,
     #[serde(rename = "VPCID", alias = "vpcid", alias = "VpcId")]
     pub vpc_id: String,
     #[serde(rename = "SubnetID")]
@@ -241,6 +241,7 @@ pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resourc
                 verify_main(tx, &v, &declared)?;
                 out.push(Resource::new(v));
             }
+            "AWS::EC2::Subnet" => super::subnet::validate(tx, &v)?,
             TABLE => ownership::table(tx, &v, &declared)?,
             _ => return Err(Failure::internal()),
         }
@@ -379,6 +380,25 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
 }
 
 impl Network {
+    pub(super) fn subnet(
+        id: String,
+        region: String,
+        vpc_id: String,
+        cidr: String,
+        availability_zone: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            cidr,
+            availability_zone,
+            revision: 1,
+            kind: "AWS::EC2::Subnet".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
     pub(crate) fn stack_vpc(
         id: String,
         region: String,
