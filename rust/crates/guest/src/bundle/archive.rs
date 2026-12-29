@@ -120,15 +120,26 @@ fn unpack(
         }
         let h = header(&bytes)?;
         let size = u64::try_from(number(&h.as_old().size)?)?;
-        if h.entry_type() == EntryType::GNULongName {
-            ensure!(long_name.is_none() && size <= 1 << 20, UNEXPECTED);
+        if matches!(
+            h.entry_type(),
+            EntryType::GNULongName | EntryType::GNULongLink
+        ) {
+            ensure!(size <= 1 << 20, UNEXPECTED);
             let mut name = vec![0; size as usize];
             reader.read_exact(&mut name)?;
             pad(reader, size)?;
-            if name.last() == Some(&0) {
-                name.pop();
+            if let Some(end) = name.iter().position(|&b| b == 0) {
+                name.truncate(end);
             }
-            long_name = Some(String::from_utf8(name)?);
+            if h.entry_type() == EntryType::GNULongLink {
+                ensure!(name.is_empty(), UNEXPECTED);
+            } else {
+                long_name = if name.is_empty() {
+                    None
+                } else {
+                    Some(String::from_utf8(name)?)
+                };
+            }
             continue;
         }
         ensure!(

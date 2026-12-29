@@ -1,10 +1,10 @@
 //! Pure checks on the typed, pinned manifest. Host names use Go's spellings.
 use super::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::env::consts;
 
-#[derive(Default, Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Default, Clone, Debug, Eq, PartialEq, Serialize)]
+
 pub struct File {
     pub path: String,
     pub size: i64,
@@ -13,8 +13,8 @@ pub struct File {
     pub executable: bool,
 }
 
-#[derive(Default, Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+#[derive(Default, Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub os: String,
     pub arch: String,
@@ -79,5 +79,107 @@ impl Manifest {
             );
         }
         Ok(files)
+    }
+}
+
+// Go decodes JSON objects in input order. Null leaves scalars unchanged,
+// and a repeated slice starts at index zero, reusing existing elements.
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
+use std::fmt;
+
+fn member(key: &str) -> String {
+    key.replace('ſ', "s").replace('K', "k").to_ascii_lowercase()
+}
+
+#[derive(Default)]
+struct Fields {
+    path: Option<String>,
+    sha256: Option<String>,
+    executable: Option<bool>,
+    size: Option<i64>,
+}
+
+fn scalar<'de, T: Deserialize<'de>, A: MapAccess<'de>>(
+    map: &mut A,
+    field: &mut Option<T>,
+) -> Result<(), A::Error> {
+    if let Some(v) = map.next_value()? {
+        *field = Some(v);
+    }
+    Ok(())
+}
+
+impl<'de> Visitor<'de> for Fields {
+    type Value = Self;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("guest file object")
+    }
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
+        while let Some(k) = map.next_key::<String>()? {
+            match member(&k).as_str() {
+                "path" => scalar(&mut map, &mut self.path)?,
+                "size" => scalar(&mut map, &mut self.size)?,
+                "executable" => scalar(&mut map, &mut self.executable)?,
+                "sha256" => scalar(&mut map, &mut self.sha256)?,
+                _ => return Err(A::Error::custom("unknown guest file field")),
+            }
+        }
+        Ok(self)
+    }
+}
+impl<'de> Deserialize<'de> for Fields {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(Self::default())
+    }
+}
+
+impl<'de> Visitor<'de> for Manifest {
+    type Value = Self;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("guest manifest object")
+    }
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
+        while let Some(k) = map.next_key::<String>()? {
+            let field = match member(&k).as_str() {
+                "os" => &mut self.os,
+                "arch" => &mut self.arch,
+                "archivesha256" => &mut self.archive_sha256,
+                "files" => {
+                    let entries = map
+                        .next_value::<Option<Vec<Option<Fields>>>>()?
+                        .unwrap_or_default();
+                    if entries.is_empty() {
+                        self.files = Vec::new();
+                    }
+                    self.files.resize_with(entries.len(), File::default);
+                    for (file, patch) in self.files.iter_mut().zip(entries) {
+                        let Some(p) = patch else { continue };
+                        if let Some(v) = p.path {
+                            file.path = v;
+                        }
+                        if let Some(v) = p.size {
+                            file.size = v;
+                        }
+                        if let Some(v) = p.sha256 {
+                            file.sha256 = v;
+                        }
+                        if let Some(v) = p.executable {
+                            file.executable = v;
+                        }
+                    }
+                    continue;
+                }
+                _ => return Err(A::Error::custom("unknown guest manifest field")),
+            };
+            if let Some(value) = map.next_value()? {
+                *field = value;
+            }
+        }
+        Ok(self)
+    }
+}
+impl<'de> Deserialize<'de> for Manifest {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(Self::default())
     }
 }

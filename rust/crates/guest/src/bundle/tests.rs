@@ -345,3 +345,25 @@ fn embedded_io_errors_and_nonregular_assets_leave_no_output() {
         }
     }
 }
+
+#[test]
+fn manifest_requires_objects_and_applies_members_in_order() {
+    for bad in [
+        r#"["linux","amd64","",[]]"#,
+        r#"{"files":[["bin",1,"",true]]}"#,
+        r#"{"files":[{"other":false}]}"#,
+    ] {
+        assert!(serde_json::from_str::<Manifest>(bad).is_err());
+    }
+    let m:Manifest=serde_json::from_str(r#"{"OS":"x","os":"linux","Os":null,"files":[{"PATH":"x","size":1}],"Files":[{"SIZE":3,"path":null,"executable":true}]}"#).unwrap();
+    assert_eq!(m.os, "linux");
+    assert_eq!(
+        m.files,
+        vec![File {
+            path: "x".into(),
+            size: 3,
+            executable: true,
+            ..Default::default()
+        }]
+    );
+}
