@@ -22,4 +22,4 @@ Rust 版で動く範囲を確認するには、対象のビルドで認証後に
 
 ## macOS での SDK 用 HTTPS ビルド
 
-macOS では CLI のビルドに openssl-sys が検出した OpenSSL を使います。Homebrew の場合は `brew install openssl@3` で用意できます。OpenSSL を静的にリンクする場合は `rust/` で `OPENSSL_STATIC=1 cargo build --locked --release -p tenkacloud-simulator` を実行してください。ほかの OS では Cargo が同梱の OpenSSL ソースをビルドします。
+macOS では CLI のビルドに openssl-sys が検出した OpenSSL を使います。Homebrew の場合は `brew install openssl@3` で用意できます。`make rust-build` と `rust/` での Cargo ビルドは `.cargo/config.toml` で OpenSSL を静的にリンクします。ほかの OS では Cargo が同梱の OpenSSL ソースをビルドします。
