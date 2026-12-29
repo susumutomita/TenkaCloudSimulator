@@ -320,6 +320,10 @@ impl<H: Host> Simulator<H> {
                             &request,
                         ));
                     }
+                    #[cfg(all(feature = "console", not(target_family = "wasm")))]
+                    if let Some(reply) = tenka_sim_web::docs::catalog(&request) {
+                        return Self::service_headers(reply);
+                    }
                     #[cfg(all(
                         feature = "azure",
                         feature = "console",

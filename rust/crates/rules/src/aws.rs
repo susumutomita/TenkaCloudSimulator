@@ -10,6 +10,8 @@ pub const FSX_START: (i64, i64, i64) = (0, 0, 16);
 pub const VIDEO_START_MS: i64 = 1;
 pub const REGIONS: &[&str] = &["us-east-1", "us-west-2", "ap-northeast-1", "eu-west-1"];
 pub const KEY_BYTES: usize = 32;
+/// net/url.ParseQuery counts every field, including empty ones.
+pub const MAX_QUERY_FIELDS: usize = 10_000;
 
 pub fn audit_cursor(last_event: Option<i64>) -> i64 {
     last_event.unwrap_or(0)

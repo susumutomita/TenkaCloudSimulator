@@ -10,15 +10,7 @@ const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const NAMESPACE: &str = "https://iam.amazonaws.com/doc/2010-05-08/";
 
 fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
-    // form_urlencoded tolerates malformed escapes and semicolons. ParseQuery
-    // treats either as an error, even in fields that would be ignored.
-    if body.iter().enumerate().any(|(i, &b)| {
-        b == b';'
-            || (b == b'%'
-                && !body
-                    .get(i + 1..i + 3)
-                    .is_some_and(|bytes| bytes.iter().all(u8::is_ascii_hexdigit)))
-    }) {
+    if !crate::query::valid_form(body) {
         return Err(rules::Error::invalid("Malformed IAM Query body.").into());
     }
     let mut params = Params::default();
@@ -167,6 +159,16 @@ pub fn handle(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iam_field_limit_includes_empty_pairs() {
+        let mut body = format!("Action=ListRoles&Version=2010-05-08{}", "&".repeat(9998));
+        assert_eq!(decode(body.as_bytes()).unwrap().unwrap().0, "ListRoles");
+        body.push('&');
+        let error = decode(body.as_bytes()).unwrap_err();
+        assert_eq!(error.code, "ValidationError");
+        assert_eq!(error.message, "Malformed IAM Query body.");
+    }
 
     #[test]
     fn query_validation_and_response_metadata() {
