@@ -206,16 +206,9 @@ fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)
-        .map(|v| v.to_str())
-        .transpose()
-        .map_err(|_| INVALID)?
-        .unwrap_or("");
-    let mut fields = content_type.split(';');
-    let mime = fields.next().unwrap_or_default().trim();
-    if fields.any(|f| !f.trim().is_empty() && !f.contains('=')) {
-        return Err(INVALID);
-    }
-    if !mime.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+        .map(|v| v.as_bytes())
+        .unwrap_or_default();
+    if !tenka_sim_wire::local::form_media_type(content_type).ok_or(INVALID)? {
         return Ok(Login::Token(String::new()));
     }
     if request.body().len() > MAX_BODY || !valid_form(request.body()) {
@@ -259,22 +252,39 @@ impl Access {
     }
 
     fn browser_key(&self, request: &Input) -> Option<Key> {
+        self.cookie_value(request, false)
+            .map(|value| digest(value.as_bytes()))
+    }
+
+    // Request.Cookie picks the first well-formed value, including an empty
+    // value when the field is a bare cookie name.
+    fn cookie_value<'a>(&self, request: &'a Input, terminal: bool) -> Option<&'a str> {
         request
             .headers()
             .get_all(header::COOKIE)
             .iter()
-            .filter_map(|header| header.to_str().ok())
+            .filter_map(|h| h.to_str().ok())
             .flat_map(|s| s.split(';'))
             .find_map(|pair| {
-                let (key, value) = pair.trim().split_once('=')?;
-                if key.trim() != self.cookie {
+                let pair = pair.trim();
+                let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                let name = name.trim();
+                let key = if terminal {
+                    name.strip_suffix("_terminal")?
+                } else {
+                    name
+                };
+                if key != self.cookie {
                     return None;
                 }
-                let token = value
+                let value = value
                     .strip_prefix('"')
-                    .and_then(|s| s.strip_suffix('"'))
+                    .and_then(|v| v.strip_suffix('"'))
                     .unwrap_or(value);
-                Some(digest(token.as_bytes()))
+                value
+                    .bytes()
+                    .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\\' | b';'))
+                    .then_some(value)
             })
     }
 

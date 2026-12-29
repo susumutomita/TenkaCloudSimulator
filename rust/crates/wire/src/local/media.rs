@@ -1,4 +1,4 @@
-//! Validate JSON media types as in mime.ParseMediaType. Values are ignored
+//! Validate local media types as in mime.ParseMediaType. Values are ignored
 //! except when the same parameter name occurs with conflicting values.
 use std::collections::BTreeMap;
 use tenka_sim_rules::policy::lower;
@@ -54,10 +54,24 @@ fn value(input: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 }
 
 pub(super) fn json(bytes: &[u8]) -> Option<()> {
+    (media_type(bytes, true)? == "application/json").then_some(())
+}
+
+/// A malformed parameter and a well-formed non-form type have different
+/// outcomes in the HTTP login handler.
+pub fn form_media_type(bytes: &[u8]) -> Option<bool> {
+    Some(media_type(bytes, false)? == "application/x-www-form-urlencoded")
+}
+
+fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<String> {
     let (base, mut rest) =
         bytes.split_at(bytes.iter().position(|b| *b == b';').unwrap_or(bytes.len()));
-    if lower(std::str::from_utf8(base).ok()?.trim()) != "application/json" {
-        return None;
+    let base = lower(std::str::from_utf8(base).ok()?.trim());
+    if !base.is_empty() {
+        let (_, tail) = token(base.as_bytes())?;
+        if !tail.is_empty() && !token(tail.strip_prefix(b"/")?)?.1.is_empty() {
+            return None;
+        }
     }
     let mut params = BTreeMap::new();
     while !rest.is_empty() {
@@ -70,10 +84,23 @@ pub(super) fn json(bytes: &[u8]) -> Option<()> {
         let previous = params
             .entry(key.to_ascii_lowercase())
             .or_insert_with(|| val.clone());
-        if *previous != val {
+        if reject_conflicts && *previous != val {
             return None;
         }
         rest = trim(tail);
     }
-    Some(())
+    Some(base)
+}
+
+#[test]
+fn form_parameters() {
+    assert_eq!(
+        form_media_type(br#"application/x-www-form-urlencoded; note="a;b""#),
+        Some(true)
+    );
+    assert_eq!(
+        form_media_type(b"application/x-www-form-urlencoded; charset="),
+        None
+    );
+    assert_eq!(form_media_type(b"application/json"), Some(false));
 }

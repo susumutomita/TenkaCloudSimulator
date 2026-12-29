@@ -7,43 +7,14 @@ use tenka_sim_rules::terminal::{self as rules, Entry};
 
 const PAGE: &str = r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Participant terminal</title><main><h1>Participant terminal / 参加者端末</h1><p>Copy the one-use terminal code from your authenticated Host problem page, then paste it here. This is an explicit manual handoff, not automatic sign-in.</p><form method="post" action="/_simulator/terminal-redeem" autocomplete="off"><label>One-use code <input type="password" name="Code" minlength="64" maxlength="64" required autocomplete="off" spellcheck="false"></label><button type="submit">Open terminal / 端末を開く</button></form></main></html>"#;
 
-fn terminal_cookie(request: &Input, name: &str) -> bool {
-    request
-        .headers()
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .flat_map(|h| h.split(';'))
-        .any(|pair| {
-            let Some((key, value)) = pair.trim().split_once('=') else {
-                return false;
-            };
-            let value = value
-                .strip_prefix('"')
-                .and_then(|s| s.strip_suffix('"'))
-                .unwrap_or(value);
-            key.trim().strip_suffix("_terminal") == Some(name)
-                && value
-                    .bytes()
-                    .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\\' | b';'))
-        })
-}
-
 // Parse the form before checking for a pending binding, even when no
 // handoffs have been issued. A malformed form has its own status.
 fn form_media(request: &Input) -> bool {
-    let mime = request
+    request
         .headers()
         .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    let mut parts = mime.split(';');
-    parts
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .eq_ignore_ascii_case("application/x-www-form-urlencoded")
-        && !parts.any(|p| !p.trim().is_empty() && !p.contains('='))
+        .and_then(|v| tenka_sim_wire::local::form_media_type(v.as_bytes()))
+        == Some(true)
 }
 fn body_error(request: &Input, message: &'static str) -> Reply {
     let mut reply = error(400, message);
@@ -105,8 +76,8 @@ impl Access {
             credentials: has("authorization")
                 || has("x-simulator-token")
                 || has("x-amz-security-token"),
-            terminal_cookie: terminal_cookie(request, &self.cookie),
-            console_cookie: self.browser_key(request).is_some(),
+            terminal_cookie: self.cookie_value(request, true).is_some(),
+            console_cookie: self.cookie_value(request, false).is_some(),
         });
         Some(match route {
             Entry::Continue => return None,
