@@ -1,12 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/parity", "crates/python"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 publish = false
-rust-version = "1.97"
+rust-version = "1.100"
 license = "MIT"
 
 [workspace.dependencies]
@@ -36,6 +36,9 @@ unsafe_code = "deny"
 unused_must_use = "deny"
 
 [workspace.lints.clippy]
+disallowed_methods = "deny"
+disallowed_types = "deny"
+disallowed_macros = "deny"
 all = { level = "deny", priority = -1 }
 dbg_macro = "deny"
 todo = "deny"

@@ -1,3 +1,10 @@
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros,
+    reason = "The standalone parity tool launches servers, replays HTTP and reports differences."
+)]
+
 mod catalog_patterns;
 mod diff;
 mod official;

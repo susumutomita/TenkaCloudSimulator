@@ -62,7 +62,7 @@ NONFORMAL = {
                      'internal/server/apidocs/**', 'internal/server/reference_docs.go',
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [
-        'rust/crates/parity/**', 'rust/parity/**',
+        'rust/crates/parity/**', 'rust/parity/**', 'rust/crates/browser/check.mjs',
         'tools/catalogspec/main.go', 'tools/catalogspec/export.go', 'tools/catalogspec/patterns.go',
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',
         'scripts/verification/test_adapter.py',
@@ -80,7 +80,7 @@ NONFORMAL = {
                      'internal/aws/testdata/smithy/sqs-contracts.json', 'internal/aws/testdata/hello-world-battle-original.yaml', 'internal/aws/testdata/host-battle-bootstrap/provenance.json', 'internal/aws/testdata/host-battle-bootstrap/template.json', 'internal/server/testdata/battle-deployment-key-v1.json', 'scripts/guest-image/test_session_overlay.py', 'internal/aws/testdata/hello-world-battle-iam-fragment.yaml', 'internal/aws/testdata/sts-original/hello-world.yaml', 'test/**', '*_test.go', 'scripts/test-*.py',
                      'internal/aws/testdata/dynamodb_size_sdk.py'],
     'build-metadata': ['Makefile', '.gitignore', '.gitattributes', '.github/CODEOWNERS', '.github/dependabot.yml',
-                       'rust/Cargo.toml', 'rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/rustfmt.toml', 'rust/deny.toml',
+                       'rust/Cargo.toml', 'rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/rustfmt.toml', 'rust/deny.toml', 'rust/clippy.toml',
                        'rust/crates/*/Cargo.toml', 'rust/generated/**',
                        '.github/PULL_REQUEST_TEMPLATE.md'],
 }

@@ -24,3 +24,5 @@ pub struct Response {
 pub trait Python {
     fn invoke(&self, source: &str, event: &Value, timeout: Duration) -> Result<Response>;
 }
+
+pub const COMPONENT: &str = "python";
