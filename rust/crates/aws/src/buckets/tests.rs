@@ -146,7 +146,9 @@ fn list_query_and_header_precedence() -> Result<()> {
                 .body(Vec::new())
                 .unwrap();
             let mut call = super::Call {
-                op: Operation::List,
+                target: super::Target::Bucket(Operation::List),
+                extra: Default::default(),
+                utf8: true,
                 name: "",
                 principal: tenka_sim_core::policy::ADMINISTRATOR,
                 request: &request,

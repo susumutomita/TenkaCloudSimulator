@@ -55,6 +55,8 @@ async fn dispatch(
             .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
         {
             (48 << 10) + 1
+        } else if parts.method == hyper::Method::PUT {
+            tenka_sim_rules::store::MAX_OBJECT_BYTES + 1
         } else {
             4097
         }

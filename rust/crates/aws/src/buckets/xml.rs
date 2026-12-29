@@ -4,9 +4,9 @@ use tenka_sim_core::store::Bucket;
 use tenka_sim_rules::buckets;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+pub(super) const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 
-fn escape(value: &str) -> String {
+pub(super) fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -25,7 +25,7 @@ fn escape(value: &str) -> String {
     out
 }
 
-fn xml(status: u16, body: String) -> Reply {
+pub(super) fn xml(status: u16, body: String) -> Reply {
     Response::builder()
         .status(status)
         .header("content-type", "application/xml")
@@ -36,7 +36,11 @@ fn xml(status: u16, body: String) -> Reply {
 pub(super) fn error(err: Failure, path: &str, id: &str) -> Reply {
     let status = match err.code {
         "InternalError" => 500,
-        "NoSuchBucket" => 404,
+        "NoSuchBucket" | "NoSuchKey" | "NoSuchVersion" => 404,
+        "MethodNotAllowed" => 405,
+        "EntityTooLarge" => 413,
+        "PreconditionFailed" => 412,
+        "InvalidRange" => 416,
         "BucketNotEmpty" | "BucketAlreadyExists" | "BucketAlreadyOwnedByYou" => 409,
         "NotImplemented" => 501,
         "AccessDenied" => 403,

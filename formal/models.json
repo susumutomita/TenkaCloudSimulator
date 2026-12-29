@@ -601,7 +601,20 @@
         "rust/crates/aws/src/buckets/state.rs",
         "rust/crates/aws/src/buckets/tests.rs",
         "rust/crates/aws/src/buckets/xml.rs",
-        "rust/crates/aws/src/buckets/xml/tests.rs"
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -665,7 +678,25 @@
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
         "internal/aws/s3_lifecycle.go",
-        "internal/aws/s3_cloudformation.go"
+        "internal/aws/s3_cloudformation.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -949,7 +980,12 @@
         "internal/aws/sqs.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -2126,7 +2162,12 @@
         "internal/aws/ssm.go",
         "internal/aws/kms_dispatch_boundary_test.go",
         "internal/aws/s3.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -2272,7 +2313,12 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/aws.rs",
-        "rust/crates/rules/src/aws/repost.rs"
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -2410,7 +2456,12 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/aws.rs",
-        "rust/crates/rules/src/aws/repost.rs"
+        "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -2770,7 +2821,12 @@
         "internal/aws/dynamodb_write.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -7328,7 +7384,12 @@
         "rust/crates/rules/src/aws/repost.rs",
         "rust/crates/rules/src/gcp.rs",
         "rust/crates/rules/src/azure.rs",
-        "rust/crates/rules/src/policy/printable.rs"
+        "rust/crates/rules/src/policy/printable.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -7935,7 +7996,12 @@
         "internal/aws/sns_admission_regression_test.go",
         "internal/aws/ssm.go",
         "internal/aws/s3.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -8096,7 +8162,12 @@
         "rust/crates/aws/src/roles/xml.rs",
         "rust/crates/rules/src/roles/http.rs",
         "rust/crates/aws/src/roles/http.rs",
-        "rust/crates/aws/src/sdk/sessions.rs"
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -8824,7 +8895,25 @@
         "internal/aws/s3_checksums.go",
         "internal/aws/s3_metadata.go",
         "internal/aws/s3.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -9218,7 +9307,12 @@
         "go.sum",
         "formal/WAFRequestEvaluation.md",
         "internal/aws/apigateway_dispatch.go",
-        "internal/aws/elb_target.go"
+        "internal/aws/elb_target.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -12258,7 +12352,12 @@
         "internal/aws/route53_dispatch.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -17471,7 +17570,12 @@
         "internal/aws/ssm_documents_validation.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -19718,7 +19822,12 @@
         "internal/aws/lambda_url.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -19856,7 +19965,12 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -20037,7 +20151,12 @@
         "internal/aws/autoscalingplans_dispatch.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -21335,7 +21454,12 @@
         "internal/aws/s3.go",
         "internal/aws/s3_cloudformation.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -24088,7 +24212,12 @@
         "internal/server/access_sdk.go",
         "internal/server/cognito_user_pools_capabilities.go",
         "internal/server/server.go",
-        "rust/crates/cognito/src/lib.rs"
+        "rust/crates/cognito/src/lib.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -32999,7 +33128,12 @@
         "internal/aws/supportcases/mutate.go",
         "internal/aws/supportcases/read.go",
         "internal/aws/supportcases/store.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -38417,7 +38551,12 @@
         "internal/aws/codestarnotifications/list.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/aws/notification_gateway_test.go"
+        "internal/aws/notification_gateway_test.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -40145,7 +40284,12 @@
         "internal/aws/cloudwatch_metrics_gateway.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -48409,7 +48553,25 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -61881,7 +62043,25 @@
         "rust/crates/cli/src/startup/validation.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/aws/src/sdk/sessions.rs"
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -79710,7 +79890,25 @@
         "internal/server/server.go",
         "internal/aws/s3_versions.go",
         "internal/aws/lambda_bridge.go",
-        "internal/aws/lambda_bridge_s3.go"
+        "internal/aws/lambda_bridge_s3.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/attributes/checksum.rs",
+        "rust/crates/aws/src/buckets/attributes/mime.rs",
+        "rust/crates/aws/src/buckets/attributes.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/tests.rs",
+        "rust/crates/aws/src/buckets/versioning/listing.rs",
+        "rust/crates/aws/src/buckets/versioning/tests.rs",
+        "rust/crates/aws/src/buckets/versioning.rs",
+        "rust/crates/aws/src/buckets/versions/tests.rs",
+        "rust/crates/aws/src/buckets/versions.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs",
+        "rust/crates/rules/src/buckets/attributes.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/versioning.rs",
+        "rust/crates/rules/src/buckets/versions.rs"
       ],
       "mutants": [
         {
@@ -79948,7 +80146,12 @@
         "internal/aws/signing_names.go",
         "internal/aws/ssm.go",
         "internal/server/claude_platform.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
@@ -80648,7 +80851,12 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/buckets.rs",
+        "rust/crates/rules/src/buckets.rs",
+        "rust/crates/aws/src/buckets/objects.rs",
+        "rust/crates/rules/src/buckets/objects.rs",
+        "rust/crates/aws/src/buckets/xml.rs"
       ],
       "mutants": [
         {
