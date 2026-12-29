@@ -67,6 +67,9 @@ fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<String> {
     let (base, mut rest) =
         bytes.split_at(bytes.iter().position(|b| *b == b';').unwrap_or(bytes.len()));
     let base = lower(std::str::from_utf8(base).ok()?.trim());
+    if base.is_empty() && !bytes.is_empty() {
+        return None;
+    }
     if !base.is_empty() {
         let (_, tail) = token(base.as_bytes())?;
         if !tail.is_empty() && !token(tail.strip_prefix(b"/")?)?.1.is_empty() {
@@ -94,6 +97,8 @@ fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<String> {
 
 #[test]
 fn form_parameters() {
+    assert_eq!(form_media_type(b""), Some(false));
+    assert_eq!(form_media_type(b"; charset=utf-8"), None);
     assert_eq!(
         form_media_type(br#"application/x-www-form-urlencoded; note="a;b""#),
         Some(true)
