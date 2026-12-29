@@ -122,15 +122,12 @@ fn indices<'a>(p: &'a Params, action: &str) -> Result<BTreeSet<(usize, &'a str)>
     Ok(result)
 }
 
-fn decode(s: &[u8]) -> Result<String> {
+fn decode(s: &[u8]) -> Vec<u8> {
     let replaced = s
         .iter()
         .map(|&c| if c == b'+' { b' ' } else { c })
         .collect::<Vec<_>>();
-    percent_encoding::percent_decode(&replaced)
-        .decode_utf8()
-        .map(|v| v.into_owned())
-        .map_err(|_| INVALID)
+    percent_encoding::percent_decode(&replaced).collect()
 }
 pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
     if !crate::query::valid_form(bytes) {
@@ -138,10 +135,22 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
     }
     let mut p = Params::new();
     let mut duplicates = BTreeSet::new();
+    let mut unknown_keys = BTreeSet::new();
     for pair in bytes.split(|&b| b == b'&').filter(|s| !s.is_empty()) {
         let mut parts = pair.splitn(2, |&b| b == b'=');
-        let key = decode(parts.next().unwrap_or_default())?;
-        let value = decode(parts.next().unwrap_or_default());
+        let key = match String::from_utf8(decode(parts.next().unwrap_or_default())) {
+            Ok(k) => k,
+            Err(e) => {
+                // Duplicate keys are rejected before action selection. Unknown
+                // fields, including non-UTF8 keys, are checked after it.
+                if !unknown_keys.insert(e.into_bytes()) {
+                    return Err(INVALID);
+                }
+                continue;
+            }
+        };
+        let value =
+            String::from_utf8(decode(parts.next().unwrap_or_default())).map_err(|_| INVALID);
         match p.entry(key) {
             std::collections::btree_map::Entry::Occupied(e) => {
                 duplicates.insert(e.key().clone());
@@ -171,6 +180,9 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
         return Err(INVALID);
     }
     let ordered = indices(&p, action)?;
+    if !unknown_keys.is_empty() {
+        return Err(INVALID);
+    }
     let mut q = Form {
         action: action.to_owned(),
         token: p
@@ -286,6 +298,9 @@ fn query_bytes_are_validated_by_their_consumer() {
     let prefix = "Version=2009-04-15&Action=";
     let form = |q: &str| parse(format!("{prefix}{q}").as_bytes());
     assert!(form("ListDomains&Signature=%FF").is_ok());
+    assert_eq!(form("Unknown&%FF=x").err(), Some("InvalidAction"));
+    assert_eq!(parse(b"%FF=x").err(), Some(MISSING));
+    assert_eq!(parse(b"%FF=x&%ff=y").err(), Some(INVALID));
     assert_eq!(
         form("Select&SelectExpression=%FF").err(),
         Some("InvalidQueryExpression")

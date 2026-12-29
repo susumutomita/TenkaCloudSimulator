@@ -1,5 +1,6 @@
 //! Defaults apply only to missing rows. Existing authorities and counters
 //! survive restarts, including catalogs with an unknown creation date.
+pub(crate) mod base64;
 pub mod iam;
 pub mod repost;
 

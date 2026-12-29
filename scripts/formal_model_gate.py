@@ -21196,3 +21196,73 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/simpledb.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# AWS regex compilation and the pure Base64 transform used by CFN and WAF.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNConditionAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionAdmission'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNConditionMemoDepth' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionMemoDepth'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNParameterSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'WAFRequestEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'].update({
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'WAFAssociationAuthorization' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFAssociationAuthorization'].update({
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'WAFRateLimit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRateLimit'].update({
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNParameterRuleAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterRuleAdmission'].update({
+        'rust/crates/aws/src/cfn/pattern.rs',
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({
+        'rust/crates/rules/src/aws/base64.rs',
+        'rust/crates/rules/src/aws.rs',
+    })
