@@ -2,6 +2,7 @@
 //! correspond to the groups in the Go export (generated/schema/startup.json).
 use std::time::Duration;
 
+pub type Database = rusqlite::Connection;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

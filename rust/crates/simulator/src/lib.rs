@@ -48,3 +48,5 @@ pub fn handle_public<B>(request: &Request<B>) -> Response<Vec<u8>> {
         ),
     }
 }
+
+pub use tenka_sim_core::schema;

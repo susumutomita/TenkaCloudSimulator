@@ -913,7 +913,7 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'test/e2e/sakura_object_storage.py',
                          'internal/sakura/iaas/disk_http.go',
                          'internal/sakura/iaas/gate.go'},
- 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
+ 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go', 'rust/crates/core/src/schema.rs'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
                           'tools/console/src/sakura-disks.jsx'},
@@ -3951,6 +3951,7 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'rust/crates/core/src/schema.rs',
     'internal/sakura/iaas/attachments.go',
     'internal/sakura/iaas/find.go',
     'internal/sakura/iaas/resource_http.go',
@@ -17279,6 +17280,7 @@ REQUIRED_MUTANTS['ROSAClusters'] = {
     'KeepDeleted',
 }
 REQUIRED_SOURCE_SCOPES['ROSAClusters'] = {
+    'rust/crates/core/src/schema.rs',
     'cmd/simulator/main.go',
     'internal/rosa/provider.go',
     'internal/rosa/provider_test.go',

@@ -42,3 +42,25 @@ pub extern "C" fn tenka_dispatch(len: usize) -> u32 {
         (u32::from(response.status().as_u16()) << 16) | body.len() as u32
     })
 }
+
+thread_local! {
+    static DATABASE: RefCell<Option<tenka_simulator::schema::Database>> = const {RefCell::new(None)};
+}
+
+// SAFETY: the browser cdylib exclusively owns this export.
+#[allow(unsafe_code, reason = "unique Wasm export name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn tenka_start() -> i32 {
+    DATABASE.with_borrow_mut(|state| {
+        if state.is_some() {
+            return 409;
+        }
+        match tenka_simulator::schema::memory(&Default::default()) {
+            Ok(db) => {
+                *state = Some(db);
+                200
+            }
+            Err(_) => 500,
+        }
+    })
+}
