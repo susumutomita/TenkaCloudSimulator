@@ -259,33 +259,39 @@ impl Access {
     // Request.Cookie picks the first well-formed value, including an empty
     // value when the field is a bare cookie name.
     fn cookie_value<'a>(&self, request: &'a Input, terminal: bool) -> Option<&'a str> {
-        request
-            .headers()
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|h| h.to_str().ok())
-            .flat_map(|s| s.split(';'))
-            .find_map(|pair| {
-                let pair = pair.trim();
-                let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-                let name = name.trim();
-                let key = if terminal {
-                    name.strip_suffix("_terminal")?
-                } else {
-                    name
-                };
-                if key != self.cookie {
-                    return None;
-                }
-                let value = value
-                    .strip_prefix('"')
-                    .and_then(|v| v.strip_suffix('"'))
-                    .unwrap_or(value);
-                value
-                    .bytes()
-                    .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\\' | b';'))
-                    .then_some(value)
-            })
+        let headers = request.headers().get_all(header::COOKIE);
+        let fields = || {
+            headers
+                .iter()
+                .flat_map(|h| h.as_bytes().split(|b| *b == b';'))
+        };
+        if fields().nth(3000).is_some() {
+            return None;
+        }
+        fields().find_map(|pair| {
+            let pair = std::str::from_utf8(pair.trim_ascii()).ok()?;
+            if !pair.is_ascii() {
+                return None;
+            }
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            let name = name.trim_ascii();
+            let key = if terminal {
+                name.strip_suffix("_terminal")?
+            } else {
+                name
+            };
+            if key != self.cookie {
+                return None;
+            }
+            let value = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(value);
+            value
+                .bytes()
+                .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\\' | b';'))
+                .then_some(value)
+        })
     }
 
     fn credential(&self, state: &mut Sessions, key: Key, now: i64) -> Option<Session> {
