@@ -1,6 +1,9 @@
 //! S3 REST bucket operations after the simulator selected a principal.
 //! Object and configuration subresources are dispatched separately.
 mod attributes;
+mod batch;
+mod copy;
+mod listing;
 mod objects;
 mod state;
 #[cfg(test)]
@@ -127,6 +130,8 @@ fn options(h: &HeaderMap, keys: &[String]) -> Result<(), Failure> {
 
 #[derive(Clone, Copy)]
 enum Target<'a> {
+    Listing,
+    Batch,
     Bucket(Operation),
     Object(&'a str),
     Versioning(bool),
@@ -147,7 +152,24 @@ impl Call<'_> {
     fn execute(&mut self, db: &mut Connection, host: &dyn Host) -> Result<Reply, Failure> {
         let method = self.request.method().as_str();
         let keys = preflight(method == "DELETE", self.request.headers(), &self.params)?;
+        let source = (matches!(self.target, Target::Object(_))
+            && method == "PUT"
+            && !value(self.request.headers(), "x-amz-copy-source").is_empty())
+        .then(|| copy::source(self.request.headers()))
+        .transpose()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| internal())?;
+        let snapshot = Identities::snapshot_in(&tx, self.principal)
+            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?;
+        if matches!(self.target, Target::Batch) {
+            options(self.request.headers(), &keys)?;
+            rules::collection(self.name, &self.params, true)?;
+            return self.batch(tx, host, &snapshot);
+        }
         let (action, resource) = match self.target {
+            Target::Batch => unreachable!(),
+            Target::Listing => ("s3:ListBucket", format!("arn:aws:s3:::{}", self.name)),
             Target::Bucket(op) => op.permission(self.name),
             Target::Object(key) => rules::objects::permission(
                 method,
@@ -166,17 +188,31 @@ impl Call<'_> {
                 format!("arn:aws:s3:::{}", self.name),
             ),
         };
-        let tx = db
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|_| internal())?;
-        let snapshot = Identities::snapshot_in(&tx, self.principal)
-            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?;
         let decision = snapshot.decision(action, &resource);
         self.decision = Some(decision);
         rules::authorize(decision, self.principal, action)?;
+        if let Some(from) = &source {
+            let (action, resource) = rules::objects::permission(
+                "GET",
+                &from.bucket,
+                &from.key,
+                !from.version.is_empty(),
+            );
+            let decision = snapshot.decision(action, &resource);
+            self.decision = Some(decision);
+            rules::authorize(decision, self.principal, action)?;
+        }
         let op = match self.target {
+            Target::Batch => unreachable!(),
+            Target::Listing => {
+                options(self.request.headers(), &keys)?;
+                rules::collection(self.name, &self.params, false)?;
+                let reply = listing::handle(&tx, self.name, self.request, &self.params)?;
+                tx.commit().map_err(|_| internal())?;
+                return Ok(reply);
+            }
             Target::Bucket(op) => op,
-            Target::Object(key) => return self.object(tx, host, key, &keys, &snapshot),
+            Target::Object(key) => return self.object(tx, host, key, &keys, &snapshot, source),
             Target::Versioning(list) => {
                 options(self.request.headers(), &keys)?;
                 rules::objects::versioning(self.name, &self.params, list)?;
@@ -244,12 +280,20 @@ pub fn handle(
     let (name, key) = rest.split_once('/').unwrap_or((rest, ""));
     let params = query(request.uri().query().unwrap_or_default());
     let target = if !name.is_empty() && !key.is_empty() {
-        if params.iter().any(|(k, _)| rules::multipart(k))
-            || request.method() == "PUT" && !value(headers, "x-amz-copy-source").is_empty()
-        {
+        if params.iter().any(|(k, _)| rules::multipart(k)) {
             return None;
         }
         Target::Object(key)
+    } else if !name.is_empty()
+        && request.method() == "POST"
+        && params.iter().any(|(k, _)| k == "delete")
+    {
+        Target::Batch
+    } else if !name.is_empty()
+        && request.method() == "GET"
+        && !params.iter().any(|(k, _)| rules::subresource(k))
+    {
+        Target::Listing
     } else if !name.is_empty()
         && params
             .iter()
@@ -285,7 +329,13 @@ pub fn handle(
         Ok(id) => call.execute(db, host).unwrap_or_else(|err| {
             // The Go reader closes HTTP/1.1 only if XML decoding actually
             // crossed the cap. Admission failures never read the body.
-            let overflow = err.code == "MalformedXML" && request.body().len() > 4096;
+            let overflow = err.code == "MalformedXML"
+                && request.body().len()
+                    > if matches!(target, Target::Batch) {
+                        tenka_sim_rules::store::MAX_OBJECT_BYTES
+                    } else {
+                        4096
+                    };
             let mut reply = xml::error(err, &path, id);
             if overflow && request.version() == http::Version::HTTP_11 {
                 reply

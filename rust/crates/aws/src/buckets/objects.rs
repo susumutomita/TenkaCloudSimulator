@@ -9,7 +9,7 @@ use rusqlite::Transaction;
 use tenka_sim_core::policy::Snapshot;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-fn text<'a>(h: &'a HeaderMap, key: &str) -> &'a str {
+pub(super) fn text<'a>(h: &'a HeaderMap, key: &str) -> &'a str {
     std::str::from_utf8(value(h, key)).unwrap_or("\u{fffd}")
 }
 fn set(out: &mut HeaderMap, key: &'static str, data: &str) -> Result<(), Failure> {
@@ -24,6 +24,7 @@ impl Call<'_> {
         key: &str,
         keys: &[String],
         snapshot: &Snapshot,
+        source: Option<rules::copy::Source>,
     ) -> Result<Reply, Failure> {
         let method = self.request.method().as_str();
         let h = self.request.headers();
@@ -35,7 +36,12 @@ impl Call<'_> {
         let class_ok = h.get_all("x-amz-storage-class").iter().count() == 1
             && matches!(class, "STANDARD" | "INTELLIGENT_TIERING")
             && super::valid_query(self.request.uri().query().unwrap_or_default());
-        rules::request_options(&headers, keys, method, class_ok)?;
+        rules::request_options(
+            &headers,
+            keys,
+            if source.is_some() { "COPY" } else { method },
+            class_ok,
+        )?;
         let id = objects::validate(
             method,
             self.name,
@@ -44,6 +50,9 @@ impl Call<'_> {
             self.utf8,
             super::selection_utf8(self.request, &["versionId"]),
         )?;
+        if let Some(from) = source {
+            return self.copy(tx, host, key, from);
+        }
         match method {
             "PUT" => {
                 let meta = attributes::metadata(h)?;

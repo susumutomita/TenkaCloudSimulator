@@ -161,6 +161,11 @@ fn allocate(
         clear(tx, bucket, key)?;
         "null".into()
     };
+    quota(tx, object)?;
+    Ok(id)
+}
+
+pub(super) fn quota(tx: &Transaction<'_>, object: Option<usize>) -> Result<(), Failure> {
     let sql = "SELECT
         (SELECT coalesce(sum(length(data)),0) FROM aws_s3_parts)
         +(SELECT coalesce(sum(length(data)),0) FROM aws_s3_versions)
@@ -170,8 +175,26 @@ fn allocate(
     let (stored, count) = tx
         .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|_| internal())?;
-    rules::quota(stored, count, object)?;
-    Ok(id)
+    rules::quota(stored, count, object)
+}
+
+pub(super) fn storage_class(
+    tx: &Transaction<'_>,
+    bucket: &str,
+    explicit: &str,
+) -> Result<String, Failure> {
+    let default: Option<String> = if explicit.is_empty() {
+        tx.query_row(
+            "SELECT default_storage_class FROM aws_s3_config WHERE bucket=?",
+            [bucket],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|_| internal())?
+    } else {
+        None
+    };
+    Ok(rules::class(explicit, default.as_deref().unwrap_or("STANDARD"))?.into())
 }
 
 pub fn put(
@@ -183,18 +206,7 @@ pub fn put(
 ) -> Result<Version, Failure> {
     rules::size(write.content_type.len(), write.data.len())?;
     let mode = mode(tx, bucket)?;
-    let default: Option<String> = if write.class.is_empty() {
-        tx.query_row(
-            "SELECT default_storage_class FROM aws_s3_config WHERE bucket=?",
-            [bucket],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|_| internal())?
-    } else {
-        None
-    };
-    let class = rules::class(write.class, default.as_deref().unwrap_or("STANDARD"))?;
+    let class = storage_class(tx, bucket, write.class)?;
     import(tx, bucket, key)?;
     let old = read(tx, bucket, key, "")?
         .filter(|v| !v.marker)
@@ -228,7 +240,7 @@ pub fn put(
         id: mode.visible_id("", &id).into(),
         content_type: write.content_type.into(),
         etag: write.etag.into(),
-        class: class.into(),
+        class,
         modified,
         attributes: write.attributes.into(),
         data: write.data.to_vec(),

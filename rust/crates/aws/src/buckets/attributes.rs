@@ -125,8 +125,11 @@ impl Attributes {
             value: String::from_utf8_lossy(super::value(headers, a.header())).into_owned(),
         });
         self.write_checksum(out)?;
+        self.save()
+    }
+    fn save(&self) -> Result<String, Failure> {
         // Go's encoding/json escapes HTML-sensitive characters by default.
-        Ok(serde_json::to_string(&self)
+        Ok(serde_json::to_string(self)
             .map_err(|_| invalid())?
             .replace('&', r"\u0026")
             .replace('<', r"\u003c")
@@ -142,6 +145,39 @@ impl Attributes {
     }
 }
 
+pub(super) fn copy(
+    raw: &str,
+    replacement: Option<Attributes>,
+    algorithm: Option<rules::Algorithm>,
+    data: &[u8],
+) -> Result<(String, String), Failure> {
+    let source = Attributes::load(raw)?;
+    let selected = match (algorithm, source.checksum.as_ref()) {
+        (Some(a), _) => Some(a),
+        (None, Some(c)) => Some(
+            rules::Algorithm::ALL
+                .into_iter()
+                .find(|a| a.name() == c.algorithm)
+                .ok_or_else(invalid)?,
+        ),
+        _ => None,
+    };
+    let mut attrs = replacement.unwrap_or(source);
+    let mut xml = String::new();
+    if let Some(a) = selected {
+        let name = a.name();
+        let value = checksum::digest(a, data);
+        xml = format!(
+            "<ChecksumType>FULL_OBJECT</ChecksumType><Checksum{name}>{value}</Checksum{name}>"
+        );
+        attrs.checksum = Some(Checksum {
+            algorithm: name.into(),
+            kind: "FULL_OBJECT".into(),
+            value,
+        });
+    }
+    Ok((attrs.save()?, xml))
+}
 pub(super) fn check_saved(raw: &str) -> Result<(), Failure> {
     Attributes::load(raw).map(|_| ())
 }

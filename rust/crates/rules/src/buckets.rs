@@ -1,6 +1,9 @@
 //! S3 bucket decisions. The adapter supplies decoded request fields and
 //! reads the relevant rows under a single write transaction.
 pub mod attributes;
+pub mod batch;
+pub mod copy;
+pub mod listing;
 pub mod objects;
 pub mod versioning;
 pub mod versions;
@@ -214,20 +217,37 @@ pub fn request_options(
     }
     let multipart = keys.iter().any(|key| multipart(key));
     for &(name, _) in headers {
-        if object_method == "PUT" && name.starts_with("x-amz-meta-")
+        if object_method == "COPY"
+            && matches!(
+                name,
+                "x-amz-checksum-algorithm"
+                    | "x-amz-copy-source"
+                    | "x-amz-copy-source-if-match"
+                    | "x-amz-copy-source-if-none-match"
+                    | "x-amz-copy-source-if-modified-since"
+                    | "x-amz-copy-source-if-unmodified-since"
+                    | "x-amz-metadata-directive"
+            )
+        {
+            continue;
+        }
+        if matches!(object_method, "PUT" | "COPY") && name.starts_with("x-amz-meta-")
             || matches!(object_method, "GET" | "HEAD") && name == "x-amz-checksum-mode"
         {
             continue;
         }
         if name == "x-amz-storage-class" {
-            if object_method == "PUT" && class_ok && keys.iter().all(|key| key == "x-id") {
+            if matches!(object_method, "PUT" | "COPY")
+                && class_ok
+                && keys.iter().all(|key| key == "x-id")
+            {
                 continue;
             }
             return Err(Failure::unsupported(
                 "Unsupported option: x-amz-storage-class",
             ));
         }
-        if !supported_header(name, multipart) {
+        if !supported_header(name, multipart || object_method == "COPY") {
             let mut canonical = name.as_bytes().to_vec();
             for part in canonical.split_mut(|b| *b == b'-') {
                 if let Some(first) = part.first_mut() {
@@ -346,6 +366,36 @@ fn supported_header(header: &str, multipart: bool) -> bool {
                     | "x-amz-checksum-crc32c"
                     | "x-amz-checksum-crc64nvme"
             )
+}
+
+pub fn collection(name: &str, params: &[(String, String)], batch: bool) -> Result<(), Failure> {
+    if !valid_name(name) {
+        return Err(Failure::new(
+            "InvalidBucketName",
+            "Use a DNS-compatible bucket name of 3–63 characters.",
+        ));
+    }
+    if params.iter().any(|(k, _)| k == "delete") {
+        if !batch
+            || params
+                .iter()
+                .any(|(k, v)| k != "x-id" && (k != "delete" || !v.is_empty()))
+        {
+            return Err(Failure::new(
+                "InvalidArgument",
+                "Use POST with an empty delete query and no other selector.",
+            ));
+        }
+    } else if params
+        .iter()
+        .any(|(k, _)| matches!(k.as_str(), "versionId" | "key-marker" | "version-id-marker"))
+    {
+        return Err(Failure::new(
+            "InvalidArgument",
+            "Version cursors require ListObjectVersions.",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
