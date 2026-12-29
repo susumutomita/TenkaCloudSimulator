@@ -21398,3 +21398,7 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/monitoring.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+for _mime_scope in ['CloudWatchMetricTransaction', 'CloudWatchAlarmEvaluation', 'AWSServiceRouting', 'IAMConditionEvaluation']:
+    if _mime_scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_mime_scope].add('rust/crates/rules/src/logs.rs')

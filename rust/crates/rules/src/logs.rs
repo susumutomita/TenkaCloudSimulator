@@ -48,18 +48,23 @@ pub fn media_type(header: &str) -> bool {
     matches_media_type(header, "application/x-amz-json-1.1")
 }
 pub fn matches_media_type(header: &str, expected: &str) -> bool {
+    media_parameters(header, expected).is_some()
+}
+
+pub fn media_parameters(
+    header: &str,
+    expected: &str,
+) -> Option<BTreeMap<alloc::string::String, alloc::string::String>> {
     let (base, mut rest) = header.split_once(';').unwrap_or((header, ""));
     if !base.trim().eq_ignore_ascii_case(expected) {
-        return false;
+        return None;
     }
     let mut seen = BTreeMap::new();
     while !rest.trim().is_empty() {
-        let Some((key, value)) = rest.trim_start().split_once('=') else {
-            return false;
-        };
+        let (key, value) = rest.trim_start().split_once('=')?;
         let key = key.trim_end().to_ascii_lowercase();
         if key.is_empty() || !key.bytes().all(token) {
-            return false;
+            return None;
         }
         let value = value.trim_start();
         let (field, tail) = if let Some(q) = value.strip_prefix('"') {
@@ -73,14 +78,12 @@ pub fn matches_media_type(header: &str, expected: &str) -> bool {
                     c == b'"'
                 }
             });
-            let Some(end) = end else {
-                return false;
-            };
+            let end = end?;
             (&q[..end], &q[end + 1..])
         } else {
             let end = value.bytes().position(|b| !token(b)).unwrap_or(value.len());
             if end == 0 {
-                return false;
+                return None;
             }
             value.split_at(end)
         };
@@ -100,18 +103,16 @@ pub fn matches_media_type(header: &str, expected: &str) -> bool {
             decoded.push(c);
         }
         if seen.get(&key).is_some_and(|old| old != &decoded) {
-            return false;
+            return None;
         }
         seen.insert(key, decoded);
         if tail.trim().is_empty() {
             break;
         }
-        let Some(next) = tail.trim_start().strip_prefix(';') else {
-            return false;
-        };
+        let next = tail.trim_start().strip_prefix(';')?;
         rest = next;
     }
-    true
+    Some(seen)
 }
 
 #[cfg(test)]

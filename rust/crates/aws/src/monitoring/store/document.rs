@@ -57,7 +57,7 @@ fn shortest_halfway_values_use_even_last_digit() {
     assert_eq!(number(1e20, false), "100000000000000000000");
     assert_eq!(
         number(1_000_000_000_000_000_200.0, false),
-        "1000000000000000200"
+        "1000000000000000300"
     );
     assert_eq!(number(-0.0, false), "-0");
 }

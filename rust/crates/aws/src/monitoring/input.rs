@@ -1,7 +1,7 @@
 use super::*;
 use flate2::bufread::GzDecoder;
 use std::{borrow::Cow, io::Read};
-use tenka_sim_rules::{aws::REGIONS, logs::matches_media_type};
+use tenka_sim_rules::{aws::REGIONS, logs::media_parameters};
 const LIMIT: usize = 1 << 20;
 fn header<'a>(r: &'a Input, k: &str) -> &'a str {
     r.headers()
@@ -60,31 +60,90 @@ pub(super) fn region(r: &Input) -> Result<&str> {
     }
     REGIONS.contains(&region).then_some(region).ok_or_else(bad)
 }
+// MIME extended parameters take precedence over ordinary parameters.
+// Concatenate numbered fragments only up to the first gap.
+fn unescape(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'%'
+            && !bytes
+                .get(i + 1..i + 3)
+                .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+        {
+            return None;
+        }
+    }
+    Some(
+        percent_encoding::percent_decode_str(value)
+            .decode_utf8_lossy()
+            .into_owned(),
+    )
+}
+fn extended(value: &str) -> Option<String> {
+    let (enc, rest) = value.split_once(char::from(39))?;
+    let (_, encoded) = rest.split_once(char::from(39))?;
+    if !enc.eq_ignore_ascii_case("utf-8") && !enc.eq_ignore_ascii_case("us-ascii") {
+        return None;
+    }
+    unescape(encoded)
+}
+fn query_type(media: &str) -> bool {
+    let Some(params) = media_parameters(media, "application/x-www-form-urlencoded") else {
+        return false;
+    };
+    let mut plain = std::collections::BTreeMap::new();
+    let mut bases = std::collections::BTreeSet::new();
+    for (key, value) in &params {
+        if let Some((base, _)) = key.split_once('*') {
+            bases.insert(base);
+        } else {
+            plain.insert(key.as_str(), value.clone());
+        }
+    }
+    for base in bases {
+        if let Some(v) = params.get(&format!("{base}*")) {
+            if let Some(value) = extended(v) {
+                plain.insert(base, value);
+            }
+            continue;
+        }
+        let mut joined = String::new();
+        for i in 0.. {
+            let key = format!("{base}*{i}");
+            if let Some(v) = params.get(&key) {
+                joined.push_str(v);
+            } else if let Some(v) = params.get(&format!("{key}*")) {
+                let part = if i == 0 { extended(v) } else { unescape(v) };
+                joined.push_str(&part.unwrap_or_default());
+            } else {
+                if i > 0 {
+                    plain.insert(base, joined);
+                }
+                break;
+            }
+        }
+    }
+    plain.is_empty()
+        || (plain.len() == 1
+            && plain
+                .get("charset")
+                .is_some_and(|s| s.eq_ignore_ascii_case("utf-8")))
+}
+
+#[cfg(test)]
+#[test]
+fn mime_continuation_and_precedence() {
+    let check = |s: &str| query_type(&format!("application/x-www-form-urlencoded; {s}"));
+    assert!(check("charset*0=utf-; charset*1=8"));
+    assert!(check("charset=us-ascii; charset*=utf-8''utf-8"));
+    assert!(check("charset*0*=utf-8'en'ut; charset*1*=f%2D8"));
+    assert!(!check("charset*0=utf-; charset*2=8"));
+    assert!(!check("charset=utf-8; charset*=utf-8''ascii"));
+    assert!(!check("charset=utf-8; extra=1"));
+}
 fn wire(r: &Input) -> Result<Cow<'_, [u8]>> {
     let media = header(r, "content-type");
-    if !matches_media_type(media, "application/x-www-form-urlencoded")
-        || !media.split(';').skip(1).all(|p| {
-            let p = p.trim();
-            p.is_empty()
-                || p.split_once('=').is_some_and(|(k, v)| {
-                    let value = v.trim().trim_matches('"');
-                    if k.trim().eq_ignore_ascii_case("charset*") {
-                        // RFC 2231 extended charset parameter, including optional language.
-                        let mut parts = value.splitn(3, char::from(39));
-                        let encoding = parts.next().unwrap_or_default();
-                        let _lang = parts.next();
-                        return (encoding.eq_ignore_ascii_case("utf-8")
-                            || encoding.eq_ignore_ascii_case("us-ascii"))
-                            && parts.next().is_some_and(|v| {
-                                percent_encoding::percent_decode_str(v)
-                                    .decode_utf8()
-                                    .is_ok_and(|s| s.eq_ignore_ascii_case("utf-8"))
-                            });
-                    }
-                    k.trim().eq_ignore_ascii_case("charset") && value.eq_ignore_ascii_case("utf-8")
-                })
-        })
-    {
+    if !query_type(media) {
         return Err(invalid("Expected a URL-encoded Query request."));
     }
     if r.method() != "POST" || r.uri().path() != "/" || r.uri().query().is_some() {
