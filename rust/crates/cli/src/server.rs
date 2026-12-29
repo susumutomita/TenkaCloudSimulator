@@ -37,15 +37,10 @@ fn operator_token(path: &Path, host: &dyn Host) -> Result<String> {
         }
         let mut bytes = [0; 32];
         host.random(&mut bytes).map_err(anyhow::Error::msg)?;
-        match create.open(path) {
-            Ok(mut file) => {
-                let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                writeln!(file, "{token}")?;
-                return Ok(token);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e.into()),
-        }
+        let mut file = create.open(path)?;
+        let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        writeln!(file, "{token}")?;
+        return Ok(token);
     }
     const INVALID: &str = "token file must be a regular private file (0600) of at most 512 bytes";
     ensure!(path.symlink_metadata()?.is_file(), INVALID);
