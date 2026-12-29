@@ -445,9 +445,17 @@ pub(crate) fn compare(
     for service in services {
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             ensure!(unit.is_some(), "no fixture for {service}");
-            // These two query services have no argument-free JSON List fixture.
-            // Their operations remain present with zero evidence.
-            if !matches!(service.as_str(), "sts" | "simpledb") {
+            if service == "simpledb" {
+                fixtures.push((
+                    "simpledb",
+                    vec![
+                        OsString::from("python3"),
+                        "-I".into(),
+                        "-c".into(),
+                        include_str!("simpledb.py").into(),
+                    ],
+                ));
+            } else if service != "sts" {
                 lists.push(service.clone());
             }
             continue;

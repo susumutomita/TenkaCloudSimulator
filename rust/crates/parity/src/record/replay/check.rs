@@ -83,6 +83,7 @@ pub(super) struct Check<'a> {
     pub report: Report,
     pub fault: bool,
     ids: Pairs,
+    simpledb_ids: Pairs,
     initiated: Pairs,
     masks: Pairs,
     tokens: Pairs,
@@ -96,6 +97,14 @@ static MARK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\[redacted:[a-f0-9]{64}\]$").unwrap());
 static XML: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<(Id|Marker|RequestId|CreateDate|SubmittedAt|LastModified|VersionId|RoleId|InstanceProfileId)>([^<]*)<").unwrap()
+});
+
+static SDB_ID: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<ResponseMetadata><RequestId>([a-f0-9]{32})</RequestId></ResponseMetadata>")
+        .unwrap()
+});
+static SDB_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<Timestamp>([1-9][0-9]{0,11})</Timestamp></DomainMetadataResult>").unwrap()
 });
 
 static MULTIPART: LazyLock<Regex> =
@@ -127,6 +136,7 @@ impl<'a> Check<'a> {
             report: Report::default(),
             fault: false,
             ids: Pairs::default(),
+            simpledb_ids: Pairs::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
             tokens: Pairs::default(),
@@ -444,6 +454,52 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
+    fn simpledb(&mut self, path: &str, x: &str, y: &str, metadata: bool) -> Result<()> {
+        let (Some(a), Some(b)) = (SDB_ID.captures(x), SDB_ID.captures(y)) else {
+            self.diff(&format!("{path}/RequestId"));
+            return Ok(());
+        };
+        // These IDs never occur as references. Do not substitute them into
+        // later user attributes, persistent state or signed Query bodies.
+        let id_path = format!("{path}/RequestId");
+        if a[1].bytes().all(|c| c == b'0')
+            || b[1].bytes().all(|c| c == b'0')
+            || self.simpledb_ids.forward.contains_key(&a[1])
+            || !self.simpledb_ids.link(&a[1], &b[1])
+        {
+            self.diff(&id_path);
+        } else {
+            self.note("id", &id_path);
+        }
+        // No normalization of attribute data, error messages or any other timestamps.
+        let x = SDB_ID.replace(x, "<ResponseMetadata/>");
+        let y = SDB_ID.replace(y, "<ResponseMetadata/>");
+        if metadata {
+            let (Some(a), Some(b)) = (SDB_TIME.captures(&x), SDB_TIME.captures(&y)) else {
+                self.diff(&format!("{path}/Timestamp"));
+                return Ok(());
+            };
+            let (tx, ty) = (a[1].parse::<f64>()?, b[1].parse::<f64>()?);
+            let key = format!("{path}/Timestamp");
+            if self
+                .clock
+                .dates
+                .last()
+                .is_some_and(|&(dx, dy)| (dx - tx).abs() <= 1.0 && (dy - ty).abs() <= 1.0)
+            {
+                self.time(&key, tx, ty);
+            } else {
+                self.diff(&key)
+            }
+            if SDB_TIME.replace(&x, "") != SDB_TIME.replace(&y, "") {
+                self.diff(path)
+            }
+        } else if x != y {
+            self.diff(path)
+        }
+        Ok(())
+    }
+
     fn xml(&mut self, path: &str, x: &str, y: &str) -> Result<()> {
         let fields = if path.starts_with("s3:CreateMultipartUpload ")
             || path.starts_with("s3:ListMultipartUploads ")
@@ -480,6 +536,7 @@ impl<'a> Check<'a> {
         if headers(&e.response.trailers)? != headers(&reply.raw.trailers)? {
             self.diff(&format!("{ctx}/trailers"))
         }
+        let dates_before = self.clock.dates.len();
         let mut right = headers(&reply.headers)?;
         for (k, left) in headers(&e.response.headers)? {
             let path = format!("{ctx}/headers/{k}");
@@ -552,6 +609,17 @@ impl<'a> Check<'a> {
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if op.starts_with("simpledb:") {
+            if self.clock.dates.len() != dates_before + 1 {
+                self.diff(&format!("{ctx}/headers/date"));
+            }
+            return self.simpledb(
+                &path,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+                op == "simpledb:DomainMetadata" && e.status == 200,
+            );
+        }
         if expected == actual {
             return Ok(());
         }
