@@ -257,7 +257,7 @@ pub fn compared_revision(right: &Path, repo: &Path) -> Result<Option<String>> {
     if crate::record::replay::diagnostic(right)? {
         return Ok(None);
     }
-    let commit = units::rust_candidate(repo)?;
+    let commit = units::clean_revision(repo)?;
     let target = repo
         .canonicalize()?
         .join("rust/target/parity-verify")
@@ -290,7 +290,7 @@ pub fn compared_revision(right: &Path, repo: &Path) -> Result<Option<String>> {
         build.success()
             && executable_hash(&artifact)? == expected
             && executable_hash(right)? == expected
-            && units::rust_candidate(repo)? == commit,
+            && units::clean_revision(repo)? == commit,
         "the compared executable does not match a build of {commit}"
     );
     Ok(Some(commit))

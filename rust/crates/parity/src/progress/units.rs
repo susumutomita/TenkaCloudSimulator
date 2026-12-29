@@ -64,8 +64,8 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-// The Go checkout being measured may have no Rust tree of its own.
-pub fn rust_candidate(root: &Path) -> Result<String> {
+// The Go and Rust checkouts can be different worktrees.
+pub fn clean_revision(root: &Path) -> Result<String> {
     let head = git(root, &["rev-parse", "--verify", "HEAD"])?;
     let changes = git(
         root,

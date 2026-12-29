@@ -48,6 +48,7 @@ struct Registry {
 #[serde(deny_unknown_fields)]
 struct Receipt {
     go_commit: String,
+    rust_commit: Option<String>,
     // Successful test runner receipts and the S7 checklist are separate from replays.
     #[serde(default)]
     tests: Vec<Test>,
@@ -154,7 +155,7 @@ impl Evidence {
         if path.is_file() {
             let report: Replay = serde_json::from_slice(&fs::read(path)?)?;
             if report.diagnostic == Some(false) || report.rust_commit.is_some() {
-                let candidate = super::units::rust_candidate(rust_repo)?;
+                let candidate = super::units::clean_revision(rust_repo)?;
                 ensure!(
                     report.rust_commit.as_ref() == Some(&candidate),
                     "stale Rust replay"
@@ -168,7 +169,7 @@ impl Evidence {
             if let Some(sha) = &revision {
                 return Ok(String::clone(sha));
             }
-            let sha = super::units::rust_candidate(rust_repo)?;
+            let sha = super::units::clean_revision(rust_repo)?;
             revision = Some(sha.clone());
             Ok(sha)
         };
@@ -205,7 +206,14 @@ impl Evidence {
                         }
                     }
                 }
-                evidence.reviewed = receipt.reviewed;
+                // S7 covers files (docs, workflows, licenses) outside of the
+                // Go change graph. Require the exact pair of inspected trees.
+                if !receipt.reviewed.is_empty()
+                    && receipt.rust_commit == Some(candidate()?)
+                    && receipt.go_commit == super::units::clean_revision(repo)?
+                {
+                    evidence.reviewed = receipt.reviewed;
+                }
             }
         }
         Ok(evidence)
