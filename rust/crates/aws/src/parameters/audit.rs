@@ -1,4 +1,4 @@
-//! Only PutParameter is audited by the native Go gateway. Do not copy
+//! Native SSM and IAM management events. Do not copy
 //! arbitrary input, response data, failure messages, or the parameter value.
 use super::*;
 use std::net::SocketAddr;
@@ -32,16 +32,57 @@ pub(super) struct Event<'a> {
 impl Event<'_> {
     pub fn record(&self, db: &mut Connection, host: &dyn Host) -> Option<String> {
         let request_id = uuid(host).ok()?;
+        let mut fields = serde_json::Value::Null;
+        let mut resources = "[]".to_owned();
+        if self.known {
+            fields["name"] = json!(self.input.name);
+            resources = format!(
+                r#"[{{"ResourceType":"AWS::SSM::Parameter","ResourceName":{}}}]"#,
+                encode(&self.input.name)
+            );
+        }
+        if rules::supported(&self.input.kind) {
+            fields["type"] = json!(self.input.kind)
+        }
+        if self.input.overwrite {
+            fields["overwrite"] = json!(true)
+        }
+        NativeEvent {
+            request: self.request,
+            region: self.region,
+            principal: self.principal,
+            error: self.error,
+            source: "ssm.amazonaws.com",
+            name: "PutParameter",
+            fields,
+            resources,
+        }
+        .record(db, host, &request_id);
+        Some(request_id)
+    }
+}
+
+pub(crate) struct NativeEvent<'a> {
+    pub request: &'a Request<Vec<u8>>,
+    pub region: &'a str,
+    pub principal: &'a str,
+    pub error: Option<&'a str>,
+    pub source: &'static str,
+    pub name: &'static str,
+    pub fields: serde_json::Value,
+    pub resources: String,
+}
+impl NativeEvent<'_> {
+    pub fn record(&self, db: &mut Connection, host: &dyn Host, request_id: &str) {
         // Audit writes are best effort and cannot roll back an accepted change.
         if let Ok(event_id) = uuid(host) {
             let _ = self.store(
                 db,
                 host.unix_millis().div_euclid(1000),
-                &request_id,
+                request_id,
                 &event_id,
             );
         }
-        Some(request_id)
     }
     fn store(
         &self,
@@ -66,21 +107,6 @@ impl Event<'_> {
         if !key.is_empty() {
             identity["accessKeyId"] = json!(key)
         }
-        let mut fields = serde_json::Value::Null;
-        let mut resources = "[]".to_owned();
-        if self.known {
-            fields["name"] = json!(self.input.name);
-            resources = format!(
-                r#"[{{"ResourceType":"AWS::SSM::Parameter","ResourceName":{}}}]"#,
-                encode(&self.input.name)
-            );
-        }
-        if rules::supported(&self.input.kind) {
-            fields["type"] = json!(self.input.kind)
-        }
-        if self.input.overwrite {
-            fields["overwrite"] = json!(true)
-        }
         let address = self
             .request
             .extensions()
@@ -88,8 +114,8 @@ impl Event<'_> {
             .map(|addr| addr.ip().to_string())
             .unwrap_or_default();
         let mut record = json!({
-            "eventVersion":"1.11","userIdentity":identity,"eventTime":time,"eventSource":"ssm.amazonaws.com","eventName":"PutParameter",
-            "awsRegion":self.region,"sourceIPAddress":address,"requestParameters":fields,"responseElements":null,
+            "eventVersion":"1.11","userIdentity":identity,"eventTime":time,"eventSource":self.source,"eventName":self.name,
+            "awsRegion":self.region,"sourceIPAddress":address,"requestParameters":self.fields,"responseElements":null,
             "requestID":request_id,"eventID":event_id,"readOnly":false,"eventType":"AwsApiCall",
             "managementEvent":true,"recipientAccountId":ACCOUNT,"eventCategory":"Management"
         });
@@ -103,8 +129,8 @@ impl Event<'_> {
         let tx = db.transaction()?;
         // Per-connection counters reset on restart, just like the Go engine.
         tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS ssm_audit_counts(region TEXT PRIMARY KEY,n INTEGER NOT NULL)")?;
-        if tx.execute("INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record,resources) VALUES(?,?,?,'ssm.amazonaws.com','PutParameter','false',?,?,?,?)",
-            params![self.region,event_id,now,user,key,encode(&record),resources])?!=1{return Ok(())}
+        if tx.execute("INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record,resources) VALUES(?,?,?,?,?,'false',?,?,?,?)",
+            params![self.region,event_id,now,self.source,self.name,user,key,encode(&record),self.resources])?!=1{return Ok(())}
         let count:i64=tx.query_row("INSERT INTO temp.ssm_audit_counts VALUES(?,0) ON CONFLICT(region) DO UPDATE SET n=(n+1)%256 RETURNING n",[self.region],|r|r.get(0))?;
         if count == 0 {
             tx.execute(

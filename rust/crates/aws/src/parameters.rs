@@ -18,7 +18,7 @@ use tenka_sim_rules::{
 };
 use wire::{Input, Output, Parameter};
 
-mod audit;
+pub(crate) mod audit;
 mod secure;
 pub(crate) mod wire;
 pub use secure::check_key;

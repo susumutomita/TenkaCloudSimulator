@@ -17629,6 +17629,30 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles/store/managed.rs',
         'rust/crates/aws/src/roles/xml.rs',
     })
+if 'IAMAccessKeyMetadata' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMAccessKeyMetadata'].update({
+        'rust/crates/aws/src/roles/users.rs',
+        'rust/crates/rules/src/roles/users.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/roles/users.rs',
+        'rust/crates/rules/src/roles/users.rs',
+        'rust/crates/aws/src/roles/tests.rs',
+        'rust/crates/aws/src/roles.rs',
+        'rust/crates/rules/src/roles.rs',
+        'rust/crates/rules/src/roles/http.rs',
+        'rust/crates/aws/src/roles/http.rs',
+        'rust/crates/aws/src/parameters/audit.rs',
+        'rust/crates/aws/src/roles/xml.rs',
+    })
 if 'IAMInstanceProfiles' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'].update({
         'rust/crates/aws/src/roles.rs',
