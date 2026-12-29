@@ -22478,3 +22478,23 @@ for _scope in (
             'rust/crates/guest/src/net/sessions/state.rs',
             'rust/crates/guest/src/net/sessions/tests.rs',
         })
+
+# Guest preflight checks
+for _scope in (
+    'CanonicalVMComposition',
+    'MacPreparationAdmission',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/Cargo.toml',
+            'rust/crates/guest/src/bin/guesthvf-preflight/cli.rs',
+            'rust/crates/guest/src/bin/guesthvf-preflight/main.rs',
+            'rust/crates/guest/src/bin/guesthvf-preflight/tests.rs',
+            'rust/crates/guest/src/bin/guesthvf-preflight/verify.rs',
+            'rust/crates/guest/src/bundle/storage.rs',
+            'rust/crates/guest/src/hvf.rs',
+            'rust/crates/guest/src/hvf/image.rs',
+            'rust/crates/guest/src/hvf/image/tests.rs',
+            'rust/crates/guest/src/hvf/tests.rs',
+            'rust/crates/guest/src/lib.rs',
+        })

@@ -19973,7 +19973,15 @@
         "rust/crates/guest/src/session/error.rs",
         "rust/crates/guest/src/session/protocol.rs",
         "rust/crates/guest/src/session/tests.rs",
-        "rust/crates/guest/src/session/transport.rs"
+        "rust/crates/guest/src/session/transport.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/cli.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/main.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/tests.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/verify.rs",
+        "rust/crates/guest/src/hvf.rs",
+        "rust/crates/guest/src/hvf/image.rs",
+        "rust/crates/guest/src/hvf/image/tests.rs",
+        "rust/crates/guest/src/hvf/tests.rs"
       ],
       "properties": [
         "TypeOK",
@@ -23679,7 +23687,18 @@
         "internal/workload/guesthvf/image_unix.go",
         "internal/workload/guesthvf/supervision.go",
         "tools/guesthvf-preflight/main.go",
-        "tools/mac-hvf-probe/builder_plan.py"
+        "tools/mac-hvf-probe/builder_plan.py",
+        "rust/crates/guest/Cargo.toml",
+        "rust/crates/guest/src/bin/guesthvf-preflight/cli.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/main.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/tests.rs",
+        "rust/crates/guest/src/bin/guesthvf-preflight/verify.rs",
+        "rust/crates/guest/src/bundle/storage.rs",
+        "rust/crates/guest/src/hvf.rs",
+        "rust/crates/guest/src/hvf/image.rs",
+        "rust/crates/guest/src/hvf/image/tests.rs",
+        "rust/crates/guest/src/hvf/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {

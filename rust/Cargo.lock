@@ -1705,6 +1705,7 @@ dependencies = [
  "anyhow",
  "base64",
  "flate2",
+ "nix",
  "rustix",
  "serde",
  "serde_json",

@@ -7,6 +7,8 @@ mod channel;
 #[cfg(not(target_family = "wasm"))]
 pub mod command;
 #[cfg(not(target_family = "wasm"))]
+pub mod hvf;
+#[cfg(not(target_family = "wasm"))]
 pub mod net;
 #[cfg(not(target_family = "wasm"))]
 pub mod qga;

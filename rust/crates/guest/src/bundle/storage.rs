@@ -72,5 +72,6 @@ pub(super) fn seal(file: fs::File, executable: bool) -> Result<()> {
             Mode::RUSR
         },
     )?;
+    nix::unistd::close(file)?;
     Ok(())
 }
