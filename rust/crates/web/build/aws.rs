@@ -70,10 +70,68 @@ pub fn generate() {
     names.sort();
     writeln!(&mut code, "pub(super) const FILES:&[&str]=&{names:?};").unwrap();
     let out = env::var_os("OUT_DIR").unwrap();
+    descriptor_fields(Path::new(&out));
     fs::write(
         Path::new(&out).join("aws_index.json"),
         serde_json::to_vec(&index).unwrap(),
     )
     .unwrap();
     fs::write(Path::new(&out).join("aws.rs"), code).unwrap();
+}
+
+// The Go wire contract uses declaration order for structs and lexical order
+// for maps. Keep the field names, nested types and omitempty tags together.
+#[allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "build-time descriptor field metadata"
+)]
+fn descriptor_fields(out: &Path) {
+    let mut code = String::from(
+        "fn fields(kind:&str)->&'static [(&'static str,&'static str,bool)] { match kind {\n",
+    );
+    for (file, types) in [
+        (
+            "describe.go",
+            &[
+                "Descriptor",
+                "ResourceDescriptor",
+                "OpDescriptor",
+                "MemberDescriptor",
+                "InputShape",
+                "InputMember",
+                "XMLShape",
+                "XMLMember",
+            ][..],
+        ),
+        ("model.go", &["Source"][..]),
+    ] {
+        let file = format!("../../../internal/aws/catalog/{file}");
+        println!("cargo:rerun-if-changed={file}");
+        let source = fs::read_to_string(file).unwrap();
+        for kind in types {
+            let field_list = source
+                .split_once(&format!("type {kind} struct {{"))
+                .unwrap()
+                .1
+                .split_once("\n}")
+                .unwrap()
+                .0;
+            writeln!(code, "{kind:?} => &[").unwrap();
+            for line in field_list
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with("//"))
+            {
+                let (decl, tag) = line.split_once("`json:\"").expect("descriptor JSON tag");
+                let tag = tag.strip_suffix("\"`").unwrap();
+                let key = tag.split(',').next().unwrap();
+                let ty = decl.split_whitespace().nth(1).unwrap();
+                writeln!(code, "({key:?},{ty:?},{}),", tag.ends_with(",omitempty")).unwrap();
+            }
+            code.push_str("],\n");
+        }
+    }
+    code.push_str("_=> &[] }}\n");
+    fs::write(out.join("aws_fields.rs"), code).unwrap();
 }
