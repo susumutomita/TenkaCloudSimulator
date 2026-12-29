@@ -92,6 +92,29 @@ jobs:
           size=$(gzip -9c "$artifact" | wc -c)
           echo "SSM browser gzip bytes $size"
           test "$size" -le 2500000
+          node --no-addons --test crates/browser/worker/simulator.test.mjs
+
+  browser-lambda:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Lambda with its own IAM policy and local SSM
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "SSM and Lambda browser gzip bytes $size"
+          test "$size" -le 3500000
+          node --no-addons --test crates/browser/worker/lambda.test.mjs
 
   native-startup:
     if: ${{ !github.event.pull_request.draft }}

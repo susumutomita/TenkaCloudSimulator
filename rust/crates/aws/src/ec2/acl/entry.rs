@@ -36,7 +36,7 @@ struct Ports {
     to: i64,
 }
 fn number(raw: &str, min: i64, max: i64) -> Option<i64> {
-    let n = raw.parse().ok()?;
+    let n: i64 = raw.parse().ok()?;
     ((min..=max).contains(&n) && n.to_string() == raw).then_some(n)
 }
 fn masked(s: &str, v6: bool) -> Option<String> {

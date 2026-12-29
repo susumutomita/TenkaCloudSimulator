@@ -173,6 +173,7 @@ impl Writer {
     }
 }
 
+#[cfg(any(test, not(target_family = "wasm")))]
 pub(super) fn inline(source: &str) -> Result<Vec<u8>> {
     let mut writer = Writer::default();
     let mut header = [0; 46];

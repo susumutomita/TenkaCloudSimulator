@@ -12,6 +12,9 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+mod worker;
+
 type Reply = Response<Vec<u8>>;
 enum Provider {
     #[cfg(feature = "aws-ssm")]
@@ -32,9 +35,11 @@ fn providers() -> Registry<Provider> {
     registry
 }
 pub struct Simulator<H> {
+    #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+    calls: std::cell::RefCell<worker::Calls>,
     providers: Registry<Provider>,
     host: H,
-    #[cfg(feature = "aws")]
+    #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
     sequence: std::sync::atomic::AtomicU64,
     access: Option<Access>,
     remote: bool,
@@ -47,7 +52,10 @@ pub struct Simulator<H> {
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
-    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    #[cfg(any(
+        all(feature = "aws", feature = "python", not(target_family = "wasm")),
+        all(feature = "aws-lambda", target_family = "wasm")
+    ))]
     lambda: tenka_sim_aws::lambda::Runtime,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     stack_wake: std::sync::atomic::AtomicBool,
@@ -183,8 +191,10 @@ impl<H: Host> Simulator<H> {
 
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
+            #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+            calls: Default::default(),
             providers: providers(),
-            #[cfg(feature = "aws")]
+            #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
             access: Some(Access::new(operator)?),
@@ -198,7 +208,10 @@ impl<H: Host> Simulator<H> {
             simpledb_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
-            #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+            #[cfg(any(
+                all(feature = "aws", feature = "python", not(target_family = "wasm")),
+                all(feature = "aws-lambda", target_family = "wasm")
+            ))]
             lambda: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
@@ -225,8 +238,10 @@ impl<H: Host> Simulator<H> {
             return Err("development mode requires numeric loopback");
         }
         Ok(Self {
+            #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+            calls: Default::default(),
             providers: providers(),
-            #[cfg(feature = "aws")]
+            #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
             access: None,
@@ -240,7 +255,10 @@ impl<H: Host> Simulator<H> {
             simpledb_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
-            #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+            #[cfg(any(
+                all(feature = "aws", feature = "python", not(target_family = "wasm")),
+                all(feature = "aws-lambda", target_family = "wasm")
+            ))]
             lambda: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
@@ -345,13 +363,14 @@ impl<H: Host> Simulator<H> {
                 "/_simulator/login" | "/_simulator/v1/capabilities"
             );
         #[cfg(not(target_family = "wasm"))]
-        let mut reply =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.route(request)))
-                .unwrap_or_else(|_| {
-                    error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
-                });
+        let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.route(request)))
+            .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error"));
         #[cfg(target_family = "wasm")]
-        let mut reply = self.route(request);
+        let reply = self.route(request);
+        Self::response_headers(reply, auth_header)
+    }
+
+    fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
         let cache = !matches!(reply.status().as_u16(), 404 | 416);
         let headers = reply.headers_mut();
         if cache && !Self::signed_object(headers) {
@@ -428,7 +447,10 @@ impl<H: Host> Simulator<H> {
             };
             match actor {
                 Ok(principal) => {
-                    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+                    #[cfg(any(
+                        all(feature = "aws", feature = "python", not(target_family = "wasm")),
+                        all(feature = "aws-lambda", target_family = "wasm")
+                    ))]
                     if request.uri().path().starts_with("/_simulator/v1/lambda/") {
                         return Self::service_headers(
                             tenka_sim_aws::lambda::Context {
@@ -562,6 +584,22 @@ impl<H: Host> Simulator<H> {
                                 serde_json::json!({"operations":operations});
                             capabilities["operations"] = serde_json::json!(operations);
                         }
+                        #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+                        {
+                            capabilities["services"]["lambda"] =
+                                tenka_sim_aws::lambda::capabilities();
+                            capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
+                            capabilities["services"]["logs"]["automaticLambdaDelivery"] =
+                                serde_json::json!(true);
+                            #[cfg(not(feature = "aws"))]
+                            {
+                                capabilities["services"]["logs"]["cloudFormation"] =
+                                    serde_json::json!(false);
+                                capabilities["services"]["iam"]["instanceProfileCloudFormation"] =
+                                    serde_json::json!(false);
+                            }
+                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
@@ -622,6 +660,10 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+                    if let Some(reply) = self.function(actor, &request) {
+                        return Self::service_headers(reply);
+                    }
                     if actor.console_scope.is_none() && tenka_sim_aws::dynamodb::matches(&request) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(
@@ -901,6 +943,37 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
+                    {
+                        if let Some(reply) = self.function(actor, &request) {
+                            return Self::service_headers(reply);
+                        }
+                        if actor.console_scope.is_none() {
+                            let Ok(mut db) = self._state.lock() else {
+                                return error(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    "Internal Server Error",
+                                );
+                            };
+                            if tenka_sim_aws::logs::matches(&request) {
+                                return Self::service_headers(tenka_sim_aws::logs::handle(
+                                    &mut db,
+                                    &self.host,
+                                    &actor.selected,
+                                    &request,
+                                ));
+                            }
+                            if let Some(reply) = tenka_sim_aws::roles::http::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                &request,
+                                &self.sequence,
+                            ) {
+                                return Self::service_headers(reply);
+                            }
+                        }
+                    }
                     if request
                         .headers()
                         .get("x-amz-target")
@@ -915,7 +988,7 @@ impl<H: Host> Simulator<H> {
                         self.dispatch_ssm(&mut db, actor, &request)
                     } else {
                         tenka_sim_wire::json(StatusCode::NOT_IMPLEMENTED,
-                            br#"{"__type":"NotImplemented","message":"This AWS build includes only SSM."}"#)
+                            br#"{"__type":"NotImplemented","message":"This AWS service is not available in this build."}"#)
                     }
                 }
                 Err(missing) => missing.response(),

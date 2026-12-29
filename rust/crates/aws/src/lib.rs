@@ -16,7 +16,7 @@ pub mod ec2;
 pub mod elb;
 pub mod identity;
 pub mod inventory;
-#[cfg(all(not(target_family = "wasm"), feature = "python"))]
+#[cfg(feature = "python")]
 pub mod lambda;
 pub mod logs;
 pub mod monitoring;
