@@ -54,3 +54,7 @@ opt-level = 2
 codegen-units = 16
 strip = "symbols"
 panic = "unwind"
+
+# The compiler backend is large. Keep the generated guest code settings intact.
+[profile.release.package.cranelift-codegen]
+opt-level = 1
