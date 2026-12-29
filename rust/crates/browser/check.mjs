@@ -105,6 +105,18 @@ assert.equal(request('POST /_simulator/login', {
 assert.equal(responseHeaders.get('location'), '/_simulator/console/');
 const cookie = responseHeaders.get('set-cookie').split(';')[0];
 assert.equal(request(health, { cookie })[0], 200);
+const capabilities = 'GET /_simulator/v1/capabilities';
+assert.equal(request(capabilities)[0], 401);
+const [bootstrapStatus, bootstrapBody] = request(capabilities, { cookie, 'x-simulator-principal': 'other' });
+assert.equal(bootstrapStatus, 200);
+assert.equal(responseHeaders.get('x-simulator-authentication'), 'required');
+const player = JSON.parse(bootstrapBody);
+assert.equal(player.principal, 'reader');
+assert.equal(player.identitySelection, false);
+assert.equal(player.persistence, 'memory');
+const selected = JSON.parse(request(capabilities, { ...admin, 'x-simulator-principal': 'other' })[1]);
+assert.equal(selected.identitySelection, true);
+assert.equal(selected.principal, 'other');
 timeOffset += 15 * 60 * 1000;
 assert.equal(request(health, reader)[0], 401);
 assert.equal(request(health, { cookie })[0], 401);

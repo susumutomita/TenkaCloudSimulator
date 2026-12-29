@@ -9,6 +9,7 @@ type Reply = Response<Vec<u8>>;
 pub struct Simulator<H> {
     host: H,
     access: Access,
+    persistent: bool,
     _state: Mutex<schema::Database>,
 }
 
@@ -72,10 +73,10 @@ fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)
 
 impl<H: Host> Simulator<H> {
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
-        let access = Access::new(operator)?;
         Ok(Self {
             host,
-            access,
+            access: Access::new(operator)?,
+            persistent: state.path().is_some_and(|path| !path.is_empty()),
             _state: Mutex::new(state),
         })
     }
@@ -130,6 +131,44 @@ impl<H: Host> Simulator<H> {
         if !login && !asset {
             match self.access.handle(&self.host, &request) {
                 Ok(principal) => {
+                    if request.uri().path() == "/_simulator/v1/capabilities" {
+                        if request.method() != "GET" {
+                            return http::Response::builder()
+                                .status(StatusCode::METHOD_NOT_ALLOWED)
+                                .body(Vec::new())
+                                .unwrap();
+                        }
+                        // Operators may choose an exercise identity. An empty
+                        // selection tells the console to show the operator.
+                        let selected = if principal.is_operator()
+                            && request
+                                .headers()
+                                .get("x-simulator-principal")
+                                .is_none_or(|s| s.is_empty())
+                        {
+                            ""
+                        } else {
+                            &principal.selected
+                        };
+                        // Only register services once they can handle requests.
+                        // Compiled components alone do not imply support.
+                        let capabilities = serde_json::json!({
+                            "protocolVersion": "2026-11-03",
+                            "simulatorVersion": env!("CARGO_PKG_VERSION"),
+                            "principal": selected,
+                            "identitySelection": principal.is_operator(),
+                            "persistence": if self.persistent { "file" } else { "memory" },
+                            "providers": [],
+                            "services": {},
+                            "cloudStorage": {}
+                        });
+                        let mut body = capabilities.to_string().into_bytes();
+                        body.push(b'\n');
+                        return http::Response::builder()
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(body)
+                            .unwrap();
+                    }
                     request
                         .extensions_mut()
                         .insert(std::sync::Arc::new(principal));
