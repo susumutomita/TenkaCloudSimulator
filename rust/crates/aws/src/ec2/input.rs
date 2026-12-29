@@ -7,6 +7,7 @@ pub(super) enum Operation {
         cidr: String,
         tags: BTreeMap<String, String>,
         ipv6: bool,
+        invalid_utf8: bool,
     },
     Delete,
     Attribute(String, Option<bool>),
@@ -110,6 +111,10 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
     if raw.len() > 64 << 10 {
         return Err(Failure::invalid("InvalidRequest", BODY_ERROR));
     }
+    // net/url counts empty sections before dropping them.
+    if raw.iter().filter(|&&b| b == b'&').count() >= 10_000 {
+        return Err(bad("Malformed Query."));
+    }
     for (i, b) in raw.iter().enumerate() {
         if *b == b';'
             || (*b == b'%'
@@ -145,7 +150,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         )
     {
         return Err(unsupported(
-            "Only CreateVpc, DeleteVpc, DescribeVpcAttribute, ModifyVpcAttribute, DescribeVpcs version 2016-11-15 are supported.",
+            "Only DescribeInstances, DescribeVpcs, DescribeSubnets, DescribeSecurityGroups, DescribeRouteTables, CreateVpc, DeleteVpc, DescribeVpcAttribute, ModifyVpcAttribute, CreateTags, DeleteTags, CreateSubnet, DeleteSubnet, ModifySubnetAttribute, CreateSecurityGroup, DeleteSecurityGroup, CreateNetworkAcl, DescribeNetworkAcls, DeleteNetworkAcl, CreateNetworkAclEntry, ReplaceNetworkAclEntry, DeleteNetworkAclEntry, ReplaceNetworkAclAssociation, CreateRouteTable, DeleteRouteTable, AssociateRouteTable, DisassociateRouteTable, ReplaceRouteTableAssociation, CreateInternetGateway, DescribeInternetGateways, DeleteInternetGateway, AttachInternetGateway, DetachInternetGateway, CreateRoute, ReplaceRoute, DeleteRoute, CopySnapshot, CreateSnapshot, CreateVolume, DeleteSnapshot, DeleteVolume, DescribeSnapshots, DescribeVolumes, ModifyVolume version 2016-11-15 and the operations of services.catalog ec2 are supported.",
         ));
     }
     if action == "DescribeVpcs" {
@@ -266,6 +271,9 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
                 "CreateVpc tag specifications must use TagSpecification.1 with ResourceType vpc.",
             ));
         }
+        // Query fields are bytes. JSON storage must round-trip without
+        // silently turning malformed bytes into a valid replacement character.
+        let invalid_utf8 = percent_encoding::percent_decode(raw).decode_utf8().is_err();
         let mut out = BTreeMap::new();
         for (offset, (i, [key, value])) in
             tags.remove(&1).unwrap_or_default().into_iter().enumerate()
@@ -289,6 +297,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         Operation::Create {
             cidr,
             tags: out,
+            invalid_utf8,
             ipv6,
         }
     } else {
@@ -355,4 +364,17 @@ fn network(cidr: &str) -> Result<String> {
         "{}/{n}",
         Ipv4Addr::from(u32::from(ip) & (u32::MAX << (32 - n)))
     ))
+}
+
+#[cfg(test)]
+#[test]
+fn query_count_includes_empty_sections() {
+    let mut body = b"Action=CreateVpc&Version=2016-11-15&CidrBlock=10.1.2.3/16".to_vec();
+    body.extend(std::iter::repeat_n(b'&', 9997));
+    let Operation::Create { cidr, .. } = parse(&body).unwrap().op else {
+        panic!("expected create")
+    };
+    assert_eq!(cidr, "10.1.0.0/16");
+    body.push(b'&');
+    assert!(matches!(parse(&body),Err(f) if f.message=="Malformed Query."));
 }

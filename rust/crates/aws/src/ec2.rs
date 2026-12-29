@@ -129,7 +129,15 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
-            Operation::Create { cidr, tags, ipv6 } => {
+            Operation::Create {
+                cidr,
+                tags,
+                ipv6,
+                invalid_utf8,
+            } => {
+                if invalid_utf8 {
+                    return Err(Failure::internal());
+                }
                 let v = store::create(&tx, host, region, &cidr, tags, ipv6)?;
                 format!("<vpc>{}</vpc>", xml::record(&v))
             }
