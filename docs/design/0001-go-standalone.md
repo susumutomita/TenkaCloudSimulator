@@ -2,6 +2,8 @@
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
+Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket` と `AWS::SSM::Parameter` です。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。
+
 [ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
 
 [Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。

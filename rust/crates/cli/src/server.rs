@@ -88,7 +88,7 @@ async fn dispatch(
         {
             tenka_sim_rules::sdk::s3::LIMIT + 1
         } else {
-            (256 << 10) + 1
+            tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
         }
     } else if tenka_sim_rules::roles::http::matches(
         parts

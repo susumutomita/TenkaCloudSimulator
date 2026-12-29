@@ -234,9 +234,19 @@ pub fn handle(
     ) {
         return None;
     }
+    let mut response = Response::builder();
     let (status, body) = match dispatch(db, host, principal, participant, r) {
         Ok(body) => (200, body),
         Err(Error(code, message)) => {
+            // Go's http.MaxBytesReader closes the HTTP/1.1 connection only
+            // when this route actually consumes more than the Query limit.
+            if r.version() == http::Version::HTTP_11
+                && r.body().len() > query::LIMIT
+                && code == "ValidationError"
+                && message == query::TOO_LARGE
+            {
+                response = response.header(http::header::CONNECTION, "close");
+            }
             let status = match code {
                 "AccessDenied" => 403,
                 "NotImplemented" => 501,
@@ -253,7 +263,7 @@ pub fn handle(
         }
     };
     Some(
-        Response::builder()
+        response
             .status(status)
             .header("content-type", "text/xml")
             .body(body.into_bytes())
