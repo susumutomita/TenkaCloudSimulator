@@ -19561,3 +19561,13 @@ if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/store/tests.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].add('rust/crates/aws/src/lambda/capabilities.json')

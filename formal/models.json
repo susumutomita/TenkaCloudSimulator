@@ -2558,7 +2558,8 @@
         "rust/crates/aws/src/lambda/url/visit/tests.rs",
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
-        "rust/crates/rules/src/logs/lambda.rs"
+        "rust/crates/rules/src/logs/lambda.rs",
+        "rust/crates/aws/src/lambda/capabilities.json"
       ],
       "mutants": [
         {
@@ -10535,7 +10536,8 @@
         "rust/crates/rules/src/logs/store.rs",
         "rust/crates/rules/src/roles/trust.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/lambda/capabilities.json"
       ],
       "mutants": [
         {
@@ -22037,7 +22039,8 @@
         "rust/crates/rules/src/logs/store.rs",
         "rust/crates/rules/src/roles/trust.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/lambda/capabilities.json"
       ],
       "mutants": [
         {
@@ -22134,7 +22137,8 @@
         "rust/crates/rules/src/logs/store.rs",
         "rust/crates/rules/src/roles/trust.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/lambda/capabilities.json"
       ],
       "mutants": [
         {
@@ -63075,7 +63079,8 @@
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
         "rust/crates/rules/src/logs/lambda.rs",
-        "rust/crates/rules/src/roles/trust.rs"
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/aws/src/lambda/capabilities.json"
       ],
       "mutants": [
         {
