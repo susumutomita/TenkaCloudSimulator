@@ -18,10 +18,7 @@ pub(super) fn source(h: &HeaderMap) -> Result<Source, Failure> {
     let raw = fields(h, "x-amz-copy-source").ok_or_else(policy::invalid)?;
     let raw = std::str::from_utf8(&raw).map_err(|_| policy::invalid())?;
     let (path, version) = match raw.strip_prefix('/').unwrap_or(raw).split_once('?') {
-        Some((path, q)) => (
-            path,
-            Some(q.strip_prefix("versionId=").ok_or_else(policy::invalid)?),
-        ),
+        Some((path, q)) => (path, Some(q)),
         None => (raw.strip_prefix('/').unwrap_or(raw), None),
     };
     let decode = |s: &str| {
@@ -37,9 +34,21 @@ pub(super) fn source(h: &HeaderMap) -> Result<Source, Failure> {
             .map(|s| s.into_owned())
             .map_err(|_| policy::invalid())
     };
+    let path = decode(path)?;
+    if path.starts_with("arn:") {
+        return policy::source(&path, None);
+    }
     policy::source(
-        &decode(path)?,
-        version.map(|v| decode(&v.replace('+', " "))).transpose()?,
+        &path,
+        version
+            .map(|v| {
+                decode(
+                    &v.strip_prefix("versionId=")
+                        .ok_or_else(policy::invalid)?
+                        .replace('+', " "),
+                )
+            })
+            .transpose()?,
     )
 }
 fn conditions(h: &HeaderMap) -> Result<policy::Conditions, Failure> {
