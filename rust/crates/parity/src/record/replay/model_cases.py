@@ -104,10 +104,15 @@ def s3_cases(model):
     yield "over_limit", listing.name, request
 
 
-def send(team, service, request, token):
+def target_path(request):
     target = request["url_path"]
     if request["query_string"]:
         target += "?" + urlencode(request["query_string"])
+    return target
+
+
+def send(team, service, request, token):
+    target = target_path(request)
     data = request["body"]
     if isinstance(data, dict):
         data = urlencode(data).encode()
@@ -180,17 +185,20 @@ def lists(out, inventory):
             op = model.operation_model(name)
             if op.input_shape and op.input_shape.required_members:
                 continue
-            request = serialized(model, op, {})
-            if request["query_string"] or request["method"] not in ("GET", "POST"):
+            # The simulator supports only the APPLICATION profile type
+            # (internal/aws/catalog/services_ml.go, applicationProfiles).
+            params = {"typeEquals": "APPLICATION"} if key == "bedrock:ListInferenceProfiles" else {}
+            request = serialized(model, op, params)
+            if request["method"] not in ("GET", "POST"):
                 continue
             if key == "athena:ListQueryExecutions":
                 # The default workgroup must exist before listing its history.
                 create = serialized(model, model.operation_model("CreateWorkGroup"), {"Name": "primary"})
-                setup[service] = create
-                routes.append([service, "CreateWorkGroup", create["method"], create["url_path"],
+                setup[model.signing_name] = create
+                routes.append([service, model.signing_name, "CreateWorkGroup", create["method"], target_path(create),
                                create["headers"]["X-Amz-Target"]])
-            selected[key] = (service, request)
-            routes.append([service, name, request["method"], request["url_path"],
+            selected[key] = (model.signing_name, request)
+            routes.append([service, model.signing_name, name, request["method"], target_path(request),
                            request["headers"].get("X-Amz-Target", "")])
     if not selected:
         raise ValueError("no registered argument-free list fixtures for this unit")
@@ -210,8 +218,8 @@ def lists(out, inventory):
                     for service, request in setup.items():
                         if send(team, service, request, token) != 200:
                             raise RuntimeError(f"could not prepare {service} list fixture")
-                for key, (service, request) in selected.items():
-                    status = send(team, service, request, token)
+                for key, (signing_name, request) in selected.items():
+                    status = send(team, signing_name, request, token)
                     if status != (403 if denied else 200):
                         raise RuntimeError(f"{key} returned {status}, denied={denied}")
             finally:

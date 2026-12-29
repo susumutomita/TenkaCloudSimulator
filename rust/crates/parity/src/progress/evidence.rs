@@ -199,10 +199,12 @@ impl Evidence {
         if checks.try_exists()? {
             let receipt: Receipt = serde_json::from_slice(&fs::read(checks)?)?;
             if units.changed(repo, &receipt.go_commit)?.is_empty() {
-                let candidate = candidate()?;
-                for t in receipt.tests {
-                    if t.exit_code == 0 && t.rust_commit == candidate {
-                        evidence.tests.entry(t.category).or_default().insert(t.name);
+                if super::units::tests_unchanged(repo, &receipt.go_commit)? {
+                    let candidate = candidate()?;
+                    for t in receipt.tests {
+                        if t.exit_code == 0 && t.rust_commit == candidate {
+                            evidence.tests.entry(t.category).or_default().insert(t.name);
+                        }
                     }
                 }
                 evidence.reviewed = receipt.reviewed;

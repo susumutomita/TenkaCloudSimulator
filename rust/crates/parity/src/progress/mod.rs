@@ -137,6 +137,12 @@ fn option_unit(name: &str) -> &'static str {
     "S1-4"
 }
 
+fn option_units(name: &str) -> impl Iterator<Item = &'static str> {
+    // The collector consumes registrations from an existing Cloud Map service.
+    std::iter::once(option_unit(name))
+        .chain((name == "--discovery-cloud-map-service").then_some("S3-business-02"))
+}
+
 impl Status {
     pub fn run(&self) -> Result<()> {
         let units = Units::read(&self.repo)?;
@@ -179,16 +185,18 @@ impl Status {
                 let ok = !evidence.stale.contains(&u.id)
                     && match kind.as_str() {
                         "cli.main" | "cli.sub" => {
-                            let selected = option_unit(item);
-                            units.get(selected)?;
-                            evidence.whole
-                                && (complete.contains(selected)
+                            let mut ok = evidence.whole;
+                            for selected in option_units(item) {
+                                units.get(selected)?;
+                                ok &= complete.contains(selected)
                                     || (without_items.contains(selected)
                                         && units.unit_packages(selected).is_some_and(|packages| {
                                             packages
                                                 .iter()
                                                 .all(|p| evidence.done("test.go", p, selected))
-                                        })))
+                                        }));
+                            }
+                            ok
                         }
                         "go.packages" => units.package(item).iter().all(|id| {
                             complete.contains(id)
@@ -266,4 +274,12 @@ pub fn services(root: &Path, id: &str) -> Result<Vec<String>> {
 fn license_products_configure_the_gcp_license_manager() {
     assert_eq!(option_unit("--license-manager-product"), "S6-15");
     assert_eq!(option_unit("--enable-license-manager"), "S6-15");
+}
+
+#[test]
+fn discovery_requires_both_the_collector_and_cloud_map() {
+    assert_eq!(
+        option_units("--discovery-cloud-map-service").collect::<Vec<_>>(),
+        ["S3-network-08", "S3-business-02"]
+    );
 }

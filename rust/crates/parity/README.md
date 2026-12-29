@@ -276,7 +276,7 @@ SQLite の表ごとに定義、索引、トリガーを安定した順で SHA-25
   （`category`、`name`、`rust_commit`、`exit_code`）と S7 の個別確認結果
   `reviewed`（一覧と同じ分類ごとの名前の配列）。試験は終了コード 0 と
   `--rust-repo`（既定は現在のディレクトリ）の HEAD との一致を必要とする。
-  Rust や画面のソースに未コミットの変更がある場合は試験記録を受け付けない。
+  Rust や画面のソースに未コミットの変更がある場合は試験記録を受け付けない。Go の試験や `test/` の変更後も再実行を必要とする。
   画面の試験や S7 の確認を API 操作の証拠としては使えない。
 - 形式モデルは `formal/models.json` の `source_scope` と実在する Rust ソースを照合する。
 
@@ -292,7 +292,8 @@ python3 rust/parity/daily.py measure ../go-main /tmp/parity.md
 
 `../go-main` には同じリポジトリのビルド済みの `main`、移植側には履歴と
 `make rust-build` の出力が必要。Go 同士の対照試験と、結果ファイルがある
-移植単位の Go・Rust 比較をやり直す。結果の投稿だけに `GH_TOKEN` を渡す。
+移植単位の Go・Rust 比較をやり直す。Rust の実行ファイルがある場合は全体比較も行い、
+今回生成した記録と main の一覧で進捗を集計する。結果の投稿だけに `GH_TOKEN` を渡す。
 [#1261](https://github.com/susumutomita/TenkaCloudSimulator/issues/1261)
 の 1 コメントを更新し、差がない場合と内容が前回と同じ場合は書き込まない。
 

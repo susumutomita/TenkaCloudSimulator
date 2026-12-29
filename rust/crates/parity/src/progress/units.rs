@@ -86,6 +86,36 @@ pub fn rust_candidate(root: &Path) -> Result<String> {
     Ok(head.trim().to_owned())
 }
 
+// Test edits invalidate runner receipts, independently of API replay freshness.
+pub fn tests_unchanged(repo: &Path, revision: &str) -> Result<bool> {
+    let changed = git(
+        repo,
+        &[
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            revision,
+            "--",
+            "*_test.go",
+            "test/",
+        ],
+    )?;
+    let added = git(
+        repo,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "*_test.go",
+            "test/",
+        ],
+    )?;
+    Ok(changed.is_empty() && added.is_empty())
+}
+
 pub struct Units {
     pub rows: Vec<Unit>,
     test_packages: BTreeSet<String>,

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -35,9 +36,11 @@ def totals(fixtures):
     return {key: pair for key, pair in counts.items() if any(pair)}
 
 
-def comparison(repo, go, right, selector, baseline, changes):
-    run = subprocess.run([TOOL, "compare", *selector, "--left", go, "--right", right],
-                         cwd=repo, text=True, stdout=subprocess.PIPE)
+def comparison(repo, go, right, selector, baseline, changes, receipts):
+    args = [TOOL, "compare", *selector, "--left", go, "--right", right]
+    if right != go:
+        args.extend(["--rust-repo", PARITY.parent.parent, "--out", receipts / baseline.name])
+    run = subprocess.run(args, cwd=repo, text=True, stdout=subprocess.PIPE)
     label = "Go 同士" if right == go else selector[1]
     if not run.stdout:
         raise RuntimeError(f"{label} の記録・再生を完了できませんでした")
@@ -96,16 +99,24 @@ def measure(repo, report):
             new = items(json.loads(inventory.read_text()))
             changes.extend(f"+ {key}" for key in sorted(new - old))
             changes.extend(f"- {key}" for key in sorted(old - new))
-            table = output(TOOL, "status", "--repo", repo, "--inventory", inventory, "--markdown")
-            if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-                with open(summary, "a", encoding="utf-8") as f:
-                    print(table, file=f)
-            else:
-                print(table)
         except subprocess.CalledProcessError:
             errors.append("一覧・所属・進捗の再生成に失敗しました。実行ログを確認してください。")
 
+        # A checked-in receipt selects the suite. Only this run's fresh Rust
+        # receipts can establish API/schema coverage for the current candidate.
         results = PARITY / "results"
+        current = Path(tmp) / "current"
+        current.mkdir()
+        if (results / "checks.json").is_file():
+            shutil.copyfile(results / "checks.json", current / "checks.json")
+        if rust.is_file():
+            whole = subprocess.run([TOOL, "whole", "--left", go, "--right", rust,
+                                    "--rust-repo", PARITY.parent.parent,
+                                    "--out", current / "whole.json"])
+            if whole.returncode:
+                errors.append("Rust 版の全体比較が一致しませんでした。")
+        elif (results / "whole.json").exists():
+            errors.append("全体比較に使う Rust 実行ファイルがありません。")
         runs = [(go, ["--services", GO_SERVICES], results / "S0-3.json")]
         for unit in json.loads((PARITY / "units.json").read_text()):
             baseline = results / (unit["id"] + ".json")
@@ -116,11 +127,23 @@ def measure(repo, report):
                 errors.append(f"{selector[1]} の Rust 実行ファイルが見つかりません。")
                 continue
             try:
-                comparison(repo, go, right, selector, baseline, changes)
+                comparison(repo, go, right, selector, baseline, changes, current)
             except RuntimeError as error:
                 errors.append(str(error))
             except (ValueError, KeyError):
                 errors.append(f"{selector[1]} の比較結果を読み取れませんでした。")
+
+        if inventory.is_file():
+            try:
+                table = output(TOOL, "status", "--repo", repo, "--inventory", inventory,
+                               "--rust-repo", PARITY.parent.parent, "--results", current, "--markdown")
+                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with open(summary, "a", encoding="utf-8") as f:
+                        print(table, file=f)
+                else:
+                    print(table)
+            except subprocess.CalledProcessError:
+                errors.append("所属・進捗の再計算に失敗しました。実行ログを確認してください。")
 
     changes.extend(errors)
     print(*changes, sep="\n")
