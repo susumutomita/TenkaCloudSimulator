@@ -20,7 +20,7 @@ use wire::{Input, Output, Parameter};
 
 mod audit;
 mod secure;
-mod wire;
+pub(crate) mod wire;
 pub use secure::check_key;
 
 pub enum Principal<'a> {

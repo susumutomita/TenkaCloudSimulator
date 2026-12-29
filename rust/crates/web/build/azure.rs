@@ -3,7 +3,7 @@
 use serde_json::Value;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-fn declarations(source: &str, providers: &mut BTreeMap<String, (String, String)>) {
+fn declarations(source: &str, providers: &mut BTreeMap<String, (String, Vec<String>)>) {
     for block in source.split("= &Provider{").skip(1) {
         let (fields, rest) = block.split_once("Bounds: []string{").expect("ARM bounds");
         let field = |name: &str| -> String {
@@ -32,7 +32,7 @@ fn declarations(source: &str, providers: &mut BTreeMap<String, (String, String)>
             })
             .collect::<Vec<_>>();
         assert!(!bounds.is_empty());
-        assert!(providers.insert(name, (title, bounds.join(" "))).is_none());
+        assert!(providers.insert(name, (title, bounds)).is_none());
     }
 }
 
@@ -46,6 +46,7 @@ pub fn generate() {
     let root = Path::new("../../../internal/azure/arm");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut providers = BTreeMap::new();
+    let mut sources = Vec::new();
     for file in fs::read_dir(root).unwrap() {
         let path = file.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap();
@@ -54,6 +55,7 @@ pub fn generate() {
                 && name.ends_with(".go")
                 && !name.ends_with("_test.go"))
         {
+            sources.push(name.to_owned());
             declarations(&fs::read_to_string(path).unwrap(), &mut providers);
         }
     }
@@ -65,7 +67,11 @@ pub fn generate() {
     );
     let mut files = vec![String::from("index.json")];
     let mut code = String::from("const PROVIDERS: &[Provider] = &[\n");
+    let mut bounds_code =
+        String::from("fn model_bounds(name:&str) -> &'static [&'static str] { match name {\n");
     for (name, (title, bounds)) in providers {
+        bounds_code.push_str(&format!("{name:?} => &{bounds:?},\n"));
+        let bounds = bounds.join(" ");
         assert!(name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.'));
         let file = format!("{name}.json");
         let model: Value =
@@ -95,6 +101,15 @@ pub fn generate() {
     code.push_str(&format!(
         "];\npub(crate) const FILES: &[&str] = &{files:?};\n"
     ));
+    sources.sort();
+    code.push_str("#[cfg(test)] const PROVIDER_SOURCES: &[&str] = &[\n");
+    for name in sources {
+        code.push_str(&format!(r#"include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../internal/azure/arm/{name}")),
+"#));
+    }
+    code.push_str("];\n");
+    code.push_str(&bounds_code);
+    code.push_str("_=>unreachable!(), }}\n");
     fs::write(
         Path::new(&env::var_os("OUT_DIR").unwrap()).join("azure.rs"),
         code,

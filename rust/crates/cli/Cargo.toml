@@ -10,6 +10,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }
+tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync"] }
@@ -17,3 +19,6 @@ hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 anyhow.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
