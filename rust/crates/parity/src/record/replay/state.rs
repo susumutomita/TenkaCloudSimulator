@@ -55,6 +55,8 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
             check.diff(&format!("{path}/schema"));
             continue;
         }
+        // A report is eligible only if the full row and schema comparison passes.
+        check.report.observed_optional.insert(t.table.clone());
         if a.rows.len() != b.rows.len() {
             check.diff(&format!("{path}/row-count"))
         }

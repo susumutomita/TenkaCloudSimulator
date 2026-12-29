@@ -96,9 +96,7 @@ def measure(repo, report):
             new = items(json.loads(inventory.read_text()))
             changes.extend(f"+ {key}" for key in sorted(new - old))
             changes.extend(f"- {key}" for key in sorted(old - new))
-            subprocess.run([TOOL, "status", "--repo", repo, "--inventory", inventory],
-                           check=True, stdout=subprocess.DEVNULL)
-            table = output(TOOL, "status", "--markdown")
+            table = output(TOOL, "status", "--repo", repo, "--inventory", inventory, "--markdown")
             if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
                 with open(summary, "a", encoding="utf-8") as f:
                     print(table, file=f)

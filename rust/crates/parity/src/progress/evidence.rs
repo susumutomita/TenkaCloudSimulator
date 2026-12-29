@@ -20,6 +20,8 @@ struct Trial {
     operations: BTreeMap<String, Counts>,
     exchanges: usize,
     handoffs: usize,
+    #[serde(default)]
+    observed_optional: BTreeSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +69,8 @@ pub struct Evidence {
     pub reviewed: Items,
     pub models: BTreeSet<String>,
     pub whole: bool,
+    schema: Items,
+    observed_optional: BTreeSet<String>,
     pub stale: BTreeSet<String>,
 }
 
@@ -102,6 +106,7 @@ impl Evidence {
                         && trial.exchanges > 0
                         && trial.exchanges == trials["right"].exchanges
                         && trial.operations == trials["right"].operations
+                        && trial.observed_optional == trials["right"].observed_optional
                         && trial
                             .operations
                             .values()
@@ -111,6 +116,10 @@ impl Evidence {
                         && (label == "right" || trial.handoffs > 0),
                     "{name}/{label} is not a matching replay"
                 );
+            }
+            if owner.is_some() && !stale.contains("S7-3") {
+                self.observed_optional
+                    .extend(trials["right"].observed_optional.iter().cloned());
             }
             // Handoffs verify the same recording, never triple its coverage.
             for (op, count) in &trials["right"].operations {
@@ -128,7 +137,7 @@ impl Evidence {
         Ok(())
     }
 
-    pub fn read(repo: &Path, units: &Units, path: &Path) -> Result<Self> {
+    pub fn read(repo: &Path, units: &Units, path: &Path, rust_repo: &Path) -> Result<Self> {
         let mut evidence = Self::default();
         let registry: Registry =
             serde_json::from_slice(&fs::read(repo.join("formal/models.json"))?)?;
@@ -158,6 +167,7 @@ impl Evidence {
         let whole = path.join("whole.json");
         if whole.try_exists()? {
             let receipt: super::Whole = serde_json::from_slice(&fs::read(whole)?)?;
+            evidence.schema = receipt.schema;
             evidence.whole = !receipt.diagnostic
                 && receipt.differences == 0
                 && units.changed(repo, &receipt.go_commit)?.is_empty();
@@ -166,11 +176,9 @@ impl Evidence {
         if checks.try_exists()? {
             let receipt: Receipt = serde_json::from_slice(&fs::read(checks)?)?;
             if units.changed(repo, &receipt.go_commit)?.is_empty() {
+                let candidate = super::units::rust_candidate(rust_repo)?;
                 for t in receipt.tests {
-                    if t.exit_code == 0
-                        && t.rust_commit.len() == 40
-                        && t.rust_commit.bytes().all(|b| b.is_ascii_hexdigit())
-                    {
+                    if t.exit_code == 0 && t.rust_commit == candidate {
                         evidence.tests.entry(t.category).or_default().insert(t.name);
                     }
                 }
@@ -189,10 +197,16 @@ impl Evidence {
         let contains = |items: &Items| items.get(kind).is_some_and(|names| names.contains(name));
         match kind {
             "formal" => self.models.contains(name),
+            "db.tables" | "db.triggers" => self.whole && contains(&self.schema),
+            "db.optional" => {
+                self.whole
+                    && (self.observed_optional.contains(name)
+                        || self
+                            .schema
+                            .get("db.tables")
+                            .is_some_and(|names| names.contains(name)))
+            }
             "cli.command"
-            | "db.tables"
-            | "db.triggers"
-            | "db.optional"
             | "ref.pages"
             | "routing.sections"
             | "headers"
@@ -226,4 +240,19 @@ fn successes_and_failures_do_not_substitute_for_each_other() {
     evidence.matched.values_mut().next().unwrap().failure = 1;
     assert!(evidence.done("aws.native.ops", key, "S2-02"));
     assert!(!evidence.done("aws.native.ops", "s3:PutObject", "S2-02"));
+}
+
+#[test]
+fn whole_covers_only_observed_tables() {
+    let mut evidence = Evidence {
+        whole: true,
+        ..Default::default()
+    };
+    let name = "aws_kms_aliases";
+    assert!(!evidence.done("db.optional", name, "S7-3"));
+    evidence.observed_optional.insert(name.to_owned());
+    assert!(evidence.done("db.optional", name, "S7-3"));
+    assert!(!evidence.done("db.optional", "aws_kms_alias_state", "S7-3"));
+    evidence.whole = false;
+    assert!(!evidence.done("db.optional", name, "S7-3"));
 }

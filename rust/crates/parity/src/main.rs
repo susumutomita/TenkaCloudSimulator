@@ -274,7 +274,7 @@ fn main() -> Result<()> {
             direct_listener,
         } => record::run(&binary, &out, &command, direct_listener),
         Command::Whole { left, right, out } => {
-            whole::compare(
+            let schema = whole::compare(
                 &left.canonicalize().context("--left")?,
                 &right.canonicalize().context("--right")?,
             )?;
@@ -282,6 +282,7 @@ fn main() -> Result<()> {
                 let receipt = progress::Whole {
                     go_commit: record::replay::revision(&left)?,
                     differences: 0,
+                    schema,
                     diagnostic: record::replay::diagnostic(&right)?,
                 };
                 serde_json::to_writer_pretty(fs::File::create_new(path)?, &receipt)?;

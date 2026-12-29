@@ -192,6 +192,8 @@ struct Report {
     exchanges: usize,
     handoffs: usize,
     state_rows: usize,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    observed_optional: BTreeSet<String>,
     supplemental_iam_requests: usize,
 }
 
@@ -199,6 +201,8 @@ impl Report {
     fn inventory(&mut self, services: &[&str]) -> Result<()> {
         let lists: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+        self.observed_optional
+            .retain(|name| lists["db.optional"].contains(name));
         for category in ["aws.native.ops", "aws.catalog.ops"] {
             for item in &lists[category] {
                 if let Some((service, _)) = item.split_once(':')

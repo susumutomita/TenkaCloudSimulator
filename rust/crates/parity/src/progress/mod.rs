@@ -15,6 +15,7 @@ pub struct Whole {
     pub go_commit: String,
     pub differences: usize,
     pub diagnostic: bool,
+    pub schema: Items,
 }
 
 #[derive(clap::Args)]
@@ -22,6 +23,9 @@ pub struct Status {
     /// Go checkout to inspect. May predate rust/.
     #[arg(long, default_value = ".")]
     repo: PathBuf,
+    /// Rust checkout whose current HEAD must match the test runner receipts.
+    #[arg(long, default_value = ".")]
+    rust_repo: PathBuf,
     /// Defaults to the inventory of the tool checkout.
     #[arg(long, default_value = "rust/parity/inventory.json")]
     inventory: PathBuf,
@@ -94,6 +98,7 @@ fn option_unit(name: &str) -> &'static str {
         ("inspector-", "S3-security-03"),
         ("interconnect-", "S3-network-04"),
         ("launchwizard-", "S3-management-08"),
+        ("license-manager-product", "S6-15"),
         ("license-manager-", "S3-management-08"),
         ("organizations-", "S3-management-08"),
         ("print-aws-catalog-", "S3-engine-1"),
@@ -140,7 +145,8 @@ impl Status {
             "missing results {}",
             self.results.display()
         );
-        let evidence = evidence::Evidence::read(&self.repo, &units, &self.results)?;
+        let evidence =
+            evidence::Evidence::read(&self.repo, &units, &self.results, &self.rust_repo)?;
         let mut by_unit: BTreeMap<_, Tally> = units
             .rows
             .iter()
@@ -244,4 +250,10 @@ pub fn services(root: &Path, id: &str) -> Result<Vec<String>> {
         "{id} has no registered replay services"
     );
     Ok(services)
+}
+
+#[test]
+fn license_products_configure_the_gcp_license_manager() {
+    assert_eq!(option_unit("--license-manager-product"), "S6-15");
+    assert_eq!(option_unit("--enable-license-manager"), "S6-15");
 }

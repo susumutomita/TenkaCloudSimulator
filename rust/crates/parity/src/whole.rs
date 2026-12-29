@@ -262,7 +262,8 @@ fn http(left: &Client, right: &Client, inventory: &Items, diff: &mut Diff) -> Re
     Ok(())
 }
 
-pub fn compare(left: &Path, right: &Path) -> Result<()> {
+pub fn compare(left: &Path, right: &Path) -> Result<Items> {
+    let mut observed = Items::new();
     let inventory: Items = serde_json::from_str(include_str!("../../../parity/inventory.json"))?;
     let left = Simulator::new(left)?;
     let right = Simulator::new(right)?;
@@ -279,21 +280,28 @@ pub fn compare(left: &Path, right: &Path) -> Result<()> {
         left.with_server(a.path(), &[], |l| {
             right.with_server(b.path(), &[], |r| http(l, r, &inventory, &mut diff))
         })?;
-        database(
-            "default",
-            &Schema::read(a.path())?,
-            &Schema::read(b.path())?,
-            &mut diff,
-        );
+        let default = Schema::read(a.path())?;
+        database("default", &default, &Schema::read(b.path())?, &mut diff);
         let (a, b) = optional
             .join()
             .map_err(|_| anyhow::anyhow!("schema worker panicked"))??;
         database("all options", &a, &b, &mut diff);
+        for object in default.objects.iter().chain(&a.objects) {
+            let category = match object.kind.as_str() {
+                "table" => "db.tables",
+                "trigger" => "db.triggers",
+                _ => continue,
+            };
+            observed
+                .entry(category.into())
+                .or_default()
+                .insert(object.name.clone());
+        }
         Ok(())
     })?;
     println!("{} differences", diff.count);
     ensure!(diff.count == 0, "whole comparison differs");
-    Ok(())
+    Ok(observed)
 }
 
 #[test]
