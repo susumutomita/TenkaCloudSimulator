@@ -243,3 +243,16 @@ fn integer_tokens_are_not_floating_point() {
         assert!(document::runtime(raw.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn manifest_sizes_use_go_integer_syntax() -> Result<()> {
+    for (literal, expected) in [("-0", 0), ("null", 0), ("9223372036854775807", i64::MAX)] {
+        let raw = format!(r#"{{"files":[{{"size":{literal}}}]}}"#);
+        assert_eq!(strict_manifest(raw.as_bytes())?.files[0].size, expected);
+    }
+    for literal in ["-0.0", "0e0", "9223372036854775808", r#""0""#] {
+        let raw = format!(r#"{{"files":[{{"size":{literal}}}]}}"#);
+        assert!(strict_manifest(raw.as_bytes()).is_err());
+    }
+    Ok(())
+}

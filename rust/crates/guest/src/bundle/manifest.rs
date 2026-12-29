@@ -117,7 +117,15 @@ impl<'de> Visitor<'de> for Fields {
         while let Some(k) = map.next_key::<String>()? {
             match member(&k).as_str() {
                 "path" => scalar(&mut map, &mut self.path)?,
-                "size" => scalar(&mut map, &mut self.size)?,
+                "size" => {
+                    // Go int64 accepts -0, but not decimal or exponent notation.
+                    // Parsing the token directly avoids a floating-point round trip.
+                    if let Some(raw) =
+                        map.next_value::<Option<Box<serde_json::value::RawValue>>>()?
+                    {
+                        self.size = Some(raw.get().parse().map_err(A::Error::custom)?);
+                    }
+                }
                 "executable" => scalar(&mut map, &mut self.executable)?,
                 "sha256" => scalar(&mut map, &mut self.sha256)?,
                 _ => return Err(A::Error::custom("unknown guest file field")),
