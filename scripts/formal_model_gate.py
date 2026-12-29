@@ -17480,7 +17480,6 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
 
 # Reference document generators share the provider model inputs.
 for _model in (
-        'CatalogResourceLifecycle',
         'ApplicationScalingWorker',
         'KinesisStreamRecords',
         'TimestreamRecordLifecycle',
@@ -17498,7 +17497,6 @@ for _model in (
         'rust/crates/web/src/reference/aws/shape.rs',
     })
 for _model in (
-        'CatalogResourceLifecycle',
         'AzureQueueOwnerAccess',
 ):
     REQUIRED_SOURCE_SCOPES[_model].update({
@@ -17509,7 +17507,6 @@ for _model in (
         'rust/crates/web/src/reference/azure_data/queue.rs',
     })
 for _model in (
-        'CatalogResourceLifecycle',
         'ROSAClusters',
 ):
     REQUIRED_SOURCE_SCOPES[_model].update({
@@ -17519,7 +17516,6 @@ for _model in (
         'rust/crates/web/src/reference/partners/vmware.rs',
     })
 for _model in (
-        'CatalogResourceLifecycle',
         'CrossSiteNetworkMutation',
         'GCPInterconnectLocationDirectory',
         'GCPServiceOperations',
@@ -17530,7 +17526,6 @@ for _model in (
     })
 for _model in (
         'LandingAccessAdmission',
-        'CatalogResourceLifecycle',
 ):
     REQUIRED_SOURCE_SCOPES[_model].update({
         'rust/crates/web/src/lib.rs',
