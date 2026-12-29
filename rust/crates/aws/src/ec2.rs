@@ -1,7 +1,11 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
 mod acl;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod adapter;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod command_journal;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod completed;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod coordinator;
 pub(crate) mod gateway;
@@ -10,10 +14,14 @@ mod instances;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lease;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod metadata;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod network;
 mod preflight;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod runtime;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod vm_journal;
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("ec2/capabilities.json")).expect("EC2 capabilities")
 }

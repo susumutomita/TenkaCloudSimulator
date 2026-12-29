@@ -1,6 +1,8 @@
 //! Compile resolved CloudFormation properties without touching the VM or DB.
 //! Only a trusted runtime can bind the resulting plan to a pinned image set.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod backend;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod commands;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod fleet;
@@ -129,7 +131,7 @@ fn encode<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
     }
     s.serialize_str(&STANDARD.encode(bytes))
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Data {
     #[serde(rename = "StackID")]
@@ -151,6 +153,7 @@ pub struct Data {
     pub user_data: Vec<u8>,
     pub metadata_hops: u8,
 }
+#[derive(Clone)]
 pub struct Plan {
     data: Data,
     canonical: String,

@@ -22826,3 +22826,35 @@ for _scope in (
             'rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs',
             'rust/crates/aws/src/ec2/command_journal/tests.rs',
         })
+
+# EC2 VM preparation, retained stack attempts and metadata
+for _scope in (
+    'CanonicalVMComposition',
+    'CloudShellEnvironment',
+    'DurableGuestLease',
+    'InstanceMetadataTokens',
+    'RDSGuestPeerPreflight',
+    'RDSStackDatabase',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/adapter.rs',
+            'rust/crates/aws/src/ec2/adapter/tests.rs',
+            'rust/crates/aws/src/ec2/completed.rs',
+            'rust/crates/aws/src/ec2/completed/tests.rs',
+            'rust/crates/aws/src/ec2/completed/tests/fixture.rs',
+            'rust/crates/aws/src/ec2/metadata.rs',
+            'rust/crates/aws/src/ec2/metadata/tests.rs',
+            'rust/crates/aws/src/ec2/runtime.rs',
+            'rust/crates/aws/src/ec2/runtime/tests.rs',
+            'rust/crates/aws/src/ec2/vm_journal.rs',
+            'rust/crates/aws/src/ec2/vm_journal/tests.rs',
+            'rust/crates/guest/src/battle/instance.rs',
+            'rust/crates/guest/src/battle/instance/backend.rs',
+            'rust/crates/guest/src/battle/instance/backend/lifecycle.rs',
+            'rust/crates/guest/src/battle/instance/backend/provider.rs',
+            'rust/crates/guest/src/battle/instance/backend/tests.rs',
+            'rust/crates/guest/src/battle/instance/backend/tests/mock.rs',
+            'rust/crates/guest/src/qga/context.rs',
+        })

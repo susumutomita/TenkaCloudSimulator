@@ -15,7 +15,7 @@ use tenka_sim_guest::{
 use tokio::time::Instant;
 
 #[derive(Default)]
-struct Receipt(AtomicBool);
+pub(in crate::ec2) struct Receipt(AtomicBool);
 impl Source for Receipt {
     fn launch(&self) -> Result<Launch> {
         anyhow::bail!("test has no physical receipt")
@@ -32,8 +32,8 @@ impl Source for Receipt {
     }
 }
 #[derive(Default)]
-struct Device<const ID: u16> {
-    receipt: Arc<Receipt>,
+pub(in crate::ec2) struct Device<const ID: u16> {
+    pub(in crate::ec2) receipt: Arc<Receipt>,
     stopped: AtomicBool,
 }
 impl<const ID: u16> Backend for Device<ID> {
@@ -87,14 +87,14 @@ impl<const ID: u16> Machine for Device<ID> {
         Ok(ID)
     }
 }
-fn db() -> Database {
+pub(in crate::ec2) fn db() -> Database {
     let db = rusqlite::Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE aws_iam_instance_profiles(name TEXT PRIMARY KEY COLLATE NOCASE,profile_id TEXT,created TEXT,deleted INTEGER);
  CREATE TABLE aws_iam_instance_profile_roles(profile_name TEXT,profile_id TEXT,role_name TEXT,role_id TEXT);
  INSERT INTO aws_iam_instance_profiles VALUES('profile','AIPA0123456789ABCDEF','2026-01-01T00:00:00Z',0)").unwrap();
     Arc::new(Mutex::new(db))
 }
-fn state(db: &Database) -> String {
+pub(in crate::ec2) fn state(db: &Database) -> String {
     db.lock()
         .unwrap()
         .query_row("SELECT state FROM aws_ec2_instance_runtime", [], |r| {

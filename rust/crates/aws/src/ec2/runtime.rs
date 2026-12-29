@@ -1,7 +1,7 @@
 //! Durable EC2 launch boundary. SQL guards the reservation and publication.
 //! The fleet retains cleanup authority even when the caller drops its future.
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use super::lease::{ACCOUNT, Database, LIMIT, Owner};
 use anyhow::{Context as _, Result, ensure};

@@ -29,7 +29,7 @@ impl Context {
         }
     }
 
-    pub(crate) fn scoped(&self) -> Self {
+    pub fn scoped(&self) -> Self {
         Self {
             parent: Some(Arc::new(self.clone())),
             deadline: self.deadline,
