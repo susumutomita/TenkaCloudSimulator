@@ -222,6 +222,72 @@ Content-Length と本文長を照合し、本文自体も検査する。
 未記録の通信、未知の起動オプション、途中で切れた要求、要求のトレーラー、置き換えられない
 秘密値が必要な場合は再生を失敗させる。任意の記録の復元や並行実行の競合の再現には使わない。
 
+## 移植の進み具合を調べる
+
+```sh
+"$tool" status
+"$tool" status --markdown
+"$tool" status --unit S3-data-01
+"$tool" compare --unit S3-data-01 --left "$go_binary" --right "$go_binary" --out /tmp/control.json
+"$tool" status --unit S3-data-01 --results /tmp/control.json
+```
+
+`status` は段階と単位ごとの件数を、`--markdown` は Issue 用の表を出す。
+`--unit` は残りの項目名も出し、残りがあれば 1、なければ 0 で終了する。
+`--repo` は調べる Go の checkout、`--inventory` はその版の一覧を指定する。
+`main` にまだ Rust の道具がない場合も、移植側でビルドしたツールから
+`inventory --repo ... --binary ... --out ...` と組み合わせて使える。
+
+[単位表](../../parity/units.json) は #1232 の表を基にしている。
+末尾の `/*` は再帰的に、それ以外の `*` はファイル名の中で照合する。
+`*_test.go` は試験として数える。未追跡の Go ファイルも調べ、未所属や
+複数の所属があればファイル名を出して止まる。Go ファイルの追加や変更があると、
+その単位の以前の再生結果は使えなくなる。
+
+`compare --unit` は単位表の native と catalog のサービスだけを集計する。
+既存の 5 サービスには上記の試験を使う。ほかのサービスには botocore の JSON と
+REST JSON のモデルから、必須引数のない List 操作を選び、管理者と権限のない
+利用者で実行する。Athena の履歴には既定のワークグループを用意する。
+その作成時刻は HTTP の一覧と SQLite の両方で既存の時刻規則を適用する。
+未実行の操作は 0 件のまま残る。再生用の試験がない単位はエラーになる。
+各単位を移植するときに対象の要求を追加する。
+
+### 証拠の入力
+
+既定の入力は `rust/parity/results/`。完了フラグは保存しない。
+
+- `<単位>.json` は `compare --unit <単位> --out ...` が作る。既定の左右は
+  `dist/tenkacloud-simulator` と `rust/target/release/tenkacloud-simulator`。
+  通常の再生と両方向の引き継ぎで差がなく、操作の成功と失敗が各 1 件以上で
+  移植済みになる。引き継ぎの分は加算しない。CloudFormation の型は
+  `<型>:Create`、`<型>:Update`、`<型>:Delete` の成功をすべて必要とする。
+  Go 同士の対照試験には一時ファイルを使い、`--results ファイル` で明示して調べる。
+  対照試験を単位の結果に混ぜるとエラーになる。S0-3 の対照記録は日次確認で使う。
+- `whole.json` は `whole --left ... --right ... --out ...` が全体の一致後に作る。
+  オプションには選択先の機能の証拠も必要。複数の単位にまたがる Go package は
+  全部の所属単位が完了するまで残す。package だけの単位には Rust での試験記録を使う。
+- `checks.json` は `go_commit`、試験ランナーの出す `tests` 配列
+  （`category`、`name`、`rust_commit`、`exit_code`）と S7 の個別確認結果
+  `reviewed`（一覧と同じ分類ごとの名前の配列）。試験は終了コード 0 を必要とする。
+  画面の試験や S7 の確認を API 操作の証拠としては使えない。
+- 形式モデルは `formal/models.json` の `source_scope` と実在する Rust ソースを照合する。
+
+### 日次確認
+
+`rust-parity.yml` は UTC 03:17 と手動実行時に、移植側と Go の `main` を
+別々に取得する。GitHub の定時起動と手動起動には既定ブランチへの workflow の登録が必要。
+移植側のルートから次のコマンドで書き込みなしに測定できる。
+
+```sh
+python3 rust/parity/daily.py measure ../go-main /tmp/parity.md
+```
+
+`../go-main` には同じリポジトリのビルド済みの `main`、移植側には履歴と
+`make rust-build` の出力が必要。Go 同士の対照試験と、結果ファイルがある
+移植単位の Go・Rust 比較をやり直す。結果の投稿だけに `GH_TOKEN` を渡す。
+[#1261](https://github.com/susumutomita/TenkaCloudSimulator/issues/1261)
+の 1 コメントを更新し、差がない場合と内容が前回と同じ場合は書き込まない。
+
 ## AWS カタログの定義を書き出す
 
 リポジトリのルートで次のコマンドを実行する。Go の関数名と行番号を再現するために

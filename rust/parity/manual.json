@@ -24,7 +24,8 @@
     "sha256": {
       "internal/aws/ec2_metadata_service_unix.go": [
         "aa1bf084fd0b7fd73a74b6704ef4e728d9e8af2b55e19e2868722dffc1d1a69f",
-        "93bd4aa1f66c049187d55eeb21c9056c576c93900292eabf2592dcdc7c882311"
+        "93bd4aa1f66c049187d55eeb21c9056c576c93900292eabf2592dcdc7c882311",
+        "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"
       ]
     },
     "routes": [
@@ -33,6 +34,37 @@
       "GET /latest/meta-data/public-hostname",
       "GET /latest/meta-data/local-ipv4",
       "GET /latest/meta-data/placement/region"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "EC2 instance metadata (VM の中)",
+    "when_sha256": ["internal/aws/ec2_metadata_service_unix.go", "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"],
+    "sha256": {
+      "internal/aws/ec2_metadata_service_unix.go": [
+        "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"
+      ],
+      "internal/aws/ec2_instance_api.go": [
+        "9d7aad78a16b8d240cbb217c1618645db6bfea8770ae0ce48ef78cc526302858"
+      ],
+      "internal/aws/cloudshell.go": [
+        "9cd69f6d5f53619c7275b14ef9e5daf02332758c4a1eb87639c68a1266eddd75"
+      ],
+      "internal/aws/cloudshell_machine_unix.go": [
+        "930e66f7e6fb14ff377167a3e157ba12efc6e355afc9ce44e3acce8c8f30dd04"
+      ],
+      "internal/aws/rds_stack_engine.go": [
+        "1ef57dc08aa44b8a261ae215d604aba9d7bd86bb9627b92eb0f44648c8bd85c1"
+      ]
+    },
+    "routes": [
+      "GET /latest/meta-data/iam/info",
+      "GET /latest/meta-data/iam/security-credentials",
+      "GET /latest/meta-data/iam/security-credentials/",
+      "GET /latest/meta-data/iam/security-credentials/{role}",
+      "GET /_simulator/database",
+      "PUT /_simulator/database",
+      "PUT /_simulator/cloudshell"
     ]
   },
   {

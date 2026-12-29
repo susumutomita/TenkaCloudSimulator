@@ -30,6 +30,39 @@ pub(super) fn header<'a>(e: &'a Exchange, key: &str) -> Result<Option<&'a str>> 
         .transpose()
 }
 
+// Only a compare --unit process can install routes. Their source is the local
+// SDK model used by our fixture, never a supplied recording.
+type Route = (String, String, String, String, String);
+static LISTS: std::sync::OnceLock<Vec<Route>> = std::sync::OnceLock::new();
+pub(super) fn register_lists(path: &std::path::Path, selected: &[String]) -> Result<()> {
+    let routes: Vec<Route> = serde_json::from_slice(&std::fs::read(path)?)?;
+    let mut keys = std::collections::BTreeSet::new();
+    for (service, op, method, target, header) in &routes {
+        ensure!(
+            selected.contains(service)
+                && (op.starts_with("List") || (service == "athena" && op == "CreateWorkGroup"))
+                && matches!(method.as_str(), "GET" | "POST")
+                && keys.insert((service, method, target, header)),
+            "invalid or ambiguous list route"
+        );
+    }
+    ensure!(
+        !routes.is_empty() && LISTS.set(routes).is_ok(),
+        "invalid list suite"
+    );
+    Ok(())
+}
+
+pub(super) fn workgroup_time(path: &str) -> bool {
+    LISTS.get().is_some_and(|routes| {
+        routes
+            .iter()
+            .any(|route| route.0 == "athena" && route.1 == "CreateWorkGroup")
+    }) && (path.ends_with("/body/WorkGroups/0/CreationTime")
+        && path.starts_with("athena:ListWorkGroups ")
+        || path.ends_with("/sqlite/aws_catalog_resources/0/document/CreationTime"))
+}
+
 fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     let (credential, rest) = auth
         .strip_prefix("AWS4-HMAC-SHA256 Credential=[redacted:")
@@ -51,9 +84,16 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
         matches!(
             *service,
             "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
-        ) && region
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+        ) || LISTS
+            .get()
+            .is_some_and(|routes| routes.iter().any(|r| r.0 == *service)),
+        "unsupported signing service"
+    );
+    ensure!(
+        !region.is_empty()
+            && region
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-'),
         "unsupported signing scope"
     );
     Ok((region, service, signed))
@@ -84,6 +124,14 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
         .unwrap_or(&e.target);
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let method = e.method.as_str();
+    let target = header(e, "x-amz-target")?.unwrap_or_default();
+    if let Some(routes) = LISTS.get() {
+        let route = routes
+            .iter()
+            .find(|r| r.0 == service && r.2 == method && r.3 == path && r.4 == target)
+            .context("unregistered list request")?;
+        return Ok(format!("{service}:{}", route.1));
+    }
     let name = match service {
         "iam" => text(&e.request.body)?
             .split('&')

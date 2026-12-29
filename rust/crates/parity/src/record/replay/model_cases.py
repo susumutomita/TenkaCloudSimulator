@@ -162,5 +162,65 @@ def main(out, services):
     Path(out).write_text(json.dumps(labels))
 
 
+def lists(out, inventory):
+    """Use the bundled model for read-only lists with no required arguments."""
+    os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1"
+    loader = Loader(extra_search_paths=[Loader.BUILTIN_DATA_PATH], include_default_search_paths=False)
+    routes = []
+    selected = {}
+    setup = {}
+    for service in sorted({op.split(":")[0] for op in inventory}):
+        model = ServiceModel(loader.load_service_model(service, "service-2"), service)
+        if model.protocol not in ("json", "rest-json"):
+            continue
+        for name in model.operation_names:
+            key = f"{service}:{name}"
+            if key not in inventory:
+                continue
+            op = model.operation_model(name)
+            if op.input_shape and op.input_shape.required_members:
+                continue
+            request = serialized(model, op, {})
+            if request["query_string"] or request["method"] not in ("GET", "POST"):
+                continue
+            if key == "athena:ListQueryExecutions":
+                # The default workgroup must exist before listing its history.
+                create = serialized(model, model.operation_model("CreateWorkGroup"), {"Name": "primary"})
+                setup[service] = create
+                routes.append([service, "CreateWorkGroup", create["method"], create["url_path"],
+                               create["headers"]["X-Amz-Target"]])
+            selected[key] = (service, request)
+            routes.append([service, name, request["method"], request["url_path"],
+                           request["headers"].get("X-Amz-Target", "")])
+    if not selected:
+        raise ValueError("no registered argument-free list fixtures for this unit")
+    with tempfile.TemporaryDirectory() as directory:
+        team = Team(directory)
+        for denied in (False, True):
+            team.start()
+            try:
+                token = team.token
+                if denied:
+                    team.control("PUT", "/_simulator/v1/iam/principals/parity-reader/policy",
+                                 {"Version": "2012-10-17", "Statement": [
+                                     {"Effect": "Allow", "Action": "sts:GetCallerIdentity", "Resource": "*"}]})
+                    token = team.control("POST", "/_simulator/v1/access",
+                                         {"Principal": "parity-reader"})["AccessToken"]
+                else:
+                    for service, request in setup.items():
+                        if send(team, service, request, token) != 200:
+                            raise RuntimeError(f"could not prepare {service} list fixture")
+                for key, (service, request) in selected.items():
+                    status = send(team, service, request, token)
+                    if status != (403 if denied else 200):
+                        raise RuntimeError(f"{key} returned {status}, denied={denied}")
+            finally:
+                team.stop()
+    Path(out).write_text(json.dumps(routes))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2:])
+    if sys.argv[2] == "--lists":
+        lists(sys.argv[1], json.loads(sys.argv[3]))
+    else:
+        main(sys.argv[1], sys.argv[2:])

@@ -1,0 +1,229 @@
+//! Read evidence produced by the comparisons. No editable per-item completion flag.
+use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use super::units::Units;
+use crate::Items;
+
+#[derive(Default, Deserialize, PartialEq)]
+struct Counts {
+    success: usize,
+    failure: usize,
+}
+
+#[derive(Deserialize)]
+struct Trial {
+    differences: Vec<String>,
+    operations: BTreeMap<String, Counts>,
+    exchanges: usize,
+    handoffs: usize,
+}
+
+#[derive(Deserialize)]
+struct Replay {
+    unit: Option<String>,
+    diagnostic: Option<bool>,
+    go_commit: String,
+    fixtures: BTreeMap<String, BTreeMap<String, Trial>>,
+}
+
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    source_scope: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Registry {
+    models: Vec<Model>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Receipt {
+    go_commit: String,
+    // Successful test runner receipts and the S7 checklist are separate from replays.
+    #[serde(default)]
+    tests: Vec<Test>,
+    #[serde(default)]
+    reviewed: Items,
+}
+
+#[derive(Deserialize)]
+struct Test {
+    category: String,
+    name: String,
+    rust_commit: String,
+    exit_code: i32,
+}
+
+#[derive(Default)]
+pub struct Evidence {
+    matched: BTreeMap<(String, String), Counts>,
+    pub tests: Items,
+    pub reviewed: Items,
+    pub models: BTreeSet<String>,
+    pub whole: bool,
+    pub stale: BTreeSet<String>,
+}
+
+impl Evidence {
+    fn replay(
+        &mut self,
+        report: Replay,
+        owner: Option<&str>,
+        units: &Units,
+        repo: &Path,
+    ) -> Result<()> {
+        if let Some(id) = owner {
+            ensure!(
+                report.unit.as_deref() == owner && report.diagnostic == Some(false),
+                "{id}: expected a matching Rust compare --unit result"
+            );
+        }
+        let stale = units.changed(repo, &report.go_commit)?;
+        if let Some(id) = owner
+            && stale.contains(id)
+        {
+            self.stale.insert(id.to_string());
+            return Ok(());
+        }
+        ensure!(!report.fixtures.is_empty(), "empty fixtures");
+        for (name, trials) in report.fixtures {
+            for label in ["right", "left_to_right", "right_to_left"] {
+                let trial = trials
+                    .get(label)
+                    .with_context(|| format!("{name}: missing {label}"))?;
+                ensure!(
+                    trial.differences.is_empty()
+                        && trial.exchanges > 0
+                        && trial.exchanges == trials["right"].exchanges
+                        && trial.operations == trials["right"].operations
+                        && trial
+                            .operations
+                            .values()
+                            .map(|c| c.success + c.failure)
+                            .sum::<usize>()
+                            <= trial.exchanges
+                        && (label == "right" || trial.handoffs > 0),
+                    "{name}/{label} is not a matching replay"
+                );
+            }
+            // Handoffs verify the same recording, never triple its coverage.
+            for (op, count) in &trials["right"].operations {
+                let n = self
+                    .matched
+                    .entry((owner.unwrap_or_default().to_owned(), op.clone()))
+                    .or_default();
+                n.success += count.success;
+                n.failure += count.failure;
+            }
+        }
+        if owner.is_none() {
+            self.stale.extend(stale);
+        }
+        Ok(())
+    }
+
+    pub fn read(repo: &Path, units: &Units, path: &Path) -> Result<Self> {
+        let mut evidence = Self::default();
+        let registry: Registry =
+            serde_json::from_slice(&fs::read(repo.join("formal/models.json"))?)?;
+        for model in registry.models {
+            if model
+                .source_scope
+                .iter()
+                .any(|p| p.starts_with("rust/") && p.ends_with(".rs") && repo.join(p).is_file())
+            {
+                evidence.models.insert(model.id);
+            }
+        }
+        // A single file is an explicit diagnostic (including the five-service Go control).
+        // In normal use only named migration units can supply operation results.
+        if path.is_file() {
+            evidence.replay(serde_json::from_slice(&fs::read(path)?)?, None, units, repo)?;
+            return Ok(evidence);
+        }
+        for unit in &units.rows {
+            let file = path.join(format!("{}.json", unit.id));
+            if file.try_exists()? {
+                let report: Replay = serde_json::from_slice(&fs::read(&file)?)
+                    .with_context(|| file.display().to_string())?;
+                evidence.replay(report, Some(&unit.id), units, repo)?;
+            }
+        }
+        let whole = path.join("whole.json");
+        if whole.try_exists()? {
+            let receipt: super::Whole = serde_json::from_slice(&fs::read(whole)?)?;
+            evidence.whole = !receipt.diagnostic
+                && receipt.differences == 0
+                && units.changed(repo, &receipt.go_commit)?.is_empty();
+        }
+        let checks = path.join("checks.json");
+        if checks.try_exists()? {
+            let receipt: Receipt = serde_json::from_slice(&fs::read(checks)?)?;
+            if units.changed(repo, &receipt.go_commit)?.is_empty() {
+                for t in receipt.tests {
+                    if t.exit_code == 0
+                        && t.rust_commit.len() == 40
+                        && t.rust_commit.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
+                        evidence.tests.entry(t.category).or_default().insert(t.name);
+                    }
+                }
+                evidence.reviewed = receipt.reviewed;
+            }
+        }
+        Ok(evidence)
+    }
+
+    pub fn done(&self, kind: &str, name: &str, id: &str) -> bool {
+        let counts = |key: &str| {
+            self.matched
+                .get(&(id.to_owned(), key.to_owned()))
+                .or_else(|| self.matched.get(&(String::new(), key.to_owned())))
+        };
+        let contains = |items: &Items| items.get(kind).is_some_and(|names| names.contains(name));
+        match kind {
+            "formal" => self.models.contains(name),
+            "cli.command"
+            | "db.tables"
+            | "db.triggers"
+            | "db.optional"
+            | "ref.pages"
+            | "routing.sections"
+            | "headers"
+            | "capability.keys"
+            | "aws.catalog.services" => self.whole,
+            "ui.modules" | "ui.screens" | "test.go" | "test.e2e" | "test.other" | "listeners"
+            | "workers" | "ports" => contains(&self.tests),
+            "docs" | "docs.root" | "make" | "scripts" | "tools" | "workflows" | "release"
+            | "third_party" | "deps" | "embed" | "formal.other" => contains(&self.reviewed),
+            "cfn.native" | "cfn.fill" => ["Create", "Update", "Delete"]
+                .iter()
+                .all(|op| counts(&format!("{name}:{op}")).is_some_and(|c| c.success > 0)),
+            "cli.main" | "cli.sub" | "go.packages" => false,
+            _ => counts(name).is_some_and(|n| n.success > 0 && n.failure > 0),
+        }
+    }
+}
+
+#[test]
+fn successes_and_failures_do_not_substitute_for_each_other() {
+    let mut evidence = Evidence::default();
+    let key = "s3:ListBuckets";
+    evidence.matched.insert(
+        (String::new(), key.to_string()),
+        Counts {
+            success: 1,
+            failure: 0,
+        },
+    );
+    assert!(!evidence.done("aws.native.ops", key, "S2-02"));
+    evidence.matched.values_mut().next().unwrap().failure = 1;
+    assert!(evidence.done("aws.native.ops", key, "S2-02"));
+    assert!(!evidence.done("aws.native.ops", "s3:PutObject", "S2-02"));
+}

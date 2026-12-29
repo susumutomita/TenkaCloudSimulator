@@ -209,6 +209,9 @@ impl<'a> Check<'a> {
             return Ok(());
         }
         match key {
+            "CreationTime" if super::request::workgroup_time(path) => {
+                self.time(path, date(x)?, date(y)?)
+            }
             "Date" | "Last-Modified" | "LastModified" | "CreateDate" | "SubmittedAt"
             | "ExpiresAt" | "eventTime" | "created" | "modified" | "CreatedAt" | "IssuedAt"
             | "ImportedAt" | "NotBefore" | "NotAfter" | "RevokedAt" | "LastStateChangeAt" => {
@@ -392,19 +395,20 @@ impl<'a> Check<'a> {
                 &serde_json::from_str::<String>(x)?,
                 &serde_json::from_str::<String>(y)?,
             )?,
-            _ if matches!(
-                key,
-                "CreationDateTime"
-                    | "LastModifiedDate"
-                    | "CreatedAt"
-                    | "NotBefore"
-                    | "NotAfter"
-                    | "IssuedAt"
-                    | "ImportedAt"
-                    | "RevokedAt"
-                    | "LastStateChangeAt"
-                    | "SubmittedAt"
-            ) =>
+            _ if super::request::workgroup_time(path)
+                || matches!(
+                    key,
+                    "CreationDateTime"
+                        | "LastModifiedDate"
+                        | "CreatedAt"
+                        | "NotBefore"
+                        | "NotAfter"
+                        | "IssuedAt"
+                        | "ImportedAt"
+                        | "RevokedAt"
+                        | "LastStateChangeAt"
+                        | "SubmittedAt"
+                ) =>
             {
                 self.time(path, x.parse()?, y.parse()?);
             }
