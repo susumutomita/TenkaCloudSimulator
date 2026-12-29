@@ -9,6 +9,7 @@ pub(super) mod association;
 pub(super) mod mutation;
 mod page;
 mod projection;
+mod stack;
 #[cfg(test)]
 mod tests;
 

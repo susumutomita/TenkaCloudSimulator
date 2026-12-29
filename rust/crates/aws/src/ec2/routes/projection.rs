@@ -1,7 +1,7 @@
 //! Native tables are read from the same verified VPC graph as DescribeVpcs.
 //! In particular a missing main table cannot be treated as an empty result.
 use super::{Association, BTreeMap, BTreeSet, Result, Route, Table, Transaction, internal, store};
-use rusqlite::params;
+
 use std::net::IpAddr;
 
 pub(super) fn local(block: &str) -> Result<(IpAddr, u8, Route)> {
@@ -27,18 +27,7 @@ pub(super) fn local(block: &str) -> Result<(IpAddr, u8, Route)> {
 }
 
 pub(super) fn tables(tx: &Transaction<'_>, region: &str) -> Result<Vec<Table>> {
-    // Never report a partial graph when the database contains edges or
-    // CloudFormation tables not yet supported by this projection.
-    let unsupported:bool=tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM aws_cfn_ownership WHERE namespace=?2
-            AND kind IN ('AWS::EC2::RouteTable','AWS::EC2::Route','AWS::EC2::SubnetRouteTableAssociation'))
-          OR EXISTS(SELECT 1 FROM aws_ec2_network_resources WHERE region=?1
-            AND kind IN (?3,'AWS::EC2::SubnetRouteTableAssociation','AWS::EC2::Route') AND stack_id<>?4)",
-        params![region,format!("ec2-network:{region}"),store::TABLE,store::NATIVE],|r|r.get(0))?;
-    if unsupported {
-        return Err(internal());
-    }
-    let vpcs = store::describe(tx, region)?;
+    let vpcs = store::route_parents(tx, region)?;
     let by_id: BTreeMap<_, _> = vpcs
         .iter()
         .filter(|v| v.stack_id == store::NATIVE)
@@ -168,5 +157,6 @@ pub(super) fn tables(tx: &Transaction<'_>, region: &str) -> Result<Vec<Table>> {
     if !explicit.is_empty() || !routes.is_empty() {
         return Err(internal());
     }
+    super::stack::append(tx, region, &mut tables)?;
     Ok(tables)
 }

@@ -111,6 +111,9 @@ fn provision(
         let mut waf_ref = None;
         let physical = match kind {
             super::vpc::KIND => super::vpc::compile(record, key, &properties, &mut values.attrs)?,
+            k if super::vpc::member(k) => {
+                super::vpc::compile_child(record, key, k, &properties, &mut values.attrs)?
+            }
             k if super::waf::kind(k) => {
                 let (id, reference) =
                     super::waf::compile(host, record, key, k, &properties, &mut values.attrs)?;

@@ -82,7 +82,7 @@ impl Network {
 
 #[derive(Default)]
 pub(in crate::ec2) struct Declarations(pub(in crate::ec2) BTreeMap<String, Vec<(String, String)>>);
-fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
+pub(in crate::ec2) fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     let mut fields = doc
         .as_object()
         .ok_or_else(Failure::internal)?

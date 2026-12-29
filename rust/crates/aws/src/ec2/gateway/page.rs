@@ -19,7 +19,7 @@ fn snapshot(rows: &[Gateway]) -> [u8; 32] {
     let mut out = Sha256::new();
     out.update((rows.len() as u32).to_be_bytes());
     for row in rows {
-        for value in [row.id.as_str(), OWNER, "ec2"] {
+        for value in [row.id.as_str(), OWNER, row.managed_by] {
             field(&mut out, value);
         }
         out.update(u32::from(row.vpc.is_some()).to_be_bytes());
@@ -136,6 +136,7 @@ fn pages_follow_the_same_actor_snapshot_and_size() {
     }
     let mut rows: Vec<_> = (0..6)
         .map(|n| Gateway {
+            managed_by: "ec2",
             id: format!("igw-{n:017x}"),
             vpc: None,
             tags: Default::default(),

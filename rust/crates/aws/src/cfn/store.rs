@@ -14,7 +14,7 @@ const FUNCTION: &str = "AWS::Lambda::Function";
 const LOG_GROUP: &str = "AWS::Logs::LogGroup";
 const BUCKET: &str = "AWS::S3::Bucket";
 const PARAM: &str = "AWS::SSM::Parameter";
-pub(super) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Result<()> {
+pub(crate) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Result<()> {
     if policy.decision(action, resource) == Decision::Allowed {
         return Ok(());
     }
@@ -55,6 +55,9 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             }
             k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
             vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
+            k if vpc::member(k) => {
+                crate::ec2::gateway::stack_permissions(policy, record, r, deleting)?
+            }
             LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
@@ -79,7 +82,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
-        vpc::KIND => return format!("ec2-network:{}", stack.region),
+        k if vpc::member(k) => return format!("ec2-network:{}", stack.region),
         FUNCTION => return format!("lambda:{}", stack.region),
         LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
@@ -113,7 +116,7 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
-        if r.kind == vpc::KIND {
+        if vpc::member(&r.kind) {
             vpc::create(tx, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
@@ -345,7 +348,7 @@ pub(super) fn remove_native(
                     [&stack.region, &r.physical_id],
                 )?;
             }
-            vpc::KIND => vpc::remove(tx, stack, r)?,
+            k if vpc::member(k) => vpc::remove(tx, stack, r)?,
             LOG_GROUP => super::logs::delete(tx, stack, r)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
@@ -382,7 +385,7 @@ pub(super) fn remove_native(
         if super::waf::kind(&r.kind) || r.custom.is_some() || r.native_iam.is_some() {
             continue;
         }
-        if r.kind == vpc::KIND {
+        if vpc::member(&r.kind) {
             vpc::removed(tx, stack, r)?;
             continue;
         }

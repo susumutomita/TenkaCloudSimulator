@@ -108,6 +108,7 @@ pub(super) fn create(
     store::write(tx, &row, true)?;
     detached(tx, region, &row.id)?;
     Ok(Gateway {
+        managed_by: "ec2",
         id: row.id,
         vpc: None,
         tags: row.tags.unwrap_or_default(),
@@ -152,20 +153,21 @@ pub(super) fn vpc_shape(row: &Network) -> bool {
         && !row.route_enabled
 }
 pub(super) fn read(tx: &Transaction<'_>, region: &str) -> Result<Vec<Gateway>> {
-    Ok(snapshot(tx, region, false)?.gateways)
+    Ok(snapshot(tx, region, Scope::Mixed)?.gateways)
 }
 
 pub(in crate::ec2) fn graph(
     tx: &Transaction<'_>,
     region: &str,
 ) -> Result<(Vec<Network>, Vec<Network>)> {
-    let state = snapshot(tx, region, false)?;
+    let state = snapshot(tx, region, Scope::Mixed)?;
     Ok((state.links, state.routes))
 }
 
 pub(in crate::ec2) fn native_routes(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
-    Ok(snapshot(tx, region, true)?.routes)
+    Ok(snapshot(tx, region, Scope::Routes)?.routes)
 }
+
 #[derive(Default)]
 struct Inventory {
     gateways: Vec<Gateway>,
@@ -173,54 +175,53 @@ struct Inventory {
     routes: Vec<Network>,
 }
 
-fn snapshot(tx: &Transaction<'_>, region: &str, routes_only: bool) -> Result<Inventory> {
+pub(in crate::ec2) fn validate_native(tx: &Transaction<'_>, region: &str) -> Result<()> {
+    snapshot(tx, region, Scope::Vpc).map(|_| ())
+}
+
+enum Scope {
+    Mixed,
+    Vpc,
+    Routes,
+}
+
+fn snapshot(tx: &Transaction<'_>, region: &str, scope: Scope) -> Result<Inventory> {
     let declared = Declarations::new(tx, region)?;
     let ns = format!("ec2-network:{region}");
-    // A native route read reserves its own ID space, independently of
-    // CloudFormation gateways. A gateway read additionally verifies links.
-    if routes_only {
-        let conflict: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM aws_cfn_ownership WHERE namespace=?
-                 AND physical_id GLOB 'rtbroute-*')
-             OR EXISTS(SELECT 1 FROM aws_ec2_network_resources
-                 WHERE region=? AND stack_id<>? AND id GLOB 'rtbroute-*')",
-            [ns.as_str(), region, NATIVE],
-            |r| r.get(0),
-        )?;
-        if conflict {
-            return Err(internal());
-        }
-    } else {
-        // The separate CFN graph is not yet projected by this reader.
-        if declared
-            .0
-            .values()
-            .flatten()
-            .any(|(_, kind)| matches!(kind.as_str(), KIND | LINK | ROUTE))
-        {
-            return Err(internal());
-        }
-        let blocked:bool=tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM aws_cfn_ownership WHERE namespace=?1 AND
-                (kind IN (?2,?3,?4) OR physical_id GLOB 'igwattach-*' OR physical_id GLOB 'rtbroute-*'))
-             OR EXISTS(SELECT 1 FROM aws_ec2_network_resources WHERE region=?5 AND stack_id<>?6 AND
-                (kind IN (?2,?3,?4) OR id GLOB 'rtbroute-*' OR id GLOB 'igwattach-*'))",
-            [ns.as_str(),KIND,LINK,ROUTE,region,NATIVE],|r|r.get(0))?;
-        if blocked {
-            return Err(internal());
-        }
-    }
-    let exists: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM aws_ec2_network_resources WHERE region=? AND stack_id=?
-         AND (kind=? OR id GLOB 'rtbroute-*' OR
-            (NOT ? AND (kind IN (?,?) OR id GLOB 'igwattach-*'))))",
-        rusqlite::params![region, NATIVE, ROUTE, routes_only, KIND, LINK],
+    let conflict: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM aws_cfn_ownership WHERE namespace=?
+             AND physical_id GLOB 'rtbroute-*')
+         OR EXISTS(SELECT 1 FROM aws_ec2_network_resources
+             WHERE region=? AND stack_id<>? AND id GLOB 'rtbroute-*')",
+        [ns.as_str(), region, NATIVE],
         |r| r.get(0),
     )?;
-    if !exists {
-        return Ok(Inventory::default());
+    if conflict {
+        return Err(internal());
     }
-    let network = store::native_rows(tx, region)?;
+    // nativeVPCs already encountered a native gateway, link or route.
+    // Native route reads only need links if a native route was saved.
+    let owners = if matches!(scope, Scope::Mixed) {
+        super::cloudformation::owners(tx, region, &ns, &declared)?
+    } else {
+        BTreeSet::new()
+    };
+    let has_native = match scope {
+        Scope::Mixed => owners.contains(NATIVE),
+        Scope::Vpc => true,
+        Scope::Routes => tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_ec2_network_resources
+             WHERE region=? AND stack_id=? AND (kind=? OR id GLOB 'rtbroute-*'))",
+            [region, NATIVE, ROUTE],
+            |r| r.get(0),
+        )?,
+    };
+    let network = if has_native {
+        store::native_rows(tx, region)?
+    } else {
+        Vec::new()
+    };
+    let native_count = network.len();
     let mut gateways = BTreeMap::new();
     let mut vpcs = BTreeSet::new();
     let mut used = BTreeSet::new();
@@ -236,6 +237,7 @@ fn snapshot(tx: &Transaction<'_>, region: &str, routes_only: bool) -> Result<Inv
             gateways.insert(
                 row.id.clone(),
                 Gateway {
+                    managed_by: "ec2",
                     id: row.id.clone(),
                     vpc: None,
                     tags: row.tags.clone().unwrap_or_default(),
@@ -274,5 +276,8 @@ fn snapshot(tx: &Transaction<'_>, region: &str, routes_only: bool) -> Result<Inv
         }
     }
     state.gateways = gateways.into_values().collect();
+    if matches!(scope, Scope::Mixed) {
+        super::cloudformation::append(tx, region, owners, native_count, &mut state.gateways)?;
+    }
     Ok(state)
 }

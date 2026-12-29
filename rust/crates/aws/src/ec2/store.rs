@@ -51,7 +51,7 @@ pub(crate) struct Network {
     pub vpc_id: String,
     #[serde(rename = "SubnetID")]
     pub subnet_id: String,
-    #[serde(rename = "GatewayID")]
+    #[serde(rename = "GatewayID", alias = "gatewayId")]
     pub gateway_id: String,
     #[serde(
         rename = "RouteTableID",
@@ -232,6 +232,24 @@ pub(super) fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Netw
     Ok(out)
 }
 
+// Route inventory checks native main slots even when a table is missing.
+// Unrelated stack-owned VPCs do not belong to this projection.
+pub(super) fn route_parents(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resource>> {
+    let declared = Declarations::new(tx, region)?;
+    let mut out = Vec::new();
+    let mut stmt=tx.prepare("SELECT id FROM aws_ec2_network_resources WHERE region=? AND stack_id=? AND kind IN (?,?) ORDER BY id")?;
+    for id in stmt.query_map([region, NATIVE, VPC, TABLE], |r| r.get::<_, String>(0))? {
+        let v = load(tx, region, &id?)?;
+        if v.kind == VPC {
+            verify_main(tx, &v, &declared)?;
+            out.push(Resource::new(v));
+        } else {
+            ownership::table(tx, &v, &declared)?;
+        }
+    }
+    catalog::decorate(tx, region, &mut out)?;
+    Ok(out)
+}
 pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resource>> {
     let declared = Declarations::new(tx, region)?;
     let mut out = declared.owned(tx, region)?;
@@ -243,7 +261,7 @@ pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resourc
         ) || v.id.starts_with("igwattach-")
             || v.id.starts_with("rtbroute-")
     }) {
-        super::gateway::graph(tx, region)?;
+        super::gateway::validate_native(tx, region)?;
     }
     let mut associated = std::collections::BTreeSet::new();
     for v in rows {

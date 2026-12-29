@@ -15,6 +15,8 @@ use tenka_sim_core::{
 };
 
 mod attachment;
+pub(super) mod cloudformation;
+pub(crate) use cloudformation::{compile_network, stack_permissions};
 mod inventory;
 mod page;
 mod query;
@@ -22,8 +24,9 @@ pub(super) use attachment::{
     pair,
     routes::{destination_allowed, route_id},
 };
-pub(super) use inventory::native_routes;
-pub(super) use inventory::{LINK, graph, link as valid_link, valid};
+pub(super) use inventory::{
+    LINK, graph, link as valid_link, native_routes, valid, validate_native,
+};
 pub(super) use query::parse;
 pub(super) const KIND: &str = "AWS::EC2::InternetGateway";
 const OWNER: &str = "000000000000";
@@ -59,6 +62,7 @@ fn missing() -> Failure {
 }
 
 struct Gateway {
+    managed_by: &'static str,
     id: String,
     vpc: Option<String>,
     tags: BTreeMap<String, String>,
@@ -85,7 +89,11 @@ impl Gateway {
                 escape(value)
             );
         }
-        out.push_str("</tagSet><simulatorManagedBy>ec2</simulatorManagedBy>");
+        let _ = write!(
+            out,
+            "</tagSet><simulatorManagedBy>{}</simulatorManagedBy>",
+            self.managed_by
+        );
     }
 }
 

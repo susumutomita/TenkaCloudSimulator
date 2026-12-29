@@ -1,5 +1,5 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
-mod gateway;
+pub(crate) mod gateway;
 mod input;
 mod routes;
 mod selection;

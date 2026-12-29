@@ -11,9 +11,51 @@ use serde_json::Value;
 use std::{collections::BTreeMap, net::Ipv4Addr};
 use tenka_sim_core::policy::Snapshot;
 
+mod topology;
+const SUBNET: &str = "AWS::EC2::Subnet";
+const IGW: &str = "AWS::EC2::InternetGateway";
+const LINK: &str = "AWS::EC2::VPCGatewayAttachment";
+const TABLE: &str = "AWS::EC2::RouteTable";
+const ROUTE: &str = "AWS::EC2::Route";
+const ASSOC: &str = "AWS::EC2::SubnetRouteTableAssociation";
+pub(super) fn member(kind: &str) -> bool {
+    matches!(kind, KIND | SUBNET | IGW | LINK | TABLE | ROUTE | ASSOC)
+}
+pub(super) fn compile_child(
+    stack: &Record,
+    key: &str,
+    kind: &str,
+    properties: &Value,
+    attrs: &mut BTreeMap<String, String>,
+) -> Result<String> {
+    let row = crate::ec2::gateway::compile_network(
+        stack,
+        &Resource {
+            kind: kind.into(),
+            logical_id: key.into(),
+            properties: properties.clone(),
+            ..Default::default()
+        },
+    )?;
+    let mut attr = |field: &str, v: &str| {
+        attrs.insert(format!("{key}.{field}"), v.into());
+    };
+    match kind {
+        SUBNET => {
+            attr("SubnetId", &row.id);
+            attr("VpcId", &row.vpc_id);
+            attr("AvailabilityZone", &row.availability_zone);
+        }
+        IGW => attr("InternetGatewayId", &row.id),
+        TABLE => attr("RouteTableId", &row.id),
+        ASSOC => attr("Id", &row.id),
+        _ => {}
+    }
+    Ok(row.id)
+}
 pub(super) const KIND: &str = "AWS::EC2::VPC";
 
-fn prefix(raw: &Value) -> Result<String> {
+pub(crate) fn prefix(raw: &Value) -> Result<String> {
     let s = raw
         .as_str()
         .ok_or_else(|| Error::validation("CIDR must be a string"))?;
@@ -28,7 +70,7 @@ fn prefix(raw: &Value) -> Result<String> {
     Ok(format!("{masked}/{width}"))
 }
 
-fn flag(p: &Value, key: &str, default: bool) -> Result<bool> {
+pub(crate) fn flag(p: &Value, key: &str, default: bool) -> Result<bool> {
     match p.get(key) {
         None => Ok(default),
         Some(Value::Bool(b)) => Ok(*b),
@@ -38,7 +80,7 @@ fn flag(p: &Value, key: &str, default: bool) -> Result<bool> {
     }
 }
 
-fn tags(raw: &Value) -> Result<BTreeMap<String, String>> {
+pub(crate) fn tags(raw: &Value) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     if raw.is_null() {
         return Ok(out);
@@ -66,7 +108,7 @@ fn tags(raw: &Value) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
-fn network(stack: &Record, key: &str, p: &Value) -> Result<Network> {
+pub(crate) fn network(stack: &Record, key: &str, p: &Value) -> Result<Network> {
     if let Some(fields) = p.as_object() {
         for field in fields.keys() {
             if !matches!(
@@ -136,7 +178,7 @@ pub(super) fn permissions(
 }
 
 pub(super) fn create(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Result<()> {
-    let v = network(stack, &r.logical_id, &r.properties)?;
+    let mut v = crate::ec2::gateway::compile_network(stack, r)?;
     if v.id != r.physical_id {
         return Err(internal());
     }
@@ -154,11 +196,11 @@ pub(super) fn create(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Resu
         return Err(internal());
     }
     // Prior writes in this stack must still agree with their indexed identity.
-    stack_networks(tx, stack)?;
+    topology::connect(tx, &mut v, &stack_networks(tx, stack)?)?;
     write(tx, &v, true).map_err(|_| internal())
 }
 
-fn stack_networks(tx: &Transaction<'_>, stack: &Record) -> Result<Vec<Network>> {
+pub(crate) fn stack_networks(tx: &Transaction<'_>, stack: &Record) -> Result<Vec<Network>> {
     let mut stmt=tx.prepare("SELECT id FROM aws_ec2_network_resources WHERE region=? AND stack_id=? ORDER BY id LIMIT 1001")?;
     let ids = stmt
         .query_map([&stack.region, &stack.id], |row| row.get::<_, String>(0))?
@@ -173,7 +215,7 @@ fn stack_networks(tx: &Transaction<'_>, stack: &Record) -> Result<Vec<Network>> 
 
 pub(super) fn remove(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Result<()> {
     let v = load(tx, &stack.region, &r.physical_id).map_err(|_| internal())?;
-    if v.stack_id != stack.id || v.kind != KIND {
+    if v.stack_id != stack.id || v.kind != r.kind {
         return Err(internal());
     }
     // Also protect dependents written by Go, including resource kinds not

@@ -21648,3 +21648,48 @@ for _native_routes in (
             'rust/crates/aws/src/ec2/tags.rs',
             'rust/crates/aws/src/ec2/tags/tests.rs',
         })
+
+# Stack network topology, typed claims and internet gateway inventory.
+for _stack_networks in (
+    'AWSServiceRouting',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayInventoryPages',
+    'EC2InternetGatewayLifecycle',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeIPv4RouteSet',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeRouteAssociationReplacement',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _stack_networks in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_stack_networks].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/aws/src/cfn/vpc.rs',
+            'rust/crates/aws/src/cfn/vpc/topology.rs',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/gateway.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs',
+            'rust/crates/aws/src/ec2/gateway/inventory.rs',
+            'rust/crates/aws/src/ec2/gateway/page.rs',
+            'rust/crates/aws/src/ec2/routes.rs',
+            'rust/crates/aws/src/ec2/routes/projection.rs',
+            'rust/crates/aws/src/ec2/routes/stack.rs',
+            'rust/crates/aws/src/ec2/routes/stack/tests.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+        })
