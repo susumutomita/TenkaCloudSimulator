@@ -22126,3 +22126,26 @@ for _ec2_preflight in (
             'rust/crates/aws/src/ec2/selection.rs',
             'rust/crates/aws/src/ec2/selection/filters.rs',
         })
+
+# IAM capabilities.
+for _iam_caps in (
+    'AWSServiceRouting',
+    'CFNNativeIAMTransaction',
+    'CFNWAFBinding',
+    'EC2GuestAttachmentLifecycle',
+    'FirehoseS3Delivery',
+    'IAMAccessKeyMetadata',
+    'IAMBuiltinPinTransaction',
+    'IAMConditionEvaluation',
+    'IAMInstanceProfiles',
+    'IAMManagedPolicies',
+    'NativeIAMOwnership',
+    'STSSessionLifecycle',
+):
+    if _iam_caps in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_iam_caps].update({
+            'rust/crates/aws/src/roles.rs',
+            'rust/crates/aws/src/roles/capabilities.json',
+            'rust/crates/aws/src/roles/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

@@ -1083,7 +1083,8 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/roles/capabilities.json"
       ],
       "mutants": [
         {
@@ -3894,7 +3895,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -9263,7 +9266,8 @@
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
         "rust/crates/aws/src/sdk/sessions/role.rs",
-        "rust/crates/aws/src/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/roles/capabilities.json"
       ],
       "mutants": [
         {
@@ -11151,7 +11155,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -11808,7 +11814,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -12064,7 +12072,9 @@
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
         "rust/crates/aws/src/cfn/waf.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -18871,7 +18881,11 @@
       "source_scope": [
         "internal/aws/ec2_guest_attachment.go",
         "internal/aws/ec2_guest_lease.go",
-        "internal/aws/iam_instance_profiles.go"
+        "internal/aws/iam_instance_profiles.go",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "properties": [
         "TypeOK",
@@ -20280,7 +20294,9 @@
         "rust/crates/aws/src/ec2/selection/blocks/wire.rs",
         "rust/crates/aws/src/ec2/preflight.rs",
         "rust/crates/aws/src/ec2/preflight/output.rs",
-        "rust/crates/aws/src/ec2/preflight/tests.rs"
+        "rust/crates/aws/src/ec2/preflight/tests.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -48805,7 +48821,10 @@
         "rust/crates/aws/src/cfn/elb.rs",
         "rust/crates/aws/src/cfn/elb/declaration.rs",
         "rust/crates/aws/src/cfn/elb/tests.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -52578,7 +52597,11 @@
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
         "rust/crates/rules/src/buckets/public_access.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -66392,7 +66415,9 @@
         "rust/crates/aws/src/ec2/selection/blocks/wire.rs",
         "rust/crates/aws/src/ec2/preflight.rs",
         "rust/crates/aws/src/ec2/preflight/output.rs",
-        "rust/crates/aws/src/ec2/preflight/tests.rs"
+        "rust/crates/aws/src/ec2/preflight/tests.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -66508,7 +66533,9 @@
         "rust/crates/rules/src/roles/http.rs",
         "rust/crates/aws/src/roles/http.rs",
         "rust/crates/aws/src/parameters/audit.rs",
-        "rust/crates/aws/src/roles/xml.rs"
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {

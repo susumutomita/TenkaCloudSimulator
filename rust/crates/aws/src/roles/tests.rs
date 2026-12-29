@@ -506,3 +506,29 @@ fn access_metadata_is_bounded_and_markers_belong_to_one_user() {
         .unwrap();
     assert_eq!(columns, "key_id,user_name,status,created");
 }
+
+#[test]
+fn advertised_iam_actions_are_routable_and_metadata_only() {
+    let caps = capabilities();
+    let actions = caps["operations"].as_array().unwrap();
+    let mut unique = std::collections::BTreeSet::new();
+    for action in actions {
+        let name = action.as_str().unwrap();
+        assert!(unique.insert(name));
+        assert!(rules::fields(name).is_some(), "{name}");
+    }
+    assert_eq!(unique.len(), 35);
+    assert_eq!(caps["trustPolicyBytes"], rules::MAX_DOCUMENT);
+    assert_eq!(caps["accessKeyMetadata"], true);
+    for key in [
+        "accessKeyAuthentication",
+        "instanceProfileCredentials",
+        "awsManagedPolicyCatalog",
+    ] {
+        assert_eq!(caps[key], false);
+    }
+    assert_eq!(
+        caps["awsManagedPolicyBuiltins"].as_array().unwrap().len(),
+        3
+    );
+}
