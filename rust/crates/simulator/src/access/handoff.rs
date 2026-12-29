@@ -45,7 +45,7 @@ pub(super) struct Binding {
     revalidate: Revalidate,
 }
 
-fn sdk_error(r: &Input) -> Reply {
+pub(super) fn sdk_error(r: &Input) -> Reply {
     let h = r.headers();
     let target = h
         .get("x-amz-target")

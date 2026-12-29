@@ -17637,6 +17637,22 @@ if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/simulator/src/access/terminal.rs',
         'rust/crates/rules/src/terminal.rs',
     })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/rules/src/sdk.rs',
+        'rust/crates/aws/src/query.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/rules/src/sdk.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sdk.rs',
+        'rust/crates/rules/src/sdk.rs',
+    })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
         'rust/crates/rules/src/management.rs',

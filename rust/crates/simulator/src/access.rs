@@ -85,6 +85,8 @@ impl Sessions {
 
 pub struct Access {
     operator: Key,
+    #[cfg(feature = "aws")]
+    authority: tenka_sim_aws::sdk::Authority,
     cookie: String,
     sessions: Mutex<Sessions>,
 }
@@ -246,6 +248,8 @@ impl Access {
         let operator = digest(operator_token.as_bytes());
         Ok(Self {
             operator,
+            #[cfg(feature = "aws")]
+            authority: tenka_sim_aws::sdk::Authority::new(operator_token),
             cookie: format!("tcsim_{}", hex(&operator[..6])),
             sessions: Mutex::default(),
         })
@@ -520,6 +524,48 @@ impl Access {
     }
 }
 
+#[cfg(feature = "aws")]
+impl Access {
+    pub(crate) fn admit(&self, host: &dyn Host, request: &mut Input) -> Result<Principal, Reply> {
+        use tenka_sim_aws::sdk::Verified;
+        request.extensions_mut().remove::<Verified>();
+        let header = |name: &str| {
+            request
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+        };
+        if matches!(
+            request.uri().path(),
+            "/_simulator/login" | "/_simulator/logout"
+        ) || !tenka_sim_rules::sdk::reserved(header("authorization"))
+        {
+            return self.handle(host, request);
+        }
+        if !header("x-simulator-token").is_empty() || self.browser_key(request).is_some() {
+            return Err(handoff::sdk_error(request));
+        }
+        let proof = self
+            .authority
+            .verify_operator(request, host)
+            .ok_or_else(|| handoff::sdk_error(request))?;
+        if request.uri().path() == handoff::PATH {
+            return Err(self.issue_handoff(host, request, None));
+        }
+        if let Some(reply) = self.terminal_issue(request) {
+            return Err(reply);
+        }
+        let selected = rules::select(ADMIN, header("x-simulator-principal").as_bytes(), false)
+            .expect("operator");
+        request.extensions_mut().insert(proof);
+        Ok(Principal {
+            authenticated: ADMIN.into(),
+            selected,
+            console_scope: None,
+        })
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

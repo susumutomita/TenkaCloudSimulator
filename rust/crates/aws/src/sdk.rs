@@ -1,0 +1,149 @@
+//! Verify local SigV4 requests. A derived MAC state stays with the simulator
+//! instance. No operator token, key material or signed input enters diagnostics.
+use hmac::{Hmac, Mac};
+use http::Request;
+use sha2::{Digest, Sha256};
+use std::fmt::Write;
+use tenka_sim_core::Host;
+use tenka_sim_rules::sdk::{self, Service};
+use time::{PrimitiveDateTime, macros::format_description};
+
+type Hmac256 = Hmac<Sha256>;
+type Input = Request<Vec<u8>>;
+
+pub struct Authority(Hmac256);
+#[derive(Clone, Copy)]
+pub struct Verified {
+    service: Service,
+}
+impl Verified {
+    pub fn service(&self) -> Service {
+        self.service
+    }
+}
+
+fn field<'a>(r: &'a Input, name: &str) -> Option<&'a str> {
+    match r.headers().get(name) {
+        Some(h) => h.to_str().ok(),
+        None => Some(""),
+    }
+}
+
+fn canonical(r: &Input, names: &str) -> Option<String> {
+    let signed = |s: &str| names.split(';').any(|n| n == s);
+    if !signed("host") || !signed("x-amz-date") {
+        return None;
+    }
+    for name in sdk::BOUND {
+        if !field(r, name)?.is_empty() && !signed(name) {
+            return None;
+        }
+    }
+    let mut result = String::new();
+    for name in names.split(';') {
+        if !r.headers().contains_key(name) || name == "content-length" {
+            return None;
+        }
+        write!(&mut result, "{name}:").ok()?;
+        for (i, value) in r.headers().get_all(name).iter().enumerate() {
+            if i != 0 {
+                result.push(',');
+            }
+            let value = value.to_str().ok()?;
+            if name == "host" {
+                result.push_str(value);
+            } else {
+                for (j, part) in value.split_whitespace().enumerate() {
+                    if j != 0 {
+                        result.push(' ');
+                    }
+                    result.push_str(part);
+                }
+            }
+        }
+        result.push('\n');
+    }
+    Some(result)
+}
+
+impl Authority {
+    pub fn new(token: &str) -> Self {
+        Self(
+            Hmac256::new_from_slice(format!("AWS4{token}").as_bytes())
+                .expect("arbitrary HMAC key size"),
+        )
+    }
+    pub fn verify_operator(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
+        if r.headers().get_all("authorization").iter().count() != 1
+            || r.uri().query().is_some_and(|q| !q.is_empty())
+            || r.body().len() > 256 << 10
+        {
+            return None;
+        }
+        let sig = sdk::parse(field(r, "authorization")?)?;
+        if sig.key != "TCSIMOPERATOR" || !field(r, "x-amz-security-token")?.is_empty() {
+            return None;
+        }
+        if !sig.service.matches(
+            r.method().as_str(),
+            r.uri().path(),
+            field(r, "content-type")?,
+            field(r, "x-amz-target")?,
+        ) {
+            return None;
+        }
+        if sdk::UNIQUE
+            .into_iter()
+            .any(|h| r.headers().get_all(h).iter().count() > 1)
+        {
+            return None;
+        }
+        for (name, expected) in [
+            ("x-simulator-service", sig.service.as_str()),
+            ("x-simulator-region", sig.region),
+        ] {
+            let value = field(r, name)?;
+            if !value.is_empty() && value != expected {
+                return None;
+            }
+        }
+        let stamp = field(r, "x-amz-date")?;
+        if stamp.len() != 16 || !stamp.starts_with(sig.date) {
+            return None;
+        }
+        let parsed = PrimitiveDateTime::parse(
+            stamp,
+            format_description!("[year][month][day]T[hour][minute][second]Z"),
+        )
+        .ok()?
+        .assume_utc();
+        let millis = parsed.unix_timestamp() * 1000;
+        if !sdk::fresh(host.unix_millis(), millis) {
+            return None;
+        }
+        let block = canonical(r, sig.headers)?;
+        let payload = format!("{:x}", Sha256::digest(r.body()));
+        let supplied = field(r, "x-amz-content-sha256")?;
+        if !supplied.is_empty() && supplied != payload {
+            return None;
+        }
+        let input = format!(
+            "{}\n{}\n\n{block}\n{}\n{payload}",
+            r.method(),
+            r.uri().path(),
+            sig.headers
+        );
+        let hash = Sha256::digest(input);
+        let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash:x}", sig.scope);
+        let mut mac = self.0.clone();
+        for part in sig.scope.split('/') {
+            mac.update(part.as_bytes());
+            mac = Hmac256::new_from_slice(&mac.finalize().into_bytes()).ok()?;
+        }
+        mac.update(message.as_bytes());
+        mac.verify_slice(&sig.signature).ok()?;
+        sdk::fresh(host.unix_millis(), millis).then_some(Verified {
+            service: sig.service,
+        })
+    }
+}

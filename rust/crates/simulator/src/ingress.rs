@@ -34,6 +34,8 @@ fn providers() -> Registry<Provider> {
 pub struct Simulator<H> {
     providers: Registry<Provider>,
     host: H,
+    #[cfg(feature = "aws")]
+    sequence: std::sync::atomic::AtomicU64,
     access: Option<Access>,
     remote: bool,
     persistent: bool,
@@ -145,6 +147,8 @@ impl<H: Host> Simulator<H> {
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
             providers: providers(),
+            #[cfg(feature = "aws")]
+            sequence: Default::default(),
             host,
             access: Some(Access::new(operator)?),
             remote: false,
@@ -173,6 +177,8 @@ impl<H: Host> Simulator<H> {
         }
         Ok(Self {
             providers: providers(),
+            #[cfg(feature = "aws")]
+            sequence: Default::default(),
             host,
             access: None,
             remote: false,
@@ -261,6 +267,9 @@ impl<H: Host> Simulator<H> {
         let asset = asset || tenka_sim_web::landing::is_public(path);
         if !login && !asset {
             let actor = match &self.access {
+                #[cfg(feature = "aws")]
+                Some(access) => access.admit(&self.host, &mut request),
+                #[cfg(not(feature = "aws"))]
                 Some(access) => access.handle(&self.host, &request),
                 None => {
                     let admin = tenka_sim_rules::policy::ADMINISTRATOR;
@@ -409,6 +418,9 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    if let Some(reply) = tenka_sim_aws::query::sts(&request, &self.sequence) {
+                        return Self::service_headers(reply);
+                    }
                     match self._state.lock() {
                         Ok(mut db) => tenka_sim_aws::buckets::handle(
                             &mut db,

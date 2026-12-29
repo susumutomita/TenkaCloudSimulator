@@ -18,14 +18,23 @@ use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
 async fn dispatch(
+    peer: std::net::SocketAddr,
     sim: Arc<Simulator<NativeHost>>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
-    let (parts, mut body) = req.into_parts();
+    let (mut parts, mut body) = req.into_parts();
+    parts.extensions.insert(peer);
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
+    } else if parts
+        .headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(tenka_sim_rules::sdk::reserved)
+    {
+        (256 << 10) + 1
     } else {
         4097
     };
@@ -185,13 +194,13 @@ pub async fn run(opts: Options) -> Result<()> {
             result=&mut stop=>{result?;break}
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
-                let (socket,_)=socket?;
+                let (socket,peer)=socket?;
                 let sim=sim.clone();
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
-                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(sim.clone(),req))).with_upgrades();
+                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(peer,sim.clone(),req))).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
                         _=&mut connection=>{}

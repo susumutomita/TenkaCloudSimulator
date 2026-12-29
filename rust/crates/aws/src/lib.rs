@@ -7,3 +7,5 @@ pub mod keys;
 
 pub mod buckets;
 pub mod identity;
+pub mod query;
+pub mod sdk;

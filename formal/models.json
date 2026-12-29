@@ -8050,7 +8050,10 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/aws/src/query.rs"
       ],
       "mutants": [
         {
@@ -18664,7 +18667,9 @@
         "rust/crates/wire/src/local/unicode.rs",
         "rust/crates/rules/src/local.rs",
         "rust/crates/simulator/src/access/terminal.rs",
-        "rust/crates/rules/src/terminal.rs"
+        "rust/crates/rules/src/terminal.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
@@ -61788,7 +61793,9 @@
         "rust/crates/rules/src/handoff.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/src/sdk.rs",
+        "rust/crates/rules/src/sdk.rs"
       ],
       "mutants": [
         {
