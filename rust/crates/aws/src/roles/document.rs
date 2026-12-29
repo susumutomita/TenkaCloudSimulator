@@ -49,7 +49,7 @@ impl<'de> Visitor<'de> for Read {
     }
 }
 
-pub(super) fn trust(raw: &str) -> Result<rules::Trust> {
+pub(crate) fn trust(raw: &str) -> Result<rules::Trust> {
     if raw.len() > rules::MAX_DOCUMENT {
         return Err(rules::Trust::malformed().into());
     }

@@ -9,7 +9,8 @@ use tenka_sim_core::{
 use tenka_sim_rules::roles as rules;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-mod document;
+pub(crate) mod cfn;
+pub(crate) mod document;
 pub mod http;
 mod policies;
 mod profiles;

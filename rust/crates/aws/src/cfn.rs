@@ -1,7 +1,9 @@
 //! Native CloudFormation Query API.
 mod compile;
 mod events;
-mod records;
+mod iam;
+mod iam_compile;
+pub(crate) mod records;
 mod s3;
 mod store;
 mod yaml;
@@ -21,10 +23,10 @@ use tenka_sim_rules::{
     policy,
 };
 #[derive(Debug)]
-struct Error(&'static str, String);
-type Result<T> = std::result::Result<T, Error>;
+pub(crate) struct Error(pub(crate) &'static str, pub(crate) String);
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 impl Error {
-    fn validation(message: impl Into<String>) -> Self {
+    pub(crate) fn validation(message: impl Into<String>) -> Self {
         Self("ValidationError", message.into())
     }
     fn denied(message: impl Into<String>) -> Self {
@@ -265,7 +267,7 @@ mod tests {
     use super::*;
     const BASE: &str = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";
     #[test]
-    fn validation_preserves_inputs_and_omits_secret_defaults() {
+    pub(crate) fn validation_preserves_inputs_and_omits_secret_defaults() {
         let body = format!(
             "{BASE}Parameters:\n  Hidden: {{Type: String, NoEcho: true, Default: secret}}\n  Visible: {{Type: String, Default: 0006}}"
         );

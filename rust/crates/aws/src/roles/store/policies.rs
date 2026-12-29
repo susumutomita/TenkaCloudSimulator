@@ -176,6 +176,17 @@ pub fn create(
     description: &str,
     document: &str,
 ) -> Result<Policy> {
+    create_for_stack(tx, host, name, description, document, "")
+}
+
+pub fn create_for_stack(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    name: &str,
+    description: &str,
+    document: &str,
+    stack_id: &str,
+) -> Result<Policy> {
     guard::customer(name, description)?;
     validate_document(document)?;
     let random = id::random_hex::<16>(host).map_err(|_| failure())?;
@@ -189,7 +200,7 @@ pub fn create(
         )
         .optional()?;
     let reserved=tx.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aws_cfn_ownership'")?.exists([])?&&
-        tx.prepare("SELECT 1 FROM aws_cfn_ownership WHERE kind='AWS::IAM::ManagedPolicy' AND lower(physical_id)=lower(?) AND stack_id<>''")?.exists([&arn])?;
+        tx.prepare("SELECT 1 FROM aws_cfn_ownership WHERE kind='AWS::IAM::ManagedPolicy' AND lower(physical_id)=lower(?) AND stack_id<>?")?.exists((&arn,stack_id))?;
     let count = tx.query_row(
         "SELECT count(*) FROM aws_iam_managed_policies WHERE name NOT LIKE '/%'",
         [],

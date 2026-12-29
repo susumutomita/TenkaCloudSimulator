@@ -10,15 +10,15 @@ use tenka_sim_core::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-mod state;
+pub(super) mod state;
 
 #[derive(PartialEq, Eq)]
-struct Profile {
-    name: String,
-    id: String,
-    created: String,
-    deleted: bool,
-    role: Option<Role>,
+pub(super) struct Profile {
+    pub(super) name: String,
+    pub(super) id: String,
+    pub(super) created: String,
+    pub(super) deleted: bool,
+    pub(super) role: Option<Role>,
 }
 impl Profile {
     fn fields(&self) -> String {
