@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Instances,
     Acl(Box<super::acl::Query>),
     Security(super::security::Query),
     Association(super::routes::association::Mutation),
@@ -173,6 +174,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         || !matches!(
             action,
             "CreateVpc"
+                | "DescribeInstances"
                 | "CreateNetworkAcl"
                 | "DescribeNetworkAcls"
                 | "DeleteNetworkAcl"
@@ -313,6 +315,24 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             id: String::new(),
             dry: false,
             op: Operation::Acl(Box::new(super::acl::parse(action, &fields, raw)?)),
+        });
+    }
+    if action == "DescribeInstances" {
+        for (key, values) in &fields {
+            if values.len() != 1 {
+                return Err(bad(&format!("Parameter {key} must be sent once.")));
+            }
+            if !matches!(key.as_str(), "Action" | "Version") {
+                return Err(unsupported(&format!(
+                    "Parameter {key} is not supported by local {action}; IPAM and IPv6 blocks of your own are not implemented."
+                )));
+            }
+        }
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Instances,
         });
     }
     if action == "DescribeVpcs" {

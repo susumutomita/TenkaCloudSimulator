@@ -483,6 +483,7 @@ impl<H: Host> Simulator<H> {
                                 tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["cloudwatch"] =
                                 tenka_sim_aws::monitoring::capabilities();
+                            capabilities["services"]["ec2"] = tenka_sim_aws::ec2::capabilities();
                             capabilities["services"]["simpledb"] =
                                 tenka_sim_aws::simpledb::capabilities();
                             capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
@@ -610,7 +611,7 @@ impl<H: Host> Simulator<H> {
                             &mut db,
                             &self.host,
                             &actor.selected,
-                            actor.console_scope.is_some(),
+                            actor.console_scope.as_ref(),
                             &request,
                             &self.sequence,
                             tenka_sim_aws::ec2::RoutePages {

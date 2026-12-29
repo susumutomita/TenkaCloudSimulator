@@ -1,0 +1,137 @@
+{
+  "console": true,
+  "defaultRouteLifecycle": [
+    "DescribeRouteTables",
+    "DescribeInternetGateways",
+    "CreateRoute",
+    "DeleteRoute"
+  ],
+  "describeSelectors": {
+    "DescribeInternetGateways": [
+      "InternetGatewayId.N",
+      "MaxResults",
+      "NextToken"
+    ],
+    "DescribeNetworkAcls": [
+      "NetworkAclId.N",
+      "vpc-id",
+      "association.subnet-id"
+    ],
+    "DescribeRouteTables": [
+      "RouteTableId.1",
+      "association.subnet-id"
+    ],
+    "DescribeSecurityGroups": [
+      "GroupId.N",
+      "vpc-id"
+    ],
+    "DescribeSubnets": [
+      "SubnetId.N",
+      "Filter.N",
+      "MaxResults",
+      "NextToken"
+    ],
+    "DescribeVpcs": [
+      "VpcId.N",
+      "Filter.N",
+      "MaxResults",
+      "NextToken"
+    ]
+  },
+  "detachedConfigurationOnly": [
+    "native security groups",
+    "native network ACLs"
+  ],
+  "filters": true,
+  "instances": "read-only CloudFormation-owned discovery",
+  "internetGatewayLifecycle": [
+    "DescribeInternetGateways",
+    "CreateInternetGateway",
+    "DeleteInternetGateway",
+    "AttachInternetGateway",
+    "DetachInternetGateway"
+  ],
+  "internetGatewayPageLimit": 100,
+  "internetGatewayTagMutationProfile": "single-native-internet-gateway",
+  "ipv4RoutesPerTable": 16,
+  "networkAclAssociationProfile": "single-native-ipv4-subnet-config-only",
+  "operations": [
+    "DescribeInstances",
+    "DescribeVpcs",
+    "DescribeSubnets",
+    "DescribeSecurityGroups",
+    "DescribeRouteTables",
+    "CreateVpc",
+    "DeleteVpc",
+    "DescribeVpcAttribute",
+    "ModifyVpcAttribute",
+    "CreateTags",
+    "DeleteTags",
+    "CreateSubnet",
+    "DeleteSubnet",
+    "ModifySubnetAttribute",
+    "CreateSecurityGroup",
+    "DeleteSecurityGroup",
+    "CreateNetworkAcl",
+    "DescribeNetworkAcls",
+    "DeleteNetworkAcl",
+    "CreateNetworkAclEntry",
+    "ReplaceNetworkAclEntry",
+    "DeleteNetworkAclEntry",
+    "ReplaceNetworkAclAssociation",
+    "CreateRouteTable",
+    "DeleteRouteTable",
+    "AssociateRouteTable",
+    "DisassociateRouteTable",
+    "ReplaceRouteTableAssociation",
+    "CreateInternetGateway",
+    "DescribeInternetGateways",
+    "DeleteInternetGateway",
+    "AttachInternetGateway",
+    "DetachInternetGateway",
+    "CreateRoute",
+    "ReplaceRoute",
+    "DeleteRoute"
+  ],
+  "pagination": false,
+  "protocol": "Query/XML 2016-11-15",
+  "readOnly": false,
+  "resourceLimit": 1000,
+  "routeTableAssociationLifecycle": [
+    "DescribeRouteTables",
+    "DescribeSubnets",
+    "AssociateRouteTable",
+    "DisassociateRouteTable"
+  ],
+  "routeTableAssociationReplacement": "ReplaceRouteTableAssociation",
+  "routeTableLifecycle": [
+    "DescribeRouteTables",
+    "CreateRouteTable",
+    "DeleteRouteTable"
+  ],
+  "routeTableReadback": "DescribeRouteTables",
+  "routeTableTagMutationProfile": "single-native-custom-route-table",
+  "runtimeState": "saved local state only; not live VM health",
+  "securityGroupReadback": "DescribeSecurityGroups",
+  "securityGroupTagMutationProfile": "single-native-security-group",
+  "sessionCredentials": false,
+  "subnetLifecycle": [
+    "DescribeSubnets",
+    "CreateSubnet",
+    "DeleteSubnet",
+    "ModifySubnetAttribute"
+  ],
+  "subnetTagMutationProfile": "single-native-subnet",
+  "vpcLifecycle": "CreateVpc/DeleteVpc manage EC2-owned VPCs with IPv4 /16-/28 blocks and an optional IPv6 block; CloudFormation-owned VPCs are deleted with their stack",
+  "vpcTagMutationProfile": "single-native-vpc",
+  "vpcUnsupported": [
+    "IPAM",
+    "IPv6 packets",
+    "dedicated tenancy",
+    "gateway packet forwarding and public address assignment",
+    "route replacement and gateway/main route table associations",
+    "native SG attachment and packet enforcement",
+    "native network ACL packet enforcement",
+    "tag mutations of instances, main route tables and default network ACLs"
+  ]
+}

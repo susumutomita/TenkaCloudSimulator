@@ -75,7 +75,9 @@
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -19924,7 +19926,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -22088,7 +22092,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -22330,7 +22336,9 @@
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
         "rust/crates/aws/src/ec2/subnet/acl.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -22460,7 +22468,12 @@
       "source_scope": [
         "internal/aws/ec2_read.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/ec2.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/input.rs",
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -23459,7 +23472,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -27385,7 +27400,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -27916,7 +27933,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -28216,7 +28235,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -28511,7 +28532,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -29818,7 +29841,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -30051,7 +30076,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -30304,7 +30331,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -30573,7 +30602,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -30885,7 +30916,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -31151,7 +31184,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -31445,7 +31480,10 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -32060,7 +32098,9 @@
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
         "rust/crates/aws/src/ec2/subnet/acl.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -32293,7 +32333,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -33169,7 +33211,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -33397,7 +33441,9 @@
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
         "rust/crates/aws/src/ec2/subnet/acl.rs",
-        "rust/crates/aws/src/ec2/tags.rs"
+        "rust/crates/aws/src/ec2/tags.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -33948,7 +33994,9 @@
         "rust/crates/aws/src/ec2/security/storage.rs",
         "rust/crates/aws/src/ec2/security/tests.rs",
         "rust/crates/aws/src/ec2/subnet.rs",
-        "rust/crates/aws/src/ec2/subnet/acl.rs"
+        "rust/crates/aws/src/ec2/subnet/acl.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -34615,7 +34663,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -54611,7 +54661,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {
@@ -65485,7 +65537,9 @@
         "rust/crates/aws/src/ec2/security/discovery.rs",
         "rust/crates/aws/src/ec2/security/query.rs",
         "rust/crates/aws/src/ec2/security/storage.rs",
-        "rust/crates/aws/src/ec2/security/tests.rs"
+        "rust/crates/aws/src/ec2/security/tests.rs",
+        "rust/crates/aws/src/ec2/capabilities.json",
+        "rust/crates/aws/src/ec2/instances.rs"
       ],
       "mutants": [
         {

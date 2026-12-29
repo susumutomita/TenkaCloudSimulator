@@ -2,6 +2,10 @@
 mod acl;
 pub(crate) mod gateway;
 mod input;
+mod instances;
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("ec2/capabilities.json")).expect("EC2 capabilities")
+}
 mod routes;
 mod security;
 mod selection;
@@ -66,7 +70,7 @@ pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
     principal: &str,
-    bound: bool,
+    scope: Option<&tenka_sim_rules::handoff::Scope>,
     r: &Input,
     sequence: &AtomicU64,
     pages: RoutePages<'_>,
@@ -83,12 +87,22 @@ pub fn handle(
             dry,
             op,
         } = input::parse(r.body())?;
-        if bound {
-            return Err(Failure::denied(
+        let outside = || {
+            Failure::denied(
                 "UnauthorizedOperation",
                 "This console session is limited to its own instance.",
-            ));
-        }
+            )
+        };
+        let only = match scope {
+            None => None,
+            Some(tenka_sim_rules::handoff::Scope {
+                region: expected,
+                target: tenka_sim_rules::handoff::Target::InstanceId(instance),
+            }) if expected == region && session.is_some() && matches!(op, Operation::Instances) => {
+                Some(instance.as_str())
+            }
+            Some(_) => return Err(outside()),
+        };
         let tx = db.transaction()?;
         let policy = if let Some(role) = session {
             role.snapshot(&tx)
@@ -110,7 +124,10 @@ pub fn handle(
         };
         let arn = if matches!(
             op,
-            Operation::Describe(_) | Operation::Subnets(_) | Operation::Routes(_)
+            Operation::Instances
+                | Operation::Describe(_)
+                | Operation::Subnets(_)
+                | Operation::Routes(_)
         ) {
             "*".to_string()
         } else {
@@ -140,7 +157,7 @@ pub fn handle(
                 | Operation::Table(_)
                 | Operation::Association(_)
         ) {
-            check(&action)?;
+            check(&action).map_err(|e| if only.is_some() { outside() } else { e })?;
         }
         if matches!(&op,Operation::Create{tags,invalid_utf8,..} if *invalid_utf8 || !tags.is_empty())
         {
@@ -157,6 +174,12 @@ pub fn handle(
         }
         let success = "<return>true</return>";
         let body = match op {
+            Operation::Instances => instances::list(&tx, region, only).map_err(|_| Failure {
+                message:
+                    "Local discovery state is inconsistent or exceeds the 1000-resource bound."
+                        .into(),
+                ..Failure::internal()
+            })?,
             Operation::Security(q) => q.execute(&tx, host, region, &policy)?,
             Operation::Acl(q) => q.apply(
                 &tx,

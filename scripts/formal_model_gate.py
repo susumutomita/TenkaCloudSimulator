@@ -21748,3 +21748,40 @@ for _security_acl in (
             'rust/crates/aws/src/ec2/subnet/acl.rs',
             'rust/crates/aws/src/ec2/tags.rs',
         })
+
+# Instance discovery and console capabilities.
+for _instance_inventory in (
+    'AWSServiceRouting',
+    'EC2DetachedNetworkACLRules',
+    'EC2DetachedSecurityGroupRules',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayInventoryPages',
+    'EC2InternetGatewayLifecycle',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeIPv4RouteSet',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeRouteAssociationReplacement',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2ReadDiscovery',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2SecurityGroupRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _instance_inventory in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_instance_inventory].update({
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/capabilities.json',
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/instances.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })
