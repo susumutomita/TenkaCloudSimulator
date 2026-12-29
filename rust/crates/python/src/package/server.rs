@@ -48,7 +48,7 @@ impl Program {
         Ok(Bundle {
             code: writer.finish()?.into_inner(),
             handler: "run_server.visit".into(),
-            event: serde_json::to_vec(&event)?,
+            event: event_bytes(&event)?,
         })
     }
 }
@@ -71,4 +71,24 @@ pub fn read_served(run: &Execution) -> Result<Served> {
         healthy: reply.healthy,
         note: reply.note,
     })
+}
+
+#[test]
+fn server_arguments_follow_go_json_escaping() {
+    let visit = Visit {
+        port: 80,
+        request: vec![],
+        limit: 1000,
+        check: None,
+    };
+    let bundle = Program {
+        source: String::new(),
+        argv: Some(vec!["<>&\u{2028}\u{2029}".into()]),
+    }
+    .serve(visit)
+    .unwrap();
+    assert_eq!(
+        bundle.event,
+        br#"{"port":80,"limit":1000,"argv":["\u003c\u003e\u0026\u2028\u2029"]}"#
+    );
 }

@@ -226,21 +226,25 @@ pub struct Bundle {
     pub handler: String,
     pub event: Vec<u8>,
 }
+fn event_bytes(value: &impl serde::Serialize) -> Result<Vec<u8>> {
+    let event = serde_json::to_string(value)?
+        .replace('&', r"\u0026")
+        .replace('<', r"\u003c")
+        .replace('>', r"\u003e")
+        .replace('\u{2028}', r"\u2028")
+        .replace('\u{2029}', r"\u2029");
+    Ok(event.into_bytes())
+}
 impl Program {
     pub fn invocation(&self) -> Result<Bundle> {
-        let event = serde_json::to_string(&self.argv)?
-            .replace('&', r"\u0026")
-            .replace('<', r"\u003c")
-            .replace('>', r"\u003e")
-            .replace('\u{2028}', r"\u2028")
-            .replace('\u{2029}', r"\u2029");
+        let event = event_bytes(&self.argv)?;
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         add(&mut writer, "run_program.py", RUN_PROGRAM)?;
         add(&mut writer, "script.py", self.source.as_bytes())?;
         Ok(Bundle {
             code: writer.finish()?.into_inner(),
             handler: "run_program.run".into(),
-            event: event.into_bytes(),
+            event,
         })
     }
 }

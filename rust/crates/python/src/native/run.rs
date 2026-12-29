@@ -120,11 +120,11 @@ impl Native {
     /// Execute an admitted ZIP in its own interpreter. A terminal failure can
     /// carry bounded log output, including a guest-initiated nonzero exit.
     pub fn run(&self, mut input: Invocation) -> Result<Execution> {
-        let mut task = validate_code(&input.code, &input.handler)?.tree();
         ensure!(
             !self.slots.closed.load(Ordering::Acquire),
             "context canceled"
         );
+        let mut task = validate_code(&input.code, &input.handler)?.tree();
         let event = std::str::from_utf8(&input.event)
             .ok()
             .and_then(|text| serde_json::from_str::<&RawValue>(text).ok());
@@ -180,6 +180,9 @@ impl Native {
             event: event.unwrap(),
             handler: &input.handler,
         })?;
+        // The bootstrap reads one line. Valid JSON strings can only contain
+        // escaped newlines, so this preserves strings and exact number tokens.
+        bytes.retain(|byte| !matches!(byte, b'\r' | b'\n'));
         bytes.push(b'\n');
         let library = self
             .runtime
@@ -298,10 +301,13 @@ def main(event,context):
     let mut input = Invocation {
         code: code.clone(),
         handler: "entry.main".into(),
-        event: br#""one""#.to_vec(),
+        event: b"{\r\n\"data\": \"one\\ntwo\",\n\"id\": 18446744073709551617\n}".to_vec(),
         timeout: Duration::from_secs(15),
         exchange: Some(Box::new(|request, _| {
-            assert_eq!(request, br#"{"key":"one"}"#);
+            assert_eq!(
+                request,
+                br#"{"key":{"data":"one\ntwo","id":18446744073709551617}}"#
+            );
             Ok(br#"{"ok":true}"#.to_vec())
         })),
         ..Default::default()
@@ -386,6 +392,10 @@ def main(event,context):
         native.close();
         assert_eq!(run.join().unwrap()?.stopped, Some(Termination::Cancelled));
         assert!(native.run(make_call()?).is_err());
+        assert_eq!(
+            native.run(Invocation::default()).unwrap_err().to_string(),
+            "context canceled"
+        );
         Ok(())
     })?;
     Ok(())
