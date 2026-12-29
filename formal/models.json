@@ -89,6 +89,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -874,6 +875,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -6780,6 +6782,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -6909,6 +6912,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -7023,6 +7027,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -7237,6 +7242,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -8451,7 +8457,12 @@
         "rust/crates/aws/src/ec2/preflight.rs",
         "rust/crates/aws/src/ec2/preflight/output.rs",
         "rust/crates/aws/src/ec2/preflight/tests.rs",
-        "rust/crates/aws/src/cfn/capabilities.json"
+        "rust/crates/aws/src/cfn/capabilities.json",
+        "rust/crates/aws/src/cfn/ecs.rs",
+        "rust/crates/aws/src/cfn/ecs/input.rs",
+        "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/rules/src/cfn/ecs.rs"
       ],
       "mutants": [
         {
@@ -9334,6 +9345,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -9524,6 +9536,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -9783,6 +9796,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -11910,6 +11924,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -12178,6 +12193,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -19468,6 +19484,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -20419,7 +20436,8 @@
         "rust/crates/rules/src/cfn/origin.rs",
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
-        "rust/crates/aws/src/cfn/ecs/tests.rs"
+        "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs"
       ],
       "mutants": [
         {
@@ -23736,6 +23754,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -23859,6 +23878,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -23981,6 +24001,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -28707,6 +28728,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -29335,6 +29357,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -30899,6 +30922,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -32037,6 +32061,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -46137,6 +46162,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -49041,6 +49067,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -66643,6 +66670,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],
@@ -84686,6 +84714,7 @@
         "rust/crates/aws/src/cfn/ecs.rs",
         "rust/crates/aws/src/cfn/ecs/input.rs",
         "rust/crates/aws/src/cfn/ecs/tests.rs",
+        "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs"
       ],

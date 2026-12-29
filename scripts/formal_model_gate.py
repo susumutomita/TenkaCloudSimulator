@@ -22237,6 +22237,7 @@ for _cfn_tasks in (
     'CFNPhysicalResourceACK',
     'CFNWAFBinding',
     'CanonicalVMComposition',
+    'CatalogResourceLifecycle',
     'EC2InternetGatewayInventoryPages',
     'EC2NativeNetworkACLAssociation',
     'EC2NativeRouteTableLifecycle',
@@ -22258,6 +22259,8 @@ for _cfn_tasks in (
             'rust/crates/aws/src/cfn/ecs/input.rs',
             'rust/crates/aws/src/cfn/ecs/tests.rs',
             'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/rules/src/cfn.rs',
+            'rust/crates/rules/src/cfn/ecs.rs',
             'rust/crates/rules/src/policy.rs',
             'rust/crates/rules/src/policy/validate.rs',
         })

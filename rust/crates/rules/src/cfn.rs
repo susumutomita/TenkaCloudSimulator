@@ -6,6 +6,7 @@ pub mod conditions;
 pub mod custom;
 pub mod declarations;
 mod dependencies;
+pub mod ecs;
 pub mod events;
 mod intrinsics;
 pub mod origin;
