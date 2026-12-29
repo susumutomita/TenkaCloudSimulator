@@ -3087,7 +3087,8 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/aws/src/plans.rs",
         "rust/crates/aws/src/plans/capabilities.json",
-        "rust/crates/rules/src/plans.rs"
+        "rust/crates/rules/src/plans.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -3248,7 +3249,8 @@
         "rust/crates/rules/src/dynamodb.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -5310,7 +5312,8 @@
         "rust/crates/rules/src/dynamodb.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {
@@ -19791,7 +19794,8 @@
         "rust/crates/aws/src/simpledb.rs",
         "rust/crates/aws/src/simpledb/capabilities.json",
         "rust/crates/aws/src/simpledb/input.rs",
-        "rust/crates/rules/src/simpledb.rs"
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/aws/src/parameters/wire.rs"
       ],
       "mutants": [
         {

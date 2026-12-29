@@ -21266,3 +21266,21 @@ if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/base64.rs',
         'rust/crates/rules/src/aws.rs',
     })
+
+# DynamoDB raw JSON field validation and surrogate normalization.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'DynamoDBAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBAdmission'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'DynamoDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBConsoleEpoch'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/parameters/wire.rs',
+    })
