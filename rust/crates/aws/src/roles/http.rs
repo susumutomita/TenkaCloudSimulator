@@ -9,7 +9,7 @@ use tenka_sim_core::{id, policy::ADMINISTRATOR};
 const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const NAMESPACE: &str = "https://iam.amazonaws.com/doc/2010-05-08/";
 
-fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
+fn decode(body: &[u8]) -> super::Result<(String, Params)> {
     if !crate::query::valid_form(body) {
         return Err(rules::Error::invalid("Malformed IAM Query body.").into());
     }
@@ -40,8 +40,8 @@ fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
         duplicate,
         fields.keys().map(String::as_str),
     )?
-    .map(str::to_owned);
-    Ok(action.map(|action| {
+    .to_owned();
+    Ok({
         (
             action,
             Params {
@@ -49,7 +49,7 @@ fn decode(body: &[u8]) -> super::Result<Option<(String, Params)>> {
                 invalid_description,
             },
         )
-    }))
+    })
 }
 
 fn text(s: &str) -> String {
@@ -142,8 +142,7 @@ pub fn handle(
         req.body().len(),
     )
     .map_err(Error::from)
-    .and_then(|_| decode(req.body()))
-    .transpose()?;
+    .and_then(|_| decode(req.body()));
     // IAM uses random text instead of the shared AWS request sequence. Obtain
     // it before any durable mutation so entropy failure cannot hide a commit.
     let Ok(token) = id::random_text(host) else {
@@ -195,7 +194,7 @@ mod tests {
     #[test]
     fn iam_field_limit_includes_empty_pairs() {
         let mut body = format!("Action=ListRoles&Version=2010-05-08{}", "&".repeat(9998));
-        assert_eq!(decode(body.as_bytes()).unwrap().unwrap().0, "ListRoles");
+        assert_eq!(decode(body.as_bytes()).unwrap().0, "ListRoles");
         body.push('&');
         let error = decode(body.as_bytes()).unwrap_err();
         assert_eq!(error.code, "ValidationError");
@@ -212,14 +211,11 @@ mod tests {
         ] {
             assert_eq!(decode(body.as_bytes()).unwrap_err().code, "ValidationError");
         }
-        let (action, params) = decode(b"Action=GetRole&Version=2010-05-08&RoleName=A%2BB+C")
-            .unwrap()
-            .unwrap();
+        let (action, params) =
+            decode(b"Action=GetRole&Version=2010-05-08&RoleName=A%2BB+C").unwrap();
         assert_eq!(action, "GetRole");
         assert_eq!(params["RoleName"], "A+B C");
-        let (users, fields) = decode(b"Action=ListUsers&Version=2010-05-08")
-            .unwrap()
-            .unwrap();
+        let (users, fields) = decode(b"Action=ListUsers&Version=2010-05-08").unwrap();
         assert_eq!(users, "ListUsers");
         assert_eq!(fields["Action"], users);
         assert_eq!(fields["Version"], "2010-05-08");
@@ -230,10 +226,22 @@ mod tests {
                 .code,
             "NotImplemented"
         );
-        assert!(
-            decode(b"Action=ListPolicies&Version=2010-05-08")
-                .unwrap()
-                .is_none()
+        let (list, fields) = decode(b"Action=ListPolicies&Version=2010-05-08").unwrap();
+        assert_eq!(list, "ListPolicies");
+        assert_eq!(fields["Action"], list);
+        assert_eq!(fields["Version"], "2010-05-08");
+        assert_eq!(fields.len(), 2);
+        assert_eq!(
+            decode(b"Action=ListPolicies&Version=2010-05-08&UserName=x")
+                .unwrap_err()
+                .code,
+            "NotImplemented"
+        );
+        assert_eq!(
+            decode(b"Action=UnregisteredOperation&Version=2010-05-08")
+                .unwrap_err()
+                .code,
+            "NotImplemented"
         );
         let bad = decode(b"Action=ListRoles&Version=2010-05-08&%26%01=x").unwrap_err();
         let err = render("", "iam-local-TEST", (None, Err(bad)), Version::HTTP_11);
