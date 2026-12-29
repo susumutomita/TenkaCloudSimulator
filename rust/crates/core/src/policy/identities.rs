@@ -25,6 +25,22 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn decision_known(
+        &self,
+        action: &str,
+        resource: &str,
+        values: &PolicyContext,
+        absent: &[&str],
+    ) -> Decision {
+        rules::decision(
+            self.admin,
+            self.policy.as_deref(),
+            action,
+            resource,
+            Some((values, absent)),
+        )
+    }
+
     pub fn policy(&self) -> Option<&Policy> {
         self.policy.as_ref()
     }

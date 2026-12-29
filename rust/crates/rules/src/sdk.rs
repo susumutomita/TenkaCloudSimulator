@@ -227,11 +227,7 @@ pub fn assume(fields: &Fields) -> Result<Assume<'_>, QueryError> {
     let role = get("RoleArn")
         .strip_prefix(crate::roles::PREFIX)
         .ok_or(DENIED)?;
-    if role.is_empty()
-        || role.len() > 64
-        || !role.bytes().all(supported)
-        || role == crate::policy::ADMINISTRATOR
-    {
+    if !crate::roles::role_name(role) || role == crate::policy::ADMINISTRATOR {
         return Err(DENIED);
     }
     Ok(Assume {

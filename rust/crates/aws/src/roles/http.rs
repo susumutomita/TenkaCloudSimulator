@@ -1,6 +1,6 @@
 //! AWS Query wrapper for native IAM roles. Host/origin and simulator
 //! authentication precede this adapter. Only an IAM action may enter it.
-use super::{Connection, Error, Host, Params, Response, query, rules};
+use super::{Connection, Error, Host, Params, Response, query_with_identity, rules};
 use ::http::{Request, Response as Reply, Version, header};
 use rules::http as admission;
 use std::sync::atomic::AtomicU64;
@@ -140,7 +140,14 @@ pub fn handle(
             } else {
                 principal
             };
-            let result = query(db, host, principal, &action, &params);
+            let result = query_with_identity(
+                db,
+                host,
+                principal,
+                &action,
+                &params,
+                req.extensions().get(),
+            );
             render(&action, &id, result, req.version())
         }
     })

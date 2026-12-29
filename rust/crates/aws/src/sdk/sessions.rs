@@ -39,7 +39,7 @@ impl Session {
     }
     pub fn snapshot(&self, db: &Connection) -> Option<Snapshot> {
         let role = roles::get(db, &self.name).ok()?;
-        if role.id != self.generation {
+        if role.name != self.name || role.id != self.generation {
             return None;
         }
         Identities::snapshot_in(db, &self.name).ok()
@@ -94,12 +94,20 @@ impl Authority {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| DENIED)?;
         let role = roles::get(&tx, input.role).map_err(|_| DENIED)?;
+        if role.name != input.role {
+            return Err(DENIED);
+        }
         sdk::duration_allowed(input.duration, role.duration, caller.session.is_some())?;
         let (_, account, arn) = caller.caller();
         let name = if let Some(s) = &caller.session {
             let snapshot = s.snapshot(&tx).ok_or(DENIED)?;
+            let values = tenka_sim_rules::policy::PolicyContext::from([(
+                "aws:userid".into(),
+                s.user_id.clone(),
+            )]);
             if s.expires <= host.unix_millis()
-                || snapshot.decision("sts:AssumeRole", &role.arn()) != Decision::Allowed
+                || snapshot.decision_known("sts:AssumeRole", &role.arn(), &values, &[])
+                    != Decision::Allowed
             {
                 return Err(DENIED);
             }

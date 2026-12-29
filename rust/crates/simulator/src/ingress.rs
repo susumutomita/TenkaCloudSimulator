@@ -454,6 +454,21 @@ impl<H: Host> Simulator<H> {
                         &self.sequence,
                     ) {
                         reply
+                    } else if let Some(reply) = actor
+                        .console_scope
+                        .is_none()
+                        .then(|| {
+                            tenka_sim_aws::roles::http::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                &request,
+                                &self.sequence,
+                            )
+                        })
+                        .flatten()
+                    {
+                        reply
                     } else if request
                         .headers()
                         .get("x-amz-target")
@@ -477,22 +492,13 @@ impl<H: Host> Simulator<H> {
                             "Request outside console session scope",
                         )
                     } else {
-                        tenka_sim_aws::roles::http::handle(
+                        tenka_sim_aws::buckets::handle(
                             &mut db,
                             &self.host,
                             &actor.selected,
+                            "us-east-1",
                             &request,
-                            &self.sequence,
                         )
-                        .or_else(|| {
-                            tenka_sim_aws::buckets::handle(
-                                &mut db,
-                                &self.host,
-                                &actor.selected,
-                                "us-east-1",
-                                &request,
-                            )
-                        })
                         .unwrap_or_else(|| handle_public(&request))
                     }
                 }

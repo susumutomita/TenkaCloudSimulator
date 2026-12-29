@@ -60,6 +60,7 @@ pub fn handle(
     principal: Principal<'_>,
     req: &Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
+    let mut read_overflow = false;
     let mut decision = None;
     let mut id = None;
     let result = (|| {
@@ -80,6 +81,7 @@ pub fn handle(
             .strip_prefix("AmazonSSM.")
             .unwrap_or_default();
         let op = Operation::parse(action)?;
+        read_overflow = req.body().len() > 48 << 10;
         let input = Input::parse(op, req.body())?;
         let (name, scope) = match principal {
             Principal::Local(n) => (n, None),
@@ -171,7 +173,14 @@ pub fn handle(
         }
         result
     })();
-    wire::response(result, decision, id)
+    let mut response = wire::response(result, decision, id);
+    if read_overflow && req.version() == http::Version::HTTP_11 {
+        response.headers_mut().insert(
+            http::header::CONNECTION,
+            http::HeaderValue::from_static("close"),
+        );
+    }
+    response
 }
 
 fn exists(db: &Connection, region: &str, name: &str) -> rusqlite::Result<bool> {
