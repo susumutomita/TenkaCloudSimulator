@@ -65,7 +65,7 @@ pub struct Operation {
     pub result_wrapper: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Shape {
     #[serde(default)]
@@ -102,7 +102,7 @@ pub struct Shape {
     pub boxed: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Member {
     #[serde(default)]

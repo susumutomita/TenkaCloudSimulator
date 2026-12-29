@@ -17,7 +17,7 @@ fn clip(text: &str) -> Cow<'_, str> {
     }
     Cow::Owned(format!(
         "{}...",
-        String::from_utf8_lossy(&text.as_bytes()[..MAX_NAME])
+        crate::form::xml_text(&text.as_bytes()[..MAX_NAME])
     ))
 }
 
@@ -72,28 +72,54 @@ pub(super) struct Node<'a> {
 }
 
 impl<'a> Node<'a> {
-    pub fn build(form: &'a BTreeMap<String, Vec<String>>) -> Result<Self, Fault> {
+    pub fn build<T: AsRef<[u8]>>(form: &'a BTreeMap<T, Vec<T>>) -> Result<Self, Fault> {
         let mut root = Self::default();
         let mut nodes = 0;
         for (key, values) in form {
+            let key = key.as_ref();
+            let clipped = || {
+                if key.len() > MAX_NAME {
+                    format!("{}...", crate::form::xml_text(&key[..MAX_NAME]))
+                } else {
+                    crate::form::xml_text(key)
+                }
+            };
             let [value] = values.as_slice() else {
                 return Err(Fault::invalid(format!(
                     "Parameter {} must appear once.",
-                    clip(key)
+                    clipped()
                 )));
             };
-            if key.matches('.').count() >= MAX_SEGMENTS {
+            if key.iter().filter(|&&b| b == b'.').count() >= MAX_SEGMENTS {
                 return Err(Fault::invalid(format!(
                     "Parameter {} exceeds the simulator's bounded nesting.",
-                    clip(key)
+                    clipped()
                 )));
             }
-            if !xml(key) || !xml(value) {
+            let Ok(key) = std::str::from_utf8(key) else {
+                let mut valid = String::new();
+                let mut invalid = false;
+                for chunk in key.utf8_chunks() {
+                    valid.push_str(chunk.valid());
+                    if !chunk.invalid().is_empty() && (!invalid || !chunk.valid().is_empty()) {
+                        valid.push('?');
+                    }
+                    invalid = !chunk.invalid().is_empty();
+                }
+                return Err(Fault::invalid(format!(
+                    "Parameter {} contains characters XML 1.0 cannot carry.",
+                    clip(&valid)
+                )));
+            };
+            let Some(value) = std::str::from_utf8(value.as_ref())
+                .ok()
+                .filter(|v| xml(key) && xml(v))
+            else {
                 return Err(Fault::invalid(format!(
                     "Parameter {} contains characters XML 1.0 cannot carry.",
                     clip(key)
                 )));
-            }
+            };
             let mut node = &mut root;
             let mut end = 0;
             for part in key.split('.') {
@@ -167,4 +193,16 @@ impl<'a> Node<'a> {
 #[test]
 fn quoted_combining_mark() {
     assert_eq!(quote(".e\u{301}"), "\".e\u{301}\"");
+}
+
+#[test]
+fn clipping_preserves_one_xml_replacement_per_partial_byte() {
+    let key = format!("{}界", "A".repeat(254));
+    let form = BTreeMap::from([(key, vec!["\u{1}".to_owned()])]);
+    let fault = Node::build(&form).err().unwrap();
+    assert!(
+        fault
+            .message
+            .ends_with("��... contains characters XML 1.0 cannot carry.")
+    );
 }

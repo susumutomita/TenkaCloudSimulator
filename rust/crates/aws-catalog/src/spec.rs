@@ -275,3 +275,24 @@ fn register<'a>(
     );
     Ok(())
 }
+
+impl Service {
+    pub(crate) fn effective(&mut self) -> Result<()> {
+        crate::effective::apply(&self.definition.model, &mut self.model)
+    }
+
+    pub(crate) fn code_star(&self) -> Result<Self> {
+        ensure!(
+            self.definition.model == "codeconnections",
+            "unexpected legacy endpoint"
+        );
+        let mut legacy = crate::load("codeconnections")?;
+        legacy.definition.iam_prefix = "codestar-connections".into();
+        for res in &mut legacy.definition.resources {
+            res["ARN"] = field(res, "ARN")?
+                .replacen(":codeconnections:", ":codestar-connections:", 1)
+                .into();
+        }
+        Ok(legacy)
+    }
+}

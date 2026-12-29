@@ -12,14 +12,23 @@ pub const SECTORS: &[&str] = &[
     tenka_sim_catalog_security::SECTOR,
 ];
 
+mod detail;
+pub mod dispatch;
+mod effective;
+pub mod failure;
+pub mod form;
 pub mod model;
 pub mod query;
 pub mod raw;
+pub mod region;
 pub mod response;
 pub mod rest;
+pub mod route;
 mod spec;
 pub mod store;
+pub mod validate;
 pub mod value;
+pub mod wire;
 pub mod xml;
 use anyhow::{Context, Result};
 pub use spec::{Definition, OperationKind, Route, Service};
