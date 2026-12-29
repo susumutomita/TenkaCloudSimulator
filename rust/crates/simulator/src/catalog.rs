@@ -1,4 +1,12 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(all(
+    feature = "containers",
+    feature = "python",
+    not(target_family = "wasm")
+))]
+pub mod program;
+#[cfg(all(feature = "containers", not(target_family = "wasm")))]
+pub mod worker;
 use crate::{
     Host,
     policy::{Identities, Snapshot},

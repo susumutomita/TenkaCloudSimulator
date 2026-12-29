@@ -62,6 +62,15 @@ mod access;
 mod catalog;
 #[cfg(feature = "aws")]
 pub use catalog::owns as catalog_selected;
+#[cfg(all(
+    feature = "aws",
+    feature = "containers",
+    feature = "python",
+    not(target_family = "wasm")
+))]
+pub use catalog::program as container_program;
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub use catalog::worker as container_worker;
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::handover::check_handed_over;
 mod ingress;

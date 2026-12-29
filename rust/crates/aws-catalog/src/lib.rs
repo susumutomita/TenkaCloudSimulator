@@ -17,6 +17,7 @@ pub mod authorize;
 pub mod b2bi;
 mod checks;
 pub mod connections;
+pub mod container;
 pub mod cron;
 pub mod describe;
 mod detail;

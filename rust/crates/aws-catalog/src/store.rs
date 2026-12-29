@@ -11,7 +11,7 @@ use crate::{
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-const COLUMNS: &str =
+pub(crate) const COLUMNS: &str =
     "service, region, kind, parent, id, name, arn, document, tags, seq, generation";
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Row {

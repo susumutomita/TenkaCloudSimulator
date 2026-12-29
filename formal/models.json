@@ -8837,7 +8837,14 @@
         "rust/crates/aws-catalog/src/handover/tests.rs",
         "rust/crates/aws-catalog/src/operator.rs",
         "rust/crates/aws-catalog/src/operator/files.rs",
-        "rust/crates/aws-catalog/src/operator/tests.rs"
+        "rust/crates/aws-catalog/src/operator/tests.rs",
+        "rust/crates/aws-catalog/src/container.rs",
+        "rust/crates/aws-catalog/src/container/logs.rs",
+        "rust/crates/aws-catalog/src/container/stored.rs",
+        "rust/crates/aws-catalog/src/container/tests.rs",
+        "rust/crates/simulator/src/catalog/program.rs",
+        "rust/crates/simulator/src/catalog/program/tests.rs",
+        "rust/crates/simulator/src/catalog/worker.rs"
       ],
       "mutants": [
         {
@@ -63827,7 +63834,16 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/container.rs",
+        "rust/crates/aws-catalog/src/container/logs.rs",
+        "rust/crates/aws-catalog/src/container/stored.rs",
+        "rust/crates/aws-catalog/src/container/tests.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/program.rs",
+        "rust/crates/simulator/src/catalog/program/tests.rs",
+        "rust/crates/simulator/src/catalog/worker.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -64725,7 +64741,16 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/container.rs",
+        "rust/crates/aws-catalog/src/container/logs.rs",
+        "rust/crates/aws-catalog/src/container/stored.rs",
+        "rust/crates/aws-catalog/src/container/tests.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/program.rs",
+        "rust/crates/simulator/src/catalog/program/tests.rs",
+        "rust/crates/simulator/src/catalog/worker.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -86543,7 +86568,18 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/aws-catalog/src/container.rs",
+        "rust/crates/aws-catalog/src/container/logs.rs",
+        "rust/crates/aws-catalog/src/container/stored.rs",
+        "rust/crates/aws-catalog/src/container/tests.rs",
+        "rust/crates/aws-catalog/src/store.rs",
+        "rust/crates/aws-catalog/src/store/read.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/program.rs",
+        "rust/crates/simulator/src/catalog/program/tests.rs",
+        "rust/crates/simulator/src/catalog/worker.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -88509,7 +88545,16 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/container.rs",
+        "rust/crates/aws-catalog/src/container/logs.rs",
+        "rust/crates/aws-catalog/src/container/stored.rs",
+        "rust/crates/aws-catalog/src/container/tests.rs",
+        "rust/crates/simulator/src/catalog.rs",
+        "rust/crates/simulator/src/catalog/program.rs",
+        "rust/crates/simulator/src/catalog/program/tests.rs",
+        "rust/crates/simulator/src/catalog/worker.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {

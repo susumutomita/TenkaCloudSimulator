@@ -23682,3 +23682,27 @@ for _scope in (
             'rust/crates/cli/src/server.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Catalog container worker and interpreter state
+for _scope in (
+    'AppRunnerServiceLifecycle',
+    'CatalogResourceLifecycle',
+    'ECSTaskServiceLifecycle',
+    'EKSClusterLifecycle',
+    'PCSClusterLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/container.rs',
+            'rust/crates/aws-catalog/src/container/logs.rs',
+            'rust/crates/aws-catalog/src/container/stored.rs',
+            'rust/crates/aws-catalog/src/container/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/store.rs',
+            'rust/crates/aws-catalog/src/store/read.rs',
+            'rust/crates/simulator/src/catalog.rs',
+            'rust/crates/simulator/src/catalog/program.rs',
+            'rust/crates/simulator/src/catalog/program/tests.rs',
+            'rust/crates/simulator/src/catalog/worker.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })
