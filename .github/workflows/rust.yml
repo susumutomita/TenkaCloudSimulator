@@ -50,6 +50,7 @@ jobs:
           persist-credentials: false
       - name: Build browser independently and exercise HTTP in Node
         run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser -- -D warnings
           cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser
           artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
           node crates/browser/check.mjs "$artifact"
