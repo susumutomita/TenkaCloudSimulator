@@ -38,34 +38,28 @@ mod gcp;
 #[cfg(feature = "aws")]
 mod iam;
 
-/// Bind the default provider fixtures after validating the operator and schema.
-/// This is separate from opening the database because fresh authorities need
-/// entropy from the embedding host, including in a browser.
-pub fn bind_providers(db: &mut Database, host: &dyn crate::Host) -> Result<()> {
-    let tx = db.transaction()?;
-    #[cfg(feature = "azure")]
-    azure::bind(&tx, host)?;
-    #[cfg(feature = "gcp")]
-    gcp::bind(&tx, host)?;
-    #[cfg(feature = "aws")]
-    {
-        if tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE type='table' AND name='new_aws_catalog')",
-            [], |row| row.get::<_, bool>(0))? {
-            aws::bind_origin(&tx, host)?;
-            tx.execute_batch("DROP TABLE temp.new_aws_catalog")?;
-        }
-        aws::bind(&tx, host)?;
-        iam::bind(&tx, host)?;
-    }
-    #[cfg(not(any(feature = "azure", feature = "gcp", feature = "aws")))]
-    let _ = host;
-    tx.commit()?;
-    Ok(())
+pub fn memory(options: &Options<'_>, host: &dyn crate::Host) -> Result<Connection> {
+    initialize(Connection::open_in_memory()?, options, Some(host))
 }
 
-pub fn memory(options: &Options<'_>) -> Result<Connection> {
-    initialize(Connection::open_in_memory()?, options)
+// Schema and store tests also exercise component initialization in isolation.
+#[cfg(test)]
+pub(crate) fn unbound_memory(options: &Options<'_>) -> Result<Connection> {
+    initialize(Connection::open_in_memory()?, options, None)
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn open(
+    path: &std::path::Path,
+    options: &Options<'_>,
+    host: &dyn crate::Host,
+) -> Result<Connection> {
+    open_file(path, options, Some(host))
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+pub(crate) fn unbound_file(path: &std::path::Path, options: &Options<'_>) -> Result<Connection> {
+    open_file(path, options, None)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -74,11 +68,15 @@ pub fn memory(options: &Options<'_>) -> Result<Connection> {
     clippy::disallowed_types,
     reason = "native state file creation with owner-only permissions"
 )]
-pub fn open(path: &std::path::Path, options: &Options<'_>) -> Result<Connection> {
+fn open_file(
+    path: &std::path::Path,
+    options: &Options<'_>,
+    host: Option<&dyn crate::Host>,
+) -> Result<Connection> {
     use rusqlite::OpenFlags;
 
     if path.as_os_str().is_empty() || path.as_os_str() == ":memory:" {
-        return memory(options);
+        return initialize(Connection::open_in_memory()?, options, host);
     }
     if path.as_os_str().as_encoded_bytes().starts_with(b"file:") {
         return Err("--state accepts a file path, not a SQLite URI".into());
@@ -96,10 +94,15 @@ pub fn open(path: &std::path::Path, options: &Options<'_>) -> Result<Connection>
     initialize(
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
         options,
+        host,
     )
 }
 
-fn initialize(mut db: Connection, options: &Options<'_>) -> Result<Connection> {
+fn initialize(
+    mut db: Connection,
+    options: &Options<'_>,
+    host: Option<&dyn crate::Host>,
+) -> Result<Connection> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.pragma_update(None, "foreign_keys", true)?;
     db.set_transaction_behavior(TransactionBehavior::Immediate);
@@ -137,14 +140,12 @@ fn initialize(mut db: Connection, options: &Options<'_>) -> Result<Connection> {
     // missing half of a pair. Never adopt even an empty unbound pair.
     #[cfg(feature = "sakura")]
     let new_namespaces = options.sakura.map(|scope| scope.check(&tx)).transpose()?;
-    // Carry creation state only for this connection until the embedding
-    // host supplies its clock. Never infer a timestamp for a legacy catalog.
+    // Legacy catalogs have no trustworthy creation date. Record the
+    // origin of a new one in the same transaction as the catalog DDL.
     #[cfg(feature = "aws")]
-    if !tx.query_row(
+    let new_catalog = !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='aws_catalog_resources')",
-        [], |row| row.get::<_, bool>(0))? {
-        tx.execute_batch("CREATE TEMP TABLE new_aws_catalog (id INTEGER)")?;
-    }
+        [], |row| row.get::<_, bool>(0))?;
     for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
         if enabled {
             if sql.is_empty() {
@@ -188,6 +189,22 @@ fn initialize(mut db: Connection, options: &Options<'_>) -> Result<Connection> {
     #[cfg(feature = "aws")]
     if !options.repostspace.is_empty() {
         bind_repost_members(&tx, options.repostspace)?;
+    }
+    if let Some(host) = host {
+        #[cfg(feature = "aws")]
+        {
+            if new_catalog {
+                aws::bind_origin(&tx, host)?;
+            }
+            aws::bind(&tx, host)?;
+            iam::bind(&tx, host)?;
+        }
+        #[cfg(feature = "gcp")]
+        gcp::bind(&tx, host)?;
+        #[cfg(feature = "azure")]
+        azure::bind(&tx, host)?;
+        #[cfg(not(any(feature = "azure", feature = "gcp", feature = "aws")))]
+        let _ = host;
     }
     tx.commit()?;
     Ok(db)
@@ -306,6 +323,7 @@ impl Sakura<'_> {
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
+    use super::unbound_file as open;
     use super::*;
 
     #[test]

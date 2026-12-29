@@ -95,9 +95,9 @@ pub async fn run(opts: Options) -> Result<()> {
     );
     let listener = TcpListener::bind(address).await?;
     let addr = listener.local_addr()?;
-    let state = schema::open(Path::new(opts.get("state").unwrap()), &startup)
-        .map_err(anyhow::Error::from_boxed)?;
     let host = NativeHost::default();
+    let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
+        .map_err(anyhow::Error::from_boxed)?;
     let path = opts.get("token-file").unwrap();
     let token = operator_token(Path::new(path), &host)?;
     let sim = Arc::new(Simulator::new(host, &token, state).map_err(anyhow::Error::msg)?);

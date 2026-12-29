@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn restart_preserves_authorities_origin_and_counters() -> Result<()> {
-        let mut db = schema::memory(&Default::default())?;
+        let mut db = schema::unbound_memory(&Default::default())?;
         let tx = db.transaction()?;
         bind_origin(&tx, &Fixture(10))?;
         bind(&tx, &Fixture(10))?;
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn legacy_profile_omits_unknown_date_and_audit_starts_after_existing_events() -> Result<()> {
-        let mut db = schema::memory(&Default::default())?;
+        let mut db = schema::unbound_memory(&Default::default())?;
         let tx = db.transaction()?;
         tx.execute_batch("INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
             VALUES ('us-east-1','first',0,'','','','','',''),('eu-west-1','second',0,'','','','','','');")?;

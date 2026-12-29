@@ -146,7 +146,7 @@ impl Pin {
 
 #[test]
 fn invalid_persisted_version_rolls_back_new_pins_without_repair() -> Result<()> {
-    let mut db = super::memory(&Default::default())?;
+    let mut db = super::unbound_memory(&Default::default())?;
     let tx = db.transaction()?;
     initialize(&tx)?;
     initialize(&tx)?;
