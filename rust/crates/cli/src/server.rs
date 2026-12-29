@@ -52,16 +52,22 @@ async fn dispatch(
     Ok(response.map(|body| Full::new(Bytes::from(body))))
 }
 
-async fn shutdown() -> Result<()> {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        let mut term = signal(SignalKind::terminate())?;
-        tokio::select! {r=tokio::signal::ctrl_c()=>r?,_=term.recv()=>{}}
-    }
-    #[cfg(not(unix))]
-    tokio::signal::ctrl_c().await?;
-    Ok(())
+// Register both signals synchronously, before announcing the endpoint.
+// A caller can request shutdown as soon as it reads the startup line.
+#[cfg(unix)]
+fn shutdown() -> Result<impl Future<Output = Result<()>>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut term = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    Ok(async move {
+        tokio::select! {_=interrupt.recv()=>{},_=term.recv()=>{}}
+        Ok(())
+    })
+}
+
+#[cfg(not(unix))]
+fn shutdown() -> Result<impl Future<Output = Result<()>>> {
+    Ok(async { Ok(tokio::signal::ctrl_c().await?) })
 }
 
 #[tokio::main]
@@ -101,6 +107,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let path = opts.get("token-file").unwrap();
     let token = operator_token(Path::new(path), &host)?;
     let sim = Arc::new(Simulator::new(host, &token, state).map_err(anyhow::Error::msg)?);
+    let stop = shutdown()?;
     {
         let mut out = std::io::stdout().lock();
         writeln!(
@@ -121,7 +128,6 @@ pub async fn run(opts: Options) -> Result<()> {
         )?;
     }
     let mut workers = JoinSet::new();
-    let stop = shutdown();
     tokio::pin!(stop);
     let (close, _) = tokio::sync::watch::channel(false);
     loop {
