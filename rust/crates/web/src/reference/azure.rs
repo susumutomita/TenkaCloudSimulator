@@ -184,3 +184,6 @@ impl Provider {
         operation
     }
 }
+
+mod descriptors;
+pub(crate) use descriptors::descriptors;

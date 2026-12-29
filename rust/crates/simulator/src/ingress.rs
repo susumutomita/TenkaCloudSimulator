@@ -334,6 +334,10 @@ impl<H: Host> Simulator<H> {
                             &request,
                         ));
                     }
+                    #[cfg(all(feature = "console", not(target_family = "wasm")))]
+                    if let Some(reply) = tenka_sim_web::docs::catalog(&request) {
+                        return Self::service_headers(reply);
+                    }
                     #[cfg(all(
                         feature = "azure",
                         feature = "console",
@@ -388,13 +392,14 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
-                            capabilities["services"]["ssm"] = serde_json::json!({
-                                "types":types,"tier":"Standard","parameterLimit":1000,
-                                "operations":["PutParameter","GetParameter","GetParameters","GetParametersByPath","DescribeParameters","DeleteParameter","DeleteParameters"]
-                            });
+                            capabilities["services"]["ssm"] =
+                                tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
-                            capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket","PutObject","GetObject","HeadObject","DeleteObject","GetBucketVersioning","PutBucketVersioning","ListObjectVersions","ListObjects","ListObjectsV2","DeleteObjects","CopyObject","CreateMultipartUpload","UploadPart","CompleteMultipartUpload","AbortMultipartUpload","ListMultipartUploads","ListParts","PutPublicAccessBlock","GetPublicAccessBlock","DeletePublicAccessBlock","GetBucketTagging","PutBucketTagging","DeleteBucketTagging","GetBucketDefaultStorageClass","PutBucketDefaultStorageClass","GetBucketLocation","HeadBucket","GetBucketLifecycleConfiguration","PutBucketLifecycleConfiguration","DeleteBucketLifecycle"]});
+                            let operations = tenka_sim_aws::buckets::OPERATIONS;
+                            capabilities["services"]["s3"] =
+                                serde_json::json!({"operations":operations});
+                            capabilities["operations"] = serde_json::json!(operations);
                         }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
@@ -488,18 +493,27 @@ impl<H: Host> Simulator<H> {
                         .get("x-amz-target")
                         .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
                     {
-                        use tenka_sim_aws::parameters::{self, Principal};
+                        use tenka_sim_aws::parameters::Principal;
                         let who = match session {
                             Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
                             None => Principal::Local(&actor.selected),
                         };
-                        parameters::handle(
-                            &mut db,
-                            &self.host,
-                            self.ssm_key.as_ref(),
-                            who,
-                            &request,
-                        )
+                        if request
+                            .headers()
+                            .get("x-amz-target")
+                            .and_then(|v| v.to_str().ok())
+                            .is_some_and(tenka_sim_aws::documents::owns)
+                        {
+                            tenka_sim_aws::documents::handle(&mut db, &self.host, who, &request)
+                        } else {
+                            tenka_sim_aws::ssm::handle(
+                                &mut db,
+                                &self.host,
+                                self.ssm_key.as_ref(),
+                                who,
+                                &request,
+                            )
+                        }
                     } else if actor.console_scope.is_some() {
                         error(
                             StatusCode::FORBIDDEN,

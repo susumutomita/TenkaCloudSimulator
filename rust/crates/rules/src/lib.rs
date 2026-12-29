@@ -24,9 +24,13 @@ pub mod startup;
 #[cfg(feature = "aws")]
 pub mod buckets;
 #[cfg(feature = "aws")]
+pub mod documents;
+#[cfg(feature = "aws")]
 pub mod identity;
 #[cfg(feature = "aws")]
 pub mod identity_api;
+#[cfg(feature = "aws")]
+pub mod inventory;
 pub mod management;
 #[cfg(feature = "aws")]
 pub mod parameters;
@@ -34,4 +38,6 @@ pub mod parameters;
 pub mod roles;
 #[cfg(feature = "aws")]
 pub mod sdk;
+#[cfg(feature = "aws")]
+pub mod ssm;
 pub mod terminal;
