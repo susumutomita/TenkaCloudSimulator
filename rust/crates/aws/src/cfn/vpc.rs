@@ -153,7 +153,22 @@ pub(super) fn create(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Resu
     {
         return Err(internal());
     }
+    // Prior writes in this stack must still agree with their indexed identity.
+    stack_networks(tx, stack)?;
     write(tx, &v, true).map_err(|_| internal())
+}
+
+fn stack_networks(tx: &Transaction<'_>, stack: &Record) -> Result<Vec<Network>> {
+    let mut stmt=tx.prepare("SELECT id FROM aws_ec2_network_resources WHERE region=? AND stack_id=? ORDER BY id LIMIT 1001")?;
+    let ids = stmt
+        .query_map([&stack.region, &stack.id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if ids.len() > 1000 {
+        return Err(internal());
+    }
+    ids.into_iter()
+        .map(|id| load(tx, &stack.region, &id).map_err(|_| internal()))
+        .collect()
 }
 
 pub(super) fn remove(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Result<()> {
@@ -163,18 +178,10 @@ pub(super) fn remove(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Resu
     }
     // Also protect dependents written by Go, including resource kinds not
     // provisioned by this CloudFormation implementation yet.
-    let mut stmt=tx.prepare("SELECT id FROM aws_ec2_network_resources WHERE region=? AND stack_id=? ORDER BY id LIMIT 1001")?;
-    let ids = stmt
-        .query_map([&stack.region, &stack.id], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    if ids.len() > 1000 {
-        return Err(internal());
-    }
-    for id in ids {
-        if id == v.id {
+    for child in stack_networks(tx, stack)? {
+        if child.id == v.id {
             continue;
         }
-        let child = load(tx, &stack.region, &id).map_err(|_| internal())?;
         if [
             &child.vpc_id,
             &child.subnet_id,
@@ -270,6 +277,15 @@ mod tests {
             ..stack.clone()
         };
         assert!(remove(&tx, &foreign, &r).is_err());
+        tx.execute(
+            "UPDATE aws_ec2_network_resources SET revision=revision+1 WHERE id=?",
+            [&r.physical_id],
+        )?;
+        let mut other = r.clone();
+        other.logical_id = "Other".into();
+        other.physical_id = compile(&stack, "Other", &other.properties, &mut BTreeMap::new())?;
+        assert!(create(&tx, &stack, &other).is_err());
+        removed(&tx, &stack, &other)?;
         tx.rollback()?;
         let tx = db.transaction()?;
         removed(&tx, &stack, &r)?;
