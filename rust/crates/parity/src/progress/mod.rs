@@ -257,7 +257,58 @@ pub fn compared_revision(right: &Path, repo: &Path) -> Result<Option<String>> {
     if crate::record::replay::diagnostic(right)? {
         return Ok(None);
     }
-    Ok(Some(units::rust_candidate(repo)?))
+    let commit = units::rust_candidate(repo)?;
+    let target = repo
+        .canonicalize()?
+        .join("rust/target/parity-verify")
+        .join(&commit);
+    let artifact = target.join("release").join(format!(
+        "tenkacloud-simulator{}",
+        std::env::consts::EXE_SUFFIX
+    ));
+    ensure!(
+        !right.canonicalize()?.starts_with(&target),
+        "comparison requires an independent executable"
+    );
+    let expected = executable_hash(right)?;
+    // Use a separate Cargo output tree for each clean revision, so a stale
+    // executable in target/release cannot certify itself. No network access.
+    let build = std::process::Command::new("cargo")
+        .current_dir(repo.join("rust"))
+        .args([
+            "build",
+            "--locked",
+            "--offline",
+            "--release",
+            "--bin",
+            "tenkacloud-simulator",
+            "--target-dir",
+        ])
+        .arg(&target)
+        .status()?;
+    ensure!(
+        build.success()
+            && executable_hash(&artifact)? == expected
+            && executable_hash(right)? == expected
+            && units::rust_candidate(repo)? == commit,
+        "the compared executable does not match a build of {commit}"
+    );
+    Ok(Some(commit))
+}
+
+fn executable_hash(path: &Path) -> Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = fs::File::open(path)?;
+    let mut sha = Sha256::new();
+    let mut chunk = [0; 65536];
+    loop {
+        let n = file.read(&mut chunk)?;
+        if n == 0 {
+            return Ok(sha.finalize().into());
+        }
+        sha.update(&chunk[..n]);
+    }
 }
 
 pub fn services(root: &Path, id: &str) -> Result<Vec<String>> {

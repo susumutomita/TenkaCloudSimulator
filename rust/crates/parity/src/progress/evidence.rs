@@ -141,13 +141,11 @@ impl Evidence {
     pub fn read(repo: &Path, units: &Units, path: &Path, rust_repo: &Path) -> Result<Self> {
         let mut evidence = Self::default();
         let registry: Registry =
-            serde_json::from_slice(&fs::read(repo.join("formal/models.json"))?)?;
+            serde_json::from_slice(&fs::read(rust_repo.join("formal/models.json"))?)?;
         for model in registry.models {
-            if model
-                .source_scope
-                .iter()
-                .any(|p| p.starts_with("rust/") && p.ends_with(".rs") && repo.join(p).is_file())
-            {
+            if model.source_scope.iter().any(|p| {
+                p.starts_with("rust/") && p.ends_with(".rs") && rust_repo.join(p).is_file()
+            }) {
                 evidence.models.insert(model.id);
             }
         }

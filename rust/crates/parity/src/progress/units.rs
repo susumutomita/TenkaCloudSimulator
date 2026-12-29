@@ -252,6 +252,8 @@ impl Units {
                 revision,
                 "--",
                 "*.go",
+                "internal/aws/catalog/models/*.json",
+                "tools/awsmodels/versions.json",
             ],
         )?;
         let new = git(
@@ -263,6 +265,8 @@ impl Units {
                 "-z",
                 "--",
                 "*.go",
+                "internal/aws/catalog/models/*.json",
+                "tools/awsmodels/versions.json",
             ],
         )?;
         let mut dirty = BTreeSet::new();
@@ -271,7 +275,23 @@ impl Units {
             .chain(new.split_terminator('\0'))
             .filter(|s| !s.ends_with("_test.go"))
         {
-            if let Some(id) = self.owners.get(path) {
+            if let Some(model) = path
+                .strip_prefix("internal/aws/catalog/models/")
+                .and_then(|v| v.strip_suffix(".json"))
+            {
+                let id = self
+                    .services
+                    .get(&("aws.catalog.ops".to_owned(), model.to_owned()))
+                    .with_context(|| format!("unassigned embedded service model {path}"))?;
+                dirty.insert(id.clone());
+            } else if path == "tools/awsmodels/versions.json" {
+                dirty.extend(
+                    self.rows
+                        .iter()
+                        .filter(|u| !u.catalog.is_empty())
+                        .map(|u| u.id.clone()),
+                );
+            } else if let Some(id) = self.owners.get(path) {
                 dirty.insert(id.clone());
             } else {
                 for unit in &self.rows {

@@ -40,6 +40,9 @@ jobs:
           make -C go-main build
           python3 -m venv "$RUNNER_TEMP/parity-venv"
           "$RUNNER_TEMP/parity-venv/bin/pip" install -r go-main/scripts/requirements-test.txt
+          newer=$(grep '^botocore==' go-main/test/e2e/requirements-newer-models.txt)
+          "$RUNNER_TEMP/parity-venv/bin/pip" install --no-deps --target "$RUNNER_TEMP/newer-models" "$newer"
+          echo "TENKA_NEWER_MODELS=$RUNNER_TEMP/newer-models" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/parity-venv/bin" >> "$GITHUB_PATH"
           make -C port rust-build
       - name: Compare current main and prepare the daily report

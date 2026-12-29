@@ -237,6 +237,8 @@ Content-Length と本文長を照合し、本文自体も検査する。
 `--repo` は調べる Go の checkout、`--inventory` はその版の一覧を指定する。
 `main` にまだ Rust の道具がない場合も、移植側でビルドしたツールから
 `inventory --repo ... --binary ... --out ...` と組み合わせて使える。
+形式モデルの対応状況は `--rust-repo` で指定した側を調べる。
+Go 単体を基準として測るときは `--repo ../go-main --rust-repo ../go-main` を指定する。
 
 [単位表](../../parity/units.json) は #1232 の表を基にしている。
 末尾の `/*` は再帰的に、それ以外の `*` はファイル名の中で照合する。
@@ -252,11 +254,24 @@ REST JSON のモデルから、必須引数のない List 操作を選び、管�
 未実行の操作は 0 件のまま残る。再生用の試験がない単位はエラーになる。
 各単位を移植するときに対象の要求を追加する。
 
+`tools/awsmodels/versions.json` の newer に載るサービスは別のモデルが必要になる。
+既存の Python SDK は標準の版を保ち、指定版からモデルだけを読み込む。
+
+```sh
+export TENKA_NEWER_MODELS="$PWD/rust/target/newer-models"
+python3 -m pip install --no-deps --target "$TENKA_NEWER_MODELS" \
+  "$(grep '^botocore==' test/e2e/requirements-newer-models.txt)"
+```
+
+
 ### 証拠の入力
 
 既定の入力は `rust/parity/results/`。完了フラグは保存しない。
 `compare` と `whole` の Rust 比較結果には `--rust-repo` のクリーンな HEAD を記録する。
 測定の前後で版が変わると保存せず、集計時に版が違う記録も採用しない。
+Rust 版の結果の保存には、同じ版の Cargo でオフラインで再ビルドできる環境が必要。
+別の出力先 `rust/target/parity-verify/<SHA>` でビルドした release バイナリと
+比較対象の SHA-256 が一致した場合に限って Rust の版を記録する。
 SQLite の表ごとに定義、索引、トリガーを安定した順で SHA-256 にまとめて比較する。
 以前の列名と行だけの記録は条件付きの表の移植証拠には使えない。
 
