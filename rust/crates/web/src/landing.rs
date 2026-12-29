@@ -92,27 +92,7 @@ pub fn serve(request: &Input) -> Option<Reply> {
     Some(finish(request, reply))
 }
 
-// FileServer lists the directory in filename order. Each of these embedded
-// names is plain ASCII and requires no HTML or URL escaping.
-macro_rules! notices {
-    ($($name:literal),+ $(,)?) => {
-        &[$(($name, include_bytes!(concat!("../../../../internal/legal/assets/", $name)))),+]
-    };
-}
-const NOTICES: &[(&str, &[u8])] = notices!(
-    "AZURE-REST-API-SPECS-NOTICES.txt",
-    "BOTOCORE-NOTICES.txt",
-    "CONSOLE-NOTICES.txt",
-    "GO-NOTICES.txt",
-    "GOOGLE-DISCOVERY-NOTICES.txt",
-    "GUESTTCP-NOTICES.txt",
-    "KUMO-LICENSE.txt",
-    "LIBINJECTION-COPYING.txt",
-    "LIBINJECTION-PROVENANCE.txt",
-    "PYTHON-NOTICES.txt",
-    "SCALAR-BUNDLED-NOTICES.txt",
-    "SCALAR-LICENSE",
-);
+const NOTICES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/notices.rs"));
 
 fn license(request: &Input, name: &str) -> Reply {
     if name.is_empty() {

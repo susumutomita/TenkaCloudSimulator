@@ -42,6 +42,44 @@ fn collect(root: &Path, folder: &Path, names: &mut Vec<String>) {
     }
 }
 
+// Match internal/legal's assets/* embed. FileServer uses filename order for
+// its directory listing. Fail the build if new files need escaping or subdirectories.
+#[allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros,
+    reason = "build-time embedded redistribution notices"
+)]
+fn notices(output: &Path) {
+    let root = Path::new("../../../internal/legal/assets");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut names = Vec::new();
+    for entry in fs::read_dir(root).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        assert!(
+            entry.file_type().unwrap().is_file()
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+            "unsupported notice path: {name}"
+        );
+        names.push(name);
+    }
+    assert!(!names.is_empty(), "redistribution notices are missing");
+    names.sort();
+    let mut code = String::from("&[\n");
+    for name in names {
+        let relative = format!("/../../../internal/legal/assets/{name}");
+        code.push_str(&format!(
+            r#"({name:?}, include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), {relative:?}))),
+"#
+        ));
+    }
+    code.push(']');
+    fs::write(output.join("notices.rs"), code).unwrap();
+}
+
 #[allow(
     clippy::disallowed_methods,
     clippy::disallowed_macros,
@@ -84,6 +122,7 @@ fn main() {
     }
     code.push_str("_ => None }");
     let output = env::var_os("OUT_DIR").unwrap();
+    notices(Path::new(&output));
     fs::write(Path::new(&output).join("docs.rs"), code).unwrap();
     let mut index = String::from("match name {\n");
     for (dir, entries) in directories {
