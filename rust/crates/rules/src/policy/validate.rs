@@ -1,3 +1,5 @@
+#[path = "printable.rs"]
+mod printable;
 use super::evaluate::{equal_fold, lower};
 use super::{Conditions, Policy, Statement};
 use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
@@ -142,6 +144,32 @@ fn conditions(node: Node, path: &str) -> Result<Conditions> {
     Ok(out)
 }
 
+// Go quotes unknown field names with %q. ASCII control bytes use named
+// escapes or two hex digits. Other nonprinting runes use fixed-width hex.
+fn quoted_key(key: &str) -> String {
+    use core::fmt::Write;
+    let mut out = String::from("\"");
+    for c in key.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\x07' => out.push_str(r"\a"),
+            '\x08' => out.push_str(r"\b"),
+            '\t' => out.push_str(r"\t"),
+            '\n' => out.push_str(r"\n"),
+            '\x0b' => out.push_str(r"\v"),
+            '\x0c' => out.push_str(r"\f"),
+            '\r' => out.push_str(r"\r"),
+            c if c.is_ascii_control() => write!(out, "\\x{:02x}", c as u32).unwrap(),
+            c if c.is_ascii() || printable::printable(c) => out.push(c),
+            c if (c as u32) <= 0xffff => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => write!(out, "\\U{:08x}", c as u32).unwrap(),
+        }
+    }
+    out.push('"');
+    out
+}
+
 // encoding/json keeps the first ordinary decoding error, but custom
 // unmarshallers (Statements, StringList and Condition) fail immediately.
 #[derive(Default)]
@@ -151,13 +179,17 @@ impl Deferred {
         self.0.get_or_insert(error);
     }
     fn unknown(&mut self, key: &str) {
-        self.remember(format!("json: unknown field {key:?}"));
+        self.remember(format!("json: unknown field {}", quoted_key(key)));
     }
-    fn text(&mut self, value: Node, path: &str) -> String {
-        string(value, path).unwrap_or_else(|e| {
-            self.remember(e);
-            String::new()
-        })
+    // Null leaves a Go string field unchanged. Simple-fold aliases can
+    // select the same field without being duplicate lowercase keys.
+    fn text(&mut self, target: &mut String, value: Node, path: &str) {
+        if !matches!(value, Node::Null) {
+            match string(value, path) {
+                Ok(s) => *target = s,
+                Err(e) => self.remember(e),
+            }
+        }
     }
     fn finish(self) -> Result<()> {
         match self.0 {
@@ -213,8 +245,8 @@ fn statements(node: Node, path: &str) -> Result<Option<Vec<Statement>>> {
         };
         for (key, value) in fields {
             match field(&key) {
-                "sid" => statement.sid = errors.text(value, &format!("{path}.Sid")),
-                "effect" => statement.effect = errors.text(value, &format!("{path}.Effect")),
+                "sid" => errors.text(&mut statement.sid, value, &format!("{path}.Sid")),
+                "effect" => errors.text(&mut statement.effect, value, &format!("{path}.Effect")),
                 "action" => statement.action = strings(value, &format!("{path}.Action"))?,
                 "resource" => statement.resource = strings(value, &format!("{path}.Resource"))?,
                 "condition" => {
@@ -250,7 +282,7 @@ fn decode(root: Node, role: bool) -> Result<Policy> {
     };
     for (key, value) in fields {
         match field(&key) {
-            "version" => policy.version = errors.text(value, &format!("{prefix}.Version")),
+            "version" => errors.text(&mut policy.version, value, &format!("{prefix}.Version")),
             "statement" => policy.statement = statements(value, &format!("{prefix}.Statement"))?,
             "boundary" if role => policy.boundary = statements(value, "Policy.Boundary")?,
             _ => errors.unknown(&key),
