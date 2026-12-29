@@ -209,7 +209,7 @@ pub(super) enum Output {
         parameters: Vec<serde_json::Value>,
     },
 }
-pub(super) fn encode(value: &impl Serialize) -> String {
+pub(crate) fn encode(value: &impl Serialize) -> String {
     serde_json::to_string(value)
         .expect("JSON-compatible parameter fields")
         .replace('&', r"\u0026")

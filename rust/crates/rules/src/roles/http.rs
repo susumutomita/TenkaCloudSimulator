@@ -42,7 +42,7 @@ pub fn preflight(
     Ok(())
 }
 
-// The other two iam_query.go families have their own fields and
+// The managed policy family has its own fields and
 // authorization requirements. Leave their dispatch to their handlers.
 fn separate_family(action: &str) -> bool {
     matches!(
@@ -59,11 +59,6 @@ fn separate_family(action: &str) -> bool {
             | "AttachRolePolicy"
             | "DetachRolePolicy"
             | "ListAttachedRolePolicies"
-            | "CreateUser"
-            | "ListUsers"
-            | "CreateAccessKey"
-            | "ListAccessKeys"
-            | "UpdateAccessKey"
     )
 }
 

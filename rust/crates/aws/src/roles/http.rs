@@ -166,6 +166,23 @@ pub fn handle(
                 &params,
                 req.extensions().get(),
             );
+            if action == "UpdateAccessKey"
+                && result
+                    .1
+                    .as_ref()
+                    .err()
+                    .is_none_or(|e| admission::status(e.code) < 500)
+            {
+                super::users::audit(
+                    db,
+                    host,
+                    req,
+                    principal,
+                    &params,
+                    &id,
+                    result.1.as_ref().err().map(|e| e.code),
+                );
+            }
             render(&action, &id, result, req.version())
         }
     })
@@ -200,8 +217,21 @@ mod tests {
             .unwrap();
         assert_eq!(action, "GetRole");
         assert_eq!(params["RoleName"], "A+B C");
+        let (users, fields) = decode(b"Action=ListUsers&Version=2010-05-08")
+            .unwrap()
+            .unwrap();
+        assert_eq!(users, "ListUsers");
+        assert_eq!(fields["Action"], users);
+        assert_eq!(fields["Version"], "2010-05-08");
+        assert_eq!(fields.len(), 2);
+        assert_eq!(
+            decode(b"Action=ListUsers&Version=2010-05-08&RoleName=x")
+                .unwrap_err()
+                .code,
+            "NotImplemented"
+        );
         assert!(
-            decode(b"Action=ListUsers&Version=2010-05-08")
+            decode(b"Action=ListPolicies&Version=2010-05-08")
                 .unwrap()
                 .is_none()
         );

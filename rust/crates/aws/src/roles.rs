@@ -15,6 +15,7 @@ mod profiles;
 mod store;
 #[cfg(test)]
 mod tests;
+mod users;
 mod xml;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -184,6 +185,9 @@ fn dispatch(
     header: &mut Option<&'static str>,
     proof: Option<&crate::sdk::Verified>,
 ) -> Result<Option<String>> {
+    if rules::users::fields(action).is_some() {
+        return users::dispatch(db, host, principal, action, params, header, proof);
+    }
     if rules::profiles::fields(action).is_some() {
         return profiles::dispatch(db, host, principal, action, params, header, proof);
     }

@@ -437,3 +437,72 @@ fn guest_attachment_blocks_all_profile_mutations_until_drained() {
     call(&mut db, "RemoveRoleFromInstanceProfile", "Viewer", &fields).unwrap();
     call(&mut db, "DeleteInstanceProfile", "", &fields).unwrap();
 }
+
+#[test]
+fn access_metadata_is_bounded_and_markers_belong_to_one_user() {
+    let mut db = crate::schema::test_db().unwrap();
+    for name in ["Alice", "Bob"] {
+        let params = Params::from(BTreeMap::from([("UserName".into(), name.into())]));
+        query(
+            &mut db,
+            &Fixture(name.as_bytes()[0]),
+            ADMINISTRATOR,
+            "CreateUser",
+            &params,
+        )
+        .1
+        .unwrap();
+    }
+    let mut params = Params::from(BTreeMap::from([("UserName".into(), "alice".into())]));
+    for n in 1..=3 {
+        let result = query(
+            &mut db,
+            &Fixture(n),
+            ADMINISTRATOR,
+            "CreateAccessKey",
+            &params,
+        )
+        .1;
+        if n == 3 {
+            assert_eq!(result.unwrap_err().code, "LimitExceeded");
+        } else {
+            let reply = result.unwrap().unwrap();
+            assert!(reply.contains("<UserName>Alice</UserName>"));
+            assert!(reply.contains("<SecretAccessKey>"));
+        }
+    }
+    params.fields.insert("MaxItems".into(), "1".into());
+    let mut page = |params: &Params| {
+        query(
+            &mut db,
+            &Fixture(4),
+            ADMINISTRATOR,
+            "ListAccessKeys",
+            params,
+        )
+        .1
+    };
+    let first = page(&params).unwrap().unwrap();
+    assert!(!first.contains("SecretAccessKey"));
+    let marker = first
+        .split_once("<Marker>")
+        .unwrap()
+        .1
+        .split_once("</Marker>")
+        .unwrap()
+        .0;
+    params.fields.insert("Marker".into(), marker.into());
+    let last = page(&params).unwrap().unwrap();
+    assert!(last.contains("<IsTruncated>false</IsTruncated>"));
+    assert!(!last.contains("SecretAccessKey"));
+    params.fields.insert("UserName".into(), "Bob".into());
+    assert_eq!(page(&params).unwrap_err().code, "ValidationError");
+    let columns: String = db
+        .query_row(
+            "SELECT group_concat(name) FROM pragma_table_info('aws_iam_access_keys')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(columns, "key_id,user_name,status,created");
+}

@@ -4,6 +4,7 @@ use alloc::{string::String, vec, vec::Vec};
 pub mod http;
 pub mod profiles;
 mod trust;
+pub mod users;
 pub use trust::Trust;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub fn fields(action: &str) -> Option<&'static [&'static str]> {
         "GetRolePolicy" | "DeleteRolePolicy" => &["RoleName", "PolicyName"],
         "ListRolePolicies" => &["RoleName", "Marker", "MaxItems"],
         "UpdateAssumeRolePolicy" => &["RoleName", "PolicyDocument"],
-        _ => return profiles::fields(action),
+        _ => return profiles::fields(action).or_else(|| users::fields(action)),
     })
 }
 

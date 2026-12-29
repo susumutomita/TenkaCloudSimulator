@@ -61966,7 +61966,16 @@
         "tools/console/bundle-inputs.json",
         "tools/console/src/iam-access.jsx",
         "tools/console/src/iam-client.js",
-        "tools/console/src/iam.jsx"
+        "tools/console/src/iam.jsx",
+        "rust/crates/aws/src/roles/users.rs",
+        "rust/crates/rules/src/roles/users.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs",
+        "rust/crates/aws/src/parameters/audit.rs",
+        "rust/crates/aws/src/roles/xml.rs"
       ],
       "mutants": [
         {
@@ -65176,7 +65185,15 @@
         "rust/crates/aws/src/parameters/audit.rs",
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/roles/users.rs",
+        "rust/crates/rules/src/roles/users.rs",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/rules/src/roles.rs",
+        "rust/crates/rules/src/roles/http.rs",
+        "rust/crates/aws/src/roles/http.rs",
+        "rust/crates/aws/src/roles/xml.rs"
       ],
       "mutants": [
         {

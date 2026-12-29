@@ -18,9 +18,9 @@ use tenka_sim_rules::{
 };
 use wire::{Input, Output, Parameter};
 
-mod audit;
+pub(crate) mod audit;
 mod secure;
-mod wire;
+pub(crate) mod wire;
 pub use secure::check_key;
 
 pub enum Principal<'a> {
