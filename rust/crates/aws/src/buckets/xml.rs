@@ -105,13 +105,8 @@ fn first_element(mut input: &str) -> Option<String> {
             input = tail;
             continue;
         }
-        if rest.starts_with("!DOCTYPE") {
-            // No entity resolver. An ignored directive cannot declare entities.
-            let (decl, tail) = rest.split_once('>')?;
-            if decl.contains(['[', '<']) {
-                return None;
-            }
-            input = tail;
+        if let Some(directive) = rest.strip_prefix('!') {
+            input = after_directive(directive)?;
             continue;
         }
         if let Some(close) = rest.strip_prefix('/') {
@@ -163,6 +158,31 @@ fn first_element(mut input: &str) -> Option<String> {
             out.push_str("</input>");
             return Some(out);
         }
+    }
+    None
+}
+
+// encoding/xml consumes directives but does not register entities. Discard
+// the entire declaration, including its internal subset, before tree parsing.
+// The input is capped at 4096 bytes and no external identifiers are resolved.
+fn after_directive(mut tail: &str) -> Option<&str> {
+    let mut depth = 0;
+    while let Some(first) = tail.as_bytes().first().copied() {
+        if let Some(comment) = tail.strip_prefix("<!--") {
+            tail = comment.split_once("-->")?.1;
+            continue;
+        }
+        match first {
+            b'<' => depth += 1,
+            b'>' if depth == 0 => return Some(&tail[1..]),
+            b'>' => depth -= 1,
+            b'\'' | b'"' => {
+                tail = tail[1..].split_once(char::from(first))?.1;
+                continue;
+            }
+            _ => {}
+        }
+        tail = &tail[tail.chars().next()?.len_utf8()..];
     }
     None
 }

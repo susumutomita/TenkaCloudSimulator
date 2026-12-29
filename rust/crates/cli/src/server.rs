@@ -17,13 +17,55 @@ use tenka_simulator::{NativeHost, Simulator, keys::operator_token, schema};
 use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
+// net/http rejects a malformed path before the handler can observe it.
+// Hyper permits literal '%' bytes. Leave query validation to each protocol.
+fn malformed_path(uri: &hyper::Uri) -> bool {
+    uri.path().split('%').skip(1).any(|suffix| {
+        !suffix
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+    })
+}
+
 async fn dispatch(
+    tls: bool,
     peer: std::net::SocketAddr,
     sim: Arc<Simulator<NativeHost>>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+    if malformed_path(req.uri()) {
+        return Ok(Response::builder()
+            .status(hyper::StatusCode::BAD_REQUEST)
+            .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .header(hyper::header::CONNECTION, "close")
+            .body(Full::new(Bytes::from_static(b"400 Bad Request")))
+            .expect("constant HTTP error response"));
+    }
     let (mut parts, mut body) = req.into_parts();
     parts.extensions.insert(peer);
+    // Derive the origin from the accepted socket. Do not rely on a
+    // forwarded header or the scheme of an absolute-form request target.
+    if tls || parts.uri.scheme().is_some() {
+        let mut uri = parts.uri.into_parts();
+        uri.authority = parts
+            .headers
+            .get(hyper::header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+            .or(uri.authority);
+        uri.scheme = Some(if tls {
+            hyper::http::uri::Scheme::HTTPS
+        } else {
+            hyper::http::uri::Scheme::HTTP
+        });
+        let Ok(target) = hyper::Uri::from_parts(uri) else {
+            let mut reply = Response::default();
+            *reply.status_mut() = hyper::StatusCode::BAD_REQUEST;
+            return Ok(reply);
+        };
+        parts.uri = target;
+    }
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
@@ -54,7 +96,17 @@ async fn dispatch(
             .get("x-amz-target")
             .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
         {
-            (48 << 10) + 1
+            if parts
+                .headers
+                .get("x-amz-target")
+                .and_then(|v| v.to_str().ok())
+                .and_then(tenka_sim_rules::documents::Operation::from_target)
+                .is_some()
+            {
+                tenka_sim_rules::documents::REQUEST_LIMIT + 1
+            } else {
+                (48 << 10) + 1
+            }
         } else {
             4097
         }
@@ -198,7 +250,20 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_ssm_key(key))
         .map_err(anyhow::Error::msg)?,
     );
+    // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
+    let profile = opts
+        .get("aws-sdk-dir")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| {
+            crate::profile::Profile::create(
+                Path::new(dir),
+                addr,
+                token.as_deref().unwrap_or_default(),
+            )
+        })
+        .transpose()?;
+    let scheme = if profile.is_some() { "https" } else { "http" };
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -217,7 +282,7 @@ pub async fn run(opts: Options) -> Result<()> {
         }
         writeln!(
             out,
-            "TenkaCloud Simulator · independent local simulation\nConsole http://{addr}/_simulator/console/\nAWS simulation endpoint http://{addr}"
+            "TenkaCloud Simulator · independent local simulation\nConsole {scheme}://{addr}/_simulator/console/\nAWS simulation endpoint {scheme}://{addr}"
         )?;
     }
     let mut workers = JoinSet::new();
@@ -230,11 +295,14 @@ pub async fn run(opts: Options) -> Result<()> {
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=socket?;
                 let sim=sim.clone();
+                let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
+                    let secure=tls.is_some();
+                    let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
-                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(peer,sim.clone(),req))).with_upgrades();
+                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(secure,peer,sim.clone(),req))).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
                         _=&mut connection=>{}
@@ -251,6 +319,9 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    if let Some(profile) = profile {
+        profile.close()?;
+    }
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
 }
@@ -323,5 +394,26 @@ fn tcp_service_names_and_bounds() {
     }
     for port in ["65536", "-1", "unknown-simulator-service"] {
         assert!(tcp_port(port).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::malformed_path;
+
+    #[test]
+    fn path_escapes_are_checked_before_decoding_and_independently_of_query() {
+        for target in ["/a/%", "/a/%0", "/a/%GG", "/a/%1%20", "/a/%20%0g?q=ok"] {
+            assert!(malformed_path(&target.parse().unwrap()), "{target}");
+        }
+        for target in [
+            "/a/%25ZZ",
+            "/a/%23%3f",
+            "/a/%fF",
+            "/a?query=%zz",
+            "/a/%2F?q=%",
+        ] {
+            assert!(!malformed_path(&target.parse().unwrap()), "{target}");
+        }
     }
 }
