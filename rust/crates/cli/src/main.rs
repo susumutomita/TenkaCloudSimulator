@@ -1,0 +1,29 @@
+use std::process::ExitCode;
+use tenkacloud_simulator::{Invocation, parse};
+
+#[expect(
+    clippy::disallowed_macros,
+    reason = "Only the standalone executable writes CLI diagnostics"
+)]
+fn main() -> ExitCode {
+    let Ok(args) = std::env::args_os()
+        .skip(1)
+        .map(|s| s.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        eprintln!("invalid UTF-8 in simulator arguments");
+        return ExitCode::FAILURE;
+    };
+    match parse(&args) {
+        Ok(Invocation::Help(text)) => {
+            print!("{text}");
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            print!("{}", error.stdout);
+            eprintln!("{}", error.message);
+        }
+        Ok(Invocation::Run(_)) => eprintln!("Simulator startup is not implemented in this build"),
+    }
+    ExitCode::FAILURE
+}
