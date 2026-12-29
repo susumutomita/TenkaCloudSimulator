@@ -19,7 +19,7 @@ pub(super) fn text(body: &mut String, text: &str) {
 
 // strconv.FormatFloat(v, 'g', -1, 64). Use shortest precision but round
 // halfway values to even, as in the CloudWatch XML projection.
-fn float(v: f64) -> String {
+pub(crate) fn float(v: f64) -> String {
     let shortest = format!("{v:e}");
     let Some((digits, exponent)) = shortest.split_once('e') else {
         return v.to_string();

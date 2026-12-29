@@ -22955,3 +22955,44 @@ for _scope in (
             'rust/crates/aws-catalog/src/xml/scalar.rs',
             'rust/crates/aws-catalog/src/xml/tests.rs',
         })
+
+# Catalog validation, persistence conversion and output projection
+for _scope in (
+    'AppConfigDeployments',
+    'CatalogResourceLifecycle',
+    'CodeArtifactPackages',
+    'ControlTowerEnabledControls',
+    'GlacierArchiveJobs',
+    'SavingsPlanPurchase',
+    'SecurityIRCases',
+    'TNBPackageOnboarding',
+    'TrustedAdvisorAuthoredState',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/build.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/raw.rs',
+            'rust/crates/aws-catalog/src/raw/encode.rs',
+            'rust/crates/aws-catalog/src/response.rs',
+            'rust/crates/aws-catalog/src/response/render.rs',
+            'rust/crates/aws-catalog/src/response/tests.rs',
+            'rust/crates/aws-catalog/src/rest.rs',
+            'rust/crates/aws-catalog/src/rest/date.rs',
+            'rust/crates/aws-catalog/src/value.rs',
+            'rust/crates/aws-catalog/src/value/pattern.rs',
+            'rust/crates/aws-catalog/src/value/project.rs',
+            'rust/crates/aws-catalog/src/value/project/scalar.rs',
+            'rust/crates/aws-catalog/src/value/project/tests.rs',
+            'rust/crates/aws-catalog/src/value/scalar.rs',
+            'rust/crates/aws-catalog/src/value/scalar/date.rs',
+            'rust/crates/aws-catalog/src/value/scalar/number.rs',
+            'rust/crates/aws-catalog/src/value/scalar/tests.rs',
+            'rust/crates/aws-catalog/src/value/stamp.rs',
+            'rust/crates/aws-catalog/src/value/tests.rs',
+            'rust/crates/aws-catalog/src/xml.rs',
+            'rust/crates/aws-catalog/src/xml/scalar.rs',
+            'rust/generated/catalog-expanded.jsonl',
+            'tools/catalogspec/expanded/main.go',
+        })

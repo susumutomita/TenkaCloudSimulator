@@ -15,8 +15,10 @@ pub const SECTORS: &[&str] = &[
 pub mod model;
 pub mod query;
 pub mod raw;
+pub mod response;
 pub mod rest;
 mod spec;
+pub mod value;
 pub mod xml;
 use anyhow::{Context, Result};
 pub use spec::{Definition, OperationKind, Route, Service};

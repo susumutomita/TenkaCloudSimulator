@@ -214,6 +214,7 @@ fn payload_whitespace_and_absent_input() {
 fn legacy_and_fractional_http_dates() {
     let (m, _) = fixture();
     for (source, expected) in [
+        ("Sun, 06 Nov 1994 8:49:37 GMT", "1994-11-06T08:49:37Z"),
         (
             "Tue, 06 Nov 1994 08:49:37.0012000009 GMT",
             "1994-11-06T08:49:37.0012Z",

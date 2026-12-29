@@ -15,6 +15,24 @@ use std::{
 )]
 fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let expanded = root.join("../../generated/catalog-expanded.jsonl");
+    println!("cargo:rerun-if-changed={}", expanded.display());
+    let mut entries = String::from("&[\n");
+    for line in fs::read_to_string(expanded).unwrap().lines() {
+        let (pattern, translation, owners): (String, String, Vec<String>) =
+            serde_json::from_str(line).unwrap();
+        let mut cfg = String::from("feature=\"all-services\"");
+        for service in owners {
+            write!(cfg, ",feature=\"service-{service}\"").unwrap();
+        }
+        writeln!(entries, "#[cfg(any({cfg}))] ({pattern:?},{translation:?}),").unwrap();
+    }
+    entries.push_str("]\n");
+    fs::write(
+        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("patterns.rs"),
+        entries,
+    )
+    .unwrap();
     let specs = root.join("../../generated/catalog");
     let models = root.join("../../../internal/aws/catalog/models");
     let hooks = root.join("../../generated/catalog-functions.jsonl");
