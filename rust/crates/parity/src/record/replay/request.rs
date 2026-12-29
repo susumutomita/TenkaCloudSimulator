@@ -174,6 +174,28 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
                 .unwrap_or(""),
         ) {
             ("GET", false, "" | "max-buckets") if path == "/" => "ListBuckets",
+            ("GET", false, "location") => "GetBucketLocation",
+            ("HEAD", false, "") => "HeadBucket",
+            ("GET", false, "versioning") => "GetBucketVersioning",
+            ("GET", false, "default-storage-class") => "GetBucketDefaultStorageClass",
+            ("PUT", false, "default-storage-class") => "PutBucketDefaultStorageClass",
+            ("GET", false, "tagging") => "GetBucketTagging",
+            ("PUT", false, "tagging") => "PutBucketTagging",
+            ("DELETE", false, "tagging") => "DeleteBucketTagging",
+            ("GET", false, "publicAccessBlock") => "GetPublicAccessBlock",
+            ("DELETE", false, "publicAccessBlock") => "DeletePublicAccessBlock",
+            ("GET", false, "uploads") => "ListMultipartUploads",
+            ("GET", false, "" | "encoding-type") => "ListObjects",
+            ("GET", false, "list-type") => "ListObjectsV2",
+            ("POST", false, "delete") => "DeleteObjects",
+            ("POST", true, "uploads") => "CreateMultipartUpload",
+            ("POST", true, "uploadId") => "CompleteMultipartUpload",
+            ("DELETE", true, "uploadId") => "AbortMultipartUpload",
+            ("GET", true, "uploadId") => "ListParts",
+            ("PUT", true, "uploadId" | "partNumber") => "UploadPart",
+            ("PUT", true, "") if header(e, "x-amz-copy-source")?.is_some_and(|v| !v.is_empty()) => {
+                "CopyObject"
+            }
             ("PUT", false, "publicAccessBlock") => "PutPublicAccessBlock",
             ("GET", false, "versions") => "ListObjectVersions",
             ("PUT", false, "versioning") => "PutBucketVersioning",

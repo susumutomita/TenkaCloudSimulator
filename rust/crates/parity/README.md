@@ -256,6 +256,28 @@ REST JSON のモデルから、必須引数のない List 操作を選び、管�
 未実行の操作は 0 件のまま残る。再生用の試験がない単位はエラーになる。
 各単位を移植するときに対象の要求を追加する。
 
+#### S2-02 の S3 比較
+
+`compare --unit S2-02` は `s3_read_if_match` と `model_cases` に加え、
+`s3_lifecycle` を再生する。バケットの既定ストレージクラスを読み書きする
+2 操作には、[専用の SDK](../../../test/e2e/requirements-s3-default-storage-class.txt)
+が必要になる。標準の Python 環境は維持し、追加試験だけに専用の Python を指定する。
+
+```sh
+python3 -m venv rust/target/s3-sdk
+rust/target/s3-sdk/bin/python -m pip install -r test/e2e/requirements-s3-default-storage-class.txt
+export TENKA_S3_SDK_PYTHON="$PWD/rust/target/s3-sdk/bin/python"
+"$tool" compare --unit S2-02 --left "$go_binary" --right "$rust_binary"
+```
+
+初回にバケット設定、コピー元とコピー先、未完了のアップロードとパートを保存する。
+再起動後はそれらを SDK で読み、結合と中止、一括削除を行う。発行された
+`UploadId` は 32 桁の小文字の 16 進数で一対一に対応付け、後続要求、XML、
+SQLite の参照も照合する。開始時刻は小数部 9 桁の UTC 表記を検査し、既存の時刻の
+比較規則に加えて SQLite と XML の間で同じ対応が続くことを確かめる。
+既存の比較と同様、件数に含めるのは右側単独の再生結果だけで、両方向の引き継ぎも
+それぞれ一致する必要がある。
+
 `tools/awsmodels/versions.json` の newer に載るサービスは別のモデルが必要になる。
 既存の Python SDK は標準の版を保ち、指定版からモデルだけを読み込む。
 
