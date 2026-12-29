@@ -2,29 +2,18 @@
 //! Keep all project bindings independent of the current request identity.
 use rusqlite::{OptionalExtension, Transaction};
 use tenka_sim_core::schema::Result;
-
-const ENVIRONMENT: &str = "local";
-const PROJECT: &str = "tenkacloud-local";
-const NUMBER: &str = "100000000001";
-const OWNER: &str = "simulator-admin";
+use tenka_sim_rules::gcp::{
+    self as rules, Binding, ENVIRONMENT, NUMBER, OWNER, PROJECT, Service, Usage,
+};
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     storage(tx)?;
     tx.execute("INSERT OR IGNORE INTO gcp_catalog_sequence VALUES(1,1)", [])?;
     dns(tx, host)?;
-    for (table, mismatch) in [
-        (
-            "gcp_trace_projects",
-            "Cloud Trace stored project owner differs from configuration",
-        ),
-        (
-            "gcp_profiler_projects",
-            "Cloud Profiler stored project owner differs from configuration",
-        ),
-        (
-            "gcp_error_projects",
-            "Error Reporting stored project owner does not match configuration",
-        ),
+    for (table, service) in [
+        ("gcp_trace_projects", Service::Trace),
+        ("gcp_profiler_projects", Service::Profiler),
+        ("gcp_error_projects", Service::ErrorReporting),
     ] {
         tx.execute(
             &format!(
@@ -37,9 +26,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()>
             [PROJECT],
             |r| r.get(0),
         )?;
-        if saved != OWNER {
-            return Err(mismatch.into());
-        }
+        rules::owner(service, &saved)?;
     }
     tx.execute(
         "INSERT OR IGNORE INTO gcp_appengine_sequence VALUES(1,1)",
@@ -69,59 +56,50 @@ fn storage(tx: &Transaction<'_>) -> Result<()> {
         [ENVIRONMENT, PROJECT],
         |r| r.get(0),
     )?;
-    if number != NUMBER {
-        return Err("persisted synthetic project binding differs from configuration".into());
-    }
-    if tx.query_row(
+    rules::project(&number)?;
+    rules::bucket_owners(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_storage_buckets WHERE environment=? AND project IS NOT ?)",
         [ENVIRONMENT, PROJECT],
         |r| r.get::<_, bool>(0),
-    )? {
-        return Err("persisted bucket owner is not a configured synthetic project".into());
-    }
-    if tx.query_row(
+    )?)?;
+    rules::parents(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_storage_objects o WHERE o.environment=? AND NOT EXISTS(
          SELECT 1 FROM gcp_storage_buckets b WHERE b.environment=o.environment AND b.name=o.bucket))",
         [ENVIRONMENT], |r| r.get::<_, bool>(0),
-    )? {
-        return Err("invalid persisted GCP Storage parent graph".into());
-    }
+    )?)?;
     tx.execute(
         "INSERT INTO gcp_storage_sequence(environment,next_generation) VALUES(?,0) ON CONFLICT(environment) DO NOTHING",
         [ENVIRONMENT],
     )?;
-    let generation: i64 = tx
-        .query_row(
+    let generation = rules::generation(
+        tx.query_row(
             "SELECT next_generation FROM gcp_storage_sequence WHERE environment=?",
             [ENVIRONMENT],
             |r| r.get(0),
         )
-        .map_err(|_| "invalid persisted generation sequence")?;
-    if generation < 0 {
-        return Err("invalid persisted generation sequence".into());
-    }
+        .ok(),
+    )?;
     let buckets: i64 = tx.query_row(
         "SELECT count(*) FROM gcp_storage_buckets WHERE environment=?",
         [ENVIRONMENT],
         |r| r.get(0),
     )?;
-    // DefaultLimits counts UTF-8 metadata bytes toward total storage, while
-    // the per-object limit applies only to its payload.
-    let (objects, bytes, largest, max_generation): (i64, i64, i64, i64) = tx.query_row(
+    let usage = tx.query_row(
         "SELECT count(*), coalesce(sum(length(data)+length(CAST(metadata AS BLOB))),0),
          coalesce(max(length(data)),0), coalesce(max(generation),0)
          FROM gcp_storage_objects WHERE environment=?",
         [ENVIRONMENT],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| {
+            Ok(Usage {
+                buckets,
+                objects: r.get(0)?,
+                bytes: r.get(1)?,
+                largest: r.get(2)?,
+                max_generation: r.get(3)?,
+            })
+        },
     )?;
-    if buckets > 100
-        || objects > 10_000
-        || bytes > 64 << 20
-        || largest > 1 << 20
-        || max_generation > generation
-    {
-        return Err("persisted GCP Storage state exceeds configured budgets or sequence".into());
-    }
+    rules::storage_budget(&usage, generation)?;
 
     // The configured set has exactly one project. Removing any other saved
     // binding in this environment is also an unsupported owner migration.
@@ -130,22 +108,15 @@ fn storage(tx: &Transaction<'_>) -> Result<()> {
     let mut rows = statement.query([ENVIRONMENT])?;
     let mut bound = false;
     while let Some(row) = rows.next()? {
-        if row.get::<_, String>(0)? != PROJECT || row.get::<_, String>(1)? != OWNER {
-            return Err("immutable synthetic project owner cannot be removed or changed".into());
-        }
+        rules::storage_owner(row.get_ref(0)?.as_str()?, row.get_ref(1)?.as_str()?)?;
         bound = true;
     }
-    if !bound {
-        if buckets != 0 {
-            return Err(
-                "refusing adoption of preexisting unbound synthetic project buckets".into(),
-            );
-        }
-        if tx.execute(
+    if rules::storage_binding(bound, buckets)? == Binding::Create {
+        let changed = tx.execute(
             "INSERT INTO gcp_storage_project_owners(environment,project,subject) VALUES(?,?,?)",
             [ENVIRONMENT, PROJECT, OWNER],
-        )? != 1
-        {
+        )?;
+        if changed != 1 {
             return Err("Storage mutation did not affect exactly one row".into());
         }
     }
@@ -156,7 +127,7 @@ fn dns(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     if !tx.query_row("SELECT EXISTS(SELECT 1 FROM gcp_dns_authority)", [], |r| {
         r.get::<_, bool>(0)
     })? {
-        let mut key = [0u8; 32];
+        let mut key = [0u8; rules::DNS_KEY_BYTES];
         host.random(&mut key)?;
         tx.execute("INSERT INTO gcp_dns_authority(key) VALUES(?)", [&key])?;
     }
@@ -167,15 +138,9 @@ fn dns(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
             |r| r.get(0),
         )
         .optional()?;
-    if let Some(owner) = owner {
-        if owner != OWNER {
-            return Err("Cloud DNS project owner migration is unsupported".into());
-        }
-    } else {
+    if rules::dns_binding(owner.as_deref())? == Binding::Create {
         let count: i64 = tx.query_row("SELECT count(*) FROM gcp_dns_projects", [], |r| r.get(0))?;
-        if count >= 64 {
-            return Err("The finite local Cloud DNS storage budget is exhausted.".into());
-        }
+        rules::dns_capacity(count)?;
         if tx.execute(
             "INSERT INTO gcp_dns_projects(project,owner) VALUES(?,?)",
             [PROJECT, OWNER],
@@ -189,8 +154,6 @@ fn dns(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
         [],
         |r| r.get(0),
     )?;
-    if size != 32 {
-        return Err("invalid persisted Cloud DNS token authority".into());
-    }
+    rules::dns_authority(size)?;
     Ok(())
 }
