@@ -76,7 +76,7 @@ pub fn empty(occupied: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-pub const MAX_QUERY_FIELDS: usize = 10_000;
+pub use crate::aws::MAX_QUERY_FIELDS;
 
 fn multipart(name: &str) -> bool {
     matches!(
