@@ -1,4 +1,10 @@
-use super::{Host, access::Access, handle_public, schema};
+use super::{
+    Host,
+    access::Access,
+    handle_public,
+    registry::{PREFIX, Registry},
+    schema,
+};
 use http::{
     Request, Response, StatusCode,
     header::{self, HeaderValue},
@@ -7,9 +13,12 @@ use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Rejection};
 
 type Reply = Response<Vec<u8>>;
+type Provider = Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>;
 pub struct Simulator<H> {
+    providers: Registry<Provider>,
     host: H,
-    access: Access,
+    access: Option<Access>,
+    remote: bool,
     persistent: bool,
     _state: Mutex<schema::Database>,
 }
@@ -24,7 +33,7 @@ fn error(status: StatusCode, message: &str) -> Reply {
     reply
 }
 
-fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)> {
+fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode, &'static str)> {
     let h = request.headers();
     let host = h
         .get(header::HOST)
@@ -42,6 +51,7 @@ fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)
     let scheme = request.uri().scheme_str().unwrap_or("http");
     let path = request.uri().path();
     access::admit(&Admission {
+        remote,
         hostname: name,
         userinfo: host.contains('@'),
         same_origin: h.get(header::ORIGIN).is_none_or(|o| {
@@ -66,17 +76,59 @@ fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)
 impl<H: Host> Simulator<H> {
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
+            providers: Registry::new("aws"),
             host,
-            access: Access::new(operator)?,
+            access: Some(Access::new(operator)?),
+            remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             _state: Mutex::new(state),
         })
     }
+    #[cfg(not(target_family = "wasm"))]
+    pub fn with_remote_host(mut self, enabled: bool) -> Result<Self, &'static str> {
+        if enabled && self.access.is_none() {
+            return Err("--unsafe-no-auth cannot be combined with --allow-remote");
+        }
+        self.remote = enabled;
+        Ok(self)
+    }
+
+    /// Development only. The caller must pass the actual bound socket address.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn development(
+        host: H,
+        bound: std::net::SocketAddr,
+        state: schema::Database,
+    ) -> Result<Self, &'static str> {
+        if !bound.ip().to_canonical().is_loopback() {
+            return Err("development mode requires numeric loopback");
+        }
+        Ok(Self {
+            providers: Registry::new("aws"),
+            host,
+            access: None,
+            remote: false,
+            persistent: state.path().is_some_and(|path| !path.is_empty()),
+            _state: Mutex::new(state),
+        })
+    }
+
+    /// Register the owning provider before sharing the instance with workers.
+    /// Requests arrive after authentication with the resolved principal.
+    pub fn register_provider(
+        &mut self,
+        name: &str,
+        handler: impl Fn(Request<Vec<u8>>) -> Reply + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.providers.register(name, Box::new(handler))
+    }
+
     pub fn handle(&self, request: Request<Vec<u8>>) -> Reply {
-        let auth_header = matches!(
-            request.uri().path(),
-            "/_simulator/login" | "/_simulator/v1/capabilities"
-        );
+        let auth_header = self.access.is_some()
+            && matches!(
+                request.uri().path(),
+                "/_simulator/login" | "/_simulator/v1/capabilities"
+            );
         #[cfg(not(target_family = "wasm"))]
         let mut reply =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.route(request)))
@@ -110,18 +162,36 @@ impl<H: Host> Simulator<H> {
         reply
     }
     fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
-        if let Err((status, msg)) = validate(&request) {
+        if let Err((status, msg)) = validate(&request, self.remote) {
             return error(status, msg);
         }
         let path = request.uri().path();
-        let login = request.method() == "GET" && path == "/_simulator/login";
+        let login =
+            self.access.is_some() && request.method() == "GET" && path == "/_simulator/login";
         let asset = request.method() == "GET"
             && path.starts_with("/_simulator/console/")
             && (path.ends_with(".js") || path.ends_with(".css"));
         #[cfg(all(feature = "console", not(target_family = "wasm")))]
         let asset = asset || tenka_sim_web::landing::is_public(path);
         if !login && !asset {
-            match self.access.handle(&self.host, &request) {
+            let actor = match &self.access {
+                Some(access) => access.handle(&self.host, &request),
+                None => {
+                    let admin = tenka_sim_rules::policy::ADMINISTRATOR;
+                    let requested = request
+                        .headers()
+                        .get("x-simulator-principal")
+                        .map(|v| v.as_bytes())
+                        .unwrap_or_default();
+                    Ok(super::Principal {
+                        authenticated: admin.into(),
+                        selected: access::select(admin, requested, false)
+                            .expect("operator selection"),
+                        console_scope: None,
+                    })
+                }
+            };
+            match actor {
                 Ok(principal) => {
                     #[cfg(all(
                         feature = "azure",
@@ -166,7 +236,7 @@ impl<H: Host> Simulator<H> {
                             "principal": selected,
                             "identitySelection": principal.is_operator(),
                             "persistence": if self.persistent { "file" } else { "memory" },
-                            "providers": [],
+                            "providers": self.providers.names(),
                             "services": {},
                             "cloudStorage": {}
                         });
@@ -216,11 +286,28 @@ impl<H: Host> Simulator<H> {
                 }
             }
         }
+        let path = request.uri().path();
+        if path.starts_with(PREFIX)
+            || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
+        {
+            return Self::service_headers(match self.providers.route(request) {
+                Ok((handler, request)) => handler(request),
+                Err(missing) => missing.response(),
+            });
+        }
+        // Unmatched management routes use the same 404 as the Go HTTP mux.
+        // Paths owned by the provider registry keep their protocol response.
+        if path.starts_with("/_simulator/") && path != "/_simulator/health" {
+            return Self::service_headers(error(StatusCode::NOT_FOUND, "404 page not found"));
+        }
         Self::service_headers(handle_public(&request))
     }
 
     fn service_headers(mut reply: Reply) -> Reply {
         let headers = reply.headers_mut();
+        headers
+            .entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("no-store"));
         headers.insert("x-tenkacloud-simulator", HeaderValue::from_static("true"));
         headers.insert(
             header::REFERRER_POLICY,
@@ -228,5 +315,87 @@ impl<H: Host> Simulator<H> {
         );
         headers.insert(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; sandbox allow-scripts allow-same-origin allow-downloads allow-forms"));
         reply
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+    use crate::NativeHost;
+
+    #[test]
+    fn local_development_has_no_login_and_cannot_be_exposed() {
+        let create = |address: &str| {
+            let host = NativeHost::default();
+            let db = schema::memory(&Default::default(), &host).unwrap();
+            Simulator::development(host, address.parse().unwrap(), db)
+        };
+        assert!(create("0.0.0.0:9000").is_err());
+        let sim = create("127.0.0.1:9000").unwrap();
+        let get = |path: &str| {
+            sim.handle(
+                Request::get(path)
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .body(vec![])
+                    .unwrap(),
+            )
+        };
+        assert_eq!(get("/_simulator/health").status(), StatusCode::OK);
+        let login = get("/_simulator/login");
+        assert_eq!(login.status(), StatusCode::NOT_FOUND);
+        assert!(!login.headers().contains_key("x-simulator-authentication"));
+        assert!(sim.with_remote_host(true).is_err());
+    }
+
+    #[test]
+    fn only_authenticated_requests_reach_providers() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let mut sim = Simulator::new(host, &token, db).unwrap();
+        sim.register_provider("example", |req| {
+            let actor = req
+                .extensions()
+                .get::<std::sync::Arc<super::super::Principal>>()
+                .unwrap();
+            assert!(actor.is_operator());
+            Response::new(req.uri().to_string().into_bytes())
+        })
+        .unwrap();
+        let request = |key: &str| {
+            sim.handle(
+                Request::get("/_simulator/providers/example/a%2Fb?q=1")
+                    .header(header::HOST, "localhost")
+                    .header("x-simulator-token", key)
+                    .body(vec![])
+                    .unwrap(),
+            )
+        };
+        assert_eq!(request("").status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(request(&token).body(), b"/a%2Fb?q=1");
+    }
+
+    #[test]
+    fn remote_mode_still_requires_authentication() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = Simulator::new(host, &token, db)
+            .unwrap()
+            .with_remote_host(true)
+            .unwrap();
+        let get = |host: &str, key: &str| {
+            sim.handle(
+                Request::get("/_simulator/health")
+                    .header(header::HOST, host)
+                    .header("x-simulator-token", key)
+                    .body(vec![])
+                    .unwrap(),
+            )
+            .status()
+        };
+        assert_eq!(get("192.0.2.1", ""), StatusCode::UNAUTHORIZED);
+        assert_eq!(get("192.0.2.1", &token), StatusCode::OK);
+        assert_eq!(get("example.com", &token), StatusCode::FORBIDDEN);
     }
 }

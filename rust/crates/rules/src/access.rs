@@ -63,6 +63,7 @@ pub enum Rejection {
 }
 
 pub struct Admission<'a> {
+    pub remote: bool,
     pub hostname: &'a str,
     pub userinfo: bool,
     pub same_origin: bool,
@@ -80,7 +81,7 @@ pub fn admit(r: &Admission<'_>) -> Result<(), Rejection> {
             && !r
                 .hostname
                 .parse::<core::net::IpAddr>()
-                .is_ok_and(|ip| ip.to_canonical().is_loopback()))
+                .is_ok_and(|ip| r.remote || ip.to_canonical().is_loopback()))
     {
         return Err(Rejection::Host);
     }
@@ -123,6 +124,7 @@ mod tests {
     #[test]
     fn admission_rejects_in_order_before_navigation_exception() {
         let mut r = Admission {
+            remote: false,
             hostname: "example.com",
             userinfo: false,
             same_origin: false,
@@ -133,6 +135,12 @@ mod tests {
             document_navigation: true,
             cross_site: true,
         };
+        assert_eq!(admit(&r), Err(Rejection::Host));
+        r.remote = true;
+        assert_eq!(admit(&r), Err(Rejection::Host));
+        r.hostname = "192.0.2.1";
+        assert_eq!(admit(&r), Err(Rejection::Origin));
+        r.remote = false;
         assert_eq!(admit(&r), Err(Rejection::Host));
         r.hostname = "::1";
         assert_eq!(admit(&r), Err(Rejection::Origin));

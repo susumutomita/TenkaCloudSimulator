@@ -1,12 +1,7 @@
 use tenka_sim_core::schema::Result;
+use tenka_sim_rules::scope;
 pub fn bind(tx: &rusqlite::Transaction<'_>, owner: &str) -> Result<()> {
-    if !(1..=64).contains(&owner.len())
-        || !owner
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    {
-        return Err("ROSA requires a database and a valid local owner".into());
-    }
+    scope::rosa(owner)?;
     tx.execute(
         "INSERT INTO rosa_scope VALUES(1,?) ON CONFLICT DO NOTHING",
         [owner],
@@ -15,8 +10,6 @@ pub fn bind(tx: &rusqlite::Transaction<'_>, owner: &str) -> Result<()> {
         tx.query_row("SELECT owner FROM rosa_scope WHERE singleton=1", [], |r| {
             r.get(0)
         })?;
-    if saved != owner {
-        return Err("this database is bound to a different ROSA owner".into());
-    }
+    scope::rosa_binding(&saved, owner)?;
     Ok(())
 }

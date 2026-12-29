@@ -17573,3 +17573,48 @@ for _model in (
         'rust/crates/web/src/lib.rs',
         'rust/crates/web/src/reference.rs',
     })
+
+# Rule and provider routing boundaries.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/sakura/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/scope.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/partners/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/scope.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/cli/src/startup.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/startup.rs',
+            'rust/crates/rules/src/scope.rs',
+            'rust/crates/cli/src/startup/validation.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/aws/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/aws.rs',
+            'rust/crates/rules/src/aws/repost.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/aws/src/iam.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/aws/iam.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/gcp/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/gcp.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/azure/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/azure.rs',
+        })
+if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
+        'rust/crates/simulator/src/registry.rs',
+        'rust/crates/rules/src/registry.rs',
+    })

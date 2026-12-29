@@ -105,36 +105,56 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
-    let address = opts
-        .get("listen")
-        .unwrap()
-        .parse::<std::net::SocketAddr>()?;
+    let address = opts.get("listen").unwrap();
+    let remote = opts.get("allow-remote") == Some("true");
+    let development = opts.get("unsafe-no-auth") == Some("true");
+    let numeric = address.parse::<std::net::SocketAddr>();
     ensure!(
-        address.ip().to_canonical().is_loopback(),
+        remote
+            || numeric
+                .as_ref()
+                .is_ok_and(|addr| addr.ip().to_canonical().is_loopback()),
         "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
     );
-    let listener = TcpListener::bind(address).await?;
+    let listener = match numeric {
+        Ok(addr) => TcpListener::bind(addr).await?,
+        Err(_) => TcpListener::bind(address).await?,
+    };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let path = opts.get("token-file").unwrap();
-    let token = operator_token(Path::new(path), &host)?;
-    let sim = Arc::new(Simulator::new(host, &token, state).map_err(anyhow::Error::msg)?);
+    let token = if development {
+        None
+    } else {
+        Some(operator_token(Path::new(path), &host)?)
+    };
+    let sim = Arc::new(
+        match &token {
+            Some(value) => {
+                Simulator::new(host, value, state).and_then(|sim| sim.with_remote_host(remote))
+            }
+            None => Simulator::development(host, addr, state),
+        }
+        .map_err(anyhow::Error::msg)?,
+    );
     let stop = shutdown()?;
     {
         let mut out = std::io::stdout().lock();
-        writeln!(
-            out,
-            "Operator token file: {path} (never share with participants)"
-        )?;
-        if opts.get("show-token") == Some("true")
-            && std::env::var_os("CI").is_none()
-            && out.is_terminal()
-        {
-            writeln!(out, "Operator access token: {token}")?;
-        } else {
-            writeln!(out, "Sign in using the operator token saved in that file.")?;
+        if let Some(token) = token {
+            writeln!(
+                out,
+                "Operator token file: {path} (never share with participants)"
+            )?;
+            if opts.get("show-token") == Some("true")
+                && std::env::var_os("CI").is_none()
+                && out.is_terminal()
+            {
+                writeln!(out, "Operator access token: {token}")?;
+            } else {
+                writeln!(out, "Sign in using the operator token saved in that file.")?;
+            }
         }
         writeln!(
             out,
