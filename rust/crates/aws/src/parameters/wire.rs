@@ -218,6 +218,10 @@ pub(crate) fn encode(value: &impl Serialize) -> String {
         .replace('\u{2028}', r"\u2028")
         .replace('\u{2029}', r"\u2029")
 }
+pub(crate) fn error(failure: Failure) -> Response<Vec<u8>> {
+    response(Err(failure), None, None)
+}
+
 pub(super) fn response(
     output: Result<Output>,
     decision: Option<Decision>,

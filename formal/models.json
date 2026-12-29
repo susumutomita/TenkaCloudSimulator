@@ -659,7 +659,10 @@
         "rust/crates/rules/src/sdk.rs",
         "rust/crates/rules/src/sdk/s3.rs",
         "rust/crates/rules/src/sdk/s3/target.rs",
-        "rust/crates/simulator/src/access.rs"
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/aws/build.rs",
+        "rust/crates/aws/build/capabilities.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -9193,7 +9196,10 @@
         "rust/crates/aws/src/parameters/audit.rs",
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/sdk/sessions.rs",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/ssm.rs"
       ],
       "mutants": [
         {
@@ -11358,7 +11364,10 @@
       "source_scope": [
         "internal/aws/ssm_commands.go",
         "internal/aws/ssm_commands_list.go",
-        "internal/workload/guestcommand/durable.go"
+        "internal/workload/guestcommand/durable.go",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -17742,7 +17751,8 @@
         "rust/crates/rules/src/documents.rs",
         "rust/crates/aws/src/documents/state.rs",
         "rust/crates/aws/src/documents/strict.rs",
-        "rust/crates/aws/src/documents/tests.rs"
+        "rust/crates/aws/src/documents/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -17874,7 +17884,13 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws/build.rs",
+        "rust/crates/aws/build/capabilities.rs",
+        "rust/crates/aws/src/documents.rs",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "properties": [
         "TypeOK",
@@ -18780,7 +18796,10 @@
         "internal/aws/ec2_command_backend_unix.go",
         "internal/aws/ssm_commands_native.go",
         "internal/aws/ssm_commands_native_state.go",
-        "internal/aws/ssm_commands_native_wire.go"
+        "internal/aws/ssm_commands_native_wire.go",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -19047,7 +19066,12 @@
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/sdk/s3.rs",
-        "rust/crates/rules/src/sdk/s3/target.rs"
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/aws/src/ssm/state.rs",
+        "rust/crates/aws/src/ssm/state/tests.rs",
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/rules/src/ssm/state.rs"
       ],
       "mutants": [
         {
@@ -42244,7 +42268,17 @@
         "internal/aws/ssm.go",
         "internal/aws/ssm_commands_native_state.go",
         "internal/aws/cloudformation.go",
-        "internal/aws/ssm_inventory_cloudformation.go"
+        "internal/aws/ssm_inventory_cloudformation.go",
+        "rust/crates/aws/src/documents.rs",
+        "rust/crates/aws/src/documents/strict.rs",
+        "rust/crates/aws/src/inventory.rs",
+        "rust/crates/aws/src/inventory/state.rs",
+        "rust/crates/aws/src/inventory/tests.rs",
+        "rust/crates/aws/src/inventory/wire.rs",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/inventory.rs",
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -62345,7 +62379,15 @@
         "rust/crates/aws/src/sdk/s3/tests.rs",
         "rust/crates/aws/src/sdk/s3.rs",
         "rust/crates/rules/src/sdk/s3.rs",
-        "rust/crates/rules/src/sdk/s3/target.rs"
+        "rust/crates/rules/src/sdk/s3/target.rs",
+        "rust/crates/aws/build.rs",
+        "rust/crates/aws/build/capabilities.rs",
+        "rust/crates/aws/src/inventory.rs",
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/aws/src/ssm.rs",
+        "rust/crates/rules/src/inventory.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/ssm.rs"
       ],
       "mutants": [
         {

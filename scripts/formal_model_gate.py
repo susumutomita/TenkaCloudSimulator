@@ -18428,3 +18428,83 @@ if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
+
+# Standalone SSM request routing and retained state.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMDurableCommands' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDurableCommands'].update({
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMDocumentState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentState'].update({
+        'rust/crates/aws/src/documents.rs',
+        'rust/crates/aws/src/documents/strict.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CanonicalVMComposition' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CanonicalVMComposition'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/documents.rs',
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'NativeCommandIssuer' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeCommandIssuer'].update({
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/sdk/sessions.rs',
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/aws/src/ssm/state.rs',
+        'rust/crates/aws/src/ssm/state/tests.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/rules/src/ssm/state.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMInventorySnapshots' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMInventorySnapshots'].update({
+        'rust/crates/aws/src/documents.rs',
+        'rust/crates/aws/src/documents/strict.rs',
+        'rust/crates/aws/src/inventory.rs',
+        'rust/crates/aws/src/inventory/state.rs',
+        'rust/crates/aws/src/inventory/tests.rs',
+        'rust/crates/aws/src/inventory/wire.rs',
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/inventory.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/buckets.rs',
+        'rust/crates/aws/src/inventory.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/parameters/wire.rs',
+        'rust/crates/aws/src/ssm.rs',
+        'rust/crates/rules/src/inventory.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/ssm.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })

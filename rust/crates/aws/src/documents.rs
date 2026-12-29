@@ -20,7 +20,7 @@ use tenka_sim_rules::{
 };
 
 mod state;
-mod strict;
+pub(crate) mod strict;
 
 pub fn ssm_capabilities(types: &[&str]) -> Value {
     let documents = [
@@ -42,7 +42,7 @@ pub fn ssm_capabilities(types: &[&str]) -> Value {
         "DeleteParameters",
     ];
     operations.extend(documents);
-    json!({
+    let mut caps = json!({
         "types": types, "tier": "Standard", "parameterLimit": 1000,
         "operations": operations,
         "documentManagement": {
@@ -57,7 +57,14 @@ pub fn ssm_capabilities(types: &[&str]) -> Value {
             ],
             "versionsPerDocument": rules::VERSION_LIMIT
         }
-    })
+    });
+    let runtime: serde_json::Map<String, Value> = serde_json::from_str(include_str!(concat!(
+        env!("OUT_DIR"),
+        "/ssm_standalone.json"
+    )))
+    .expect("build-validated standalone SSM features");
+    caps.as_object_mut().unwrap().extend(runtime);
+    caps
 }
 
 pub fn owns(target: &str) -> bool {

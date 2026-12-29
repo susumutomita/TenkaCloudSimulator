@@ -132,7 +132,7 @@ impl Scanner<'_> {
     }
 }
 
-fn parse(data: &[u8]) -> Parsed<Value> {
+pub(crate) fn parse(data: &[u8]) -> Parsed<Value> {
     std::str::from_utf8(data).map_err(|_| "invalid UTF-8")?;
     let normalized = normalize(data);
     let mut s = Scanner { raw: &normalized };

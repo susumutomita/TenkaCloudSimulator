@@ -25,6 +25,8 @@ use tenka_sim_core::{
 };
 use tenka_sim_rules::buckets::{self as rules, Failure, Operation};
 
+pub const OPERATIONS: &[&str] = include!(concat!(env!("OUT_DIR"), "/s3_ops.rs"));
+
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
 
