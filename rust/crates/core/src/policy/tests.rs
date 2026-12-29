@@ -257,3 +257,60 @@ fn json_replaces_invalid_unicode_without_touching_literal_escapes() {
             .contains("\u{fffd}\u{fffd}")
     );
 }
+
+#[test]
+fn null_keeps_previous_string_when_unicode_aliases_match() {
+    // U+017F folds with S but stays distinct under strings.ToLower.
+    let p = Policy::parse(
+        r#"{"Version":"2012-10-17","Verſion":null,"Statement":{"Sid":"first","ſid":null,"Effect":"Allow","Action":"*","Resource":"*"}}"#.as_bytes()
+    ).unwrap();
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE identity_policies(name TEXT PRIMARY KEY,document TEXT NOT NULL);",
+    )
+    .unwrap();
+    Identities::new(&mut db).create("test", &p).unwrap();
+    let stored: String = db
+        .query_row(
+            "SELECT document FROM identity_policies WHERE name='test'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        r#"{"Version":"2012-10-17","Statement":[{"Sid":"first","Effect":"Allow","Action":["*"],"Resource":["*"]}]}"#
+    );
+    let replaced =
+        policy(r#"{"Sid":"first","ſid":"second","Effect":"Allow","Action":"*","Resource":"*"}"#);
+    assert!(replaced.document().unwrap().contains(r#""Sid":"second""#));
+    let null_list = br#"{"Version":"2012-10-17","Statement":{"Sid":null,"Effect":"Allow","Action":null,"Resource":"*"}}"#;
+    assert_eq!(
+        Policy::parse(null_list).unwrap_err().to_string(),
+        "policy patterns must be 1–1024 bytes"
+    );
+}
+
+#[test]
+fn malformed_multiline_keys_and_quoted_unknown_names() {
+    for (doc, reason) in [
+        (
+            "{\"x\":1,\nbad}",
+            "invalid character 'b' looking for beginning of object key string",
+        ),
+        (
+            "{\"x\":1,\r\n    bad}",
+            "invalid character 'b' looking for beginning of object key string",
+        ),
+        ("{\nbad}", "invalid character 'b'"),
+        (
+            r#"{"a\u0000\u0001\u0007\b\t\n\u000b\f\r\u001f\u007f\u0080\u00a0\u2028\u200b\u0301😀\"\\":1}"#,
+            r#"json: unknown field "a\x00\x01\a\b\t\n\v\f\r\x1f\x7f\u0080\u00a0\u2028\u200b́😀\"\\""#,
+        ),
+    ] {
+        assert_eq!(
+            Policy::parse(doc.as_bytes()).unwrap_err().to_string(),
+            format!("unsupported or invalid policy: {reason}")
+        );
+    }
+}

@@ -595,11 +595,13 @@
         "rust/crates/rules/src/scope.rs",
         "rust/crates/rules/src/aws.rs",
         "rust/crates/rules/src/aws/repost.rs",
+        "rust/crates/rules/src/policy/printable.rs",
         "rust/crates/aws/src/buckets.rs",
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/state.rs",
         "rust/crates/aws/src/buckets/tests.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/buckets/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -705,7 +707,8 @@
         "rust/crates/rules/src/identity.rs",
         "rust/crates/aws/src/identity.rs",
         "rust/crates/simulator/src/identity.rs",
-        "rust/crates/rules/src/identity_api.rs"
+        "rust/crates/rules/src/identity_api.rs",
+        "rust/crates/rules/src/policy/printable.rs"
       ],
       "mutants": [
         {
@@ -7292,7 +7295,8 @@
         "rust/crates/rules/src/aws.rs",
         "rust/crates/rules/src/aws/repost.rs",
         "rust/crates/rules/src/gcp.rs",
-        "rust/crates/rules/src/azure.rs"
+        "rust/crates/rules/src/azure.rs",
+        "rust/crates/rules/src/policy/printable.rs"
       ],
       "mutants": [
         {
@@ -18239,7 +18243,8 @@
         "rust/crates/core/src/policy/tests.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/policy/printable.rs"
       ],
       "mutants": [
         {
@@ -40753,7 +40758,8 @@
         "rust/crates/core/src/policy/tests.rs",
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/evaluate.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/policy/printable.rs"
       ],
       "mutants": [
         {
