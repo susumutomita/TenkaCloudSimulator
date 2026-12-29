@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn missing_bucket_precedes_missing_object() {
-        let mut db = schema::unbound_memory(&Default::default()).unwrap();
+        let mut db = schema::unbound_memory().unwrap();
         let mut store = Store::new(&mut db, &Clock);
         assert_eq!(store.bucket("b").unwrap_err().code, "NoSuchBucket");
         assert_eq!(store.get("b", "k").unwrap_err().code, "NoSuchBucket");
