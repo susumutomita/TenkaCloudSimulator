@@ -17588,6 +17588,22 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/roles/store/managed.rs',
         'rust/crates/aws/src/roles/xml.rs',
     })
+if 'SSMDocumentState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentState'].update({
+        'rust/crates/aws/src/documents.rs',
+        'rust/crates/rules/src/documents.rs',
+        'rust/crates/aws/src/documents/state.rs',
+        'rust/crates/aws/src/documents/strict.rs',
+        'rust/crates/aws/src/documents/tests.rs',
+    })
+if 'SSMDocumentVersionPage' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentVersionPage'].update({
+        'rust/crates/aws/src/documents.rs',
+        'rust/crates/rules/src/documents.rs',
+        'rust/crates/aws/src/documents/state.rs',
+        'rust/crates/aws/src/documents/strict.rs',
+        'rust/crates/aws/src/documents/tests.rs',
+    })
 if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
         'rust/crates/aws/src/roles.rs',

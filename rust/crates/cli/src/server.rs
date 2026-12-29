@@ -54,7 +54,17 @@ async fn dispatch(
             .get("x-amz-target")
             .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
         {
-            (48 << 10) + 1
+            if parts
+                .headers
+                .get("x-amz-target")
+                .and_then(|v| v.to_str().ok())
+                .and_then(tenka_sim_rules::documents::Operation::from_target)
+                .is_some()
+            {
+                tenka_sim_rules::documents::REQUEST_LIMIT + 1
+            } else {
+                (48 << 10) + 1
+            }
         } else {
             4097
         }

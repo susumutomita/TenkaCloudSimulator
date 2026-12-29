@@ -374,10 +374,8 @@ impl<H: Host> Simulator<H> {
                             } else {
                                 &["String", "StringList"][..]
                             };
-                            capabilities["services"]["ssm"] = serde_json::json!({
-                                "types":types,"tier":"Standard","parameterLimit":1000,
-                                "operations":["PutParameter","GetParameter","GetParameters","GetParametersByPath","DescribeParameters","DeleteParameter","DeleteParameters"]
-                            });
+                            capabilities["services"]["ssm"] =
+                                tenka_sim_aws::documents::ssm_capabilities(types);
                             capabilities["provider"] = serde_json::json!("aws");
                             capabilities["service"] = serde_json::json!("s3");
                             capabilities["services"]["s3"] = serde_json::json!({"operations":["ListBuckets","CreateBucket","DeleteBucket"]});
@@ -479,13 +477,22 @@ impl<H: Host> Simulator<H> {
                             Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
                             None => Principal::Local(&actor.selected),
                         };
-                        parameters::handle(
-                            &mut db,
-                            &self.host,
-                            self.ssm_key.as_ref(),
-                            who,
-                            &request,
-                        )
+                        if request
+                            .headers()
+                            .get("x-amz-target")
+                            .and_then(|v| v.to_str().ok())
+                            .is_some_and(tenka_sim_aws::documents::owns)
+                        {
+                            tenka_sim_aws::documents::handle(&mut db, &self.host, who, &request)
+                        } else {
+                            parameters::handle(
+                                &mut db,
+                                &self.host,
+                                self.ssm_key.as_ref(),
+                                who,
+                                &request,
+                            )
+                        }
                     } else if actor.console_scope.is_some() {
                         error(
                             StatusCode::FORBIDDEN,
