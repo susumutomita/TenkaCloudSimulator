@@ -10,6 +10,8 @@ pub mod cfn;
 pub mod documents;
 pub mod identity;
 pub mod inventory;
+#[cfg(all(not(target_family = "wasm"), feature = "python"))]
+pub mod lambda;
 pub mod logs;
 pub mod parameters;
 pub mod query;

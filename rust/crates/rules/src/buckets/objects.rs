@@ -13,7 +13,7 @@ pub fn permission(method: &str, bucket: &str, key: &str, version: bool) -> (&'st
     };
     (op, format!("arn:aws:s3:::{bucket}/{key}"))
 }
-pub(super) fn valid(s: &str) -> bool {
+pub fn valid(s: &str) -> bool {
     s.chars()
         .all(|c| c >= ' ' && !matches!(c, '\u{fffe}' | '\u{ffff}'))
 }

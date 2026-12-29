@@ -13,7 +13,7 @@ fn refusal((code, message): rules::Refusal) -> Error {
 fn missing() -> Error {
     refusal(rules::MISSING)
 }
-fn exactly_one(count: usize) -> Result<()> {
+pub(super) fn exactly_one(count: usize) -> Result<()> {
     if count != 1 {
         return Err(Error::internal());
     }
@@ -74,7 +74,7 @@ pub(crate) fn create_group(
     create(tx, host, region, group, None)
 }
 
-fn create(
+pub(super) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
     region: &str,
@@ -183,6 +183,35 @@ fn ingest(tx: &Transaction<'_>, now: i64, region: &str, input: &Input) -> Result
         .optional()?;
     let plan = rules::plan(events, |e| e.timestamp, |e| e.message.as_str(), now, days)
         .map_err(Error::invalid)?;
+    append(tx, now, region, group, stream, events, &plan)?;
+    let mut rejected = json!({});
+    if plan.old > 0 {
+        rejected["tooOldLogEventEndIndex"] = plan.old.into();
+    }
+    if plan.accepted.start > plan.old {
+        rejected["expiredLogEventEndIndex"] = plan.accepted.start.into();
+    }
+    if plan.accepted.end < events.len() {
+        rejected["tooNewLogEventStartIndex"] = plan.accepted.end.into();
+    }
+    if plan.accepted.len() == events.len() {
+        Ok(json!({}))
+    } else {
+        Ok(json!({"rejectedLogEventsInfo":rejected}))
+    }
+}
+
+// Used by both the service API and automatic function logging. Admission
+// happens first because only the service API applies a retention cutoff.
+pub(super) fn append(
+    tx: &Transaction<'_>,
+    now: i64,
+    region: &str,
+    group: &str,
+    stream: &str,
+    events: &[super::input::InputEvent],
+    plan: &rules::Plan,
+) -> Result<()> {
     tx.query_row(
         "SELECT generation FROM aws_logs_streams WHERE region=? AND group_name=? AND name=?",
         (region, group, stream),
@@ -207,19 +236,5 @@ fn ingest(tx: &Transaction<'_>, now: i64, region: &str, input: &Input) -> Result
             &event.message,
         ))?)?;
     }
-    let mut rejected = json!({});
-    if plan.old > 0 {
-        rejected["tooOldLogEventEndIndex"] = plan.old.into();
-    }
-    if plan.accepted.start > plan.old {
-        rejected["expiredLogEventEndIndex"] = plan.accepted.start.into();
-    }
-    if plan.accepted.end < events.len() {
-        rejected["tooNewLogEventStartIndex"] = plan.accepted.end.into();
-    }
-    if plan.accepted.len() == events.len() {
-        Ok(json!({}))
-    } else {
-        Ok(json!({"rejectedLogEventsInfo":rejected}))
-    }
+    Ok(())
 }

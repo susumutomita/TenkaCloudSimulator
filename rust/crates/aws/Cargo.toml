@@ -35,3 +35,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[features]
+python = ["dep:tenka-sim-python"]
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }

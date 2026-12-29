@@ -70,6 +70,28 @@ async fn dispatch(
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
+    } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
+        6 * (1 << 20) + 1025
+    } else if parts.uri.path().starts_with("/_lambda-url/")
+        && parts
+            .headers
+            .get("x-simulator-service")
+            .is_none_or(|h| h.is_empty())
+    {
+        (256 << 10) + 1
+    } else if tenka_sim_rules::lambda::selected(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::lambda::MAX_BODY + 1
     } else if parts
         .headers
         .get("authorization")
@@ -182,6 +204,17 @@ async fn dispatch(
     if http11
         && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE
         && (full_input || !response.headers().contains_key("x-amz-request-id"))
+    {
+        response.headers_mut().insert(
+            hyper::header::CONNECTION,
+            hyper::header::HeaderValue::from_static("close"),
+        );
+    }
+    if http11
+        && full_input
+        && limit == tenka_sim_rules::lambda::MAX_BODY + 1
+        && response.headers().contains_key("x-amzn-errortype")
+        && response.status() == hyper::StatusCode::BAD_REQUEST
     {
         response.headers_mut().insert(
             hyper::header::CONNECTION,

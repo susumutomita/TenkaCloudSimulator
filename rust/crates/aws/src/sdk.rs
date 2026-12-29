@@ -88,11 +88,18 @@ impl Authority {
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
         if r.headers().get_all("authorization").iter().count() != 1
             || r.uri().query().is_some_and(|q| !q.is_empty())
-            || r.body().len() > 256 << 10
         {
             return None;
         }
         let sig = sdk::parse(field(r, "authorization")?)?;
+        let limit = if sig.service == Service::Lambda {
+            tenka_sim_rules::lambda::MAX_BODY
+        } else {
+            256 << 10
+        };
+        if r.body().len() > limit {
+            return None;
+        }
         let (mac, session) = self.lookup(
             sig.key,
             field(r, "x-amz-security-token")?,

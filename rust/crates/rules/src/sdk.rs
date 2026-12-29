@@ -7,6 +7,7 @@ pub mod s3;
 pub enum Service {
     Sts,
     Iam,
+    Lambda,
     CloudFormation,
     Ssm,
     S3,
@@ -16,13 +17,14 @@ impl Service {
         match self {
             Self::Sts => "sts",
             Self::Iam => "iam",
+            Self::Lambda => "lambda",
             Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
             Self::S3 => "s3",
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
-        if method != "POST" {
+        if self != Self::Lambda && method != "POST" {
             return false;
         }
         match self {
@@ -40,6 +42,16 @@ impl Service {
                     && mime.starts_with("application/x-www-form-urlencoded")
             }
             // Native S3 requires its own route and canonical query checks.
+            Self::Lambda => {
+                crate::lambda::signed_path(method, path)
+                    && target.is_empty()
+                    && matches!(
+                        mime,
+                        "" | "application/json"
+                            | "application/octet-stream"
+                            | "binary/octet-stream"
+                    )
+            }
             Self::S3 => false,
             Self::Ssm => {
                 path == "/"
@@ -91,6 +103,7 @@ fn parse_scope(header: &str) -> Option<Signature<'_>> {
     let date = parts.next()?;
     let region = parts.next()?;
     let service = match parts.next()? {
+        "lambda" => Service::Lambda,
         "iam" => Service::Iam,
         "cloudformation" => Service::CloudFormation,
         "s3" => Service::S3,

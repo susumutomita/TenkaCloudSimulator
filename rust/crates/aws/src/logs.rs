@@ -1,5 +1,6 @@
 //! Local CloudWatch Logs JSON 1.1 endpoint.
 mod input;
+pub mod lambda;
 mod query;
 pub(crate) mod store;
 

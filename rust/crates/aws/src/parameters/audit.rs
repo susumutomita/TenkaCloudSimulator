@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use wire::encode;
 
-fn uuid(host: &dyn Host) -> Result<String> {
+pub(crate) fn uuid(host: &dyn Host) -> Result<String> {
     let mut b = [0u8; 16];
     host.random(&mut b).map_err(|_| Failure::internal())?;
     b[6] = b[6] & 15 | 64;
