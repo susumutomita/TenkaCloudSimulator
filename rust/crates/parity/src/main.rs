@@ -1,5 +1,6 @@
 mod diff;
 mod providers;
+mod record;
 mod schema;
 mod simulator;
 mod source;
@@ -18,6 +19,19 @@ use source::Repo;
 
 #[derive(Parser)]
 enum Command {
+    /// Run an unchanged local e2e with a recording SIMULATOR_BINARY.
+    Record {
+        #[arg(long)]
+        binary: PathBuf,
+        /// Let Go bind the requested port itself. Record only lifecycle and SQLite.
+        #[arg(long)]
+        direct_listener: bool,
+        /// New, private output directory.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
     /// Compare the CLI, HTTP surfaces and fresh SQLite schemas of two simulators.
     Whole {
         #[arg(long)]
@@ -154,7 +168,16 @@ fn manual(repo: &Repo, inventory: &mut Inventory) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    if record::is_wrapper() {
+        return record::wrap();
+    }
     match Command::parse() {
+        Command::Record {
+            binary,
+            out,
+            command,
+            direct_listener,
+        } => record::run(&binary, &out, &command, direct_listener),
         Command::Whole { left, right } => whole::compare(
             &left.canonicalize().context("--left")?,
             &right.canonicalize().context("--right")?,

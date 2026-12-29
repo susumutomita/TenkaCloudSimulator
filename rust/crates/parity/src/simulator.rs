@@ -45,7 +45,7 @@ pub struct Snapshot {
 
 // On a failed request, timeout or interruption, also reap the child before
 // dropping its directory. Never look up processes by name or port.
-struct Process(Child);
+pub(crate) struct Process(pub(crate) Child);
 
 impl Drop for Process {
     fn drop(&mut self) {
