@@ -6,8 +6,6 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-#[path = "build/iam.rs"]
-mod iam;
 
 fn owner(name: &str) -> &'static str {
     match name {
@@ -39,9 +37,6 @@ fn statements(sql: &str) -> Vec<String> {
     reason = "build-time schema generation only"
 )]
 fn main() {
-    if env::var_os("CARGO_FEATURE_AWS").is_some() {
-        iam::generate();
-    }
     let dir = Path::new("../../generated/schema");
     println!("cargo::rerun-if-changed={}", dir.display());
     let startup: Value =

@@ -396,8 +396,8 @@ mod tests {
     fn conditional_create_has_one_winner_across_connections() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.db");
-        let mut a = schema::unbound_file(&path, &Default::default()).unwrap();
-        let mut b = schema::unbound_file(&path, &Default::default()).unwrap();
+        let mut a = schema::unbound_file(&path).unwrap();
+        let mut b = schema::unbound_file(&path).unwrap();
         Store::new(&mut a, &Clock)
             .create("bucket", "region")
             .unwrap();
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn snapshots_use_the_callers_transaction_and_bound_the_blob() {
-        let mut db = schema::unbound_memory(&Default::default()).unwrap();
+        let mut db = schema::unbound_memory().unwrap();
         let mut store = Store::new(&mut db, &Clock);
         store.create("b", "east").unwrap();
         let empty = store.put("b", "k", "text/plain", b"", "", "").unwrap();
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn failed_writes_and_cancelled_lists_keep_prior_state() {
-        let mut db = schema::unbound_memory(&Default::default()).unwrap();
+        let mut db = schema::unbound_memory().unwrap();
         let mut store = Store::new(&mut db, &Clock);
         store.create("b", "east").unwrap();
         let old = store
@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn full_store_allows_replacement_but_never_a_net_increase() {
-        let mut db = schema::unbound_memory(&Default::default()).unwrap();
+        let mut db = schema::unbound_memory().unwrap();
         let mut store = Store::new(&mut db, &Clock);
         store.create("b", "east").unwrap();
         let too_big = vec![0; MAX_OBJECT_BYTES + 1];
