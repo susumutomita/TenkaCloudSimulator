@@ -578,15 +578,31 @@ impl Access {
             }
             return Ok(actor);
         }
-        if !header("x-simulator-token").is_empty() || self.browser_key(request).is_some() {
-            return Err(handoff::sdk_error(request));
-        }
-        let proof = self
-            .authority
-            .verify(request, host)
-            .ok_or_else(|| handoff::sdk_error(request))?;
+        let signed_s3 = tenka_sim_rules::sdk::s3::signed(header("authorization"));
+        let mixed = !header("x-simulator-token").is_empty() || self.browser_key(request).is_some();
+        let proof = if signed_s3 {
+            use tenka_sim_rules::sdk::s3::Error;
+            let refuse = |e| tenka_sim_aws::buckets::refuse_signed(host, request, e);
+            if mixed {
+                return Err(refuse(Error::Mixed));
+            }
+            let proof = self.authority.verify_s3(request, host).map_err(refuse)?;
+            if let Some(role) = proof.role() {
+                let db = state.lock().map_err(|_| refuse(Error::State))?;
+                role.checked_snapshot(&db).map_err(refuse)?;
+                proof.check_s3_time(host.unix_millis()).map_err(refuse)?;
+            }
+            proof
+        } else {
+            if mixed {
+                return Err(handoff::sdk_error(request));
+            }
+            self.authority
+                .verify(request, host)
+                .ok_or_else(|| handoff::sdk_error(request))?
+        };
         let session = proof.role().cloned();
-        if let Some(s) = &session {
+        if !signed_s3 && let Some(s) = &session {
             let db = state.lock().map_err(|_| internal())?;
             if s.snapshot(&db).is_none() || s.expires() <= host.unix_millis() {
                 return Err(handoff::sdk_error(request));

@@ -38,11 +38,22 @@ impl Session {
         self.expires
     }
     pub fn snapshot(&self, db: &Connection) -> Option<Snapshot> {
-        let role = roles::get(db, &self.name).ok()?;
+        self.checked_snapshot(db).ok()
+    }
+
+    pub fn checked_snapshot(&self, db: &Connection) -> Result<Snapshot, sdk::s3::Error> {
+        use sdk::s3::Error;
+        let role = roles::get(db, &self.name).map_err(|e| {
+            if e.code == "NoSuchEntity" {
+                Error::Key
+            } else {
+                Error::State
+            }
+        })?;
         if role.name != self.name || role.id != self.generation {
-            return None;
+            return Err(Error::Key);
         }
-        Identities::snapshot_in(db, &self.name).ok()
+        Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)
     }
 }
 

@@ -159,6 +159,49 @@ struct Call<'a> {
     audit: Option<public_access::Audit>,
 }
 
+struct Authorization {
+    snapshot: tenka_sim_core::policy::Snapshot,
+    caller: Option<tenka_sim_core::policy::PolicyContext>,
+}
+
+impl Authorization {
+    fn decision(&self, action: &str, resource: &str) -> Decision {
+        match &self.caller {
+            Some(values) => self.snapshot.decision_known(action, resource, values, &[]),
+            None => self.snapshot.decision(action, resource),
+        }
+    }
+}
+
+fn authorization(
+    db: &Connection,
+    host: &dyn Host,
+    request: &Input,
+    name: &str,
+) -> Result<Authorization, Failure> {
+    use tenka_sim_rules::sdk::{Service, s3::Error};
+    let local = || Identities::snapshot_in(db, name).map_err(|_| Error::State.failure());
+    let Some(proof) = request.extensions().get::<crate::sdk::Verified>() else {
+        return Ok(Authorization {
+            snapshot: local()?,
+            caller: None,
+        });
+    };
+    if proof.service() != Service::S3 {
+        return Err(Error::Unrouted.failure());
+    }
+    let snapshot = match proof.role() {
+        Some(role) if role.name() == name => role.checked_snapshot(db).map_err(Error::failure)?,
+        Some(_) => return Err(Error::Key.failure()),
+        None => local()?,
+    };
+    proof
+        .check_s3_time(host.unix_millis())
+        .map_err(Error::failure)?;
+    let caller = Some([("aws:userid".into(), proof.caller().0.into())].into());
+    Ok(Authorization { snapshot, caller })
+}
+
 impl Call<'_> {
     fn execute(&mut self, db: &mut Connection, host: &dyn Host) -> Result<Reply, Failure> {
         let method = self.request.method().as_str();
@@ -172,8 +215,7 @@ impl Call<'_> {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| internal())?;
-        let snapshot = Identities::snapshot_in(&tx, self.principal)
-            .map_err(|_| Failure::new("InternalError", "Identity state could not be read."))?;
+        let snapshot = authorization(&tx, host, self.request, self.principal)?;
         if matches!(self.target, Target::Batch) {
             options(self.request.headers(), &keys)?;
             rules::collection(self.name, &self.params, true)?;
@@ -486,14 +528,7 @@ pub fn handle(
     };
     let headers = reply.headers_mut();
     headers.extend(call.extra);
-    if let Ok(id) = id {
-        headers.insert("x-amz-request-id", HeaderValue::from_str(&id).unwrap());
-    }
-    headers.insert("content-security-policy",HeaderValue::from_static("sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"));
-    headers.insert(
-        "x-content-type-options",
-        HeaderValue::from_static("nosniff"),
-    );
+    response_headers(headers, id.ok());
     if let Some(decision) = call.decision {
         headers.insert(
             "x-simulator-iam-decision",
@@ -501,4 +536,27 @@ pub fn handle(
         );
     }
     Some(reply)
+}
+
+fn response_headers(headers: &mut HeaderMap, id: Option<String>) {
+    if let Some(id) = id {
+        headers.insert("x-amz-request-id", HeaderValue::from_str(&id).unwrap());
+    }
+    headers.insert("content-security-policy",HeaderValue::from_static("sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+}
+
+pub fn refuse_signed(
+    host: &dyn Host,
+    request: &Input,
+    err: tenka_sim_rules::sdk::s3::Error,
+) -> Reply {
+    let path = percent_decode_str(request.uri().path()).decode_utf8_lossy();
+    let id = id::random_text(host).map(|id| id[..16].to_owned()).ok();
+    let mut reply = xml::error(err.failure(), &path, id.as_deref().unwrap_or_default());
+    response_headers(reply.headers_mut(), id);
+    reply
 }

@@ -53,7 +53,16 @@ async fn dispatch(
         .and_then(|v| v.to_str().ok())
         .is_some_and(tenka_sim_rules::sdk::reserved)
     {
-        (256 << 10) + 1
+        if parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(tenka_sim_rules::sdk::s3::signed)
+        {
+            tenka_sim_rules::sdk::s3::LIMIT + 1
+        } else {
+            (256 << 10) + 1
+        }
     } else if tenka_sim_rules::roles::http::matches(
         parts
             .headers
