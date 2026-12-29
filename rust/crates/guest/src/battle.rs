@@ -2,6 +2,7 @@
 //! does not load assets, establish a physical lease or start a server.
 mod admission;
 mod document;
+pub mod loader;
 mod storage;
 #[cfg(test)]
 mod tests;

@@ -22581,3 +22581,15 @@ for _scope in (
             'rust/crates/guest/src/probeclock/platform/tests.rs',
             'rust/crates/guest/src/probeclock/tests.rs',
         })
+
+# Battle asset retention
+for _scope in (
+    'CanonicalVMComposition',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/guest/src/battle.rs',
+            'rust/crates/guest/src/battle/loader.rs',
+            'rust/crates/guest/src/battle/loader/tests.rs',
+            'rust/crates/guest/src/bundle.rs',
+        })

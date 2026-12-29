@@ -20032,7 +20032,9 @@
         "rust/crates/guest/src/probeclock/http.rs",
         "rust/crates/guest/src/probeclock/platform.rs",
         "rust/crates/guest/src/probeclock/platform/tests.rs",
-        "rust/crates/guest/src/probeclock/tests.rs"
+        "rust/crates/guest/src/probeclock/tests.rs",
+        "rust/crates/guest/src/battle/loader.rs",
+        "rust/crates/guest/src/battle/loader/tests.rs"
       ],
       "properties": [
         "TypeOK",
