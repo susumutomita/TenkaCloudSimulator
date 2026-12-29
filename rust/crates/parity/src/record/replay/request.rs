@@ -117,9 +117,10 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
                 | "logs"
                 | "autoscaling-plans"
                 | "apigateway"
-        ) || LISTS
-            .get()
-            .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
+        ) || (*service == "lambda" && super::lambda::active())
+            || LISTS
+                .get()
+                .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
         "unsupported signing service"
     );
     ensure!(
@@ -136,6 +137,12 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     let Some(auth) = header(e, "authorization")? else {
         let path = e.target.split('?').next().unwrap_or_default();
         let name = match path {
+            _ if super::lambda::active()
+                && e.method == "GET"
+                && super::lambda::visit(&e.target) =>
+            {
+                "FunctionUrl"
+            }
             "/_simulator/health" => "Health",
             "/_simulator/v1/access" => "Access",
             "/_simulator/v1/capabilities" => "Capabilities",
@@ -244,6 +251,7 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             );
             super::gateway::operation(method, path)?
         }
+        "lambda" => super::lambda::operation(method, path, query)?,
         "elasticloadbalancing" | "ec2" | "cloudformation" => {
             ensure!(
                 service != "cloudformation" || super::cloudformation::active(),

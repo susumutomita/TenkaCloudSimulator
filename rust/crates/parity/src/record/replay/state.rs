@@ -122,6 +122,15 @@ pub(super) fn compare(left: &Path, right: &Path, op: &str, check: &mut Check) ->
             {
                 continue;
             }
+            if super::lambda::active()
+                && matches!(
+                    t.table.as_str(),
+                    "aws_lambda_functions" | "aws_lambda_urls" | "aws_lambda_resource_policies"
+                )
+            {
+                check.lambda_row(&format!("{path}/{row}"), &t.table, &t.columns, &a, &b)?;
+                continue;
+            }
             if matches!(
                 t.table.as_str(),
                 "aws_ec2_network_acl_replay" | "aws_ec2_native_route_table_replay"

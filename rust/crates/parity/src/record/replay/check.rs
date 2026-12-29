@@ -3,6 +3,7 @@
 mod changes;
 mod cloudformation;
 mod ec2;
+mod lambda;
 mod monitoring;
 mod rest;
 mod routing;
@@ -96,6 +97,7 @@ pub(super) struct Check<'a> {
     masks: Pairs,
     stacks: cloudformation::Stacks,
     pub(super) ec2: ec2::Storage,
+    pub(super) lambda: lambda::Tracker,
     pub(super) changes: changes::Changes,
     registration: Option<(f64, f64)>,
     elb_created: BTreeMap<String, (String, String)>,
@@ -148,6 +150,7 @@ impl<'a> Check<'a> {
             masks: Pairs::default(),
             stacks: cloudformation::Stacks::default(),
             ec2: ec2::Storage::default(),
+            lambda: lambda::Tracker::default(),
             changes: changes::Changes::default(),
             registration: None,
             elb_created: BTreeMap::new(),
@@ -588,6 +591,14 @@ impl<'a> Check<'a> {
                 &path,
                 op,
                 e,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
+        }
+        if reply.status == e.status && (200..300).contains(&e.status) && op.starts_with("lambda:") {
+            return self.lambda_response(
+                &path,
+                op,
                 std::str::from_utf8(&expected)?,
                 std::str::from_utf8(&actual)?,
             );

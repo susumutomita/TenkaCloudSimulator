@@ -5,6 +5,7 @@ mod cloudformation;
 mod fixture;
 mod gateway;
 mod iam;
+mod lambda;
 mod models;
 mod request;
 mod ssm;
@@ -273,6 +274,7 @@ fn replay(
         ensure!(!cancel.load(Ordering::Relaxed), "replay interrupted");
         let plan = &plans[i];
         check.observations.select(&plan.launch.state);
+        check.lambda.team.clone_from(&plan.launch.state);
         match event {
             Event::Start => {
                 let id = &plan.launch.state;
@@ -466,6 +468,20 @@ pub(crate) fn compare(
             ],
         ));
     }
+    let lambda_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-07") {
+        ensure!(services == ["lambda"], "unexpected S2-07 service selection");
+        fixtures.push((
+            "lambda_native",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("lambda_native.py").into(),
+                lambda_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     if unit == Some("S2-12") {
         ensure!(services == ["ec2"], "unexpected S2-12 service selection");
         for (name, kind) in [("ec2_network", "network"), ("ec2_block", "block")] {
@@ -535,7 +551,10 @@ pub(crate) fn compare(
         ));
     }
     for service in services {
-        if matches!(unit, Some("S2-06" | "S2-11" | "S2-12" | "S2-13" | "S2-15")) {
+        if matches!(
+            unit,
+            Some("S2-06" | "S2-07" | "S2-11" | "S2-12" | "S2-13" | "S2-15")
+        ) {
             continue;
         }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
@@ -638,6 +657,9 @@ pub(crate) fn compare(
         }
         if suite == "apigateway" {
             gateway::verify(&read(&records)?)?;
+        }
+        if suite == "lambda_native" {
+            lambda::verify(lambda_labels.path(), &read(&records)?)?;
         }
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
