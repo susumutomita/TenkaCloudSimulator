@@ -7,3 +7,6 @@ pub mod console;
 pub mod docs;
 #[cfg(not(target_family = "wasm"))]
 pub mod landing;
+
+#[cfg(not(target_family = "wasm"))]
+mod reference;

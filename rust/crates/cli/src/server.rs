@@ -37,7 +37,8 @@ async fn dispatch(
         }
         Ok::<_, hyper::Error>(bytes)
     };
-    let response = match tokio::time::timeout(Duration::from_secs(30), read).await {
+    let http11 = parts.version == hyper::Version::HTTP_11;
+    let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
         Ok(Ok(bytes)) => sim.handle(Request::from_parts(parts, bytes)),
         other => {
             let mut reply = Response::default();
@@ -49,6 +50,19 @@ async fn dispatch(
             reply
         }
     };
+    // net/http can infer the size only while the response fits its 2 KiB
+    // buffer. File responses declare their own length, even for large files.
+    if http11
+        && response.body().len() > 2048
+        && !response
+            .headers()
+            .contains_key(hyper::header::CONTENT_LENGTH)
+    {
+        response
+            .headers_mut()
+            .entry(hyper::header::TRANSFER_ENCODING)
+            .or_insert(hyper::header::HeaderValue::from_static("chunked"));
+    }
     Ok(response.map(|body| Full::new(Bytes::from(body))))
 }
 

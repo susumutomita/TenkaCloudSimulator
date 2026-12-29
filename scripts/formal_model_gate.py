@@ -17512,3 +17512,57 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
         _scope.update({
             'rust/crates/aws/src/lib.rs',
         })
+
+# Reference document generators share the provider model inputs.
+for _model in (
+        'ApplicationScalingWorker',
+        'KinesisStreamRecords',
+        'TimestreamRecordLifecycle',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/aws.rs',
+        'rust/crates/web/src/reference/aws.rs',
+        'rust/crates/web/src/reference/aws/extended.rs',
+        'rust/crates/web/src/reference/aws/json_protocol.rs',
+        'rust/crates/web/src/reference/aws/query.rs',
+        'rust/crates/web/src/reference/aws/query/form.rs',
+        'rust/crates/web/src/reference/aws/rest.rs',
+        'rust/crates/web/src/reference/aws/rest/media.rs',
+        'rust/crates/web/src/reference/aws/rest/responses.rs',
+        'rust/crates/web/src/reference/aws/shape.rs',
+    })
+for _model in (
+        'AzureQueueOwnerAccess',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/azure.rs',
+        'rust/crates/web/src/reference/azure.rs',
+        'rust/crates/web/src/reference/azure/schema.rs',
+        'rust/crates/web/src/reference/azure_data.rs',
+        'rust/crates/web/src/reference/azure_data/queue.rs',
+    })
+for _model in (
+        'ROSAClusters',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/partners.rs',
+        'rust/crates/web/src/reference/partners.rs',
+        'rust/crates/web/src/reference/partners/rosa.rs',
+        'rust/crates/web/src/reference/partners/vmware.rs',
+    })
+for _model in (
+        'CrossSiteNetworkMutation',
+        'GCPInterconnectLocationDirectory',
+        'GCPServiceOperations',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/gcp.rs',
+        'rust/crates/web/src/reference/gcp.rs',
+    })
+for _model in (
+        'LandingAccessAdmission',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/src/lib.rs',
+        'rust/crates/web/src/reference.rs',
+    })
