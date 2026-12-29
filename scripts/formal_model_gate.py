@@ -931,7 +931,11 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
  'LandingAccessAdmission': {'internal/server/access.go',
                             'internal/server/console_assets.go',
                             'internal/server/landing.go',
-                            'internal/server/server.go'},
+                            'internal/server/server.go',
+                            'rust/crates/simulator/src/lib.rs',
+                            'rust/crates/browser/src/lib.rs',
+                            'rust/crates/wire/src/lib.rs',
+                            'rust/crates/web/src/lib.rs'},
  'LandingTopologyState': {'internal/server/landing/landing.mjs',
                           'internal/server/landing/topology-canvas.mjs',
                           'internal/server/landing/topology-data.mjs'},
@@ -2427,7 +2431,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'internal/workload/guestvm/platform_linux.go',
                                              'internal/workload/guestvm/platform_other.go',
                                              'cmd/simulator/battle_platform.go',
-                                             'internal/server/sakura_provider.go']},
+                                             'internal/server/sakura_provider.go',
+                                             'rust/crates/guest/src/lib.rs',
+                                             'rust/crates/workload/src/lib.rs']},
  'IAMConditionEvaluation': {'bounds': '15 immutable finite input witnesses, '
                                       'parse/context/match/resolve phases, two context keys, '
                                       'literal/variable/glob representatives, matching explicit '
@@ -4321,6 +4327,7 @@ REQUIRED_SOURCE_SCOPES['CognitoUserPoolMetadata'] = {
     'internal/aws/cognitoidp/pagination.go', 'internal/aws/cognitoidp/pools.go', 'internal/aws/s3.go',
     'internal/aws/ssm.go', 'internal/aws/sts_signature.go', 'internal/server/access_sdk.go',
     'internal/server/cognito_user_pools_capabilities.go', 'internal/server/server.go',
+    'rust/crates/cognito/src/lib.rs',
 }
 
 
@@ -12812,6 +12819,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'test/e2e/codebuild_service_routes.py',
     'tools/codebuild-node/launch.py',
     'tools/codebuild-node/read.cjs',
+    'rust/crates/aws/src/lib.rs',
+    'rust/crates/hybrid/src/lib.rs',
     'cmd/simulator/companion_memory.go',
     'cmd/simulator/companion_memory_test.go',
     'internal/aws/progress.go',
