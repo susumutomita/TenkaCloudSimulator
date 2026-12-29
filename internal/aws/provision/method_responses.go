@@ -99,7 +99,8 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		present, _ := was.fixed(before["Properties"]).(map[string]any)
 		wanted, _ := now.fixed(properties).(map[string]any)
 		kept := responseProperties(present)
-		if fields(helped(api)["Methods"])[id] == nil && !refusesResponses(kept, responseProperties(wanted)) {
+		managed := fields(helped(api)["Methods"])[id] != nil
+		if !managed && !refusesResponses(kept, responseProperties(wanted)) {
 			return nil
 		}
 		// Only an in-place update needs the method's original responses.
@@ -126,7 +127,16 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		if referred(properties["Integration"]) == noValue {
 			delete(properties, "Integration")
 		}
-		t.kept[id] = kept
+		t.kept[id] = map[string]any{"Before": kept}
+		// PutIntegration resets all integration responses, even on rollback
+		// before this helper runs. Keep the native mapping unchanged and
+		// patch it with the responses when the rest of the integration stays.
+		if managed && changedMapping(present, wanted) {
+			if err := t.checkKept(was, present["Integration"], "integration of "+id); err != nil {
+				return err
+			}
+			t.kept[id]["Integration"] = present["Integration"]
+		}
 		if !slices.Contains(changed, api) {
 			changed = append(changed, api)
 		}
@@ -136,6 +146,27 @@ func (t *Template) KeepResponses(now, was Values) (changed []string, err error) 
 		err = errors.Join(err, t.free(api+MethodResponsesSuffix), t.keepStages(api, now, was, helped(api)))
 	}
 	return changed, err
+}
+
+// Only defer settings that UpdateIntegration can patch on this same method.
+func changedMapping(present, wanted map[string]any) bool {
+	if !reflect.DeepEqual(present["ResourceId"], wanted["ResourceId"]) || !reflect.DeepEqual(present["HttpMethod"], wanted["HttpMethod"]) {
+		return false
+	}
+	before, after := maps.Clone(fields(present["Integration"])), maps.Clone(fields(wanted["Integration"]))
+	if before["Type"] == nil || after["Type"] == nil {
+		return false
+	}
+	delete(before, integrationResponses)
+	delete(after, integrationResponses)
+	if reflect.DeepEqual(before, after) {
+		return false
+	}
+	for _, key := range []string{"RequestTemplates", "PassthroughBehavior"} {
+		delete(before, key)
+		delete(after, key)
+	}
+	return reflect.DeepEqual(before, after)
 }
 
 // checkKept checks references left after evaluating the previous stack's values.
@@ -349,14 +380,15 @@ func (t *Template) keepResponses(api, topic string) map[string]any {
 // keepMethod gives a method the responses that it has for the emulator, and returns what
 // the helper gets for it.
 func (t *Template) keepMethod(id string, properties map[string]any) map[string]any {
+	before := fields(t.kept[id]["Before"])
 	own := map[string]any{
 		"ResourceId": properties["ResourceId"], "HttpMethod": properties["HttpMethod"], "Wanted": responseProperties(properties),
 		// The rollback of the first change takes the method out of the helper. It then
 		// gets these responses again.
-		"Before": t.kept[id],
+		"Before": before,
 	}
 	delete(properties, ownResponses)
-	if list := t.kept[id][ownResponses]; list != nil {
+	if list := before[ownResponses]; list != nil {
 		properties[ownResponses] = list
 	}
 	if integration := maps.Clone(fields(properties["Integration"])); integration != nil {
@@ -364,7 +396,9 @@ func (t *Template) keepMethod(id string, properties map[string]any) map[string]a
 		// A change of the integration takes its responses back to the first ones, so it
 		// must also update the helper.
 		own["Integration"] = maps.Clone(integration)
-		if list := t.kept[id][integrationResponses]; list != nil {
+		if native := fields(t.kept[id]["Integration"]); native != nil {
+			integration = native
+		} else if list := before[integrationResponses]; list != nil {
 			integration[integrationResponses] = list
 		}
 		properties["Integration"] = integration
@@ -382,7 +416,7 @@ type GatewayResponses struct {
 
 // MethodResponses are the responses of one method.
 type MethodResponses struct {
-	Method         Method // only the address
+	Method         Method // the address and request mapping
 	Wanted, Before ResponseLists
 }
 
@@ -417,6 +451,11 @@ func ParseMethodResponses(data []byte) (result GatewayResponses, err error) {
 		one.Method.HttpMethod, _ = own["HttpMethod"].(string)
 		if !methodID.MatchString(one.Method.ResourceId) || !slices.Contains(methodVerbs, one.Method.HttpMethod) {
 			return result, invalid
+		}
+		if in := fields(own["Integration"]); in != nil {
+			if one.Method.Integration, err = requestMapping(in); err != nil {
+				return result, err
+			}
 		}
 		for name, lists := range map[string]*ResponseLists{"Wanted": &one.Wanted, "Before": &one.Before} {
 			part := fields(own[name])

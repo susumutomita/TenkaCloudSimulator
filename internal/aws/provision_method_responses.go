@@ -53,10 +53,12 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 		return nil // The API ends too.
 	}
 	next := map[string]provision.MethodResponses{}
+	prior := map[string]provision.MethodIntegration{}
 	add := func(methods []provision.MethodResponses, back bool) {
 		for _, one := range methods {
 			if back {
 				one.Wanted = one.Before
+				one.Method.Integration = provision.MethodIntegration{}
 			}
 			next[gatewayPath(one.Method)] = one
 		}
@@ -71,6 +73,9 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 			return invalid
 		}
 		if old.RestApiID == stated.RestApiID {
+			for _, method := range old.Methods {
+				prior[gatewayPath(method.Method)] = method.Method.Integration
+			}
 			if undone {
 				// The failed update can have brought more methods here.
 				add(old.Methods, true)
@@ -101,7 +106,19 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 		case err != nil:
 			return err
 		case live != nil:
-			changes = append(changes, target.change(live, live.withResponses(next[path].Wanted)))
+			wanted := live.withResponses(next[path].Wanted)
+			// CloudFormation supplies the mapping for a new integration. Only
+			// patch an existing one, in either direction of an update.
+			mapping, old := target.method.Integration, prior[path]
+			if mapping.Type != "" && mapping.Type == old.Type &&
+				(mapping.PassthroughBehavior != old.PassthroughBehavior || !maps.Equal(mapping.RequestTemplates, old.RequestTemplates)) {
+				if live.MethodIntegration.Type != mapping.Type {
+					return about(changesResponse, "Integration", errForeign)
+				}
+				wanted.MethodIntegration.RequestTemplates = mapping.RequestTemplates
+				wanted.MethodIntegration.PassthroughBehavior = mapping.PassthroughBehavior
+			}
+			changes = append(changes, target.change(live, wanted))
 		case !undone:
 			return about(changesResponse, "HttpMethod", errMissing)
 		}
@@ -112,12 +129,41 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 	return c.redeploy(ctx, region, request, stated, previous, deleting)
 }
 
-// responsePlan changes only responses. One of an integration refers to one of the
-// method, so it goes first and comes last.
+// UpdateIntegration preserves the responses. Its map keys are JSON Pointer tokens.
+func mappingPatch(before, after *gatewayState) []gatewayCall {
+	a, b := before.MethodIntegration, after.MethodIntegration
+	var ops []map[string]string
+	if a.PassthroughBehavior != b.PassthroughBehavior {
+		ops = append(ops, map[string]string{"op": "replace", "path": "/passthroughBehavior", "value": b.PassthroughBehavior})
+	}
+	if maps.Equal(a.RequestTemplates, b.RequestTemplates) && len(ops) == 0 {
+		return nil
+	}
+	escape := strings.NewReplacer("~", "~0", "/", "~1")
+	for _, key := range slices.Sorted(maps.Keys(a.RequestTemplates)) {
+		if _, ok := b.RequestTemplates[key]; !ok {
+			ops = append(ops, map[string]string{"op": "remove", "path": "/requestTemplates/" + escape.Replace(key)})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(b.RequestTemplates)) {
+		value := b.RequestTemplates[key]
+		op := "add"
+		if prior, exists := a.RequestTemplates[key]; exists {
+			if prior == value {
+				continue
+			}
+			op = "replace"
+		}
+		ops = append(ops, map[string]string{"op": op, "path": "/requestTemplates/" + escape.Replace(key), "value": value})
+	}
+	return []gatewayCall{{"UpdateIntegration", http.MethodPatch, "/integration", map[string]any{"patchOperations": ops}}}
+}
+
+// An integration response needs its method response. Remove it first and add it last.
 func responsePlan(before, after *gatewayState) []gatewayCall {
 	dropped, put := responseWrites(before.MethodResponses, after.MethodResponses)
 	first, last := integrationResponseWrites(before.MethodIntegration.IntegrationResponses, after.MethodIntegration.IntegrationResponses)
-	return slices.Concat(first, dropped, put, last)
+	return slices.Concat(mappingPatch(before, after), first, dropped, put, last)
 }
 
 // withResponses returns the state of a method after a change of its responses.

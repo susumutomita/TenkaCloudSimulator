@@ -2,6 +2,7 @@ package provision
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -342,5 +343,44 @@ func TestDeploymentReintroducedWithSamePhysicalID(t *testing.T) {
 		seen[key] = true
 		body, _ := json.Marshal(current)
 		previous = string(body[1 : len(body)-1])
+	}
+}
+
+// If a sibling fails before the helper runs, CloudFormation rolls back only
+// the native resources. Replacing the integration there would lose the 400.
+func TestEarlyRollbackKeepsManagedIntegration(t *testing.T) {
+	const api = `"Api":{"Type":"AWS::ApiGateway::RestApi"},"Write":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"HttpMethod":"POST","ResourceId":"path","AuthorizationType":"NONE"}}`
+	const method = `,"Read":{"Type":"AWS::ApiGateway::Method","Properties":{"RestApiId":{"Ref":"Api"},"HttpMethod":"GET","ResourceId":"path","MethodResponses":[CODES],"Integration":{"Type":"MOCK","RequestTemplates":{"application/json":"old"},"IntegrationResponses":[CODES]}}}`
+	const stage = `,"Prod":{"Type":"AWS::ApiGateway::Stage","Properties":{"RestApiId":{"Ref":"Api"},"DeploymentId":{"Ref":"A"},"Description":"old stage"}}`
+	const deployment = `,"A":{"Type":"AWS::ApiGateway::Deployment","Properties":{"RestApiId":{"Ref":"Api"}}}`
+	const codes = `{"StatusCode":"200"}`
+	initial := api + strings.ReplaceAll(method, "CODES", codes) + deployment + stage
+	changed := api + strings.ReplaceAll(method, "CODES", codes+`,{"StatusCode":"400"}`) + strings.ReplaceAll(deployment+stage, `"A"`, `"B"`)
+	first, err := withResponsesOf(t, initial, changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(first)
+	update := func(next string) map[string]any {
+		t.Helper()
+		got, err := withResponsesOf(t, string(data[1:len(data)-1]), next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	helper := func(r map[string]any) map[string]any { return fields(fields(r["ApiTenkaResponses"])["Properties"]) }
+	failing := strings.NewReplacer(`"old"`, `"new","text/plain":"extra"`, `"NONE"`, `"invalid"`).Replace(changed)
+	attempt := update(failing)
+	read := fields(fields(helper(attempt)["Methods"])["Read"])
+	if !reflect.DeepEqual(first["Read"], attempt["Read"]) || fields(fields(read["Integration"])["RequestTemplates"])["application/json"] != "new" {
+		t.Errorf("native method changed before the helper: %v, helper: %v", attempt["Read"], read)
+	}
+	// Updating only the description must leave both the native deployment
+	// and the helper's snapshot alone.
+	described := update(strings.Replace(changed, "old stage", "new stage", 1))
+	prod := fields(fields(described["Prod"])["Properties"])
+	if prod["Description"] != "new stage" || referred(prod["DeploymentId"]) != "A" || !reflect.DeepEqual(helper(first), helper(described)) {
+		t.Fatalf("stage-only update: %v", described)
 	}
 }

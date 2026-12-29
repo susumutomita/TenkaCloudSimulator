@@ -129,6 +129,35 @@ func (c *gatewayCloud) serve(verb, path, query string, body []byte) any {
 	if verb == "GET" {
 		return method
 	}
+	if verb == "PATCH" && last == "integration" {
+		var input struct {
+			PatchOperations []struct{ Op, Path, Value string }
+		}
+		if json.Unmarshal(body, &input) != nil {
+			return nil
+		}
+		in := &method.MethodIntegration
+		for _, patch := range input.PatchOperations {
+			switch patch.Path {
+			case "/passthroughBehavior":
+				in.PassthroughBehavior = patch.Value
+			case "/requestTemplates/application~1json", "/requestTemplates/text~1plain":
+				key := strings.ReplaceAll(strings.TrimPrefix(patch.Path, "/requestTemplates/"), "~1", "/")
+				_, exists := in.RequestTemplates[key]
+				switch {
+				case patch.Op == "remove" && exists:
+					delete(in.RequestTemplates, key)
+				case patch.Op == "replace" && exists, patch.Op == "add" && !exists:
+					in.RequestTemplates[key] = patch.Value
+				default:
+					return nil
+				}
+			default:
+				return nil
+			}
+		}
+		return map[string]any{}
+	}
 	own, inner := method.MethodResponses, method.MethodIntegration.IntegrationResponses
 	_, exists := own[last]
 	switch {
@@ -400,14 +429,75 @@ func TestDeploymentSnapshotsFollowCreation(t *testing.T) {
 			target["Snapshot"] = step.snapshot
 		}
 		next["Deployments"] = map[string]any{"Target": target}
+		if i == 0 || step.code == "404" {
+			// A stage added to an existing deployment gets its original
+			// snapshot, even when the same update changes the live responses.
+			c.stages["preview"] = step.id
+			object(next["Stages"])["Preview"] = map[string]any{"StageName": "preview", "First": step.id}
+		} else {
+			delete(c.stages, "preview")
+		}
 		kind := "Update"
 		if i == 0 {
 			kind = "Create"
 		}
 		got := c.send(t, channel, kind, tableUpdate, next, last)
+		if preview, ok := c.stages["preview"]; ok && preview != c.stages["prod"] {
+			t.Errorf("step %d: preview %s, prod %s", i, preview, c.stages["prod"])
+		}
 		if got.Status != "SUCCESS" || c.snapshots[c.stages["prod"]] != step.served+"/"+step.served || len(c.deployments) > 4 {
 			t.Errorf("step %d: %+v served %s, deployments %v", i, got, c.snapshots[c.stages["prod"]], c.deployments)
 		}
 		last = next
+	}
+}
+
+func TestManagedMappingUpdateAndRollback(t *testing.T) {
+	c := newGatewayCloud(t)
+	channel := wafChannel(t, c.wafCloud)
+	in := &c.methods[harborRead].MethodIntegration
+	in.Type, in.PassthroughBehavior = "MOCK", "WHEN_NO_MATCH"
+	in.RequestTemplates = map[string]string{"application/json": "old"}
+	props := func(value string) map[string]any {
+		p := harborMethods("", map[string][2][]string{harborRead: {{"200", "400"}, {"200"}}})
+		templates := map[string]string{"application/json": value}
+		settings := map[string]any{"Type": "MOCK", "RequestTemplates": templates}
+		if value == "new" {
+			settings["PassthroughBehavior"] = "NEVER"
+			templates["text/plain"] = "extra"
+		}
+		object(object(p["Methods"])["MethodGET"])["Integration"] = settings
+		return p
+	}
+	before, after := props("old"), props("new")
+	if got := c.send(t, channel, "Create", tableUpdate, before, nil); got.Status != "SUCCESS" {
+		t.Fatal(got)
+	}
+	for _, step := range []struct {
+		status          string
+		next, prior     map[string]any
+		value, behavior string
+		count           int
+	}{
+		{tableUpdate, after, before, "new", "NEVER", 2},
+		{tableRollback, before, after, "old", "WHEN_NO_MATCH", 1},
+	} {
+		got := c.send(t, channel, "Update", step.status, step.next, step.prior)
+		if got.Status != "SUCCESS" || !slices.Equal(c.asked, []string{"PATCH /resources/id-Path/methods/GET/integration"}) ||
+			in.RequestTemplates["application/json"] != step.value || len(in.RequestTemplates) != step.count || in.PassthroughBehavior != step.behavior || c.codes(harborRead) != "200,400/200,400" {
+			t.Fatalf("%s: %+v after %v, integration %+v", step.status, got, c.asked, in)
+		}
+	}
+	c.trail = startedBy(deployKey)
+	denied := false
+	c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, resource string, _ map[string]string) bool {
+		if action == "apigateway:PATCH" && resource == "arn:aws:apigateway:us-east-1::"+harborRead+"/integration" {
+			denied = true
+			return false
+		}
+		return true
+	}}}
+	if got := c.send(t, deployChannel(t, c.fakeEmulator), "Update", tableUpdate, after, before); got.Status != "FAILED" || !denied || len(c.asked) != 0 {
+		t.Fatalf("denied mapping change: %+v after %v", got, c.asked)
 	}
 }

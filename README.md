@@ -173,7 +173,8 @@ edit the file. `--print-aws-delegation` lists the resolved owners without starti
 
 A CloudFormation stack in the AWS Emulator can
 [change the responses of its REST API methods](docs/aws-service-routing.md#change-the-responses-of-a-method-that-exists),
-which the emulator alone refuses.
+which the emulator alone refuses. Once Tenka manages the responses, it can also
+update request templates without replacing the integration.
 
 For CloudFormation stacks with REST API mock integrations, a policy can also assign
 [API Gateway methods](docs/aws-service-routing.md#update-api-gateway-methods)

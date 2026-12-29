@@ -774,7 +774,7 @@ permissions.
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
 | Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
 | Changed indexes of a table | `dynamodb:UpdateTable` on the table |
-| Changed responses of a method | `apigateway:GET` on the method, `apigateway:PUT` and `apigateway:DELETE` on the method and integration responses, `apigateway:POST` on the API's deployments and `apigateway:PATCH` on its stages. To remove obsolete snapshots, Tenka also needs `apigateway:DELETE` on each snapshot's deployment ARN (`arn:aws:apigateway:REGION::/restapis/API_ID/deployments/DEPLOYMENT_ID`). |
+| Changed responses of a method | `apigateway:GET` on the method, `apigateway:PUT` and `apigateway:DELETE` on the method and integration responses, `apigateway:POST` on the API's deployments and `apigateway:PATCH` on its stages. Changing request templates or passthrough behavior on a managed method also needs `apigateway:PATCH` on the method’s `/integration` ARN. To remove obsolete snapshots, Tenka also needs `apigateway:DELETE` on each snapshot's deployment ARN (`arn:aws:apigateway:REGION::/restapis/API_ID/deployments/DEPLOYMENT_ID`). |
 | Pipeline | `codepipeline:CreatePipeline`, `codepipeline:UpdatePipeline`, `codepipeline:DeletePipeline`, `codepipeline:TagResource` and `codepipeline:UntagResource` on the pipeline, `iam:PassRole` on its role and `codestar-connections:PassConnection` on its connections. `RestartExecutionOnUpdate` also needs `codepipeline:StartPipelineExecution`. |
 | Notification rule | `codestar-notifications:CreateNotificationRule`, `codestar-notifications:UpdateNotificationRule`, `codestar-notifications:DeleteNotificationRule` and `codestar-notifications:TagResource` on the rule. The policy of the topic must allow `codestar-notifications.amazonaws.com` to publish. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
@@ -1113,11 +1113,15 @@ a deployment leaves the stage responses unchanged.
   retained ID for another resource or parameter, or if a reference still needs
   a name that the new template removes.
 - The helper retains the previous snapshots for rollback. If the update reaches the
-  helper, rollback restores the earlier responses and stage deployments. If another
-  method fails **before** the helper runs, the emulator can reset integration responses
-  when it rolls back an integration change such as `RequestTemplates`. The deployed
-  stage still serves its previous snapshot. An update with a new deployment reapplies
-  the responses.
+  helper, rollback restores the earlier responses and stage deployments.
+- For a method already managed by the helper, Tenka applies changes to
+  `RequestTemplates` and `PassthroughBehavior` through `UpdateIntegration` if the
+  other integration settings stay the same. This preserves the integration responses
+  even if another method fails before the helper runs. A change to another setting
+  such as `Uri` still makes CloudFormation replace the integration. In that case an
+  early rollback can reset the integration responses to their initial values. The
+  deployed stage keeps serving its snapshot. An update with a new deployment
+  reapplies the responses.
 
 The API must be in the same template, and the method must name it with `Ref`. Tenka leaves
 every other method to the emulator. Give each stage its own `AWS::ApiGateway::Stage`

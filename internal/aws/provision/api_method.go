@@ -208,16 +208,8 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 	if in["Type"] != "MOCK" {
 		return Method{}, errors.New("the method needs an integration of type MOCK")
 	}
-	method.Integration = MethodIntegration{Type: "MOCK", PassthroughBehavior: "WHEN_NO_MATCH"}
-	if value := in["PassthroughBehavior"]; value != nil {
-		behavior, _ := value.(string)
-		if !slices.Contains([]string{"WHEN_NO_MATCH", "WHEN_NO_TEMPLATES", "NEVER"}, behavior) {
-			return Method{}, errors.New("invalid integration PassthroughBehavior")
-		}
-		method.Integration.PassthroughBehavior = behavior
-	}
 	var err error
-	if method.Integration.RequestTemplates, err = methodMap(in["RequestTemplates"], methodString); err != nil {
+	if method.Integration, err = requestMapping(in); err != nil {
 		return Method{}, err
 	}
 	method.MethodResponses, method.Integration.IntegrationResponses, err = readResponses(p[ownResponses], in[integrationResponses], resolved)
@@ -225,6 +217,23 @@ func readMethod(p map[string]any, api, path string, resolved bool) (Method, erro
 		return Method{}, err
 	}
 	return method, nil
+}
+
+func requestMapping(in map[string]any) (MethodIntegration, error) {
+	kind, _ := in["Type"].(string)
+	mapping := MethodIntegration{Type: kind, PassthroughBehavior: "WHEN_NO_MATCH"}
+	if value := in["PassthroughBehavior"]; value != nil {
+		behavior, _ := value.(string)
+		if !slices.Contains([]string{"WHEN_NO_MATCH", "WHEN_NO_TEMPLATES", "NEVER"}, behavior) {
+			return MethodIntegration{}, errors.New("invalid integration PassthroughBehavior")
+		}
+		mapping.PassthroughBehavior = behavior
+	}
+	var err error
+	if mapping.RequestTemplates, err = methodMap(in["RequestTemplates"], methodString); err != nil {
+		return MethodIntegration{}, err
+	}
+	return mapping, nil
 }
 
 // readResponses reads both lists of the responses of a method. more are properties of a
