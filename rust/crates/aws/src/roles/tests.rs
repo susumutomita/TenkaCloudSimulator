@@ -396,3 +396,44 @@ fn profile_cursor_cannot_cross_roles_or_operations() {
     assert!(last.contains("<InstanceProfileName>Beta</InstanceProfileName>"));
     assert!(last.contains("<IsTruncated>false</IsTruncated>"));
 }
+
+#[test]
+fn guest_attachment_blocks_all_profile_mutations_until_drained() {
+    let mut db = crate::schema::test_db().unwrap();
+    create(&mut db, "Viewer");
+    let fields = [("InstanceProfileName", "Team")];
+    call(&mut db, "CreateInstanceProfile", "", &fields).unwrap();
+    // The optional guest coordinator adds this table when enabled.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS aws_ec2_guest_attachments (
+ account TEXT NOT NULL,region TEXT NOT NULL,instance TEXT NOT NULL,
+ profile_name TEXT NOT NULL,profile_id TEXT NOT NULL,lease TEXT NOT NULL UNIQUE,
+ record TEXT NOT NULL CHECK(length(record)<=32768),
+ state TEXT NOT NULL CHECK(state IN ('preparing','attached','seal_pending','locally_drained')),
+ revision INTEGER NOT NULL CHECK(revision>0), PRIMARY KEY(account,region,instance));",
+    )
+    .unwrap();
+    db.execute_batch("INSERT INTO aws_ec2_guest_attachments(account,region,instance,profile_name,profile_id,lease,record,state,revision)
+    SELECT '000000000000','us-east-1','local',name,profile_id,'lease','{}','attached',1 FROM aws_iam_instance_profiles").unwrap();
+    let blocked = |db: &mut Connection, op: &str, role: &str| {
+        let error = call(db, op, role, &fields).unwrap_err();
+        assert_eq!(error.code, "DeleteConflict");
+        assert_eq!(rules::http::status(error.code), 409);
+        assert_eq!(
+            error.message,
+            "Guest attachment must be sealed and drained before profile mutation."
+        );
+    };
+    blocked(&mut db, "DeleteInstanceProfile", "");
+    blocked(&mut db, "AddRoleToInstanceProfile", "Viewer");
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='locally_drained'")
+        .unwrap();
+    call(&mut db, "AddRoleToInstanceProfile", "Viewer", &fields).unwrap();
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='seal_pending'")
+        .unwrap();
+    blocked(&mut db, "RemoveRoleFromInstanceProfile", "Viewer");
+    db.execute_batch("UPDATE aws_ec2_guest_attachments SET state='locally_drained'")
+        .unwrap();
+    call(&mut db, "RemoveRoleFromInstanceProfile", "Viewer", &fields).unwrap();
+    call(&mut db, "DeleteInstanceProfile", "", &fields).unwrap();
+}

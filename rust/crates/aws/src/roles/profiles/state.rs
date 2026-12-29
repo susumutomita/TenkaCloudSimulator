@@ -109,8 +109,9 @@ fn unattached(tx: &Transaction<'_>, p: &Profile) -> Result<()> {
         check(!tx.prepare("SELECT 1 FROM aws_ec2_vm_nic_launches v WHERE v.profile_name=? AND v.profile_id=?
  AND NOT EXISTS(SELECT 1 FROM aws_ec2_guest_attachments a WHERE a.account=v.account AND a.region=v.region AND a.instance=v.instance AND a.state='locally_drained')")?.exists((&p.name,&p.id))?)?;
     }
-    if table(tx, "aws_ec2_guest_attachments")? {
-        check(!tx.prepare("SELECT 1 FROM aws_ec2_guest_attachments WHERE profile_name=? AND profile_id=? AND state<>'locally_drained'")?.exists((&p.name,&p.id))?)?;
+    if table(tx,"aws_ec2_guest_attachments")?
+        && tx.prepare("SELECT 1 FROM aws_ec2_guest_attachments WHERE profile_name=? AND profile_id=? AND state<>'locally_drained'")?.exists((&p.name,&p.id))? {
+        return Err(rules::Error::new("DeleteConflict","Guest attachment must be sealed and drained before profile mutation.").into());
     }
     Ok(())
 }
