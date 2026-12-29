@@ -1,5 +1,6 @@
 mod catalog_patterns;
 mod diff;
+mod official;
 mod providers;
 mod record;
 mod schema;
@@ -20,6 +21,19 @@ use source::Repo;
 
 #[derive(Parser)]
 enum Command {
+    /// Derive resource ownership from a local AWS Emulator source checkout.
+    OfficialOwnership {
+        #[arg(long)]
+        official: PathBuf,
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Write the table here instead of rust/generated/official-ownership.json.
+        #[arg(long, conflicts_with = "diff")]
+        out: Option<PathBuf>,
+        /// Print only owner changes from a previous table. Writes no files.
+        #[arg(long)]
+        diff: Option<PathBuf>,
+    },
     /// Compare bound catalog expressions supplied on stdin by tools/catalogspec.
     CatalogPatterns,
     /// Run an unchanged local e2e with a recording SIMULATOR_BINARY.
@@ -200,6 +214,12 @@ fn main() -> Result<()> {
         return record::wrap();
     }
     match Command::parse() {
+        Command::OfficialOwnership {
+            official,
+            repo,
+            out,
+            diff,
+        } => official::run(&official, &repo, out, diff.as_deref()),
         Command::CatalogPatterns => catalog_patterns::run(),
         Command::Replay {
             records,
