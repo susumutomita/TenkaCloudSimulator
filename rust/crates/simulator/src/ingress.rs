@@ -248,10 +248,11 @@ impl<H: Host> Simulator<H> {
     }
 
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
-    pub fn pending_stacks(&self) -> Vec<String> {
+    pub fn pending_stacks(&self, recheck: bool) -> Vec<String> {
         if !self
             .stack_wake
             .swap(false, std::sync::atomic::Ordering::AcqRel)
+            && !recheck
         {
             return Vec::new();
         }

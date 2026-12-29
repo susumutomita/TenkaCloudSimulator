@@ -54,13 +54,7 @@ fn run(
             ("function_version", "$LATEST".into()),
             ("invoked_function_arn", arn(&f.region, &f.name)),
             ("memory_limit_in_mb", "128".into()),
-            (
-                "aws_request_id",
-                background.as_ref().map_or_else(
-                    || dest.request_id.clone(),
-                    |b| b.work.request.reference.invocation_id.clone(),
-                ),
-            ),
+            ("aws_request_id", dest.request_id.clone()),
             ("log_group_name", dest.group.clone()),
             ("log_stream_name", dest.stream.clone()),
         ]
@@ -289,7 +283,7 @@ impl Context<'_> {
                 .process
                 .set(tenka_sim_core::id::random_text(self.host).map_err(|_| Error::internal())?);
         }
-        let dest = Destination::new(
+        let mut dest = Destination::new(
             self.host,
             runtime.process.get().ok_or_else(Error::internal)?,
             &f.region,
@@ -298,6 +292,9 @@ impl Context<'_> {
             &f.log_group,
         )
         .map_err(|_| Error::internal())?;
+        if let Some(b) = &background {
+            dest.request_id = b.work.request.reference.invocation_id.clone();
+        }
         run(self, runner, f, &dest, event, background)
     }
 }

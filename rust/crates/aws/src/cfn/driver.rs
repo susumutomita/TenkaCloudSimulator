@@ -40,9 +40,12 @@ fn change(
     stack.status_reason = reason(message);
     events::append(tx, host, stack, None, status, &stack.status_reason)
 }
+const OVERSIZED: &str = "The saved state of the stack exceeds 16 MiB.";
 fn save(tx: &Transaction<'_>, stack: &Record) -> Result<()> {
     let document = crate::parameters::wire::encode(stack);
-    tenka_sim_rules::cfn::events::size(document.len()).map_err(super::Error::validation)?;
+    if document.len() > tenka_sim_rules::cfn::DOCUMENT_BYTES {
+        return Err(super::Error::validation(OVERSIZED));
+    }
     if tx.execute(
         "UPDATE aws_cfn_stacks SET document=? WHERE id=?",
         params![document, stack.id],
@@ -108,7 +111,8 @@ pub fn drive(
         reason: "The simulator stopped before the function answered.".into(),
     };
     while !stopping() {
-        let work = {
+        let mut abandon = false;
+        let work = loop {
             let mut db = context.state.lock().map_err(|_| internal())?;
             let tx = db.transaction()?;
             let Some(doc) = tx
@@ -134,12 +138,34 @@ pub fn drive(
                     settle(&tx, context.host, &mut stack, i, &last)?;
                 }
             }
+            if abandon {
+                stack.outputs.clear();
+                stack.deferred = None;
+                for c in stack.resources.iter_mut().filter_map(|r| r.custom.as_mut()) {
+                    c.declared = serde_json::Value::Null;
+                    c.attributes.clear();
+                }
+                if stack.status == "CREATE_IN_PROGRESS" {
+                    change(
+                        &tx,
+                        context.host,
+                        &mut stack,
+                        "ROLLBACK_IN_PROGRESS",
+                        OVERSIZED,
+                    )?;
+                }
+            }
             let (work, removed) = next(&tx, context.host, &mut stack)?;
-            if !removed {
-                save(&tx, &stack)?
+            if !removed && let Err(error) = save(&tx, &stack) {
+                if error.1 == OVERSIZED && !abandon {
+                    tx.rollback()?;
+                    abandon = true;
+                    continue;
+                }
+                return Err(error);
             }
             tx.commit()?;
-            work
+            break work;
         };
         let Some(work) = work else { break };
         last = context.run_custom(work, &stopping);

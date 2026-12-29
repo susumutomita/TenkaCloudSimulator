@@ -1,6 +1,33 @@
 use super::*;
 use crate::sdk::digest_text;
-use serde_json::Value;
+use serde_json::value::RawValue;
+use std::collections::BTreeMap;
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct Answer {
+    reason: Option<String>,
+    physical_resource_id: String,
+    no_echo: bool,
+    data: Option<BTreeMap<String, Box<RawValue>>>,
+}
+impl Answer {
+    fn attributes(self) -> BTreeMap<String, String> {
+        self.data
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(key, value)| {
+                let raw = value.get();
+                let text = match raw.as_bytes().first()? {
+                    b'"' => serde_json::from_str(raw).ok()?,
+                    b't' | b'f' | b'-' | b'0'..=b'9' => raw.to_string(),
+                    _ => return None,
+                };
+                Some((key, text))
+            })
+            .collect()
+    }
+}
 
 pub(super) fn failed(
     tx: &Transaction<'_>,
@@ -75,7 +102,7 @@ pub(super) fn settle(
         callback::cancel(tx, host, &reference).map_err(|_| internal())?;
     }
     callback::retire(tx, &reference).map_err(|_| internal())?;
-    let body: Value = saved
+    let body: Answer = saved
         .response
         .as_deref()
         .and_then(|v| serde_json::from_slice(v).ok())
@@ -83,7 +110,7 @@ pub(super) fn settle(
     let message = match saved.state.as_str() {
         callback::FAILED => format!(
             "The function answered FAILED: {}",
-            body["Reason"].as_str().unwrap_or_default()
+            body.reason.as_deref().unwrap_or_default()
         ),
         callback::CANCELLED => "DeleteStack cancelled the request.".into(),
         callback::EXPIRED if last.started => {
@@ -113,28 +140,11 @@ pub(super) fn settle(
         }
         return failed(tx, host, stack, i, &message, false, false);
     }
-    r.physical_id = body["PhysicalResourceId"]
-        .as_str()
-        .unwrap_or_default()
-        .into();
+    r.physical_id = body.physical_resource_id.clone();
     if success {
         c.state = "COMPLETE".into();
-        c.no_echo = body["NoEcho"].as_bool().unwrap_or_default();
-        c.attributes = body["Data"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(k, v)| {
-                Some((
-                    k.clone(),
-                    match v {
-                        Value::String(s) => s.clone(),
-                        Value::Bool(_) | Value::Number(_) => v.to_string(),
-                        _ => return None,
-                    },
-                ))
-            })
-            .collect();
+        c.no_echo = body.no_echo;
+        c.attributes = body.attributes();
         return events::append(
             tx,
             host,
@@ -153,4 +163,15 @@ pub(super) fn settle(
         last.started || last.interrupted,
         true,
     )
+}
+
+#[test]
+fn callback_attributes_retain_number_spelling() {
+    let answer:Answer=serde_json::from_str(r#"{"PhysicalResourceId":"a","Data":{"Amount":1.2300,"Big":18446744073709551619,"Other":[1],"Infinity":1e400}}"#).unwrap();
+    assert_eq!(answer.physical_resource_id, "a");
+    let attributes = answer.attributes();
+    assert_eq!(attributes.len(), 3);
+    assert_eq!(attributes["Amount"], "1.2300");
+    assert_eq!(attributes["Big"], "18446744073709551619");
+    assert_eq!(attributes["Infinity"], "1e400");
 }

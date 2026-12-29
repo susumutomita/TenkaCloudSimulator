@@ -493,7 +493,7 @@ fn tcp_service_names_and_bounds() {
 }
 
 // A simulator owns its workers. Resume incomplete generations on startup,
-// then scan only after an accepted create/delete or a failed checkpoint.
+// scan after mutations and again after releasing each generation.
 async fn stack_worker(
     sim: Arc<Simulator<NativeHost>>,
     mut closing: tokio::sync::watch::Receiver<bool>,
@@ -502,20 +502,29 @@ async fn stack_worker(
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut active = std::collections::BTreeSet::<String>::new();
     let mut jobs = JoinSet::<String>::new();
+    let mut recheck = false;
     loop {
         tokio::select! {
-        biased;
-        _=closing.changed()=>break,
-        Some(done)=jobs.join_next(),if !jobs.is_empty()=>{active.remove(&done?);}
-        _=timer.tick()=>{
-        for id in sim.pending_stacks(){
-        if active.insert(id.clone()){
-        let team=sim.clone();
-        let stop=closing.clone();
-        jobs.spawn_blocking(move||{team.drive_stack(&id,||*stop.borrow());id});
-        }
-        }
-        }
+            biased;
+            _ = closing.changed() => break,
+            Some(done) = jobs.join_next(), if !jobs.is_empty() => {
+                active.remove(&done?);
+                // A delete can commit after the worker's final read but
+                // before this generation is free for another worker.
+                recheck=true;
+            }
+            _ = timer.tick() => {
+                for id in sim.pending_stacks(std::mem::take(&mut recheck)) {
+                    if active.insert(id.clone()) {
+                        let team=sim.clone();
+                        let stop=closing.clone();
+                        jobs.spawn_blocking(move || {
+                            team.drive_stack(&id, || *stop.borrow());
+                            id
+                        });
+                    }
+                }
+            }
         }
     }
     while let Some(done) = jobs.join_next().await {

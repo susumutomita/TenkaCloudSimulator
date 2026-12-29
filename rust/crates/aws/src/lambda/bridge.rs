@@ -83,20 +83,19 @@ struct Gateway<'a> {
 }
 impl Gateway<'_> {
     fn request(&self, method: &str, path: &str) -> http::request::Builder {
-        let mut builder = Request::builder();
-        if matches!(method, "POST" | "PUT" | "DELETE")
-            && let Some(writer) = self.writer
-        {
-            builder = builder.extension(writer.clone());
-        }
-        builder
+        Request::builder()
             .method(method)
             .uri(path)
             .header("x-simulator-principal", self.principal)
             .header("x-simulator-region", self.region)
     }
     fn s3(&mut self, req: http::Result<Request<Vec<u8>>>) -> Result<Native, Reply> {
-        let req = req.map_err(|_| invalid("Invalid local request path."))?;
+        let mut req = req.map_err(|_| invalid("Invalid local request path."))?;
+        if matches!(req.method().as_str(), "PUT" | "DELETE" | "POST")
+            && let Some(writer) = self.writer
+        {
+            req.extensions_mut().insert(writer.clone());
+        }
         let res = crate::buckets::handle(self.db, self.host, self.principal, self.region, &req)
             .ok_or_else(malformed)?;
         Ok(res)
