@@ -21,7 +21,10 @@ fn answer(method: &str, reply: Output) -> Vec<u8> {
     let status = reply.status();
     // Match net/http.Response.Write as observed by Python's getheaders().
     let reason = match status.as_u16() {
-        418 => "I'm a teapot".into(),
+        203 => "Non-Authoritative Information".into(),
+        413 => "Request Entity Too Large".into(),
+        414 => "Request URI Too Long".into(),
+        416 => "Requested Range Not Satisfiable".into(),
         _ => status
             .canonical_reason()
             .map(str::to_owned)
@@ -32,7 +35,8 @@ fn answer(method: &str, reply: Output) -> Vec<u8> {
         status.as_u16()
     )
     .into_bytes();
-    if !reply.body().is_empty() {
+    let initial_length = !reply.body().is_empty() || matches!(method, "POST" | "PUT" | "PATCH");
+    if initial_length {
         data.extend_from_slice(format!("Content-Length: {}\r\n", reply.body().len()).as_bytes());
     }
     let mut fields = Vec::new();
@@ -58,10 +62,7 @@ fn answer(method: &str, reply: Output) -> Vec<u8> {
         data.extend_from_slice(value);
         data.extend_from_slice(b"\r\n");
     }
-    if reply.body().is_empty()
-        && !matches!(status.as_u16(), 204 | 304)
-        && !status.is_informational()
-    {
+    if !initial_length && !matches!(status.as_u16(), 204 | 304) && !status.is_informational() {
         data.extend_from_slice(b"Content-Length: 0\r\n");
     }
     data.extend_from_slice(b"\r\n");
@@ -192,5 +193,18 @@ mod tests {
         let v: Value =
             serde_json::from_slice(&answer("HEAD", Response::new(vec![0; 40961]))).unwrap();
         assert_eq!(v["error"]["code"], "Failed");
+    }
+    #[test]
+    fn empty_post_length_precedes_application_headers() {
+        let r = Response::builder()
+            .status(203)
+            .header("x-kind", "app")
+            .body(Vec::new())
+            .unwrap();
+        let v: Value = serde_json::from_slice(&answer("POST", r)).unwrap();
+        let wire = STANDARD
+            .decode(v["result"]["response"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(wire,b"HTTP/1.1 203 Non-Authoritative Information\r\nConnection: close\r\nContent-Length: 0\r\nX-Kind: app\r\n\r\n");
     }
 }
