@@ -12,20 +12,26 @@ pub const SECTORS: &[&str] = &[
     tenka_sim_catalog_security::SECTOR,
 ];
 
+pub mod authorize;
 mod detail;
 pub mod dispatch;
 mod effective;
 pub mod failure;
 pub mod form;
+pub mod generate;
+pub mod lookup;
+pub mod members;
 pub mod model;
 pub mod query;
 pub mod raw;
+pub mod references;
 pub mod region;
 pub mod response;
 pub mod rest;
 pub mod route;
 mod spec;
 pub mod store;
+pub mod tags;
 pub mod validate;
 pub mod value;
 pub mod wire;

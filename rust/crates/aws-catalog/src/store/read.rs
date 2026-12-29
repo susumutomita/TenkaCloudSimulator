@@ -67,7 +67,7 @@ fn one(db: &Connection, predicate: &str, args: impl Params) -> Result<Row> {
     scan_row(rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?)
 }
 
-fn list_where(db: &Connection, predicate: &str, args: impl Params) -> Result<Vec<Row>> {
+pub(crate) fn list_where(db: &Connection, predicate: &str, args: impl Params) -> Result<Vec<Row>> {
     let mut stmt = db.prepare(&format!(
         "SELECT {COLUMNS} FROM aws_catalog_resources WHERE {predicate} ORDER BY seq"
     ))?;

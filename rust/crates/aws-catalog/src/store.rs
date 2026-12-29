@@ -77,7 +77,7 @@ pub fn fingerprint(
     Ok(out)
 }
 #[cfg(test)]
-mod testing {
+pub(crate) mod testing {
     pub fn db() -> rusqlite::Connection {
         let db = rusqlite::Connection::open_in_memory().unwrap();
         db.execute_batch(include_str!("../../../generated/schema/default.sql"))

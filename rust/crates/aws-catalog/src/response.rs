@@ -10,6 +10,7 @@ use http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode, header};
 use std::collections::BTreeMap;
 
 mod render;
+pub(crate) use render::header as sprint;
 #[cfg(test)]
 mod tests;
 
