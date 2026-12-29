@@ -278,8 +278,8 @@ separate authorized, sanitized per-team projection.
 
 ## Bounded value intrinsics
 
-`Select`, synthetic local `GetAZs`, `Base64` and scalar `Sub` literal escapes are
-available in properties and outputs. See the [operand limits, local-zone contract
+`Select`, `Join`, `Split`, synthetic local `GetAZs`, `Base64` and scalar `Sub` literal
+escapes are available in properties and outputs. See the [operand limits, local-zone contract
 and original Battle acceptance boundary](cloudformation-intrinsics.md). This adds
 no full Battle support on its own.
 

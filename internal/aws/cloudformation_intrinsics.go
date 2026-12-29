@@ -126,7 +126,7 @@ func stackValueIntrinsicShape(key string, value any) error {
 			return fmt.Errorf("GetAZs requires a region string or Ref")
 		}
 	case "Fn::Base64":
-		if _, ok := value.(string); !ok && !call(value, "Ref", "Fn::GetAtt", "Fn::Sub", "Fn::Base64", "Fn::Select", "Fn::If") {
+		if _, ok := value.(string); !ok && !call(value, "Ref", "Fn::GetAtt", "Fn::Sub", "Fn::Base64", "Fn::Select", "Fn::Join", "Fn::If") {
 			return fmt.Errorf("Base64 requires a string or supported string intrinsic")
 		}
 	case "Fn::Select":
@@ -148,11 +148,74 @@ func stackValueIntrinsicShape(key string, value any) error {
 					return fmt.Errorf("Select list cannot contain null")
 				}
 			}
-		} else if !call(args[1], "Ref", "Fn::GetAtt", "Fn::GetAZs", "Fn::If") {
+		} else if !call(args[1], "Ref", "Fn::GetAtt", "Fn::GetAZs", "Fn::Split", "Fn::If") {
 			return fmt.Errorf("Select requires a list or supported list intrinsic")
+		}
+	case "Fn::Join", "Fn::Split":
+		args, ok := value.([]any)
+		if !ok || len(args) != 2 {
+			return fmt.Errorf("%s requires a delimiter and one value", key)
+		}
+		// As in AWS, the delimiter is a text of the template and no function.
+		delimiter, ok := args[0].(string)
+		if !ok || delimiter == "" && key == "Fn::Split" {
+			return fmt.Errorf("%s requires a string as its delimiter", key)
+		}
+		if key == "Fn::Split" {
+			if _, ok := args[1].(string); !ok && !call(args[1], "Ref", "Fn::GetAtt", "Fn::Sub", "Fn::Base64", "Fn::Select", "Fn::Join", "Fn::If") {
+				return fmt.Errorf("Split requires a string or supported string intrinsic")
+			}
+		} else if _, ok := args[1].([]any); !ok && !call(args[1], "Fn::GetAZs", "Fn::Split", "Fn::If") {
+			return fmt.Errorf("Join requires a list or supported list intrinsic")
 		}
 	}
 	return nil
+}
+
+// stackGivesList tells whether a value is a list, whatever its parts resolve to.
+func stackGivesList(value any) bool {
+	if _, list := value.([]any); list {
+		return true
+	}
+	function := object(value)
+	return len(function) == 1 && (function["Fn::Split"] != nil || function["Fn::GetAZs"] != nil)
+}
+
+func stackJoin(delimiter string, value any) (string, error) {
+	list, ok := value.([]any)
+	if !ok {
+		return "", fmt.Errorf("Join requires a list")
+	}
+	var out strings.Builder
+	for i, item := range list {
+		text, ok := item.(string)
+		if !ok {
+			return "", fmt.Errorf("Join requires a list of strings")
+		}
+		if i > 0 {
+			text = delimiter + text
+		}
+		if len(text) > stackIntrinsicStringBytes-out.Len() {
+			return "", fmt.Errorf("Join result exceeds local byte bound")
+		}
+		out.WriteString(text)
+	}
+	return out.String(), nil
+}
+
+func stackSplit(delimiter string, value any) ([]any, error) {
+	text, ok := value.(string)
+	if !ok {
+		return nil, fmt.Errorf("Split requires a string")
+	}
+	if strings.Count(text, delimiter) >= stackConditionalNodes {
+		return nil, fmt.Errorf("Split result exceeds local list bound")
+	}
+	parts := []any{}
+	for part := range strings.SplitSeq(text, delimiter) {
+		parts = append(parts, part)
+	}
+	return parts, nil
 }
 
 type stackSubPart struct {

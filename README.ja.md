@@ -104,7 +104,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
   [Elastic Load Balancing](docs/elb.md)（Lambda 関数と仮想マシンへの転送、CloudFormation、コンソールでの配置・リスナー・ターゲットの状態の確認とヘルスチェックパスの編集）、
   [Route 53](docs/route53.md)。
 - **スケーリング：** [コンソールでスケーリングプランを作成し、DynamoDB テーブルの容量を確認する](docs/autoscaling-plans.md)。
-- **構成の作成：** [CloudFormation](docs/cloudformation-rest.md)、
+- **構成の作成：** [CloudFormation](docs/cloudformation-rest.md)
+  （`Fn::Select`、`Fn::Join`、`Fn::Split` などの[組み込み関数](docs/cloudformation-intrinsics.md)を使えます。新しいスタックの ID は AWS と同じく UUID で終わり、前に作ったスタックの ID は変わりません）、
   [SSM値パラメータ](docs/cloudformation-ssm-parameters.md)、
   [native IAM profile](docs/cloudformation-iam-profiles.md)、
   [固定SSM policy](docs/iam-ssm-managed-policy.md)。

@@ -30117,9 +30117,42 @@
       ],
       "format": "esm"
     },
-    "src/ec2-vpc-subnet.mjs": {
-      "bytes": 6101,
+    "src/ec2-ipv4-route-prefix.mjs": {
+      "bytes": 1177,
       "imports": [],
+      "format": "esm"
+    },
+    "src/ec2-response.mjs": {
+      "bytes": 18475,
+      "imports": [
+        {
+          "path": "src/ec2-ipv4-route-prefix.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-ipv4-route-prefix.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ec2-instance-stack-launch.mjs": {
+      "bytes": 8680,
+      "imports": [
+        {
+          "path": "src/ec2-response.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-response.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ec2-vpc-subnet.mjs": {
+      "bytes": 6020,
+      "imports": [
+        {
+          "path": "src/ec2-instance-stack-launch.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-instance-stack-launch.mjs"
+        }
+      ],
       "format": "esm"
     },
     "src/ec2-vpc-create.jsx": {
@@ -30204,22 +30237,6 @@
           "path": "src/ec2-vpc-subnet.mjs",
           "kind": "import-statement",
           "original": "./ec2-vpc-subnet.mjs"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/ec2-ipv4-route-prefix.mjs": {
-      "bytes": 1177,
-      "imports": [],
-      "format": "esm"
-    },
-    "src/ec2-response.mjs": {
-      "bytes": 18475,
-      "imports": [
-        {
-          "path": "src/ec2-ipv4-route-prefix.mjs",
-          "kind": "import-statement",
-          "original": "./ec2-ipv4-route-prefix.mjs"
         }
       ],
       "format": "esm"
@@ -30847,17 +30864,6 @@
           "path": "node_modules/@cloudscape-design/components/grid/internal.js",
           "kind": "import-statement",
           "original": "./internal"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/ec2-instance-stack-launch.mjs": {
-      "bytes": 8653,
-      "imports": [
-        {
-          "path": "src/ec2-response.mjs",
-          "kind": "import-statement",
-          "original": "./ec2-response.mjs"
         }
       ],
       "format": "esm"
@@ -61412,7 +61418,7 @@
           "bytesInOutput": 91
         },
         "node_modules/react-transition-group/esm/Transition.js": {
-          "bytesInOutput": 3946
+          "bytesInOutput": 3950
         },
         "node_modules/react-transition-group/esm/config.js": {
           "bytesInOutput": 21
@@ -64159,17 +64165,20 @@
         "node_modules/@cloudscape-design/components/tiles/styles.css.js": {
           "bytesInOutput": 1542
         },
-        "src/ec2-vpc-subnet.mjs": {
-          "bytesInOutput": 3579
-        },
-        "src/ec2-vpc-native-subnets.jsx": {
-          "bytesInOutput": 10039
-        },
         "src/ec2-ipv4-route-prefix.mjs": {
           "bytesInOutput": 712
         },
         "src/ec2-response.mjs": {
           "bytesInOutput": 10107
+        },
+        "src/ec2-instance-stack-launch.mjs": {
+          "bytesInOutput": 5100
+        },
+        "src/ec2-vpc-subnet.mjs": {
+          "bytesInOutput": 3471
+        },
+        "src/ec2-vpc-native-subnets.jsx": {
+          "bytesInOutput": 10039
         },
         "src/ec2-vpc-tags.mjs": {
           "bytesInOutput": 4623
@@ -64236,9 +64245,6 @@
         },
         "node_modules/@cloudscape-design/components/grid/index.js": {
           "bytesInOutput": 277
-        },
-        "src/ec2-instance-stack-launch.mjs": {
-          "bytesInOutput": 5133
         },
         "src/ec2-vpc-security-groups.jsx": {
           "bytesInOutput": 24036
@@ -66542,7 +66548,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 6103462
+      "bytes": 6103325
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

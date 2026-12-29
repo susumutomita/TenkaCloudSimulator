@@ -108,7 +108,8 @@ func TestStackIntrinsicOriginalBattleSupportedStage(t *testing.T) {
 }
 
 func TestStackIntrinsicYAMLAndJSONForms(t *testing.T) {
-	refs := map[string]string{"AWS::Region": "us-east-1", "Region": "eu-west-1", "Index": "1", "Value": "雪\nline\n"}
+	refs := map[string]string{"AWS::Region": "us-east-1", "Region": "eu-west-1", "Index": "1", "Value": "雪\nline\n",
+		"AWS::StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/shop/0a1b2c3d-1111-2222-3333-444455556666"}
 	for _, tc := range []struct {
 		source string
 		want   any
@@ -122,6 +123,11 @@ func TestStackIntrinsicYAMLAndJSONForms(t *testing.T) {
 		{`!Base64 {Ref: Value}`, base64.StdEncoding.EncodeToString([]byte(refs["Value"]))},
 		{`Fn::Base64: !Sub '${Value}${!aws:userid}'`, base64.StdEncoding.EncodeToString([]byte(refs["Value"] + "${aws:userid}"))},
 		{`!Base64 ""`, ""},
+		{"!Join\n- '-'\n- - shop\n  - !Select [0, !Split ['-', !Select [2, !Split [/, !Ref AWS::StackId]]]]", "shop-0a1b2c3d"},
+		{`{"Fn::Join":["",["a",{"Fn::Sub":"${Region}"},{"Fn::Join":[",",[]]},"雪"]]}`, "aeu-west-1雪"},
+		{`!Join [":", !Split [",", !Join [",", !GetAZs eu-west-1]]]`, "eu-west-1a:eu-west-1b:eu-west-1c"},
+		{`!Split [ab, xabaabab]`, []any{"x", "a", "", ""}},
+		{`!Split [",", ""]`, []any{""}},
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			value := intrinsicYAML(t, tc.source)
@@ -168,6 +174,12 @@ func TestStackIntrinsicShapesAndResolvedTypes(t *testing.T) {
 	for _, index := range []any{nil, true, -1, 0, 1.0, json.Number("1.0"), "-1", "+1", "1.5", "1e0", "NaN", "Inf", "", " 0", "0 ", "00", "０", "999999999999999999999999", "10000", "4294967295", map[string]any{"Fn::Sub": "0"}} {
 		cases = append(cases, map[string]any{"Fn::Select": []any{index, []any{"a", "b"}}})
 	}
+	for _, key := range []string{"Fn::Join", "Fn::Split"} {
+		for _, args := range []any{nil, ",", []any{","}, []any{",", nil}, []any{",", true}, []any{nil, []any{"a"}}, []any{map[string]any{"Ref": "AWS::Region"}, []any{"a"}}, []any{",", map[string]any{"plain": "a"}}, []any{",", []any{"a"}, "extra"}} {
+			cases = append(cases, map[string]any{key: args})
+		}
+	}
+	cases = append(cases, map[string]any{"Fn::Join": []any{",", "a"}}, map[string]any{"Fn::Split": []any{",", []any{"a"}}}, map[string]any{"Fn::Split": []any{"", "a"}})
 	for i, value := range cases {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			if _, _, err := stackSelectConditional(value, nil); err == nil {
@@ -188,13 +200,16 @@ func TestStackIntrinsicShapesAndResolvedTypes(t *testing.T) {
 		map[string]any{"Fn::Select": []any{"0", map[string]any{"Ref": "Value"}}},
 		map[string]any{"Fn::Base64": map[string]any{"Fn::Select": []any{"0", []any{true}}}},
 		map[string]any{"Fn::Base64": map[string]any{"Fn::Select": []any{"0", []any{map[string]any{"a": "b"}}}}},
+		map[string]any{"Fn::Join": []any{",", []any{"a", nil}}}, map[string]any{"Fn::Join": []any{",", []any{[]any{"a"}}}},
+		map[string]any{"Fn::Join": []any{strings.Repeat("x", stackIntrinsicStringBytes), []any{"a", "b"}}},
+		map[string]any{"Fn::Split": []any{",", map[string]any{"Fn::Select": []any{"0", []any{[]any{"a"}}}}}}, map[string]any{"Fn::Split": []any{",", strings.Repeat(",", stackConditionalNodes)}},
 		map[string]any{"Fn::GetAZs": "unknown-1"}, map[string]any{"Fn::GetAZs": ""}, map[string]any{"Fn::GetAZs": map[string]any{"Ref": "Missing"}},
 	} {
 		if _, err := resolve(value, map[string]string{"Index": "-1", "Value": "a,b"}, nil); err == nil {
 			t.Fatalf("bad evaluated operand accepted: %#v", value)
 		}
 	}
-	for _, body := range []string{`!Select x`, `!Select {a: b}`, `!GetAZs [x]`, `!Base64 [x]`, `!Base64 !Sub x`, `!GetAZs !Ref AWS::Region`, `!Sub [x, {}]`, `!Unsupported x`} {
+	for _, body := range []string{`!Select x`, `!Select {a: b}`, `!Join x`, `!Split {a: b}`, `!GetAZs [x]`, `!Base64 [x]`, `!Base64 !Sub x`, `!GetAZs !Ref AWS::Region`, `!Sub [x, {}]`, `!Unsupported x`} {
 		var node yaml.Node
 		if err := yaml.Unmarshal([]byte(body), &node); err != nil {
 			continue
@@ -290,7 +305,7 @@ func TestStackValuesCountTheirJSON(t *testing.T) {
 	refs := map[string]string{"AWS::Region": "us-east-1", "Text": "<&>", "Index": "1"}
 	for _, source := range []string{
 		`[]`, `{}`, `{"<&><&><&>": a}`, `[true, false, null, "<", [], {"<": {"&": []}}]`, `!GetAZs ""`, `!Ref Text`, `{A: !Sub "${Text}${Text}", B: !Base64 {Ref: Text}}`,
-		`!Select [!Ref Index, [a, {"<<<<": [!Ref Text, !Ref Text]}]]`,
+		`!Select [!Ref Index, [a, {"<<<<": [!Ref Text, !Ref Text]}]]`, `!Split [",", ",,,,,,,,,,,,,,,,,,,,"]`,
 	} {
 		values := newStackValues(refs, nil)
 		got, err := values.resolve(intrinsicYAML(t, source))

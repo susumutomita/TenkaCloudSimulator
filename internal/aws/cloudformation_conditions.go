@@ -405,7 +405,7 @@ func stackSelectConditional(value any, conditions map[string]bool) (any, bool, e
 							return fmt.Errorf("only bounded scalar Sub supported")
 						}
 						return nil
-					case "Fn::Select", "Fn::GetAZs", "Fn::Base64":
+					case "Fn::Select", "Fn::GetAZs", "Fn::Base64", "Fn::Join", "Fn::Split":
 						if err := stackValueIntrinsicShape(key, x[key]); err != nil {
 							return err
 						}
