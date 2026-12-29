@@ -76,7 +76,7 @@ func (m sessionMessage) messageID() string {
 
 func (m sessionMessage) encode() []byte {
 	digest := sha256.Sum256(m.payload)
-	b := binary.BigEndian.AppendUint32(make([]byte, 0, sessionHeader+4+len(m.payload)), sessionHeader)
+	b := binary.BigEndian.AppendUint32(nil, sessionHeader)
 	b = append(b, m.kind+strings.Repeat(" ", 32-len(m.kind))...)
 	b = binary.BigEndian.AppendUint32(b, 1)
 	b = binary.BigEndian.AppendUint64(b, uint64(time.Now().UnixMilli()))
