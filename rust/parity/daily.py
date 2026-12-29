@@ -12,6 +12,8 @@ import tempfile
 REPO = "susumutomita/TenkaCloudSimulator"
 ISSUE = f"repos/{REPO}/issues/1261"
 MARKER = "<!-- tenka-parity:main "
+CLEAN = MARKER + "clean -->"
+FAILURE_TITLE = "### Go 版の変更と再生結果（要確認）"
 PARITY = Path(__file__).resolve().parent
 RELEASE = PARITY.parent / "target/release"
 TOOL = RELEASE / "tenka-parity"
@@ -74,17 +76,21 @@ def comparison(repo, go, right, selector, baseline, changes, receipts):
 
 
 def render(sha, changes, failed, source_diff):
+    target = f"[main の {sha[:10]}](https://github.com/{REPO}/commit/{sha})"
     if not changes:
-        return ""
+        if failed:
+            raise ValueError("a failed measurement must include diagnostics")
+        return (f"{CLEAN}\n### Go 版の変更と再生結果（比較完了）\n\n"
+                f"{target} で前回の比較エラーは解消しました。今回の差分はありません。\n")
     lines = "\n".join(changes)
     digest = hashlib.sha256((source_diff + "\n" + lines).encode()).hexdigest()
-    state = "要確認" if failed else "比較完了"
+    title = FAILURE_TITLE if failed else "### Go 版の変更と再生結果（比較完了）"
     # One fenced block, with no executable Markdown or mentions from file names.
     body = lines.replace("`", "｀").replace("@", "＠")
     if len(body) > 58000:
         body = body[:58000].rsplit("\n", 1)[0] + "\n（続きは実行ログを参照）"
-    return (f"{MARKER}{digest} -->\n### Go 版の変更と再生結果（{state}）\n\n"
-            f"対象は [main の {sha[:10]}](https://github.com/{REPO}/commit/{sha}) です。"
+    return (f"{MARKER}{digest} -->\n{title}\n\n"
+            f"対象は {target} です。"
             "一覧は移植側の基準との差、Go ファイルは分岐後の変更です。"
             "Go 同士の再生結果は移植件数に含めません。\n\n"
             f"```text\n{body}\n```\n")
@@ -178,6 +184,12 @@ def publish(report):
                and c["user"]["login"] in (author, "github-actions[bot]")]
     if len(matches) > 1:
         raise ValueError("ambiguous tracking comment")
+    # A clean run only clears a previously published failure. Never create
+    # a comment for it, or rewrite a successful report on quiet days.
+    if body.startswith(CLEAN) and (
+        not matches or matches[0]["body"].splitlines()[1:2] != [FAILURE_TITLE]
+    ):
+        return
     if matches:
         comment, = matches
         if comment["body"].splitlines()[0] == body.splitlines()[0]:

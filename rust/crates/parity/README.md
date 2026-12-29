@@ -315,6 +315,7 @@ python3 rust/parity/daily.py measure ../go-main /tmp/parity.md
 今回生成した記録と main の一覧で進捗を集計する。結果の投稿だけに `GH_TOKEN` を渡す。
 [#1261](https://github.com/susumutomita/TenkaCloudSimulator/issues/1261)
 の 1 コメントを更新し、差がない場合と内容が前回と同じ場合は書き込まない。
+前回が「要確認」のときは、差のない正常な実行でも同じコメントを一度だけ更新して復旧を伝える。
 再生に差があるときは、ジョブのログに試験名、再生方向と HTTP の比較箇所または
 SQLite の表・行番号・列名を出す。SQLite の差に付く操作名は終了前の最後の操作で、
 その操作が差の原因とは限らない。応答の内容や行の値は出力しない。
