@@ -29,6 +29,41 @@ pub struct Options<'a> {
     pub repostspace: &'a [String],
 }
 
+#[cfg(feature = "aws")]
+mod aws;
+#[cfg(feature = "azure")]
+mod azure;
+#[cfg(feature = "gcp")]
+mod gcp;
+#[cfg(feature = "aws")]
+mod iam;
+
+/// Bind the default provider fixtures after validating the operator and schema.
+/// This is separate from opening the database because fresh authorities need
+/// entropy from the embedding host, including in a browser.
+pub fn bind_providers(db: &mut Database, host: &dyn crate::Host) -> Result<()> {
+    let tx = db.transaction()?;
+    #[cfg(feature = "azure")]
+    azure::bind(&tx, host)?;
+    #[cfg(feature = "gcp")]
+    gcp::bind(&tx, host)?;
+    #[cfg(feature = "aws")]
+    {
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE type='table' AND name='new_aws_catalog')",
+            [], |row| row.get::<_, bool>(0))? {
+            aws::bind_origin(&tx, host)?;
+            tx.execute_batch("DROP TABLE temp.new_aws_catalog")?;
+        }
+        aws::bind(&tx, host)?;
+        iam::bind(&tx, host)?;
+    }
+    #[cfg(not(any(feature = "azure", feature = "gcp", feature = "aws")))]
+    let _ = host;
+    tx.commit()?;
+    Ok(())
+}
+
 pub fn memory(options: &Options<'_>) -> Result<Connection> {
     initialize(Connection::open_in_memory()?, options)
 }
@@ -102,6 +137,14 @@ fn initialize(mut db: Connection, options: &Options<'_>) -> Result<Connection> {
     // missing half of a pair. Never adopt even an empty unbound pair.
     #[cfg(feature = "sakura")]
     let new_namespaces = options.sakura.map(|scope| scope.check(&tx)).transpose()?;
+    // Carry creation state only for this connection until the embedding
+    // host supplies its clock. Never infer a timestamp for a legacy catalog.
+    #[cfg(feature = "aws")]
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='aws_catalog_resources')",
+        [], |row| row.get::<_, bool>(0))? {
+        tx.execute_batch("CREATE TEMP TABLE new_aws_catalog (id INTEGER)")?;
+    }
     for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
         if enabled {
             if sql.is_empty() {

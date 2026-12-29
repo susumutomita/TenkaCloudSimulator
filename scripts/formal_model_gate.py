@@ -17399,3 +17399,81 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
             'rust/crates/simulator/src/access/handoff.rs',
             'rust/crates/simulator/src/access/handoff/scope.rs',
         })
+    # Rust storage and transport bindings.
+    if _scope.intersection({
+            'internal/core/store.go',
+            'internal/core/object_snapshot.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/store.rs',
+        })
+    if _scope.intersection({
+            'internal/core/policy.go',
+            'internal/core/policy_conditions.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/policy.rs',
+            'rust/crates/core/src/policy/evaluate.rs',
+            'rust/crates/core/src/policy/identities.rs',
+            'rust/crates/core/src/policy/parse.rs',
+            'rust/crates/core/src/policy/tests.rs',
+        })
+    if _scope.intersection({
+            'internal/websocket/websocket.go',
+    }):
+        _scope.update({
+            'rust/crates/wire/src/websocket.rs',
+            'rust/crates/wire/src/websocket/frame.rs',
+        })
+    if _scope.intersection({
+            'internal/azure/arm/store.go',
+            'internal/azure/blob/store.go',
+            'internal/azure/queue/store.go',
+            'internal/azure/table/store.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/schema/azure.rs',
+        })
+    if _scope.intersection({
+            'internal/gcp/storage/store.go',
+            'internal/gcp/appengine/store.go',
+            'internal/gcp/catalog/store.go',
+            'internal/gcp/dns/store.go',
+            'internal/gcp/errorreporting/store.go',
+            'internal/gcp/trace/store.go',
+            'internal/gcp/profiler/store.go',
+            'internal/gcp/storage/factory.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/schema/gcp.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/iam_builtin.go',
+            'internal/aws/iam_managed.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/schema/iam.rs',
+            'rust/crates/core/build/iam.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/catalog/store.go',
+            'internal/aws/catalog/standalone_account.go',
+            'internal/aws/catalog/auditmanager_collect.go',
+            'internal/aws/kms_grants.go',
+            'internal/aws/secret_store.go',
+            'internal/aws/cloudwatch_logs_store.go',
+            'internal/aws/cloudwatchmetrics/alarm_store.go',
+            'internal/aws/organizations/store.go',
+            'internal/aws/application_scaling_store.go',
+            'internal/aws/catalog/guardduty_findings.go',
+            'internal/aws/catalog/fsx_files.go',
+            'internal/aws/catalog/cloud9_memberships.go',
+            'internal/aws/catalog/codeguruprofiler_profiles.go',
+            'internal/aws/catalog/migration_inventory.go',
+            'internal/aws/catalog/cloudmap.go',
+            'internal/aws/catalog/kinesis_records.go',
+            'internal/aws/catalog/kinesisvideo_fragments.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/schema/aws.rs',
+        })

@@ -19,6 +19,7 @@ partners = []
 
 [dependencies]
 rusqlite.workspace = true
+md-5 = "0.10.6"
 serde.workspace = true
 serde_json.workspace = true
 time = { workspace = true, features = ["formatting"] }

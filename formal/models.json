@@ -572,7 +572,13 @@
         "rust/crates/core/src/clock.rs",
         "rust/crates/core/src/id.rs",
         "rust/crates/core/src/lib.rs",
-        "rust/crates/simulator/src/native.rs"
+        "rust/crates/simulator/src/native.rs",
+        "rust/crates/core/src/store.rs",
+        "rust/crates/core/src/policy.rs",
+        "rust/crates/core/src/policy/evaluate.rs",
+        "rust/crates/core/src/policy/identities.rs",
+        "rust/crates/core/src/policy/parse.rs",
+        "rust/crates/core/src/policy/tests.rs"
       ],
       "mutants": [
         {
@@ -667,7 +673,12 @@
         "internal/aws/iam_legacy.go",
         "internal/aws/iam_query.go",
         "internal/core/policy.go",
-        "internal/server/identity.go"
+        "internal/server/identity.go",
+        "rust/crates/core/src/policy.rs",
+        "rust/crates/core/src/policy/evaluate.rs",
+        "rust/crates/core/src/policy/identities.rs",
+        "rust/crates/core/src/policy/parse.rs",
+        "rust/crates/core/src/policy/tests.rs"
       ],
       "mutants": [
         {
@@ -1333,7 +1344,8 @@
         "internal/gcp/storage/http.go",
         "internal/gcp/storage/rewrite.go",
         "internal/gcp/storage/resumable.go",
-        "internal/gcp/storage/storage_test.go"
+        "internal/gcp/storage/storage_test.go",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -1452,7 +1464,8 @@
         "internal/azure/blob/composition.go",
         "internal/server/cloud_storage.go",
         "internal/azure/blob/listing_xml.go",
-        "internal/azure/blob/listing_xml_test.go"
+        "internal/azure/blob/listing_xml_test.go",
+        "rust/crates/core/src/schema/azure.rs"
       ],
       "mutants": [
         {
@@ -1610,7 +1623,8 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/cli/src/startup.rs",
-        "rust/crates/core/src/keys.rs"
+        "rust/crates/core/src/keys.rs",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -2184,7 +2198,8 @@
         "internal/aws/cloudwatch_logs_retention.go",
         "internal/aws/cloudwatch_logs_cloudformation.go",
         "internal/aws/lambda_cloudformation.go",
-        "internal/aws/lambda_logs.go"
+        "internal/aws/lambda_logs.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -2318,7 +2333,8 @@
         "internal/aws/secret_gateway.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -3190,7 +3206,9 @@
         "internal/aws/iam_roles.go",
         "internal/aws/iam_managed_query.go",
         "internal/aws/iam_query.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/core/src/schema/iam.rs",
+        "rust/crates/core/build/iam.rs"
       ],
       "mutants": [
         {
@@ -7156,7 +7174,15 @@
         "rust/crates/catalog-media/src/lib.rs",
         "rust/crates/catalog-ml/src/lib.rs",
         "rust/crates/catalog-network/src/lib.rs",
-        "rust/crates/catalog-security/src/lib.rs"
+        "rust/crates/catalog-security/src/lib.rs",
+        "rust/crates/core/src/policy.rs",
+        "rust/crates/core/src/policy/evaluate.rs",
+        "rust/crates/core/src/policy/identities.rs",
+        "rust/crates/core/src/policy/parse.rs",
+        "rust/crates/core/src/policy/tests.rs",
+        "rust/crates/core/src/schema/azure.rs",
+        "rust/crates/core/src/schema/gcp.rs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -8736,7 +8762,9 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/wire/src/websocket.rs",
+        "rust/crates/wire/src/websocket/frame.rs"
       ],
       "mutants": [
         {
@@ -10195,7 +10223,9 @@
         "internal/aws/iam_roles.go",
         "internal/aws/iam_cloudformation.go",
         "internal/aws/cloudformation.go",
-        "internal/aws/s3_cloudformation.go"
+        "internal/aws/s3_cloudformation.go",
+        "rust/crates/core/src/schema/iam.rs",
+        "rust/crates/core/build/iam.rs"
       ],
       "mutants": [
         {
@@ -18075,7 +18105,12 @@
       ],
       "source_scope": [
         "internal/core/policy_conditions.go",
-        "internal/core/policy.go"
+        "internal/core/policy.go",
+        "rust/crates/core/src/policy.rs",
+        "rust/crates/core/src/policy/evaluate.rs",
+        "rust/crates/core/src/policy/identities.rs",
+        "rust/crates/core/src/policy/parse.rs",
+        "rust/crates/core/src/policy/tests.rs"
       ],
       "mutants": [
         {
@@ -18481,7 +18516,9 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/wire/src/websocket.rs",
+        "rust/crates/wire/src/websocket/frame.rs"
       ],
       "mutants": [
         {
@@ -19258,7 +19295,8 @@
         "internal/server/cloud_storage.go",
         "internal/server/server.go",
         "tools/gcpmodels/appengine.py",
-        "internal/gcp/appengine/internal.go"
+        "internal/gcp/appengine/internal.go",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -21466,7 +21504,8 @@
         "internal/gcp/dns/operations.go",
         "internal/gcp/dns/pagination.go",
         "internal/gcp/dns/records.go",
-        "internal/gcp/dns/store.go"
+        "internal/gcp/dns/store.go",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -21943,7 +21982,8 @@
         "internal/azure/blob/types.go",
         "internal/azure/blob/range_crc64_test.go",
         "internal/azure/blob/read_time_condition_test.go",
-        "internal/azure/blob/read_time_range_checksum_test.go"
+        "internal/azure/blob/read_time_range_checksum_test.go",
+        "rust/crates/core/src/schema/azure.rs"
       ],
       "mutants": [
         {
@@ -22203,7 +22243,8 @@
         "internal/azure/queue/store_test.go",
         "internal/azure/queue/expiry_quota_test.go",
         "internal/server/cloud_storage.go",
-        "internal/server/azure_queue_test.go"
+        "internal/server/azure_queue_test.go",
+        "rust/crates/core/src/schema/azure.rs"
       ],
       "mutants": [
         {
@@ -32467,7 +32508,8 @@
         "rust/crates/core/src/clock.rs",
         "rust/crates/core/src/id.rs",
         "rust/crates/core/src/lib.rs",
-        "rust/crates/simulator/src/native.rs"
+        "rust/crates/simulator/src/native.rs",
+        "rust/crates/core/src/store.rs"
       ],
       "mutants": [
         {
@@ -33077,7 +33119,8 @@
         "internal/gcp/trace/model.go",
         "internal/gcp/trace/http.go",
         "internal/server/cloud_storage.go",
-        "internal/gcp/internal/jsonwire/unicode.go"
+        "internal/gcp/internal/jsonwire/unicode.go",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -35291,7 +35334,8 @@
         "internal/aws/kms_store.go",
         "internal/aws/sts_credentials.go",
         "internal/aws/sts_signature.go",
-        "internal/server/access_sdk.go"
+        "internal/server/access_sdk.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -35572,7 +35616,8 @@
         "internal/aws/kms_grants.go",
         "internal/aws/kms_http.go",
         "internal/aws/kms_store.go",
-        "internal/aws/kms_types.go"
+        "internal/aws/kms_types.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -39952,7 +39997,8 @@
         "internal/aws/cloudwatchmetrics/http.go",
         "internal/aws/cloudwatchmetrics/store.go",
         "internal/aws/cloudwatch_metrics_gateway.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -40469,7 +40515,12 @@
         "internal/server/ses_sink.go",
         "internal/server/server.go",
         "internal/aws/catalog/ses_message_wire.go",
-        "internal/aws/jsonwire/unicode.go"
+        "internal/aws/jsonwire/unicode.go",
+        "rust/crates/core/src/policy.rs",
+        "rust/crates/core/src/policy/evaluate.rs",
+        "rust/crates/core/src/policy/identities.rs",
+        "rust/crates/core/src/policy/parse.rs",
+        "rust/crates/core/src/policy/tests.rs"
       ],
       "mutants": [
         {
@@ -40774,7 +40825,8 @@
         "internal/aws/catalog/kinesisvideo_media_test.go",
         "internal/aws/catalog/semantics.go",
         "internal/aws/kinesisvideo/ebml.go",
-        "internal/aws/kinesisvideo/fragment.go"
+        "internal/aws/kinesisvideo/fragment.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -44712,7 +44764,8 @@
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
-        "rust/crates/simulator/src/access/handoff/scope.rs"
+        "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -46100,7 +46153,9 @@
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/catalog_fixtures/mgh.json",
         "test/e2e/catalog_fixtures/discovery.json",
-        "test/e2e/migration_hub.py"
+        "test/e2e/migration_hub.py",
+        "rust/crates/core/src/store.rs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -46575,7 +46630,8 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "tools/console/src/catalog.jsx",
-        "tools/console/src/cloud-map-instances.jsx"
+        "tools/console/src/cloud-map-instances.jsx",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -47380,7 +47436,8 @@
         "internal/aws/catalog/store.go",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -47565,7 +47622,8 @@
         "internal/aws/organizations/transaction_test.go",
         "internal/aws/organizations/scp.go",
         "internal/aws/catalog/openapi.go",
-        "internal/aws/organizations/recovery_test.go"
+        "internal/aws/organizations/recovery_test.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -47784,7 +47842,8 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/cli/src/startup.rs",
-        "rust/crates/core/src/keys.rs"
+        "rust/crates/core/src/keys.rs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -48326,7 +48385,8 @@
         "tools/console/src/kinesis-stream-records.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-inputs.json",
-        "tools/console/bundle-digests.json"
+        "tools/console/bundle-digests.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -48592,7 +48652,8 @@
         "internal/server/web/app.js",
         "tools/console/src/application-autoscaling.jsx",
         "tools/console/src/application-autoscaling.mjs",
-        "tools/console/src/catalog.jsx"
+        "tools/console/src/catalog.jsx",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -48981,7 +49042,8 @@
       "source_scope": [
         "internal/aws/application_scaling_schedule.go",
         "internal/aws/application_scaling_store.go",
-        "internal/aws/application_scaling_worker.go"
+        "internal/aws/application_scaling_worker.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -49513,7 +49575,8 @@
         "internal/gcp/errorreporting/list.go",
         "internal/server/cloud_storage.go",
         "internal/server/gcp_error_reporting.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -49974,7 +50037,8 @@
         "internal/aws/catalog/ce_observations.go",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/services_ops.go",
-        "internal/aws/organizations/store.go"
+        "internal/aws/organizations/store.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -50853,7 +50917,8 @@
         "tools/console/test/xray-traces.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -54007,7 +54072,8 @@
         "tools/console/test/event-deliveries.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -54289,7 +54355,8 @@
         "tools/console/src/outposts-assets.mjs",
         "tools/console/test/outposts-assets.test.mjs",
         "test/e2e/outposts_inventory_console.py",
-        "internal/aws/catalog/openapi.go"
+        "internal/aws/catalog/openapi.go",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -57659,7 +57726,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -64139,7 +64207,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -66501,7 +66570,8 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "formal/MemoryDBClusterACL.tla",
-        "formal/MemoryDBClusterACL.cfg"
+        "formal/MemoryDBClusterACL.cfg",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -67462,7 +67532,8 @@
         "test/e2e/catalog_fixtures/fis.json",
         "test/e2e/fis_experiment.py",
         "formal/FISExperimentFault.tla",
-        "formal/FISExperimentFault.cfg"
+        "formal/FISExperimentFault.cfg",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -68614,7 +68685,8 @@
         "test/e2e/catalog_fixtures/codeguruprofiler.json",
         "test/e2e/codeguruprofiler_agent.py",
         "formal/CodeGuruProfilerAggregates.tla",
-        "formal/CodeGuruProfilerAggregates.cfg"
+        "formal/CodeGuruProfilerAggregates.cfg",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -75922,7 +75994,8 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/sitewise-assets.jsx",
         "tools/console/src/sitewise-assets.mjs",
-        "tools/console/test/sitewise-assets.test.mjs"
+        "tools/console/test/sitewise-assets.test.mjs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -78539,7 +78612,8 @@
         "internal/gcp/internal/retention/retention_test.go",
         "internal/gcp/mediacdn/mediacdn_test.go",
         "internal/gcp/mediacdn/store.go",
-        "test/e2e/gcp_services_browser.py"
+        "test/e2e/gcp_services_browser.py",
+        "rust/crates/core/src/schema/gcp.rs"
       ],
       "mutants": [
         {
@@ -78912,7 +78986,8 @@
         "rust/crates/cli/src/main.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/cli/src/startup.rs",
-        "rust/crates/core/src/keys.rs"
+        "rust/crates/core/src/keys.rs",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {
@@ -81088,7 +81163,8 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/devops-investigations.jsx",
         "tools/console/src/devops-investigations.mjs",
-        "test/e2e/devops_investigations.py"
+        "test/e2e/devops_investigations.py",
+        "rust/crates/core/src/schema/aws.rs"
       ],
       "mutants": [
         {

@@ -71,10 +71,12 @@ fn validate(request: &Request<Vec<u8>>) -> Result<(), (StatusCode, &'static str)
 }
 
 impl<H: Host> Simulator<H> {
-    pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
+    pub fn new(host: H, operator: &str, mut state: schema::Database) -> Result<Self, String> {
+        let access = Access::new(operator)?;
+        schema::bind_providers(&mut state, &host).map_err(|e| e.to_string())?;
         Ok(Self {
             host,
-            access: Access::new(operator)?,
+            access,
             _state: Mutex::new(state),
         })
     }
