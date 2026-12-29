@@ -98,9 +98,13 @@ impl Call<'_> {
             }
             "DELETE" => {
                 let v = versions::delete(&tx, host, self.name, key, id)?;
+                let header = (!v.id.is_empty())
+                    .then(|| HeaderValue::from_str(&v.id))
+                    .transpose()
+                    .map_err(|_| internal())?;
                 tx.commit().map_err(|_| internal())?;
-                if !v.id.is_empty() {
-                    set(&mut self.extra, "x-amz-version-id", &v.id)?;
+                if let Some(header) = header {
+                    self.extra.insert("x-amz-version-id", header);
                 }
                 if v.marker {
                     set(&mut self.extra, "x-amz-delete-marker", "true")?;
@@ -151,7 +155,8 @@ impl Call<'_> {
         let fields: Vec<_> = h.get_all("if-match").iter().map(|x| x.as_bytes()).collect();
         use objects::Representation;
         let signed = !value(h, "authorization").is_empty();
-        let when = |name| httpdate::parse_http_date(text(h, name)).ok();
+        let when = |name| super::xml::http_time(text(h, name));
+        let date = modified.unix_timestamp();
         let tags = (!fields.is_empty()).then(|| fields.join(&b','));
         let conditions = objects::Conditions {
             if_match: tags.as_deref(),

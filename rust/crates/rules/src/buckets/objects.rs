@@ -152,8 +152,20 @@ pub fn versioning(bucket: &str, params: &[(String, String)], list: bool) -> Resu
             "Use a DNS-compatible bucket name of 3–63 characters.",
         ));
     }
-    let list = list && !params.iter().any(|(key, _)| key == "versioning");
-    let kind = if list { "versions" } else { "versioning" };
+    if params.iter().any(|(key, _)| key == "delete") {
+        return Err(Failure::new(
+            "InvalidArgument",
+            "Use POST with an empty delete query and no other selector.",
+        ));
+    }
+    let kind = if !list || params.iter().any(|(k, _)| k == "versioning") {
+        "versioning"
+    } else if params.iter().any(|(k, _)| k == "publicAccessBlock") {
+        "publicAccessBlock"
+    } else {
+        "versions"
+    };
+    let list = kind == "versions";
     for (key, _) in params {
         if key != kind
             && key != "x-id"

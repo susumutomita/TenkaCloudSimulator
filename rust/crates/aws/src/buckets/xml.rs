@@ -231,3 +231,82 @@ pub(super) fn region(body: &[u8]) -> Result<String, Failure> {
 
 #[cfg(test)]
 mod tests;
+
+fn declaration<'a>(text: &'a str, field: &str) -> &'a str {
+    for (i, _) in text.match_indices(field) {
+        let rest = &text[i + field.len()..];
+        if let Some(quote @ ('\'' | '"')) = rest.chars().next() {
+            return rest[1..].split_once(quote).map_or("", |v| v.0);
+        }
+    }
+    ""
+}
+
+// encoding/xml accepts XML processing instructions only before the root element.
+// Remove the preamble so declarations and comments may be interleaved.
+pub(super) fn content(mut input: &str) -> Option<&str> {
+    loop {
+        input = input.trim_start();
+        if let Some(rest) = input.strip_prefix("<!--") {
+            let (comment, tail) = rest.split_once("-->")?;
+            if comment.contains("--") || comment.ends_with('-') {
+                return None;
+            }
+            input = tail;
+        } else if let Some(rest) = input.strip_prefix("<?xml") {
+            let (fields, tail) = rest.split_once("?>")?;
+            if !fields.is_empty() && !fields.starts_with([' ', '\t', '\n', '\r']) {
+                return None;
+            }
+            let version = declaration(fields, "version=");
+            let encoding = declaration(fields, "encoding=");
+            if !matches!(version, "" | "1.0")
+                || (!encoding.is_empty() && !encoding.eq_ignore_ascii_case("utf-8"))
+            {
+                return None;
+            }
+            input = tail;
+        } else {
+            return Some(input);
+        }
+    }
+}
+
+// Go's http.ParseTime treats weekday names as syntax only. httpdate
+// validates the weekday and cannot represent a time before the epoch.
+pub(super) fn http_time(raw: &str) -> Option<i64> {
+    if let Ok(t) = httpdate::parse_http_date(raw) {
+        return i64::try_from(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs()).ok();
+    }
+    use time::{PrimitiveDateTime, macros::format_description};
+    let short = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let long = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let (weekday, rest) = raw.split_once(' ')?;
+    let short_name = |v: &str| short.iter().any(|s| v.eq_ignore_ascii_case(s));
+    let parsed = if let Some(day) = weekday.strip_suffix(',') {
+        if short_name(day) {
+            PrimitiveDateTime::parse(rest,format_description!("[day] [month repr:short case_sensitive:false] [year] [hour]:[minute]:[second] GMT")).ok()?
+        } else if long.iter().any(|s| day.eq_ignore_ascii_case(s)) {
+            let (prefix, tail) = rest.split_at_checked(7)?;
+            let (year, tail) = tail.split_at_checked(2)?;
+            let year = year.parse::<u8>().ok()?;
+            let century = if year >= 69 { 19 } else { 20 };
+            PrimitiveDateTime::parse(&format!("{prefix}{century}{year:02}{tail}"),format_description!("[day]-[month repr:short case_sensitive:false]-[year] [hour]:[minute]:[second] GMT")).ok()?
+        } else {
+            return None;
+        }
+    } else if short_name(weekday) {
+        PrimitiveDateTime::parse(rest,format_description!("[month repr:short case_sensitive:false] [day padding:space] [hour]:[minute]:[second] [year]")).ok()?
+    } else {
+        return None;
+    };
+    Some(parsed.assume_utc().unix_timestamp())
+}

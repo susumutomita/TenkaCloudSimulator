@@ -20,25 +20,7 @@ const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 // the root and no attributes or namespace declarations below the root.
 fn parse(body: &[u8]) -> Option<(String, bool)> {
     let source = std::str::from_utf8(body).ok()?;
-    if source.starts_with('\u{feff}') {
-        return None;
-    }
-    if let Some(decl) = source
-        .strip_prefix("<?xml")
-        .and_then(|s| s.split_once("?>"))
-        .map(|p| p.0)
-    {
-        let attrs: String = decl.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-        for (field, expected) in [("version", "1.0"), ("encoding", "UTF-8")] {
-            if let Some((_, raw)) = attrs.split_once(&format!("{field}=")) {
-                let quote = raw.chars().next()?;
-                let (value, _) = raw.strip_prefix(quote)?.split_once(quote)?;
-                if !value.eq_ignore_ascii_case(expected) {
-                    return None;
-                }
-            }
-        }
-    }
+    let source = super::xml::content(source)?;
     let doc = roxmltree::Document::parse(source).ok()?;
     if doc.descendants().any(|n| n.is_pi()) {
         return None;
