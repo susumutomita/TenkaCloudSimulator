@@ -3,7 +3,7 @@ use super::{
     Error, Result, events, iam, internal,
     query::{Form, get},
     records::{self, Record, Resource},
-    s3,
+    s3, vpc,
 };
 use rusqlite::{Transaction, params};
 use tenka_sim_core::{
@@ -54,6 +54,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                 }
             }
             k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
+            vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
             LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
@@ -78,6 +79,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
+        vpc::KIND => return format!("ec2-network:{}", stack.region),
         FUNCTION => return format!("lambda:{}", stack.region),
         LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
@@ -108,6 +110,11 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if r.kind == vpc::KIND {
+            vpc::create(tx, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
@@ -338,6 +345,7 @@ pub(super) fn remove_native(
                     [&stack.region, &r.physical_id],
                 )?;
             }
+            vpc::KIND => vpc::remove(tx, stack, r)?,
             LOG_GROUP => super::logs::delete(tx, stack, r)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
@@ -372,6 +380,10 @@ pub(super) fn remove_native(
             continue;
         }
         if super::waf::kind(&r.kind) || r.custom.is_some() || r.native_iam.is_some() {
+            continue;
+        }
+        if r.kind == vpc::KIND {
+            vpc::removed(tx, stack, r)?;
             continue;
         }
         if r.kind == LOG_GROUP {

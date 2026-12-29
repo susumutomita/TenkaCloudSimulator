@@ -1,7 +1,7 @@
 //! Regional EC2 Query operations. IAM and the resource graph share a snapshot.
 mod input;
 mod selection;
-mod store;
+pub(crate) mod store;
 mod xml;
 use http::{Request, Response};
 use input::Operation;
@@ -14,7 +14,7 @@ use tenka_sim_core::{
 type Input = Request<Vec<u8>>;
 type Result<T> = std::result::Result<T, Failure>;
 #[derive(Debug)]
-struct Failure {
+pub(crate) struct Failure {
     status: u16,
     code: String,
     message: String,

@@ -17,6 +17,7 @@ mod pattern;
 pub(crate) mod records;
 mod s3;
 mod store;
+mod vpc;
 mod waf;
 mod yaml;
 use crate::sdk::Verified;

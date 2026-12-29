@@ -21446,3 +21446,24 @@ for _vpc_model in (
             'rust/crates/aws/src/parameters/wire.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# CloudFormation owns its VPC independently from the EC2 native lifecycle.
+for _stack_vpc in (
+    'AWSServiceRouting',
+    'CanonicalVMComposition',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _stack_vpc in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_stack_vpc].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/aws/src/cfn/vpc.rs',
+            'rust/crates/aws/src/ec2.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+        })

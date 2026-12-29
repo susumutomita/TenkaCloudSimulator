@@ -31,7 +31,7 @@ fn zero(n: &i64) -> bool {
 // In particular the system table has null Tags and a new VPC has {}.
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
-pub(in crate::ec2) struct Network {
+pub(crate) struct Network {
     #[serde(rename = "ID")]
     pub id: String,
     pub kind: String,
@@ -116,10 +116,10 @@ fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>>
     v.validate()?;
     Ok(Some(v))
 }
-fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
+pub(crate) fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
     read(tx, region, id)?.ok_or_else(Failure::internal)
 }
-fn write(tx: &Transaction<'_>, v: &Network, create: bool) -> Result<()> {
+pub(crate) fn write(tx: &Transaction<'_>, v: &Network, create: bool) -> Result<()> {
     let doc = encode(v);
     let changed = if create {
         tx.execute(
@@ -375,4 +375,29 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
             && ownership::acl(tx, &v, &declared)?.is_none(),
     )?;
     ownership::retired(tx, &v)
+}
+
+impl Network {
+    pub(crate) fn stack_vpc(
+        id: String,
+        region: String,
+        stack_id: String,
+        cidr: String,
+        dns_support: bool,
+        dns_hostnames: bool,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            stack_id,
+            cidr,
+            dns_support,
+            dns_hostnames,
+            tags: Some(tags),
+            kind: VPC.into(),
+            revision: 1,
+            ..Default::default()
+        }
+    }
 }
