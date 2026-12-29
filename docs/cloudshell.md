@@ -44,6 +44,9 @@ Amazon Linux 2023 from the bundle, a login shell of `cloudshell-user` who may us
 - `AWS_ENDPOINT_URL` is `http://169.254.169.254`, which
   [answers signed requests](ec2-instance-role.md#the-aws-api) to every service that a
   role session can use. `AWS_REGION` is the region of the console.
+- The Session Manager plugin of AWS is there too. `aws ssm start-session --target <instance ID>`
+  opens a [shell on a virtual machine](ssm-terminal.md#with-the-aws-cli) of the stack, if
+  the role may, and `exit` comes back to CloudShell.
 
 The machine is in no VPC. It reaches nothing but that address: no Internet, no other
 machine, not the host. The operator's API and the console handoffs do not answer there.

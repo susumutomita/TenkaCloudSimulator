@@ -12,6 +12,7 @@ This automates the procedure in ../README.md, with nothing left to fill in by ha
    The overlay digest must equal the one pinned in builder-user-data.sh.
 2. Download the pinned official Amazon Linux 2023 KVM image and verify the RSA
    signature over SHA256SUMS with the published key, then the image checksum.
+   Download the pinned Session Manager plugin of AWS for the image.
 3. Boot ONE copy of the image with QEMU user networking and a NoCloud seed whose
    user-data is the unchanged builder-user-data.sh, through repo_relay.py.
    With --exercise, an earlier boot of a copy that is thrown away runs SCRIPT, the
@@ -52,6 +53,10 @@ IMAGE_NAME = f'al2023-kvm-{IMAGE_RELEASE}-kernel-6.1-x86_64.xfs.gpt.qcow2'
 IMAGE_SHA256 = 'ef0fe2cdda2f6a8931dad1e1c66cb21d9f6b49c85e6025b185371e90028ea7e9'
 IMAGE_BASE = f'https://cdn.amazonlinux.com/al2023/os-images/{IMAGE_RELEASE}/kvm/'
 SIGNING_KEY = 'https://cdn.amazonlinux.com/al2023/_assets/AL2023_RSASSA_PKCS1_V1_5_SHA_256.pem'
+# What `aws ssm start-session` starts. It is not in the repository of the image.
+PLUGIN = 'session-manager-plugin.rpm'
+PLUGIN_URL = 'https://s3.amazonaws.com/session-manager-downloads/plugin/1.2.936.0/linux_64bit/' + PLUGIN
+PLUGIN_SHA256 = 'fc19705659ba96c8f007c9f421f6787abeb834c249f5c5cb0b1f595408249a12'
 FIRMWARE = ('bios-256k.bin', 'efi-virtio.rom', 'kvmvapic.bin')
 RELAY_MODULE = 'test/battle/image/session-relay.mod'
 RELAY_SUM = 'test/battle/image/session-relay.sum'
@@ -351,6 +356,9 @@ def main():
         actual = sha256(download / IMAGE_NAME)
         if listed.get(IMAGE_NAME) != actual or actual != IMAGE_SHA256:
             raise SystemExit(f'image checksum mismatch: {actual}')
+        fetch(PLUGIN_URL, local / PLUGIN)
+        if sha256(local / PLUGIN) != PLUGIN_SHA256:
+            raise SystemExit(f'checksum mismatch: {PLUGIN_URL}')
 
         # 3. One builder boot of a copy, through the loopback relay.
         disk = work / 'al2023-battle.qcow2'

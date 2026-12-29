@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -149,7 +150,8 @@ type terminalWire struct {
 	mu   sync.Mutex
 	// idle is zero during the bounded open handshake. Afterwards every control
 	// frame from the peer proves liveness and renews the read deadline.
-	idle time.Duration
+	idle   time.Duration
+	binary bool // Accept binary messages too.
 }
 
 func (t *terminalWire) alive() error {
@@ -166,12 +168,13 @@ func (t *terminalWire) receive() ([]byte, error) {
 			return nil, e
 		}
 		if !frame.Final {
-			return nil, errors.New("invalid terminal frame")
+			return nil, errTerminalFrame
 		}
 		data := frame.Data
+		if frame.Op == websocket.Text || frame.Op == websocket.Binary && t.binary {
+			return data, t.alive()
+		}
 		switch frame.Op {
-		case websocket.Text:
-			return data, nil
 		case websocket.Close:
 			return nil, io.EOF
 		case websocket.Ping:
@@ -227,6 +230,85 @@ type terminalOpening struct {
 	Rows, Cols  uint16
 }
 
+// terminalDialect is how one kind of client talks on its WebSocket.
+type terminalDialect interface {
+	opening() (terminalOpening, error)
+	// ready follows once the shell is there.
+	ready(context.Context, terminalPeer) error
+	// next returns input for the shell, or no data and the new size.
+	next() (data []byte, rows, cols uint16, err error)
+	// begin comes before the first output, and while next runs.
+	begin(context.Context) error
+	output(context.Context, []byte) error
+	// ended follows the last output of the shell.
+	ended()
+}
+
+// terminalPage is the dialect of the console: JSON in text frames.
+type terminalPage struct{ wire *terminalWire }
+
+func (p terminalPage) opening() (first terminalOpening, err error) {
+	raw, err := p.wire.receive()
+	if err != nil {
+		return first, err
+	}
+	if err = decodeTerminal(raw, &first); err == nil && first.Type != "open" {
+		err = errTerminalFrame
+	}
+	return first, err
+}
+func (p terminalPage) ready(_ context.Context, shell terminalPeer) error {
+	// What the terminal showed before comes ahead of `ready`, so that the browser does
+	// not answer the questions in it once more.
+	if shown, ok := shell.(interface{ Shown() []byte }); ok {
+		for data := range slices.Chunk(shown.Shown(), terminalOutputLimit) {
+			if err := p.wire.sendOutput(data); err != nil {
+				return err
+			}
+		}
+	}
+	return p.wire.send(map[string]string{"type": "ready"})
+}
+func (p terminalPage) next() (data []byte, rows, cols uint16, err error) {
+	raw, err := p.wire.receive()
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	var frame struct {
+		Type       string
+		Data       *string
+		Rows, Cols *uint16
+	}
+	if err = decodeTerminal(raw, &frame); err != nil {
+		return nil, 0, 0, err
+	}
+	switch {
+	case frame.Type == "input" && frame.Data != nil && frame.Rows == nil && frame.Cols == nil:
+		data, err = base64.StdEncoding.Strict().DecodeString(*frame.Data)
+		if err != nil || len(data) > 8192 {
+			return nil, 0, 0, errTerminalFrame
+		}
+		return data, 0, 0, nil
+	case frame.Type == "resize" && frame.Data == nil && frame.Rows != nil && frame.Cols != nil && terminalSize(*frame.Rows, *frame.Cols):
+		return nil, *frame.Rows, *frame.Cols, nil
+	}
+	return nil, 0, 0, errTerminalFrame
+}
+func (terminalPage) begin(context.Context) error                   { return nil }
+func (p terminalPage) output(_ context.Context, data []byte) error { return p.wire.sendOutput(data) }
+func (terminalPage) ended()                                        {}
+
+var errTerminalFrame = errors.New("invalid terminal frame")
+
+func decodeTerminal(raw []byte, into any) error {
+	if !terminalJSON(raw) {
+		return errTerminalFrame
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(into)
+}
+
 func terminalSize(rows, cols uint16) bool {
 	return rows >= 1 && rows <= 300 && cols >= 1 && cols <= 500
 }
@@ -242,7 +324,17 @@ func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id stri
 
 // serve connects the browser with the shell that open returns for the first frame.
 func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func(context.Context, terminalOpening) (terminalPeer, error)) {
-	if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") == "" || websocket.Check(r) != nil {
+	if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") == "" {
+		http.Error(w, "Unsupported terminal upgrade", 400)
+		return
+	}
+	h.converse(w, r, func(wire *terminalWire) terminalDialect { return terminalPage{wire} }, open)
+}
+
+// converse returns whether nothing of the connection runs any more.
+func (h terminalHandler) converse(w http.ResponseWriter, r *http.Request, speak func(*terminalWire) terminalDialect, open func(context.Context, terminalOpening) (terminalPeer, error)) (joined bool) {
+	joined = true
+	if websocket.Check(r) != nil {
 		http.Error(w, "Unsupported terminal upgrade", 400)
 		return
 	}
@@ -259,18 +351,13 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		return
 	}
 	defer conn.Close()
-	wire := terminalWire{conn: conn, read: read}
+	wire := &terminalWire{conn: conn, read: read}
+	client := speak(wire)
 	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return
 	}
-	raw, err := wire.receive()
-	if err != nil || !terminalJSON(raw) {
-		return
-	}
-	var first terminalOpening
-	d := json.NewDecoder(strings.NewReader(string(raw)))
-	d.DisallowUnknownFields()
-	if d.Decode(&first) != nil || first.Type != "open" {
+	first, err := client.opening()
+	if err != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())
@@ -281,16 +368,7 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		return
 	}
 	defer channel.Close()
-	// What the terminal showed before comes ahead of `ready`, so that the browser does
-	// not answer the questions in it once more.
-	if shown, ok := channel.(interface{ Shown() []byte }); ok {
-		for data := range slices.Chunk(shown.Shown(), terminalOutputLimit) {
-			if wire.sendOutput(data) != nil {
-				return
-			}
-		}
-	}
-	if wire.send(map[string]string{"type": "ready"}) != nil {
+	if client.ready(ctx, channel) != nil {
 		return
 	}
 	idle, interval := h.idleLimit, h.pingInterval
@@ -301,6 +379,9 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		interval = terminalPingInterval
 	}
 	wire.idle = idle
+	if wire.alive() != nil {
+		return
+	}
 	pings := make(chan struct{})
 	go func() {
 		defer close(pings)
@@ -319,21 +400,33 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 			}
 		}
 	}()
+	// The wait for the client also ends with the session, and when the client resumes it
+	// on a newer connection.
+	speaking := ctx
+	if session, ok := channel.(interface{ Context() context.Context }); ok {
+		speaking = session.Context()
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for {
+		defer func() {
+			cancel()
+			_ = conn.Close()
+		}()
+		err := client.begin(speaking)
+		for err == nil {
 			data, e := channel.Next()
-			if e != nil || len(data) > terminalOutputLimit {
-				cancel()
-				_ = conn.Close()
+			if e != nil {
+				break
+			}
+			if len(data) > terminalOutputLimit {
 				return
 			}
-			if e = wire.sendOutput(data); e != nil {
-				cancel()
-				_ = conn.Close()
-				return
-			}
+			err = client.output(speaking, data)
+		}
+		// Without either, the client does not take output. It may resume the session.
+		if ctx.Err() == nil && (err == nil || speaking.Err() != nil) {
+			client.ended()
 		}
 	}()
 	defer func() {
@@ -342,52 +435,26 @@ func (h terminalHandler) serve(w http.ResponseWriter, r *http.Request, open func
 		_ = conn.Close()
 		timer := time.NewTimer(5 * time.Second)
 		defer timer.Stop()
-		for _, joined := range []chan struct{}{done, pings} {
+		for _, ended := range []chan struct{}{done, pings} {
 			select {
-			case <-joined:
+			case <-ended:
 			case <-timer.C: /* Retained store ownership is not reported as joined. */
+				joined = false
 				return
 			}
 		}
 	}()
 	for {
-		if err := conn.SetReadDeadline(time.Now().Add(idle)); err != nil {
+		data, rows, cols, err := client.next()
+		if err != nil {
 			return
 		}
-		raw, err = wire.receive()
-		if err != nil || !terminalJSON(raw) {
-			return
+		if data != nil {
+			err = channel.Input(data)
+		} else {
+			err = channel.Resize(rows, cols)
 		}
-		var frame struct {
-			Type       string
-			Data       *string
-			Rows, Cols *uint16
-		}
-		d = json.NewDecoder(strings.NewReader(string(raw)))
-		d.DisallowUnknownFields()
-		if d.Decode(&frame) != nil {
-			return
-		}
-		switch frame.Type {
-		case "input":
-			if frame.Data == nil || frame.Rows != nil || frame.Cols != nil {
-				return
-			}
-			data, e := base64.StdEncoding.Strict().DecodeString(*frame.Data)
-			if e != nil || len(data) > 8192 {
-				return
-			}
-			if channel.Input(data) != nil {
-				return
-			}
-		case "resize":
-			if frame.Data != nil || frame.Rows == nil || frame.Cols == nil || !terminalSize(*frame.Rows, *frame.Cols) {
-				return
-			}
-			if channel.Resize(*frame.Rows, *frame.Cols) != nil {
-				return
-			}
-		default:
+		if err != nil {
 			return
 		}
 	}

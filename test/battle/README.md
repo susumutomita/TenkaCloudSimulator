@@ -49,7 +49,7 @@ python3 test/battle/rehearsal.py --binary "$PWD/dist/tenkacloud-simulator" \
 `build_bundle.py` performs every step under [Guest image](#guest-image) on the
 machine that will run the bundle, with the seed tool and builder QEMU arguments
 fixed in the script. It needs Go, network access to `cdn.amazonlinux.com` and
-about 6 GB of free disk. Keep `--work` short: guest control sockets live below
+`s3.amazonaws.com`, and about 6 GB of free disk. Keep `--work` short: guest control sockets live below
 it, and Unix socket paths are limited to 107 bytes on Linux and 103 on macOS. A
 longer path fails `CreateStack` before any guest starts.
 
@@ -167,7 +167,11 @@ of the copy prepares it:
    installs the relay overlay, checks that `dnf` resolves nginx offline and that
    nginx is **not** preinstalled, installs PostgreSQL 15 for the
    [DB instance of a stack](../../docs/aws-rds.md#a-database-in-a-cloudformation-stack)
-   (`image/stack_database.py` starts it only in a machine whose stack has one), cleans cloud-init state and powers off.
+   (`image/stack_database.py` starts it only in a machine whose stack has one), installs the
+   Session Manager plugin of AWS for `aws ssm start-session` in
+   [CloudShell](../../docs/cloudshell.md), cleans cloud-init state and powers off.
+   `build_bundle.py` downloads the plugin and pins its version and SHA-256. A bundle from before
+   that has no plugin until you build it again.
 
 ### An exercise that needs the Internet at start
 
