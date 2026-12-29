@@ -28,3 +28,4 @@ pub mod identity;
 #[cfg(feature = "aws")]
 pub mod identity_api;
 pub mod management;
+pub mod terminal;

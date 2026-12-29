@@ -17627,6 +17627,16 @@ if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/buckets/xml.rs',
         'rust/crates/aws/src/buckets/xml/tests.rs',
     })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
 if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
         'rust/crates/rules/src/management.rs',
