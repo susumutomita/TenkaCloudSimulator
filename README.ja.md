@@ -152,6 +152,8 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。
 
+Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket` と `AWS::SSM::Parameter` です。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。
+
 - [ブラウザーから教材を始めるための要件案（Web 常設・教材リンク・学習記録）](docs/design/browser-learning-access.md)。
 
 - [作業ルール](AGENTS.md)、[設計](docs/design/0001-go-standalone.md)、

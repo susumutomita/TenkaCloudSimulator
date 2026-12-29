@@ -88,7 +88,7 @@ async fn dispatch(
         {
             tenka_sim_rules::sdk::s3::LIMIT + 1
         } else {
-            (256 << 10) + 1
+            tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
         }
     } else if tenka_sim_rules::roles::http::matches(
         parts
@@ -103,6 +103,14 @@ async fn dispatch(
             .unwrap_or_default(),
     ) {
         tenka_sim_rules::roles::http::BODY_LIMIT + 1
+    } else if tenka_sim_rules::cfn::query::matches(
+        parts.method.as_str(),
+        parts
+            .headers
+            .get("content-type")
+            .map_or(&[][..], |h| h.as_bytes()),
+    ) {
+        tenka_sim_rules::cfn::query::LIMIT + 1
     } else {
         if parts
             .headers

@@ -3,10 +3,15 @@ use alloc::collections::BTreeMap;
 
 pub mod s3;
 
+/// Go sts_signature.go limits reserved SDK requests before service dispatch.
+/// This includes CloudFormation even though its Query parser accepts 1 MiB.
+pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Sts,
     Iam,
+    CloudFormation,
     Ssm,
     S3,
 }
@@ -15,6 +20,7 @@ impl Service {
         match self {
             Self::Sts => "sts",
             Self::Iam => "iam",
+            Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
             Self::S3 => "s3",
         }
@@ -32,7 +38,7 @@ impl Service {
             {
                 mime == "application/json" && target.is_empty()
             }
-            Self::Sts | Self::Iam => {
+            Self::Sts | Self::Iam | Self::CloudFormation => {
                 path == "/"
                     && target.is_empty()
                     && mime.starts_with("application/x-www-form-urlencoded")
@@ -90,6 +96,7 @@ fn parse_scope(header: &str) -> Option<Signature<'_>> {
     let region = parts.next()?;
     let service = match parts.next()? {
         "iam" => Service::Iam,
+        "cloudformation" => Service::CloudFormation,
         "s3" => Service::S3,
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,

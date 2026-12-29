@@ -28,7 +28,7 @@ pub(super) fn cursor(marker: &str, action: &str) -> Result<String> {
     Ok(key)
 }
 
-pub(super) fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")

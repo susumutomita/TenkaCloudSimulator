@@ -6,6 +6,7 @@ pub mod schema;
 pub mod keys;
 
 pub mod buckets;
+pub mod cfn;
 pub mod documents;
 pub mod identity;
 pub mod inventory;
