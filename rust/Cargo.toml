@@ -58,3 +58,9 @@ panic = "unwind"
 # Compile dependencies with basic optimizations. Workspace crates retain level 2.
 [profile.release.package."*"]
 opt-level = 1
+
+# Reduce cold build time for the JIT compiler. This does not change the
+# optimization level selected by Wasmtime for generated guest code.
+[profile.release.package.cranelift-codegen]
+opt-level = 0
+codegen-units = 128
