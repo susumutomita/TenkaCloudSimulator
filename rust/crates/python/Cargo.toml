@@ -6,9 +6,8 @@ publish.workspace = true
 rust-version.workspace = true
 license = "MIT AND Apache-2.0"
 
-[lib]
-crate-type = ["rlib", "cdylib"]
-
+# Only the browser host needs a cdylib. Keeping the native rlib allows Cargo
+# to compile dependents as soon as metadata is available.
 [features]
 browser-host = ["dep:base64", "dep:flate2"]
 

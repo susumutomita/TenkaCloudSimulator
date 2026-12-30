@@ -23,7 +23,7 @@ From rust/ with the pinned toolchain, Node and optionally Playwright with
 Chromium installed, run the following commands.
 
 ```sh
-cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host
+cargo rustc --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host --lib --crate-type rlib,cdylib
 cargo test --locked -p tenka-sim-python --example prepare_browser
 mkdir -p target/browser-python
 cargo run --locked -p tenka-sim-python --example prepare_browser > target/browser-python/python.wasm.gz
