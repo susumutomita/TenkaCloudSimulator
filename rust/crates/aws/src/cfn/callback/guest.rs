@@ -4,16 +4,17 @@ use crate::parameters::wire::{Fields, normalize};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
 
-pub(super) enum Call {
+pub(crate) enum Call {
     Connect,
     Send {
+        headers: http::HeaderMap,
         method: String,
         uri: String,
         body: Vec<u8>,
     },
 }
 
-pub(super) fn read(body: &[u8], host: &str) -> Option<Call> {
+pub(crate) fn read(body: &[u8], host: &str) -> Option<Call> {
     let data = normalize(body);
     let Fields(fields) = serde_json::from_slice(&data).ok()?;
     let (mut scheme, mut target, mut operation) = (String::new(), String::new(), String::new());
@@ -118,6 +119,7 @@ fn parse(mut raw: &[u8], host: &str) -> Option<Call> {
         raw.to_vec()
     };
     Some(Call::Send {
+        headers,
         method: method.into(),
         uri: uri.into(),
         body,

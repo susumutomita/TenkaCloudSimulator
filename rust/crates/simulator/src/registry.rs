@@ -26,6 +26,23 @@ impl NotFound {
     }
 }
 
+/// Resolve the same single provider boundary and decoded leaf used by
+/// Registry::route before the transport chooses how many body bytes to retain.
+/// The original URI remains intact for request authentication.
+pub fn aws_path(escaped: &str) -> Option<String> {
+    let decoded: Vec<u8> = percent_decode_str(escaped).collect();
+    let path = match registry::route(escaped, &decoded) {
+        Route::Default => decoded.as_slice(),
+        Route::Provider {
+            name: "aws",
+            decoded_tail,
+            ..
+        } => decoded_tail,
+        _ => return None,
+    };
+    Some(String::from_utf8_lossy(path).into_owned())
+}
+
 pub struct Registry<H> {
     default_name: String,
     handlers: BTreeMap<String, H>,
