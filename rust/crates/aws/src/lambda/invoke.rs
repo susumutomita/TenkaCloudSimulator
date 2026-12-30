@@ -37,6 +37,29 @@ enum Message {
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
 }
 
+// Queue admission uses the saved absolute callback deadline. Once the
+// runtime has acknowledged start, only the service duration applies.
+fn expired(
+    start: Option<Duration>,
+    queued_until: i64,
+    limit: Duration,
+    now: i128,
+    elapsed: Duration,
+) -> bool {
+    match start {
+        None => now >= i128::from(queued_until),
+        Some(start) => elapsed.saturating_sub(start) >= limit,
+    }
+}
+#[test]
+fn queued_and_running_callbacks_use_distinct_deadlines() {
+    let limit = Duration::from_secs(3);
+    assert!(!expired(None, 42, limit, 41, limit));
+    assert!(expired(None, 42, limit, 42, Duration::ZERO));
+    assert!(!expired(Some(limit), 42, limit, 43, limit));
+    assert!(expired(Some(limit), 42, limit, 43, limit + limit));
+}
+
 // Check after receiving and before dispatch, even when SDK calls keep
 // the channel busy enough that the idle timeout never expires.
 fn next_message(
@@ -138,7 +161,7 @@ fn run(
             background.as_ref().is_some_and(|b| {
                 let reference = &b.work.request.reference;
                 (b.stopping)()
-                    || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
+                    || expired(began.map(|(_,start)| start), b.work.request.deadline, b.work.limit, ctx.host.unix_nanos(), ctx.host.elapsed())
                     || ctx.db().is_ok_and(|db| db.query_row(
                         "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
                         [&reference.stack_id, &reference.request_id],|r|r.get(0)
