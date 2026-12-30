@@ -55,17 +55,28 @@ pub fn update(q: &mut Lookup<'_, '_, '_, '_>, tx: &Transaction<'_>, r: &mut Row)
     }
     events::record(tx, r, q.call.name, q.env.now)
 }
+/// Do not validate the replacement of a row selected before this transaction.
+/// The generation-checked DELETE remains the authority on stale requests.
+pub fn in_use(q: &mut Lookup<'_, '_, '_, '_>, tx: &Transaction<'_>, r: &Row) -> Result<()> {
+    let mut current = match store::read::find_arn(tx, "rds", &r.arn) {
+        Ok(row) if row.seq == r.seq && row.generation == r.generation => row,
+        Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    instance::advance(&mut current, q.env.now);
+    match q.call.name {
+        "DeleteDBInstance" if clusters::tracked(&current.document) => {
+            clusters::instance_writable(tx, &current, q.env.now, "deleted")
+        }
+        "DeleteDBCluster" => control::generic_cluster(q, tx, &current),
+        "DeleteDBClusterSnapshot" => control::snapshot_guard(&current, q.env.now),
+        _ => Ok(()),
+    }
+}
 pub fn delete(q: &mut Lookup<'_, '_, '_, '_>, tx: &Transaction<'_>, r: &mut Row) -> Result<()> {
     match q.call.name {
-        "DeleteDBInstance" => {
-            if clusters::tracked(&r.document) {
-                clusters::instance_writable(tx, r, q.env.now, "deleted")?;
-            }
-            instance::record(q, tx, r)?;
-        }
-        "DeleteDBCluster" => control::generic_cluster(q, tx, r)?,
+        "DeleteDBInstance" => instance::record(q, tx, r)?,
         "DeleteDBClusterSnapshot" => {
-            control::snapshot_guard(r, q.env.now)?;
             snapshots::record(q, tx, r)?;
         }
         _ => (),

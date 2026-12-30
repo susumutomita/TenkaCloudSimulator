@@ -241,10 +241,19 @@ impl Entry {
         if v6 == self.ipv6.is_empty() {
             return false;
         }
-        let Some((addr, _)) = prefix(if v6 { &self.ipv6 } else { &self.cidr }) else {
+        let block = if v6 { &self.ipv6 } else { &self.cidr };
+        let Some((addr, bits)) = prefix(block) else {
             return false;
         };
-        if addr.is_ipv6() != v6 || matches!(addr,IpAddr::V6(v) if v.to_ipv4_mapped().is_some()) {
+        let masked = match addr {
+            IpAddr::V4(v) => v.to_bits().trailing_zeros() >= 32 - bits,
+            IpAddr::V6(v) => v.to_bits().trailing_zeros() >= 128 - bits,
+        };
+        if !masked
+            || *block != format!("{addr}/{bits}")
+            || addr.is_ipv6() != v6
+            || matches!(addr,IpAddr::V6(v) if v.to_ipv4_mapped().is_some())
+        {
             return false;
         }
         let Ok(p) = self.protocol.parse::<i64>() else {

@@ -197,3 +197,47 @@ fn terminology_put_merges_tags_preserves_creation_and_rejects_bad_file() {
     assert!(!after.document.contains_key("TerminologyData"));
     assert_eq!(send(3, "YQ==", "other", 400), after);
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn rds_describe_uses_the_checked_identifier() {
+    let index = Index::new(vec![crate::load("rds").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    for body in [
+        "Action=CreateDBInstance&DBInstanceIdentifier=Sample&DBInstanceClass=db.t3.micro&Engine=mysql",
+        "Action=DescribeDBInstances&DBInstanceIdentifier=SaMpLe",
+    ] {
+        let req = Request::post("/")
+            .header("x-simulator-service", "rds")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("Version=2014-10-31&{body}").into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        let xml = String::from_utf8_lossy(rep.body());
+        assert_eq!(rep.status(), 200, "{xml}");
+        assert!(
+            xml.contains("<DBInstanceIdentifier>sample</DBInstanceIdentifier>"),
+            "{xml}"
+        );
+    }
+}

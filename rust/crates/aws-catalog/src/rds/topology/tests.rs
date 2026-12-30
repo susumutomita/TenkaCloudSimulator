@@ -220,6 +220,22 @@ fn native_acl_markers_must_agree_with_revision_and_rule_order() {
     let acl = json!({"ID":"acl","Kind":"AWS::EC2::NetworkAcl","Region":REGION,"StackID":"ec2:native","VPCID":VPC,"Revision":3,"NativeACLRules":{"Updates":2,"Entries":[entry]}});
     tx.execute("INSERT INTO aws_ec2_network_resources(region,id,stack_id,kind,document,revision) VALUES(?,'acl','ec2:native','AWS::EC2::NetworkAcl',?,3)",params![REGION,acl.to_string()]).unwrap();
     validate(&tx, &refs).unwrap();
+    for cidr in ["10.80.0.1/16", "2001:0db8::/32", "2001:db8::1/32"] {
+        let mut invalid = acl.clone();
+        let entry = &mut invalid["NativeACLRules"]["Entries"][0];
+        if cidr.contains(':') {
+            entry["CIDR"] = json!("");
+            entry["IPv6CIDR"] = json!(cidr);
+        } else {
+            entry["CIDR"] = json!(cidr);
+        }
+        tx.execute(
+            "UPDATE aws_ec2_network_resources SET document=? WHERE id='acl'",
+            [invalid.to_string()],
+        )
+        .unwrap();
+        assert!(matches!(validate(&tx, &refs), Err(Error::Store(_))));
+    }
     let mut duplicate = acl.clone();
     duplicate["NativeACLRules"]["Entries"] = json!([entry, entry]);
     tx.execute(

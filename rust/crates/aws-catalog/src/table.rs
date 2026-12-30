@@ -158,7 +158,11 @@ impl Executor for Tables<'_> {
         {
             return Some(Err(err));
         }
-        if call.service.definition().model == "elasticache" && call.spec["Kind"] == "list" {
+        if matches!(
+            call.service.definition().model.as_str(),
+            "elasticache" | "rds"
+        ) && call.spec["Kind"] == "list"
+        {
             crate::elasticache::checks::list_input(&mut input, &fields);
         }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);

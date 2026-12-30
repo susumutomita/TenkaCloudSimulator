@@ -108,6 +108,9 @@ pub fn run(
     let kinds = children(call.service, res);
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if row.service == "rds" && spec["CheckInUse"].is_string() {
+        crate::rds::write::in_use(q, &tx, &row)?;
+    }
     references::referenced(&tx, call.service, res, &row)?;
     if row.service == "memorydb" && spec["CheckInUse"].is_string() {
         crate::memorydb::checks::group_in_use(&tx, &row)?;
