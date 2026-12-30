@@ -7,6 +7,8 @@ extern crate alloc;
 
 pub mod access;
 #[cfg(feature = "aws")]
+pub mod apigateway;
+#[cfg(feature = "aws")]
 pub mod aws;
 #[cfg(feature = "azure")]
 pub mod azure;

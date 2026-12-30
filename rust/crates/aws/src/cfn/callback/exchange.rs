@@ -92,7 +92,10 @@ impl Sink {
     }
 
     fn put(&self, db: &Connection, host: &dyn Host, call: guest::Call) -> Result<Vec<u8>> {
-        let guest::Call::Send { method, uri, body } = call else {
+        let guest::Call::Send {
+            method, uri, body, ..
+        } = call
+        else {
             return Ok(OK.to_vec());
         };
         let url = format!("https://{}{uri}", self.host);

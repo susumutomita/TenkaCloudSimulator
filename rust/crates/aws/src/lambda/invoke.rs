@@ -1,6 +1,35 @@
 //! A call may read SSM or S3 while it runs. The request thread handles those
 //! operations under the saved role, never holding a database lock while waiting.
 use super::*;
+use crate::apigateway::Caller;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy)]
+struct Proxy<'a> {
+    deadline: Instant,
+    caller: Option<Caller<'a>>,
+}
+impl<'a> Proxy<'a> {
+    fn new(now: Instant, caller: Option<Caller<'a>>) -> Self {
+        let limit = now + Duration::from_secs(29);
+        Self {
+            deadline: caller.map_or(limit, |c| limit.min(c.deadline)),
+            caller,
+        }
+    }
+    fn finish(self, completed: Instant, result: &mut Execution) {
+        if result.stopped.is_none() && self.stopped(completed) {
+            result.stopped = Some(Termination::Cancelled);
+            result.payload.clear();
+        }
+    }
+    fn stopped(self, now: Instant) -> bool {
+        now >= self.deadline || self.caller.is_some_and(|c| (c.stop)())
+    }
+}
+
 use crate::cfn::{
     callback,
     driver::{Outcome as Completion, Work},
@@ -60,6 +89,34 @@ fn queued_and_running_callbacks_use_distinct_deadlines() {
     assert!(expired(Some(limit), 42, limit, 43, limit + limit));
 }
 
+fn callback_stopped(
+    ctx: &Context<'_>,
+    request: &callback::Request,
+    limit: Duration,
+    start: Option<Duration>,
+    stopping: &dyn Fn() -> bool,
+) -> bool {
+    if stopping()
+        || expired(
+            start,
+            request.deadline,
+            limit,
+            ctx.host.unix_nanos(),
+            ctx.host.elapsed(),
+        )
+    {
+        return true;
+    }
+    let r = &request.reference;
+    ctx.db().is_ok_and(|db| {
+        db.query_row(
+            "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
+            [&r.stack_id, &r.request_id],
+            |row|row.get(0),
+        ).unwrap_or(false)
+    })
+}
+
 // Check after receiving and before dispatch, even when SDK calls keep
 // the channel busy enough that the idle timeout never expires.
 fn next_message(
@@ -114,11 +171,17 @@ fn run(
     dest: &Destination,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
+    proxy: Option<Proxy<'_>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
         background: background.is_some(),
+        nested: proxy.and_then(|p| p.caller).is_some(),
+        answer: proxy
+            .and_then(|p| p.caller)
+            .map(|c| c.answer)
+            .unwrap_or_default(),
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -151,23 +214,34 @@ fn run(
         ..Default::default()
     };
     let cancelled = input.cancelled.clone();
+    let mut http_count = 0;
+    let proxy_deadline = proxy.map(|p| p.deadline);
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
             .name("lambda-python".into())
-            .spawn_scoped(scope, move || runner.run(input))
+            .spawn_scoped(scope, move || (runner.run(input), Instant::now()))
             .map_err(|_| Error::internal())?;
-        while let Some(message) = next_message(&rx, &cancelled, || {
-            background.as_ref().is_some_and(|b| {
-                let reference = &b.work.request.reference;
-                (b.stopping)()
-                    || expired(began.map(|(_,start)| start), b.work.request.deadline, b.work.limit, ctx.host.unix_nanos(), ctx.host.elapsed())
-                    || ctx.db().is_ok_and(|db| db.query_row(
-                        "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
-                        [&reference.stack_id, &reference.request_id],|r|r.get(0)
-                    ).unwrap_or(false))
-            })
-        }) {
+        loop {
+            // This poll also runs while the nested interpreter waits for
+            // admission, before it can send its first Began notification.
+            let stop = || {
+                if proxy.is_some_and(|p| p.stopped(Instant::now())) {
+                    return true;
+                }
+                background.as_ref().is_some_and(|b| {
+                    callback_stopped(
+                        ctx,
+                        &b.work.request,
+                        b.work.limit,
+                        began.map(|(_, start)| start),
+                        b.stopping,
+                    )
+                })
+            };
+            let Some(message) = next_message(&rx, &cancelled, stop) else {
+                break;
+            };
             match message {
                 Message::Began(ack) => {
                     if let Some(b) = &mut background {
@@ -188,27 +262,59 @@ fn run(
                     let _ = ack.send(());
                 }
                 Message::Call(body, deadline, reply) => {
+                    let deadline = proxy_deadline.map_or(deadline, |end| deadline.min(end));
+                    if Instant::now() >= deadline {
+                        continue;
+                    }
+                    if let Some(bg) = &background {
+                        let db = ctx.db()?;
+                        if Instant::now() >= deadline {
+                            continue;
+                        }
+                        if let Some(result) = bg
+                            .work
+                            .sink
+                            .exchange(&db, ctx.host, &body)
+                            .map_err(|_| Error::internal())?
+                        {
+                            let _ = reply.send(result);
+                            continue;
+                        }
+                    }
+                    // An in-process REST request can enter a different Lambda.
+                    // It must acquire its own role and never inherit the writer.
+                    if let Some(result) = crate::apigateway::guest::exchange(
+                        ctx,
+                        &body,
+                        &mut http_count,
+                        proxy.and_then(|p| p.caller).is_none(),
+                        deadline,
+                        &stop,
+                    ) {
+                        if stop() {
+                            cancelled.store(true, std::sync::atomic::Ordering::Release);
+                            break;
+                        }
+                        // Dropping the response sender propagates a transport
+                        // error through Python's normal CapabilityFailure path.
+                        if let Ok(result) = result
+                            && Instant::now() < deadline
+                        {
+                            let _ = reply.send(result);
+                        }
+                        continue;
+                    }
                     let mut db = ctx.db()?;
                     if Instant::now() < deadline {
-                        let custom = if let Some(bg) = &background {
-                            bg.work
-                                .sink
-                                .exchange(&db, ctx.host, &body)
-                                .map_err(|_| Error::internal())?
-                        } else {
-                            None
-                        };
-                        let result = custom.unwrap_or_else(|| {
-                            bridge::scoped_exchange(
-                                &mut db,
-                                ctx.host,
-                                &f.role,
-                                &f.region,
-                                &body,
-                                ctx.key,
-                                background.as_ref().map(|b| &b.work.writer),
-                            )
-                        });
+                        let result = bridge::scoped_exchange(
+                            &mut db,
+                            ctx.host,
+                            &f.role,
+                            &f.region,
+                            &body,
+                            ctx.key,
+                            background.as_ref().map(|b| &b.work.writer),
+                        );
                         let _ = reply.send(result);
                     }
                 }
@@ -216,10 +322,14 @@ fn run(
         }
         // Release any waiting SDK reply before joining a cancelled guest.
         drop(rx);
-        worker
-            .join()
-            .map_err(|_| Error::internal())?
-            .map_err(|_| Error::internal())
+        // The worker can finish between polls. Charge the actual completion
+        // time to the integration, excluding scheduling delay after exit.
+        let (result, completed) = worker.join().map_err(|_| Error::internal())?;
+        let mut result = result.map_err(|_| Error::internal())?;
+        if let Some(proxy) = proxy {
+            proxy.finish(completed, &mut result);
+        }
+        Ok(result)
     })?;
     if let Some((started_ms, start)) = began {
         let outcome = match &output.stopped {
@@ -309,7 +419,20 @@ impl Context<'_> {
             .ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
-        self.execute_with(f, event, None)
+        self.execute_with(f, event, None, None)
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Start the native proxy budget before lazy interpreter setup"
+    )]
+    pub(crate) fn execute_proxy(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        answer: Option<Caller<'_>>,
+    ) -> Result<Execution> {
+        let proxy = Proxy::new(Instant::now(), answer);
+        self.execute_with(f, event, None, Some(proxy))
     }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
         let event = std::mem::take(&mut work.event);
@@ -318,7 +441,7 @@ impl Context<'_> {
             started: false,
             stopping,
         };
-        let result = self.execute_with(&work.function, event, Some(&mut b));
+        let result = self.execute_with(&work.function, event, Some(&mut b), None);
         let reason = match result {
             _ if !b.started => "The simulator could not start the function.".into(),
             Ok(e) if e.stopped == Some(Termination::Deadline) => {
@@ -341,12 +464,24 @@ impl Context<'_> {
             interrupted: false,
         }
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Check native setup against the original proxy deadline"
+    )]
     fn execute_with(
         &self,
         f: &Function,
         event: Vec<u8>,
         background: Option<&mut Background<'_>>,
+        proxy: Option<Proxy<'_>>,
     ) -> Result<Execution> {
+        let check = || {
+            if proxy.is_some_and(|p| p.stopped(Instant::now())) {
+                return Err(Error::internal());
+            }
+            Ok(())
+        };
+        check()?;
         let runtime = self.runtime;
         let runner = self.runner()?;
         if runtime.process.get().is_none() {
@@ -366,51 +501,7 @@ impl Context<'_> {
         if let Some(b) = &background {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }
-        run(self, runner, f, &dest, event, background)
+        check()?;
+        run(self, runner, f, &dest, event, background, proxy)
     }
-}
-
-#[test]
-fn shutdown_seals_lazy_runtime_and_cancels_an_active_program() {
-    let unused = Runtime::default();
-    unused.close();
-    assert!(matches!(unused.native.get(), Some(None)));
-    let runtime = Runtime::default();
-    let native = runtime
-        .native
-        .get_or_init(|| Some(Native::new().unwrap()))
-        .as_ref()
-        .unwrap();
-    let bundle = tenka_sim_python::package::Program {
-        source: "import time; time.sleep(45)".into(),
-        argv: Some(vec!["-c".into()]),
-    }
-    .invocation()
-    .unwrap();
-    let (sent, started) = mpsc::channel();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "native shutdown while the interpreter holds a worker permit"
-    )]
-    std::thread::scope(|scope| {
-        let running = scope.spawn(|| {
-            native.run(Invocation {
-                code: bundle.code,
-                handler: bundle.handler,
-                event: bundle.event,
-                timeout: Duration::from_secs(60),
-                begin: Some(Box::new(move || {
-                    sent.send(()).unwrap();
-                    Ok(())
-                })),
-                ..Default::default()
-            })
-        });
-        started.recv_timeout(Duration::from_secs(10)).unwrap();
-        runtime.close();
-        assert_eq!(
-            running.join().unwrap().unwrap().stopped,
-            Some(Termination::Cancelled)
-        );
-    });
 }
