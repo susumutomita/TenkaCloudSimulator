@@ -7,7 +7,7 @@ mod invoke;
 pub mod policy;
 pub(crate) mod source;
 pub(crate) mod store;
-mod url;
+pub(crate) mod url;
 use crate::sdk::Verified;
 use http::{Request, Response};
 pub use invoke::Runtime;
