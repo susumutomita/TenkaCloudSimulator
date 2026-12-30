@@ -451,6 +451,11 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| {
+            sim.with_rds_private_postgres_topology(
+                opts.get("rds-private-postgres-topology") == Some("true"),
+            )
+        })
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))

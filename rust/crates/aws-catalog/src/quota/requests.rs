@@ -330,6 +330,7 @@ mod tests {
         };
         run(
             &mut Lookup {
+                rds: Default::default(),
                 db,
                 call: &call,
                 input,

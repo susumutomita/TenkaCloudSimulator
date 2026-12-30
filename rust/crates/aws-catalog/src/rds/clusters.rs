@@ -33,7 +33,7 @@ fn printed(d: &Fields, key: &str) -> String {
 fn put(d: &mut Fields, key: &str, s: impl Into<String>) {
     d.insert(key.into(), Raw::String(s.into()));
 }
-fn fail(kind: &str, code: &str, msg: impl Into<String>) -> Error {
+pub(super) fn fail(kind: &str, code: &str, msg: impl Into<String>) -> Error {
     Failure {
         fault: Fault {
             kind: kind.into(),
@@ -44,10 +44,10 @@ fn fail(kind: &str, code: &str, msg: impl Into<String>) -> Error {
     }
     .into()
 }
-fn conflict(msg: impl Into<String>) -> Error {
+pub(super) fn conflict(msg: impl Into<String>) -> Error {
     fail("conflict", "InvalidDBClusterStateFault", msg)
 }
-fn missing(name: &str) -> Error {
+pub(super) fn missing(name: &str) -> Error {
     fail(
         "notfound",
         "DBClusterNotFoundFault",

@@ -18,6 +18,7 @@ pub use parent::chain_id;
 mod tests;
 
 pub struct Lookup<'a, 'c, 'e, 'p> {
+    pub rds: crate::rds::Runtime<'a>,
     pub db: &'a Connection,
     pub call: &'a Context<'c>,
     pub input: &'a Fields,
@@ -191,6 +192,22 @@ impl Lookup<'_, '_, '_, '_> {
         })
     }
 
+    pub(crate) fn authorize_target(&mut self, arn: &str, parent: Option<&Row>) -> Result<()> {
+        if self.model() == "rds" && self.call.spec["AuthorizeEach"].is_string() {
+            let arns = crate::rds::instance::named(self);
+            if arns.is_empty() {
+                return Err(crate::authorize::internal().into());
+            }
+            let action = self.auth.operation();
+            for target in arns {
+                self.auth.action(&action, &target)?;
+            }
+        } else {
+            self.auth.target(arn, parent, self.ancestor.as_ref())?;
+        }
+        Ok(())
+    }
+
     pub fn lookup(&mut self, res: &Value) -> Result<(Row, Option<Row>)> {
         let parent = self.parent_row(res)?;
         let p = parent.as_ref();
@@ -198,11 +215,15 @@ impl Lookup<'_, '_, '_, '_> {
         if self.model() == "ecs" && field(self.call.spec, "Resource") == "taskDefinition" {
             return Err(self.unsupported());
         }
-        let found = self.find(res, &id, p)?;
+        let mut found = self.find(res, &id, p)?;
         if found.is_none() && flag(res, "Singleton") {
             return Ok((self.singleton(res, p)?, parent));
         }
-        if found.is_some() && !res["At"].is_null() {
+        if self.model() == "rds"
+            && let Some(row) = &mut found
+        {
+            crate::rds::instance::advance(row, self.env.now);
+        } else if found.is_some() && !res["At"].is_null() {
             return Err(self.unsupported());
         }
         let Some(row) = found.filter(|r| self.matches(r)) else {
@@ -211,14 +232,16 @@ impl Lookup<'_, '_, '_, '_> {
             } else {
                 self.arn(res, &id, p)
             };
-            self.auth.target(&guess, p, self.ancestor.as_ref())?;
+            self.authorize_target(&guess, p)?;
             return Err(self.missing(res, &id));
         };
         if self.model() == "pcs" {
             return Err(self.unsupported());
         }
-        self.auth.target(&row.arn, p, self.ancestor.as_ref())?;
-        if !self.call.spec["Guard"].is_null() || self.model() == "acm" {
+        self.authorize_target(&row.arn, p)?;
+        if self.model() == "rds" && self.call.spec["Guard"].is_string() {
+            crate::rds::instance::guard(self, &row)?;
+        } else if !self.call.spec["Guard"].is_null() || self.model() == "acm" {
             return Err(self.unsupported());
         }
         Ok((row, parent))

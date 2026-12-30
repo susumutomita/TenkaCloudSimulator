@@ -28,8 +28,10 @@ pub(super) fn create(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (mut row, parent) = prepare::create(q, res, 0)?;
-    q.auth
-        .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+    q.authorize_target(&row.arn, parent.as_ref())?;
+    if row.service == "rds" {
+        crate::rds::write::authorize_create(q, &row)?;
+    }
     if !row.tags.is_empty()
         && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
     {
@@ -51,7 +53,10 @@ pub(super) fn create(
         }
     }
     refs(&tx, q.call, res, &row)?;
-    if let Some(record) = q.call.spec["Record"].as_str() {
+    let mut source = None;
+    if row.service == "rds" {
+        source = crate::rds::write::create(q, &tx, &mut row)?;
+    } else if let Some(record) = q.call.spec["Record"].as_str() {
         if record != CONNECTION_RECORD {
             return Err(store::Error::Invalid("unbound create callback").into());
         }
@@ -74,6 +79,10 @@ pub(super) fn create(
         _ => {}
     }
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
+    if row.service == "rds" {
+        crate::rds::snapshots::stored(&tx, &row, source.as_ref())?;
+        crate::rds::events::record(&tx, &row, q.call.name, q.env.now)?;
+    }
     if let Some(request) = intent(q.call, &row, input)? {
         request.record(&tx, now)?;
     }
@@ -100,6 +109,10 @@ pub(super) fn update(
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     refs(&tx, q.call, res, &row)?;
+    if row.service == "rds" {
+        crate::rds::topology::private_topology(q, &tx, &row)?;
+        crate::rds::clusters::updating(&tx, &row, q.env.now)?;
+    }
     if row.service == "elasticache" && q.call.spec["CheckUpdate"].is_string() {
         let old = crate::elasticache::current(&tx, &row)?;
         crate::elasticache::lifecycle::modifiable(&tx, &old, &row)?;
@@ -114,6 +127,9 @@ pub(super) fn update(
             && let Replay::Current(current) = request.update_token(&tx, now)?
         {
             return Ok(out.output(&current)?);
+        }
+        if row.service == "rds" {
+            crate::rds::write::update(q, &tx, &mut row)?;
         }
         write::update_row(&tx, &row)?;
     }

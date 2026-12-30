@@ -120,6 +120,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "allow-remote"
                 | "state"
                 | "code-connection"
+                | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"
                 | "aws-sdk-dir"
@@ -163,6 +164,32 @@ mod tests {
             panic!("expected an invocation");
         };
         schema_options(&opts).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn private_topology_requires_authenticated_numeric_loopback() {
+        let flag = "--rds-private-postgres-topology";
+        for host in ["127.0.0.1:0", "[::1]:0"] {
+            let args = [flag.to_owned(), format!("--listen={host}")];
+            let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+                panic!("expected an invocation");
+            };
+            schema_options(&opts).unwrap();
+        }
+        for mode in ["--allow-remote", "--unsafe-no-auth"] {
+            assert_eq!(
+                diagnostic(&format!("{flag} {mode}")),
+                "--rds-private-postgres-topology requires authenticated numeric loopback"
+            );
+        }
+        assert_eq!(
+            diagnostic(&format!("{flag} --listen=localhost:0")),
+            "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
+        );
+        assert_eq!(
+            diagnostic(&format!("{flag} --unsafe-no-auth --allow-remote")),
+            "--unsafe-no-auth cannot be combined with --allow-remote"
+        );
     }
 
     #[test]

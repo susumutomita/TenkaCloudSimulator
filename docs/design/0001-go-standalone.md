@@ -1,6 +1,8 @@
 # Go単一バイナリの設計
 
-Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections、B2BI、Service Quotas、ElastiCache、MemoryDB の計 259 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections、B2BI、Service Quotas、ElastiCache、MemoryDB、RDS の計 303 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
+
+RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の DocumentDB 通信と Aurora SQL Data API は未対応です。
 
 認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
 

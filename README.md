@@ -2,7 +2,9 @@
 
 English | [日本語](README.ja.md)
 
-The Rust CLI supports 259 AWS catalog operations across MemoryDB, ElastiCache, B2BI, Service Quotas, ECR, CodeConnections, Textract, Proton, EMR Containers, Clean Rooms ML, Chime SDK Voice, Chime SDK Media Pipelines, App Mesh, Amplify, EMR Serverless, Step Functions, MediaPackage v2 and Translate. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
+The Rust CLI supports 303 AWS catalog operations across RDS, MemoryDB, ElastiCache, B2BI, Service Quotas, ECR, CodeConnections, Textract, Proton, EMR Containers, Clean Rooms ML, Chime SDK Voice, Chime SDK Media Pipelines, App Mesh, Amplify, EMR Serverless, Step Functions, MediaPackage v2 and Translate. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
+
+RDS supports instance and cluster configuration, snapshots, parameter groups and events through the Query API. Add `--rds-private-postgres-topology` on authenticated loopback to validate explicitly private standalone PostgreSQL placements against native EC2 metadata. This option does not start PostgreSQL. The Rust CLI does not yet serve DocumentDB wire connections or the Aurora SQL Data API.
 
 In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. ElastiCache clusters and replication groups running Redis or Valkey and MemoryDB clusters accept Redis clients on the listed ports. Use the simulator token as the password for ElastiCache and open-access MemoryDB clusters. For a custom MemoryDB ACL, use the IAM user and its signed connect token. For TLS, trust the local CA for this connection.
 

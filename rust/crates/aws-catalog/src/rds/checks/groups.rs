@@ -18,7 +18,7 @@ const ENGINES: &[&str] = &[
     "sqlserver-web",
 ];
 
-pub(super) fn name(s: &str, max: usize, extra: &str) -> bool {
+pub(in crate::rds) fn name(s: &str, max: usize, extra: &str) -> bool {
     s.len() <= max
         && s.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
         && s.chars()
@@ -60,7 +60,7 @@ fn failure(code: &str, msg: &str) -> Failure {
     }
 }
 
-pub(super) fn network_id(value: &Raw, prefix: &str) -> bool {
+pub(in crate::rds) fn network_id(value: &Raw, prefix: &str) -> bool {
     let Raw::String(id) = value else { return false };
     id.strip_prefix(prefix).is_some_and(|suffix| {
         matches!(suffix.len(), 8 | 17)

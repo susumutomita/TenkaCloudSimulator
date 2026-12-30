@@ -129,6 +129,7 @@ fn start(db: &Connection, objects: &dyn b2bi::Objects, signal: Cancellation) -> 
         &req,
         "rid",
         &mut Tables {
+            rds: Default::default(),
             quota: None,
             objects: Some(objects),
             db,

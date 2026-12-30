@@ -44,6 +44,7 @@ fn call(db: &Connection, name: &str, input: &[u8], ms: i64) -> Result<Fields> {
         entropy: &mut Fixture,
     };
     run(&mut Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &input,

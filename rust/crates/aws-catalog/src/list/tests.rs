@@ -66,6 +66,7 @@ fn check(
         entropy: &mut NoEntropy,
     };
     let mut q = Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &fields,

@@ -54,6 +54,15 @@ fn admission(
         }
     }
     match (service, call.name) {
+        (
+            "rds",
+            "DescribeDBInstances"
+            | "DescribeDBClusters"
+            | "DescribeDBSnapshots"
+            | "DescribeDBClusterSnapshots",
+        ) => {
+            consumed.insert("Filters".into());
+        }
         ("kafka", "ListClusters") => {
             consumed.insert("ClusterNameFilter".into());
         }
@@ -172,7 +181,7 @@ pub fn run(
         .map_err(Failure::from)?;
     authorize(q, res, parent.as_ref())?;
     let kind = text(res, "Kind");
-    let rows = if spec["EveryRegion"] == true {
+    let mut rows = if spec["EveryRegion"] == true {
         read::list_kind(q.db, service, kind)?
     } else if spec["EveryParent"] == true && parent.is_none() {
         read::list_region(q.db, service, &call.region, kind)?
@@ -188,7 +197,7 @@ pub fn run(
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
     if !res["Supplied"].is_null()
-        || !res["At"].is_null()
+        || (service != "rds" && !res["At"].is_null())
         || !spec["Keep"].is_null()
         || matches!(
             (service, kind),
@@ -196,6 +205,11 @@ pub fn run(
         )
     {
         return Err(unsupported(call));
+    }
+    if service == "rds" {
+        for r in &mut rows {
+            crate::rds::instance::advance(r, q.env.now);
+        }
     }
     let filtered: Vec<&Row> = rows.iter().filter(|r| keep(call, q.input, r)).collect();
     let template = if spec["FailureItem"].is_object() {
@@ -216,12 +230,18 @@ pub fn run(
         failure_item: template.as_ref(),
         ..Default::default()
     };
-    let (selected, failures) = binding.named(input, filtered).map_err(|e| Failure {
+    let (mut selected, failures) = binding.named(input, filtered).map_err(|e| Failure {
         fault: e.fault,
         code: Some(e.code),
         fields: Fields::new(),
     })?;
-    if matches!(service, "rds" | "ec2") && q.input.contains_key("Filters") {
+    if service == "rds" {
+        selected.retain(|r| {
+            crate::rds::checks::selects_in(q.input, &r.document, |kind, id| {
+                crate::rds::arn(q, kind, id)
+            })
+        });
+    } else if service == "ec2" && q.input.contains_key("Filters") {
         return Err(unsupported(call));
     }
     let page = keys

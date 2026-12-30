@@ -103,6 +103,12 @@ pub(crate) fn sites() -> &'static BTreeSet<String> {
 }
 
 pub(crate) fn apply(id: &str, fields: &mut Fields) -> Result<(), Failure> {
+    if let Some(op) = id
+        .strip_prefix("rds.")
+        .and_then(|s| s.strip_suffix(".check"))
+    {
+        return crate::rds::input::check(op, fields);
+    }
     if id.starts_with("memorydb.") {
         return crate::memorydb::checks::apply(id, fields);
     }
@@ -130,9 +136,15 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
             + crate::memorydb::checks::SITES.len()
     );
     assert!(!crate::table::supported(
-        &crate::load("rds").unwrap(),
-        "CreateDBInstance"
+        &crate::load("dms").unwrap(),
+        "CreateReplicationInstance"
     ));
+    let rds = crate::load("rds").unwrap();
+    assert_eq!(rds.definition().ops.len(), 44);
+    for op in &rds.definition().ops {
+        let name = op["Name"].as_str().unwrap();
+        assert!(crate::table::supported(&rds, name), "{name}");
+    }
     for id in sites() {
         let mut path = id.split('.');
         let service = crate::load(path.next().unwrap()).unwrap();

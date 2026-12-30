@@ -6,7 +6,7 @@ use crate::{
     value::Failure,
 };
 mod filter;
-mod groups;
+pub(super) mod groups;
 mod record;
 mod references;
 pub use filter::{filters, selects, selects_in};

@@ -36,6 +36,7 @@ fn adapter_lifecycle_through_dispatch() {
             &req,
             "rid",
             &mut Tables {
+                rds: Default::default(),
                 quota: None,
                 objects: None,
                 db: &db,
@@ -129,6 +130,7 @@ fn foreign_account_precedes_provider_and_iam_checks() {
         &req,
         "rid",
         &mut Tables {
+            rds: Default::default(),
             quota: None,
             objects: None,
             db: &store::testing::db(),
@@ -164,6 +166,7 @@ fn terminology_put_merges_tags_preserves_creation_and_rejects_bad_file() {
             &req,
             "rid",
             &mut Tables {
+                rds: Default::default(),
                 quota: None,
                 objects: None,
                 db: &db,

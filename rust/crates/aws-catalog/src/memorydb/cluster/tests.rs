@@ -73,6 +73,7 @@ fn request(
         entropy: &mut |_: &mut [u8]| panic!("unexpected entropy"),
     };
     run(&mut Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &fields,

@@ -58,6 +58,8 @@ pub struct Simulator<H> {
     ports: Option<tenka_sim_aws_catalog::ports::Directory>,
     #[cfg(feature = "aws")]
     quotas: std::sync::OnceLock<tenka_sim_aws_catalog::quota::History>,
+    #[cfg(feature = "aws")]
+    rds_private_postgres_topology: bool,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(any(
@@ -220,6 +222,8 @@ impl<H: Host> Simulator<H> {
             ports: None,
             #[cfg(feature = "aws")]
             quotas: Default::default(),
+            #[cfg(feature = "aws")]
+            rds_private_postgres_topology: false,
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -236,6 +240,10 @@ impl<H: Host> Simulator<H> {
     pub fn with_remote_host(mut self, enabled: bool) -> Result<Self, &'static str> {
         if enabled && self.access.is_none() {
             return Err("--unsafe-no-auth cannot be combined with --allow-remote");
+        }
+        #[cfg(feature = "aws")]
+        if enabled && self.rds_private_postgres_topology {
+            return Err("--rds-private-postgres-topology requires authenticated numeric loopback");
         }
         self.remote = enabled;
         Ok(self)
@@ -273,6 +281,8 @@ impl<H: Host> Simulator<H> {
             ports: None,
             #[cfg(feature = "aws")]
             quotas: Default::default(),
+            #[cfg(feature = "aws")]
+            rds_private_postgres_topology: false,
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -284,6 +294,19 @@ impl<H: Host> Simulator<H> {
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
+    }
+
+    /// Opt in to native EC2 metadata validation for private PostgreSQL.
+    #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+    pub fn with_rds_private_postgres_topology(
+        mut self,
+        enabled: bool,
+    ) -> Result<Self, &'static str> {
+        if enabled && (self.remote || self.access.is_none()) {
+            return Err("--rds-private-postgres-topology requires authenticated numeric loopback");
+        }
+        self.rds_private_postgres_topology = enabled;
+        Ok(self)
     }
 
     #[cfg(feature = "aws")]
@@ -957,6 +980,7 @@ impl<H: Host> Simulator<H> {
                             &actor.selected,
                             request,
                             &self.quotas,
+                            self.rds_private_postgres_topology,
                         )
                         .unwrap_or_else(|| {
                             error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
@@ -1213,6 +1237,32 @@ mod tests {
         assert_eq!(reply.status(), 403);
         assert_eq!(reply.body(), b"Cross-site requests are not allowed\n");
         assert!(!reply.headers().contains_key("x-simulator-authentication"));
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn private_topology_is_opt_in_and_incompatible_with_remote_in_either_order() {
+        let local = || {
+            let host = NativeHost::default();
+            let db = schema::memory(&Default::default(), &host).unwrap();
+            Simulator::new(host, &"a".repeat(64), db).unwrap()
+        };
+        let sim = local();
+        assert!(!sim.rds_private_postgres_topology);
+        let sim = sim.with_rds_private_postgres_topology(true).unwrap();
+        assert!(sim.rds_private_postgres_topology);
+        assert!(sim.with_remote_host(true).is_err());
+        assert!(
+            local()
+                .with_remote_host(true)
+                .unwrap()
+                .with_rds_private_postgres_topology(true)
+                .is_err()
+        );
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:0".parse().unwrap(), db).unwrap();
+        assert!(sim.with_rds_private_postgres_topology(true).is_err());
     }
 
     #[cfg(feature = "aws")]

@@ -119,6 +119,9 @@ pub fn run(
         )?;
     }
     remove_dependents(&tx, &row, res, &kinds)?;
+    if row.service == "rds" {
+        crate::rds::write::delete(q, &tx, &mut row)?;
+    }
     write::delete_row(&tx, &row)?;
 
     // Generation and projection can fail in Rust. Build the reply from the

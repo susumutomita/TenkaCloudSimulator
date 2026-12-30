@@ -64,6 +64,7 @@ fn check(
     };
     test(
         &mut Lookup {
+            rds: Default::default(),
             call: &call,
             input: &input,
             env: &mut env,

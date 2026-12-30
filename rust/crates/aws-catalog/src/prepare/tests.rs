@@ -60,6 +60,7 @@ fn run(
     let db = store::testing::db();
     test(
         &mut Lookup {
+            rds: Default::default(),
             call: &call,
             input: &input,
             env: &mut env,

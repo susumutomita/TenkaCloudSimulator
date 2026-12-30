@@ -90,6 +90,7 @@ mod tests {
             "cleanroomsml",
             "codeconnections",
             "rds",
+            "dms",
         ]
         .into_iter()
         .map(|name| crate::load(name).unwrap())
@@ -110,6 +111,7 @@ mod tests {
                 "codeconnections",
                 "emr-containers",
                 "proton",
+                "rds",
                 "textract"
             ]
         );

@@ -183,7 +183,7 @@ pub(crate) fn checked(
     if matches!(
         row.service.as_str(),
         "billingconductor" | "wellarchitected" | "guardduty"
-    ) || (row.service == "rds" && row.kind == "dbInstance")
+    ) || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
     {
         return Err(unavailable(q));
     }

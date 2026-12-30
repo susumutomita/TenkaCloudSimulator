@@ -93,6 +93,7 @@ fn run(db: &Connection, name: &str, input: &[u8], policy: &mut Decisions) -> Res
         entropy: &mut |_: &mut [u8]| panic!("unexpected entropy"),
     };
     let mut q = Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &input,

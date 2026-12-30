@@ -34,6 +34,7 @@ mod tests;
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
 pub struct Tables<'a> {
+    pub rds: crate::rds::Runtime<'a>,
     pub quota: Option<&'a crate::quota::History>,
     pub objects: Option<&'a dyn crate::b2bi::Objects>,
     pub db: &'a Connection,
@@ -45,6 +46,7 @@ pub struct Tables<'a> {
 }
 
 pub const SERVICES: &[&str] = &[
+    "rds",
     "b2bi",
     "elasticache",
     "memorydb",
@@ -71,6 +73,7 @@ fn registered() -> &'static BTreeSet<String> {
     static SITES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     SITES.get_or_init(|| {
         let mut sites = crate::checks::sites().clone();
+        sites.extend(crate::rds::input::SITES.iter().map(|s| s.to_string()));
         sites.extend(crate::memorydb::SITES.iter().map(|s| s.to_string()));
         sites.extend(crate::elasticache::SITES.iter().map(|s| s.to_string()));
         sites.insert(CONNECTION_RECORD.to_owned());
@@ -163,10 +166,15 @@ impl Executor for Tables<'_> {
             region: &call.region,
             account: self.account,
             principal: call.principal,
-            now: self.now,
+            now: if call.service.definition().model == "rds" {
+                crate::rds::clock(self.now)
+            } else {
+                self.now
+            },
             entropy: self.entropy,
         };
         let mut q = Lookup {
+            rds: self.rds,
             db: self.db,
             call,
             input: &fields,
@@ -197,10 +205,16 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
     let mut cache = crate::elasticache::CacheView::new(q.env.now, q.input);
+    let mut rds = crate::rds::view::DatabaseView {
+        db: q.db,
+        now: q.env.now,
+    };
     let mut out = Projection {
         call,
         hooks: if call.service.definition().model == "elasticache" {
             &mut cache
+        } else if call.service.definition().model == "rds" {
+            &mut rds
         } else {
             &mut ()
         },
@@ -209,6 +223,15 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         return crate::memorydb::handle(q, &mut out);
     }
     match call.spec["Handle"].as_str() {
+        Some("rds.DescribeEvents.handle") => return crate::rds::events::run(q),
+        Some(
+            "rds.DescribeDBParameters.handle"
+            | "rds.ModifyDBParameterGroup.handle"
+            | "rds.ResetDBParameterGroup.handle",
+        ) => return crate::rds::parameters::run(q),
+        Some("rds.StopDBCluster.handle" | "rds.StartDBCluster.handle") => {
+            return crate::rds::control::start_stop(q, &mut out);
+        }
         Some("elasticache.CreateSnapshot.handle") => {
             return crate::elasticache::snapshots::create(q, &mut out);
         }
@@ -242,6 +265,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         "put" => change::put(q, res, input, &mut out),
         "create" => change::create(q, res, input, &mut out),
         "update" => change::update(q, res, input, &mut out),
+        "delete" if call.spec["Handle"] == "rds.DeleteDBCluster.handle" => {
+            crate::rds::control::delete_cluster(q, res, &mut out)
+        }
         "delete" => remove::run(q, res, &mut out),
         _ => Err(Failure::from(Fault {
             kind: "unimplemented".into(),

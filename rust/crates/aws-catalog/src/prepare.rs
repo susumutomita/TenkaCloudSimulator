@@ -133,7 +133,9 @@ pub fn update(
         return Err(unavailable(q));
     }
     touch_set(q, &mut row, parent)?;
-    if let Some(id) = spec["Merged"].as_str()
+    if spec["Merged"] == "rds.ModifyDBInstance.merged" {
+        crate::rds::checks::merged(&mut row.document)?;
+    } else if let Some(id) = spec["Merged"].as_str()
         && crate::checks::sites().contains(id)
     {
         if row.service == "elasticache" {

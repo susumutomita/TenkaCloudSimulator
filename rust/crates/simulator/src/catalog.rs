@@ -101,6 +101,7 @@ pub fn handle(
     principal: &str,
     mut request: Request<Vec<u8>>,
     quotas: &OnceLock<catalog::quota::History>,
+    validate_topology: bool,
 ) -> Option<Response<Vec<u8>>> {
     request.headers_mut().remove("x-simulator-principal");
     let address = request
@@ -136,6 +137,10 @@ pub fn handle(
         let _ = quotas.set(catalog::quota::History::new(index(), key));
     }
     let mut tables = Tables {
+        rds: catalog::rds::Runtime {
+            validate_topology,
+            owns: None,
+        },
         quota: quotas.get(),
         objects: Some(&Objects(host)),
         db,
