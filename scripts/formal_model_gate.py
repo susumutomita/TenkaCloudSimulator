@@ -23706,3 +23706,36 @@ for _scope in (
             'rust/crates/simulator/src/catalog/worker.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Authenticated local TCP port admission and lifetime
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'DocDBClusterLifecycle',
+    'ElastiCacheSnapshotLifecycle',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/ports.rs',
+            'rust/crates/aws-catalog/src/ports/tests.rs',
+            'rust/crates/aws/src/sdk.rs',
+            'rust/crates/aws/src/sdk/ports.rs',
+            'rust/crates/aws/src/sdk/ports/tests.rs',
+            'rust/crates/aws/src/sdk/sessions.rs',
+            'rust/crates/cli/Cargo.toml',
+            'rust/crates/cli/src/lib.rs',
+            'rust/crates/cli/src/ports.rs',
+            'rust/crates/cli/src/ports/budget.rs',
+            'rust/crates/cli/src/ports/client.rs',
+            'rust/crates/cli/src/ports/runtime.rs',
+            'rust/crates/cli/src/ports/tests.rs',
+            'rust/crates/cli/src/ports/tls.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/catalog.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/ingress/ports.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

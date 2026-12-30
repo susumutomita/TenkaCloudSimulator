@@ -4,6 +4,8 @@ English | [日本語](README.ja.md)
 
 The Rust CLI supports 208 AWS catalog operations across B2BI, Service Quotas, ECR, CodeConnections, Textract, Proton, EMR Containers, Clean Rooms ML, Chime SDK Voice, Chime SDK Media Pipelines, App Mesh, Amplify, EMR Serverless, Step Functions, MediaPackage v2 and Translate. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
 
+In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. The five protocol adapters are still being ported, so the list is empty.
+
 With Git on the operator’s PATH, `--code-connection demo=https://example.invalid` marks a GitHub connection named `demo` as available on creation or restart. This step does not fetch a repository.
 
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.

@@ -72,7 +72,11 @@ pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
 #[cfg(feature = "aws")]
+pub use ingress::ports::{PortIdentity, Signature as PortSignature};
+#[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::handover::check_handed_over;
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws_catalog::ports as catalog_ports;
 mod ingress;
 pub mod schema;
 pub use ingress::Simulator;

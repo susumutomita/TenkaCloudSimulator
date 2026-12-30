@@ -11,12 +11,14 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+pub mod ports;
 mod s3;
 mod sessions;
 pub use sessions::Session;
 pub struct Authority(
     Hmac256,
     std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
+    ports::Binding,
 );
 #[derive(Clone)]
 pub struct Verified {
@@ -83,6 +85,7 @@ impl Authority {
             Hmac256::new_from_slice(format!("AWS4{token}").as_bytes())
                 .expect("arbitrary HMAC key size"),
             Default::default(),
+            ports::Binding::new(token.as_bytes()),
         )
     }
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
@@ -180,15 +183,25 @@ pub(crate) fn digest_text(value: &[u8]) -> String {
 
 // The canonical request differs by protocol. All use the same MAC
 // verification and keep derived key material inside this adapter.
-fn verify_mac(mut mac: Hmac256, sig: &sdk::Signature<'_>, stamp: &str, input: &[u8]) -> Option<()> {
-    let hash = digest_text(input);
-    let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{}\n{hash}", sig.scope);
+fn verify_mac(mac: Hmac256, sig: &sdk::Signature<'_>, stamp: &str, input: &[u8]) -> Option<()> {
+    verify_scope(mac, sig.scope, stamp, input, &sig.signature)
+}
 
-    for part in sig.scope.split('/') {
+fn verify_scope(
+    mut mac: Hmac256,
+    scope: &str,
+    stamp: &str,
+    input: &[u8],
+    signature: &[u8; 32],
+) -> Option<()> {
+    let hash = digest_text(input);
+    let message = format!("AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hash}");
+
+    for part in scope.split('/') {
         mac.update(part.as_bytes());
         mac = Hmac256::new_from_slice(&mac.finalize().into_bytes()).ok()?;
     }
     mac.update(message.as_bytes());
-    mac.verify_slice(&sig.signature).ok()?;
+    mac.verify_slice(signature).ok()?;
     Some(())
 }

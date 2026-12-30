@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(feature = "aws")]
+pub mod ports;
 #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
 mod worker;
 
@@ -52,6 +54,8 @@ pub struct Simulator<H> {
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     connections: std::sync::Arc<tenka_sim_aws_catalog::connections::Connections>,
+    #[cfg(feature = "aws")]
+    ports: Option<tenka_sim_aws_catalog::ports::Directory>,
     #[cfg(feature = "aws")]
     quotas: std::sync::OnceLock<tenka_sim_aws_catalog::quota::History>,
     #[cfg(feature = "aws-ssm")]
@@ -213,6 +217,8 @@ impl<H: Host> Simulator<H> {
             #[cfg(feature = "aws")]
             connections: Default::default(),
             #[cfg(feature = "aws")]
+            ports: None,
+            #[cfg(feature = "aws")]
             quotas: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
@@ -263,6 +269,8 @@ impl<H: Host> Simulator<H> {
             simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             connections: Default::default(),
+            #[cfg(feature = "aws")]
+            ports: None,
             #[cfg(feature = "aws")]
             quotas: Default::default(),
             #[cfg(feature = "aws-ssm")]
@@ -384,6 +392,17 @@ impl<H: Host> Simulator<H> {
         }
     }
 
+    #[cfg(feature = "aws")]
+    pub fn with_local_ports(
+        mut self,
+        directory: Option<tenka_sim_aws_catalog::ports::Directory>,
+    ) -> Self {
+        if self.access.is_some() && !self.remote {
+            self.ports = directory;
+        }
+        self
+    }
+
     pub fn handle(&self, request: Request<Vec<u8>>) -> Reply {
         let auth_header = self.access.is_some()
             && matches!(
@@ -495,6 +514,49 @@ impl<H: Host> Simulator<H> {
                     }
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
+                    }
+                    #[cfg(feature = "aws")]
+                    if matches!(
+                        request.uri().path(),
+                        "/_simulator/v1/local-ports" | "/_simulator/v1/local-ports/ca.pem"
+                    ) {
+                        let mut reply = if request.method() != "GET" {
+                            let mut r = error(StatusCode::METHOD_NOT_ALLOWED, "Use GET.");
+                            r.headers_mut()
+                                .insert(header::ALLOW, HeaderValue::from_static("GET"));
+                            r
+                        } else if self.access.is_none() {
+                            error(
+                                StatusCode::FORBIDDEN,
+                                "An authenticated local identity is required.",
+                            )
+                        } else if let Some(directory) = self.ports.as_ref().filter(|_| !self.remote)
+                        {
+                            match self._state.lock().ok().and_then(|db| {
+                                super::catalog::list_ports(
+                                    directory,
+                                    &db,
+                                    &principal.selected,
+                                    request.uri().path().ends_with("/ca.pem"),
+                                )
+                            }) {
+                                Some(r) => r,
+                                None => error(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    "Internal Server Error",
+                                ),
+                            }
+                        } else {
+                            error(
+                                StatusCode::NOT_IMPLEMENTED,
+                                "Local ports open only when the simulator listens on 127.0.0.1 with authentication.",
+                            )
+                        };
+                        reply.headers_mut().insert(
+                            header::X_CONTENT_TYPE_OPTIONS,
+                            HeaderValue::from_static("nosniff"),
+                        );
+                        return Self::service_headers(reply);
                     }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);

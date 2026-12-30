@@ -17,7 +17,8 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub(super) struct Credential {
     mac: Hmac256,
     token: [u8; 32],
-    identity: Session,
+    pub(super) identity: Session,
+    pub(super) binding: super::ports::Binding,
 }
 
 #[derive(Clone)]
@@ -185,6 +186,7 @@ impl Authority {
         sessions.insert(
             key,
             Credential {
+                binding: super::ports::Binding::new(secret.as_bytes()),
                 mac,
                 token: Sha256::digest(token).into(),
                 identity,

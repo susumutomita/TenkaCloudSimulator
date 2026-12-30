@@ -1858,6 +1858,7 @@ dependencies = [
  "tenka-sim-guest",
  "tenka-sim-rules",
  "tenka-simulator",
+ "time",
  "tokio",
  "tokio-openssl",
 ]

@@ -298,6 +298,12 @@ impl Access {
         })
     }
 
+    #[cfg(feature = "aws")]
+    pub(crate) fn port_user(&self, key: [u8; 32], now: i64) -> Option<String> {
+        self.credential(&mut *self.sessions.lock().ok()?, key, now)
+            .map(|s| s.name)
+    }
+
     fn credential(&self, state: &mut Sessions, key: Key, now: i64) -> Option<Session> {
         if constant_time_eq::constant_time_eq_32(&self.operator, &key) {
             return Some(Session {

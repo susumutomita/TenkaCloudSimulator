@@ -427,6 +427,16 @@ pub async fn run(opts: Options) -> Result<()> {
         .transpose()?;
     let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
         .map_err(anyhow::Error::msg)?;
+    let local_ports =
+        if !development && !remote && opts.get("battle-runtime").unwrap_or_default().is_empty() {
+            Some(tenkacloud_simulator::ports::LocalPorts::new(
+                time::OffsetDateTime::from_unix_timestamp_nanos(
+                    tenka_simulator::Host::unix_nanos(&host),
+                )?,
+            )?)
+        } else {
+            None
+        };
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let token = if development {
@@ -441,6 +451,7 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
         .map_err(anyhow::Error::msg)?,
@@ -483,6 +494,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
     let (close, closing) = tokio::sync::watch::channel(false);
+    let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
@@ -517,6 +529,9 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    if let Some(worker) = port_worker {
+        worker.await?;
+    }
     let worker_result = lifecycle.await;
     if let Some(profile) = profile {
         profile.close()?;

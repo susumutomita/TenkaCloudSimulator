@@ -45,6 +45,32 @@ pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
 }
 
+pub fn list_ports(
+    directory: &catalog::ports::Directory,
+    db: &Connection,
+    principal: &str,
+    ca: bool,
+) -> Option<Response<Vec<u8>>> {
+    let open = directory.endpoints.read().ok()?.clone();
+    let mut iam = Iam(Identities::snapshot_in(db, principal).ok());
+    let ports = catalog::ports::open_ports(&open, principal, &mut iam).ok()?;
+    let (mime, body) = if ca {
+        ("application/x-pem-file", directory.authority.to_vec())
+    } else {
+        #[derive(serde::Serialize)]
+        struct List {
+            ports: Vec<catalog::ports::View>,
+        }
+        let mut data = serde_json::to_vec(&List { ports }).ok()?;
+        data.push(b'\n');
+        ("application/json", data)
+    };
+    Response::builder()
+        .header("content-type", mime)
+        .body(body)
+        .ok()
+}
+
 struct Iam(Option<Snapshot>);
 impl Policy for Iam {
     fn decide(&mut self, _: &str, action: &str, resource: &str) -> Result<String, Failure> {
