@@ -23852,3 +23852,31 @@ for _scope in (
             'rust/crates/simulator/src/ingress/ports/redis/iam.rs',
             'rust/crates/simulator/src/ingress/ports/redis/tests.rs',
         })
+
+# RDS requests, parameter groups, events and cluster clocks
+for _scope in (
+    'AuroraClusterData',
+    'CatalogResourceLifecycle',
+    'DocDBClusterLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/rds.rs',
+            'rust/crates/aws-catalog/src/rds/checks.rs',
+            'rust/crates/aws-catalog/src/rds/checks/filter.rs',
+            'rust/crates/aws-catalog/src/rds/checks/groups.rs',
+            'rust/crates/aws-catalog/src/rds/checks/record.rs',
+            'rust/crates/aws-catalog/src/rds/checks/references.rs',
+            'rust/crates/aws-catalog/src/rds/checks/tests.rs',
+            'rust/crates/aws-catalog/src/rds/clusters.rs',
+            'rust/crates/aws-catalog/src/rds/clusters/change.rs',
+            'rust/crates/aws-catalog/src/rds/clusters/tests.rs',
+            'rust/crates/aws-catalog/src/rds/events.rs',
+            'rust/crates/aws-catalog/src/rds/events/history.rs',
+            'rust/crates/aws-catalog/src/rds/events/tests.rs',
+            'rust/crates/aws-catalog/src/rds/parameters.rs',
+            'rust/crates/aws-catalog/src/rds/parameters/tests.rs',
+            'rust/crates/aws-catalog/src/value.rs',
+            'rust/crates/aws-catalog/src/value/stamp.rs',
+        })

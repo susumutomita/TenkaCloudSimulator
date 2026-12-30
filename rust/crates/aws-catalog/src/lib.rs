@@ -42,6 +42,7 @@ pub mod project;
 pub mod query;
 pub mod quota;
 pub mod raw;
+pub mod rds;
 pub mod redis;
 pub mod references;
 pub mod region;
