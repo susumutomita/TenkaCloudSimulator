@@ -23739,3 +23739,38 @@ for _scope in (
             'rust/crates/simulator/src/ingress/ports.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Redis protocol, access and transactional data
+for _scope in (
+    'CatalogResourceLifecycle',
+    'ElastiCacheSnapshotLifecycle',
+    'MemoryDBClusterACL',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/handover.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/redis.rs',
+            'rust/crates/aws-catalog/src/redis/access.rs',
+            'rust/crates/aws-catalog/src/redis/access/tests.rs',
+            'rust/crates/aws-catalog/src/redis/collections.rs',
+            'rust/crates/aws-catalog/src/redis/collections/scores.rs',
+            'rust/crates/aws-catalog/src/redis/collections/tests.rs',
+            'rust/crates/aws-catalog/src/redis/command.rs',
+            'rust/crates/aws-catalog/src/redis/command/tests.rs',
+            'rust/crates/aws-catalog/src/redis/keyspace.rs',
+            'rust/crates/aws-catalog/src/redis/login.rs',
+            'rust/crates/aws-catalog/src/redis/login/document.rs',
+            'rust/crates/aws-catalog/src/redis/login/tests.rs',
+            'rust/crates/aws-catalog/src/redis/node.rs',
+            'rust/crates/aws-catalog/src/redis/resp.rs',
+            'rust/crates/aws-catalog/src/redis/resp/tests.rs',
+            'rust/crates/aws-catalog/src/redis/session.rs',
+            'rust/crates/aws-catalog/src/redis/session/control.rs',
+            'rust/crates/aws-catalog/src/redis/session/tests.rs',
+            'rust/crates/aws-catalog/src/redis/store.rs',
+            'rust/crates/aws-catalog/src/redis/store/tests.rs',
+            'rust/crates/aws-catalog/src/redis/store/value.rs',
+            'rust/crates/aws-catalog/src/redis/store/watch.rs',
+            'rust/crates/aws-catalog/src/redis/strings.rs',
+        })
