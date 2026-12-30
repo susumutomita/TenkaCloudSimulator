@@ -379,6 +379,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
   In the local console, Details reads saved metadata without loading the definition.
   Content lists versions and compares selected definitions. Neither tab executes them.
+- [CloudFormation stack deletion](docs/cloudformation-rest.md) works after restarting the Simulator on the original host. An unresolved VM process keeps the stack and its resources in place.
 - With a trusted guest image, `AWS::EC2::Instance` boots a real virtual machine with the memory of its instance type, and its [open web ports](docs/start.md#the-instance-and-its-public-ports) answer HTTP requests to any path on the simulator's own port.
 - An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md)

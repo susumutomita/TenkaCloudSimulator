@@ -736,6 +736,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 
+CloudFormation の DeleteStack は VM の終了を確認してから、スタックと同じトランザクションで該当する実行記録を削除する。通常停止時はプロセスの終了待ちが成功した UUID を保存する。終了記録がない旧版や強制終了後は、取得済みのリースと起動記録を照合し、元のホストで該当する UUID のプロセスが残っていないかを確認する。確認できない場合は削除を拒否する。[復旧手順](../cloudformation-rest.md)
+
 CloudFormation の EC2 インスタンスは、同じスタックで宣言・所有する一つの VPC のサブネットとセキュリティグループにだけ配置できる。作成トランザクションの確定前に宣言、保存行、所有権を照合し、不整合はスタックもイベントも残さず拒否する。実際の VM の起動・準備完了の確認は従来どおりコミット後に行う。
 
 任意の Battle VM 実行環境で、既存の capability resolve はチームの正規 DB に保存された `CREATE_COMPLETE` の Stack ID と EC2 所有権を、起動時の保持済みレシート・ready 記録・lease と照合する。起動コールバックは CloudFormation の確定を待たない。先に到達した resolve は 409 になり、後から再試行できる。seal と既存の NIC 認可は変わらない。この照合は新しい通信経路や RDS の動作を保証しない。

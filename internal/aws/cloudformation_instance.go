@@ -40,7 +40,7 @@ func (entry *stackInstanceAttempt) isRevoked() bool {
 	return entry.revoked
 }
 
-var errInstanceNotRetained = errors.New("instance cleanup requires retained runtime ownership; no automatic crash adoption")
+var errInstanceNotRetained = errors.New("no verified instance exit or recoverable launch record")
 
 // ConfigureInstanceRuntime is startup-only, before this store serves requests.
 func (s *StackStore) ConfigureInstanceRuntime(runtime StackInstanceRuntime) error {
@@ -241,18 +241,13 @@ func (s *StackStore) finishStackInstance(record StackRecord, entry *stackInstanc
 }
 
 func (s *StackStore) sealStackInstance(ctx context.Context, record StackRecord) error {
-	hasInstance := false
-	for _, resource := range record.Resources {
-		if resource.Type == "AWS::EC2::Instance" {
-			hasInstance = true
-		}
-	}
-	if !hasInstance {
+	instance := record.instance()
+	if instance == nil {
 		return nil
 	}
 	value, ok := s.instanceAttempts.Load(record.ID)
 	if !ok {
-		return errInstanceNotRetained
+		return s.recoverStackVM(ctx, record, *instance)
 	}
 	entry := value.(*stackInstanceAttempt)
 	entry.revoke()
@@ -261,4 +256,13 @@ func (s *StackStore) sealStackInstance(ctx context.Context, record StackRecord) 
 		return err
 	}
 	return entry.attempt.WaitCleanup(ctx)
+}
+
+// Only after commit: a retry on rollback still needs the original attempt.
+func (s *StackStore) forgetStackInstance(stackID string) {
+	if value, ok := s.instanceAttempts.LoadAndDelete(stackID); ok {
+		if owner, ok := value.(*stackInstanceAttempt).attempt.(interface{ forgetStackInstance() }); ok {
+			owner.forgetStackInstance()
+		}
+	}
 }
