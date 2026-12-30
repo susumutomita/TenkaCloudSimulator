@@ -2,10 +2,11 @@ package aws
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"net/http"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
@@ -13,11 +14,17 @@ import (
 // https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetAuthorizationToken.html
 const registryPasswordLife = 12 * time.Hour
 
+// randomCredential hex-encodes its input. Only the public selector indexes the
+// grant. The separate 256-bit secret fits bcrypt's 72-byte input limit.
+const registrySelectorLen = 32
+const registrySecretLen = 64
+
 var errRegistryPassword = errors.New("invalid or expired registry password")
 
 // An instance renews its AWS credentials before a Docker password expires.
 // Keep only the role binding, never the session secret or the password.
 type registryGrant struct {
+	verifier []byte
 	region   string
 	identity SDKIdentity
 	validate func(context.Context) error
@@ -29,6 +36,14 @@ func RegistryPassword(ctx context.Context, region string) (string, time.Time, er
 	a, ok := STSAuthorityFromContext(ctx)
 	key, signed := ctx.Value(sdkSessionKeyContextKey{}).(string)
 	if !ok || !signed {
+		return "", time.Time{}, errRegistryPassword
+	}
+	// Do the expensive work outside the shared STS lock. Recheck expiry and
+	// session ownership under the lock before publishing the grant.
+	selector := randomCredential(registrySelectorLen / 2)
+	secret := randomCredential(registrySecretLen / 2)
+	verifier, err := bcrypt.GenerateFromPassword([]byte(secret), bcrypt.DefaultCost)
+	if err != nil {
 		return "", time.Time{}, errRegistryPassword
 	}
 	a.mu.Lock()
@@ -53,23 +68,32 @@ func RegistryPassword(ctx context.Context, region string) (string, time.Time, er
 	if len(a.registry) >= 1000 {
 		return "", time.Time{}, errors.New("local registry password limit reached")
 	}
-	password := randomCredential(32)
+	id := [registrySelectorLen]byte([]byte(selector))
+	if _, exists := a.registry[id]; exists {
+		return "", time.Time{}, errRegistryPassword
+	}
 	identity.Expires = now.Add(registryPasswordLife).Truncate(time.Second)
-	a.registry[sha256.Sum256([]byte(password))] = registryGrant{region, identity, session.validate, session.snapshot}
-	return password, identity.Expires, nil
+	a.registry[id] = registryGrant{
+		verifier: verifier, region: region, identity: identity,
+		validate: session.validate, snapshot: session.snapshot,
+	}
+	return selector + secret, identity.Expires, nil
 }
 
 // AuthenticateRegistry checks the original role generation and reads its current
 // policy together on every request. An operator cannot sign in from a guest.
 func (a *STSAuthority) AuthenticateRegistry(r *http.Request, region string) (*http.Request, SDKIdentity, error) {
 	user, password, ok := r.BasicAuth()
-	if !ok || user != "AWS" {
+	if !ok || user != "AWS" || len(password) != registrySelectorLen+registrySecretLen {
 		return nil, SDKIdentity{}, errRegistryPassword
 	}
 	a.mu.Lock()
-	grant := a.registry[sha256.Sum256([]byte(password))]
+	grant, found := a.registry[[registrySelectorLen]byte([]byte(password[:registrySelectorLen]))]
 	a.mu.Unlock()
-	if grant.region != region || grant.identity.Principal == core.Administrator || !a.now().Before(grant.identity.Expires) || grant.validate(r.Context()) != nil {
+	if !found || grant.region != region || grant.identity.Principal == core.Administrator || !a.now().Before(grant.identity.Expires) {
+		return nil, SDKIdentity{}, errRegistryPassword
+	}
+	if bcrypt.CompareHashAndPassword(grant.verifier, []byte(password[registrySelectorLen:])) != nil || grant.validate(r.Context()) != nil {
 		return nil, SDKIdentity{}, errRegistryPassword
 	}
 	policy, err := grant.snapshot(r.Context())
