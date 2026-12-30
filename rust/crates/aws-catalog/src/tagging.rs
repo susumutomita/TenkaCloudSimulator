@@ -160,6 +160,17 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     if !q.call.spec["Handle"].is_null() || !q.call.spec["Check"].is_null() {
         return Err(unavailable(q));
     }
+    checked(q, projection)
+}
+
+/// Only the table dispatcher may enter with an already validated Check.
+pub(crate) fn checked(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    projection: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    if !q.call.spec["Handle"].is_null() {
+        return Err(unavailable(q));
+    }
     let add = match text(q.call.spec, "Kind") {
         "tag" => true,
         "untag" => false,

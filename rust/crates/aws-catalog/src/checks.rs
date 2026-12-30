@@ -95,12 +95,16 @@ pub(crate) fn sites() -> &'static BTreeSet<String> {
         CHECKS
             .iter()
             .flat_map(|check| check.sites)
+            .chain(crate::elasticache::checks::SITES)
             .map(|s| s.to_string())
             .collect()
     })
 }
 
 pub(crate) fn apply(id: &str, fields: &mut Fields) -> Result<(), Failure> {
+    if id.starts_with("elasticache.") {
+        return crate::elasticache::checks::apply(id, fields);
+    }
     let check = CHECKS
         .iter()
         .find(|check| check.sites.contains(&id))
@@ -118,6 +122,7 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
     assert_eq!(
         sites().len(),
         CHECKS.iter().map(|c| c.sites.len()).sum::<usize>()
+            + crate::elasticache::checks::SITES.len()
     );
     assert!(!crate::table::supported(
         &crate::load("rds").unwrap(),

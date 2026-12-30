@@ -46,6 +46,7 @@ pub struct Tables<'a> {
 
 pub const SERVICES: &[&str] = &[
     "b2bi",
+    "elasticache",
     "service-quotas",
     "ecr",
     "codeconnections",
@@ -69,6 +70,7 @@ fn registered() -> &'static BTreeSet<String> {
     static SITES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     SITES.get_or_init(|| {
         let mut sites = crate::checks::sites().clone();
+        sites.extend(crate::elasticache::SITES.iter().map(|s| s.to_string()));
         sites.insert(CONNECTION_RECORD.to_owned());
         sites.insert("b2bi.StartTransformerJob.handle".to_owned());
         sites.insert("b2bi.GetTransformerJob.handle".to_owned());
@@ -113,7 +115,7 @@ impl Executor for Tables<'_> {
     fn execute(
         &mut self,
         call: &Context<'_>,
-        input: Input,
+        mut input: Input,
         decision: &mut Option<String>,
     ) -> Option<std::result::Result<Fields, Failure>> {
         if !supported(call.service, call.name) {
@@ -151,6 +153,9 @@ impl Executor for Tables<'_> {
         {
             return Some(Err(err));
         }
+        if call.service.definition().model == "elasticache" && call.spec["Kind"] == "list" {
+            crate::elasticache::checks::list_input(&mut input, &fields);
+        }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
             region: &call.region,
@@ -179,7 +184,7 @@ impl Executor for Tables<'_> {
             _ => run(&mut q, &input),
         };
         *decision = auth.decision;
-        Some(result.map_err(failure))
+        Some(result.map_err(|e| crate::elasticache::fault(call, failure(e))))
     }
     fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
         (self.audit)(call, reply);
@@ -189,12 +194,29 @@ impl Executor for Tables<'_> {
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
+    let mut cache = crate::elasticache::CacheView::new(q.env.now, q.input);
     let mut out = Projection {
         call,
-        hooks: &mut (),
+        hooks: if call.service.definition().model == "elasticache" {
+            &mut cache
+        } else {
+            &mut ()
+        },
     };
+    match call.spec["Handle"].as_str() {
+        Some("elasticache.CreateSnapshot.handle") => {
+            return crate::elasticache::snapshots::create(q, &mut out);
+        }
+        Some(
+            "elasticache.DeleteCacheCluster.handle" | "elasticache.DeleteReplicationGroup.handle",
+        ) => return crate::elasticache::snapshots::delete(q, &mut out),
+        _ => {}
+    }
     let kind = text(call.spec, "Kind");
     if matches!(kind, "tag" | "untag" | "list-tags") {
+        if call.spec["Check"].is_string() {
+            return tagging::checked(q, &mut out);
+        }
         return tagging::run(q, &mut out);
     }
     let res = call

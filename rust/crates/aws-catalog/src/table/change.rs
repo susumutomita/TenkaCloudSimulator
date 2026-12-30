@@ -64,6 +64,15 @@ pub(super) fn create(
             config.record(&mut row);
         }
     }
+    match res["CheckCreate"].as_str() {
+        Some("elasticache.Resources.cacheCluster.checkCreate") => {
+            crate::elasticache::lifecycle::node_budget(&tx, &row)?
+        }
+        Some("elasticache.Resources.replicationGroup.checkCreate") => {
+            crate::elasticache::lifecycle::group_budget(&tx, &row)?
+        }
+        _ => {}
+    }
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
     if let Some(request) = intent(q.call, &row, input)? {
         request.record(&tx, now)?;
@@ -91,6 +100,10 @@ pub(super) fn update(
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     refs(&tx, q.call, res, &row)?;
+    if row.service == "elasticache" && q.call.spec["CheckUpdate"].is_string() {
+        let old = crate::elasticache::current(&tx, &row)?;
+        crate::elasticache::lifecycle::modifiable(&tx, &old, &row)?;
+    }
     if row.seq == 0 {
         row.seq = write::next_seq(&tx)?;
         write::insert_row(&tx, &row)?;

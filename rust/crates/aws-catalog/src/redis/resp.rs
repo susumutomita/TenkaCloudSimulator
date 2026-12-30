@@ -55,7 +55,7 @@ impl Error {
     }
 }
 
-fn length(input: &mut &[u8], kind: u8, most: usize) -> Result<Option<usize>, Error> {
+pub fn length(input: &mut &[u8], kind: u8, most: usize) -> Result<Option<usize>, Error> {
     let prefix = &input[..input.len().min(MAX_LINE)];
     let Some(end) = prefix.iter().position(|&b| b == b'\n') else {
         return if prefix.len() == MAX_LINE {

@@ -112,3 +112,8 @@ fn float_only_accepts_explicit_infinity_or_finite_decimal() {
     assert_eq!(float(b"+Infinity"), Some(f64::INFINITY));
     assert_eq!(float(b"-.2e+1"), Some(-2.0));
 }
+
+#[test]
+fn go_replaces_each_truncated_byte_separately() {
+    assert_eq!(lower(b"AB\xe2\x82"), "ab��");
+}

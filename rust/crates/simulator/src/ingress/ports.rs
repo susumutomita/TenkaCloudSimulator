@@ -1,3 +1,4 @@
+pub mod redis;
 use super::{Host, Simulator};
 use sha2::{Digest, Sha256};
 use tenka_sim_aws::sdk::ports::Identity;

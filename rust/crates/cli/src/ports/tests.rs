@@ -75,6 +75,7 @@ fn desired(secure: bool) -> Vec<(String, Option<Vec<Target>>)> {
             mode: "test".into(),
             handler: Arc::new(Probe),
             view: Open {
+                id: "test".into(),
                 service: "Service".into(),
                 protocol: "test".into(),
                 number: 0,

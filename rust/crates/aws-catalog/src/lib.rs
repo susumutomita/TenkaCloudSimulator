@@ -23,6 +23,7 @@ pub mod describe;
 mod detail;
 pub mod dispatch;
 mod effective;
+pub mod elasticache;
 pub mod failure;
 pub mod form;
 pub mod generate;

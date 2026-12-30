@@ -125,6 +125,7 @@ impl Policy for Decisions {
 }
 fn entry(resource: &str, number: u16) -> Open {
     Open {
+        id: resource.into(),
         service: "Example Service".into(),
         region: "east".into(),
         resource: resource.into(),

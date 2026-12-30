@@ -948,6 +948,9 @@ impl<H: Host> Simulator<H> {
                         let actor = actor.clone();
                         let mut request = request;
                         request.extensions_mut().insert(self.connections.clone());
+                        if let Some(directory) = self.ports.clone() {
+                            request.extensions_mut().insert(directory);
+                        }
                         super::catalog::handle(
                             &db,
                             &self.host,

@@ -104,6 +104,7 @@ pub fn owned<T>(
 /// before asking the policy backend for any decisions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Open {
+    pub id: String,
     /// Service title from the binding, not its signing name.
     pub service: String,
     pub region: String,

@@ -109,6 +109,12 @@ pub fn run(
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     references::referenced(&tx, call.service, res, &row)?;
+    if spec["CheckInUse"] == "elasticache.DeleteSnapshot.checkInUse" {
+        crate::elasticache::lifecycle::snapshot_deletable(
+            &crate::elasticache::current(&tx, &row)?,
+            q.env.now,
+        )?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     write::delete_row(&tx, &row)?;
 

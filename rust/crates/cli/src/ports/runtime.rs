@@ -43,6 +43,7 @@ impl LocalPorts {
         bindings: &[Binding],
     ) {
         self.admit(Arc::new(Authority(engine.clone())));
+        let watches = Arc::new(tenka_simulator::catalog_redis::store::Watches::default());
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         while !*closing.borrow() {
@@ -50,7 +51,8 @@ impl LocalPorts {
                 biased;
                 _=closing.changed()=>break,
                 _=tick.tick()=>{
-                    let services=bindings.iter().map(|binding|binding(&engine)).collect();
+                    let mut services:Vec<_>=bindings.iter().map(|binding|binding(&engine)).collect();
+                    services.push(super::redis::targets(&engine,"elasticache",&watches));
                     self.reconcile(&*engine,services).await;
                 }
             }

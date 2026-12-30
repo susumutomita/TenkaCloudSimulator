@@ -136,7 +136,11 @@ pub fn update(
     if let Some(id) = spec["Merged"].as_str()
         && crate::checks::sites().contains(id)
     {
-        crate::checks::apply(id, &mut row.document)?;
+        if row.service == "elasticache" {
+            crate::elasticache::checks::merged(id, &mut row.document, q.input)?;
+        } else {
+            crate::checks::apply(id, &mut row.document)?;
+        }
     } else if !spec["Merged"].is_null() {
         return Err(unavailable(q));
     }

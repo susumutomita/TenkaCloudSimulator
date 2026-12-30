@@ -10,6 +10,7 @@ use budget::{Budget, Port};
 pub use client::{Client, Identities, Identity, Signature};
 use openssl::ssl::SslAcceptor;
 use tenka_simulator::catalog_ports::Reservations;
+mod redis;
 mod runtime;
 use std::{
     collections::{BTreeMap, BTreeSet},

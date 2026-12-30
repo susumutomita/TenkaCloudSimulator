@@ -223,8 +223,14 @@ fn info(c: &Command) -> Reply {
 }
 
 pub(super) fn lower(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
-        .chars()
+    bytes
+        .utf8_chunks()
+        .flat_map(|chunk| {
+            chunk
+                .valid()
+                .chars()
+                .chain(chunk.invalid().iter().map(|_| char::REPLACEMENT_CHARACTER))
+        })
         .map(|c| c.to_lowercase().next().unwrap_or(c))
         .collect()
 }
