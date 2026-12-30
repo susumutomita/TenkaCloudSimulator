@@ -811,6 +811,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
+For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
+
 With Python enabled, the native Rust build runs Lambda functions from ZIP files up to 256 KiB. Use synchronous invocation or a buffered function URL. Calls to supported S3 and SSM operations use the saved execution role in the function’s region. CloudFormation can create an `AWS::Lambda::Function`.
 
 The native Rust build with Python also supports API Gateway REST APIs. Deploy the API to a stage to invoke its Lambda proxy. Changes to a route take effect after a new deployment.

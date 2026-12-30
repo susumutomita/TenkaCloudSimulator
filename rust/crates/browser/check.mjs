@@ -121,3 +121,54 @@ timeOffset += 15 * 60 * 1000;
 assert.equal(request(health, reader)[0], 401);
 assert.equal(request(health, { cookie })[0], 401);
 assert.equal(request(health, admin)[0], 200);
+
+const {tenka_reserve, tenka_send, tenka_reply} = instance.exports;
+function sendFrame(line, headers = {}, body = '') {
+  const fields = Object.entries({host: '127.0.0.1', ...headers}).map(([k, v]) => k + ':' + v);
+  const bytes = new TextEncoder().encode([line, ...fields, '', body].join('\n'));
+  const offset = tenka_reserve(bytes.length);
+  assert.notEqual(offset, 0);
+  new Uint8Array(memory.buffer, offset, bytes.length).set(bytes);
+  responseHeaders = new Headers();
+  const result = tenka_send();
+  return [Number(result >> 32n), decode(tenka_reply(), Number(result & 0xffffffffn))];
+}
+assert.notEqual(tenka_reserve(128), 0);
+assert.equal(tenka_reserve(0xffffffff), 0);
+assert.equal(tenka_send() >> 32n, 400n);
+assert.deepEqual(sendFrame(health, admin, ' '.repeat(70000)), request(health, admin));
+assert.equal(tenka_send() >> 32n, 400n);
+if (process.argv.includes('--aws-ssm')) {
+  const capabilitiesBody = JSON.parse(sendFrame(capabilities, admin)[1]);
+  assert.deepEqual(Object.keys(capabilitiesBody.services), ['ssm']);
+  const call = (op, params, auth = admin) => sendFrame('POST /', {
+    ...auth, 'x-amz-target': 'AmazonSSM.' + op, 'content-type': 'application/x-amz-json-1.1',
+  }, JSON.stringify(params));
+  const Name = '/sample/message';
+  assert.equal(call('PutParameter', {Name, Type: 'String', Value: '東京'}, {} )[0], 401);
+  assert.equal(call('PutParameter', {Name, Type: 'String', Value: '東京'})[0], 200);
+  const [code, stored] = call('GetParameter', {Name});
+  assert.equal(code, 200);
+  assert.equal(JSON.parse(stored).Parameter.Value, '東京');
+  assert.equal(call('GetParameter', {Name}, {...admin, 'x-simulator-principal': 'other'})[0], 403);
+  assert.equal(call('DeleteParameter', {Name})[0], 200);
+  assert.equal(call('GetParameter', {Name})[0], 400);
+  // JSON escaping pushes the response beyond the 16-bit length of the
+  // original ABI. SSM stores this literal document without executing it.
+  const document = { Name: 'large-document' };
+  const Content = JSON.stringify({
+    schemaVersion: '2.2',
+    mainSteps: [{
+      action: 'aws:runShellScript',
+      name: 'literal',
+      inputs: { runCommand: Array(8).fill('echo ' + '"'.repeat(3800)) },
+    }],
+  });
+  assert.equal(call('CreateDocument', { ...document, Content })[0], 200);
+  const [statusCode, response] = call('GetDocument', document);
+  assert.equal(statusCode, 200);
+  assert.ok(response.length > 65535);
+  assert.equal(JSON.parse(response).Content, Content);
+  assert.equal(call('DeleteDocument', document)[0], 200);
+  assert.equal(sendFrame('POST /', {...admin, 'x-amz-target': 'DynamoDB_20120810.ListTables'}, '{}')[0], 501);
+}

@@ -1123,7 +1123,17 @@
         "rust/crates/aws/src/parameters/audit.rs",
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -1558,7 +1568,13 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -1645,7 +1661,13 @@
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
         "rust/crates/rules/src/access.rs",
-        "rust/crates/rules/src/handoff.rs"
+        "rust/crates/rules/src/handoff.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -2260,7 +2282,15 @@
         "rust/crates/simulator/src/registry.rs",
         "rust/crates/rules/src/registry.rs",
         "rust/crates/rules/src/management.rs",
-        "rust/crates/simulator/src/management.rs"
+        "rust/crates/simulator/src/management.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -8929,7 +8959,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -9938,7 +9974,13 @@
         "rust/crates/aws/src/parameters/wire.rs",
         "rust/crates/aws/src/sdk/sessions.rs",
         "rust/crates/aws/src/ssm.rs",
-        "rust/crates/rules/src/ssm.rs"
+        "rust/crates/rules/src/ssm.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -12264,7 +12306,16 @@
         "internal/workload/guestcommand/durable.go",
         "rust/crates/aws/src/ssm.rs",
         "rust/crates/rules/src/ssm.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -12678,7 +12729,17 @@
         "rust/crates/aws/src/parameters/audit.rs",
         "rust/crates/aws/src/parameters/secure.rs",
         "rust/crates/aws/src/parameters/tests.rs",
-        "rust/crates/aws/src/parameters/wire.rs"
+        "rust/crates/aws/src/parameters/wire.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -18649,7 +18710,16 @@
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
         "rust/crates/aws/src/buckets/xml.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -19586,7 +19656,15 @@
         "rust/crates/aws/src/cfn/api/fingerprint.rs",
         "rust/crates/aws/src/cfn/api/native.rs",
         "rust/crates/aws/src/cfn/api/tests.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -24643,7 +24721,17 @@
         "rust/crates/rules/src/documents.rs",
         "rust/crates/aws/src/documents/state.rs",
         "rust/crates/aws/src/documents/strict.rs",
-        "rust/crates/aws/src/documents/tests.rs"
+        "rust/crates/aws/src/documents/tests.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -43452,7 +43540,16 @@
         "rust/crates/aws/src/ssm.rs",
         "rust/crates/rules/src/inventory.rs",
         "rust/crates/rules/src/ssm.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -63728,7 +63825,13 @@
         "rust/crates/aws/src/cfn/api/tests.rs",
         "rust/crates/aws/src/cfn/compile.rs",
         "rust/crates/aws/src/cfn/store.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -63937,7 +64040,17 @@
         "rust/crates/aws/src/parameters/tests.rs",
         "rust/crates/aws/src/parameters/wire.rs",
         "rust/.cargo/config.toml",
-        "rust/crates/cli/src/profile.rs"
+        "rust/crates/cli/src/profile.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {
@@ -67150,7 +67263,16 @@
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
         "rust/crates/rules/src/logs/lambda.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/browser/Cargo.toml",
+        "rust/crates/browser/check.mjs",
+        "rust/crates/browser/src/lib.rs",
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/access.rs",
+        "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
         {

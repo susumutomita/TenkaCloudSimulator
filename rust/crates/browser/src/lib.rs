@@ -18,6 +18,8 @@ type Task = Pin<Box<dyn Future<Output = ()>>>;
 const CAPACITY: usize = 8192;
 thread_local! {
     static BUFFER: RefCell<[u8; CAPACITY]> = const { RefCell::new([0; CAPACITY]) };
+    static RESERVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FRAME: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static INSTANCE: RefCell<Option<Simulator<Worker>>> = const { RefCell::new(None) };
     static TASKS: RefCell<Vec<Task>> = const { RefCell::new(Vec::new()) };
 }
@@ -148,8 +150,37 @@ fn request(frame: &[u8]) -> Option<Request<Vec<u8>>> {
     builder.body(frame[end + 2..].to_vec()).ok()
 }
 
-/// High 16 bits: HTTP status. Low 16 bits: body length. Headers are
-/// delivered individually to preserve repeated Set-Cookie fields.
+fn dispatch(input: &mut [u8], limit: usize) -> (u32, Vec<u8>) {
+    let parsed = request(input);
+    input.fill(0);
+    INSTANCE.with_borrow(|instance| {
+        let Some(sim) = instance else {
+            return (503, Vec::new());
+        };
+        let Some(request) = parsed else {
+            return (400, Vec::new());
+        };
+        let response = sim.handle(request);
+        if response.body().len() > limit {
+            return (500, Vec::new());
+        }
+        for (key, value) in response.headers() {
+            let name = key.as_str();
+            let bytes = value.as_bytes();
+            response_header(
+                name.as_ptr() as usize,
+                name.len(),
+                bytes.as_ptr() as usize,
+                bytes.len(),
+            );
+        }
+
+        (u32::from(response.status().as_u16()), response.into_body())
+    })
+}
+
+/// Preserve the original fixed buffer ABI for existing clients.
+/// High 16 bits: HTTP status. Low 16 bits: body length.
 #[allow(unsafe_code, reason = "unique Wasm export name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn tenka_dispatch(len: usize) -> u32 {
@@ -157,32 +188,49 @@ pub extern "C" fn tenka_dispatch(len: usize) -> u32 {
         let Some(input) = buffer.get_mut(..len) else {
             return 414 << 16;
         };
-        let parsed = request(input);
-        input.fill(0);
-        INSTANCE.with_borrow(|instance| {
-            let Some(sim) = instance else {
-                return 503 << 16;
-            };
-            let Some(request) = parsed else {
-                return 400 << 16;
-            };
-            let response = sim.handle(request);
-            let body = response.body();
-            let Some(output) = buffer.get_mut(..body.len()) else {
-                return 500 << 16;
-            };
-            for (key, value) in response.headers() {
-                let name = key.as_str();
-                let bytes = value.as_bytes();
-                response_header(
-                    name.as_ptr() as usize,
-                    name.len(),
-                    bytes.as_ptr() as usize,
-                    bytes.len(),
-                );
-            }
-            output.copy_from_slice(body);
-            (u32::from(response.status().as_u16()) << 16) | body.len() as u32
-        })
+        let (status, body) = dispatch(input, CAPACITY);
+        buffer[..body.len()].copy_from_slice(&body);
+        (status << 16) | body.len() as u32
     })
+}
+
+/// Trusted Worker ABI for larger requests. Reserve once per request. Size
+/// includes up to 16 MiB of object data and 1 MiB for headers and framing.
+/// Read memory.buffer again after every call that can grow Wasm memory.
+#[allow(unsafe_code, reason = "unique Wasm export name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn tenka_reserve(len: usize) -> *mut u8 {
+    FRAME.with_borrow_mut(|frame| {
+        RESERVED.set(false);
+        frame.fill(0);
+        frame.clear();
+        if len == 0 || len > (17 << 20) || frame.try_reserve_exact(len).is_err() {
+            return std::ptr::null_mut();
+        }
+        frame.resize(len, 0);
+        RESERVED.set(true);
+        frame.as_mut_ptr()
+    })
+}
+
+/// Consume one reserved frame. Retrieve response bytes through tenka_reply.
+/// Repeated headers are delivered independently through response_header.
+#[allow(unsafe_code, reason = "unique Wasm export name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn tenka_send() -> u64 {
+    FRAME.with_borrow_mut(|frame| {
+        if !RESERVED.replace(false) {
+            return 400u64 << 32;
+        }
+        let (status, body) = dispatch(frame, usize::MAX);
+        let result = (u64::from(status) << 32) | body.len() as u64;
+        *frame = body;
+        result
+    })
+}
+
+#[allow(unsafe_code, reason = "unique Wasm export name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn tenka_reply() -> *const u8 {
+    FRAME.with_borrow(|frame| frame.as_ptr())
 }
