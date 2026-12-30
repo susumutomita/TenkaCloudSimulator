@@ -20,6 +20,10 @@ mod tests;
 mod users;
 pub(crate) mod xml;
 
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("roles/capabilities.json")).expect("IAM capabilities")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Error {
     pub code: &'static str,
