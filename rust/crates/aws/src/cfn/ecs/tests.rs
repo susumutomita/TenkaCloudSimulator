@@ -180,3 +180,19 @@ fn pass_role_denial_and_late_failure_do_not_consume_a_revision() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn offline_revisions_advance_only_for_enabled_definitions() -> Result<()> {
+    let stack = Record {
+        region: REGION.into(),
+        ..Default::default()
+    };
+    let mut revisions = BTreeMap::new();
+    for (enabled, revision) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+        assert_eq!(
+            super::compile(None, &stack, &task(), enabled, &mut revisions)?,
+            format!("arn:aws:ecs:{REGION}:000000000000:task-definition/demo:{revision}")
+        );
+    }
+    Ok(())
+}

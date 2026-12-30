@@ -896,7 +896,9 @@
         "rust/crates/aws/src/cfn/rds/input.rs",
         "rust/crates/aws/src/cfn/rds/input/tests.rs",
         "rust/crates/aws/src/cfn/rds/tests.rs",
-        "rust/crates/simulator/Cargo.toml"
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -7242,7 +7244,9 @@
         "rust/crates/aws/src/cfn/rds/input.rs",
         "rust/crates/aws/src/cfn/rds/input/tests.rs",
         "rust/crates/aws/src/cfn/rds/tests.rs",
-        "rust/crates/simulator/Cargo.toml"
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "limits": "Finite validation witnesses, not real Go constraint evaluation, rational arithmetic, regex, UTF8/byte limits, YAML/JSON parser or graph recursion refinement. Condition equality is an immutable Boolean input; alias/cycle/unknown graphs are abstract witnesses, not evaluated graph nodes. Chosen symbol-link validity is abstract; frozen4177 compiler preparation now has a separately reviewed limited source correspondence, not a full linker/dependency refinement. Unused branch syntax is validated; resource linking is distinct. No SQL, transaction, runtime provisioning, policy grant, output privacy/NoEcho, grader execution, VM or host authority proof. selectedLink witness is an unconditional BaseRole link, independent of the optional map/list arm; NoValue can prune that optional arm while BaseRole linking still fails. Exact compiler4177 correspondence is a bounded plan-admission projection only: outer declaration validation actually precedes parameters, unlike the model phase order. Both-arm raw Ref/GetAtt/Sub validation, active-disabled dependency graph, resource schema allowlists/copies/ordering are separate native obligations, not modeled individually. Resource/output sets represent a pure StackRecord plan, not SQL/resource allocation, rollback, grant, NoEcho/private-output filtering or host grading. File scope covers only these named compile preparation contracts, not every behavior in cloudformation.go."
     },
@@ -10758,7 +10762,10 @@
         "rust/crates/aws/src/cfn/ecs/tests.rs",
         "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/aws/src/cfn/instance.rs",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -21135,7 +21142,9 @@
         "rust/crates/aws/src/cfn/rds/input.rs",
         "rust/crates/aws/src/cfn/rds/input/tests.rs",
         "rust/crates/aws/src/cfn/rds/tests.rs",
-        "rust/crates/simulator/Cargo.toml"
+        "rust/crates/simulator/Cargo.toml",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "properties": [
         "TypeOK",
@@ -25713,7 +25722,10 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws/src/cfn/instance.rs",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {
@@ -25960,7 +25972,10 @@
         "rust/crates/aws/src/cfn/ecs/tests.rs",
         "rust/crates/rules/src/cfn/ecs.rs",
         "rust/crates/rules/src/policy.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/aws/src/cfn/instance.rs",
+        "rust/crates/cli/examples/stack-user-data.rs",
+        "rust/crates/simulator/src/lib.rs"
       ],
       "mutants": [
         {

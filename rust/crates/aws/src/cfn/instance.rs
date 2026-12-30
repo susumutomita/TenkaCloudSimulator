@@ -13,8 +13,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use tenka_sim_core::policy::Snapshot;
 
-#[cfg(test)]
-mod offline;
+pub(super) mod offline;
 #[cfg(test)]
 mod tests;
 

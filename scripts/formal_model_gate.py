@@ -24099,3 +24099,23 @@ for _scope in (
             'rust/crates/aws/src/cfn/store.rs',
             'rust/crates/simulator/Cargo.toml',
         })
+
+# Offline stack user data and live parameter resolution
+for _scope in (
+    'CFNConditionAdmission',
+    'CFNParameterRuleAdmission',
+    'CFNParameterSnapshot',
+    'CanonicalVMComposition',
+    'ECSTaskRevisionLifecycle',
+    'StackOwnership',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/ecs.rs',
+            'rust/crates/aws/src/cfn/ecs/tests.rs',
+            'rust/crates/aws/src/cfn/instance.rs',
+            'rust/crates/cli/examples/stack-user-data.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })

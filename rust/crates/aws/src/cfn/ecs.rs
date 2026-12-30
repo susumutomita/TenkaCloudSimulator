@@ -32,21 +32,20 @@ fn next(tx: &Transaction<'_>, region: &str, family: &str) -> Result<i64> {
 }
 
 pub(super) fn compile(
-    tx: &Transaction<'_>,
-    policy: &Snapshot,
+    live: Option<(&Transaction<'_>, &Snapshot)>,
     stack: &Record,
     props: &Value,
     enabled: bool,
     revisions: &mut BTreeMap<String, i64>,
 ) -> Result<String> {
     let family = props["Family"].as_str().unwrap_or_default();
-    let revision = match revisions.get(family) {
-        Some(n) => *n,
-        None if enabled => {
+    let revision = match (revisions.get(family), live) {
+        (Some(n), _) => *n,
+        (None, Some((tx, policy))) if enabled => {
             authorize(policy, "cloudformation:CreateStack", &stack.id)?;
             next(tx, &stack.region, family)?
         }
-        None => 1,
+        (None, _) => 1,
     };
     input::validate(props)?;
     if enabled {

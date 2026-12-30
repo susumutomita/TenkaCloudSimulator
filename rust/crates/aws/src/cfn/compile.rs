@@ -79,8 +79,7 @@ fn bind(values: &mut Values, fields: &Form) -> Result<()> {
 }
 
 fn provision(
-    tx: &Transaction<'_>,
-    policy: &Snapshot,
+    live: Option<(&Transaction<'_>, &Snapshot)>,
     host: &dyn Host,
     record: &mut Record,
     template: &Object,
@@ -122,8 +121,7 @@ fn provision(
             }
             super::ecs::KIND => {
                 let arn = super::ecs::compile(
-                    tx,
-                    policy,
+                    live,
                     record,
                     &properties,
                     plan.enabled[key],
@@ -264,6 +262,62 @@ fn provision(
     Ok(())
 }
 
+/// The two database-backed lookups (SSM parameters and ECS revisions) are
+/// available together only when compiling inside a live CreateStack transaction.
+pub(super) fn template(
+    live: Option<(&Transaction<'_>, &Snapshot)>,
+    host: &dyn Host,
+    record: &mut Record,
+    capabilities: &str,
+) -> Result<()> {
+    let region = record.region.as_str();
+    let name = record.name.as_str();
+    let t = yaml::parse(&record.template)?;
+    declarations::check(&t)?;
+    let id = id(host, region, name)?;
+    let stamp = clock::timestamp(host).map_err(|_| internal())?;
+    let refs = [
+        ("AWS::Region", region),
+        ("AWS::AccountId", "000000000000"),
+        ("AWS::StackName", name),
+        ("AWS::StackId", &id),
+        ("AWS::Partition", "aws"),
+        ("AWS::URLSuffix", "amazonaws.com"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.into(), v.into()))
+    .collect();
+    let mut values = Values::new(refs, Default::default());
+    let empty = Object::new();
+    let defs = t
+        .get("Parameters")
+        .and_then(Value::object)
+        .unwrap_or(&empty);
+    let params = parameters::check::<super::pattern::Regex>(defs, &record.parameters, true)?;
+    conditions::check_rules(
+        t.get("Rules").and_then(Value::object).unwrap_or(&empty),
+        defs,
+        &params,
+        true,
+    )?;
+    bind(&mut values, &params)?;
+    let keys = parameters::ssm_requests(defs, &params);
+    let resolved = if let Some((tx, policy)) = live {
+        if !keys.is_empty() {
+            authorize(policy, "cloudformation:CreateStack", &id)?;
+        }
+        resolve(tx, policy, region, keys)?
+    } else {
+        super::instance::offline::resolve(&keys)?
+    };
+    bind(&mut values, &resolved)?;
+    record.id = id;
+    record.created = format!("{}Z", &stamp[..19]);
+    record.parameters = params;
+    record.resolved_parameters = resolved;
+    provision(live, host, record, &t, &mut values, capabilities)
+}
+
 pub(super) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
@@ -303,63 +357,17 @@ pub(super) fn create(
             "TemplateURL must be the TemplateUrl of an unexpired template of the local Serverless Application Repository. Send any other template as an inline TemplateBody.",
         ));
     }
-    let t = yaml::parse(body)?;
-    declarations::check(&t)?;
-    let id = id(host, region, name)?;
-    let stamp = clock::timestamp(host).map_err(|_| internal())?;
-    let refs = [
-        ("AWS::Region", region),
-        ("AWS::AccountId", "000000000000"),
-        ("AWS::StackName", name),
-        ("AWS::StackId", &id),
-        ("AWS::Partition", "aws"),
-        ("AWS::URLSuffix", "amazonaws.com"),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.into(), v.into()))
-    .collect();
-    let mut values = Values::new(refs, Default::default());
-    let empty = Object::new();
-    let defs = t
-        .get("Parameters")
-        .and_then(Value::object)
-        .unwrap_or(&empty);
-    let params = parameters::check::<super::pattern::Regex>(defs, &input.parameters, true)?;
-    conditions::check_rules(
-        t.get("Rules").and_then(Value::object).unwrap_or(&empty),
-        defs,
-        &params,
-        true,
-    )?;
-    bind(&mut values, &params)?;
-    let keys = parameters::ssm_requests(defs, &params);
-    if !keys.is_empty() {
-        authorize(policy, "cloudformation:CreateStack", &id)?
-    }
-    let resolved = resolve(tx, policy, region, keys)?;
-    bind(&mut values, &resolved)?;
     let mut record = Record {
         name: name.into(),
-        id,
         region: region.into(),
-        created: format!("{}Z", &stamp[..19]),
         template: body.into(),
         client_token: token.into(),
         request_hash: digest,
         tags: input.tags,
-        parameters: params,
-        resolved_parameters: resolved,
+        parameters: input.parameters,
         ..Default::default()
     };
-    provision(
-        tx,
-        policy,
-        host,
-        &mut record,
-        &t,
-        &mut values,
-        &input.capabilities,
-    )?;
+    template(Some((tx, policy)), host, &mut record, &input.capabilities)?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
     match record
         .resources

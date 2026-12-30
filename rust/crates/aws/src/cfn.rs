@@ -293,6 +293,29 @@ pub fn handle(
     Some(response)
 }
 
+/// Resolve the first enabled instance's start script without a simulator,
+/// database, resource provisioning or execution.
+pub fn stack_user_data(
+    host: &dyn Host,
+    name: &str,
+    template: &str,
+    parameters: &Form,
+) -> std::result::Result<Vec<u8>, String> {
+    if !query::valid_id(name, false) {
+        return Err("Use a valid stack name.".into());
+    }
+    let mut record = records::Record {
+        name: name.into(),
+        region: "ap-northeast-1".into(),
+        template: template.into(),
+        parameters: parameters.clone(),
+        ..Default::default()
+    };
+    compile::template(None, host, &mut record, "CAPABILITY_NAMED_IAM")
+        .and_then(|()| instance::offline::script(&record))
+        .map_err(|e| e.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
