@@ -37,6 +37,49 @@ enum Message {
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
 }
 
+// Check after receiving and before dispatch, even when SDK calls keep
+// the channel busy enough that the idle timeout never expires.
+fn next_message(
+    rx: &mpsc::Receiver<Message>,
+    cancelled: &std::sync::atomic::AtomicBool,
+    stop: impl Fn() -> bool,
+) -> Option<Message> {
+    loop {
+        let message = rx.recv_timeout(Duration::from_millis(100));
+        if matches!(message, Err(mpsc::RecvTimeoutError::Disconnected)) {
+            return None;
+        }
+        if stop() {
+            cancelled.store(true, std::sync::atomic::Ordering::Release);
+            return None;
+        }
+        if let Ok(message) = message {
+            return Some(message);
+        }
+    }
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "SDK messages carry a monotonic deadline"
+)]
+fn cancellation_preempts_a_ready_sdk_call() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (tx, rx) = mpsc::channel();
+    let (reply, answer) = mpsc::channel();
+    let cancelled = AtomicBool::new(false);
+    tx.send(Message::Call(
+        Vec::new(),
+        Instant::now() + Duration::from_secs(30),
+        reply,
+    ))
+    .unwrap();
+    assert!(next_message(&rx, &cancelled, || true).is_none());
+    assert!(cancelled.load(Ordering::Acquire));
+    assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "Native WASI invocation has an independent worker and monotonic deadline"
@@ -91,22 +134,17 @@ fn run(
             .name("lambda-python".into())
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
-        loop {
-            let message = match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(msg) => msg,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(b) = &background {
-                        let req = &b.work.request;
-                        let stopping=(b.stopping)() || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
-               || ctx.db().is_ok_and(|db|db.query_row("SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",[&req.reference.stack_id,&req.reference.request_id],|r|r.get(0)).unwrap_or(false));
-                        if stopping {
-                            cancelled.store(true, std::sync::atomic::Ordering::Release);
-                        }
-                    }
-                    continue;
-                }
-            };
+        while let Some(message) = next_message(&rx, &cancelled, || {
+            background.as_ref().is_some_and(|b| {
+                let reference = &b.work.request.reference;
+                (b.stopping)()
+                    || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
+                    || ctx.db().is_ok_and(|db| db.query_row(
+                        "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
+                        [&reference.stack_id, &reference.request_id],|r|r.get(0)
+                    ).unwrap_or(false))
+            })
+        }) {
             match message {
                 Message::Began(ack) => {
                     if let Some(b) = &mut background {
@@ -153,6 +191,8 @@ fn run(
                 }
             }
         }
+        // Release any waiting SDK reply before joining a cancelled guest.
+        drop(rx);
         worker
             .join()
             .map_err(|_| Error::internal())?
