@@ -19663,6 +19663,7 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/access/handoff.rs",
+        "rust/crates/simulator/src/lib.rs",
         "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
@@ -63829,6 +63830,7 @@
         "rust/crates/browser/check.mjs",
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
+        "rust/crates/simulator/src/lib.rs",
         "rust/crates/simulator/src/schema.rs"
       ],
       "mutants": [
