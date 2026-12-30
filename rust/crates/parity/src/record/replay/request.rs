@@ -103,7 +103,7 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "ssm" | "s3" | "iam" | "dynamodb" | "acm" | "acm-pca" | "route53"
+            "ssm" | "s3" | "iam" | "sts" | "dynamodb" | "acm" | "acm-pca" | "route53"
         ) || LISTS
             .get()
             .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
@@ -158,10 +158,10 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
-        "iam" => text(&e.request.body)?
+        "iam" | "sts" => text(&e.request.body)?
             .split('&')
             .find_map(|v| v.strip_prefix("Action="))
-            .context("missing IAM action")?,
+            .context("missing Query action")?,
         "s3" => match (
             method,
             path.trim_start_matches('/').contains('/'),
@@ -227,11 +227,39 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     Ok(format!("{service}:{name}"))
 }
 
-fn body(e: &Exchange, op: &str, check: &mut Check) -> Result<Vec<u8>> {
+fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<u8>> {
     let mut body = match &e.request.body {
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
     };
+    if op == "iam:UpdateAccessKey" {
+        // SIMK is public metadata, never an SDK signing credential. Bind the
+        // form field to both the earlier XML response and the live SQLite row.
+        ensure!(
+            server.sts_operator.is_some(),
+            "expected registered IAM lifecycle"
+        );
+        let marker = body
+            .split('&')
+            .find_map(|s| s.strip_prefix("AccessKeyId="))
+            .context("missing IAM key identifier")?;
+        let db = Connection::open_with_flags(&server.db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let id: String = db.query_row(
+            "SELECT key_id FROM aws_iam_access_keys WHERE user_name='ParityUser'",
+            [],
+            |row| row.get(0),
+        )?;
+        ensure!(
+            check.matches_metadata_id(marker, &id),
+            "unknown IAM metadata identifier"
+        );
+        body = body.replacen(
+            &format!("AccessKeyId={marker}"),
+            &format!("AccessKeyId={id}"),
+            1,
+        );
+        ensure!(!body.contains("[redacted:"), "unbound IAM input marker");
+    }
     if body.contains("[redacted:") {
         let mut data: Value = serde_json::from_str(&body)?;
         match op {
@@ -320,11 +348,30 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
         for key in signed.split(';') {
             selected.insert(key, fields.get(key).context("missing signed field")?);
         }
-        let out = check
-            .sdk
-            .call(json!({"action":"sign","service":service,"region":region,
+        let mut args = json!({"action":"sign","service":service,"region":region,
             "method":e.method,"url":format!("http://{host}{target}"),"headers":selected,
-            "body":BASE64_STANDARD.encode(body)}))?;
+            "body":BASE64_STANDARD.encode(body)});
+        if service == "sts" {
+            ensure!(
+                target == "/"
+                    && e.method == "POST"
+                    && region == "us-east-1"
+                    && matches!(
+                        operation(e)?.as_str(),
+                        "sts:GetCallerIdentity" | "sts:AssumeRole"
+                    )
+                    && !fields.contains_key("x-simulator-token")
+                    && !fields.contains_key("x-amz-security-token"),
+                "unexpected STS Query fixture"
+            );
+            args["local_operator"] = json!(
+                server
+                    .sts_operator
+                    .as_deref()
+                    .context("STS requires the registered IAM fixture")?
+            );
+        }
+        let out = check.sdk.call(args)?;
         ensure!(
             out["authorization"]
                 .as_str()
@@ -345,7 +392,7 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
 }
 
 pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> Result<Reply> {
-    let body = body(e, op, check)?;
+    let body = body(e, op, check, server)?;
     let wire = encoded(e, server, check, &body)?;
     // ssm_batch_delete installs a temporary abort trigger between requests.
     // Recreate the first of its two identical calls, independent of its result.

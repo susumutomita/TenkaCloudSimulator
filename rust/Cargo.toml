@@ -48,7 +48,36 @@ unimplemented = "deny"
 debug = 0
 
 [profile.release]
-lto = "thin"
-codegen-units = 4
+# Keep optimized builds parallel on the supported native runners.
+lto = false
+opt-level = 1
+codegen-units = 32
 strip = "symbols"
 panic = "unwind"
+
+# The JIT compiler and other large dependencies dominate cold builds.
+# Preserve guest code generation settings and optimize hot data paths.
+[profile.release.package."*"]
+opt-level = 0
+codegen-units = 128
+
+[profile.release.package.serde_json]
+opt-level = 1
+
+[profile.release.package.flate2]
+opt-level = 1
+
+[profile.release.package.miniz_oxide]
+opt-level = 1
+
+[profile.release.package.libsqlite3-sys]
+opt-level = 1
+
+# Keep CPython cold startup within the API Gateway deadline. Optimize only
+# the JIT code generator and register allocator at the workspace level.
+# Guest optimization and request deadlines are unchanged.
+[profile.release.package.cranelift-codegen]
+opt-level = 1
+
+[profile.release.package.regalloc2]
+opt-level = 1

@@ -70,6 +70,7 @@ impl Channel {
                 if self.reply.is_some() {
                     return Err(());
                 }
+                compact(&mut response);
                 response.push(b'\n');
                 self.reply = Some(response);
             } else {
@@ -86,6 +87,26 @@ impl Channel {
         !self.failed && !self.pending.starts_with(CALL) && append(stdout, &self.pending).is_ok()
     }
 }
+// The bootstrap reads one line per reply. Strip JSON whitespace only after
+// validating and charging the original bytes. Preserve escapes and numbers
+// verbatim, including numeric tokens outside the native integer range.
+fn compact(response: &mut Vec<u8>) {
+    let mut quoted = false;
+    let mut escaped = false;
+    response.retain(|&byte| {
+        if escaped {
+            escaped = false;
+        } else if byte == b'"' {
+            quoted = !quoted;
+        } else if quoted {
+            escaped = byte == b'\\';
+        } else if matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
+            return false;
+        }
+        true
+    });
+}
+
 fn append(out: &mut Vec<u8>, data: &[u8]) -> Result<(), ()> {
     if out.len() + data.len() > MAX_OUTPUT {
         return Err(());
@@ -127,6 +148,39 @@ mod tests {
         );
         assert!(!c.write(b"\x1eTCSIM_CALL {}\n", &mut out, d));
         assert!(!c.finish(&mut out));
+    }
+    #[test]
+    fn pretty_reply_is_one_line_without_reencoding_tokens() {
+        let pretty = br#"
+            {
+                "text": "  spaces \\ \" in string \n\t ",
+                "numbers": [ -0.0e+3, 123456789012345678901234567890 ],
+                "text": "end\\"
+            }
+        "#;
+        let mut c = Channel::new(Box::new(move |_, _| Ok(pretty.to_vec())));
+        #[expect(clippy::disallowed_methods, reason = "native test deadline")]
+        let d = Instant::now();
+        assert!(c.write(b"\x1eTCSIM_CALL {}\n", &mut vec![], d));
+        let expected = br#"{"text":"  spaces \\ \" in string \n\t ","numbers":[-0.0e+3,123456789012345678901234567890],"text":"end\\"}
+"#;
+        assert_eq!(c.reply.as_deref(), Some(expected.as_slice()));
+        assert_eq!(c.total, 2 + pretty.len());
+    }
+    #[test]
+    fn reply_limits_and_validation_precede_compaction() {
+        #[expect(clippy::disallowed_methods, reason = "native test deadline")]
+        let d = Instant::now();
+        for (bytes, used) in [
+            ([vec![b' '; MESSAGE], b"0".to_vec()].concat(), 0),
+            (b" 0 ".to_vec(), TOTAL - 4),
+            (b"1\n2".to_vec(), 0),
+        ] {
+            let mut c = Channel::new(Box::new(move |_, _| Ok(bytes.clone())));
+            c.total = used;
+            assert!(!c.write(b"\x1eTCSIM_CALL {}\n", &mut vec![], d));
+            assert!(c.reply.is_none());
+        }
     }
     #[test]
     fn tail_hides_interrupted_frames() {

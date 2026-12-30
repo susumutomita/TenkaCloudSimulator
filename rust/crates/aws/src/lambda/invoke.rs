@@ -1,6 +1,35 @@
 //! A call may read SSM or S3 while it runs. The request thread handles those
 //! operations under the saved role, never holding a database lock while waiting.
 use super::*;
+use crate::apigateway::Caller;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy)]
+struct Proxy<'a> {
+    deadline: Instant,
+    caller: Option<Caller<'a>>,
+}
+impl<'a> Proxy<'a> {
+    fn new(now: Instant, caller: Option<Caller<'a>>) -> Self {
+        let limit = now + Duration::from_secs(29);
+        Self {
+            deadline: caller.map_or(limit, |c| limit.min(c.deadline)),
+            caller,
+        }
+    }
+    fn finish(self, completed: Instant, result: &mut Execution) {
+        if result.stopped.is_none() && self.stopped(completed) {
+            result.stopped = Some(Termination::Cancelled);
+            result.payload.clear();
+        }
+    }
+    fn stopped(self, now: Instant) -> bool {
+        now >= self.deadline || self.caller.is_some_and(|c| (c.stop)())
+    }
+}
+
 use crate::cfn::{
     callback,
     driver::{Outcome as Completion, Work},
@@ -24,9 +53,111 @@ pub struct Runtime {
     native: OnceLock<Option<Native>>,
     process: OnceLock<String>,
 }
+impl Runtime {
+    /// Seal lazy initialization too, so a queued request cannot start a fresh interpreter.
+    pub fn close(&self) {
+        if let Some(native) = self.native.get_or_init(|| None) {
+            native.close();
+        }
+    }
+}
 enum Message {
     Began(mpsc::Sender<()>),
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
+}
+
+// Queue admission uses the saved absolute callback deadline. Once the
+// runtime has acknowledged start, only the service duration applies.
+fn expired(
+    start: Option<Duration>,
+    queued_until: i64,
+    limit: Duration,
+    now: i128,
+    elapsed: Duration,
+) -> bool {
+    match start {
+        None => now >= i128::from(queued_until),
+        Some(start) => elapsed.saturating_sub(start) >= limit,
+    }
+}
+#[test]
+fn queued_and_running_callbacks_use_distinct_deadlines() {
+    let limit = Duration::from_secs(3);
+    assert!(!expired(None, 42, limit, 41, limit));
+    assert!(expired(None, 42, limit, 42, Duration::ZERO));
+    assert!(!expired(Some(limit), 42, limit, 43, limit));
+    assert!(expired(Some(limit), 42, limit, 43, limit + limit));
+}
+
+fn callback_stopped(
+    ctx: &Context<'_>,
+    request: &callback::Request,
+    limit: Duration,
+    start: Option<Duration>,
+    stopping: &dyn Fn() -> bool,
+) -> bool {
+    if stopping()
+        || expired(
+            start,
+            request.deadline,
+            limit,
+            ctx.host.unix_nanos(),
+            ctx.host.elapsed(),
+        )
+    {
+        return true;
+    }
+    let r = &request.reference;
+    ctx.db().is_ok_and(|db| {
+        db.query_row(
+            "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
+            [&r.stack_id, &r.request_id],
+            |row|row.get(0),
+        ).unwrap_or(false)
+    })
+}
+
+// Check after receiving and before dispatch, even when SDK calls keep
+// the channel busy enough that the idle timeout never expires.
+fn next_message(
+    rx: &mpsc::Receiver<Message>,
+    cancelled: &std::sync::atomic::AtomicBool,
+    stop: impl Fn() -> bool,
+) -> Option<Message> {
+    loop {
+        let message = rx.recv_timeout(Duration::from_millis(100));
+        if matches!(message, Err(mpsc::RecvTimeoutError::Disconnected)) {
+            return None;
+        }
+        if stop() {
+            cancelled.store(true, std::sync::atomic::Ordering::Release);
+            return None;
+        }
+        if let Ok(message) = message {
+            return Some(message);
+        }
+    }
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "SDK messages carry a monotonic deadline"
+)]
+fn cancellation_preempts_a_ready_sdk_call() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (tx, rx) = mpsc::channel();
+    let (reply, answer) = mpsc::channel();
+    let cancelled = AtomicBool::new(false);
+    tx.send(Message::Call(
+        Vec::new(),
+        Instant::now() + Duration::from_secs(30),
+        reply,
+    ))
+    .unwrap();
+    assert!(next_message(&rx, &cancelled, || true).is_none());
+    assert!(cancelled.load(Ordering::Acquire));
+    assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
 
 #[expect(
@@ -40,16 +171,16 @@ fn run(
     dest: &Destination,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
-    proxy: Option<Option<(Duration, Instant)>>,
+    proxy: Option<Proxy<'_>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
         background: background.is_some(),
-        nested: proxy.flatten().is_some(),
+        nested: proxy.and_then(|p| p.caller).is_some(),
         answer: proxy
-            .flatten()
-            .map(|(timeout, _)| timeout)
+            .and_then(|p| p.caller)
+            .map(|c| c.answer)
             .unwrap_or_default(),
         code: f.code.clone(),
         handler: f.handler.clone(),
@@ -84,34 +215,32 @@ fn run(
     };
     let cancelled = input.cancelled.clone();
     let mut http_count = 0;
-    let proxy_deadline = proxy.map(|caller| {
-        let limit = Instant::now() + Duration::from_secs(29);
-        caller.map_or(limit, |(_, end)| end.min(limit))
-    });
+    let proxy_deadline = proxy.map(|p| p.deadline);
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
             .name("lambda-python".into())
-            .spawn_scoped(scope, move || runner.run(input))
+            .spawn_scoped(scope, move || (runner.run(input), Instant::now()))
             .map_err(|_| Error::internal())?;
         loop {
-            if proxy_deadline.is_some_and(|end| Instant::now() >= end) {
-                cancelled.store(true, std::sync::atomic::Ordering::Release);
-            }
-            let message = match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(msg) => msg,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(b) = &background {
-                        let req = &b.work.request;
-                        let stopping=(b.stopping)() || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
-               || ctx.db().is_ok_and(|db|db.query_row("SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",[&req.reference.stack_id,&req.reference.request_id],|r|r.get(0)).unwrap_or(false));
-                        if stopping {
-                            cancelled.store(true, std::sync::atomic::Ordering::Release);
-                        }
-                    }
-                    continue;
+            // This poll also runs while the nested interpreter waits for
+            // admission, before it can send its first Began notification.
+            let stop = || {
+                if proxy.is_some_and(|p| p.stopped(Instant::now())) {
+                    return true;
                 }
+                background.as_ref().is_some_and(|b| {
+                    callback_stopped(
+                        ctx,
+                        &b.work.request,
+                        b.work.limit,
+                        began.map(|(_, start)| start),
+                        b.stopping,
+                    )
+                })
+            };
+            let Some(message) = next_message(&rx, &cancelled, stop) else {
+                break;
             };
             match message {
                 Message::Began(ack) => {
@@ -158,10 +287,21 @@ fn run(
                         ctx,
                         &body,
                         &mut http_count,
-                        proxy.flatten().is_none(),
+                        proxy.and_then(|p| p.caller).is_none(),
                         deadline,
+                        &stop,
                     ) {
-                        let _ = reply.send(result);
+                        if stop() {
+                            cancelled.store(true, std::sync::atomic::Ordering::Release);
+                            break;
+                        }
+                        // Dropping the response sender propagates a transport
+                        // error through Python's normal CapabilityFailure path.
+                        if let Ok(result) = result
+                            && Instant::now() < deadline
+                        {
+                            let _ = reply.send(result);
+                        }
                         continue;
                     }
                     let mut db = ctx.db()?;
@@ -180,10 +320,16 @@ fn run(
                 }
             }
         }
-        worker
-            .join()
-            .map_err(|_| Error::internal())?
-            .map_err(|_| Error::internal())
+        // Release any waiting SDK reply before joining a cancelled guest.
+        drop(rx);
+        // The worker can finish between polls. Charge the actual completion
+        // time to the integration, excluding scheduling delay after exit.
+        let (result, completed) = worker.join().map_err(|_| Error::internal())?;
+        let mut result = result.map_err(|_| Error::internal())?;
+        if let Some(proxy) = proxy {
+            proxy.finish(completed, &mut result);
+        }
+        Ok(result)
     })?;
     if let Some((started_ms, start)) = began {
         let outcome = match &output.stopped {
@@ -275,13 +421,18 @@ impl Context<'_> {
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
         self.execute_with(f, event, None, None)
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Start the native proxy budget before lazy interpreter setup"
+    )]
     pub(crate) fn execute_proxy(
         &self,
         f: &Function,
         event: Vec<u8>,
-        answer: Option<(Duration, Instant)>,
+        answer: Option<Caller<'_>>,
     ) -> Result<Execution> {
-        self.execute_with(f, event, None, Some(answer))
+        let proxy = Proxy::new(Instant::now(), answer);
+        self.execute_with(f, event, None, Some(proxy))
     }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
         let event = std::mem::take(&mut work.event);
@@ -313,13 +464,24 @@ impl Context<'_> {
             interrupted: false,
         }
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Check native setup against the original proxy deadline"
+    )]
     fn execute_with(
         &self,
         f: &Function,
         event: Vec<u8>,
         background: Option<&mut Background<'_>>,
-        proxy: Option<Option<(Duration, Instant)>>,
+        proxy: Option<Proxy<'_>>,
     ) -> Result<Execution> {
+        let check = || {
+            if proxy.is_some_and(|p| p.stopped(Instant::now())) {
+                return Err(Error::internal());
+            }
+            Ok(())
+        };
+        check()?;
         let runtime = self.runtime;
         let runner = self.runner()?;
         if runtime.process.get().is_none() {
@@ -339,6 +501,7 @@ impl Context<'_> {
         if let Some(b) = &background {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }
+        check()?;
         run(self, runner, f, &dest, event, background, proxy)
     }
 }
