@@ -2,6 +2,8 @@
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
+ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
+
 Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
 
 Python を有効にしたネイティブの Rust 版では API Gateway の REST API も利用できます。ステージにデプロイすると Lambda プロキシを呼び出せます。ルートの変更は再デプロイ後に反映されます。

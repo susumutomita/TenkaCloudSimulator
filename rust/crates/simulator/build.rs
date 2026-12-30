@@ -7,6 +7,25 @@ use std::path::Path;
 
 use serde_json::Value;
 
+// The SSM adapter also records parameter activity and checks IAM sessions.
+// Select only the supporting ownership and policy tables, never their APIs.
+fn ssm_schema(name: &str) -> bool {
+    name.starts_with("aws_ssm_")
+        || name.starts_with("aws_cloudtrail_events")
+        || matches!(
+            name,
+            "aws_cfn_stacks"
+                | "aws_cfn_ownership"
+                | "aws_iam_roles"
+                | "aws_iam_role_generation"
+                | "aws_iam_role_policies"
+                | "aws_iam_managed_policies"
+                | "aws_iam_managed_policy_versions"
+                | "aws_iam_role_managed_policies"
+                | "aws_iam_role_boundaries"
+        )
+}
+
 fn owner(name: &str) -> &'static str {
     match name {
         "buckets" | "objects" | "identity_policies" => "core",
@@ -65,6 +84,7 @@ fn main() {
             let name = rest.split([' ', '(', '\n']).next().unwrap();
             let feature = owner(name);
             if feature == "core"
+                || (cfg!(feature = "aws-ssm") && ssm_schema(name))
                 || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
             {
                 // SQLite strips IF NOT EXISTS when writing sqlite_master.
