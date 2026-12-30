@@ -25,6 +25,25 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn decision_known(
+        &self,
+        action: &str,
+        resource: &str,
+        values: &PolicyContext,
+        absent: &[&str],
+    ) -> Decision {
+        rules::decision(
+            self.admin,
+            self.policy.as_deref(),
+            action,
+            resource,
+            Some((values, absent)),
+        )
+    }
+
+    pub fn policy(&self) -> Option<&Policy> {
+        self.policy.as_ref()
+    }
     pub fn decision(&self, action: &str, resource: &str) -> Decision {
         rules::decision(self.admin, self.policy.as_deref(), action, resource, None)
     }
@@ -82,8 +101,10 @@ impl<'a> Identities<'a> {
         Ok(names)
     }
     pub fn policy(&self, name: &str) -> Result<Option<Policy>> {
-        let doc = self
-            .db
+        Self::read_policy(self.db, name)
+    }
+    fn read_policy(db: &Connection, name: &str) -> Result<Option<Policy>> {
+        let doc = db
             .query_row(
                 "SELECT document FROM identity_policies WHERE name=?",
                 [name],
@@ -94,8 +115,16 @@ impl<'a> Identities<'a> {
             .transpose()
     }
     pub fn snapshot(&self, name: &str) -> Result<Snapshot> {
+        Self::snapshot_in(self.db, name)
+    }
+    /// Read policy inside the operation's existing SQLite transaction.
+    pub fn snapshot_in(db: &Connection, name: &str) -> Result<Snapshot> {
         let admin = rules::is_administrator(name);
-        let policy = if admin { None } else { self.policy(name)? };
+        let policy = if admin {
+            None
+        } else {
+            Self::read_policy(db, name)?
+        };
         Ok(Snapshot { admin, policy })
     }
     pub fn decision(&self, name: &str, action: &str, resource: &str) -> Result<Decision> {

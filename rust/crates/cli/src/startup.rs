@@ -59,6 +59,8 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "allow-remote"
                 | "state"
                 | "token-file"
+                | "ssm-key-file"
+                | "aws-sdk-dir"
                 | "show-token"
                 | "rosa-owner"
                 | "vmware-cloud-owner"

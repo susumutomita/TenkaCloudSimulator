@@ -83,6 +83,7 @@ pub(super) struct Check<'a> {
     pub report: Report,
     pub fault: bool,
     ids: Pairs,
+    initiated: Pairs,
     masks: Pairs,
     tokens: Pairs,
     clock: Timeline,
@@ -96,6 +97,36 @@ static MARK: LazyLock<Regex> =
 static XML: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<(Id|Marker|RequestId|CreateDate|SubmittedAt|LastModified|VersionId|RoleId|InstanceProfileId)>([^<]*)<").unwrap()
 });
+
+static IAM_POLICY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<(RequestId|PolicyId|CreateDate|UpdateDate)>([^<]*)<").unwrap());
+static IAM_USER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<(RequestId|UserId|AccessKeyId|SecretAccessKey|CreateDate)>([^<]*)<").unwrap()
+});
+static ASSUME_ROLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<(AssumedRoleId|Expiration|AccessKeyId|SecretAccessKey|SessionToken)>([^<]*)<")
+        .unwrap()
+});
+static IAM_KEY_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<AccessKeyId>SIMK[A-F0-9]{16}</AccessKeyId>.*<SecretAccessKey>[a-f0-9]{40}</SecretAccessKey>").unwrap()
+});
+static STS_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<AccessKeyId>TCSIMASIA[a-f0-9]{32}</AccessKeyId><SecretAccessKey>[a-f0-9]{64}</SecretAccessKey><SessionToken>[a-f0-9]{64}</SessionToken>").unwrap()
+});
+
+static MULTIPART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<(RequestId|LastModified|UploadId|Initiated)>([^<]*)<").unwrap());
+static INITIATED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z$").unwrap()
+});
+
+fn iam_id(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|r| {
+        r.len() == 16
+            && r.bytes()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
+    })
+}
 
 pub(super) fn date(value: &str) -> Result<f64> {
     let ts = if let Some(s) = value.strip_suffix(" GMT") {
@@ -120,6 +151,7 @@ impl<'a> Check<'a> {
             report: Report::default(),
             fault: false,
             ids: Pairs::default(),
+            initiated: Pairs::default(),
             masks: Pairs::default(),
             tokens: Pairs::default(),
             clock: Timeline::default(),
@@ -145,6 +177,12 @@ impl<'a> Check<'a> {
             .get(marker)
             .map(String::as_str)
             .context("unknown synthetic principal")
+    }
+
+    pub fn matches_metadata_id(&self, marker: &str, id: &str) -> bool {
+        self.masks.forward.get(marker).is_some_and(|mapped| {
+            iam_id(id, "SIMK") && *mapped == super::redact::marker(id.as_bytes())
+        })
     }
 
     pub fn replace(&self, s: &str) -> String {
@@ -197,6 +235,60 @@ impl<'a> Check<'a> {
     }
 
     pub fn string(&mut self, path: &str, key: &str, x: &str, y: &str) -> Result<()> {
+        if key == "resources"
+            && path.contains("/sqlite/aws_cloudtrail_events/")
+            && x.contains(r#""ResourceType":"AWS::IAM::AccessKey","ResourceName":"[redacted:"#)
+        {
+            let mut expected = x.to_owned();
+            for (marker, mapped) in &self.masks.forward {
+                let field = |id: &str| {
+                    format!(r#""ResourceType":"AWS::IAM::AccessKey","ResourceName":"{id}""#)
+                };
+                expected = expected.replace(&field(marker), &field(mapped));
+            }
+            if expected == y {
+                self.note("random", path);
+            } else {
+                self.diff(path);
+            }
+            return Ok(());
+        }
+        if matches!(key, "UserId" | "PolicyId")
+            && path.starts_with("iam:")
+            && path.contains("/body/")
+        {
+            let prefix = if key == "UserId" { "AIDA" } else { "ANPA" };
+            let created =
+                path.starts_with("iam:CreateUser ") || path.starts_with("iam:CreatePolicy ");
+            self.id(
+                path,
+                x,
+                y,
+                iam_id(x, prefix)
+                    && iam_id(y, prefix)
+                    && created != self.ids.forward.contains_key(x),
+            );
+            return Ok(());
+        }
+        if key == "UploadId" && path.starts_with("s3:CreateMultipartUpload ") {
+            self.id(
+                path,
+                x,
+                y,
+                HEX.is_match(x) && HEX.is_match(y) && !self.ids.forward.contains_key(x),
+            );
+            return Ok(());
+        }
+        if (key == "Initiated" && path.starts_with("s3:ListMultipartUploads "))
+            || (key == "initiated" && path.contains("/sqlite/aws_s3_uploads/"))
+        {
+            if !INITIATED.is_match(x) || !INITIATED.is_match(y) || !self.initiated.link(x, y) {
+                self.diff(path);
+            } else {
+                self.time(path, date(x)?, date(y)?);
+            }
+            return Ok(());
+        }
         if let Some(existing) = self.ids.forward.get(x) {
             if existing != y {
                 self.diff(path)
@@ -209,6 +301,15 @@ impl<'a> Check<'a> {
             return Ok(());
         }
         match key {
+            "UpdateDate" if path.starts_with("iam:") && path.contains("/body/") => {
+                self.time(path, date(x)?, date(y)?)
+            }
+            "updated" if path.contains("/sqlite/aws_iam_managed_policies/") => {
+                self.time(path, date(x)?, date(y)?)
+            }
+            "Expiration" if path.starts_with("sts:AssumeRole ") => {
+                self.time(path, date(x)?, date(y)?)
+            }
             "CreationTime" if super::request::workgroup_time(path) => {
                 self.time(path, date(x)?, date(y)?)
             }
@@ -264,14 +365,7 @@ impl<'a> Check<'a> {
                 } else {
                     "AIPA"
                 };
-                let valid = |v: &str| {
-                    v.strip_prefix(prefix).is_some_and(|r| {
-                        r.len() == 16
-                            && r.bytes()
-                                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
-                    })
-                };
-                self.id(path, x, y, valid(x) && valid(y));
+                self.id(path, x, y, iam_id(x, prefix) && iam_id(y, prefix));
             }
             "CertificateArn"
             | "CertificateAuthorityArn"
@@ -418,10 +512,30 @@ impl<'a> Check<'a> {
     }
 
     fn xml(&mut self, path: &str, x: &str, y: &str) -> Result<()> {
-        if XML.replace_all(x, "<$1><") != XML.replace_all(y, "<$1><") {
+        let fields = if path.starts_with("s3:CreateMultipartUpload ")
+            || path.starts_with("s3:ListMultipartUploads ")
+            || path.starts_with("s3:ListParts ")
+        {
+            &*MULTIPART
+        } else if path.starts_with("sts:AssumeRole ") {
+            &*ASSUME_ROLE
+        } else if matches!(
+            path.split_whitespace().next(),
+            Some("iam:CreateUser" | "iam:ListUsers" | "iam:CreateAccessKey" | "iam:ListAccessKeys")
+        ) {
+            &*IAM_USER
+        } else if matches!(
+            path.split_whitespace().next(),
+            Some("iam:CreatePolicy" | "iam:GetPolicy" | "iam:ListPolicies")
+        ) {
+            &*IAM_POLICY
+        } else {
+            &*XML
+        };
+        if fields.replace_all(x, "<$1><") != fields.replace_all(y, "<$1><") {
             self.diff(path);
         }
-        for (a, b) in XML.captures_iter(x).zip(XML.captures_iter(y)) {
+        for (a, b) in fields.captures_iter(x).zip(fields.captures_iter(y)) {
             self.string(&format!("{path}/{}", &a[1]), &a[1], &a[2], &b[2])?;
         }
         Ok(())
@@ -489,6 +603,18 @@ impl<'a> Check<'a> {
             self.diff(&format!("{ctx}/headers/{k}"))
         }
         let path = format!("{ctx}/body");
+        if reply.status == 200 && e.status == 200 {
+            let shape = match op {
+                "iam:CreateAccessKey" => Some(&*IAM_KEY_SHAPE),
+                "sts:AssumeRole" => Some(&*STS_SHAPE),
+                _ => None,
+            };
+            if let Some(shape) = shape
+                && !shape.is_match(std::str::from_utf8(actual)?)
+            {
+                self.diff(&format!("{path}/credential-shape"));
+            }
+        }
         if op == "simulator:Access" && reply.status == 200 && e.status == 200 {
             let a: Value = serde_json::from_slice(&expected)?;
             let b: Value = serde_json::from_slice(actual)?;
@@ -540,6 +666,25 @@ impl<'a> Check<'a> {
         }
         Ok(())
     }
+}
+
+#[test]
+fn iam_identifiers_and_masked_fields_are_operation_specific() {
+    let id = "SIMK0123456789ABCDEF";
+    assert!(iam_id(id, "SIMK"));
+    assert!(!iam_id(id, "ANPA"));
+    assert!(!iam_id("SIMK0123456789abcdef", "SIMK"));
+    assert!(!iam_id("SIMK0123456789ABCDE", "SIMK"));
+    let sample = "<AccessKeyId>SIMK0123456789ABCDEF</AccessKeyId><SecretAccessKey>0123456789012345678901234567890123456789</SecretAccessKey>";
+    assert!(IAM_KEY_SHAPE.is_match(sample));
+    assert!(!STS_SHAPE.is_match(sample));
+    assert!(!IAM_KEY_SHAPE.is_match(&sample.replace("SIMK", "AIDA")));
+    let body =
+        "<AssumedRoleId>role:session</AssumedRoleId><Arn>role</Arn><RequestId>fixed</RequestId>";
+    assert_eq!(
+        ASSUME_ROLE.replace_all(body, "<$1><"),
+        "<AssumedRoleId></AssumedRoleId><Arn>role</Arn><RequestId>fixed</RequestId>"
+    );
 }
 
 #[test]

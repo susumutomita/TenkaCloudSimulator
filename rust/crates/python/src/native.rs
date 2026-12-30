@@ -3,6 +3,7 @@
     reason = "Native Wasmtime host threads enforce guest deadlines independently of guest execution."
 )]
 
+pub(crate) mod run;
 use crate::tree::{Files, Tree};
 use crate::wasi::{Guest, Host, Stop};
 use crate::{Python, Response};
@@ -11,7 +12,7 @@ use base64::Engine as _;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::io::Read;
-use std::sync::{Arc, Once, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wasmtime::{
     Caller, Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
@@ -27,7 +28,8 @@ const MAX_BYTES: usize = 256 << 10;
 /// One compiled module per runtime. Each call gets its own interpreter, streams and task tree.
 pub struct Native {
     runtime: Arc<Runtime>,
-    prepare: Once,
+    compiler: Mutex<Option<std::thread::JoinHandle<()>>>,
+    slots: run::Slots,
 }
 
 struct Runtime {
@@ -80,6 +82,24 @@ fn dispatch(
 }
 
 impl Native {
+    fn prepare_library(&self) {
+        let mut worker = self.compiler.lock().unwrap_or_else(|e| e.into_inner());
+        let closed = self.slots.closed.clone();
+        if worker.is_some() || closed.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        let runtime = self.runtime.clone();
+        // Source files remain available if optional preparation fails.
+        *worker = std::thread::Builder::new()
+            .name("python-library".into())
+            .spawn(move || {
+                if let Ok(tree) = runtime.compile_library(closed) {
+                    let _ = runtime.cached.set(Arc::new(tree));
+                }
+            })
+            .ok();
+    }
+
     /// Compiles only the pinned CPython module. User code is always data in its filesystem.
     pub fn new() -> Result<Self> {
         let mut code = Vec::new();
@@ -129,13 +149,14 @@ impl Native {
                 library,
                 cached: OnceLock::new(),
             }),
-            prepare: Once::new(),
+            compiler: Mutex::default(),
+            slots: Default::default(),
         })
     }
 }
 
 impl Runtime {
-    fn execute(&self, host: Host) -> Result<Vec<u8>> {
+    fn start(&self, host: Host) -> Result<(Machine, Result<()>)> {
         let mut store = Store::new(
             &self.engine,
             Machine {
@@ -148,7 +169,7 @@ impl Runtime {
         store.limiter(|m| &mut m.limits);
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback(|ctx| {
-            if Instant::now() >= ctx.data().host.deadline {
+            if ctx.data().host.stopped() || Instant::now() >= ctx.data().host.deadline {
                 wasmtime::bail!("Python deadline exceeded");
             }
             Ok(UpdateDeadline::Continue(1))
@@ -157,7 +178,11 @@ impl Runtime {
         store.data_mut().memory = instance.get_memory(&mut store, "memory");
         let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
         let result = start.call(&mut store, ());
-        let machine = store.into_data();
+        Ok((store.into_data(), result.map_err(Into::into)))
+    }
+    fn execute(&self, host: Host) -> Result<Vec<u8>> {
+        let (machine, result) = self.start(host)?;
+        ensure!(!machine.host.stopped(), "context canceled");
         ensure!(
             Instant::now() < machine.host.deadline,
             "Python deadline exceeded"
@@ -173,15 +198,18 @@ impl Runtime {
 
     /// As in library.go, only the trusted library compiler can populate the
     /// bytecode cache. It runs with no handler, event or capability.
-    fn compile_library(&self) -> Result<Tree> {
+    fn compile_library(&self, closed: Arc<std::sync::atomic::AtomicBool>) -> Result<Tree> {
         let files = Files([self.library.clone(), Arc::new(Tree::default())]);
-        let output = self.execute(Host::new(
+        let mut host = Host::new(
             files,
             PREPARE,
             vec![],
             Instant::now() + Duration::from_secs(60),
             8 << 20,
-        ))?;
+        );
+        host.closed = Some(closed);
+        ensure!(!host.stopped(), "context canceled");
+        let output = self.execute(host)?;
         let valid = Regex::new(r"^([a-z0-9_]+/)*__pycache__/[A-Za-z0-9_]+\.cpython-312\.pyc$")?;
         let mut library = (*self.library).clone();
         for line in std::str::from_utf8(&output)?.lines() {
@@ -199,6 +227,10 @@ impl Runtime {
 impl Python for Native {
     fn invoke(&self, source: &str, event: &Value, timeout: Duration) -> Result<Response> {
         ensure!(
+            !self.slots.closed.load(std::sync::atomic::Ordering::Acquire),
+            "context canceled"
+        );
+        ensure!(
             !timeout.is_zero() && timeout <= Duration::from_secs(30),
             "invalid Python timeout"
         );
@@ -207,6 +239,7 @@ impl Python for Native {
         let mut input = serde_json::to_vec(&json!({"handler":"index.handler","event":event}))?;
         ensure!(input.len() <= MAX_BYTES, "invocation too large");
         input.push(b'\n');
+        let _slot = self.slots.foreground(deadline)?;
         let mut task = Tree::default();
         task.insert("var/task/index.py", source.as_bytes());
         let library = self
@@ -216,20 +249,10 @@ impl Python for Native {
             .unwrap_or(&self.runtime.library)
             .clone();
         let files = Files([library, Arc::new(task)]);
-        let output = self
-            .runtime
-            .execute(Host::new(files, BOOTSTRAP, input, deadline, MAX_BYTES));
-        self.prepare.call_once(|| {
-            let runtime = self.runtime.clone();
-            // Source files remain available if the optional background work fails.
-            let _ = std::thread::Builder::new()
-                .name("python-library".into())
-                .spawn(move || {
-                    if let Ok(tree) = runtime.compile_library() {
-                        let _ = runtime.cached.set(Arc::new(tree));
-                    }
-                });
-        });
+        let mut host = Host::new(files, BOOTSTRAP, input, deadline, MAX_BYTES);
+        host.closed = Some(self.slots.closed.clone());
+        let output = self.runtime.execute(host);
+        self.prepare_library();
         let output = output?;
         let frame = output
             .split(|b| *b == 0x1e)
@@ -247,6 +270,18 @@ mod tests {
     #[test]
     fn sandbox_is_private_and_deadlines_interrupt_guest_code() -> Result<()> {
         let native = Native::new()?;
+        let cold = Native {
+            runtime: native.runtime.clone(),
+            compiler: Mutex::default(),
+            slots: Default::default(),
+        };
+        cold.prepare_library();
+        assert!(cold.compiler.lock().unwrap().is_some());
+        cold.close();
+        cold.prepare_library();
+        assert!(cold.compiler.lock().unwrap().is_none());
+        let canceled = cold.runtime.compile_library(cold.slots.closed.clone());
+        assert_eq!(canceled.err().unwrap().to_string(), "context canceled");
         let python: &dyn Python = &native;
         let timeout = Duration::from_secs(30);
         let probe = r#"
@@ -319,6 +354,7 @@ def handler(event, context):
         assert!(next.error);
         assert_eq!(next.payload["errorType"], "ValueError", "{next:?}");
         assert_eq!(next.payload["errorMessage"], "expected");
+        run::verify_bridge(&native)?;
         Ok(())
     }
 }

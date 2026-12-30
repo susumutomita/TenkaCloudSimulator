@@ -65,3 +65,23 @@ pub(super) fn verify(
     );
     Ok(cases)
 }
+
+/// Validate S3 selectors and IAM/STS Query actions against the SDK operation
+/// names and response statuses before counting them.
+pub(super) fn verify_sdk(labels: &Path, plans: &[Plan]) -> Result<()> {
+    let labels: Vec<(String, u16)> = serde_json::from_reader(File::open(labels)?)?;
+    let mut labels = labels.into_iter();
+    for exchange in plans.iter().flat_map(|p| &p.exchanges) {
+        let name = request::operation(exchange)?;
+        if name == "simulator:Health" {
+            continue;
+        }
+        let (operation, status) = labels.next().context("unexpected SDK request")?;
+        ensure!(
+            operation == name && exchange.status == status,
+            "HTTP transcript disagrees with SDK for {name}"
+        );
+    }
+    ensure!(labels.next().is_none(), "unrecorded SDK calls");
+    Ok(())
+}

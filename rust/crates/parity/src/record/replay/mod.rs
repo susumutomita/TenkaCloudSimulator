@@ -114,6 +114,7 @@ struct Live {
     port: u16,
     db: PathBuf,
     last_operation: String,
+    sts_operator: Option<String>,
 }
 
 impl Live {
@@ -150,6 +151,7 @@ impl Live {
             port,
             db,
             last_operation: String::new(),
+            sts_operator: None,
         })
     }
 
@@ -229,6 +231,7 @@ fn replay(
     resume: Option<&Path>,
     sdk: &mut Sdk,
     cancel: &AtomicBool,
+    iam_lifecycle: bool,
 ) -> Result<Report> {
     let plans = read(records)?;
     let mut events = vec![];
@@ -289,10 +292,15 @@ fn replay(
                 let operator = tokens
                     .entry(&plan.launch.token_file)
                     .or_insert_with(|| root.join(format!("operator{i}")));
-                let server = Live::start(executable, root, db, operator, cancel)?;
+                let mut server = Live::start(executable, root, db, operator, cancel)?;
                 // Only the synthetic token created by this invocation is used.
                 let secret = fs::read_to_string(operator)?;
                 check.operator(&plan.exchanges[0], secret.trim())?;
+                // Only compare's embedded IAM fixture signs native STS calls.
+                // Never offer operator signing to a supplied replay.
+                if iam_lifecycle {
+                    server.sts_operator = Some(secret.trim().to_owned());
+                }
                 live.insert(i, server);
                 check.report.launches += 1;
             }
@@ -371,6 +379,7 @@ pub(crate) fn run(
         resume.map(Path::canonicalize).transpose()?.as_deref(),
         &mut sdk,
         &cancel,
+        false,
     )?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
@@ -446,7 +455,7 @@ pub(crate) fn compare(
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             ensure!(unit.is_some(), "no fixture for {service}");
             // These two query services have no argument-free JSON List fixture.
-            // Their operations remain present with zero evidence.
+            // S2-01 registers a separate STS Query lifecycle below.
             if !matches!(service.as_str(), "sts" | "simpledb") {
                 lists.push(service.clone());
             }
@@ -462,6 +471,41 @@ pub(crate) fn compare(
             args.push("acm".into());
         }
         fixtures.push((suite, args));
+    }
+    let sdk_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-01") {
+        ensure!(
+            services == ["iam", "sts"],
+            "unexpected S2-01 service selection"
+        );
+        fixtures.push((
+            "iam_lifecycle",
+            vec![
+                "python3".into(),
+                "-I".into(),
+                "-c".into(),
+                include_str!("iam_lifecycle.py").into(),
+                sdk_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
+    if unit == Some("S2-02") {
+        ensure!(services == ["s3"], "unexpected S2-02 service selection");
+        // The standard SDK predates the two default-storage-class operations.
+        // Only this additional fixture uses the repository's separate SDK pin.
+        let python = std::env::var_os("TENKA_S3_SDK_PYTHON").context(
+            "S2-02 requires TENKA_S3_SDK_PYTHON from test/e2e/requirements-s3-default-storage-class.txt",
+        )?;
+        fixtures.push((
+            "s3_lifecycle",
+            vec![
+                python,
+                "-I".into(),
+                "-c".into(),
+                include_str!("s3_lifecycle.py").into(),
+                sdk_labels.path().as_os_str().to_owned(),
+            ],
+        ));
     }
     let labels = tempfile::NamedTempFile::new()?;
     if !modeled.is_empty() {
@@ -505,6 +549,9 @@ pub(crate) fn compare(
         ensure!(output.success(), "recording {suite} failed ({output})");
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
+        } else if matches!(suite, "s3_lifecycle" | "iam_lifecycle") {
+            models::verify_sdk(sdk_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
         } else if suite == "list_cases" {
             request::register_lists(routes.path(), &lists)?;
             BTreeMap::new()
@@ -517,8 +564,16 @@ pub(crate) fn compare(
             ("left_to_right", &left, Some(right.as_path())),
             ("right_to_left", &right, Some(left.as_path())),
         ] {
-            let mut report = replay(&records, Some(&left), binary, resume, &mut sdk, &cancel)
-                .with_context(|| format!("{suite}/{label}"))?;
+            let mut report = replay(
+                &records,
+                Some(&left),
+                binary,
+                resume,
+                &mut sdk,
+                &cancel,
+                suite == "iam_lifecycle",
+            )
+            .with_context(|| format!("{suite}/{label}"))?;
             report.model_cases = cases.clone();
             if unit.is_some() {
                 report.inventory(&services.iter().map(String::as_str).collect::<Vec<_>>())?;

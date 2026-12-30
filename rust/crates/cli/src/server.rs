@@ -28,9 +28,21 @@ fn malformed_path(uri: &hyper::Uri) -> bool {
     })
 }
 
-async fn dispatch(
-    sim: Arc<Simulator<NativeHost>>,
-    req: Request<Incoming>,
+// A disconnected connection can drop dispatch before the blocking pool
+// starts its work. Cancel a queued request rather than executing it later.
+struct AbortOnDrop(tokio::task::AbortHandle);
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
+    tls: bool,
+    peer: std::net::SocketAddr,
+    closing: tokio::sync::watch::Receiver<bool>,
+    req: Request<B>,
+    handle: impl FnOnce(Request<Vec<u8>>) -> Response<Vec<u8>> + Send + 'static,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
     if malformed_path(req.uri()) {
         return Ok(Response::builder()
@@ -40,13 +52,123 @@ async fn dispatch(
             .body(Full::new(Bytes::from_static(b"400 Bad Request")))
             .expect("constant HTTP error response"));
     }
-    let (parts, mut body) = req.into_parts();
+    let (mut parts, mut body) = req.into_parts();
+    parts.extensions.insert(peer);
+    // This marker comes only from the TLS listener and origin-form target.
+    if tls && parts.uri.scheme().is_none() && parts.uri.authority().is_none() {
+        parts.extensions.insert(tenka_sim_rules::sdk::s3::LocalTls);
+    }
+    // Derive the origin from the accepted socket. Do not rely on a
+    // forwarded header or the scheme of an absolute-form request target.
+    if tls || parts.uri.scheme().is_some() {
+        let mut uri = parts.uri.into_parts();
+        uri.authority = parts
+            .headers
+            .get(hyper::header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+            .or(uri.authority);
+        uri.scheme = Some(if tls {
+            hyper::http::uri::Scheme::HTTPS
+        } else {
+            hyper::http::uri::Scheme::HTTP
+        });
+        let Ok(target) = hyper::Uri::from_parts(uri) else {
+            let mut reply = Response::default();
+            *reply.status_mut() = hyper::StatusCode::BAD_REQUEST;
+            return Ok(reply);
+        };
+        parts.uri = target;
+    }
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
+    let aws_path = tenka_simulator::registry::aws_path(parts.uri.path());
+    let field = |name: &str| {
+        parts.headers.get(name).map_or("", |v| {
+            std::str::from_utf8(v.as_bytes()).unwrap_or("\u{fffd}")
+        })
+    };
+    let service = field("x-simulator-service");
+    let auth = field("authorization");
+    let signed = tenka_sim_rules::sdk::reserved(auth);
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
+    } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
+        6 * (1 << 20) + 1025
+    } else if !signed
+        && tenka_sim_rules::logs::matches(
+            parts
+                .headers
+                .get("x-amz-target")
+                .map_or(&[][..], |h| h.as_bytes()),
+            service.as_bytes(),
+            auth,
+        )
+    {
+        tenka_sim_rules::logs::LIMIT + 1
+    } else if aws_path.as_deref().is_some_and(|path| {
+        tenka_sim_rules::apigateway::matches(service, path, auth)
+            || (service.is_empty() && path.starts_with("/_lambda-url/"))
+    }) {
+        tenka_sim_rules::apigateway::EVENT_LIMIT + 1
+    } else if tenka_sim_rules::lambda::selected(service, auth) {
+        tenka_sim_rules::lambda::MAX_BODY + 1
+    } else if signed {
+        if parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(tenka_sim_rules::sdk::s3::signed)
+        {
+            tenka_sim_rules::sdk::s3::LIMIT + 1
+        } else {
+            tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
+        }
+    } else if tenka_sim_rules::roles::http::matches(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::roles::http::BODY_LIMIT + 1
+    } else if tenka_sim_rules::cfn::query::matches(
+        parts.method.as_str(),
+        parts
+            .headers
+            .get("content-type")
+            .map_or(&[][..], |h| h.as_bytes()),
+    ) {
+        tenka_sim_rules::cfn::query::LIMIT + 1
     } else {
-        4097
+        if parts
+            .headers
+            .get("x-amz-target")
+            .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
+        {
+            if parts
+                .headers
+                .get("x-amz-target")
+                .and_then(|v| v.to_str().ok())
+                .and_then(tenka_sim_rules::documents::Operation::from_target)
+                .is_some()
+            {
+                tenka_sim_rules::documents::REQUEST_LIMIT + 1
+            } else {
+                (48 << 10) + 1
+            }
+        } else if parts.method == hyper::Method::PUT
+            || parts.method == hyper::Method::POST && parts.uri.query().is_some()
+        {
+            tenka_sim_rules::store::MAX_OBJECT_BYTES + 1
+        } else {
+            4097
+        }
     };
     let read = async {
         let mut bytes = Vec::new();
@@ -58,11 +180,33 @@ async fn dispatch(
                 }
             }
         }
-        Ok::<_, hyper::Error>(bytes)
+        Ok::<_, B::Error>(bytes)
     };
     let http11 = parts.version == hyper::Version::HTTP_11;
+    let mut full_input = false;
     let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
-        Ok(Ok(bytes)) => sim.handle(Request::from_parts(parts, bytes)),
+        Ok(Ok(bytes)) => {
+            full_input = bytes.len() == limit;
+            // Lambda waits for a native interpreter and can make synchronous
+            // SDK calls. Keep the HTTP reactor available even with one worker.
+            let request = Request::from_parts(parts, bytes);
+            let job = tokio::task::spawn_blocking(move || {
+                // Once running, a blocking task cannot be aborted. Retain its
+                // shutdown receiver until the handler releases the simulator.
+                let _active = closing;
+                handle(request)
+            });
+            let _abort = AbortOnDrop(job.abort_handle());
+            job.await.unwrap_or_else(|_| {
+                Response::builder()
+                    .status(hyper::StatusCode::INTERNAL_SERVER_ERROR)
+                    .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                    .header(hyper::header::CACHE_CONTROL, "no-store")
+                    .header(hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .body(b"Internal Server Error\n".to_vec())
+                    .expect("constant HTTP error response")
+            })
+        }
         other => {
             let mut reply = Response::default();
             *reply.status_mut() = if other.is_err() {
@@ -73,7 +217,12 @@ async fn dispatch(
             reply
         }
     };
-    if http11 && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE {
+    // An oversized multipart result can come from a small, fully consumed
+    // XML request. Only a capped S3 request needs the connection closed.
+    if http11
+        && response.status() == hyper::StatusCode::PAYLOAD_TOO_LARGE
+        && (full_input || !response.headers().contains_key("x-amz-request-id"))
+    {
         response.headers_mut().insert(
             hyper::header::CONNECTION,
             hyper::header::HeaderValue::from_static("close"),
@@ -157,9 +306,21 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     let addr = listener.local_addr()?;
     let host = NativeHost::default();
+    let path = opts.get("token-file").unwrap();
+    let key = opts
+        .get("ssm-key-file")
+        .filter(|v| !v.is_empty())
+        .map(|file| {
+            tenka_simulator::keys::ssm_key(
+                Path::new(file),
+                Path::new(path),
+                Path::new(opts.get("state").unwrap()),
+                &host,
+            )
+        })
+        .transpose()?;
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
-    let path = opts.get("token-file").unwrap();
     let token = if development {
         None
     } else {
@@ -172,9 +333,23 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| sim.with_ssm_key(key))
         .map_err(anyhow::Error::msg)?,
     );
+    // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
+    let profile = opts
+        .get("aws-sdk-dir")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| {
+            crate::profile::Profile::create(
+                Path::new(dir),
+                addr,
+                token.as_deref().unwrap_or_default(),
+            )
+        })
+        .transpose()?;
+    let scheme = if profile.is_some() { "https" } else { "http" };
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -193,24 +368,34 @@ pub async fn run(opts: Options) -> Result<()> {
         }
         writeln!(
             out,
-            "TenkaCloud Simulator · independent local simulation\nConsole http://{addr}/_simulator/console/\nAWS simulation endpoint http://{addr}"
+            "TenkaCloud Simulator · independent local simulation\nConsole {scheme}://{addr}/_simulator/console/\nAWS simulation endpoint {scheme}://{addr}"
         )?;
     }
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
-    let (close, _) = tokio::sync::watch::channel(false);
-    loop {
+    let (close, closing) = tokio::sync::watch::channel(false);
+    let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
+    let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
+    let result = loop {
         tokio::select! {
-            result=&mut stop=>{result?;break}
+            result=&mut stop=>break result,
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
-                let (socket,_)=socket?;
+                let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let sim=sim.clone();
+                let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
+                    let secure=tls.is_some();
+                    let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
-                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(sim.clone(),req))).with_upgrades();
+                    let active = closing.clone();
+                    let service = service_fn(move |req: Request<Incoming>| {
+                        let sim = sim.clone();
+                        dispatch(secure, peer, active.clone(), req, move |request| sim.handle(request))
+                    });
+                    let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
                         _=&mut connection=>{}
@@ -219,7 +404,7 @@ pub async fn run(opts: Options) -> Result<()> {
                 });
             }
         }
-    }
+    };
     drop(listener);
     close.send_replace(true);
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
@@ -227,8 +412,42 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    // Cancellation must also work when every blocking worker is waiting
+    // for a Lambda slot, including a queued lifecycle sweep.
+    sim.close_lambda();
+    let worker_result = lifecycle.await;
+    // Dropping a connection does not interrupt a running synchronous call.
+    // Drain those calls as well before removing SDK files and closing state.
+    close.closed().await;
+    if let Some(profile) = profile {
+        profile.close()?;
+    }
+    stacks.await??;
+    worker_result??;
+    result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+// The first tick is immediate. Wait for each blocking sweep to finish before
+// accepting another tick so that two sweeps can never overlap.
+async fn lifecycle_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(60));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            biased;
+            _ = closing.changed() => return Ok(()),
+            _ = timer.tick() => {
+                let sim = sim.clone();
+                let stop = closing.clone();
+                tokio::task::spawn_blocking(move || sim.expire_until(|| *stop.borrow())).await?;
+            }
+        }
+    }
 }
 
 // TCP service aliases follow the host services file, with IANA defaults for
@@ -302,9 +521,179 @@ fn tcp_service_names_and_bounds() {
     }
 }
 
+// A simulator owns its workers. Resume incomplete generations on startup,
+// scan after mutations and again after releasing each generation.
+async fn stack_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_millis(100));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut active = std::collections::BTreeSet::<String>::new();
+    let mut jobs = JoinSet::<String>::new();
+    let mut recheck = false;
+    loop {
+        tokio::select! {
+            biased;
+            _ = closing.changed() => break,
+            Some(done) = jobs.join_next(), if !jobs.is_empty() => {
+                active.remove(&done?);
+                // A delete can commit after the worker's final read but
+                // before this generation is free for another worker.
+                recheck=true;
+            }
+            _ = timer.tick() => {
+                for id in sim.pending_stacks(std::mem::take(&mut recheck)) {
+                    if active.insert(id.clone()) {
+                        let team=sim.clone();
+                        let stop=closing.clone();
+                        jobs.spawn_blocking(move || {
+                            team.drive_stack(&id, || *stop.borrow());
+                            id
+                        });
+                    }
+                }
+            }
+        }
+    }
+    while let Some(done) = jobs.join_next().await {
+        done?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::malformed_path;
+    use super::{dispatch, malformed_path};
+    use http_body_util::{BodyExt, Full};
+    use hyper::{Request, Response, body::Bytes};
+    use std::{sync::mpsc, time::Duration};
+    use tokio::sync::{oneshot, watch};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn api_body_limit_follows_decoded_aws_leaf_and_service_precedence() {
+        let limit = tenka_sim_rules::apigateway::EVENT_LIMIT;
+        for (path, target, size, expected) in [
+            ("/_execute-api/stage", "", limit, limit),
+            (
+                "/_simulator/providers/aws/_execute-api/stage",
+                "",
+                limit,
+                limit,
+            ),
+            ("/%5Fexecute-api/stage", "", limit + 2, limit + 1),
+            (
+                "/_simulator/providers/aws/%5fexecute-api/stage",
+                "",
+                limit + 2,
+                limit + 1,
+            ),
+            ("/%255Fexecute-api/stage", "", limit, 4097),
+            (
+                "/_simulator/providers/other/_execute-api/stage",
+                "",
+                limit,
+                4097,
+            ),
+            (
+                "/_execute-api/stage",
+                "Logs_20140328.PutLogEvents",
+                limit + 2,
+                limit + 2,
+            ),
+        ] {
+            let request = Request::post(path)
+                .header("x-amz-target", target)
+                .body(Full::new(Bytes::from(vec![b'a'; size])))
+                .unwrap();
+            let (_shutdown, closing) = watch::channel(false);
+            let reply = dispatch(
+                false,
+                "127.0.0.1:4040".parse().unwrap(),
+                closing,
+                request,
+                |request| Response::new(request.into_body()),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                reply.into_body().collect().await.unwrap().to_bytes().len(),
+                expected,
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn blocking_invoke_allows_another_request_and_drains_after_disconnect() {
+        let peer = "127.0.0.1:4040".parse().unwrap();
+        let (shutdown, active) = watch::channel(false);
+        let (began, started) = oneshot::channel();
+        let (release, wait) = mpsc::channel();
+        let invoke = Request::post("/2015-03-31/functions/example/invocations")
+            .header("x-simulator-service", "lambda")
+            .body(Full::new(Bytes::from_static(b"{}")))
+            .unwrap();
+        let slow = tokio::spawn(dispatch(
+            false,
+            peer,
+            active.clone(),
+            invoke,
+            move |request| {
+                assert_eq!(request.body(), b"{}");
+                began.send(()).unwrap();
+                // The timeout only bounds a regression that blocks the reactor.
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                Response::new(Vec::new())
+            },
+        ));
+        started.await.unwrap();
+
+        let health = Request::get("/_simulator/health")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let reply = dispatch(false, peer, active, health, move |request| {
+            assert_eq!(
+                request.extensions().get::<std::net::SocketAddr>(),
+                Some(&peer)
+            );
+            Response::builder()
+                .header("x-tenkacloud-simulator", "true")
+                .body(b"ready".to_vec())
+                .unwrap()
+        })
+        .await
+        .unwrap();
+        assert_eq!(reply.headers()["x-tenkacloud-simulator"], "true");
+        assert_eq!(
+            reply.into_body().collect().await.unwrap().to_bytes(),
+            "ready"
+        );
+        assert!(!slow.is_finished());
+        shutdown.send_replace(true);
+        slow.abort();
+        assert!(slow.await.unwrap_err().is_cancelled());
+        assert_eq!(shutdown.receiver_count(), 1);
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), shutdown.closed())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn blocking_dispatch_keeps_http11_size_and_transfer_headers() {
+        let peer = "127.0.0.1:4040".parse().unwrap();
+        let (_, active) = watch::channel(false);
+        let req = Request::get("/").body(Full::new(Bytes::new())).unwrap();
+        let reply = dispatch(false, peer, active, req, |_| {
+            Response::builder().status(413).body(vec![0; 2049]).unwrap()
+        })
+        .await
+        .unwrap();
+        assert_eq!(reply.status(), 413);
+        assert_eq!(reply.headers()["connection"], "close");
+        assert_eq!(reply.headers()["transfer-encoding"], "chunked");
+    }
 
     #[test]
     fn path_escapes_are_checked_before_decoding_and_independently_of_query() {

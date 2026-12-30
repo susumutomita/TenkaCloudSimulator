@@ -7,6 +7,8 @@ extern crate alloc;
 
 pub mod access;
 #[cfg(feature = "aws")]
+pub mod apigateway;
+#[cfg(feature = "aws")]
 pub mod aws;
 #[cfg(feature = "azure")]
 pub mod azure;
@@ -26,7 +28,28 @@ pub mod registry;
 pub mod startup;
 
 #[cfg(feature = "aws")]
+pub mod buckets;
+#[cfg(feature = "aws")]
+pub mod cfn;
+#[cfg(feature = "aws")]
+pub mod documents;
+#[cfg(feature = "aws")]
 pub mod identity;
 #[cfg(feature = "aws")]
 pub mod identity_api;
+#[cfg(feature = "aws")]
+pub mod inventory;
+#[cfg(feature = "aws")]
+pub mod lambda;
+#[cfg(feature = "aws")]
+pub mod logs;
 pub mod management;
+#[cfg(feature = "aws")]
+pub mod parameters;
+#[cfg(feature = "aws")]
+pub mod roles;
+#[cfg(feature = "aws")]
+pub mod sdk;
+#[cfg(feature = "aws")]
+pub mod ssm;
+pub mod terminal;

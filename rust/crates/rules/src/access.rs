@@ -119,7 +119,7 @@ pub fn admit(r: &Admission<'_>) -> Result<(), Rejection> {
         return Err(Rejection::EncodedPath);
     }
     let navigation = r.get
-        && matches!(r.path, "/_simulator/login" | "/_simulator/terminal")
+        && matches!(r.decoded, "/_simulator/login" | "/_simulator/terminal")
         && !r.query
         && r.document_navigation;
     if r.cross_site && !navigation {
