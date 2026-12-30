@@ -252,3 +252,40 @@ fn quota_is_global_and_deadlines_free_capacity_before_create() {
         Err(Error("NotFoundException", _))
     ));
 }
+
+#[test]
+fn concrete_decrypt_mismatch_does_not_reap_expired_keys() {
+    use crate::kms::crypto;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let (mut db, mut clock, mut input) = fixture();
+    input.plaintext = b"fixture".to_vec();
+    let blob = crypto::run(&mut db, &clock, REGION, "Encrypt", &input, &mut |_, _| true).unwrap();
+    input.ciphertext_blob = STANDARD
+        .decode(blob["CiphertextBlob"].as_str().unwrap())
+        .unwrap();
+    run(&mut db, &clock, REGION, "ScheduleKeyDeletion", &input).unwrap();
+    let original = std::mem::replace(
+        &mut input.key_id,
+        "11111111-1111-4111-8111-111111111111".into(),
+    );
+    clock.0 += WEEK;
+
+    assert_eq!(
+        crypto::run(&mut db, &clock, REGION, "Decrypt", &input, &mut |_, _| true)
+            .unwrap_err()
+            .0,
+        "IncorrectKeyException"
+    );
+    assert_eq!(
+        read(&db, REGION, &original).unwrap().state,
+        "PendingDeletion"
+    );
+    input.key_id = original;
+    assert_eq!(
+        crypto::run(&mut db, &clock, REGION, "Decrypt", &input, &mut |_, _| true)
+            .unwrap_err()
+            .0,
+        "NotFoundException"
+    );
+}

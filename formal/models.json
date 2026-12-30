@@ -2738,7 +2738,8 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/sdk.rs",
-        "rust/crates/rules/src/sdk.rs"
+        "rust/crates/rules/src/sdk.rs",
+        "rust/crates/aws/src/sdk/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -2876,7 +2877,8 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sdk/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -6090,7 +6092,8 @@
         "rust/crates/aws/src/schema.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sdk/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -42056,7 +42059,8 @@
         "rust/crates/aws/src/kms/store/tests.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sdk/sessions/tests.rs"
       ],
       "mutants": [
         {
@@ -42359,7 +42363,8 @@
         "rust/crates/aws/src/kms/store/tests.rs",
         "rust/crates/aws/src/sdk.rs",
         "rust/crates/rules/src/sdk.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sdk/sessions/tests.rs"
       ],
       "mutants": [
         {

@@ -23980,3 +23980,22 @@ for _scope in (
             'rust/crates/rules/src/sdk.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# KMS grant store and rejection order
+for _scope in (
+    'AWSServiceRouting',
+    'KMSAliasCrypto',
+    'KMSKeyState',
+    'KMSProtocolAdmission',
+    'KMSRoleGrantLifecycle',
+    'KMSScheduledDeletion',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/kms.rs',
+            'rust/crates/aws/src/kms/crypto.rs',
+            'rust/crates/aws/src/kms/store/tests.rs',
+            'rust/crates/aws/src/sdk/sessions/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

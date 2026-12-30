@@ -779,7 +779,9 @@ impl<H: Host> Simulator<H> {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
                     #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
-                    if let Some(reply) = self.function(actor, &request) {
+                    if !tenka_sim_aws::kms::matches(&request)
+                        && let Some(reply) = self.function(actor, &request)
+                    {
                         return Self::service_headers(reply);
                     }
                     if actor.console_scope.is_none() && tenka_sim_aws::dynamodb::matches(&request) {
@@ -882,22 +884,6 @@ impl<H: Host> Simulator<H> {
                             &self.sequence,
                         ));
                     }
-                    if tenka_sim_aws::kms::matches(&request)
-                        && !tenka_sim_aws::logs::matches(&request)
-                    {
-                        let Ok(mut db) = self._state.lock() else {
-                            return error(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                "Internal Server Error",
-                            );
-                        };
-                        return Self::service_headers(tenka_sim_aws::kms::handle(
-                            &mut db,
-                            &self.host,
-                            &actor.selected,
-                            &request,
-                        ));
-                    }
                     if tenka_sim_aws::plans::matches(&request) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(
@@ -936,6 +922,7 @@ impl<H: Host> Simulator<H> {
                                 .is_none_or(|h| h.is_empty());
                         let api = tenka_sim_aws::apigateway::matches(&request);
                         if !super::catalog::owns(&request)
+                            && !tenka_sim_aws::kms::matches(&request)
                             && (visit || api || tenka_sim_aws::lambda::matches(&request))
                         {
                             let context = tenka_sim_aws::lambda::Context {
@@ -1006,6 +993,8 @@ impl<H: Host> Simulator<H> {
                         && tenka_sim_aws::logs::matches(&request)
                     {
                         tenka_sim_aws::logs::handle(&mut db, &self.host, &actor.selected, &request)
+                    } else if tenka_sim_aws::kms::matches(&request) {
+                        tenka_sim_aws::kms::handle(&mut db, &self.host, &actor.selected, &request)
                     } else if let Some(reply) = actor
                         .console_scope
                         .is_none()
@@ -1099,7 +1088,9 @@ impl<H: Host> Simulator<H> {
                     };
                     #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
                     {
-                        if let Some(reply) = self.function(actor, &request) {
+                        if !tenka_sim_aws::kms::matches(&request)
+                            && let Some(reply) = self.function(actor, &request)
+                        {
                             return Self::service_headers(reply);
                         }
                         if actor.console_scope.is_none() {

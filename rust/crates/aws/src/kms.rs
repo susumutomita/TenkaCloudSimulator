@@ -138,13 +138,26 @@ fn describe(
     if name.is_empty() || role.is_empty() || session.expires() <= host.unix_millis() {
         return Err(Error::denied());
     }
-    let policy = session.snapshot(&tx).ok_or_else(Error::denied)?;
+    let policy = session.checked_snapshot(&tx).map_err(|e| match e {
+        tenka_sim_rules::sdk::s3::Error::Key => Error::denied(),
+        _ => Error::internal(),
+    })?;
     let d = policy.decision("kms:DescribeKey", &store::arn(region, id));
     if d == Decision::ExplicitDeny {
         *decision = Some(d);
         return Err(Error::denied());
     }
-    if !matches!(d, Decision::Allowed | Decision::ImplicitDeny)
+    // STS can also issue sessions for legacy CloudFormation roles. KMS
+    // requires the active native IAM role, even with an explicit allow.
+    let current = crate::roles::get(&tx, session.name()).map_err(|e| {
+        if e.code == "NoSuchEntity" {
+            Error::denied()
+        } else {
+            Error::internal()
+        }
+    })?;
+    if current.id != role
+        || !matches!(d, Decision::Allowed | Decision::ImplicitDeny)
         || !grants::allows(
             &tx,
             region,

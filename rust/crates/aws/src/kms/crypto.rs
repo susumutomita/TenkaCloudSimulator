@@ -107,6 +107,16 @@ fn apply(
     )
 }
 
+fn check_selected(blob: Option<(&str, &[u8])>, id: &str) -> Result<()> {
+    if blob.is_some_and(|(selected, _)| selected != id) {
+        return Err(Error(
+            "IncorrectKeyException",
+            "The specified key does not match this ciphertext.",
+        ));
+    }
+    Ok(())
+}
+
 pub fn run(
     db: &mut Connection,
     host: &dyn Host,
@@ -128,6 +138,7 @@ pub fn run(
             .transpose()?;
         id = aliases::crypto_key(&tx, region, &input.key_id)?;
         aliases::authorize(&action, &store::arn(region, &id), allow)?;
+        check_selected(blob, &id)?;
     } else {
         id = if op == "Decrypt" && input.key_id.is_empty() {
             parse(region, &input.ciphertext_blob)?.0
@@ -141,13 +152,10 @@ pub fn run(
         blob = (op == "Decrypt")
             .then(|| parse(region, &input.ciphertext_blob))
             .transpose()?;
+        // Starting a key transaction can commit expiration. A concrete
+        // key mismatch must fail before that boundary.
+        check_selected(blob, &id)?;
         tx = store::begin(db, host)?;
-    }
-    if blob.is_some_and(|(selected, _)| selected != id) {
-        return Err(Error(
-            "IncorrectKeyException",
-            "The specified key does not match this ciphertext.",
-        ));
     }
     let result = apply(&tx, host, region, &id, input, blob.map(|(_, bytes)| bytes))?;
     tx.commit()?;
