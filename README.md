@@ -6,7 +6,9 @@ The Rust CLI supports 303 AWS catalog operations across RDS, MemoryDB, ElastiCac
 
 The Rust CLI also supports local KMS symmetric keys, aliases, grants, encryption contexts and scheduled deletion. Use dummy data only. The simulator stores local key material in its state database.
 
-RDS supports instance and cluster configuration, snapshots, parameter groups and events through the Query API. Add `--rds-private-postgres-topology` on authenticated loopback to validate explicitly private standalone PostgreSQL placements against native EC2 metadata. This option does not start PostgreSQL. The Rust CLI does not yet serve DocumentDB wire connections or the Aurora SQL Data API.
+RDS supports instance and cluster configuration, snapshots, parameter groups and events through the Query API. Add `--rds-private-postgres-topology` on authenticated loopback to validate explicitly private standalone PostgreSQL placements against native EC2 metadata. This option does not start PostgreSQL. The Aurora SQL Data API is still pending.
+
+On authenticated loopback, once a DocumentDB cluster and its instance are available, connect a MongoDB client to the cluster endpoint over TLS. Verify the certificate with the local CA and sign in with a simulator access key ID and secret. The identity needs `rds:ModifyDBCluster` on that cluster. Set `retryWrites=false` for versions before 8.0.2.
 
 In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. ElastiCache clusters and replication groups running Redis or Valkey and MemoryDB clusters accept Redis clients on the listed ports. Use the simulator token as the password for ElastiCache and open-access MemoryDB clusters. For a custom MemoryDB ACL, use the IAM user and its signed connect token. For TLS, trust the local CA for this connection.
 

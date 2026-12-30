@@ -1,3 +1,4 @@
+pub mod docdb;
 pub mod redis;
 use super::{Host, Simulator};
 use sha2::{Digest, Sha256};

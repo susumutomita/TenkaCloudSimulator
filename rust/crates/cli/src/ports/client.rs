@@ -85,6 +85,14 @@ impl Client {
     pub async fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         timeout_at(self.permit.read_deadline(), self.stream.read(buf)).await?
     }
+    // Only an admitted DocumentDB monitor may extend unsigned reads.
+    pub(super) async fn read_monitor(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        timeout_at(
+            Instant::now() + std::time::Duration::from_secs(90),
+            self.stream.read(buf),
+        )
+        .await?
+    }
     pub async fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         timeout_at(self.permit.write_deadline(), self.stream.write(buf)).await?
     }

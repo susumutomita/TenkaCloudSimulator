@@ -1612,6 +1612,7 @@ dependencies = [
  "http",
  "percent-encoding",
  "regex",
+ "regex-syntax",
  "rusqlite",
  "serde",
  "serde_json",

@@ -41,12 +41,15 @@ pub struct Signature<'a> {
 }
 
 pub(super) struct Binding {
+    scram: super::Hmac256,
     password: Option<[u8; 32]>,
     issuance: Arc<()>,
 }
 impl Binding {
     pub(super) fn new(secret: &[u8]) -> Self {
         Self {
+            scram: <super::Hmac256 as hmac::KeyInit>::new_from_slice(secret)
+                .expect("arbitrary HMAC key size"),
             password: (!secret.is_empty()).then(|| Sha256::digest(secret).into()),
             issuance: Arc::new(()),
         }
@@ -197,3 +200,4 @@ impl Authority {
         Some((session.name().into(), policy))
     }
 }
+pub mod scram;

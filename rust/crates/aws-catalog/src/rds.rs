@@ -1,6 +1,7 @@
 //! RDS request and transaction helpers.
 pub mod checks;
 pub mod clusters;
+pub mod endpoints;
 pub mod events;
 pub mod instance;
 mod kms;

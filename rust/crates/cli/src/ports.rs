@@ -2,6 +2,7 @@
 //! before reconciling resources, and drain all clients on simulator shutdown.
 pub mod budget;
 mod client;
+mod docdb;
 #[cfg(test)]
 mod tests;
 mod tls;

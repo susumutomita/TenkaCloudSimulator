@@ -22,6 +22,7 @@ pub mod cron;
 pub mod describe;
 mod detail;
 pub mod dispatch;
+pub mod docdb;
 mod effective;
 pub mod elasticache;
 pub mod failure;

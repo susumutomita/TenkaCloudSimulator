@@ -20,6 +20,7 @@ percent-encoding = "2"
 form_urlencoded = "1"
 time = { workspace = true, features = ["formatting","macros","large-dates"] }
 regex = { version = "1", default-features = false, features = ["unicode"] }
+regex-syntax.workspace = true
 tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data" }
 tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
 tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network" }
