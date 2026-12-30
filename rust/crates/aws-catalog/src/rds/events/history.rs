@@ -28,6 +28,15 @@ fn insert(
     Ok(())
 }
 
+/// Stack instances announce creation only when the engine reports readiness.
+pub(in crate::rds) fn instance_created(
+    tx: &Transaction<'_>,
+    r: &Row,
+    now: OffsetDateTime,
+) -> Result<()> {
+    insert(tx, r, now, 0, "creation", "DB instance created.")
+}
+
 pub fn restored(
     tx: &Transaction<'_>,
     r: &Row,

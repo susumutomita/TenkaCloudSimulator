@@ -41,7 +41,7 @@ fn state(message: &str) -> Error {
     .into()
 }
 
-fn ids(
+pub(super) fn ids(
     value: Option<&Raw>,
     key: &str,
     prefix: &str,

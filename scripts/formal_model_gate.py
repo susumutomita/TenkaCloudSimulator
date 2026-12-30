@@ -24060,3 +24060,42 @@ for _scope in (
             'rust/crates/simulator/src/ingress/ports/docdb.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# Stack RDS ownership, instance validation and subnet placement
+for _scope in (
+    'CFNConditionAdmission',
+    'CFNCustomResourceStack',
+    'CFNEventHistory',
+    'CFNFinalCleanupACK',
+    'CFNPhysicalResourceACK',
+    'CanonicalVMComposition',
+    'CatalogResourceLifecycle',
+    'EC2VPCOwnership',
+    'RDSStackDatabase',
+    'StackOwnership',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/prepare.rs',
+            'rust/crates/aws-catalog/src/prepare/create.rs',
+            'rust/crates/aws-catalog/src/rds.rs',
+            'rust/crates/aws-catalog/src/rds/events.rs',
+            'rust/crates/aws-catalog/src/rds/events/history.rs',
+            'rust/crates/aws-catalog/src/rds/stack.rs',
+            'rust/crates/aws-catalog/src/rds/stack/placement.rs',
+            'rust/crates/aws-catalog/src/rds/stack/tests.rs',
+            'rust/crates/aws-catalog/src/rds/topology.rs',
+            'rust/crates/aws-catalog/src/store/write.rs',
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/cfn.rs',
+            'rust/crates/aws/src/cfn/compile.rs',
+            'rust/crates/aws/src/cfn/instance.rs',
+            'rust/crates/aws/src/cfn/instance/offline.rs',
+            'rust/crates/aws/src/cfn/instance/tests.rs',
+            'rust/crates/aws/src/cfn/rds.rs',
+            'rust/crates/aws/src/cfn/rds/input.rs',
+            'rust/crates/aws/src/cfn/rds/input/tests.rs',
+            'rust/crates/aws/src/cfn/rds/tests.rs',
+            'rust/crates/aws/src/cfn/store.rs',
+            'rust/crates/simulator/Cargo.toml',
+        })

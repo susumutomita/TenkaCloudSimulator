@@ -12,7 +12,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 mod history;
-pub(super) use history::parameter;
+pub(super) use history::{instance_created, parameter};
 pub use history::{record, restored};
 #[cfg(test)]
 mod tests;

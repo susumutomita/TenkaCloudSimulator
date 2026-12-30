@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+tenka-sim-aws-catalog = {version="0.1.0", path="../aws-catalog", optional=true, default-features=false, features=["service-rds"]}
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth", "float_roundtrip"] }
@@ -39,6 +40,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [features]
+stack-rds = ["dep:tenka-sim-aws-catalog"]
 python = ["dep:tenka-sim-python"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]

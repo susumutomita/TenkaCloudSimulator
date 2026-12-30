@@ -14,9 +14,12 @@ mod elb;
 mod events;
 mod iam;
 mod iam_compile;
+mod instance;
 mod logs;
 mod origin;
 mod pattern;
+#[cfg(feature = "stack-rds")]
+mod rds;
 pub(crate) mod records;
 mod s3;
 pub(crate) mod store;

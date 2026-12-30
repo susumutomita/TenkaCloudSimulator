@@ -30,6 +30,9 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             continue;
         }
         match r.kind.as_str() {
+            super::instance::KIND => super::instance::permissions(policy, record, r, deleting)?,
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => super::rds::permissions(policy, record, r, deleting)?,
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => super::api::permissions(policy, record, r, deleting)?,
             iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
@@ -84,6 +87,9 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        super::instance::KIND => return format!("ec2-instance:{}", stack.region),
+        #[cfg(feature = "stack-rds")]
+        k if super::rds::kind(k) => return format!("rds:{}", stack.region),
         super::origin::KIND => "cloudfront-vpc-origin",
         k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
@@ -114,7 +120,24 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         if r.custom.is_some() {
             continue;
         }
-        events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        let waits = r.kind == super::instance::KIND
+            && r.launch.is_empty()
+            && stack.resources.iter().any(|other| other.custom.is_some());
+        if !waits {
+            events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        }
+        if r.kind == super::instance::KIND {
+            tx.execute("INSERT INTO aws_cfn_ownership(namespace,kind,physical_id,stack_id) VALUES(?,?,?,?)",params![namespace(stack,r),r.kind,r.physical_id,stack.id])?;
+            continue;
+        }
+        #[cfg(feature = "stack-rds")]
+        if super::rds::kind(&r.kind) {
+            super::rds::create(tx, host, stack, r)?;
+            if r.kind != super::rds::INSTANCE {
+                events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            }
+            continue;
+        }
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
@@ -275,7 +298,15 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
     }
     crate::roles::cfn::check(tx, stack, "created")?;
     super::waf::check(tx, stack, false)?;
-    iam::acknowledge(tx, stack, &document)
+    iam::acknowledge(tx, stack, &document)?;
+    for r in stack
+        .resources
+        .iter()
+        .filter(|r| r.kind == super::instance::KIND)
+    {
+        super::instance::placement(tx, stack, r)?;
+    }
+    Ok(())
 }
 
 pub(super) fn delete(
@@ -340,6 +371,13 @@ pub(super) fn remove_native(
     stack: &Record,
     deleting: bool,
 ) -> Result<()> {
+    if stack
+        .resources
+        .iter()
+        .any(|r| r.kind == super::instance::KIND)
+    {
+        return Err(internal());
+    }
     crate::roles::cfn::check(tx, stack, "before-delete")?;
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
     super::api::check(tx, stack)?;
@@ -357,6 +395,8 @@ pub(super) fn remove_native(
         match r.kind.as_str() {
             #[cfg(all(feature = "python", not(target_family = "wasm")))]
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => super::rds::remove(tx, host, stack, r)?,
             super::origin::KIND => super::origin::remove(tx, r)?,
             k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
@@ -413,6 +453,13 @@ pub(super) fn remove_native(
             || r.custom.is_some()
             || r.native_iam.is_some()
         {
+            continue;
+        }
+        #[cfg(feature = "stack-rds")]
+        if super::rds::kind(&r.kind) {
+            if super::rds::remaining(tx, stack, r)? != 0 {
+                return Err(internal());
+            }
             continue;
         }
         if super::elb::kind(&r.kind) {

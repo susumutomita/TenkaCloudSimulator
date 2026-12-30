@@ -7,6 +7,7 @@ pub mod instance;
 mod kms;
 pub mod parameters;
 pub mod snapshots;
+pub mod stack;
 pub mod topology;
 pub mod view;
 use crate::{lookup::Lookup, store::Row};

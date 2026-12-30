@@ -15,17 +15,21 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod create;
+pub(crate) use create::Candidate;
 pub use create::create;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
 fn unavailable(q: &Lookup<'_, '_, '_, '_>) -> Error {
+    unavailable_site(q.call.service, q.call.name)
+}
+fn unavailable_site(service: &crate::Service, name: &str) -> Error {
     Failure::from(Fault {
         kind: "unimplemented".into(),
         message: format!(
             "The simulator does not implement {} {}.",
-            q.call.service.definition().title,
-            q.call.name
+            service.definition().title,
+            name
         ),
     })
     .into()
@@ -46,10 +50,16 @@ pub fn touch_set(
     row: &mut Row,
     parent: Option<&Row>,
 ) -> Result<()> {
-    let spec = q.call.spec;
+    assignments(q.call.spec, q.env, row, parent)
+}
+fn assignments(
+    spec: &Value,
+    env: &mut crate::generate::Environment<'_>,
+    row: &mut Row,
+    parent: Option<&Row>,
+) -> Result<()> {
     if let Some(keys) = spec["Touch"].as_array() {
-        let now = q
-            .env
+        let now = env
             .generated(&Value::String("$now".into()), row, parent)
             .map_err(generation)?
             .ok_or(store::Error::Invalid("missing catalog time"))?;
@@ -59,8 +69,7 @@ pub fn touch_set(
     }
     if let Some(assignments) = spec["Set"].as_object() {
         for (key, value) in assignments {
-            let value = q
-                .env
+            let value = env
                 .generated(value, row, parent)
                 .map_err(generation)?
                 .unwrap_or(Raw::Null);

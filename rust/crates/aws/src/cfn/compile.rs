@@ -109,10 +109,17 @@ fn provision(
             return Err(Error::validation("Resource Properties must be an object."));
         }
         let p = props.object().unwrap_or(&empty);
-        let properties = json(&props);
+        let mut properties = json(&props);
         let mut native_iam = None;
         let mut waf_ref = None;
         let physical = match kind {
+            super::instance::KIND => {
+                super::instance::compile(record, key, &mut properties, &mut values.attrs)?
+            }
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => {
+                super::rds::compile(record, key, k, &properties, &mut values.attrs)?
+            }
             super::ecs::KIND => {
                 let arn = super::ecs::compile(
                     tx,
@@ -231,6 +238,8 @@ fn provision(
         }
     }
     iam_compile::roles(record, declared, capability)?;
+    #[cfg(feature = "stack-rds")]
+    super::rds::check(record)?;
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
     if record.deferred.is_some() {
         super::custom::outputs(
@@ -352,6 +361,21 @@ pub(super) fn create(
         &input.capabilities,
     )?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
+    match record
+        .resources
+        .iter()
+        .filter(|r| r.kind == super::instance::KIND)
+        .count()
+    {
+        0 => {}
+        1 => {
+            return Err(Error(
+                "NotImplemented",
+                "A qualified local instance runtime is not configured.".into(),
+            ));
+        }
+        _ => return Err(super::internal()),
+    }
     crate::roles::cfn::admit(tx, &mut record)?;
     permissions(policy, &record, false)?;
     super::store::insert(tx, host, &mut record)?;

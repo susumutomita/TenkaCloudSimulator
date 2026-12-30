@@ -1590,6 +1590,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "tempfile",
+ "tenka-sim-aws-catalog",
  "tenka-sim-core",
  "tenka-sim-guest",
  "tenka-sim-python",
