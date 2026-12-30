@@ -139,6 +139,18 @@ impl Statement {
 }
 pub struct Trust(Vec<Statement>);
 impl Trust {
+    pub fn allows_service(&self, service: &str) -> bool {
+        let mut allowed = false;
+        for s in &self.0 {
+            if s.condition.is_none() && s.service.iter().any(|name| name == service) {
+                if s.effect == "Deny" {
+                    return false;
+                }
+                allowed = true;
+            }
+        }
+        allowed
+    }
     pub fn malformed() -> Error {
         Error::malformed("Use the bounded Service/AWS-principal trust policy subset.")
     }

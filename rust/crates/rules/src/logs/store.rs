@@ -65,7 +65,7 @@ impl Catalog {
 pub struct Plan {
     pub accepted: Range<usize>,
     pub old: usize,
-    bytes: i64,
+    pub bytes: i64,
 }
 
 impl Plan {

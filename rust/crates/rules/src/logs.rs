@@ -1,5 +1,6 @@
 //! CloudWatch Logs request selection and field rules.
 use alloc::collections::BTreeMap;
+pub mod lambda;
 pub mod query;
 pub mod store;
 pub const LIMIT: usize = 8 << 20;

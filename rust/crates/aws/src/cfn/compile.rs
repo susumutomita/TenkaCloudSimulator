@@ -121,6 +121,23 @@ fn provision(
                     .insert(format!("{key}.Value"), p["Value"].text().into());
                 name
             }
+            #[cfg(all(not(target_family = "wasm"), feature = "python"))]
+            "AWS::Lambda::Function" => {
+                let f = crate::lambda::source::compile(
+                    host,
+                    &record.region,
+                    &record.name,
+                    &record.id,
+                    key,
+                    &properties,
+                )
+                .map_err(|e| Error(e.0, e.1))?;
+                values.attrs.insert(
+                    format!("{key}.Arn"),
+                    crate::lambda::store::arn(&record.region, &f.name),
+                );
+                f.name
+            }
             "AWS::Logs::LogGroup" => {
                 let name = super::logs::compile(record, key, &properties)?;
                 let arn = super::logs::arn(&record.region, &name);

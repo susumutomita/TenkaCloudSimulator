@@ -28,11 +28,21 @@ fn malformed_path(uri: &hyper::Uri) -> bool {
     })
 }
 
-async fn dispatch(
+// A disconnected connection can drop dispatch before the blocking pool
+// starts its work. Cancel a queued request rather than executing it later.
+struct AbortOnDrop(tokio::task::AbortHandle);
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     tls: bool,
     peer: std::net::SocketAddr,
-    sim: Arc<Simulator<NativeHost>>,
-    req: Request<Incoming>,
+    closing: tokio::sync::watch::Receiver<bool>,
+    req: Request<B>,
+    handle: impl FnOnce(Request<Vec<u8>>) -> Response<Vec<u8>> + Send + 'static,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
     if malformed_path(req.uri()) {
         return Ok(Response::builder()
@@ -74,6 +84,28 @@ async fn dispatch(
     // exact error (including method and permission checks before decoding).
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
+    } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
+        6 * (1 << 20) + 1025
+    } else if parts.uri.path().starts_with("/_lambda-url/")
+        && parts
+            .headers
+            .get("x-simulator-service")
+            .is_none_or(|h| h.is_empty())
+    {
+        (256 << 10) + 1
+    } else if tenka_sim_rules::lambda::selected(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::lambda::MAX_BODY + 1
     } else if parts
         .headers
         .get("authorization")
@@ -162,14 +194,32 @@ async fn dispatch(
                 }
             }
         }
-        Ok::<_, hyper::Error>(bytes)
+        Ok::<_, B::Error>(bytes)
     };
     let http11 = parts.version == hyper::Version::HTTP_11;
     let mut full_input = false;
     let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
         Ok(Ok(bytes)) => {
             full_input = bytes.len() == limit;
-            sim.handle(Request::from_parts(parts, bytes))
+            // Lambda waits for a native interpreter and can make synchronous
+            // SDK calls. Keep the HTTP reactor available even with one worker.
+            let request = Request::from_parts(parts, bytes);
+            let job = tokio::task::spawn_blocking(move || {
+                // Once running, a blocking task cannot be aborted. Retain its
+                // shutdown receiver until the handler releases the simulator.
+                let _active = closing;
+                handle(request)
+            });
+            let _abort = AbortOnDrop(job.abort_handle());
+            job.await.unwrap_or_else(|_| {
+                Response::builder()
+                    .status(hyper::StatusCode::INTERNAL_SERVER_ERROR)
+                    .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                    .header(hyper::header::CACHE_CONTROL, "no-store")
+                    .header(hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .body(b"Internal Server Error\n".to_vec())
+                    .expect("constant HTTP error response")
+            })
         }
         other => {
             let mut reply = Response::default();
@@ -353,7 +403,12 @@ pub async fn run(opts: Options) -> Result<()> {
                     let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
-                    let connection=server.serve_connection(TokioIo::new(socket),service_fn(move|req|dispatch(secure,peer,sim.clone(),req))).with_upgrades();
+                    let active = closing.clone();
+                    let service = service_fn(move |req: Request<Incoming>| {
+                        let sim = sim.clone();
+                        dispatch(secure, peer, active.clone(), req, move |request| sim.handle(request))
+                    });
+                    let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
                     tokio::select!{
                         _=&mut connection=>{}
@@ -370,7 +425,13 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .await;
     workers.shutdown().await;
+    // Cancellation must also work when every blocking worker is waiting
+    // for a Lambda slot, including a queued lifecycle sweep.
+    sim.close_lambda();
     let worker_result = lifecycle.await;
+    // Dropping a connection does not interrupt a running synchronous call.
+    // Drain those calls as well before removing SDK files and closing state.
+    close.closed().await;
     if let Some(profile) = profile {
         profile.close()?;
     }
@@ -474,7 +535,82 @@ fn tcp_service_names_and_bounds() {
 
 #[cfg(test)]
 mod tests {
-    use super::malformed_path;
+    use super::{dispatch, malformed_path};
+    use http_body_util::{BodyExt, Full};
+    use hyper::{Request, Response, body::Bytes};
+    use std::{sync::mpsc, time::Duration};
+    use tokio::sync::{oneshot, watch};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn blocking_invoke_allows_another_request_and_drains_after_disconnect() {
+        let peer = "127.0.0.1:4040".parse().unwrap();
+        let (shutdown, active) = watch::channel(false);
+        let (began, started) = oneshot::channel();
+        let (release, wait) = mpsc::channel();
+        let invoke = Request::post("/2015-03-31/functions/example/invocations")
+            .header("x-simulator-service", "lambda")
+            .body(Full::new(Bytes::from_static(b"{}")))
+            .unwrap();
+        let slow = tokio::spawn(dispatch(
+            false,
+            peer,
+            active.clone(),
+            invoke,
+            move |request| {
+                assert_eq!(request.body(), b"{}");
+                began.send(()).unwrap();
+                // The timeout only bounds a regression that blocks the reactor.
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                Response::new(Vec::new())
+            },
+        ));
+        started.await.unwrap();
+
+        let health = Request::get("/_simulator/health")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let reply = dispatch(false, peer, active, health, move |request| {
+            assert_eq!(
+                request.extensions().get::<std::net::SocketAddr>(),
+                Some(&peer)
+            );
+            Response::builder()
+                .header("x-tenkacloud-simulator", "true")
+                .body(b"ready".to_vec())
+                .unwrap()
+        })
+        .await
+        .unwrap();
+        assert_eq!(reply.headers()["x-tenkacloud-simulator"], "true");
+        assert_eq!(
+            reply.into_body().collect().await.unwrap().to_bytes(),
+            "ready"
+        );
+        assert!(!slow.is_finished());
+        shutdown.send_replace(true);
+        slow.abort();
+        assert!(slow.await.unwrap_err().is_cancelled());
+        assert_eq!(shutdown.receiver_count(), 1);
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), shutdown.closed())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn blocking_dispatch_keeps_http11_size_and_transfer_headers() {
+        let peer = "127.0.0.1:4040".parse().unwrap();
+        let (_, active) = watch::channel(false);
+        let req = Request::get("/").body(Full::new(Bytes::new())).unwrap();
+        let reply = dispatch(false, peer, active, req, |_| {
+            Response::builder().status(413).body(vec![0; 2049]).unwrap()
+        })
+        .await
+        .unwrap();
+        assert_eq!(reply.status(), 413);
+        assert_eq!(reply.headers()["connection"], "close");
+        assert_eq!(reply.headers()["transfer-encoding"], "chunked");
+    }
 
     #[test]
     fn path_escapes_are_checked_before_decoding_and_independently_of_query() {

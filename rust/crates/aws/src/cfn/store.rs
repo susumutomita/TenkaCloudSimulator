@@ -10,6 +10,7 @@ use tenka_sim_core::{
     Host,
     policy::{Decision, Snapshot},
 };
+const FUNCTION: &str = "AWS::Lambda::Function";
 const LOG_GROUP: &str = "AWS::Logs::LogGroup";
 const BUCKET: &str = "AWS::S3::Bucket";
 const PARAM: &str = "AWS::SSM::Parameter";
@@ -25,6 +26,26 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
     for r in &record.resources {
         match r.kind.as_str() {
             iam::ROLE | iam::POLICY | iam::PROFILE => iam::permissions(policy, r, deleting)?,
+            #[cfg(all(not(target_family = "wasm"), feature = "python"))]
+            FUNCTION => {
+                let arn = crate::lambda::store::arn(&record.region, &r.physical_id);
+                if deleting {
+                    authorize(policy, "lambda:DeleteFunction", &arn)?;
+                } else {
+                    authorize(
+                        policy,
+                        "iam:PassRole",
+                        r.properties["Role"].as_str().unwrap_or_default(),
+                    )?;
+                    authorize(policy, "lambda:CreateFunction", &arn)?;
+                    if r.properties["Tags"]
+                        .as_array()
+                        .is_some_and(|t| !t.is_empty())
+                    {
+                        authorize(policy, "lambda:TagResource", &arn)?;
+                    }
+                }
+            }
             LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
@@ -48,6 +69,7 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        FUNCTION => return format!("lambda:{}", stack.region),
         LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
         iam::PROFILE => "iam-instance-profile",
@@ -89,6 +111,8 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
                 "SELECT count(*) FROM buckets",
                 tenka_sim_rules::store::MAX_BUCKETS,
             )
+        } else if r.kind == FUNCTION {
+            ("SELECT count(*) FROM aws_lambda_functions", 100)
         } else if r.kind == LOG_GROUP {
             ("SELECT count(*) FROM aws_logs_groups", 100)
         } else if r.kind == iam::ROLE {
@@ -147,6 +171,26 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
                     ],
                 )
                 .map_err(|e| conflict(e, REFUSAL))?;
+            }
+            #[cfg(all(not(target_family = "wasm"), feature = "python"))]
+            FUNCTION => {
+                let mut f = crate::lambda::source::compile(
+                    host,
+                    &stack.region,
+                    &stack.name,
+                    &stack.id,
+                    &r.logical_id,
+                    &r.properties,
+                )
+                .map_err(|_| Error("AlreadyExistsException", REFUSAL.into()))?;
+                f.name = r.physical_id.clone();
+                crate::lambda::store::save(tx, host, &mut f, true, "").map_err(|e| {
+                    if e.0 == "ServiceException" {
+                        internal()
+                    } else {
+                        Error("AlreadyExistsException", REFUSAL.into())
+                    }
+                })?;
             }
             LOG_GROUP => super::logs::create(tx, host, stack, r)?,
             BUCKET => s3::create(tx, host, stack, r).map_err(|e| {
@@ -213,6 +257,13 @@ pub(super) fn delete(
         match r.kind.as_str() {
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
+            #[cfg(all(not(target_family = "wasm"), feature = "python"))]
+            FUNCTION => {
+                tx.execute(
+                    "DELETE FROM aws_lambda_functions WHERE region=? AND name=?",
+                    [&stack.region, &r.physical_id],
+                )?;
+            }
             LOG_GROUP => super::logs::delete(tx, stack, r)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
@@ -246,7 +297,13 @@ pub(super) fn delete(
             super::logs::removed(tx, stack, r)?;
             continue;
         }
-        let remaining: i64 = if r.kind == iam::ROLE {
+        let remaining: i64 = if r.kind == FUNCTION {
+            tx.query_row(
+                "SELECT count(*) FROM aws_lambda_functions WHERE region=? AND name=?",
+                [&stack.region, &r.physical_id],
+                |row| row.get(0),
+            )?
+        } else if r.kind == iam::ROLE {
             tx.query_row(
                 "SELECT count(*) FROM identity_policies WHERE name=?",
                 [&r.physical_id],
@@ -270,4 +327,51 @@ pub(super) fn delete(
         }
     }
     Ok(String::new())
+}
+
+#[cfg(all(test, not(target_family = "wasm"), feature = "python"))]
+#[test]
+fn stack_pass_role_has_no_service_context() {
+    use tenka_sim_core::policy::{Identities, Policy};
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE identity_policies(name TEXT PRIMARY KEY, document TEXT NOT NULL)",
+    )
+    .unwrap();
+    let role = "arn:aws:iam::111111111111:role/example";
+    let stack = Record {
+        region: "us-east-1".into(),
+        resources: vec![Resource {
+            kind: FUNCTION.into(),
+            physical_id: "example".into(),
+            properties: serde_json::json!({"Role":role}),
+            ..Resource::default()
+        }],
+        ..Record::default()
+    };
+    let mut policy = serde_json::json!({"Version":"2012-10-17","Statement":[
+        {"Effect":"Allow","Action":"lambda:CreateFunction","Resource":"*"},
+        {"Effect":"Allow","Action":"iam:PassRole","Resource":role,"Condition":{"StringEquals":{"iam:PassedToService":"lambda.amazonaws.com"}}}
+    ]});
+    for conditional in [true, false] {
+        if !conditional {
+            policy["Statement"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("Condition");
+        }
+        let parsed = Policy::parse(policy.to_string().as_bytes()).unwrap();
+        Identities::new(&mut db).set("builder", &parsed).unwrap();
+        let snapshot = Identities::snapshot_in(&db, "builder").unwrap();
+        let context = std::collections::BTreeMap::from([(
+            "iam:passedtoservice".into(),
+            "lambda.amazonaws.com".into(),
+        )]);
+        assert_eq!(
+            snapshot.decision_known("iam:PassRole", role, &context, &[]),
+            Decision::Allowed
+        );
+        // Go internal/aws/policy_conditions.go documents this CloudFormation exception.
+        assert_eq!(permissions(&snapshot, &stack, false).is_err(), conditional);
+    }
 }
