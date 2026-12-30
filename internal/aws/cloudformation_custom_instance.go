@@ -55,7 +55,10 @@ func (s *StackStore) callStackInstance(ctx context.Context, call stackInstanceCa
 	if call.entry == nil {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		var failure ssmFailure
 		switch err := s.sealStackInstance(ctx, call.record); {
+		case errors.As(err, &failure):
+			return stackRun{instance: instanceLive, reason: failure.message}
 		case errors.Is(err, errInstanceNotRetained):
 			return stackRun{instance: instanceLive, reason: "The simulator was restarted, so it cannot tell whether the instance has stopped."}
 		case err != nil:

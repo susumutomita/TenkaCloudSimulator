@@ -8,13 +8,14 @@ import (
 
 // A retained physical owner may be sealed even when final stack deletion fails.
 // Inventory is retired only in the successful owner-checked deletion transaction;
-// the separate irreversible guest-lease journal is never advanced or rewritten.
+// a VM lease is retired only with the verified launch it belongs to.
 type stackInventoryRetirement struct {
 	region, instance string
 	tablePresent     bool
 	lease            EC2GuestLease
 	leaseRaw         string
 	checkLease       bool
+	vmTables         []string
 }
 
 func stackInventoryTable(ctx context.Context, tx *sql.Tx) (bool, error) {
@@ -103,7 +104,14 @@ func checkStackInventoryRetired(ctx context.Context, tx *sql.Tx, proof stackInve
 			return errInventoryStorage
 		}
 	}
-	if proof.checkLease {
+	if len(proof.vmTables) > 0 {
+		for _, table := range proof.vmTables {
+			var left bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+table+" WHERE region=? AND instance=?)", proof.region, proof.instance).Scan(&left); err != nil || left {
+				return errGuestLease
+			}
+		}
+	} else if proof.checkLease {
 		current, raw, err := guestLeaseRead(ctx, tx, proof.lease.Owner)
 		if err != nil {
 			return err

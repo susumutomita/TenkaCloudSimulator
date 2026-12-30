@@ -1259,7 +1259,16 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 		cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
 		cancelCleanup()
 		if cleanupErr != nil {
-			return cleanupErr
+			var failure ssmFailure
+			if errors.As(cleanupErr, &failure) {
+				return failure
+			}
+			instance := captured[0].instance()
+			reason := "Stop the instance on the original host and retry DeleteStack."
+			if errors.Is(cleanupErr, errInstanceNotRetained) {
+				reason = "The VM launch records are missing or inconsistent. Check the original Simulator database and QEMU process before retrying DeleteStack."
+			}
+			return errors.Join(ssmFailure{"ValidationError", fmt.Sprintf("Cannot confirm that instance %s stopped. The stack was kept. %s", instance.PhysicalID, reason)}, cleanupErr)
 		}
 	}
 	for _, resource := range captured[0].Resources {
@@ -1313,12 +1322,15 @@ func (s *StackStore) deleteRequest(ctx context.Context, region, name, token stri
 		return err
 	}
 	if err = s.removeStack(ctx, tx, records[0]); err != nil {
+		if instance := records[0].instance(); instance != nil && errors.Is(err, errGuestLease) {
+			return errors.Join(ssmFailure{"ValidationError", fmt.Sprintf("Cannot safely remove the VM records for %s. The stack was kept. Check the original Simulator database before retrying DeleteStack.", instance.PhysicalID)}, err)
+		}
 		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	s.instanceAttempts.Delete(records[0].ID)
+	s.forgetStackInstance(records[0].ID)
 	return nil
 }
 
@@ -1395,10 +1407,13 @@ func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) (
 		} else if r.NativeIAM != nil {
 			err = deleteStackIAM(tx, r)
 		} else if r.Type == "AWS::EC2::Instance" {
-			// Actual retained owner cleanup completed outside this transaction.
+			// Physical cleanup completed outside this transaction.
 			// Failed final ownership/SQL checks must preserve its inventory.
 			var proof stackInventoryRetirement
 			proof, err = retireStackInventory(context.Background(), tx, record, r)
+			if err == nil {
+				err = retireStackVM(ctx, tx, record, r, &proof)
+			}
 			if err == nil {
 				inventoryRetirements = append(inventoryRetirements, proof)
 			}
