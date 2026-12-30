@@ -17611,6 +17611,14 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
 
 # Rule and provider routing boundaries.
 for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/state.rs')
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.add('rust/crates/rules/src/keys.rs')
+    if 'rust/crates/hybrid/src/lib.rs' in _scope:
+        _scope.add('rust/crates/rules/src/delegation.rs')
+    if 'rust/crates/simulator/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/startup/standalone.rs')
     if 'cmd/simulator/local_sdk.go' in _scope:
         _scope.update({
             'rust/.cargo/config.toml',
@@ -18137,6 +18145,8 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'rust/crates/cli/src/startup.rs' in _scope:
         _scope.update({
             'rust/crates/rules/src/startup.rs',
+            'rust/crates/rules/src/startup/flags.rs',
+            'rust/crates/rules/src/startup/standalone.rs',
             'rust/crates/rules/src/scope.rs',
             'rust/crates/cli/src/startup/validation.rs',
         })
