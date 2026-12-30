@@ -62,12 +62,16 @@ pub fn handle(context: &Context<'_>, r: &Input) -> Output {
         Ok(Endpoint::Invoke(t)) => serve(context, r, &t, None).unwrap_or_else(control::error),
     }
 }
-fn serve(
-    ctx: &Context<'_>,
-    r: &Input,
-    t: &Target,
-    answer: Option<(Duration, Instant)>,
-) -> Result<Output> {
+/// A local HTTP caller can shorten execution or cancel the request. No
+/// CloudFormation writer or execution-role authority crosses this boundary.
+#[derive(Clone, Copy)]
+pub(crate) struct Caller<'a> {
+    pub answer: Duration,
+    pub deadline: Instant,
+    pub stop: &'a dyn Fn() -> bool,
+}
+
+fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Caller<'_>>) -> Result<Output> {
     let method = r.method().as_str();
     if !rules::http_method(method) || method == "ANY" || !rules::stage_name(&t.stage) {
         return Err(Error(

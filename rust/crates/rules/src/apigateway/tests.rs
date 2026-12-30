@@ -69,8 +69,19 @@ fn dispatch_scope_precedence_and_limits() {
     assert!(!matches("s3", "/_execute-api/", ""));
     // Exercise service selection on a synthetic, unsigned local scope.
     for (service, expected) in [("apigateway", true), ("execute-api", true), ("s3", false)] {
-        let scope = format!("Credential=TCSIM/20260101/us-east-1/{service}/aws4_request");
-        assert_eq!(matches("", "/", &scope), expected);
+        for &region in crate::aws::REGIONS {
+            let components = ["TCSIM", "20260101", region, service, "aws4_request"];
+            let header = format!("Credential={}", components.join("/"));
+            assert_eq!(matches("", "/", &header), expected);
+            let scope = Scope {
+                authorization: &header,
+                ..Default::default()
+            };
+            if expected {
+                assert_eq!(scope.region(service, "").unwrap(), region);
+            }
+            assert!(scope.region("other", region).is_err());
+        }
     }
     let scope = Scope {
         authorization: "Bearer app",

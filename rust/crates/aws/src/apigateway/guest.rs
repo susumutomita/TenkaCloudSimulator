@@ -85,12 +85,13 @@ pub(crate) fn exchange(
     count: &mut usize,
     allowed: bool,
     deadline: Instant,
-) -> Option<Vec<u8>> {
+    stop: &dyn Fn() -> bool,
+) -> Option<Result<Vec<u8>>> {
     let data: Value = serde_json::from_slice(body).ok()?;
     if data["service"] != "http" {
         return None;
     }
-    Some(send(ctx, body, &data, count, allowed, deadline))
+    Some(send(ctx, body, &data, count, allowed, deadline, stop))
 }
 fn send(
     ctx: &Context<'_>,
@@ -99,32 +100,42 @@ fn send(
     count: &mut usize,
     allowed: bool,
     deadline: Instant,
-) -> Vec<u8> {
+    stop: &dyn Fn() -> bool,
+) -> Result<Vec<u8>> {
     let host = data["host"].as_str().unwrap_or_default();
     let fields: Vec<_> = host.split('.').collect();
     let denied =
         || refused("A local function reaches only the https execute-api URLs of this simulator.");
     if !matches!(data["scheme"].as_str(), Some("http" | "https")) {
-        return invalid();
+        return Ok(invalid());
     }
     if data["scheme"] != "https" || data["port"] != 443 {
-        return denied();
+        return Ok(denied());
     }
     let Some(call) = read(body, host) else {
-        return invalid();
+        return Ok(invalid());
     };
     let [api, "execute-api", region, "amazonaws", "com"] = fields.as_slice() else {
-        return denied();
+        return Ok(denied());
     };
     if !allowed || !rules::id(api) || !REGIONS.contains(region) {
-        return denied();
+        return Ok(denied());
     }
-    if !ctx
-        .state
-        .lock()
-        .is_ok_and(|db| store::api(&db, region, api).is_ok())
-    {
-        return refused("This simulator has no such REST API.");
+    if stop() {
+        return Err(internal());
+    }
+    // Only absence is a routing refusal. A failed read must reach the
+    // capability transport as an error, including a damaged API record.
+    let lookup = {
+        let db = ctx.state.lock().map_err(|_| internal())?;
+        store::api(&db, region, api)
+    };
+    match lookup {
+        Ok(_) => (),
+        Err(Error("NotFoundException", _)) => {
+            return Ok(refused("This simulator has no such REST API."));
+        }
+        Err(e) => return Err(e),
     }
     let Call::Send {
         method,
@@ -133,18 +144,20 @@ fn send(
         headers,
     } = call
     else {
-        return br#"{"result":{}}"#.to_vec();
+        return Ok(br#"{"result":{}}"#.to_vec());
     };
     *count += 1;
     if *count > 32 {
-        return refused("One local invocation may send at most 32 HTTP requests.");
+        return Ok(refused(
+            "One local invocation may send at most 32 HTTP requests.",
+        ));
     }
     let Ok(mut r) = Request::builder()
         .method(method.as_str())
         .uri(uri)
         .body(body)
     else {
-        return invalid();
+        return Ok(invalid());
     };
     *r.headers_mut() = headers;
     let decoded = percent_encoding::percent_decode_str(r.uri().path()).decode_utf8_lossy();
@@ -164,14 +177,18 @@ fn send(
         ctx,
         &r,
         &t,
-        Some((Duration::from_secs_f64(timeout), deadline)),
+        Some(Caller {
+            answer: Duration::from_secs_f64(timeout),
+            deadline,
+            stop,
+        }),
     );
     let reply = match result {
         Ok(reply) => reply,
-        Err(e) if e.0 == "Timeout" => return failure("Timeout", &e.1),
+        Err(e) if e.0 == "Timeout" => return Ok(failure("Timeout", &e.1)),
         Err(e) => control::error(e),
     };
-    answer(&method, reply)
+    Ok(answer(&method, reply))
 }
 
 #[cfg(test)]

@@ -20180,3 +20180,28 @@ if 'GatewayMethods' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/lib.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# REST routing, proxy deadline and callback cancellation
+for _scope in (
+    'AWSServiceRouting',
+    'CFNCallbackLifecycle',
+    'CloudWatchLogsLifecycle',
+    'GatewayMethods',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTProxyEventBoundary',
+    'RESTRouteMatching',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/Cargo.toml',
+            'rust/crates/aws/src/apigateway.rs',
+            'rust/crates/aws/src/apigateway/guest.rs',
+            'rust/crates/aws/src/lambda/invoke.rs',
+            'rust/crates/aws/src/lambda/invoke/tests.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/rules/src/apigateway/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/registry.rs',
+        })
