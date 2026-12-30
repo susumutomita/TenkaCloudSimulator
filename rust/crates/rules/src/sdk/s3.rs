@@ -4,6 +4,9 @@ use super::{Service, Signature};
 use crate::{aws::REGIONS, buckets::Failure};
 use alloc::format;
 
+pub mod chunks;
+#[derive(Clone, Copy)]
+pub struct LocalTls;
 mod target;
 pub use target::{Query, Target};
 

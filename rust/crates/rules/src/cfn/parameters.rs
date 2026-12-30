@@ -5,6 +5,7 @@ use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use decimal::parse;
 mod decimal;
 mod pattern;
+pub use pattern::{Pattern, compile as compile_pattern};
 #[cfg(test)]
 mod tests;
 
@@ -65,7 +66,11 @@ fn length(raw: &Value) -> Option<usize> {
     (n <= STRING_BYTES).then_some(n)
 }
 
-pub fn check(definitions: &Object, supplied: &Strings, require_values: bool) -> Result<Strings> {
+pub fn check<P: Pattern>(
+    definitions: &Object,
+    supplied: &Strings,
+    require_values: bool,
+) -> Result<Strings> {
     if definitions.len() > LIMIT || supplied.len() > LIMIT {
         return Err("parameter count exceeds 200".into());
     }
@@ -79,7 +84,7 @@ pub fn check(definitions: &Object, supplied: &Strings, require_values: bool) -> 
         if !valid_name(name) {
             return Err("parameter definition: invalid logical name".into());
         }
-        if let Some(value) = definition(raw, supplied.get(name), require_values)
+        if let Some(value) = definition::<P>(raw, supplied.get(name), require_values)
             .map_err(|why| format!("parameter {name}: {why}"))?
         {
             result.insert(name.clone(), value);
@@ -89,7 +94,7 @@ pub fn check(definitions: &Object, supplied: &Strings, require_values: bool) -> 
 }
 
 type Validation<T> = core::result::Result<T, &'static str>;
-fn definition(
+fn definition<P: Pattern>(
     raw: &Value,
     supplied: Option<&String>,
     required: bool,
@@ -152,7 +157,7 @@ fn definition(
     }
     let pattern = d
         .get("AllowedPattern")
-        .map(|v| pattern::compile(v.text()).ok_or("invalid AllowedPattern"))
+        .map(|v| pattern::compile::<P>(v.text()).ok_or("invalid AllowedPattern"))
         .transpose()?;
     if min_len > max_len {
         return Err("inverted length constraints");

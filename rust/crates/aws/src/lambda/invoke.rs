@@ -24,9 +24,83 @@ pub struct Runtime {
     native: OnceLock<Option<Native>>,
     process: OnceLock<String>,
 }
+impl Runtime {
+    /// Seal lazy initialization too, so a queued request cannot start a fresh interpreter.
+    pub fn close(&self) {
+        if let Some(native) = self.native.get_or_init(|| None) {
+            native.close();
+        }
+    }
+}
 enum Message {
     Began(mpsc::Sender<()>),
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
+}
+
+// Queue admission uses the saved absolute callback deadline. Once the
+// runtime has acknowledged start, only the service duration applies.
+fn expired(
+    start: Option<Duration>,
+    queued_until: i64,
+    limit: Duration,
+    now: i128,
+    elapsed: Duration,
+) -> bool {
+    match start {
+        None => now >= i128::from(queued_until),
+        Some(start) => elapsed.saturating_sub(start) >= limit,
+    }
+}
+#[test]
+fn queued_and_running_callbacks_use_distinct_deadlines() {
+    let limit = Duration::from_secs(3);
+    assert!(!expired(None, 42, limit, 41, limit));
+    assert!(expired(None, 42, limit, 42, Duration::ZERO));
+    assert!(!expired(Some(limit), 42, limit, 43, limit));
+    assert!(expired(Some(limit), 42, limit, 43, limit + limit));
+}
+
+// Check after receiving and before dispatch, even when SDK calls keep
+// the channel busy enough that the idle timeout never expires.
+fn next_message(
+    rx: &mpsc::Receiver<Message>,
+    cancelled: &std::sync::atomic::AtomicBool,
+    stop: impl Fn() -> bool,
+) -> Option<Message> {
+    loop {
+        let message = rx.recv_timeout(Duration::from_millis(100));
+        if matches!(message, Err(mpsc::RecvTimeoutError::Disconnected)) {
+            return None;
+        }
+        if stop() {
+            cancelled.store(true, std::sync::atomic::Ordering::Release);
+            return None;
+        }
+        if let Ok(message) = message {
+            return Some(message);
+        }
+    }
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "SDK messages carry a monotonic deadline"
+)]
+fn cancellation_preempts_a_ready_sdk_call() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (tx, rx) = mpsc::channel();
+    let (reply, answer) = mpsc::channel();
+    let cancelled = AtomicBool::new(false);
+    tx.send(Message::Call(
+        Vec::new(),
+        Instant::now() + Duration::from_secs(30),
+        reply,
+    ))
+    .unwrap();
+    assert!(next_message(&rx, &cancelled, || true).is_none());
+    assert!(cancelled.load(Ordering::Acquire));
+    assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
 
 #[expect(
@@ -94,25 +168,20 @@ fn run(
             .name("lambda-python".into())
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
-        loop {
+        while let Some(message) = next_message(&rx, &cancelled, || {
             if proxy_deadline.is_some_and(|end| Instant::now() >= end) {
-                cancelled.store(true, std::sync::atomic::Ordering::Release);
+                return true;
             }
-            let message = match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(msg) => msg,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(b) = &background {
-                        let req = &b.work.request;
-                        let stopping=(b.stopping)() || began.is_some_and(|(_,start)|ctx.host.elapsed().saturating_sub(start)>=b.work.limit)
-               || ctx.db().is_ok_and(|db|db.query_row("SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",[&req.reference.stack_id,&req.reference.request_id],|r|r.get(0)).unwrap_or(false));
-                        if stopping {
-                            cancelled.store(true, std::sync::atomic::Ordering::Release);
-                        }
-                    }
-                    continue;
-                }
-            };
+            background.as_ref().is_some_and(|b| {
+                let reference = &b.work.request.reference;
+                (b.stopping)()
+                    || expired(began.map(|(_,start)| start), b.work.request.deadline, b.work.limit, ctx.host.unix_nanos(), ctx.host.elapsed())
+                    || ctx.db().is_ok_and(|db| db.query_row(
+                        "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
+                        [&reference.stack_id, &reference.request_id],|r|r.get(0)
+                    ).unwrap_or(false))
+            })
+        }) {
             match message {
                 Message::Began(ack) => {
                     if let Some(b) = &mut background {
@@ -180,6 +249,8 @@ fn run(
                 }
             }
         }
+        // Release any waiting SDK reply before joining a cancelled guest.
+        drop(rx);
         worker
             .join()
             .map_err(|_| Error::internal())?
@@ -341,4 +412,49 @@ impl Context<'_> {
         }
         run(self, runner, f, &dest, event, background, proxy)
     }
+}
+
+#[test]
+fn shutdown_seals_lazy_runtime_and_cancels_an_active_program() {
+    let unused = Runtime::default();
+    unused.close();
+    assert!(matches!(unused.native.get(), Some(None)));
+    let runtime = Runtime::default();
+    let native = runtime
+        .native
+        .get_or_init(|| Some(Native::new().unwrap()))
+        .as_ref()
+        .unwrap();
+    let bundle = tenka_sim_python::package::Program {
+        source: "import time; time.sleep(45)".into(),
+        argv: Some(vec!["-c".into()]),
+    }
+    .invocation()
+    .unwrap();
+    let (sent, started) = mpsc::channel();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "native shutdown while the interpreter holds a worker permit"
+    )]
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| {
+            native.run(Invocation {
+                code: bundle.code,
+                handler: bundle.handler,
+                event: bundle.event,
+                timeout: Duration::from_secs(60),
+                begin: Some(Box::new(move || {
+                    sent.send(()).unwrap();
+                    Ok(())
+                })),
+                ..Default::default()
+            })
+        });
+        started.recv_timeout(Duration::from_secs(10)).unwrap();
+        runtime.close();
+        assert_eq!(
+            running.join().unwrap().unwrap().stopped,
+            Some(Termination::Cancelled)
+        );
+    });
 }

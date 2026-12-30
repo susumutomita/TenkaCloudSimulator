@@ -61,6 +61,23 @@ pub(super) fn sdk_error(r: &Input) -> Reply {
         || target.starts_with(b"AmazonSSM.")
         || target.starts_with(b"TrentService.");
     let message = "The local AWS credentials or signature are invalid or expired.";
+    // Signed Lambda SDK paths deliberately accept only short names and
+    // no query. REST-JSON clients read the error type from a header.
+    let path = percent_encoding::percent_decode_str(r.uri().path()).decode_utf8_lossy();
+    if !json
+        && (path == "/2015-03-31/functions"
+            || path.starts_with("/2015-03-31/functions/")
+            || path.starts_with("/2021-10-31/functions/"))
+    {
+        return Response::builder()
+            .status(403)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-amzn-errortype", "UnrecognizedClientException")
+            .body(
+                format!("{}\n", serde_json::json!({"Type":"User","message":message})).into_bytes(),
+            )
+            .unwrap();
+    }
     let (mime, body) = if json {
         (
             "application/x-amz-json-1.1",
@@ -272,5 +289,30 @@ impl Access {
             return Err(error(403, "Request outside console session scope"));
         }
         Ok(Some(binding))
+    }
+}
+
+#[test]
+fn lambda_rest_refusal_keeps_the_sdk_error_type() {
+    for path in [
+        "/2015-03-31/functions?Marker=next",
+        "/2015-03-31/functions%2Fdemo",
+        "/2015-03-31/functions/demo?Qualifier=%24LATEST",
+        "/2015-03-31/functions/arn%3Aaws%3Alambda%3Aus-east-1%3A000000000000%3Afunction%3Ademo",
+        "/2021-10-31/functions/demo/url",
+    ] {
+        let request = http::Request::get(path).body(Vec::new()).unwrap();
+        let response = sdk_error(&request);
+        assert_eq!(response.status(), 403);
+        assert_eq!(
+            response.headers()["x-amzn-errortype"],
+            "UnrecognizedClientException"
+        );
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.body(),b"{\"Type\":\"User\",\"message\":\"The local AWS credentials or signature are invalid or expired.\"}\n");
+    }
+    for path in ["/2015-03-31/functions-extra", "/2021-10-31/functions"] {
+        let request = http::Request::get(path).body(Vec::new()).unwrap();
+        assert_eq!(sdk_error(&request).headers()["content-type"], "text/xml");
     }
 }

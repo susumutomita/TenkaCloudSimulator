@@ -1,5 +1,21 @@
 use super::*;
 use alloc::vec;
+struct NoPattern;
+impl Pattern for NoPattern {
+    fn escape(_: &str) -> String {
+        unreachable!()
+    }
+    fn compile(_: &str) -> Option<Self> {
+        unreachable!()
+    }
+    fn is_match(&self, _: &str) -> bool {
+        unreachable!()
+    }
+}
+fn check(defs: &Object, supplied: &Strings, required: bool) -> Result<Strings> {
+    super::check::<NoPattern>(defs, supplied, required)
+}
+
 fn s(text: &str) -> Value {
     Value::String(text.into())
 }
@@ -45,53 +61,6 @@ fn exact_decimal_constraints_and_original_spelling() {
         .unwrap_err(),
         "parameter Input: value not in AllowedValues"
     );
-}
-#[test]
-fn constraints_are_byte_based_and_defaults_checked_even_if_overridden() {
-    let defs = one(&[
-        ("Type", s("String")),
-        ("Default", s("界")),
-        ("MaxLength", s("2")),
-    ]);
-    let supplied = Strings::from([("Input".into(), "ok".into())]);
-    assert_eq!(
-        check(&defs, &supplied, true).unwrap_err(),
-        "parameter Input: default violates constraints"
-    );
-    let defs = one(&[
-        ("Type", s("String")),
-        ("AllowedPattern", s("^tc-[a-z0-9]+(-[a-z0-9]+)+$")),
-    ]);
-    assert!(check(&defs, &Strings::new(), false).unwrap().is_empty());
-    assert!(check(&defs, &Strings::new(), true).is_err());
-    assert!(!check(&defs, &supplied, true).unwrap_err().contains("ok"));
-    let supplied = Strings::from([("Input".into(), "tc-work-1".into())]);
-    assert_eq!(check(&defs, &supplied, true).unwrap(), supplied);
-}
-#[test]
-fn anchored_patterns_and_ascii_perl_classes() {
-    assert!(pattern::compile(r"\d{2}").unwrap().is_match("12"));
-    assert!(!pattern::compile(r"\d{2}").unwrap().is_match("１２"));
-    assert!(!pattern::compile(r"abc|xyz").unwrap().is_match("abcd"));
-    assert!(pattern::compile(r"\Qabc").is_none());
-    assert!(pattern::compile(r"\Q(a+b)\E").unwrap().is_match("(a+b)"));
-    assert!(pattern::compile(r"\bABC\b").unwrap().is_match("ABC"));
-    for (pattern, literal) in [
-        (r"\p{Greek}", "Ω"),
-        ("[[]", "["),
-        ("[[:alpha:]]+", "x"),
-        ("x{01}", "x{01}"),
-        ("a+?", "aaa"),
-        ("[a&&b]", "&"),
-    ] {
-        assert!(
-            pattern::compile(pattern).unwrap().is_match(literal),
-            "{pattern}"
-        );
-    }
-    for invalid in ["a++", "[", r"(a)\1", "x{1001}", "(?x)ok"] {
-        assert!(pattern::compile(invalid).is_none());
-    }
 }
 #[test]
 fn ssm_checks_apply_to_unversioned_keys_before_resolution() {

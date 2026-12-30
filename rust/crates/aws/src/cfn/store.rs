@@ -372,3 +372,50 @@ pub(super) fn remove_native(
     }
     Ok(())
 }
+
+#[cfg(all(test, not(target_family = "wasm"), feature = "python"))]
+#[test]
+fn stack_pass_role_has_no_service_context() {
+    use tenka_sim_core::policy::{Identities, Policy};
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE identity_policies(name TEXT PRIMARY KEY, document TEXT NOT NULL)",
+    )
+    .unwrap();
+    let role = "arn:aws:iam::111111111111:role/example";
+    let stack = Record {
+        region: "us-east-1".into(),
+        resources: vec![Resource {
+            kind: FUNCTION.into(),
+            physical_id: "example".into(),
+            properties: serde_json::json!({"Role":role}),
+            ..Resource::default()
+        }],
+        ..Record::default()
+    };
+    let mut policy = serde_json::json!({"Version":"2012-10-17","Statement":[
+        {"Effect":"Allow","Action":"lambda:CreateFunction","Resource":"*"},
+        {"Effect":"Allow","Action":"iam:PassRole","Resource":role,"Condition":{"StringEquals":{"iam:PassedToService":"lambda.amazonaws.com"}}}
+    ]});
+    for conditional in [true, false] {
+        if !conditional {
+            policy["Statement"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("Condition");
+        }
+        let parsed = Policy::parse(policy.to_string().as_bytes()).unwrap();
+        Identities::new(&mut db).set("builder", &parsed).unwrap();
+        let snapshot = Identities::snapshot_in(&db, "builder").unwrap();
+        let context = std::collections::BTreeMap::from([(
+            "iam:passedtoservice".into(),
+            "lambda.amazonaws.com".into(),
+        )]);
+        assert_eq!(
+            snapshot.decision_known("iam:PassRole", role, &context, &[]),
+            Decision::Allowed
+        );
+        // Go internal/aws/policy_conditions.go documents this CloudFormation exception.
+        assert_eq!(permissions(&snapshot, &stack, false).is_err(), conditional);
+    }
+}

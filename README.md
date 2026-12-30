@@ -809,6 +809,16 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
+
+With Python enabled, the native Rust build runs Lambda functions from ZIP files up to 256 KiB. Use synchronous invocation or a buffered function URL. Calls to supported S3 and SSM operations use the saved execution role in the function’s region. CloudFormation can create an `AWS::Lambda::Function`.
+
+The native Rust build with Python also supports API Gateway REST APIs. Deploy the API to a stage to invoke its Lambda proxy. Changes to a route take effect after a new deployment.
+
+The Rust CloudFormation Query API supports `ValidateTemplate`, `CreateStack`, `DescribeStacks`, `DescribeStackEvents`, `GetTemplate` and `DeleteStack`. Send inline JSON or YAML in `TemplateBody`. This build cannot resolve `TemplateURL`. Stacks can own `AWS::S3::Bucket`, `AWS::SSM::Parameter`, `AWS::IAM::Role`, `AWS::IAM::InstanceProfile`, `AWS::IAM::ManagedPolicy` and `AWS::Logs::LogGroup` resources. Acknowledge IAM resources with `CAPABILITY_IAM` or `CAPABILITY_NAMED_IAM`. Explicit IAM names require `CAPABILITY_NAMED_IAM`. A participant token alone cannot read stack descriptions, events or templates. Verified SDK requests still require the corresponding identity policy permissions. The Query parser accepts up to 1 MiB. Requests signed with reserved local SDK credentials pass through a 256 KiB authentication limit first. The native CLI also invokes local Lambda functions for `AWS::CloudFormation::CustomResource` and `Custom::*` create and delete events. It resumes unfinished stacks on restart.
+
+The Rust CloudWatch Logs endpoint accepts AWS JSON 1.1 requests with the `Logs_20140328.` target prefix. You can create, describe and delete log groups and streams, put and get log events, and set or remove group retention policies.
+
 - [Working contract](AGENTS.md), [architecture](docs/design/0001-go-standalone.md),
   [parallel development](docs/contributing/parallel-development.md), [status](docs/development-status.md).
 - [CI and required checks](docs/ci.md), [formal validation](formal/README.md),
