@@ -95,7 +95,7 @@ impl Authority {
         let limit = if sig.service == Service::Lambda {
             tenka_sim_rules::lambda::MAX_BODY
         } else {
-            256 << 10
+            sdk::SIGNED_BODY_LIMIT
         };
         if r.body().len() > limit {
             return None;

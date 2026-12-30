@@ -11,6 +11,7 @@ mod events;
 mod iam;
 mod iam_compile;
 mod logs;
+mod pattern;
 pub(crate) mod records;
 mod s3;
 mod store;
@@ -93,7 +94,7 @@ fn validate(body: &str) -> Result<String> {
         .unwrap_or(&empty);
     let rules = t.get("Rules").and_then(Value::object).unwrap_or(&empty);
     let supplied = Default::default();
-    parameters::check(defs, &supplied, false).map_err(Error::validation)?;
+    parameters::check::<pattern::Regex>(defs, &supplied, false).map_err(Error::validation)?;
     conditions::check_rules(rules, defs, &supplied, false).map_err(Error::validation)?;
     let mut out = String::new();
     if let Some(Value::String(desc)) = t.get("Description") {
@@ -249,6 +250,7 @@ pub fn handle(
     ) {
         return None;
     }
+    let mut response = Response::builder();
     let mut changed = false;
     let (status, body) = match dispatch(db, host, principal, participant, r) {
         Ok((body, mutation)) => {
@@ -256,6 +258,15 @@ pub fn handle(
             (200, body)
         }
         Err(Error(code, message)) => {
+            // Go's http.MaxBytesReader closes the HTTP/1.1 connection only
+            // when this route actually consumes more than the Query limit.
+            if r.version() == http::Version::HTTP_11
+                && r.body().len() > query::LIMIT
+                && code == "ValidationError"
+                && message == query::TOO_LARGE
+            {
+                response = response.header(http::header::CONNECTION, "close");
+            }
             let status = match code {
                 "AccessDenied" => 403,
                 "NotImplemented" => 501,
@@ -271,7 +282,7 @@ pub fn handle(
             )
         }
     };
-    let mut response = Response::builder()
+    let mut response = response
         .status(status)
         .header("content-type", "text/xml")
         .body(body.into_bytes())

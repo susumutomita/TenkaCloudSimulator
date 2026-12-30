@@ -17610,6 +17610,12 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
     })
 
 # Rule and provider routing boundaries.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'cmd/simulator/local_sdk.go' in _scope:
+        _scope.update({
+            'rust/.cargo/config.toml',
+            'rust/crates/cli/src/profile.rs',
+        })
 if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
         'rust/crates/aws/src/buckets.rs',
@@ -17952,11 +17958,6 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/buckets/versioning.rs',
         'rust/crates/rules/src/buckets/versions.rs',
     })
-for _scope in REQUIRED_SOURCE_SCOPES.values():
-    if 'cmd/simulator/local_sdk.go' in _scope:
-        _scope.update({
-            'rust/crates/cli/src/profile.rs',
-        })
 if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
         'rust/crates/aws/src/roles.rs',
@@ -18297,6 +18298,7 @@ if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18313,6 +18315,7 @@ if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18329,6 +18332,7 @@ if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18345,6 +18349,7 @@ if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18361,6 +18366,7 @@ if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18377,6 +18383,7 @@ if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18393,6 +18400,7 @@ if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18409,6 +18417,7 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18425,6 +18434,7 @@ if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/cli/src/server.rs',
         'rust/crates/rules/src/sdk.rs',
         'rust/crates/rules/src/sdk/s3.rs',
+        'rust/crates/rules/src/sdk/s3/chunks.rs',
         'rust/crates/rules/src/sdk/s3/target.rs',
         'rust/crates/simulator/src/access.rs',
     })
@@ -18892,6 +18902,54 @@ if 'StackIngressRevocation' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/cfn/plan.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNConditionAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionAdmission'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNConditionMemoDepth' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionMemoDepth'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNParameterSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNParameterRuleAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterRuleAdmission'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
+
+if 'StackIngressRevocation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackIngressRevocation'].update({'rust/crates/rules/src/aws.rs', 'rust/crates/aws/src/cfn/pattern.rs', 'rust/crates/rules/src/aws/base64.rs'})
 
 # Native IAM generation ownership in CloudFormation transactions.
 if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:

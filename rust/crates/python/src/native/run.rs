@@ -71,6 +71,10 @@ impl Drop for Permit<'_> {
     }
 }
 impl Slots {
+    pub(super) fn foreground(&self, deadline: Instant) -> Result<impl Drop + '_> {
+        self.acquire(&Invocation::default(), Some(deadline))
+    }
+
     fn acquire(&self, input: &Invocation, deadline: Option<Instant>) -> Result<Permit<'_>> {
         let indices: &'static [usize] = if input.nested {
             &[2]
@@ -115,6 +119,12 @@ impl Native {
                 .wait_while(used, |used| *used != [0; 3])
                 .unwrap_or_else(|e| e.into_inner()),
         );
+        // Both launch sites hold a permit until preparation is registered.
+        // Keep concurrent close callers waiting until the join also completes.
+        let mut worker = self.compiler.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(handle) = worker.take() {
+            let _ = handle.join();
+        }
     }
 
     /// Execute an admitted ZIP in its own interpreter. A terminal failure can
@@ -389,7 +399,39 @@ def main(event,context):
         }));
         let run = scope.spawn(move || native.run(call));
         rx.recv_timeout(Duration::from_secs(3))?;
+        let source = "def handler(event, context):\n    while True: pass";
+        let direct =
+            scope.spawn(move || native.invoke(source, &Value::Null, Duration::from_secs(30)));
+        let start = Instant::now();
+        while native.slots.used.lock().unwrap()[0] != 2 {
+            ensure!(
+                start.elapsed() < Duration::from_secs(3),
+                "invoke did not join the foreground pool"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        // Both foreground permits are occupied. Admission uses the caller's
+        // deadline even before a third interpreter can be started.
+        let waiting = native.invoke(source, &Value::Null, Duration::from_millis(50));
+        assert_eq!(
+            waiting.unwrap_err().to_string(),
+            "context deadline exceeded"
+        );
+        let closing = Instant::now();
         native.close();
+        assert_eq!(*native.slots.used.lock().unwrap(), [0; 3]);
+        assert!(closing.elapsed() < Duration::from_secs(5));
+        assert_eq!(
+            direct.join().unwrap().unwrap_err().to_string(),
+            "context canceled"
+        );
+        assert_eq!(
+            native
+                .invoke(source, &Value::Null, Duration::from_secs(1))
+                .unwrap_err()
+                .to_string(),
+            "context canceled"
+        );
         assert_eq!(run.join().unwrap()?.stopped, Some(Termination::Cancelled));
         assert!(native.run(make_call()?).is_err());
         assert_eq!(

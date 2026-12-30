@@ -13,11 +13,10 @@ mod tests;
 /// Called once by the retained backend on process startup. Old channels
 /// cannot survive a restart, including those whose cleanup was interrupted.
 pub fn initialize(db: &mut Connection) -> Result<(), Error> {
-    let sql = "CREATE TABLE IF NOT EXISTS aws_ssm_sessions(
-        id TEXT PRIMARY KEY,region TEXT NOT NULL,stack_id TEXT NOT NULL,
-        instance_id TEXT NOT NULL,owner_tag TEXT NOT NULL,owner_ref TEXT NOT NULL,
-        state TEXT NOT NULL,expires INTEGER NOT NULL);
-        UPDATE aws_ssm_sessions SET state='failed' WHERE state NOT IN ('terminated','failed')";
+    let sql = concat!(
+        include_str!("../../../../generated/schema/source-aws_ssm_sessions.sql"),
+        "UPDATE aws_ssm_sessions SET state='failed' WHERE state NOT IN ('terminated','failed')"
+    );
     db.execute_batch(sql).map_err(|_| Error::Storage)
 }
 

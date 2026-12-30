@@ -263,8 +263,176 @@ def project_before_redrive_policy_and_template_url(spec):
     assert digest(form.pop('TemplateURL', None)) == 'a07ee3c5eb3a2b48e4af05c776ea132dc856de1e26bc9f93a75f069e831cfc36', 'CreateStack TemplateURL reference changed'
 
 
+# Reverse the OpenAPI edits since b8c89141. Each pin covers one complete
+# addition or the exact current and former text. Leave all inherited fields
+# in place for the historical document checks.
+_ROOT = ('paths', '/', 'post', 'requestBody', 'content')
+_FORM = _ROOT + ('application/x-www-form-urlencoded',)
+_ACTIONS = _FORM + ('schema', 'properties', 'Action', 'enum')
+_NATIVE = ('paths', '/_simulator/providers/aws/', 'post', 'requestBody', 'content',
+           'application/x-www-form-urlencoded')
+_LOGS = _ROOT + ('application/x-amz-json-1.1',)
+_BUCKET = ('paths', '/{bucket}')
+_XML = _BUCKET + ('put', 'requestBody', 'content', 'application/xml')
+_FUNCTION = ('paths', '/2015-03-31/functions', 'post', 'requestBody', 'content',
+             'application/json', 'schema', 'properties')
+_SCHEMAS = ('components', 'schemas')
+_POLICY = '/2015-03-31/functions/{FunctionName}/policy'
+_URL_TEXT = (
+    'a function has no arbitrary network or HTTP access. A function URL answers at '
+    '`/_lambda-url/{region}/{url-id}/{path}`.',
+    'arbitrary network/HTTP and Function URLs remain unsupported.',
+)
+_GRANT_TEXT = (
+    'The native API also accepts the grants of a public function URL and of other local services; '
+    'this form does not. No cross-account grants or qualifiers.',
+    'No public/cross-account grants, qualifiers, Function URLs or other service principals.',
+)
+
+# 72ef733d Lambda Function URLs
+# (path, accepted digest, replacement phrase pair, preceding digest)
+_AWS_DESCRIPTIONS = (
+    (('info', 'description'),
+     'c065f544429eb5dfbeb4e3bb0f909f2a212300843ee2e34b5e8cd33c7cb6c3fb', _URL_TEXT,
+     '10963b3fb91d81e395737055842e3fa9e2ca26dc1540262f119a3d04f5a48f72'),
+    (('paths', _POLICY, 'post', 'description'),
+     'dbf020076dd2b2e07ca9020a21d05aa4eaeb5f553857712075766f561bef0a2c', _GRANT_TEXT,
+     '9c5610f0bc1ddb1dd1617474f6cd8345ae473b88c5407a3a8747ff3badbafa5f'),
+    (('paths', _POLICY, 'get', 'description'),
+     'dad4559958bc86dd8c3b7b630cf5636fd19721b2e4f69aed2ceffdaa54d68913', _GRANT_TEXT,
+     '57be85f56e1a6ecb0025438394960f41def14601318b0855a9b0cec4eda20eaf'),
+    (('paths', _POLICY + '/{StatementId}', 'delete', 'description'),
+     'f8ad145081e9ef776f1dc64ff75f224d828c892c72ce86070105ae267ebcc3fe', _GRANT_TEXT,
+     '3b13a9b8b2c4157eccf6132758e911568b84f372ac5431850bb54f767867461f'),
+)
+# 3e706c12 also raised the maximum function timeout from 30 to 60.
+_AWS_TIMEOUT = _FUNCTION + ('Timeout', 'maximum')
+
+_AWS_ADDITIONS = (
+    # ace358d5 IAM permissions boundaries
+    (_ACTIONS + (12,),
+     '0fd9847986f933b63aa7f5306acc7e15a14d30c0e0ca04a486c1a86ba13b5d26'),
+    (_ACTIONS + (13,),
+     'd0babdf66caf0b6de2ab4488b8a40df8c1233c98ef9c3099404286db4971beae'),
+    (_FORM + ('examples', 'PutRolePermissionsBoundary'),
+     '0c2894ec4433ca36a19e8cf9958c8679a060b0312f71e32f7e6ddbc41d913a07'),
+    (_FORM + ('examples', 'DeleteRolePermissionsBoundary'),
+     '53a7628023ab6365aa2de4bcb0edcb16bbbad2b36e0b9bd5efed15170d693973'),
+    (_NATIVE + ('schema', 'oneOf', 0, 'properties', 'PermissionsBoundary'),
+     '69efd41d8b39e53b4aa699b2a767da49366128d59643ec0f2572708b2b0d9734'),
+    (_NATIVE + ('schema', 'oneOf', 8),
+     '9716108d44a3180dcbe0bfb2ea60bf4339ce6a026fb33290a182528335de86a2'),
+    (_NATIVE + ('schema', 'oneOf', 9),
+     '1374276975bdb9f3bee89cdaed1eae2578664a50e6711bcc1a215e30565639b1'),
+    (_NATIVE + ('examples', 'PutRolePermissionsBoundary'),
+     '0c2894ec4433ca36a19e8cf9958c8679a060b0312f71e32f7e6ddbc41d913a07'),
+    (_NATIVE + ('examples', 'DeleteRolePermissionsBoundary'),
+     '53a7628023ab6365aa2de4bcb0edcb16bbbad2b36e0b9bd5efed15170d693973'),
+    # a6367f2e ELBv2 tags
+    (_ACTIONS + (45,),
+     '9178ca11470f5d665856bd60a2afc27ab22a13439a29abe6e6a8649a0805cb5e'),
+    (_ACTIONS + (46,),
+     '92bf8db3bd393755cd97d834ab46cef8a0cfb89f15a1382d673be362202ddce1'),
+    (_ACTIONS + (47,),
+     'b5585f9b59796c78930ea5aa403035406799f166a6ddc1dd2721ec428894d73e'),
+    (_FORM + ('examples', 'DescribeTags'),
+     '420c53460a24890f7173add1688d03eeb692df366bf4cb2539b241d00759658b'),
+    (_FORM + ('examples', 'AddTags'),
+     'cd3eb692d1083210551f4eb4990b92de1456217ce2c1a64a3a29f26638553ed5'),
+    (_FORM + ('examples', 'RemoveTags'),
+     '861d736883d5ff00e73350adb67ae1c0e1eeeb5fa9bf192eedd38ed335de7a29'),
+    # 3e706c12 log retention, S3 lifecycle and Lambda logging
+    (_LOGS + ('schema', 'anyOf', 10),
+     '384d07270c6922606ee683454e2802b8e138fe997d32dca29749c097db349845'),
+    (_LOGS + ('schema', 'anyOf', 11),
+     '0467f5ed45fb1d0c9519015f5ae8f33ca6e971c55fd9e954dc7989abb2f7176a'),
+    (_LOGS + ('examples', 'LogsPutRetentionPolicy'),
+     '627ae6e2df93962d26644dedf8d6f57db237912cc0c7121f108eead727c825f3'),
+    (_LOGS + ('examples', 'LogsDeleteRetentionPolicy'),
+     '7d8d1d404f92ff8c2b0d622bbb674071523d3b5bc0c4492d8cf8410af9010e4d'),
+    (_BUCKET + ('put', 'parameters', 7),
+     'e5421530c041a097f812c94692c52bdd2ccb7609e5a602f6074e5a44067214b5'),
+    (_XML + ('schema', 'oneOf', 5),
+     'bb32b627b4b21b5db958a116b39bc05b1d49d1ab51e37566e7a9d32180d9b9f6'),
+    (_XML + ('examples', 'lifecycle'),
+     'c6b9c491b5462826ceec83c140ec3e3f1688602f0524dfc4d1acc48ef341644e'),
+    (_BUCKET + ('get', 'parameters', 22),
+     '057f151017c4981b257bb7d358b0b855aa2e38061e01320ca3c3480b8a821bd4'),
+    (_BUCKET + ('delete', 'parameters', 4),
+     '9c2a68e3c3907e25c4ea8427f047d256b24441014b31c6ca38548ff276555a1d'),
+    (_FUNCTION + ('LoggingConfig',),
+     '9b11eeeefedf6466dd6ccfd342b2c6753f8825c710a6972124f47abc1dd0660c'),
+    (_SCHEMAS + ('LogsPutRetentionPolicyRequest',),
+     '90461654f1e2bab6878f1c039c05a541e88d633b439cc44dd14f17e51e0d34a3'),
+    (_SCHEMAS + ('LogsDeleteRetentionPolicyRequest',),
+     '6967779fcc9e7800b05b8768db360715a48178b05a932c19d95374ca3032c227'),
+    (_SCHEMAS + ('LogsRejectedLogEventsInfo', 'properties', 'expiredLogEventEndIndex'),
+     '0d3ac1e9e006c0119b57d0512759bd7e261ea0d8cb38951a5183d17cdb4391f0'),
+    (_SCHEMAS + ('S3LifecycleConfiguration',),
+     'b29ee627fc6e6a75d42181ad75c5b4f2f6ab2c6664f2d353ce811b9b330ee9d3'),
+)
+
+
+def _aws_field(spec, path):
+    parent = spec
+    try:
+        for key in path[:-1]:
+            parent = parent[key]
+        return parent, path[-1], parent[path[-1]]
+    except (IndexError, KeyError, TypeError):
+        raise AssertionError(f'AWS reference field missing: {path}') from None
+
+
+def project_before_function_urls(spec):
+    """Check all four layers before changing any field of this private copy."""
+    pending = []
+    for path, accepted, (phrase, prior), preceding in _AWS_DESCRIPTIONS:
+        parent, key, value = _aws_field(spec, path)
+        assert digest(value) == accepted and value.count(phrase) == 1, path
+        restored = value.replace(phrase, prior)
+        assert digest(restored) == preceding, path
+        pending.append((parent, key, restored))
+
+    parent, key, timeout = _aws_field(spec, _AWS_TIMEOUT)
+    assert type(timeout) is int and timeout == 60, _AWS_TIMEOUT
+    pending.append((parent, key, 30))
+
+    # Dict order determines which examples the console offers first.
+    for media, anchor, additions in (
+        (_FORM, 'AttachRolePolicy', ['PutRolePermissionsBoundary', 'DeleteRolePermissionsBoundary']),
+        (_NATIVE, 'AttachRolePolicy', ['PutRolePermissionsBoundary', 'DeleteRolePermissionsBoundary']),
+        (_FORM, 'DeleteListener', ['DescribeTags', 'AddTags', 'RemoveTags']),
+        (_LOGS, 'LogsDeleteLogGroup', ['LogsPutRetentionPolicy', 'LogsDeleteRetentionPolicy']),
+        (_XML, 'defaultStorageClass', ['lifecycle']),
+    ):
+        examples = list(_aws_field(spec, media + ('examples',))[2])
+        assert anchor in examples, anchor
+        start = examples.index(anchor) + 1
+        assert examples[start:start + len(additions)] == additions, additions
+
+    removals = []
+    for path, accepted in _AWS_ADDITIONS:
+        parent, key, value = _aws_field(spec, path)
+        assert digest(value) == accepted, f'AWS reference field changed: {path}'
+        if isinstance(key, int):
+            if isinstance(value, dict):
+                marker, = value.keys() & {'name', 'title', '$ref'}
+                assert sum(isinstance(item, dict) and item.get(marker) == value[marker]
+                           for item in parent) == 1, path
+            else:
+                assert parent.count(value) == 1, path
+        removals.append((parent, key))
+
+    for parent, key, restored in pending:
+        parent[key] = restored
+    # Entries within each array are recorded in ascending order.
+    for parent, key in reversed(removals):
+        del parent[key]
+
+
 def project_server_list(spec):
     spec = project_sakura_server_list_only(spec)
+    project_before_function_urls(spec)
     project_before_redrive_policy_and_template_url(spec)
     project_iam_key_metadata(spec)
     project_before_s3_default_storage_class(spec, digest)
@@ -515,6 +683,51 @@ class SakuraReference(unittest.TestCase):
             with self.subTest(inherited_or_revised=path):
                 rejected(path, change)
 
+    def test_aws_reference_reverses_only_the_four_reviewed_deltas(self):
+        projected = copy.deepcopy(self.spec)
+        project_before_function_urls(projected)
+        # b8c89141, before the Lambda URL, IAM, ELBv2 and log retention changes.
+        self.assertEqual(digest(projected), 'a5283366bcac2c3633d9147e979783a00835524effc4885bd4338bdab11d8ef9')
+
+    def test_aws_reference_rejects_drift_before_rewriting_any_field(self):
+        def reject(path, mutation):
+            candidate = copy.deepcopy(self.spec)
+            parent = candidate
+            for key in path[:-1]:
+                parent = parent[key]
+            key = path[-1]
+            if mutation == 'missing':
+                del parent[key]
+            elif mutation == 'duplicate':
+                parent.append(copy.deepcopy(parent[key]))
+            elif mutation == 'reordered':
+                # Move the example to the front without changing its contents.
+                first = parent.pop(key)
+                rest = parent.copy()
+                parent.clear()
+                parent[key] = first
+                parent.update(rest)
+            elif isinstance(parent[key], dict):
+                parent[key]['unreviewed'] = True
+            else:
+                parent[key] = 'unreviewed'
+            before = json.dumps(candidate)
+            with self.assertRaises(AssertionError):
+                project_before_function_urls(candidate)
+            self.assertEqual(json.dumps(candidate), before)
+
+        paths = [path for path, _ in _AWS_ADDITIONS] + [entry[0] for entry in _AWS_DESCRIPTIONS] + [_AWS_TIMEOUT]
+        self.assertEqual(len(set(paths)), 34)
+        for path in paths:
+            mutations = ['changed', 'missing']
+            if isinstance(path[-1], int):
+                mutations.append('duplicate')
+            if path[-2] == 'examples':
+                mutations.append('reordered')
+            for mutation in mutations:
+                with self.subTest(path=path, mutation=mutation):
+                    reject(path, mutation)
+
     def test_default_storage_projection_rejects_changes_before_rewriting_fields(self):
         def delete_covered_path(doc):
             del doc["paths"]["/{bucket}"]["put"]
@@ -531,6 +744,7 @@ class SakuraReference(unittest.TestCase):
         for change in (delete_covered_path, duplicate_selector, change_example):
             with self.subTest(change=change.__name__):
                 candidate = copy.deepcopy(self.spec)
+                project_before_function_urls(candidate)
                 change(candidate)
                 before = copy.deepcopy(candidate)
                 with self.assertRaisesRegex(AssertionError, "S3 default storage class field"):
@@ -549,6 +763,7 @@ class SakuraReference(unittest.TestCase):
         self.assertEqual(example, {'Action': 'Select', 'Version': '2009-04-15',
             'SelectExpression': 'select itemName() from `example-domain` limit 25', 'ConsistentRead': 'true'})
         preceding = copy.deepcopy(self.spec)
+        project_before_function_urls(preceding)
         project_iam_key_metadata(preceding)
         project_monitoring(preceding)
         project_simpledb_create_domain(preceding)
@@ -578,6 +793,7 @@ class SakuraReference(unittest.TestCase):
                                    'DomainName': 'scalar-practice-domain', 'ItemName': 'scalar-practice-item',
                                    'ConsistentRead': 'true'})
         preceding = copy.deepcopy(self.spec)
+        project_before_function_urls(preceding)
         project_iam_key_metadata(preceding)
         project_monitoring(preceding)
         project_simpledb_create_domain(preceding)
@@ -891,11 +1107,16 @@ class SakuraReference(unittest.TestCase):
             with self.assertRaises(AssertionError):preserved(broken)
 
     def test_builtin_extension_cannot_hide_other_contract_changes(self):
-        form='application/x-www-form-urlencoded'
+        def properties(spec, title):
+            content = spec['paths']['/_simulator/providers/aws/']['post']['requestBody']['content']
+            branches = content['application/x-www-form-urlencoded']['schema']['oneOf']
+            branch, = (item for item in branches if item['title'] == title)
+            return branch['properties']
+
         for change in (
             lambda spec: spec['paths']['/2015-03-31/functions/{FunctionName}/invocations']['post']['responses'].update({'299': {'description': 'invented'}}),
-            lambda spec: spec['paths']['/_simulator/providers/aws/']['post']['requestBody']['content'][form]['schema']['oneOf'][10]['properties']['PolicyArn'].update(pattern='.*'),
-            lambda spec: spec['paths']['/_simulator/providers/aws/']['post']['requestBody']['content'][form]['schema']['oneOf'][11]['properties']['Scope'].update(enum=['Local','AWS','All']),
+            lambda spec: properties(spec, 'GetPolicy')['PolicyArn'].update(pattern='.*'),
+            lambda spec: properties(spec, 'ListPolicies')['Scope'].update(enum=['Local','AWS','All']),
             lambda spec: spec['components']['schemas'].update(UnreviewedBuiltin={'type':'string'}),
             lambda spec: spec['paths']['/']['post']['responses'].update({'299': {'description':'invented'}}),
         ):
