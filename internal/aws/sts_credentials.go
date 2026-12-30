@@ -50,11 +50,17 @@ type STSAuthority struct {
 	mu       sync.Mutex
 	operator string
 	sessions map[string]sdkSession
+	registry map[[32]byte]registryGrant
 	now      func() time.Time
 }
 
 func NewSTSAuthority(operatorToken string) *STSAuthority {
-	return &STSAuthority{operator: operatorToken, sessions: map[string]sdkSession{}, now: time.Now}
+	return NewSTSAuthorityWithClock(operatorToken, time.Now)
+}
+
+// NewSTSAuthorityWithClock uses the same clock for SDK sessions and registry passwords.
+func NewSTSAuthorityWithClock(operatorToken string, now func() time.Time) *STSAuthority {
+	return &STSAuthority{operator: operatorToken, sessions: map[string]sdkSession{}, now: now}
 }
 
 type stsAuthorityContextKey struct{}
