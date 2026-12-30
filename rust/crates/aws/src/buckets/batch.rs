@@ -53,7 +53,14 @@ impl Call<'_> {
         for object in plan.allowed {
             tx.execute_batch("SAVEPOINT s3_delete")
                 .map_err(|_| internal())?;
-            match versions::delete(&tx, host, self.name, &object.key, &object.version) {
+            match versions::delete_request(
+                &tx,
+                host,
+                self.name,
+                &object.key,
+                &object.version,
+                self.request.extensions().get(),
+            ) {
                 Ok(version) => {
                     if !quiet {
                         deleted(&mut result, &object, &version);

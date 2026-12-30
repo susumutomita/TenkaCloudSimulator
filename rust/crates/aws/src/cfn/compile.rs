@@ -27,7 +27,7 @@ fn id(host: &dyn Host, region: &str, name: &str) -> Result<String> {
         &h[20..]
     ))
 }
-fn json(v: &Value) -> Json {
+pub(super) fn json(v: &Value) -> Json {
     match v {
         Value::Null => Json::Null,
         Value::Bool(x) => Json::Bool(*x),
@@ -96,6 +96,11 @@ fn provision(
     for key in &plan.order {
         let entry = plan.resources[key].object().ok_or_else(internal)?;
         let kind = entry["Type"].text();
+        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+        if declarations::custom(kind) {
+            super::custom::admit(record, key, entry, plan.enabled[key], values)?;
+            continue;
+        }
         let props = values.resolve(&entry["Properties"])?;
         if !matches!(props, Value::Null | Value::Object(_)) {
             return Err(Error::validation("Resource Properties must be an object."));
@@ -177,6 +182,20 @@ fn provision(
         }
     }
     iam_compile::roles(record, declared, capability)?;
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    if record.deferred.is_some() {
+        super::custom::outputs(
+            record,
+            &plan,
+            template
+                .get("Outputs")
+                .and_then(Value::object)
+                .unwrap_or(&empty),
+            values,
+        )?;
+        record.status = "CREATE_IN_PROGRESS".into();
+        return Ok(());
+    }
     record.outputs = plan.outputs(
         template
             .get("Outputs")

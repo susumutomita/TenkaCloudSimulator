@@ -75,6 +75,7 @@ fn result<T: Serialize>(value: T) -> Reply {
         .into_bytes()
 }
 struct Gateway<'a> {
+    writer: Option<&'a crate::cfn::custom_s3::Request>,
     db: &'a mut Connection,
     host: &'a dyn Host,
     principal: &'a str,
@@ -89,7 +90,12 @@ impl Gateway<'_> {
             .header("x-simulator-region", self.region)
     }
     fn s3(&mut self, req: http::Result<Request<Vec<u8>>>) -> Result<Native, Reply> {
-        let req = req.map_err(|_| invalid("Invalid local request path."))?;
+        let mut req = req.map_err(|_| invalid("Invalid local request path."))?;
+        if matches!(req.method().as_str(), "PUT" | "DELETE" | "POST")
+            && let Some(writer) = self.writer
+        {
+            req.extensions_mut().insert(writer.clone());
+        }
         let res = crate::buckets::handle(self.db, self.host, self.principal, self.region, &req)
             .ok_or_else(malformed)?;
         Ok(res)
@@ -164,6 +170,7 @@ fn envelope(data: &[u8]) -> Result<(String, String, String, &RawValue), Reply> {
     Ok((service, op, region, parameters.unwrap_or(RawValue::NULL)))
 }
 
+#[cfg(test)]
 pub(crate) fn exchange(
     db: &mut Connection,
     host: &dyn Host,
@@ -171,6 +178,17 @@ pub(crate) fn exchange(
     region: &str,
     body: &[u8],
     key: Option<&[u8; 32]>,
+) -> Reply {
+    scoped_exchange(db, host, role, region, body, key, None)
+}
+pub(crate) fn scoped_exchange(
+    db: &mut Connection,
+    host: &dyn Host,
+    role: &str,
+    region: &str,
+    body: &[u8],
+    key: Option<&[u8; 32]>,
+    writer: Option<&crate::cfn::custom_s3::Request>,
 ) -> Reply {
     let Some(principal) = role
         .strip_prefix(roles::PREFIX)
@@ -194,6 +212,7 @@ pub(crate) fn exchange(
         return invalid("Parameters must be an object.");
     };
     let mut gateway = Gateway {
+        writer,
         db,
         host,
         principal,

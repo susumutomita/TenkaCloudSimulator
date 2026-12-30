@@ -1,5 +1,12 @@
 //! Native CloudFormation Query API.
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub mod callback;
 mod compile;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod custom;
+pub(crate) mod custom_s3;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub mod driver;
 mod events;
 mod iam;
 mod iam_compile;
@@ -25,7 +32,7 @@ use tenka_sim_rules::{
     policy,
 };
 #[derive(Debug)]
-pub(crate) struct Error(pub(crate) &'static str, pub(crate) String);
+pub struct Error(pub(crate) &'static str, pub(crate) String);
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 impl Error {
     pub(crate) fn validation(message: impl Into<String>) -> Self {
@@ -131,13 +138,16 @@ fn internal() -> Error {
         "Simulator stack operation failed.".into(),
     )
 }
+#[derive(Clone, Copy)]
+pub struct StackChanged;
+
 fn dispatch(
     db: &mut Connection,
     host: &dyn Host,
     principal: &str,
     participant: bool,
     r: &Input,
-) -> Result<String> {
+) -> Result<(String, bool)> {
     let header = |name: &str| {
         r.headers()
             .get(name)
@@ -217,8 +227,11 @@ fn dispatch(
         _ => return Err(internal()),
     };
     tx.commit().map_err(|_| internal())?;
-    Ok(format!(
-        r#"<?xml version="1.0"?><{action}Response xmlns="{NS}"><{action}Result>{result}</{action}Result><ResponseMetadata><RequestId>local-simulator</RequestId></ResponseMetadata></{action}Response>"#
+    Ok((
+        format!(
+            r#"<?xml version="1.0"?><{action}Response xmlns="{NS}"><{action}Result>{result}</{action}Result><ResponseMetadata><RequestId>local-simulator</RequestId></ResponseMetadata></{action}Response>"#
+        ),
+        matches!(action, "CreateStack" | "DeleteStack"),
     ))
 }
 
@@ -238,8 +251,12 @@ pub fn handle(
         return None;
     }
     let mut response = Response::builder();
+    let mut changed = false;
     let (status, body) = match dispatch(db, host, principal, participant, r) {
-        Ok(body) => (200, body),
+        Ok((body, mutation)) => {
+            changed = mutation;
+            (200, body)
+        }
         Err(Error(code, message)) => {
             // Go's http.MaxBytesReader closes the HTTP/1.1 connection only
             // when this route actually consumes more than the Query limit.
@@ -265,13 +282,15 @@ pub fn handle(
             )
         }
     };
-    Some(
-        response
-            .status(status)
-            .header("content-type", "text/xml")
-            .body(body.into_bytes())
-            .unwrap(),
-    )
+    let mut response = response
+        .status(status)
+        .header("content-type", "text/xml")
+        .body(body.into_bytes())
+        .unwrap();
+    if changed {
+        response.extensions_mut().insert(StackChanged);
+    }
+    Some(response)
 }
 
 #[cfg(test)]

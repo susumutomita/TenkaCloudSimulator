@@ -13,7 +13,7 @@ pub(crate) mod state;
 #[cfg(test)]
 mod tests;
 mod versioning;
-mod versions;
+pub(crate) mod versions;
 mod xml;
 
 use http::{HeaderMap, HeaderValue, Request, Response};

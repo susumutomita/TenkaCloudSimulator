@@ -187,7 +187,7 @@ mod tests {
             resources: if custom {
                 vec![Resource {
                     kind: "Custom::Fixture".into(),
-                    custom: Some(json!({})),
+                    custom: Some(serde_json::from_value(json!({})).unwrap()),
                     ..Default::default()
                 }]
             } else {

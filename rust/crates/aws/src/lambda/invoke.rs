@@ -1,6 +1,16 @@
 //! A call may read SSM or S3 while it runs. The request thread handles those
 //! operations under the saved role, never holding a database lock while waiting.
 use super::*;
+use crate::cfn::{
+    callback,
+    driver::{Outcome as Completion, Work},
+};
+struct Background<'a> {
+    work: &'a Work,
+    stopping: &'a dyn Fn() -> bool,
+    started: bool,
+}
+
 use crate::logs::lambda::{Destination, Outcome, Run, deliver};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
@@ -23,8 +33,74 @@ impl Runtime {
     }
 }
 enum Message {
-    Began,
+    Began(mpsc::Sender<()>),
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
+}
+
+// Queue admission uses the saved absolute callback deadline. Once the
+// runtime has acknowledged start, only the service duration applies.
+fn expired(
+    start: Option<Duration>,
+    queued_until: i64,
+    limit: Duration,
+    now: i128,
+    elapsed: Duration,
+) -> bool {
+    match start {
+        None => now >= i128::from(queued_until),
+        Some(start) => elapsed.saturating_sub(start) >= limit,
+    }
+}
+#[test]
+fn queued_and_running_callbacks_use_distinct_deadlines() {
+    let limit = Duration::from_secs(3);
+    assert!(!expired(None, 42, limit, 41, limit));
+    assert!(expired(None, 42, limit, 42, Duration::ZERO));
+    assert!(!expired(Some(limit), 42, limit, 43, limit));
+    assert!(expired(Some(limit), 42, limit, 43, limit + limit));
+}
+
+// Check after receiving and before dispatch, even when SDK calls keep
+// the channel busy enough that the idle timeout never expires.
+fn next_message(
+    rx: &mpsc::Receiver<Message>,
+    cancelled: &std::sync::atomic::AtomicBool,
+    stop: impl Fn() -> bool,
+) -> Option<Message> {
+    loop {
+        let message = rx.recv_timeout(Duration::from_millis(100));
+        if matches!(message, Err(mpsc::RecvTimeoutError::Disconnected)) {
+            return None;
+        }
+        if stop() {
+            cancelled.store(true, std::sync::atomic::Ordering::Release);
+            return None;
+        }
+        if let Ok(message) = message {
+            return Some(message);
+        }
+    }
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "SDK messages carry a monotonic deadline"
+)]
+fn cancellation_preempts_a_ready_sdk_call() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (tx, rx) = mpsc::channel();
+    let (reply, answer) = mpsc::channel();
+    let cancelled = AtomicBool::new(false);
+    tx.send(Message::Call(
+        Vec::new(),
+        Instant::now() + Duration::from_secs(30),
+        reply,
+    ))
+    .unwrap();
+    assert!(next_message(&rx, &cancelled, || true).is_none());
+    assert!(cancelled.load(Ordering::Acquire));
+    assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
 
 #[expect(
@@ -37,10 +113,12 @@ fn run(
     f: &Function,
     dest: &Destination,
     event: Vec<u8>,
+    mut background: Option<&mut Background<'_>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
+        background: background.is_some(),
         code: f.code.clone(),
         handler: f.handler.clone(),
         event,
@@ -60,7 +138,9 @@ fn run(
         timeout: Duration::from_secs(f.timeout.try_into().map_err(|_| Error::internal())?),
         modules: bridge::modules(),
         begin: Some(Box::new(move || {
-            start.send(Message::Began)?;
+            let (ack, wait) = mpsc::channel();
+            start.send(Message::Began(ack))?;
+            wait.recv()?;
             Ok(())
         })),
         exchange: Some(Box::new(move |body, deadline| {
@@ -70,25 +150,72 @@ fn run(
         })),
         ..Default::default()
     };
+    let cancelled = input.cancelled.clone();
     let mut began = None;
     let output = std::thread::scope(|scope| -> Result<Execution> {
         let worker = std::thread::Builder::new()
             .name("lambda-python".into())
             .spawn_scoped(scope, move || runner.run(input))
             .map_err(|_| Error::internal())?;
-        for message in rx {
+        while let Some(message) = next_message(&rx, &cancelled, || {
+            background.as_ref().is_some_and(|b| {
+                let reference = &b.work.request.reference;
+                (b.stopping)()
+                    || expired(began.map(|(_,start)| start), b.work.request.deadline, b.work.limit, ctx.host.unix_nanos(), ctx.host.elapsed())
+                    || ctx.db().is_ok_and(|db| db.query_row(
+                        "SELECT state='CANCELLED' FROM aws_cfn_custom_callbacks WHERE stack_id=? AND request_id=?",
+                        [&reference.stack_id, &reference.request_id],|r|r.get(0)
+                    ).unwrap_or(false))
+            })
+        }) {
             match message {
-                Message::Began => began = Some((ctx.host.unix_millis(), ctx.host.elapsed())),
+                Message::Began(ack) => {
+                    if let Some(b) = &mut background {
+                        if (b.stopping)()
+                            || callback::start(
+                                &*ctx.db()?,
+                                ctx.host,
+                                &b.work.request.reference,
+                                b.work.limit,
+                            )
+                            .is_err()
+                        {
+                            continue;
+                        }
+                        b.started = true;
+                    }
+                    began = Some((ctx.host.unix_millis(), ctx.host.elapsed()));
+                    let _ = ack.send(());
+                }
                 Message::Call(body, deadline, reply) => {
                     let mut db = ctx.db()?;
                     if Instant::now() < deadline {
-                        let result =
-                            bridge::exchange(&mut db, ctx.host, &f.role, &f.region, &body, ctx.key);
+                        let custom = if let Some(bg) = &background {
+                            bg.work
+                                .sink
+                                .exchange(&db, ctx.host, &body)
+                                .map_err(|_| Error::internal())?
+                        } else {
+                            None
+                        };
+                        let result = custom.unwrap_or_else(|| {
+                            bridge::scoped_exchange(
+                                &mut db,
+                                ctx.host,
+                                &f.role,
+                                &f.region,
+                                &body,
+                                ctx.key,
+                                background.as_ref().map(|b| &b.work.writer),
+                            )
+                        });
                         let _ = reply.send(result);
                     }
                 }
             }
         }
+        // Release any waiting SDK reply before joining a cancelled guest.
+        drop(rx);
         worker
             .join()
             .map_err(|_| Error::internal())?
@@ -182,6 +309,44 @@ impl Context<'_> {
             .ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
+        self.execute_with(f, event, None)
+    }
+    pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
+        let event = std::mem::take(&mut work.event);
+        let mut b = Background {
+            work: &work,
+            started: false,
+            stopping,
+        };
+        let result = self.execute_with(&work.function, event, Some(&mut b));
+        let reason = match result {
+            _ if !b.started => "The simulator could not start the function.".into(),
+            Ok(e) if e.stopped == Some(Termination::Deadline) => {
+                "The function ended at its time limit without an answer.".into()
+            }
+            Err(_) => "The function stopped without an answer.".into(),
+            Ok(e) if e.stopped.is_some() => "The function stopped without an answer.".into(),
+            Ok(e) if e.function_error => {
+                let payload: Value = serde_json::from_slice(&e.payload).unwrap_or_default();
+                format!(
+                    "The function failed without an answer: {}.",
+                    payload["errorType"].as_str().unwrap_or_default()
+                )
+            }
+            Ok(_) => "The function returned without an answer to its ResponseURL.".into(),
+        };
+        Completion {
+            started: b.started,
+            reason,
+            interrupted: false,
+        }
+    }
+    fn execute_with(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        background: Option<&mut Background<'_>>,
+    ) -> Result<Execution> {
         let runtime = self.runtime;
         let runner = self.runner()?;
         if runtime.process.get().is_none() {
@@ -189,7 +354,7 @@ impl Context<'_> {
                 .process
                 .set(tenka_sim_core::id::random_text(self.host).map_err(|_| Error::internal())?);
         }
-        let dest = Destination::new(
+        let mut dest = Destination::new(
             self.host,
             runtime.process.get().ok_or_else(Error::internal)?,
             &f.region,
@@ -198,7 +363,10 @@ impl Context<'_> {
             &f.log_group,
         )
         .map_err(|_| Error::internal())?;
-        run(self, runner, f, &dest, event)
+        if let Some(b) = &background {
+            dest.request_id = b.work.request.reference.invocation_id.clone();
+        }
+        run(self, runner, f, &dest, event, background)
     }
 }
 

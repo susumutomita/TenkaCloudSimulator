@@ -3,7 +3,7 @@
 use super::{Object, Result, Value};
 use alloc::{format, string::String, vec::Vec};
 
-fn custom(kind: &str) -> bool {
+pub fn custom(kind: &str) -> bool {
     kind == "AWS::CloudFormation::CustomResource"
         || kind.len() <= 60
             && kind.strip_prefix("Custom::").is_some_and(|s| {
