@@ -109,6 +109,9 @@ pub fn run(
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     references::referenced(&tx, call.service, res, &row)?;
+    if row.service == "memorydb" && spec["CheckInUse"].is_string() {
+        crate::memorydb::checks::group_in_use(&tx, &row)?;
+    }
     if spec["CheckInUse"] == "elasticache.DeleteSnapshot.checkInUse" {
         crate::elasticache::lifecycle::snapshot_deletable(
             &crate::elasticache::current(&tx, &row)?,

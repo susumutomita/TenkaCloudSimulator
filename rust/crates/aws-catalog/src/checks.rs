@@ -96,12 +96,16 @@ pub(crate) fn sites() -> &'static BTreeSet<String> {
             .iter()
             .flat_map(|check| check.sites)
             .chain(crate::elasticache::checks::SITES)
+            .chain(crate::memorydb::checks::SITES)
             .map(|s| s.to_string())
             .collect()
     })
 }
 
 pub(crate) fn apply(id: &str, fields: &mut Fields) -> Result<(), Failure> {
+    if id.starts_with("memorydb.") {
+        return crate::memorydb::checks::apply(id, fields);
+    }
     if id.starts_with("elasticache.") {
         return crate::elasticache::checks::apply(id, fields);
     }
@@ -123,6 +127,7 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
         sites().len(),
         CHECKS.iter().map(|c| c.sites.len()).sum::<usize>()
             + crate::elasticache::checks::SITES.len()
+            + crate::memorydb::checks::SITES.len()
     );
     assert!(!crate::table::supported(
         &crate::load("rds").unwrap(),

@@ -14,6 +14,8 @@ use tenka_sim_aws_catalog::{
     },
     store::Row,
 };
+mod iam;
+const MEMORY: &str = "Amazon MemoryDB";
 const TITLE: &str = "Amazon ElastiCache";
 const ACTION: &str = "elasticache:Connect";
 const INACTIVE: &str = "NOAUTH The credentials of the connection are no longer valid.";
@@ -37,15 +39,20 @@ impl From<lifecycle::Endpoint> for Endpoint {
             secure,
         } = endpoint;
         let id = lifecycle::port_id(&row);
+        let (service, action) = if row.service == "memorydb" {
+            (MEMORY, "memorydb:Connect")
+        } else {
+            (TITLE, ACTION)
+        };
         Self {
             mode: format!("{engine} {version} cluster={cluster}"),
             view: ports::Open {
                 id: id.clone(),
-                service: TITLE.into(),
+                service: service.into(),
                 region: row.region.clone(),
                 resource: row.arn.clone(),
                 protocol: "redis".into(),
-                action: ACTION.into(),
+                action: action.into(),
                 number: 0,
                 secure,
             },
@@ -67,8 +74,8 @@ impl Login {
     pub fn name(&self) -> &str {
         &self.user.name
     }
-    pub fn expired(&self) -> bool {
-        false
+    pub fn expired(&self, elapsed: std::time::Duration) -> bool {
+        self.user.iam && elapsed > std::time::Duration::from_secs(login::SESSION_SECS as u64)
     }
 }
 fn failure(end: bool, message: impl Into<String>) -> Refusal {
@@ -85,21 +92,22 @@ fn wrong() -> String {
 }
 impl<H: Host> Simulator<H> {
     pub fn redis_targets(&self, service: &str) -> (String, Option<Vec<Endpoint>>) {
-        if service != "elasticache" {
-            return (service.into(), None);
-        }
+        let title = match service {
+            "elasticache" => TITLE,
+            "memorydb" => MEMORY,
+            _ => return (service.into(), None),
+        };
         let targets = || {
             self.port_access()?;
             let db = self._state.lock().ok()?;
-            Some(
+            let endpoints = if service == "elasticache" {
                 lifecycle::targets(&db)
-                    .ok()?
-                    .into_iter()
-                    .map(Endpoint::from)
-                    .collect(),
-            )
+            } else {
+                tenka_sim_aws_catalog::memorydb::targets(&db)
+            };
+            Some(endpoints.ok()?.into_iter().map(Endpoint::from).collect())
         };
-        (TITLE.into(), targets())
+        (title.into(), targets())
     }
     // Keep the snapshot from the issuing authority, including role session restrictions.
     fn redis_policy(&self, db: &Connection, id: &PortIdentity) -> Option<Snapshot> {
@@ -130,25 +138,38 @@ impl<H: Host> Simulator<H> {
         }
         Ok(())
     }
-    pub fn redis_login(
+    pub fn redis_login<T>(
         &self,
         endpoint: &Endpoint,
         user: &[u8],
         password: &[u8],
+        clock: impl FnOnce() -> T,
         begin: impl FnOnce(),
-    ) -> Result<Login, String> {
-        if endpoint.owner.service != "elasticache" {
-            return Err(wrong());
-        }
-        let identity = if user.starts_with(b"TCSIM") {
-            let id = std::str::from_utf8(user).map_err(|_| wrong())?;
-            self.port_password(id, password)
+    ) -> Result<(Login, T), String> {
+        let admitted = {
+            let db = self._state.lock().map_err(|_| wrong())?;
+            login::lookup(
+                &db,
+                &endpoint.owner,
+                std::str::from_utf8(user).unwrap_or_default(),
+            )
+            .map_err(|_| wrong())?
+        };
+        let identity = if admitted.iam {
+            let name = std::str::from_utf8(user).map_err(|_| wrong())?;
+            iam::authenticate(&endpoint.owner, name, password, |signature| {
+                self.port_signed(signature)
+            })
+        } else if user.starts_with(b"TCSIM") {
+            self.port_password(std::str::from_utf8(user).map_err(|_| wrong())?, password)
         } else {
             self.port_token(password)
         }
         .ok_or_else(wrong)?;
+        // Waiting for the owner lock must not extend the IAM connection.
+        let started = clock();
         let db = self._state.lock().map_err(|_| wrong())?;
-        let user = login::lookup(&db, &endpoint.owner, "default").map_err(|_| wrong())?;
+        let user = admitted;
         let login = Login {
             identity,
             user,
@@ -161,7 +182,7 @@ impl<H: Host> Simulator<H> {
         })
         .map_err(|e| format!("WRONGPASS {e}"))?
         .map_err(|e| format!("WRONGPASS {e}"))?;
-        Ok(login)
+        Ok((login, started))
     }
     #[expect(
         clippy::too_many_arguments,

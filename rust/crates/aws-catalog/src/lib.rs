@@ -32,6 +32,7 @@ pub mod history;
 pub mod list;
 pub mod lookup;
 pub mod members;
+pub mod memorydb;
 pub mod model;
 pub mod mutation;
 pub mod operator;

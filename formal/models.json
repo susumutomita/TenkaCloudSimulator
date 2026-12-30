@@ -8896,7 +8896,18 @@
         "rust/crates/cli/src/ports/redis/stream.rs",
         "rust/crates/cli/src/ports/redis/tests.rs",
         "rust/crates/simulator/src/ingress/ports/redis.rs",
-        "rust/crates/simulator/src/ingress/ports/redis/tests.rs"
+        "rust/crates/simulator/src/ingress/ports/redis/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/change.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/describe.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/checks.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/document.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/validate.rs",
+        "rust/crates/simulator/src/ingress/ports/redis/iam.rs"
       ],
       "mutants": [
         {
@@ -9830,7 +9841,18 @@
         "rust/crates/cli/src/ports/redis/stream.rs",
         "rust/crates/cli/src/ports/redis/tests.rs",
         "rust/crates/simulator/src/ingress/ports/redis.rs",
-        "rust/crates/simulator/src/ingress/ports/redis/tests.rs"
+        "rust/crates/simulator/src/ingress/ports/redis/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/change.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/describe.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/checks.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/document.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/validate.rs",
+        "rust/crates/simulator/src/ingress/ports/redis/iam.rs"
       ],
       "mutants": [
         {
@@ -74155,7 +74177,18 @@
         "rust/crates/cli/src/ports/redis/stream.rs",
         "rust/crates/cli/src/ports/redis/tests.rs",
         "rust/crates/simulator/src/ingress/ports/redis.rs",
-        "rust/crates/simulator/src/ingress/ports/redis/tests.rs"
+        "rust/crates/simulator/src/ingress/ports/redis/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/change.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/describe.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/checks.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/document.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/validate.rs",
+        "rust/crates/simulator/src/ingress/ports/redis/iam.rs"
       ],
       "mutants": [
         {
@@ -80375,7 +80408,23 @@
         "rust/crates/aws-catalog/src/redis/store/tests.rs",
         "rust/crates/aws-catalog/src/redis/store/value.rs",
         "rust/crates/aws-catalog/src/redis/store/watch.rs",
-        "rust/crates/aws-catalog/src/redis/strings.rs"
+        "rust/crates/aws-catalog/src/redis/strings.rs",
+        "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/memorydb.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/change.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/describe.rs",
+        "rust/crates/aws-catalog/src/memorydb/acl/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/checks.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/document.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/tests.rs",
+        "rust/crates/aws-catalog/src/memorydb/cluster/validate.rs",
+        "rust/crates/cli/src/ports/redis.rs",
+        "rust/crates/cli/src/ports/runtime.rs",
+        "rust/crates/simulator/src/ingress/ports/redis.rs",
+        "rust/crates/simulator/src/ingress/ports/redis/iam.rs",
+        "rust/crates/simulator/src/ingress/ports/redis/tests.rs"
       ],
       "mutants": [
         {

@@ -45,25 +45,29 @@ fn discovers_group_default_and_authenticates_before_timing() {
     assert_eq!(endpoint.id, format!("{}#123", endpoint.owner.arn));
     assert_eq!(endpoint.view.id, endpoint.id);
     assert_eq!(endpoint.view.action, ACTION);
-    let result = sim.redis_login(&endpoint, b"default", b"invalid", || panic!());
+    let result = sim.redis_login(&endpoint, b"default", b"invalid", || (), || panic!());
     assert_eq!(result.err().unwrap(), wrong());
     let count = Cell::new(0);
     for name in [b"default".as_slice(), b"TCSIMOPERATOR"] {
-        let login = sim
-            .redis_login(&endpoint, name, OPERATOR.as_bytes(), || {
-                count.set(count.get() + 1)
-            })
+        let (login, _) = sim
+            .redis_login(
+                &endpoint,
+                name,
+                OPERATOR.as_bytes(),
+                || (),
+                || count.set(count.get() + 1),
+            )
             .unwrap();
         assert_eq!(login.name(), "default");
-        assert!(!login.expired());
+        assert!(!login.expired(std::time::Duration::MAX));
     }
     assert_eq!(count.get(), 2);
 }
 #[test]
 fn replaced_owner_ends_command_before_starting_clock() {
     let (sim, endpoint) = fixture();
-    let login = sim
-        .redis_login(&endpoint, b"default", OPERATOR.as_bytes(), || {})
+    let (login, _) = sim
+        .redis_login(&endpoint, b"default", OPERATOR.as_bytes(), || (), || {})
         .unwrap();
     {
         let db = sim._state.lock().unwrap();
@@ -97,8 +101,8 @@ fn replaced_owner_ends_command_before_starting_clock() {
 #[test]
 fn a_latched_limit_rolls_back_writes_and_keeps_the_session() {
     let (sim, endpoint) = fixture();
-    let login = sim
-        .redis_login(&endpoint, b"default", OPERATOR.as_bytes(), || {})
+    let (login, _) = sim
+        .redis_login(&endpoint, b"default", OPERATOR.as_bytes(), || (), || {})
         .unwrap();
     let watches = Watches::default();
     let begun = Cell::new(false);
@@ -142,4 +146,17 @@ fn a_latched_limit_rolls_back_writes_and_keeps_the_session() {
         },
     );
     assert!(matches!(second, Ok(Reply::Integer(1))));
+}
+
+#[test]
+fn iam_session_ends_only_after_twelve_hours() {
+    let (sim, endpoint) = fixture();
+    let (mut login, start) = sim
+        .redis_login(&endpoint, b"default", OPERATOR.as_bytes(), || 42, || {})
+        .unwrap();
+    assert_eq!(start, 42);
+    login.user.iam = true;
+    let end = std::time::Duration::from_secs(12 * 60 * 60);
+    assert!(!login.expired(end));
+    assert!(login.expired(end + std::time::Duration::from_nanos(1)));
 }

@@ -75,7 +75,7 @@ struct Connection {
     engine: Arc<Engine>,
     endpoint: Arc<Endpoint>,
     permit: budget::Client,
-    login: Option<Login>,
+    login: Option<(Login, tokio::time::Instant)>,
 }
 impl Connection {
     // Called only inside spawn_blocking. Queue only the operations that
@@ -89,16 +89,22 @@ impl Connection {
 impl Backend for Connection {
     fn login(&mut self, user: &[u8], password: &[u8]) -> Result<String, String> {
         let mut turn = self.turn().map_err(|e| format!("WRONGPASS {e}"))?;
-        let login = self
-            .engine
-            .redis_login(&self.endpoint, user, password, || turn.begin())?;
+        let (login, started) = self.engine.redis_login(
+            &self.endpoint,
+            user,
+            password,
+            tokio::time::Instant::now,
+            || turn.begin(),
+        )?;
         let name = login.name().to_owned();
-        self.login = Some(login);
+        self.login = Some((login, started));
         self.permit.sign_in();
         Ok(name)
     }
     fn expired(&self) -> bool {
-        self.login.as_ref().is_some_and(Login::expired)
+        self.login
+            .as_ref()
+            .is_some_and(|(login, started)| login.expired(started.elapsed()))
     }
     fn holds(&self, bytes: usize) -> bool {
         self.permit.holds(bytes)
@@ -109,7 +115,7 @@ impl Backend for Connection {
         watches: &Watches,
         run: impl FnOnce(&mut Tx<'_>, &Access) -> Reply,
     ) -> Result<Reply, Refusal> {
-        let login = self.login.as_ref().ok_or_else(|| Refusal {
+        let (login, _) = self.login.as_ref().ok_or_else(|| Refusal {
             end: true,
             message: "NOAUTH Authentication required.".into(),
         })?;

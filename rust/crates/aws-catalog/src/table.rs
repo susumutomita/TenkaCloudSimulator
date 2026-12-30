@@ -47,6 +47,7 @@ pub struct Tables<'a> {
 pub const SERVICES: &[&str] = &[
     "b2bi",
     "elasticache",
+    "memorydb",
     "service-quotas",
     "ecr",
     "codeconnections",
@@ -70,6 +71,7 @@ fn registered() -> &'static BTreeSet<String> {
     static SITES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     SITES.get_or_init(|| {
         let mut sites = crate::checks::sites().clone();
+        sites.extend(crate::memorydb::SITES.iter().map(|s| s.to_string()));
         sites.extend(crate::elasticache::SITES.iter().map(|s| s.to_string()));
         sites.insert(CONNECTION_RECORD.to_owned());
         sites.insert("b2bi.StartTransformerJob.handle".to_owned());
@@ -203,6 +205,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             &mut ()
         },
     };
+    if call.service.definition().model == "memorydb" && call.spec["Handle"].is_string() {
+        return crate::memorydb::handle(q, &mut out);
+    }
     match call.spec["Handle"].as_str() {
         Some("elasticache.CreateSnapshot.handle") => {
             return crate::elasticache::snapshots::create(q, &mut out);

@@ -23822,3 +23822,33 @@ for _scope in (
             'rust/crates/simulator/src/ingress/ports/redis/tests.rs',
             'rust/crates/simulator/src/lib.rs',
         })
+
+# MemoryDB clusters, ACLs, users and local Redis
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'MemoryDBClusterACL',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/checks.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/memorydb.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl/change.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl/describe.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl/tests.rs',
+            'rust/crates/aws-catalog/src/memorydb/checks.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/document.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/tests.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/validate.rs',
+            'rust/crates/aws-catalog/src/remove.rs',
+            'rust/crates/aws-catalog/src/table.rs',
+            'rust/crates/cli/src/ports/redis.rs',
+            'rust/crates/cli/src/ports/runtime.rs',
+            'rust/crates/simulator/src/ingress/ports/redis.rs',
+            'rust/crates/simulator/src/ingress/ports/redis/iam.rs',
+            'rust/crates/simulator/src/ingress/ports/redis/tests.rs',
+        })

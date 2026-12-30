@@ -53,6 +53,7 @@ impl LocalPorts {
                 _=tick.tick()=>{
                     let mut services:Vec<_>=bindings.iter().map(|binding|binding(&engine)).collect();
                     services.push(super::redis::targets(&engine,"elasticache",&watches));
+                    services.push(super::redis::targets(&engine,"memorydb",&watches));
                     self.reconcile(&*engine,services).await;
                 }
             }

@@ -2,9 +2,9 @@
 
 English | [日本語](README.ja.md)
 
-The Rust CLI supports 237 AWS catalog operations across ElastiCache, B2BI, Service Quotas, ECR, CodeConnections, Textract, Proton, EMR Containers, Clean Rooms ML, Chime SDK Voice, Chime SDK Media Pipelines, App Mesh, Amplify, EMR Serverless, Step Functions, MediaPackage v2 and Translate. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
+The Rust CLI supports 259 AWS catalog operations across MemoryDB, ElastiCache, B2BI, Service Quotas, ECR, CodeConnections, Textract, Proton, EMR Containers, Clean Rooms ML, Chime SDK Voice, Chime SDK Media Pipelines, App Mesh, Amplify, EMR Serverless, Step Functions, MediaPackage v2 and Translate. After signing in, check `services.catalog` in `GET /_simulator/v1/capabilities` for operation counts by service. The reference at `GET /_simulator/v1/catalog/aws` also covers services whose ports are in progress.
 
-In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. ElastiCache clusters and replication groups running Redis or Valkey accept Redis clients on the listed ports. Use the simulator token as the password. For TLS, trust the local CA for this connection.
+In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. ElastiCache clusters and replication groups running Redis or Valkey and MemoryDB clusters accept Redis clients on the listed ports. Use the simulator token as the password for ElastiCache and open-access MemoryDB clusters. For a custom MemoryDB ACL, use the IAM user and its signed connect token. For TLS, trust the local CA for this connection.
 
 With Git on the operator’s PATH, `--code-connection demo=https://example.invalid` marks a GitHub connection named `demo` as available on creation or restart. This step does not fetch a repository.
 
