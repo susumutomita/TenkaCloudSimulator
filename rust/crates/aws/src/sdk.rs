@@ -108,6 +108,11 @@ impl Authority {
             field(r, "x-amz-security-token")?,
             host.unix_millis(),
         )?;
+        if sig.service == Service::Kms
+            && (session.is_none() || !sig.key.starts_with("TCSIMASIA") || r.uri().query().is_some())
+        {
+            return None;
+        }
         if !sig.service.matches(
             r.method().as_str(),
             r.uri().path(),
@@ -145,7 +150,9 @@ impl Authority {
         if !sdk::fresh(host.unix_millis(), millis) {
             return None;
         }
-        if sig.service == Service::Waf && !sig.headers.split(';').any(|h| h == "content-type") {
+        if matches!(sig.service, Service::Waf | Service::Kms)
+            && !sig.headers.split(';').any(|h| h == "content-type")
+        {
             return None;
         }
         let block = canonical(r, sig.headers)?;

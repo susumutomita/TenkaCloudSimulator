@@ -13,6 +13,7 @@ pub enum Service {
     Elb,
     Waf,
     Ssm,
+    Kms,
     S3,
 }
 impl Service {
@@ -26,6 +27,7 @@ impl Service {
             Self::Waf => "wafv2",
             Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
+            Self::Kms => "kms",
             Self::S3 => "s3",
         }
     }
@@ -62,6 +64,11 @@ impl Service {
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
+                    && mime == "application/x-amz-json-1.1"
+            }
+            Self::Kms => {
+                path == "/"
+                    && target == "TrentService.DescribeKey"
                     && mime == "application/x-amz-json-1.1"
             }
             Self::Ssm => {
@@ -123,6 +130,7 @@ fn parse_scope(header: &str) -> Option<Signature<'_>> {
         "wafv2" => Service::Waf,
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
+        "kms" => Service::Kms,
         _ => return None,
     };
     if !key.starts_with("TCSIM")

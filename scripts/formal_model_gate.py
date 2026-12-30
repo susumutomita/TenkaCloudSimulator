@@ -23943,3 +23943,40 @@ for _scope in (
             'rust/crates/simulator/src/catalog/tests.rs',
             'rust/crates/simulator/src/ingress.rs',
         })
+
+# Local KMS SDK and signed role sessions
+for _scope in (
+    'AWSServiceRouting',
+    'KMSAliasCatalog',
+    'KMSAliasCrypto',
+    'KMSAliasesViewEpoch',
+    'KMSBootstrapTransaction',
+    'KMSKeyState',
+    'KMSProtocolAdmission',
+    'KMSRoleGrantLifecycle',
+    'KMSScheduledDeletion',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/kms.rs',
+            'rust/crates/aws/src/kms/aliases.rs',
+            'rust/crates/aws/src/kms/aliases/page.rs',
+            'rust/crates/aws/src/kms/aliases/tests.rs',
+            'rust/crates/aws/src/kms/crypto.rs',
+            'rust/crates/aws/src/kms/grants.rs',
+            'rust/crates/aws/src/kms/grants/page.rs',
+            'rust/crates/aws/src/kms/grants/tests.rs',
+            'rust/crates/aws/src/kms/grants/token.rs',
+            'rust/crates/aws/src/kms/input.rs',
+            'rust/crates/aws/src/kms/input/tests.rs',
+            'rust/crates/aws/src/kms/store.rs',
+            'rust/crates/aws/src/kms/store/deletion.rs',
+            'rust/crates/aws/src/kms/store/list.rs',
+            'rust/crates/aws/src/kms/store/tests.rs',
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/aws/src/schema.rs',
+            'rust/crates/aws/src/sdk.rs',
+            'rust/crates/rules/src/sdk.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })

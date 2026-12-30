@@ -18,6 +18,7 @@ pub mod ec2;
 pub mod elb;
 pub mod identity;
 pub mod inventory;
+pub mod kms;
 #[cfg(feature = "python")]
 pub mod lambda;
 pub mod logs;

@@ -662,6 +662,7 @@ impl<H: Host> Simulator<H> {
                         #[cfg(feature = "aws")]
                         {
                             capabilities["services"]["catalog"] = super::catalog::capabilities();
+                            capabilities["services"]["kms"] = tenka_sim_aws::kms::capabilities();
                             capabilities["services"]["autoscaling-plans"] =
                                 tenka_sim_aws::plans::capabilities();
                             capabilities["services"]["dynamodb"] =
@@ -879,6 +880,22 @@ impl<H: Host> Simulator<H> {
                             actor.console_scope.is_some(),
                             &request,
                             &self.sequence,
+                        ));
+                    }
+                    if tenka_sim_aws::kms::matches(&request)
+                        && !tenka_sim_aws::logs::matches(&request)
+                    {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        return Self::service_headers(tenka_sim_aws::kms::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
                         ));
                     }
                     if tenka_sim_aws::plans::matches(&request) {
