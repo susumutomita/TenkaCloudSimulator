@@ -8,6 +8,11 @@ Python を有効にしたネイティブの Rust 版では API Gateway の REST 
 
 Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket`、`AWS::SSM::Parameter`、`AWS::IAM::Role`、`AWS::IAM::InstanceProfile`、`AWS::IAM::ManagedPolicy`、`AWS::Logs::LogGroup` です。IAM リソースには `CAPABILITY_IAM` または `CAPABILITY_NAMED_IAM` が必要です。IAM の名前を指定する場合は `CAPABILITY_NAMED_IAM` を使ってください。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。 ネイティブ CLI は `AWS::CloudFormation::CustomResource` と `Custom::*` の作成・削除時にローカルの Lambda 関数を呼び出し、再起動時に未完了のスタックの処理を再開します。
 
+Python を有効にしたネイティブの Rust 版は、スタックの作成と削除で次の CloudFormation リソースにも対応します。`UpdateStack` は未対応です。
+
+- `AWS::ApiGateway::RestApi` は `EndpointConfiguration.Types` に `["REGIONAL"]` を明示します。経路には `AWS::ApiGateway::Resource` と `AWS::ApiGateway::Method` を使います。メソッドは `AuthorizationType: NONE`、API キー不要、Lambda の `AWS_PROXY` 統合に限り、`IntegrationHttpMethod` は `POST` です。メソッドを作成してから `AWS::ApiGateway::Deployment` を作成し、`AWS::ApiGateway::Stage` でその配備を指定します。
+- `AWS::Lambda::Function` には Python 3.12 のソースを直接記述します。API Gateway からの呼び出しには `AWS::Lambda::Permission` でローカルの `SourceArn` を限定して `lambda:InvokeFunction` を許可します。`AWS::Lambda::Url` は修飾子のないローカル関数を対象とし、`AuthType: NONE` とバッファリングした応答だけに対応します。公開するには URL の呼び出し許可と、URL 経由に限定した関数の呼び出し許可が両方必要です。
+
 Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭に `Logs_20140328.` を指定します。ロググループとストリームの作成・一覧取得・削除、ログイベントの書き込みと取得、ロググループの保持期間の設定と解除ができます。
 
 [ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
