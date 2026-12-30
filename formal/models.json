@@ -777,7 +777,17 @@
         "rust/crates/aws/src/lambda/bridge.rs",
         "rust/crates/aws/src/lambda/invoke.rs",
         "rust/crates/cli/src/server.rs",
-        "rust/crates/rules/src/cfn/custom.rs"
+        "rust/crates/rules/src/cfn/custom.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -1023,7 +1033,31 @@
         "internal/aws/apigateway_store.go",
         "internal/aws/apigateway_resources.go",
         "internal/aws/apigateway_deployments.go",
-        "internal/aws/apigateway_routing.go"
+        "internal/aws/apigateway_routing.go",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/rules/src/apigateway/path.rs",
+        "rust/crates/rules/src/apigateway/tests.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -3798,7 +3832,31 @@
       "model": "formal/RESTRouteMatching.tla",
       "config": "formal/RESTRouteMatching.cfg",
       "source_scope": [
-        "internal/aws/apirouting/path.go"
+        "internal/aws/apirouting/path.go",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/rules/src/apigateway/path.rs",
+        "rust/crates/rules/src/apigateway/tests.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -3897,7 +3955,31 @@
       "model": "formal/RESTProxyEventBoundary.tla",
       "config": "formal/RESTProxyEventBoundary.cfg",
       "source_scope": [
-        "internal/aws/apirouting/event.go"
+        "internal/aws/apirouting/event.go",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/rules/src/apigateway/path.rs",
+        "rust/crates/rules/src/apigateway/tests.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -8725,7 +8807,13 @@
         "rust/crates/aws/src/lambda/url/visit/tests.rs",
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
-        "rust/crates/rules/src/logs/lambda.rs"
+        "rust/crates/rules/src/logs/lambda.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -10005,7 +10093,18 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -19311,7 +19410,13 @@
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/logs/lambda.rs",
         "rust/crates/rules/src/roles/trust.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -22200,7 +22305,14 @@
         "rust/crates/aws/src/cfn/driver.rs",
         "rust/crates/aws/src/cfn/driver/request.rs",
         "rust/crates/aws/src/cfn/driver/settle.rs",
-        "rust/crates/rules/src/cfn.rs"
+        "rust/crates/rules/src/cfn.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -46194,7 +46306,14 @@
         "rust/crates/aws/src/lambda/invoke.rs",
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/cfn/custom.rs",
-        "rust/crates/rules/src/cfn/declarations.rs"
+        "rust/crates/rules/src/cfn/declarations.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -63278,7 +63397,13 @@
         "rust/crates/aws/src/cfn/callback/tests.rs",
         "rust/crates/aws/src/cfn/driver.rs",
         "rust/crates/aws/src/cfn/driver/request.rs",
-        "rust/crates/aws/src/cfn/driver/settle.rs"
+        "rust/crates/aws/src/cfn/driver/settle.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -64254,7 +64379,13 @@
         "rust/crates/aws/src/logs/lambda.rs",
         "rust/crates/rules/src/lambda.rs",
         "rust/crates/rules/src/logs/lambda.rs",
-        "rust/crates/rules/src/roles/trust.rs"
+        "rust/crates/rules/src/roles/trust.rs",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/rules/src/apigateway.rs"
       ],
       "mutants": [
         {
@@ -84039,7 +84170,31 @@
         "internal/aws/provision_api_method.go",
         "internal/aws/provision_api_method_test.go",
         "internal/aws/provision_paths_test.go",
-        "test/e2e/apigateway_methods.py"
+        "test/e2e/apigateway_methods.py",
+        "rust/crates/aws/src/apigateway.rs",
+        "rust/crates/aws/src/apigateway/control.rs",
+        "rust/crates/aws/src/apigateway/control/input.rs",
+        "rust/crates/aws/src/apigateway/control/tests.rs",
+        "rust/crates/aws/src/apigateway/guest.rs",
+        "rust/crates/aws/src/apigateway/routing.rs",
+        "rust/crates/aws/src/apigateway/routing/event.rs",
+        "rust/crates/aws/src/apigateway/routing/response.rs",
+        "rust/crates/aws/src/apigateway/routing/tests.rs",
+        "rust/crates/aws/src/apigateway/store.rs",
+        "rust/crates/aws/src/apigateway/store/deployments.rs",
+        "rust/crates/aws/src/apigateway/store/resources.rs",
+        "rust/crates/aws/src/apigateway/store/tests.rs",
+        "rust/crates/aws/src/cfn/callback.rs",
+        "rust/crates/aws/src/cfn/callback/exchange.rs",
+        "rust/crates/aws/src/cfn/callback/guest.rs",
+        "rust/crates/aws/src/lambda/invoke.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/apigateway.rs",
+        "rust/crates/rules/src/apigateway/path.rs",
+        "rust/crates/rules/src/apigateway/tests.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
