@@ -2,7 +2,8 @@
 use super::*;
 use crate::{
     Exchange,
-    exchange::{self, Channel, MAX_OUTPUT, RESULT},
+    exchange::{Channel, MAX_OUTPUT},
+    execution::{Execution, capture},
     package::validate_code,
 };
 use serde_json::value::RawValue;
@@ -29,29 +30,6 @@ pub struct Invocation {
     pub begin: Option<Box<dyn FnOnce() -> Result<()> + Send>>,
     pub exchange: Option<Exchange>,
     pub cancelled: Arc<AtomicBool>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Termination {
-    Deadline,
-    Answer,
-    Cancelled,
-    Protocol,
-    Overflow,
-    Exit(i32),
-    Trap(String),
-    MissingResult,
-    InvalidResult,
-}
-
-#[derive(Debug, Default)]
-pub struct Execution {
-    pub payload: Vec<u8>,
-    pub function_error: bool,
-    pub logs: Vec<u8>,
-    pub log_end: Vec<u8>,
-    pub log_tail: Vec<u8>,
-    pub stopped: Option<Termination>,
 }
 
 #[derive(Default)]
@@ -221,76 +199,13 @@ impl Native {
         let result = self.runtime.start(host);
         self.prepare_library();
         let (machine, call) = result?;
-        Ok(capture(machine, call))
+        Ok(capture(machine.host, machine.exit, call, None))
     }
-}
-
-fn capture(machine: Machine, call: Result<()>) -> Execution {
-    let mut h = machine.host;
-    let pending = h.exchange.as_ref().map_or(&[][..], |c| &c.pending);
-    let mut answer = Execution {
-        log_tail: exchange::tail(&h.stdout, pending, &h.stderr),
-        ..Execution::default()
-    };
-    let mut end = h.stdout.len();
-    answer.stopped = if h.stopped() {
-        Some(Termination::Cancelled)
-    } else if Instant::now() >= h.deadline {
-        Some(if h.answer_timed_out {
-            Termination::Answer
-        } else {
-            Termination::Deadline
-        })
-    } else if h
-        .exchange
-        .as_ref()
-        .is_some_and(|c| !c.finish(&mut h.stdout))
-    {
-        return Execution {
-            stopped: Some(Termination::Protocol),
-            ..answer
-        };
-    } else {
-        end = h.stdout.len();
-        if h.overflow {
-            Some(Termination::Overflow)
-        } else if let Some(status) = machine.exit.filter(|code| *code != 0) {
-            Some(Termination::Exit(status))
-        } else if let Err(e) = call
-            && machine.exit.is_none()
-        {
-            Some(Termination::Trap(e.to_string()))
-        } else if let Some(i) = h.stdout.windows(RESULT.len()).rposition(|w| w == RESULT) {
-            #[derive(serde::Deserialize)]
-            struct Frame<'a> {
-                #[serde(borrow)]
-                payload: &'a RawValue,
-                #[serde(default)]
-                error: bool,
-            }
-            let Ok(frame) = serde_json::from_slice::<Frame<'_>>(&h.stdout[i + RESULT.len()..])
-            else {
-                return Execution {
-                    stopped: Some(Termination::InvalidResult),
-                    ..answer
-                };
-            };
-            answer.payload = frame.payload.get().as_bytes().to_vec();
-            answer.function_error = frame.error;
-            end = i;
-            None
-        } else {
-            Some(Termination::MissingResult)
-        }
-    };
-    let text = [&h.stdout[..end], &h.stderr[..]].concat();
-    answer.logs = text[..text.len().min(65536)].to_vec();
-    answer.log_end = text[text.len().saturating_sub(65536)..].to_vec();
-    answer
 }
 
 #[cfg(test)]
 pub(super) fn verify_bridge(native: &Native) -> Result<()> {
+    use crate::Termination;
     use std::io::{Cursor, Write};
     let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
     zip.start_file("entry.py", zip::write::SimpleFileOptions::default())?;

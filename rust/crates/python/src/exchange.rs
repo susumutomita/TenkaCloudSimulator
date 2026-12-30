@@ -1,18 +1,23 @@
 //! A single bounded reply channel per invocation. The embedding service
 //! chooses the handler and authority before any guest code runs.
-use std::time::Instant;
+use crate::wasi::Instant;
 
+#[cfg(not(target_family = "wasm"))]
 pub type Exchange = Box<dyn FnMut(&[u8], Instant) -> anyhow::Result<Vec<u8>> + Send>;
 const CALL: &[u8] = b"\x1eTCSIM_CALL ";
 pub(crate) const RESULT: &[u8] = b"\x1eTCSIM_RESULT ";
 pub(crate) const MAX_OUTPUT: usize = 256 << 10;
 const MESSAGE: usize = 64 << 10;
 const TOTAL: usize = 1 << 20;
+#[cfg(not(target_family = "wasm"))]
 const FAILURE: &[u8] =
     br#"{"error":{"code":"CapabilityFailure","message":"Local capability request failed."}}"#;
 
 pub(crate) struct Channel {
+    #[cfg(not(target_family = "wasm"))]
     call: Exchange,
+    #[cfg(target_family = "wasm")]
+    pub request: Option<Vec<u8>>,
     pub pending: Vec<u8>,
     pub reply: Option<Vec<u8>>,
     calls: usize,
@@ -20,9 +25,12 @@ pub(crate) struct Channel {
     pub failed: bool,
 }
 impl Channel {
-    pub fn new(call: Exchange) -> Self {
+    pub fn new(#[cfg(not(target_family = "wasm"))] call: Exchange) -> Self {
         Self {
+            #[cfg(not(target_family = "wasm"))]
             call,
+            #[cfg(target_family = "wasm")]
+            request: None,
             pending: vec![],
             reply: None,
             calls: 0,
@@ -38,6 +46,29 @@ impl Channel {
         {
             return Err(());
         }
+        Ok(())
+    }
+    pub(crate) fn respond(&mut self, mut response: Vec<u8>) -> Result<(), ()> {
+        self.accept(&response)?;
+        if self.reply.is_some() {
+            return Err(());
+        }
+        compact(&mut response);
+        response.push(b'\n');
+        self.reply = Some(response);
+        Ok(())
+    }
+    #[cfg(not(target_family = "wasm"))]
+    fn dispatch(&mut self, request: &[u8], deadline: Instant) -> Result<(), ()> {
+        let response = (self.call)(request, deadline).unwrap_or_else(|_| FAILURE.to_vec());
+        self.respond(response)
+    }
+    #[cfg(target_family = "wasm")]
+    fn dispatch(&mut self, request: &[u8], _: Instant) -> Result<(), ()> {
+        if self.request.is_some() || self.reply.is_some() {
+            return Err(());
+        }
+        self.request = Some(request.to_vec());
         Ok(())
     }
     fn push(&mut self, data: &[u8], stdout: &mut Vec<u8>, deadline: Instant) -> Result<(), ()> {
@@ -64,15 +95,7 @@ impl Channel {
                 }
                 let request = &body[..body.len() - 1];
                 self.accept(request)?;
-                let mut response =
-                    (self.call)(request, deadline).unwrap_or_else(|_| FAILURE.to_vec());
-                self.accept(&response)?;
-                if self.reply.is_some() {
-                    return Err(());
-                }
-                compact(&mut response);
-                response.push(b'\n');
-                self.reply = Some(response);
+                self.dispatch(request, deadline)?;
             } else {
                 append(stdout, &line)?;
             }
@@ -130,7 +153,7 @@ pub(crate) fn tail(out: &[u8], pending: &[u8], errors: &[u8]) -> Vec<u8> {
     }
     logs.split_off(logs.len().saturating_sub(4096))
 }
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
     #[test]

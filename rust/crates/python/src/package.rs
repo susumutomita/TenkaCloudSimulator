@@ -53,24 +53,9 @@ impl Package {
     }
 }
 
-pub fn package_metadata(name: &str) -> bool {
-    let mut parts = name.rsplit('/');
-    parts.next() == Some("requirements.txt") || parts.any(|part| part.ends_with(".dist-info"))
-}
-
+pub use crate::tree::package_metadata;
 fn module(handler: &str) -> Result<String> {
-    let (module, _) = handler.rsplit_once('.').ok_or_else(|| anyhow!(BAD_INPUT))?;
-    for part in handler.split('.') {
-        let mut bytes = part.bytes();
-        ensure!(
-            bytes
-                .next()
-                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-                && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_'),
-            BAD_INPUT
-        );
-    }
-    Ok(format!("{}.py", module.replace('.', "/")))
+    crate::tree::handler_path(handler).ok_or_else(|| anyhow!(BAD_INPUT))
 }
 
 fn archive(code: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>> {
