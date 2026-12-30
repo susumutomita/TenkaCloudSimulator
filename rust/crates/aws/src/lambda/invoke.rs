@@ -14,6 +14,14 @@ pub struct Runtime {
     native: OnceLock<Option<Native>>,
     process: OnceLock<String>,
 }
+impl Runtime {
+    /// Seal lazy initialization too, so a queued request cannot start a fresh interpreter.
+    pub fn close(&self) {
+        if let Some(native) = self.native.get_or_init(|| None) {
+            native.close();
+        }
+    }
+}
 enum Message {
     Began,
     Call(Vec<u8>, Instant, mpsc::Sender<Vec<u8>>),
@@ -192,4 +200,49 @@ impl Context<'_> {
         .map_err(|_| Error::internal())?;
         run(self, runner, f, &dest, event)
     }
+}
+
+#[test]
+fn shutdown_seals_lazy_runtime_and_cancels_an_active_program() {
+    let unused = Runtime::default();
+    unused.close();
+    assert!(matches!(unused.native.get(), Some(None)));
+    let runtime = Runtime::default();
+    let native = runtime
+        .native
+        .get_or_init(|| Some(Native::new().unwrap()))
+        .as_ref()
+        .unwrap();
+    let bundle = tenka_sim_python::package::Program {
+        source: "import time; time.sleep(45)".into(),
+        argv: Some(vec!["-c".into()]),
+    }
+    .invocation()
+    .unwrap();
+    let (sent, started) = mpsc::channel();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "native shutdown while the interpreter holds a worker permit"
+    )]
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| {
+            native.run(Invocation {
+                code: bundle.code,
+                handler: bundle.handler,
+                event: bundle.event,
+                timeout: Duration::from_secs(60),
+                begin: Some(Box::new(move || {
+                    sent.send(()).unwrap();
+                    Ok(())
+                })),
+                ..Default::default()
+            })
+        });
+        started.recv_timeout(Duration::from_secs(10)).unwrap();
+        runtime.close();
+        assert_eq!(
+            running.join().unwrap().unwrap().stopped,
+            Some(Termination::Cancelled)
+        );
+    });
 }

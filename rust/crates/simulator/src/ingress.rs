@@ -241,6 +241,10 @@ impl<H: Host> Simulator<H> {
         }
     }
 
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    pub fn close_lambda(&self) {
+        self.lambda.close();
+    }
     pub fn handle(&self, request: Request<Vec<u8>>) -> Reply {
         let auth_header = self.access.is_some()
             && matches!(
