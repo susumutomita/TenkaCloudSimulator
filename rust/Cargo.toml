@@ -73,16 +73,11 @@ opt-level = 1
 [profile.release.package.libsqlite3-sys]
 opt-level = 1
 
-# API Gateway includes lazy CPython compilation in its 29-second budget.
-# Optimize the JIT itself without changing guest optimization or deadlines.
+# Keep CPython cold startup within the API Gateway deadline. Optimize only
+# the JIT code generator and register allocator at the workspace level.
+# Guest optimization and request deadlines are unchanged.
 [profile.release.package.cranelift-codegen]
-opt-level = 2
+opt-level = 1
 
 [profile.release.package.regalloc2]
-opt-level = 2
-
-[profile.release.package.wasmtime-internal-cranelift]
-opt-level = 2
-
-[profile.release.package.wasmparser]
-opt-level = 2
+opt-level = 1
