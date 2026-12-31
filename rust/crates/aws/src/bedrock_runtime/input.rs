@@ -282,10 +282,10 @@ pub(super) fn chat(fields: Fields<'_>, local: &str, converse: bool) -> Result<Ve
     let mut bytes = serde_json::to_vec(
         &json!({"model":local,"messages":messages,"stream":false,"options":options}),
     )
-    .map_err(|_| Error::Backend)?;
+    .map_err(|_| Error::Backend(0, super::Reason::Encoding))?;
     bytes.push(b'\n');
     if bytes.len() > 2 << 20 {
-        return Err(Error::TooLarge);
+        return Err(Error::TranslatedTooLarge);
     }
     Ok(bytes)
 }

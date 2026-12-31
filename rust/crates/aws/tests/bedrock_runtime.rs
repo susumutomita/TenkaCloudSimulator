@@ -1,7 +1,7 @@
 // The integration owner will register the module in aws/src/lib.rs.
 #[path = "../src/bedrock_runtime/mod.rs"]
 mod bedrock_runtime;
-use bedrock_runtime::{Error, Operation, prepare_after_admission};
+use bedrock_runtime::{Error, Operation, Reason, Stream, prepare_after_admission};
 use serde_json::{Value, json};
 use tenka_sim_rules::startup::Bedrock;
 
@@ -70,7 +70,10 @@ fn only_an_opted_in_operator_mapping_can_prepare_a_call() {
     config.url = Some("http://example.invalid:11434");
     assert_eq!(prepare(&config), Some(Error::Configuration));
     let other = ["anthropic.other=small:1b".into()];
-    assert_eq!(prepare(&settings(&other, &[])), Some(Error::MissingModel));
+    assert_eq!(
+        prepare(&settings(&other, &[])),
+        Some(Error::MissingModel("anthropic.demo".into()))
+    );
     let cloud = ["anthropic.demo=small:cloud".into()];
     assert_eq!(prepare(&settings(&cloud, &[])), Some(Error::Configuration));
     let apple = ["anthropic.demo=system".into()];
@@ -111,19 +114,38 @@ fn incomplete_or_unsupported_model_output_never_becomes_a_message() {
     };
     assert_eq!(finish(404, b""), Err(Error::LocalModelMissing));
     assert_eq!(finish(503, b""), Err(Error::Busy));
-    assert_eq!(finish(200, b"{}"), Err(Error::Backend));
+    assert_eq!(
+        finish(200, b"{}"),
+        Err(Error::Backend(200, Reason::Incomplete))
+    );
     let mut reply =
         json!({"done":true,"done_reason":"stop","message":{"role":"assistant","content":"Sample"}});
     for (path, val, expected) in [
         (
             "remote_host",
             json!("example.invalid"),
-            Error::Unrepresentable,
+            Error::Backend(200, Reason::Remote),
         ),
-        ("remote_model", json!("external"), Error::Unrepresentable),
-        ("done", json!(false), Error::Backend),
-        ("done_reason", json!("unknown"), Error::Backend),
-        ("error", json!("reported failure"), Error::Backend),
+        (
+            "remote_model",
+            json!("external"),
+            Error::Backend(200, Reason::Remote),
+        ),
+        (
+            "done",
+            json!(false),
+            Error::Backend(200, Reason::Incomplete),
+        ),
+        (
+            "done_reason",
+            json!("unknown"),
+            Error::Backend(200, Reason::Completion),
+        ),
+        (
+            "error",
+            json!("reported failure"),
+            Error::Backend(200, Reason::Reported),
+        ),
     ] {
         let mut changed = reply.clone();
         changed[path] = val;
@@ -135,6 +157,169 @@ fn incomplete_or_unsupported_model_output_never_becomes_a_message() {
     reply["message"]["tool_calls"] = json!([{}]);
     assert_eq!(
         finish(200, &serde_json::to_vec(&reply).unwrap()),
-        Err(Error::Unrepresentable)
+        Err(Error::Backend(200, Reason::NonText))
     );
+}
+
+#[test]
+fn local_failures_match_both_go_error_envelopes() {
+    // Go f3f4e8cb, Ollama response decoder and the two error writers.
+    // No live backend or generated request ID is needed for this comparison.
+    let models = ["anthropic.demo=small".into()];
+    let claude = ["claude-demo=small".into()];
+    let config = settings(&models, &claude);
+    let bedrock = br#"{"messages":[{"role":"user","content":[{"text":"Hello"}]}]}"#;
+    let messages=br#"{"model":"claude-demo","max_tokens":64,"messages":[{"role":"user","content":"Hello"}]}"#;
+    let cases = include_str!("bedrock_runtime/errors.jsonl");
+    assert_eq!(cases.lines().count(), 11);
+    for line in cases.lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        for (key, op, body, header) in [
+            (
+                "bedrock",
+                Operation::Converse("anthropic.demo"),
+                bedrock.as_slice(),
+                "x-amzn-errortype",
+            ),
+            (
+                "claude",
+                Operation::Claude("2026-10-21"),
+                messages.as_slice(),
+                "x-should-retry",
+            ),
+        ] {
+            let call = prepare_after_admission(&config, op, body).unwrap();
+            let failure = call
+                .finish(
+                    case["status"].as_u64().unwrap() as u16,
+                    case["media"].as_str().unwrap(),
+                    case["body"].as_str().unwrap().as_bytes(),
+                    "msg_sample",
+                    12,
+                )
+                .unwrap_err();
+            let reply = failure.response(op, "req_sample").unwrap();
+            let value = reply
+                .headers()
+                .get(header)
+                .map(|v| v.to_str().unwrap())
+                .unwrap_or_default();
+            assert_eq!(
+                json!([reply.status().as_u16(), value, reply.body()]),
+                case[key]
+            );
+            assert_eq!(reply.headers()["content-type"], "application/json");
+        }
+    }
+}
+
+#[test]
+fn streaming_is_an_explicit_refusal_and_sampling_is_per_call() {
+    for stream in [
+        Stream::InvokeResponse,
+        Stream::Converse,
+        Stream::InvokeBidirectional,
+    ] {
+        let reply = stream.refusal();
+        assert_eq!(reply.status(), 501);
+        assert_eq!(
+            reply.headers()["x-amzn-errortype"],
+            "UnknownOperationException"
+        );
+    }
+    let claude = ["claude-demo=local:2b".into()];
+    let config = settings(&[], &claude);
+    let op = Operation::Claude("2023-06-01");
+    let mut request = json!({"model":"claude-demo","max_tokens":64,"messages":[{"role":"user","content":"Hello"}],"stream":true});
+    let prepare = |request: &Value| {
+        prepare_after_admission(&config, op, &serde_json::to_vec(request).unwrap())
+    };
+    let refusal = prepare(&request)
+        .err()
+        .unwrap()
+        .response(op, "req_sample")
+        .unwrap();
+    assert_eq!(refusal.status(), 400);
+    assert_eq!(refusal.body()["error"]["type"], "invalid_request_error");
+    request["stream"] = false.into();
+    let mut tuned = request.clone();
+    tuned["temperature"] = json!(0.25);
+    tuned["top_p"] = json!(0.75);
+    tuned["top_k"] = json!(3);
+    for body in [&tuned, &request, &tuned] {
+        let chat: Value = serde_json::from_slice(prepare(body).unwrap().payload()).unwrap();
+        assert_eq!(chat["model"], "local:2b");
+        assert_eq!(chat["stream"], false);
+        let expected = if body.get("top_k").is_some() {
+            json!({"num_predict":64,"temperature":0.25,"top_p":0.75,"top_k":3})
+        } else {
+            json!({"num_predict":64})
+        };
+        assert_eq!(chat["options"], expected);
+    }
+}
+
+#[test]
+fn limits_survive_translation_without_becoming_model_options() {
+    use std::time::Duration;
+    let models = ["anthropic.demo=local:1b".into()];
+    let claude = ["claude-demo=local:2b".into()];
+    let mut config = settings(&models, &claude);
+    let op = Operation::Converse("anthropic.demo");
+    let request = br#"{"messages":[{"role":"user","content":[{"text":"Hello"}]}]}"#;
+    let first = prepare_after_admission(&config, op, request).unwrap();
+    assert_eq!(
+        (first.timeout, first.concurrency),
+        (Duration::from_secs(60), 2)
+    );
+    config.timeout_ns = Some(1_250_000_000);
+    config.concurrency = Some(3);
+    let next = prepare_after_admission(&config, op, request).unwrap();
+    assert_eq!(first.payload(), next.payload());
+    let messages = Operation::Claude("2026-10-21");
+    let body=br#"{"model":"claude-demo","max_tokens":64,"messages":[{"role":"user","content":"Hello"}]}"#;
+    let other = prepare_after_admission(&config, messages, body).unwrap();
+    assert_eq!(
+        (next.timeout, next.concurrency),
+        (Duration::from_millis(1250), 3)
+    );
+    assert_eq!(
+        (other.timeout, other.concurrency),
+        (next.timeout, next.concurrency)
+    );
+    let deadline = Error::Timeout(first.timeout).response(op, "").unwrap();
+    assert_eq!(deadline.status(), 408);
+    assert_eq!(
+        deadline.headers()["x-amzn-errortype"],
+        "ModelTimeoutException"
+    );
+    assert_eq!(
+        deadline.body()["message"],
+        "The local backend did not finish before the request deadline (at most 1m0s)."
+    );
+    let deadline = Error::Timeout(other.timeout)
+        .response(messages, "req_sample")
+        .unwrap();
+    assert_eq!(deadline.status(), 504);
+    assert_eq!(deadline.headers()["x-should-retry"], "false");
+    assert_eq!(
+        deadline.body()["error"]["message"],
+        "The local backend did not finish before the request deadline (at most 1.25s)."
+    );
+    let busy = Error::SlotsBusy(other.concurrency)
+        .response(messages, "req_sample")
+        .unwrap();
+    assert_eq!(busy.status(), 529);
+    assert_eq!(
+        busy.body()["error"]["message"],
+        "All 3 local inference slots are busy; retry later."
+    );
+    for error in [Error::Unavailable, Error::Canceled] {
+        let reply = error.response(op, "").unwrap();
+        assert_eq!(reply.status(), 503);
+        assert_eq!(
+            reply.headers()["x-amzn-errortype"],
+            "ServiceUnavailableException"
+        );
+    }
 }
