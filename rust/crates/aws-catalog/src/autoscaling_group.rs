@@ -378,6 +378,102 @@ pub fn describe(current: &Value, instances: bool) -> Result<Value> {
     Ok(doc)
 }
 
+/// Only the IAM-selected group can be read again during a change. Settings
+/// may have changed after authorization; a replacement with the same name
+/// must never inherit authorization for the original group.
+pub struct AuthorizedGroup<'a> {
+    pub region: &'a str,
+    pub name: &'a str,
+    pub seq: i64,
+    pub arn: &'a str,
+}
+
+struct Current {
+    id: String,
+    generation: i64,
+    doc: Value,
+}
+
+impl AuthorizedGroup<'_> {
+    fn current(&self, tx: &rusqlite::Transaction<'_>) -> Result<Current> {
+        use rusqlite::{OptionalExtension, params};
+        let name = self.name;
+        let row = tx
+            .query_row(
+                "SELECT id,generation,document,tags FROM aws_catalog_resources
+         WHERE service='autoscaling' AND kind='autoScalingGroup' AND parent=''
+           AND region=? AND name=? AND seq=? AND arn=?",
+                params![self.region, name, self.seq, self.arn],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|_| Error::Storage)?;
+        let Some((id, generation, text, tags)) = row else {
+            return Err(invalid(format!(
+                "AutoScalingGroup name not found - no Auto Scaling group named {name} exists in this Region."
+            )));
+        };
+        let doc: Value = serde_json::from_str(&text).map_err(|_| Error::Corrupt)?;
+        let tags: Value = serde_json::from_str(&tags).map_err(|_| Error::Corrupt)?;
+        if !doc.is_object()
+            || !tags
+                .as_object()
+                .is_some_and(|v| v.values().all(Value::is_string))
+        {
+            return Err(Error::Corrupt);
+        }
+
+        Ok(Current {
+            id,
+            generation,
+            doc,
+        })
+    }
+
+    /// Run the service transition and pass the exact observed generation to
+    /// the catalog writer. The writer enforces the shared metadata budget.
+    pub fn change(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        change: Change<'_>,
+        now_ms: i64,
+        persist: impl FnOnce(&rusqlite::Transaction<'_>, i64, Value) -> Result<()>,
+    ) -> Result<()> {
+        let current = self.current(tx)?;
+        state(&current.doc)?;
+        let next = match change {
+            Change::Settings(input) => {
+                if let Some(name) = input["LaunchConfigurationName"].as_str() {
+                    require_launch(tx, self.region, name)?;
+                }
+                update(&current.doc, input, now_ms)?
+            }
+            Change::Desired {
+                capacity,
+                honor_cooldown,
+            } => {
+                let Some(doc) = set_desired(&current.doc, capacity, honor_cooldown, now_ms)? else {
+                    return Ok(());
+                };
+                doc
+            }
+        };
+        persist(tx, current.generation, next)
+    }
+}
+
+pub enum Change<'a> {
+    Settings(&'a Value),
+    Desired { capacity: i64, honor_cooldown: bool },
+}
+
 /// Delete only the incarnation observed by the IAM lookup. The Go operation
 /// re-reads generation inside the transaction, since settings may have changed
 /// after the grant. Child policies belong to this group's immutable ID.
@@ -388,39 +484,16 @@ pub fn delete_authorized(
     authorized_seq: i64,
     authorized_arn: &str,
 ) -> Result<()> {
-    use rusqlite::{OptionalExtension, params};
+    use rusqlite::params;
     let tx = db.transaction().map_err(|_| Error::Storage)?;
-    let row = tx
-        .query_row(
-            "SELECT id,generation,document,tags FROM aws_catalog_resources
-         WHERE service='autoscaling' AND kind='autoScalingGroup' AND parent=''
-           AND region=? AND name=? AND seq=? AND arn=?",
-            params![region, name, authorized_seq, authorized_arn],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            },
-        )
-        .optional()
-        .map_err(|_| Error::Storage)?;
-    let Some((id, generation, text, tags)) = row else {
-        return Err(invalid(format!(
-            "AutoScalingGroup name not found - no Auto Scaling group named {name} exists in this Region."
-        )));
-    };
-    let doc: Value = serde_json::from_str(&text).map_err(|_| Error::Corrupt)?;
-    let tags: Value = serde_json::from_str(&tags).map_err(|_| Error::Corrupt)?;
-    if !doc.is_object()
-        || !tags
-            .as_object()
-            .is_some_and(|v| v.values().all(Value::is_string))
-    {
-        return Err(Error::Corrupt);
+
+    let Current { id, generation, .. } = AuthorizedGroup {
+        region,
+        name,
+        seq: authorized_seq,
+        arn: authorized_arn,
     }
+    .current(&tx)?;
     tx.execute(
         "DELETE FROM aws_catalog_resources WHERE service='autoscaling' AND region=?
           AND kind='scalingPolicy' AND parent=?",

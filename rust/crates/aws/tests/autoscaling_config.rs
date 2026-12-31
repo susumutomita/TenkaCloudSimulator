@@ -311,3 +311,125 @@ fn launch_reference_follows_the_current_transaction_and_region() {
         ))
     );
 }
+
+// Go Query lifecycle on asgFixture: switch launch configuration, lower the
+// maximum, wait one cooldown, repeat the desired size, then delete the group.
+// Only the shared launch writer and generation-guarded catalog writer are
+// represented by fixture SQL. Every step opens the database again.
+#[test]
+fn go_launch_switch_capacity_and_delete() {
+    use group::{AuthorizedGroup, Change, Error};
+    let mut lines = include_str!("autoscaling_lifecycle.jsonl").lines();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    for seq in 1..=2 {
+        let doc: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        let name = doc["LaunchConfigurationName"].as_str().unwrap();
+        let mut request = json!({"LaunchConfigurationName":name,"ImageId":doc["ImageId"],"InstanceType":doc["InstanceType"]});
+        if name == "green" {
+            for key in [
+                "InstanceMonitoring",
+                "SecurityGroups",
+                "SpotPrice",
+                "BlockDeviceMappings",
+            ] {
+                request[key] = doc[key].clone();
+            }
+        }
+        launch::check_create(&request).unwrap();
+        db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'launchConfiguration','',?,?,?,?,? ,?,1)",
+            params![REGION,name,name,doc["LaunchConfigurationARN"].as_str().unwrap(),doc.to_string(),"{}",seq]).unwrap();
+    }
+    drop(db);
+    let cases: Vec<(i64, String, u16, String, Value, i64)> = lines
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(cases.len(), 8);
+    let arn = cases[0].4["AutoScalingGroupARN"].as_str().unwrap();
+    let target = AuthorizedGroup {
+        region: REGION,
+        name: "demo",
+        seq: 3,
+        arn,
+    };
+    for (index, (now, op, status, code, expected, generation)) in cases.iter().enumerate() {
+        let mut db = Connection::open(file.path()).unwrap();
+        let mut result = (200, "");
+        if op == "DeleteAutoScalingGroup" {
+            group::delete_authorized(&mut db, REGION, "demo", 3, arn).unwrap();
+        } else {
+            let tx = db.transaction().unwrap();
+            let persist = |tx: &rusqlite::Transaction<'_>, before: i64, new: Value| {
+                let rows = tx.execute(
+                    "UPDATE aws_catalog_resources SET document=?,generation=generation+1
+                     WHERE arn=? AND seq=3 AND generation=?",
+                    params![new.to_string(), arn, before],
+                )?;
+                if rows != 1 {
+                    return Err(Error::Conflict);
+                }
+                Ok(())
+            };
+            match op.as_str() {
+                "CreateAutoScalingGroup" => {
+                    let input = json!({"AutoScalingGroupName":"demo","LaunchConfigurationName":"web","MinSize":1,"MaxSize":10,"DesiredCapacity":6,"DefaultCooldown":60});
+                    group::require_launch(&tx, REGION, "web").unwrap();
+                    let doc = group::create(&input, arn, "2026-11-06T12:00:00.123Z").unwrap();
+                    tx.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'autoScalingGroup','','local','demo',?,?,'{}',3,1)",params![REGION,arn,doc.to_string()]).unwrap();
+                }
+                "UpdateAutoScalingGroup" => {
+                    let bad = json!({"LaunchConfigurationName":"absent","MaxSize":4});
+                    assert!(matches!(
+                        target.change(&tx, Change::Settings(&bad), *now, persist),
+                        Err(Error::Validation(_))
+                    ));
+                    let change = json!({"LaunchConfigurationName":"green","MaxSize":4});
+                    target
+                        .change(&tx, Change::Settings(&change), *now, persist)
+                        .unwrap();
+                }
+                "SetDesiredCapacity" => {
+                    let change = Change::Desired {
+                        capacity: 3,
+                        honor_cooldown: index == 4,
+                    };
+                    target.change(&tx, change, *now, persist).unwrap();
+                }
+                "DeleteLaunchConfiguration" => {
+                    let name = if index == 2 { "web" } else { "green" };
+                    match launch::check_delete(&tx,REGION,name){
+                        Ok(())=>assert_eq!(tx.execute("DELETE FROM aws_catalog_resources WHERE kind='launchConfiguration' AND name=?",[name]).unwrap(),1),
+                        Err(launch::Error::ResourceInUseFault(_))=>result=(400,"ResourceInUse"),
+                        Err(e)=>panic!("{e:?}"),
+                    }
+                }
+                _ => panic!("unexpected step"),
+            }
+            tx.commit().unwrap();
+        }
+        assert_eq!(result, (*status, code.as_str()));
+        drop(db);
+        let db = Connection::open(file.path()).unwrap();
+        let row = db.query_row(
+            "SELECT document,generation FROM aws_catalog_resources WHERE arn=?",
+            [arn],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        );
+        if expected.is_null() {
+            assert!(matches!(row, Err(rusqlite::Error::QueryReturnedNoRows)));
+        } else {
+            let (doc, version) = row.unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&doc).unwrap(), *expected);
+            assert_eq!(version, *generation);
+        }
+    }
+    let db = Connection::open(file.path()).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_catalog_resources", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
