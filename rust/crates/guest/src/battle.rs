@@ -7,6 +7,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
+pub use crate::qga::Context;
 use crate::vm::prepare::Layout;
 pub use admission::{DEFAULT_LIFETIME_MS, MAX_LIFETIME_MS, platform_supported, validate_platform};
 use anyhow::Result;

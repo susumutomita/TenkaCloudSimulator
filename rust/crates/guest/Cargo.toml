@@ -8,3 +8,26 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(unix)'.dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+nix = { version = "0.32", default-features = false }
+rustix = { workspace = true, features = ["fs"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+hmac = "0.13"
+http = "1"
+libc = "0.2"
+nix = { version = "0.32", default-features = false, features = ["time"] }
+sha2_mac = { package = "sha2", version = "0.11" }
