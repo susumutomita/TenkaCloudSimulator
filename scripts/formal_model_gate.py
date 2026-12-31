@@ -22236,6 +22236,7 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/bedrock_runtime/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
@@ -22244,3 +22245,17 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })
+
+REQUIRED_SOURCE_SCOPES['BedrockRuntimeAdmission'].update({
+    'rust/crates/aws/src/bedrock_runtime/failure.rs',
+    'rust/crates/aws/src/bedrock_runtime/gateway.rs',
+    'rust/crates/aws/src/bedrock_runtime/input.rs',
+    'rust/crates/aws/src/bedrock_runtime/mod.rs',
+    'rust/crates/aws/src/bedrock_runtime/service.rs',
+    'rust/crates/aws/tests/bedrock_runtime.rs',
+    'rust/crates/aws/tests/bedrock_runtime/errors.jsonl',
+    'rust/crates/aws/tests/bedrock_runtime/turns.jsonl',
+    'rust/crates/simulator/Cargo.toml',
+    'rust/crates/simulator/services.rs',
+    'rust/crates/simulator/tests/bedrock_runtime.rs',
+})
