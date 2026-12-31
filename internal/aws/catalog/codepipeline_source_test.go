@@ -176,15 +176,19 @@ func TestConnectionsServeBothNamesAndTheHandshakeOfTheOperator(t *testing.T) {
 			t.Errorf("%s: %v", target, got)
 		}
 	}
-	// A connection of an earlier start becomes available with the option.
-	if _, err := e.h.db.Exec("UPDATE aws_catalog_resources SET document=json_set(document,'$.ConnectionStatus','PENDING') WHERE arn=?", arn); err != nil {
-		t.Fatal(err)
+	// A connection of an earlier start becomes available with the option. When it
+	// does not fit in the store, it stays as it was.
+	inject(t, e.h.db, "UPDATE aws_catalog_resources SET document=json_set(document,'$.ConnectionStatus','PENDING') WHERE arn='"+arn+"'",
+		fmt.Sprintf("INSERT INTO aws_catalog_resources("+columns+") SELECT 'filler','','','','x','x','x',printf('%%.*c', %d-sum(length(document)+length(tags)), 'x'),'',0,1 FROM aws_catalog_resources", maxStoredBytes))
+	status := func() any {
+		return lookupPath(e.connect(cpEarlierTarget, map[string]any{"ConnectionArn": arn}, "GetConnection"), "Connection.ConnectionStatus")
 	}
-	if err := e.h.engine.completeHandshakes(); err != nil {
-		t.Fatal(err)
+	if err := e.h.engine.completeHandshakes(); err == nil || status() != "PENDING" {
+		t.Errorf("%v: the connection is %v", err, status())
 	}
-	if got := lookupPath(e.connect(cpEarlierTarget, map[string]any{"ConnectionArn": arn}, "GetConnection"), "Connection.ConnectionStatus"); got != "AVAILABLE" {
-		t.Errorf("the connection is %v", got)
+	inject(t, e.h.db, "DELETE FROM aws_catalog_resources WHERE service='filler'")
+	if err := e.h.engine.completeHandshakes(); err != nil || status() != "AVAILABLE" {
+		t.Errorf("%v: the connection is %v", err, status())
 	}
 }
 
