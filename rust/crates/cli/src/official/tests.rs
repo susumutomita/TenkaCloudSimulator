@@ -42,6 +42,16 @@ signal.pause()
     owner.check()?;
     owner.stop(wait).await?;
     assert!(!path.exists());
+
+    // Restart the same executable after both owners have shut down.
+    fs::remove_file(&stopped)?;
+    let mut restarted = Official::start(&binary, wait, async |p| Ok(p.is_dir())).await?;
+    let restarted_path = restarted.directory().to_owned();
+    restarted.check()?;
+    assert!(!stopped.exists());
+    restarted.stop(wait).await?;
+    assert!(stopped.exists() && !restarted_path.exists());
+
     let err = Official::start(&binary, wait, async |p| {
         ensure!(!p.is_dir(), "failed probe");
         Ok(false)
@@ -181,5 +191,49 @@ async fn restart() -> Result<()> {
     bytes[12] ^= 1;
     fs::write(path, bytes)?;
     assert!(Replay::begin(Store::open(root.path())?, |_| true).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn update_during_retry_survives_restart_in_its_region() -> Result<()> {
+    let root = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()?;
+    let parameter = |region: &str, value: &str| Setting::Parameter {
+        region: region.into(),
+        input: json!({"Name":"/shared","Type":"String","Value":value}),
+    };
+    let store = Store::open(root.path())?;
+    store.save(&parameter("us-east-1", "east"))?;
+    store.save(&parameter("us-west-2", "west"))?;
+    let mut replay = Replay::begin(store, |s| s == "ssm")?;
+    assert!(!replay.attempt(async |_| Reply::Retry).await);
+    replay.changed(&parameter("us-west-2", "updated"), false)?;
+
+    async fn sent(replay: &mut Replay) -> Vec<(String, String)> {
+        let mut records = Vec::new();
+        let complete = replay
+            .attempt(async |s| {
+                let Setting::Parameter { region, input } = s else {
+                    panic!("unexpected subscription")
+                };
+                records.push((region.clone(), input["Value"].as_str().unwrap().to_owned()));
+                Reply::Created
+            })
+            .await;
+        assert!(complete);
+        records.sort();
+        records
+    }
+
+    let east = ("us-east-1".to_owned(), "east".to_owned());
+    assert_eq!(sent(&mut replay).await, std::slice::from_ref(&east));
+    drop(replay);
+    let mut restarted = Replay::begin(Store::open(root.path())?, |s| s == "ssm")?;
+    assert_eq!(
+        sent(&mut restarted).await,
+        [east, ("us-west-2".into(), "updated".into())]
+    );
+    assert!(sent(&mut restarted).await.is_empty());
     Ok(())
 }
