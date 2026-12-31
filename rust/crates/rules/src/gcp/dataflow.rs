@@ -24,7 +24,9 @@ pub fn include_config(view: &str) -> Result<bool, &'static str> {
     match view {
         "" | "JOB_VIEW_UNKNOWN" | "JOB_VIEW_ALL" | "JOB_VIEW_DESCRIPTION" => Ok(true),
         "JOB_VIEW_SUMMARY" => Ok(false),
-        _ => Err("view must be one of JOB_VIEW_UNKNOWN, JOB_VIEW_SUMMARY, JOB_VIEW_ALL, JOB_VIEW_DESCRIPTION."),
+        _ => Err(
+            "view must be one of JOB_VIEW_UNKNOWN, JOB_VIEW_SUMMARY, JOB_VIEW_ALL, JOB_VIEW_DESCRIPTION.",
+        ),
     }
 }
 
@@ -64,7 +66,9 @@ pub fn list<'a>(
 
 pub fn requested_state(state: &str) -> Result<(), &'static str> {
     if state != "JOB_STATE_CANCELLED" {
-        return Err("requestedState must be JOB_STATE_CANCELLED. Only a streaming job can be drained, and Word_Count is a batch template.");
+        return Err(
+            "requestedState must be JOB_STATE_CANCELLED. Only a streaming job can be drained, and Word_Count is a batch template.",
+        );
     }
     Ok(())
 }
