@@ -824,6 +824,8 @@ In the native Rust build with AWS enabled, authenticated clients can read the 35
 
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 
+To choose a browser profile and its deferred assets, read `metadata.tenka.browser` from [Cargo metadata](rust/crates/browser/worker/README.md#selecting-a-browser-build).
+
 For browser Lambda, build the same package with `--features aws-lambda`. Instantiate [Simulator](rust/crates/browser/worker/README.md) inside a dedicated worker. Python loads on the first invocation. The function uses its saved execution role for each local SSM call. While Python runs synchronously, new worker messages wait until control returns. The runtime checks the invocation deadline internally.
 
 With Python enabled, the native Rust build runs Lambda functions from ZIP files up to 256 KiB. Use synchronous invocation or a buffered function URL. Calls to supported S3 and SSM operations use the saved execution role in the function’s region. CloudFormation can create an `AWS::Lambda::Function`.
