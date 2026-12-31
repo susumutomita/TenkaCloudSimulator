@@ -1,6 +1,6 @@
 //! Compact services.catalog summary. The separate descriptor route supplies
 //! the operation, resource and shape details used by first-party clients.
-use super::{DESCRIPTORS_PATH, advertised};
+use super::DESCRIPTORS_PATH;
 use crate::{
     form::MAX_REQUEST_BYTES,
     route::Index,
@@ -12,9 +12,18 @@ use std::collections::BTreeSet;
 pub fn capabilities(index: &Index) -> Value {
     let mut versions = BTreeSet::new();
     let mut summaries = Vec::new();
-    // Index exposes the effective bindings in model order, without aliases.
-    for service in index.services().iter().filter(|s| advertised(s)) {
+    let mut enabled = serde_json::Map::new();
+    let mut unavailable = serde_json::Map::new();
+    for service in index.services() {
         let spec = service.definition();
+        let (ready, pending) = super::advertised(service);
+        if !pending.is_empty() {
+            unavailable.insert(spec.model.clone(), json!(pending));
+        }
+        if ready.is_empty() {
+            continue;
+        }
+        enabled.insert(spec.model.clone(), json!(ready));
         let model = service.model();
         versions.insert(model.source.version.as_str());
         summaries.push(json!({
@@ -23,13 +32,15 @@ pub fn capabilities(index: &Index) -> Value {
             "serviceId": model.metadata.service_id,
             "protocol": model.metadata.protocol,
             "issues": spec.issues,
-            "operations": spec.ops.len(),
+            "operations": ready.len(),
             "officialOperations": model.routes.len(),
         }));
     }
     let versions = versions.into_iter().collect::<Vec<_>>().join(" and ");
     json!({
         "services": summaries,
+        "enabledOperations":enabled,
+        "unavailableOperations":unavailable,
         "descriptors": DESCRIPTORS_PATH,
         "protocols": ["JSON 1.0", "JSON 1.1", "REST-JSON", "Query"],
         "routing": "X-Amz-Target prefix for JSON protocols; SigV4 credential-scope service for REST-JSON and Query (form POST to / with Action and Version, XML responses). Signatures are not verified; use dummy TCSIM credentials.",
