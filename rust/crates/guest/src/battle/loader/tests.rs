@@ -125,6 +125,72 @@ fn configured_and_owned_clocks_share_the_same_shutdown() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn shutdown_joins_asset_user_before_state_close() -> Result<()> {
+    let f = Inputs::new()?;
+    let parent = Context::default();
+    let mut server = load_battle_server(&parent, &f.path, NOW, |_, runtime| {
+        let lifetime = runtime.lifetime.clone();
+        let assets = runtime.bundle.clone();
+        let worker = tokio::spawn(async move {
+            lifetime.cancelled().await;
+            assert_eq!(fs::read(assets.path("disk")?)?, b"inert bytes: disk");
+            Ok::<_, anyhow::Error>(())
+        });
+        Ok((
+            worker,
+            |worker: &mut tokio::task::JoinHandle<Result<()>>| {
+                assert!(worker.is_finished());
+                assert_eq!(f.extracted()?, 1);
+                Ok(())
+            },
+        ))
+    })?;
+    assert_eq!(f.extracted()?, 1);
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        server.shutdown(async |worker| worker.await?),
+    )
+    .await??;
+    assert!(server.handler().is_none());
+    assert_eq!(f.extracted()?, 0);
+    assert!(!parent.is_cancelled());
+    server.shutdown(async |_| panic!("already closed")).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn shutdown_retries_only_the_unfinished_step() -> Result<()> {
+    let f = Inputs::new()?;
+    let mut server = load_battle_server(&Context::default(), &f.path, NOW, |_, runtime| {
+        let mut first = true;
+        Ok((runtime, move |_: &mut Runtime| {
+            ensure!(!std::mem::take(&mut first), "state still busy");
+            Ok(())
+        }))
+    })?;
+    assert!(
+        server
+            .shutdown(async |_| bail!("still draining"))
+            .await
+            .is_err()
+    );
+    assert!(server.close().is_err());
+    assert_eq!(f.extracted()?, 1);
+    assert_eq!(
+        server
+            .shutdown(async |_| Ok(()))
+            .await
+            .unwrap_err()
+            .to_string(),
+        "state still busy"
+    );
+    assert_eq!(f.extracted()?, 1);
+    server.shutdown(async |_| panic!("already drained")).await?;
+    assert_eq!(f.extracted()?, 0);
+    Ok(())
+}
+
 #[tokio::test(start_paused = true)]
 async fn state_close_precedes_retirement_and_failure_can_be_retried() -> Result<()> {
     let f = Inputs::new()?;

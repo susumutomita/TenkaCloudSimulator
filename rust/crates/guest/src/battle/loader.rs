@@ -32,9 +32,16 @@ pub struct Runtime {
     pub session_image_sha256: String,
 }
 
+enum Drain {
+    NotStarted,
+    Pending,
+    Complete,
+}
+
 #[must_use = "explicitly close the server after all users have drained"]
 pub struct Loaded<H, C> {
     state: Option<(H, C)>,
+    drain: Drain,
     lifetime: Context,
     bundle: Option<Arc<Bundle>>,
 }
@@ -52,6 +59,31 @@ where
     /// failed close on this same receipt.
     pub fn close(&mut self) -> Result<()> {
         self.lifetime.cancel();
+        ensure!(
+            !matches!(self.drain, Drain::Pending),
+            "Battle shutdown still pending"
+        );
+        self.finish_close()
+    }
+
+    /// Signal the runtime before waiting for asynchronous asset users. Drain
+    /// with an independent cleanup deadline, not the cancelled runtime context.
+    /// If interrupted, retry shutdown on this receipt with a repeatable drain.
+    pub async fn shutdown(&mut self, drain: impl AsyncFnOnce(&mut H) -> Result<()>) -> Result<()> {
+        self.lifetime.cancel();
+        if !matches!(self.drain, Drain::Complete)
+            && let Some((handler, _)) = &mut self.state
+        {
+            // Record pending before yielding. Dropping this future cannot
+            // authorize a synchronous close while workers are still active.
+            self.drain = Drain::Pending;
+            drain(handler).await?;
+            self.drain = Drain::Complete;
+        }
+        self.finish_close()
+    }
+
+    fn finish_close(&mut self) -> Result<()> {
         if let Some((handler, close_state)) = &mut self.state {
             close_state(handler)?;
             self.state = None;
@@ -176,6 +208,7 @@ where
     let shared = Arc::new(assets);
     let mut loaded = Loaded {
         state: None,
+        drain: Drain::NotStarted,
         lifetime: lifetime.clone(),
         bundle: Some(shared.clone()),
     };
