@@ -35,6 +35,10 @@ impl Host for NativeHost {
     fn sleep(&self, duration: Duration) -> Task {
         Box::pin(tokio::time::sleep(duration))
     }
+    fn blocking_sleep(&self, duration: Duration) -> Result<(), String> {
+        std::thread::sleep(duration);
+        Ok(())
+    }
     fn spawn(&self, task: Task) {
         drop(tokio::spawn(task));
     }

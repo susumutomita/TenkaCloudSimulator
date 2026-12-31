@@ -306,15 +306,20 @@ fn receive(
         return Err(invalid("WaitTimeSeconds must be 0–20."));
     }
     let deadline = host.elapsed() + Duration::from_secs(q.wait as u64);
-    loop {
-        if r.extensions()
+    let disconnected = || {
+        r.extensions()
             .get::<std::sync::Arc<std::sync::atomic::AtomicBool>>()
             .is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire))
-        {
+    };
+    loop {
+        if disconnected() {
             return Ok("{}".into());
         }
         let messages = {
             let mut db = state.lock().map_err(|_| internal())?;
+            if disconnected() {
+                return Ok("{}".into());
+            }
             let tx = db.transaction()?;
             let rows = store::receive(&tx, host, &queue.region, &queue.name, max, timeout)?;
             tx.commit()?;
@@ -326,12 +331,7 @@ fn receive(
         if q.wait == 0 || host.elapsed() > deadline {
             return Ok("{}".into());
         }
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        let wait = host.sleep(Duration::from_millis(100));
-        host.spawn(Box::pin(async move {
-            wait.await;
-            let _ = tx.send(());
-        }));
-        rx.recv().map_err(|_| internal())?;
+        host.blocking_sleep(Duration::from_millis(100))
+            .map_err(|_| internal())?;
     }
 }

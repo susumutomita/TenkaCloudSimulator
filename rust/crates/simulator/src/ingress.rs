@@ -911,6 +911,35 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "aws")]
+    #[test]
+    fn empty_queue_waits_without_an_async_runtime() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let call = |op: &str, data: serde_json::Value| {
+            let reply = sim.handle(
+                Request::post("/")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+                    .header("x-amz-target", format!("AmazonSQS.{op}"))
+                    .header("x-simulator-region", "us-east-1")
+                    .body(serde_json::to_vec(&data).unwrap())
+                    .unwrap(),
+            );
+            assert_eq!(reply.status(), StatusCode::OK);
+            serde_json::from_slice::<serde_json::Value>(reply.body()).unwrap()
+        };
+        let queue = call("CreateQueue", serde_json::json!({"QueueName":"local-sync"}));
+        let start = sim.host.elapsed();
+        let empty = call(
+            "ReceiveMessage",
+            serde_json::json!({"QueueUrl":queue["QueueUrl"], "WaitTimeSeconds":1}),
+        );
+        assert_eq!(empty, serde_json::json!({}));
+        assert!(sim.host.elapsed() - start >= std::time::Duration::from_secs(1));
+    }
+
     #[test]
     fn local_development_has_no_login_and_cannot_be_exposed() {
         let create = |address: &str| {
