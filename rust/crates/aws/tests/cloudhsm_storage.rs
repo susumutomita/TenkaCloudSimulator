@@ -235,6 +235,23 @@ fn copy_authorizes_inherited_tags_and_rolls_back_quota_eviction() {
         )
     };
     assert_eq!(copy(&tx, false), Err(Fault::Denied));
+    let mut override_input = input.clone();
+    override_input["TagList"] =
+        json!([{"Key":"team","Value":"first"},{"Key":"team","Value":"last"}]);
+    run(
+        &tx,
+        &scope,
+        &[dest],
+        &override_input,
+        "backup-ddddddddddd",
+        Duration::from_secs(1),
+        |_, _| true,
+    )
+    .unwrap();
+    let listed = describe(&tx, dest, &BTreeMap::new(), false, |_, _| true).unwrap();
+    assert_eq!(listed[0]["TagList"], json!([{"Key":"team","Value":"last"}]));
+    tx.rollback().unwrap();
+    let tx = db.transaction().unwrap();
     for i in 0..200 {
         let id = format!("backup-{i:011}");
         let arn = format!("arn:aws:cloudhsm:{dest}:000000000000:backup/{id}");

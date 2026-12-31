@@ -71,9 +71,7 @@ pub fn run(
         {
             let key = t["Key"].as_str().ok_or(Fault::Invalid)?;
             let value = t["Value"].as_str().ok_or(Fault::Invalid)?;
-            if given.insert(key.to_owned(), value.to_owned()).is_some() {
-                return Err(Fault::Invalid);
-            }
+            given.insert(key.to_owned(), value.to_owned());
         }
         given
     } else {
