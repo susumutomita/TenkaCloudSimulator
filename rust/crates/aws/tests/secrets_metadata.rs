@@ -192,3 +192,75 @@ fn deletion_never_adopts_a_recreated_name() -> rusqlite::Result<()> {
     )?);
     Ok(())
 }
+
+#[test]
+fn wire_fields_are_operation_specific_and_checked_before_storage() -> rusqlite::Result<()> {
+    use secrets_manager::metadata_request;
+    let mut db = Connection::open_in_memory()?;
+    let target = "secretsmanager.UpdateSecret";
+    let oversized = format!("{{}}{}", " ".repeat(512 << 10));
+    for body in [
+        r#"{"SecretId":"a"}"#,
+        r#"{"SecretId":"a","Description":null}"#,
+        r#"{"SecretId":"a","Description":"","ClientRequestToken":null}"#,
+        r#"{"SecretId":"a","Description":"","Description":"b"}"#,
+        r#"{"SecretId":"a","Description":"","SecretString":"x"}"#,
+        r#"{"SecretId":"a","Description":"\ud800"}"#,
+        r#"{"SecretId":"a","Description":""} {}"#,
+        r#"["a",""]"#,
+        &oversized,
+    ] {
+        assert!(matches!(
+            metadata_request(
+                &mut db,
+                REGION,
+                target,
+                body.as_bytes(),
+                |_, _| panic!(),
+                || panic!()
+            ),
+            Err(Error::InvalidParameter)
+        ));
+    }
+    assert!(matches!(
+        metadata_request(
+            &mut db,
+            REGION,
+            "secretsmanager.Other",
+            b"{}",
+            |_, _| panic!(),
+            || panic!()
+        ),
+        Err(Error::UnknownOperation)
+    ));
+    seed(&mut db)?;
+    let body = serde_json::to_vec(
+        &serde_json::json!({"SecretId":NAME,"Description":"","ClientRequestToken":"a".repeat(64)}),
+    )
+    .unwrap();
+    let result = metadata_request(&mut db, REGION, target, &body, allow, || 42).unwrap();
+    assert_eq!(
+        serde_json::to_value(result).unwrap(),
+        serde_json::json!({"ARN":ARN,"Name":NAME})
+    );
+    let body =
+        serde_json::to_vec(&serde_json::json!({"SecretId":ARN,"ForceDeleteWithoutRecovery":true}))
+            .unwrap();
+    let result = metadata_request(
+        &mut db,
+        REGION,
+        "secretsmanager.DeleteSecret",
+        &body,
+        |action, arn| {
+            assert_eq!((action, arn), ("secretsmanager:DeleteSecret", ARN));
+            Ok(())
+        },
+        || 2250,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(result).unwrap(),
+        serde_json::json!({"ARN":ARN,"Name":NAME,"DeletionDate":2.25})
+    );
+    Ok(())
+}

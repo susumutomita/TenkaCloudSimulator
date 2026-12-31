@@ -4,6 +4,7 @@ use tenka_sim_rules::aws::REGIONS;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    UnknownOperation,
     InvalidParameter,
     ResourceNotFound,
     AccessDenied,
@@ -157,4 +158,78 @@ pub fn delete_secret(
         },
         deletion_date: unix_millis() as f64 / 1000.0,
     })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "PascalCase")]
+struct Update {
+    secret_id: String,
+    description: String,
+    #[serde(default, deserialize_with = "present_token")]
+    client_request_token: Option<String>,
+}
+
+// An omitted token is allowed. A present null is a malformed request.
+fn present_token<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    <String as serde::Deserialize>::deserialize(d).map(Some)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "PascalCase")]
+struct Delete {
+    secret_id: String,
+    force_delete_without_recovery: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum Output {
+    Updated(Identity),
+    Deleted(Deletion),
+}
+
+/// The ingress layer supplies the verified region, caller policy and Host clock.
+/// Only these two targets belong to this metadata handler.
+pub fn metadata_request(
+    db: &mut Connection,
+    region: &str,
+    target: &str,
+    body: &[u8],
+    authorize: impl FnOnce(&str, &str) -> Result<(), Error>,
+    unix_millis: impl FnOnce() -> i64,
+) -> Result<Output, Error> {
+    if !matches!(
+        target,
+        "secretsmanager.UpdateSecret" | "secretsmanager.DeleteSecret"
+    ) {
+        return Err(Error::UnknownOperation);
+    }
+    // Serde structs also accept positional sequences. Require a JSON object.
+    if body.len() > 512 << 10 || body.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(Error::InvalidParameter);
+    }
+    if target == "secretsmanager.UpdateSecret" {
+        let input: Update = serde_json::from_slice(body).map_err(|_| Error::InvalidParameter)?;
+        update_description(
+            db,
+            region,
+            &input.secret_id,
+            &input.description,
+            input.client_request_token.as_deref(),
+            authorize,
+            unix_millis,
+        )
+        .map(Output::Updated)
+    } else {
+        let input: Delete = serde_json::from_slice(body).map_err(|_| Error::InvalidParameter)?;
+        delete_secret(
+            db,
+            region,
+            &input.secret_id,
+            input.force_delete_without_recovery,
+            authorize,
+            unix_millis,
+        )
+        .map(Output::Deleted)
+    }
 }
