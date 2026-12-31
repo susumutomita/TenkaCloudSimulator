@@ -825,6 +825,13 @@ The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud S
 
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
+The default native Rust CLI includes the `tenka-simulator` feature `azure-appconfig`. It supports two Azure App Configuration operations on a store that already exists in the local Azure Resource Manager (ARM) database. Only the configured local Azure owner outside a console session can use them. The store's public network access setting must allow the request.
+
+- `GetKeys` lists key names with `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01`.
+- `GetLabels` lists label names with `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01`.
+
+Each page contains up to 100 names. An unlabelled entry has a null name. Both routes accept `HEAD` for headers only. The Rust API does not return configuration values or support store creation, writes, locks, filtered listings, revision history or snapshots. The [fuller App Configuration API](docs/azure-app-configuration.md) describes the Go implementation.
+
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 
 The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.

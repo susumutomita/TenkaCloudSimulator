@@ -20,6 +20,8 @@ regex = { workspace = true, optional = true }
 http = { version = "1", optional = true }
 percent-encoding = { version = "2", optional = true }
 form_urlencoded = { version = "1", optional = true }
+sha2 = { workspace = true, optional = true }
 
 [features]
+appconfig = ["dep:base64", "dep:http", "dep:serde_json", "dep:sha2"]
 resource-groups = ["dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
