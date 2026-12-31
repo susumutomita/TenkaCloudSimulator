@@ -28,6 +28,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod change;
+#[path = "checks/mediatailor.rs"]
+mod mediatailor;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -69,6 +71,12 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("mediatailor", "create", "mediatailor.CreateSourceLocation.check", "") => {
+            Some(mediatailor::create)
+        }
+        ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
+            Some(mediatailor::source_location)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
