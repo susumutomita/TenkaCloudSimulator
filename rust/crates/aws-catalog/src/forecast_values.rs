@@ -11,6 +11,7 @@ use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, macros::format_descri
 pub enum Fault {
     InvalidInput,
     AlreadyExists,
+    ResourceInUse,
     InvalidNextToken,
     Denied,
     NotFound,
@@ -240,6 +241,9 @@ pub fn query(
     }
     Ok(json!({"Forecast":{"Predictions":predictions}}))
 }
+
+#[path = "forecast_datasets.rs"]
+pub mod datasets;
 
 #[path = "forecast_training.rs"]
 pub mod training;
