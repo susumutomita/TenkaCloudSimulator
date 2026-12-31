@@ -1362,7 +1362,21 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -1507,7 +1521,21 @@
       ],
       "limits": "Finite physical-payload budget abstraction, not Go/SQLite refinement, SQL transaction/crash proof, Unicode/UTF8/string-byte counting, JSON attribute serialization, actual64MiB/10000row arithmetic, file size/SQLite overhead, clock/retention, receipt/IAM authorization or random-ID collision resistance. Row weights abstract persisted body+serialized-attribute bytes; all foreign rows, including expired ones, consume budget. Scopes/parent queues are assumed already valid and trusted; SQSLifecycle/native tests separately handle authority, parent lifetime and receipts. Maintenance enabledness assumes these preconditions, not unauthorized access or liveness/fairness. Charged counters describe successful admission accounting, not a claim that an actual storage-error path computed counters. FailedSendPreservesRows still applies to every rejected/storage-error send. Legacy overcap rows are retained: only new accepted sends must fit both caps, own expired cleanup is explicit/scoped and rollback preserves every row on send failure.",
       "source_scope": [
-        "internal/aws/sqs_store.go"
+        "internal/aws/sqs_store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -2715,7 +2743,16 @@
       "limits": "Finite view acceptance/custody abstraction only, not React/AbortController/DOM/thread execution, token authentication, IAM, native receipt validity/freshness, Go/SQL, cryptography or AWS visual parity. Native requests may finish after cancellation; only current replies enter the view. Accepted history captures its original mounted/context/epoch, so later changes cannot relabel an old acceptance. Unmount epoch advance is redundant with the alive guard and the combined mutant deliberately removes both. Receipt values abstract one response identity per context/epoch; native freshness and release require actual browser/SDK tests. main.jsx source scope is only added SQS keyed-remount/navigation seam, not all other services or authentication.",
       "source_scope": [
         "tools/console/src/sqs.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -12860,7 +12897,21 @@
         "internal/aws/sns_store.go",
         "internal/aws/sqs_store.go",
         "internal/server/sns_test.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -13289,7 +13340,21 @@
       "source_scope": [
         "internal/aws/sqs.go",
         "internal/aws/sqs_batch_delete.go",
-        "internal/aws/sqs_store.go"
+        "internal/aws/sqs_store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -19959,7 +20024,12 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/rules/src/sqs.rs"
       ],
       "mutants": [
         {
@@ -64198,7 +64268,12 @@
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/browser/worker/stack.test.mjs"
+        "rust/crates/browser/worker/stack.test.mjs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/rules/src/sqs.rs"
       ],
       "mutants": [
         {
