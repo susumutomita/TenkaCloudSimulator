@@ -184,3 +184,20 @@ fn milestone_size_and_count_limits_do_not_consume_tokens() {
     assert_eq!(call(&mut db, CREATE, milestone("extra")), Err(Fault::Limit));
     assert_eq!(counts(&db), (1, 100, 100));
 }
+
+#[test]
+fn legacy_document_name_does_not_block_unrelated_settings() {
+    let mut db = Connection::open_in_memory().unwrap();
+    seed(&db);
+    db.execute_batch("UPDATE aws_catalog_resources SET name='legacy';
+      INSERT INTO aws_catalog_resources VALUES('wellarchitected','us-east-1','workload','','two','shop','second','{}','{}',2,1);
+      INSERT INTO aws_catalog_resources VALUES('wellarchitected','us-east-1','workload','','three','other','third','{}','{}',3,1);").unwrap();
+    let result = call(&mut db, UPDATE, json!({"Notes":"new"})).unwrap();
+    assert_eq!(result["Workload"]["WorkloadName"], "shop");
+    assert_eq!(
+        call(&mut db, UPDATE, json!({"WorkloadName":"other"})),
+        Err(Fault::Conflict)
+    );
+    let stored:(String,i64,String)=db.query_row("SELECT name,generation,json_extract(document,'$.Notes') FROM aws_catalog_resources WHERE arn=?",[ARN],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+    assert_eq!(stored, ("legacy".into(), 2, "new".into()));
+}

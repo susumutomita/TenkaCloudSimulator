@@ -101,6 +101,10 @@ impl Workload {
         Ok(view)
     }
     fn update(&mut self, tx: &Transaction<'_>, ctx: &Context<'_>, input: &Value) -> Result<()> {
+        let previous = self.doc["WorkloadName"]
+            .as_str()
+            .ok_or(Fault::Storage)?
+            .to_owned();
         for (field, v) in input.as_object().ok_or(Fault::Invalid)? {
             match field.as_str() {
                 "WorkloadId" => continue,
@@ -123,14 +127,19 @@ impl Workload {
             }
         }
         self.doc["UpdatedAt"] = json!(ctx.now_rfc3339);
-        let name = self.doc["WorkloadName"]
+        let mut name = self.doc["WorkloadName"]
             .as_str()
             .filter(|s| (3..=100).contains(&s.chars().count()))
             .ok_or(Fault::Invalid)?;
         if name != self.name {
             let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='wellarchitected' AND kind='workload' AND region=? AND parent='' AND name=? AND arn<>?)",params![ctx.region,name,self.arn],|r|r.get(0))?;
             if taken {
-                return Err(Fault::Conflict);
+                // A legacy rename could update only the document. Preserve the
+                // original index entry when the document name is unchanged.
+                if name != previous {
+                    return Err(Fault::Conflict);
+                }
+                name = &self.name;
             }
         }
         let text = encode(&self.doc)?;
