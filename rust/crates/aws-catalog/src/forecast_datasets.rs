@@ -84,7 +84,9 @@ pub fn replacement(
     now: &str,
     mut allow: impl FnMut(&str, &str) -> bool,
 ) -> Result<Value> {
-    let arn = input["DatasetGroupArn"].as_str().ok_or(Fault::InvalidInput)?;
+    let arn = input["DatasetGroupArn"]
+        .as_str()
+        .ok_or(Fault::InvalidInput)?;
     let members = input["DatasetArns"].as_array().ok_or(Fault::InvalidInput)?;
     for resource in std::iter::once(&input["DatasetGroupArn"]).chain(members) {
         let resource = resource.as_str().ok_or(Fault::InvalidInput)?;
@@ -128,8 +130,16 @@ mod tests {
         let group = json!({"Domain":"RETAIL","DatasetArns":[],"Status":"ACTIVE"});
         for (kind, arn, doc) in [
             ("datasetGroup", "group", group.clone()),
-            ("dataset", "sales", json!({"Domain":"RETAIL","DatasetType":"TARGET_TIME_SERIES"})),
-            ("dataset", "other", json!({"Domain":"CUSTOM","DatasetType":"ITEM_METADATA"})),
+            (
+                "dataset",
+                "sales",
+                json!({"Domain":"RETAIL","DatasetType":"TARGET_TIME_SERIES"}),
+            ),
+            (
+                "dataset",
+                "other",
+                json!({"Domain":"CUSTOM","DatasetType":"ITEM_METADATA"}),
+            ),
         ] {
             tx.execute(
                 "INSERT INTO aws_catalog_resources VALUES('forecast','us-east-1',?,'',?,?,?,?,'{}',1,1)",
@@ -140,21 +150,42 @@ mod tests {
             let input = json!({"DatasetGroupArn":"group","DatasetArns":members});
             replacement(&tx, "us-east-1", &input, "now", |_, arn| arn != denied)
         };
-        assert_eq!(update(json!(["absent","sales"]), "sales"), Err(Fault::Denied));
+        assert_eq!(
+            update(json!(["absent", "sales"]), "sales"),
+            Err(Fault::Denied)
+        );
         assert_eq!(update(json!(["absent"]), ""), Err(Fault::NotFound));
-        assert_eq!(update(json!(["sales","sales"]), ""), Err(Fault::InvalidInput));
+        assert_eq!(
+            update(json!(["sales", "sales"]), ""),
+            Err(Fault::InvalidInput)
+        );
         assert_eq!(update(json!(["other"]), ""), Err(Fault::InvalidInput));
-        assert_eq!(update(json!(["sales"]), "").unwrap(),
-            json!({"Domain":"RETAIL","DatasetArns":["sales"],"Status":"ACTIVE","LastModificationTime":"now"}));
-        assert_eq!(document(&tx,"us-east-1","datasetGroup","group").unwrap(), group);
+        assert_eq!(
+            update(json!(["sales"]), "").unwrap(),
+            json!({"Domain":"RETAIL","DatasetArns":["sales"],"Status":"ACTIVE","LastModificationTime":"now"})
+        );
+        assert_eq!(
+            document(&tx, "us-east-1", "datasetGroup", "group").unwrap(),
+            group
+        );
         tx.execute(
             "INSERT INTO aws_catalog_resources VALUES('forecast','us-east-1','datasetImportJob','sales','job','job','job','{}','{}',2,1)",
             [],
         ).unwrap();
-        assert_eq!(check_delete(&tx,"us-east-1","sales"), Err(Fault::ResourceInUse));
-        check_delete(&tx,"us-east-1","other").unwrap();
-        check_dataset(&json!({"DatasetType":"RELATED_TIME_SERIES","DataFrequency":"59min"})).unwrap();
-        assert_eq!(check_dataset(&json!({"DataFrequency":"60min"})), Err(Fault::InvalidInput));
-        assert_eq!(check_tags(&json!({"TagKeys":["AwS:demo"]})), Err(Fault::InvalidInput));
+        assert_eq!(
+            check_delete(&tx, "us-east-1", "sales"),
+            Err(Fault::ResourceInUse)
+        );
+        check_delete(&tx, "us-east-1", "other").unwrap();
+        check_dataset(&json!({"DatasetType":"RELATED_TIME_SERIES","DataFrequency":"59min"}))
+            .unwrap();
+        assert_eq!(
+            check_dataset(&json!({"DataFrequency":"60min"})),
+            Err(Fault::InvalidInput)
+        );
+        assert_eq!(
+            check_tags(&json!({"TagKeys":["AwS:demo"]})),
+            Err(Fault::InvalidInput)
+        );
     }
 }

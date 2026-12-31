@@ -268,3 +268,233 @@ pub fn create(
     }
     Ok(json!({"DatasetImportJobArn":arn}))
 }
+
+/// Read an authorized job. The catalog projects the document onto the official
+/// DescribeDatasetImportJob response shape before sending it.
+pub fn describe(
+    tx: &Transaction<'_>,
+    region: &str,
+    arn: &str,
+    allow: impl FnOnce(&str, &str) -> bool,
+) -> Result<Value> {
+    if !allow("forecast:DescribeDatasetImportJob", arn) {
+        return Err(Fault::Denied);
+    }
+    document(tx, region, "datasetImportJob", arn)
+}
+
+/// Imported objects belong to the dataset and survive deleting the job.
+pub fn delete(
+    tx: &Transaction<'_>,
+    region: &str,
+    arn: &str,
+    allow: impl FnOnce(&str, &str) -> bool,
+) -> Result<Value> {
+    use rusqlite::OptionalExtension;
+    if !allow("forecast:DeleteDatasetImportJob", arn) {
+        return Err(Fault::Denied);
+    }
+    let (seq, generation): (i64, i64) = tx
+        .query_row(
+            "SELECT seq,generation FROM aws_catalog_resources
+         WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND arn=?",
+            [region, arn],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+        .ok_or(Fault::NotFound)?;
+    if tx.execute(
+        "DELETE FROM aws_catalog_resources WHERE service='forecast' AND region=?
+         AND kind='datasetImportJob' AND arn=? AND seq=? AND generation=?",
+        params![region, arn, seq, generation],
+    )? != 1
+    {
+        return Err(Fault::Storage);
+    }
+    Ok(json!({}))
+}
+
+/// The three Forecast list operations share filtering and cursor semantics.
+/// The catalog supplies pageDigest(operation, region, fingerprint(scope))
+/// and projects the resulting documents onto the official summary shape.
+pub fn list(
+    tx: &Transaction<'_>,
+    region: &str,
+    operation: &str,
+    input: &Value,
+    allow: impl FnOnce(&str, &str) -> bool,
+    page_digest: impl FnOnce(&str, &str, &Value) -> String,
+) -> Result<Value> {
+    let (kind, member, keys): (_, _, &[&str]) = match operation {
+        "ListDatasetImportJobs" => (
+            "datasetImportJob",
+            "DatasetImportJobs",
+            &["DatasetArn", "Status"],
+        ),
+        "ListPredictors" => ("predictor", "Predictors", &["DatasetGroupArn", "Status"]),
+        "ListForecasts" => (
+            "forecast",
+            "Forecasts",
+            &["DatasetGroupArn", "PredictorArn", "Status"],
+        ),
+        _ => return Err(Fault::InvalidInput),
+    };
+    let mut filters = Vec::new();
+    for filter in input["Filters"].as_array().into_iter().flatten() {
+        let key = filter["Key"].as_str().ok_or(Fault::InvalidInput)?;
+        let value = filter["Value"].as_str().ok_or(Fault::InvalidInput)?;
+        if !keys.contains(&key)
+            || key == "Status"
+                && !matches!(
+                    value,
+                    "ACTIVE"
+                        | "CREATE_PENDING"
+                        | "CREATE_IN_PROGRESS"
+                        | "CREATE_FAILED"
+                        | "DELETE_PENDING"
+                        | "DELETE_IN_PROGRESS"
+                        | "DELETE_FAILED"
+                        | "CREATE_STOPPING"
+                        | "CREATE_STOPPED"
+                )
+        {
+            return Err(Fault::InvalidInput);
+        }
+        let equal = match filter["Condition"].as_str() {
+            Some("IS") => true,
+            Some("IS_NOT") => false,
+            _ => return Err(Fault::InvalidInput),
+        };
+        filters.push((key, value, equal));
+    }
+    if !allow(&format!("forecast:{operation}"), "*") {
+        return Err(Fault::Denied);
+    }
+    let limit = input["MaxResults"].as_u64().unwrap_or(100);
+    let scope = match input.get("Filters") {
+        None => json!({"Filters":[]}),
+        Some(f) => json!({"Filters": f}),
+    };
+    let digest = page_digest(operation, region, &scope);
+    let after = if let Some(token) = input.get("NextToken") {
+        let suffix = token
+            .as_str()
+            .and_then(|t| t.strip_prefix(&digest))
+            .ok_or(Fault::InvalidNextToken)?;
+        let seq = i64::from_str_radix(suffix, 16).map_err(|_| Fault::InvalidNextToken)?;
+        if seq < 0 || format!("{seq:016x}") != suffix {
+            return Err(Fault::InvalidNextToken);
+        }
+        seq
+    } else {
+        0
+    };
+    let mut stmt = tx.prepare(
+        "SELECT seq,document FROM aws_catalog_resources
+         WHERE service='forecast' AND region=? AND kind=? AND seq>? ORDER BY seq",
+    )?;
+    let mut rows = stmt.query(params![region, kind, after])?;
+    let mut docs = Vec::new();
+    let mut last = after;
+    let mut result = json!({});
+    while let Some(row) = rows.next()? {
+        let doc: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        if !filters
+            .iter()
+            .all(|&(key, value, equal)| (doc[key] == value) == equal)
+        {
+            continue;
+        }
+        if docs.len() as u64 == limit {
+            result["NextToken"] = json!(format!("{digest}{last:016x}"));
+            break;
+        }
+        last = row.get(0)?;
+        docs.push(doc);
+    }
+    result[member] = Value::Array(docs);
+    Ok(result)
+}
+
+#[test]
+fn filtered_pages_continue_from_the_last_match_and_deletion_keeps_imports() {
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let tx = db.transaction().unwrap();
+    for (seq, kind, arn, status) in [
+        (1, "dataset", "sales", "ACTIVE"),
+        (2, "datasetImportJob", "first", "ACTIVE"),
+        (3, "datasetImportJob", "failed", "CREATE_FAILED"),
+        (4, "datasetImportJob", "second", "ACTIVE"),
+        (5, "predictor", "trained", "ACTIVE"),
+        (6, "forecast", "generated", "ACTIVE"),
+    ] {
+        let doc = json!({"Status":status,"DatasetArn":"sales","Name":arn});
+        tx.execute(
+            "INSERT INTO aws_catalog_resources VALUES('forecast','us-east-1',?,'',?,?,?,?, '{}',?,1)",
+            params![kind,arn,arn,arn,doc.to_string(),seq],
+        ).unwrap();
+    }
+    tx.execute("INSERT INTO aws_forecast_objects(dataset,job,format,data) VALUES('sales','first','csv',X'01')",[]).unwrap();
+    let page = |op, input: &Value| {
+        list(
+            &tx,
+            "us-east-1",
+            op,
+            input,
+            |_, arn| arn == "*",
+            |_, _, scope| {
+                assert!(scope["Filters"].is_array());
+                "0123456789abcdef".into()
+            },
+        )
+    };
+    let mut request = json!({"MaxResults":1,"Filters":[{"Key":"Status","Value":"CREATE_FAILED","Condition":"IS_NOT"}]});
+    let first = page("ListDatasetImportJobs", &request).unwrap();
+    assert_eq!(first["DatasetImportJobs"][0]["Name"], "first");
+    assert_eq!(first["NextToken"], "0123456789abcdef0000000000000002");
+    request["NextToken"] = first["NextToken"].clone();
+    let second = page("ListDatasetImportJobs", &request).unwrap();
+    assert_eq!(second["DatasetImportJobs"][0]["Name"], "second");
+    assert!(second.get("NextToken").is_none());
+    request["NextToken"] = json!("invalid");
+    assert_eq!(
+        page("ListDatasetImportJobs", &request),
+        Err(Fault::InvalidNextToken)
+    );
+    assert_eq!(
+        page("ListPredictors", &json!({})).unwrap()["Predictors"][0]["Name"],
+        "trained"
+    );
+    assert_eq!(
+        page("ListForecasts", &json!({})).unwrap()["Forecasts"][0]["Name"],
+        "generated"
+    );
+    assert_eq!(
+        delete(&tx, "us-east-1", "first", |_, _| false),
+        Err(Fault::Denied)
+    );
+    assert_eq!(
+        describe(&tx, "us-east-1", "first", |_, _| true).unwrap()["Status"],
+        "ACTIVE"
+    );
+    assert_eq!(
+        delete(&tx, "us-west-1", "first", |_, _| true),
+        Err(Fault::NotFound)
+    );
+    delete(&tx, "us-east-1", "first", |_, _| true).unwrap();
+    assert_eq!(
+        describe(&tx, "us-east-1", "first", |_, _| true),
+        Err(Fault::NotFound)
+    );
+    assert_eq!(
+        tx.query_row(
+            "SELECT count(*) FROM aws_forecast_objects WHERE job='first'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+}
