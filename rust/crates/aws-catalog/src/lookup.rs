@@ -205,10 +205,12 @@ impl Lookup<'_, '_, '_, '_> {
         if let Some(row) = &mut found
             && !res["At"].is_null()
         {
-            if !crate::table::rtb::link_clock(self.model(), res) {
+            if crate::table::rtb::link_clock(self.model(), res) {
+                crate::table::rtb::at(row, self.env.now);
+            } else if !crate::table::mediaconvert::system(self.call, res, std::slice::from_mut(row))
+            {
                 return Err(self.unsupported());
             }
-            crate::table::rtb::at(row, self.env.now);
         }
         let Some(row) = found.filter(|r| self.matches(r)) else {
             let guess = if id.starts_with("arn:") {

@@ -30,6 +30,7 @@ pub struct Service {
     definition: Definition,
     model: Model,
     operations: BTreeMap<String, (usize, OperationKind)>,
+    pub(crate) profiling_group_status: bool,
     pub(crate) hooks: Option<&'static crate::table::Hooks>,
     pub(crate) input_check: Option<crate::table::ResolveCheck>,
     callbacks: &'static [&'static str],
@@ -166,6 +167,7 @@ impl Service {
             model,
             operations,
             callbacks: source.hooks,
+            profiling_group_status: false,
             hooks: None,
             input_check: None,
         };

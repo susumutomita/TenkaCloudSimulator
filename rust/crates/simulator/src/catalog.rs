@@ -31,7 +31,7 @@ fn index() -> &'static Index {
             for name in catalog::names() {
                 if !selected.iter().any(|s| s.definition().model == name) {
                     let service = catalog::load(name).expect("embedded catalog declaration");
-                    selected.push(service.with_service_checks());
+                    selected.push(service.with_service_checks().with_profiling_group_status());
                 }
             }
             selected
