@@ -108,12 +108,21 @@ fn start(
     if last.is_some_and(|t| ctx.now_ms.saturating_sub(t) < 60000) {
         return Err(Fault::LimitExceeded);
     }
-    tx.execute("INSERT INTO aws_config_reevaluations(region,started_ms) VALUES(?,?) ON CONFLICT(region) DO UPDATE SET started_ms=excluded.started_ms",params![ctx.region,ctx.now_ms])?;
+    if tx.execute("INSERT INTO aws_config_reevaluations(region,started_ms) VALUES(?,?) ON CONFLICT(region) DO UPDATE SET started_ms=excluded.started_ms",params![ctx.region,ctx.now_ms])? != 1 {return Err(Fault::Storage)}
     for rule in selected {
-        tx.execute(
+        let expected: i64 = tx.query_row(
+            "SELECT count(*) FROM aws_config_evaluations WHERE rule_arn=?",
+            [&rule.arn],
+            |r| r.get(0),
+        )?;
+        if tx.execute(
             "UPDATE aws_config_evaluations SET revision='' WHERE rule_arn=?",
             [&rule.arn],
-        )?;
+        )? as i64
+            != expected
+        {
+            return Err(Fault::Storage);
+        }
     }
     // Explicit re-evaluation uses the last recorded state without a capture.
     evaluate_rules(tx, ctx, all)?;

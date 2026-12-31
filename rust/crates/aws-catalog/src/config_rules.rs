@@ -200,7 +200,7 @@ fn evaluate_rules(tx: &Transaction<'_>, ctx: &Context<'_>, rules: &[Rule]) -> Re
             {
                 continue;
             }
-            save.execute(params![
+            if save.execute(params![
                 rule.arn,
                 ctx.region,
                 item.ty,
@@ -210,11 +210,14 @@ fn evaluate_rules(tx: &Transaction<'_>, ctx: &Context<'_>, rules: &[Rule]) -> Re
                 spec.revision,
                 item.capture,
                 ctx.now_ms
-            ])?;
+            ])? != 1
+            {
+                return Err(Fault::Storage);
+            }
             invoked = true;
         }
         for (ty, id) in current.into_keys() {
-            tx.execute("DELETE FROM aws_config_evaluations WHERE rule_arn=? AND resource_type=? AND resource_id=?",params![rule.arn,ty,id])?;
+            if tx.execute("DELETE FROM aws_config_evaluations WHERE rule_arn=? AND resource_type=? AND resource_id=?",params![rule.arn,ty,id])? != 1 {return Err(Fault::Storage)}
         }
         if tx.execute("UPDATE aws_config_rule_status SET started=1,invoked_ms=CASE WHEN ? THEN ? ELSE invoked_ms END WHERE rule_arn=?",params![invoked,ctx.now_ms,rule.arn])?!=1{return Err(Fault::Storage)}
     }

@@ -218,3 +218,41 @@ fn capped_failures_and_scoped_page() {
     input["ComplianceTypes"] = json!(["COMPLIANT"]);
     assert_eq!(query(&mut db, 70, DETAILS, input), Err(Fault::InvalidToken));
 }
+
+#[test]
+fn ignored_evaluation_writes_abort_the_whole_pass() {
+    let mut db = Connection::open_in_memory().unwrap();
+    seed(&db);
+    assert_eq!(verdict(&mut db, 10)["ComplianceType"], "COMPLIANT");
+    db.execute("UPDATE aws_catalog_resources SET tags='{}' WHERE seq=6", [])
+        .unwrap();
+    for (event, op) in [
+        ("UPDATE ON aws_config_evaluations", SHOW),
+        ("INSERT ON aws_config_reevaluations", START),
+        ("UPDATE OF revision ON aws_config_evaluations", START),
+        ("DELETE ON aws_config_evaluations", SHOW),
+    ] {
+        if event.starts_with("DELETE") {
+            let mut doc = rule();
+            doc["Scope"] = json!({"TagKey":"team"});
+            db.execute(
+                "UPDATE aws_catalog_resources SET document=? WHERE seq=5",
+                [doc.to_string()],
+            )
+            .unwrap();
+        }
+        db.execute_batch(&format!(
+            "CREATE TEMP TRIGGER skip_write BEFORE {event} BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert_eq!(
+            query(&mut db, 20, op, json!({"ConfigRuleNames":["tags"]})),
+            Err(Fault::Storage)
+        );
+        db.execute_batch("DROP TRIGGER skip_write").unwrap();
+        assert_eq!(count(&db), 3);
+        let saved:(i64,i64,String)=db.query_row("SELECT invoked_ms,(SELECT count(*) FROM aws_config_reevaluations),compliance FROM aws_config_rule_status JOIN aws_config_evaluations USING(rule_arn)",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+        assert_eq!(saved, (10, 0, "COMPLIANT".to_owned()));
+    }
+    assert_eq!(verdict(&mut db, 30)["ComplianceType"], "INSUFFICIENT_DATA");
+}
