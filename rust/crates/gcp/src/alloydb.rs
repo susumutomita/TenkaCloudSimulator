@@ -46,15 +46,22 @@ fn find(tx: &Transaction<'_>, name: &str) -> Result<Option<Value>> {
     .transpose()
 }
 fn list(tx: &Transaction<'_>, parent: &str, kind: &str) -> Result<Value> {
-    let mut stmt = tx.prepare(if kind == "operations" {
-        "SELECT document FROM gcp_catalog_operations WHERE api='alloydb' AND
-             scope=? AND ?='operations' ORDER BY seq LIMIT 101"
+    let (sql, bindings): (&str, &[&str]) = if kind == "operations" {
+        (
+            "SELECT document FROM gcp_catalog_operations WHERE api='alloydb' AND
+             scope=? ORDER BY seq LIMIT 101",
+            &[parent],
+        )
     } else {
-        "SELECT document FROM gcp_catalog_resources WHERE api='alloydb' AND
-             parent=? AND collection=? ORDER BY seq LIMIT 101"
-    })?;
+        (
+            "SELECT document FROM gcp_catalog_resources WHERE api='alloydb' AND
+             parent=? AND collection=? ORDER BY seq LIMIT 101",
+            &[parent, kind],
+        )
+    };
+    let mut stmt = tx.prepare(sql)?;
     let mut items = vec![];
-    for item in stmt.query_map([parent, kind], |r| r.get(0))? {
+    for item in stmt.query_map(rusqlite::params_from_iter(bindings), |r| r.get(0))? {
         if items.len() == 100 {
             return Err(UNSERVED);
         }
@@ -104,6 +111,7 @@ fn payload(kind: &str, body: &[u8]) -> Result<Value> {
     }
     let fields: &[(&str, Shape<'_>)] = match kind {
         "clusters" => &[
+            ("state", Text),
             ("network", Text),
             ("networkConfig", Object(&[("network", Text)])),
             ("displayName", Text),
@@ -113,9 +121,24 @@ fn payload(kind: &str, body: &[u8]) -> Result<Value> {
         "users" => &[("databaseRoles", List(&Text))],
         _ => return Err(UNSERVED),
     };
-    Protocol::Google
+    let mut doc = Protocol::Google
         .object(body, kind, fields)
-        .map_err(|_| INVALID)
+        .map_err(|_| INVALID)?;
+    // AIP-203 output-only state is server assigned.
+    doc.as_object_mut().ok_or(INVALID)?.remove("state");
+    if let Some(labels) = doc.get("labels") {
+        let labels = labels.as_object().ok_or(INVALID)?;
+        if labels.len() > 4090 || labels.values().any(|v| !v.is_string()) {
+            return Err(INVALID);
+        }
+    }
+    if let Some(roles) = doc.get("databaseRoles") {
+        let roles = roles.as_array().ok_or(INVALID)?;
+        if roles.len() > 4094 || roles.iter().any(|v| !v.is_string()) {
+            return Err(INVALID);
+        }
+    }
+    Ok(doc)
 }
 fn stamp(doc: &mut Value, host: &dyn Host, create: bool, kind: &str) -> Result<()> {
     if kind == "users" {
@@ -178,7 +201,9 @@ fn serve(
     let verb = req.method().as_str();
     let scope = format!("projects/{PROJECT}/locations/{location}");
     let (parent, kind, id) = match tail {
-        [kind, ids @ ..] if ids.len() <= 1 => (scope.clone(), *kind, ids.first().copied()),
+        [kind @ ("clusters" | "operations"), ids @ ..] if ids.len() <= 1 => {
+            (scope.clone(), *kind, ids.first().copied())
+        }
         [
             "clusters",
             cluster,
@@ -199,9 +224,6 @@ fn serve(
         ("DELETE", Some(_)) => "delete",
         _ => return Err(UNSERVED),
     };
-    if kind != "operations" && collection(kind).is_none() {
-        return Err(UNSERVED);
-    }
     if kind == "operations" && verb != "GET" {
         return Err(UNSERVED);
     }

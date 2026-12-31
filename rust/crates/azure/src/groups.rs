@@ -83,6 +83,11 @@ fn payload(body: &[u8], patch: bool) -> Result<Value> {
     let fields = [
         ("tags", Shape::Map(&Shape::Text)),
         ("location", Shape::Text),
+        ("id", Shape::Text),
+        (
+            "properties",
+            Shape::Object(&[("provisioningState", Shape::Text)]),
+        ),
     ];
     let doc = Protocol::Azure
         .object(
@@ -110,6 +115,7 @@ fn payload(body: &[u8], patch: bool) -> Result<Value> {
 }
 fn serve(
     tx: &Transaction<'_>,
+    host: &dyn Host,
     actor: &str,
     req: &Request<Vec<u8>>,
     operation: &mut &'static str,
@@ -219,6 +225,17 @@ fn serve(
         _ => {}
     }
     let mut doc = payload(req.body(), verb == "PATCH")?;
+    let now = time::OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos())
+        .map_err(|_| INTERNAL)?
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|_| INTERNAL)?;
+    let system = prior.as_ref().and_then(|v| v.get("systemData"));
+    let created = system.and_then(|v| v["createdAt"].as_str()).unwrap_or(&now);
+    let creator = system
+        .and_then(|v| v["createdBy"].as_str())
+        .unwrap_or(actor);
+    let audit = json!({"createdAt":created,"createdBy":creator,"createdByType":"User",
+        "lastModifiedAt":now,"lastModifiedBy":actor,"lastModifiedByType":"User"});
     let status = if verb == "PATCH" {
         let mut stored = prior.ok_or(MISSING)?;
         if let Some(tags) = doc.get("tags") {
@@ -231,6 +248,7 @@ fn serve(
             .as_str()
             .filter(|s| !s.is_empty())
             .ok_or(Error(400, "LocationRequired"))?
+            .replace(' ', "")
             .to_ascii_lowercase();
         if !supported(&location) {
             return Err(Error(400, "LocationNotAvailableForResourceType"));
@@ -251,6 +269,7 @@ fn serve(
             201
         }
     };
+    doc["systemData"] = audit;
     let data = doc.to_string();
     if data.len() > 64 * 1024 {
         return Err(INVALID);
@@ -297,14 +316,14 @@ fn serve(
 
 pub fn handle(
     db: &mut Connection,
-    _host: &dyn Host,
+    host: &dyn Host,
     actor: &str,
     req: &Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
     let mut operation = "";
     let result = (|| -> Result<_> {
         let tx = db.transaction()?;
-        let value = serve(&tx, actor, req, &mut operation)?;
+        let value = serve(&tx, host, actor, req, &mut operation)?;
         tx.commit()?;
         Ok(value)
     })();
