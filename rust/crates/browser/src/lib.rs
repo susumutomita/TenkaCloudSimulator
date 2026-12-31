@@ -160,23 +160,35 @@ fn dispatch(input: &mut [u8], limit: usize) -> (u32, Vec<u8>) {
         let Some(request) = parsed else {
             return (400, Vec::new());
         };
-        let response = sim.handle(request);
-        if response.body().len() > limit {
-            return (500, Vec::new());
+        #[cfg(feature = "aws-lambda")]
+        if limit == usize::MAX {
+            let (id, response) = sim.begin_worker(request);
+            PENDING.set(id);
+            if id != 0 {
+                return (0, response.into_body());
+            }
+            return render(response, limit);
         }
-        for (key, value) in response.headers() {
-            let name = key.as_str();
-            let bytes = value.as_bytes();
-            response_header(
-                name.as_ptr() as usize,
-                name.len(),
-                bytes.as_ptr() as usize,
-                bytes.len(),
-            );
-        }
-
-        (u32::from(response.status().as_u16()), response.into_body())
+        render(sim.handle(request), limit)
     })
+}
+
+fn render(response: http::Response<Vec<u8>>, limit: usize) -> (u32, Vec<u8>) {
+    if response.body().len() > limit {
+        return (500, Vec::new());
+    }
+    for (key, value) in response.headers() {
+        let name = key.as_str();
+        let bytes = value.as_bytes();
+        response_header(
+            name.as_ptr() as usize,
+            name.len(),
+            bytes.as_ptr() as usize,
+            bytes.len(),
+        );
+    }
+
+    (u32::from(response.status().as_u16()), response.into_body())
 }
 
 /// Preserve the original fixed buffer ABI for existing clients.
@@ -233,4 +245,11 @@ pub extern "C" fn tenka_send() -> u64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tenka_reply() -> *const u8 {
     FRAME.with_borrow(|frame| frame.as_ptr())
+}
+
+#[cfg(feature = "aws-lambda")]
+mod lambda;
+#[cfg(feature = "aws-lambda")]
+thread_local! {
+    static PENDING:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};
 }

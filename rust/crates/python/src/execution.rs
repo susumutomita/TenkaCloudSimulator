@@ -1,9 +1,12 @@
 //! Shared result framing, terminal status and bounded log capture.
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 use crate::{
     exchange::{self, RESULT},
     wasi::{Host, Instant},
 };
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 use anyhow::Result;
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 use serde_json::value::RawValue;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,6 +32,7 @@ pub struct Execution {
     pub stopped: Option<Termination>,
 }
 
+#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 #[cfg_attr(
     not(target_family = "wasm"),
     expect(clippy::disallowed_methods, reason = "native interpreter deadline")

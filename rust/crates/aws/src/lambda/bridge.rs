@@ -170,7 +170,7 @@ fn envelope(data: &[u8]) -> Result<(String, String, String, &RawValue), Reply> {
     Ok((service, op, region, parameters.unwrap_or(RawValue::NULL)))
 }
 
-#[cfg(test)]
+#[cfg(any(test, target_family = "wasm"))]
 pub(crate) fn exchange(
     db: &mut Connection,
     host: &dyn Host,

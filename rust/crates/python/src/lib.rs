@@ -8,17 +8,21 @@ use std::time::Duration;
 mod exchange;
 #[cfg(not(target_family = "wasm"))]
 mod native;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(not(target_family = "wasm"), feature = "browser-package"))]
 pub mod package;
 #[cfg(not(target_family = "wasm"))]
 pub use exchange::Exchange;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(not(target_family = "wasm"), feature = "browser-package"))]
 pub use execution::{Execution, Termination};
 #[cfg(not(target_family = "wasm"))]
 pub use native::run::Invocation;
 #[cfg(all(target_family = "wasm", feature = "browser-host"))]
 mod browser;
-#[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
+#[cfg(any(
+    not(target_family = "wasm"),
+    feature = "browser-host",
+    feature = "browser-package"
+))]
 mod execution;
 #[cfg(any(not(target_family = "wasm"), feature = "browser-host"))]
 mod tree;
@@ -46,6 +50,12 @@ pub const COMPONENT: &str = "python";
     all(target_family = "wasm", feature = "browser-host")
 ))]
 mod frame;
+#[cfg(any(
+    not(target_family = "wasm"),
+    feature = "browser-host",
+    feature = "browser-package"
+))]
+mod names;
 #[cfg(any(
     all(not(target_family = "wasm"), test),
     all(target_family = "wasm", feature = "browser-host")

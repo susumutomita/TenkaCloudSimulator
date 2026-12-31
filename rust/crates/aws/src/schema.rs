@@ -68,13 +68,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
         ("aws_app_scaling_settings", "page_key", Authority::Scaling),
         ("aws_kinesis_authority", "key", Authority::Kinesis),
     ] {
-        insert_key(tx, host, table)?;
-        let len: i64 = tx.query_row(
-            &format!("SELECT length(CAST({column} AS BLOB)) FROM {table} WHERE id=1"),
-            [],
-            |row| row.get(0),
-        )?;
-        authority.verify(len)?;
+        bind_authority(tx, host, table, column, authority)?;
     }
 
     // CloudWatch alarms store a hex string instead of a BLOB.
@@ -91,6 +85,28 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
             [id::random_hex::<KEY_BYTES>(host)?],
         )?;
     }
+    Ok(())
+}
+
+/// Narrow profiles need the same pagination authority as the full Logs service.
+pub fn bind_logs(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    bind_authority(tx, host, "aws_logs_settings", "secret", Authority::Logs)
+}
+
+fn bind_authority(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    table: &'static str,
+    column: &'static str,
+    authority: Authority,
+) -> Result<()> {
+    insert_key(tx, host, table)?;
+    let len: i64 = tx.query_row(
+        &format!("SELECT length(CAST({column} AS BLOB)) FROM {table} WHERE id=1"),
+        [],
+        |row| row.get(0),
+    )?;
+    authority.verify(len)?;
     Ok(())
 }
 

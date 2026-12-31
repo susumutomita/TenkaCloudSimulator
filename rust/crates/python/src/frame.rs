@@ -3,7 +3,8 @@
 use crate::{
     exchange::MAX_OUTPUT,
     execution::Execution,
-    tree::{Tree, handler_path, package_metadata},
+    names::{handler_path, package_metadata},
+    tree::Tree,
 };
 use anyhow::{Context, Result, ensure};
 use base64::prelude::*;
