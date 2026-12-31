@@ -32,6 +32,9 @@ pub struct Context<'a> {
 }
 
 pub trait Executor {
+    /// Distinguish declaration availability from input validation.
+    fn available(&self, service: &Service, name: &str) -> bool;
+
     /// None means no handler is available. An empty successful output must be explicit.
     fn execute(
         &mut self,
@@ -52,6 +55,19 @@ pub struct Dispatcher<'a> {
 fn fail(s: &Service, name: &str, err: Failure, id: &str) -> Reply {
     let (code, status, message) = failure::mapped(s, name, &err.fault, err.code.as_deref());
     crate::detail::error(s, name, &code, status, &message, id, &err)
+}
+
+fn unavailable(service: &Service, name: &str, id: &str) -> Reply {
+    response::error(
+        Some(service.model()),
+        "UnknownOperationException",
+        501,
+        &format!(
+            "The simulator does not implement {} {name}.",
+            service.definition().title
+        ),
+        id,
+    )
 }
 
 impl Dispatcher<'_> {
@@ -81,6 +97,9 @@ impl Dispatcher<'_> {
                 Ok(v) => v,
                 Err(f) => return fail(s, &name, f.into(), id),
             };
+            if !executor.available(s, &name) {
+                return unavailable(s, &name, id);
+            }
             let raw = match query::input_bytes(s.model(), &s.model().operations[&name], &params) {
                 Ok(v) => v,
                 Err(f) => return fail(s, &name, f.into(), id),
@@ -110,6 +129,9 @@ impl Dispatcher<'_> {
             Ok(v) => v,
             Err(f) => return refused(f),
         };
+        if !executor.available(s, name) {
+            return unavailable(s, name, id);
+        }
         let call = self.context(s, name, &endpoint, r, id);
         let limit = call.spec["BodyLimit"].as_u64().unwrap_or_default() as usize;
         let body = match form::read(r.body(), limit) {
@@ -178,16 +200,7 @@ fn run(call: &Context<'_>, raw: &Raw, executor: &mut dyn Executor) -> Reply {
         |e| Some(Err(e)),
         |input| executor.execute(call, input, &mut decision),
     ) {
-        None => response::error(
-            Some(model),
-            "UnknownOperationException",
-            501,
-            &format!(
-                "The simulator does not implement {} {name}.",
-                s.definition().title
-            ),
-            id,
-        ),
+        None => unavailable(s, name, id),
         Some(Err(e)) => fail(s, name, e, id),
         Some(Ok(out)) => response::output(model, name, &model.operations[name], &out, id),
     };

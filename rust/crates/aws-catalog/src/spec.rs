@@ -235,6 +235,12 @@ impl Service {
         Ok(())
     }
 
+    pub(crate) fn is_callback(&self, value: &Value) -> bool {
+        value
+            .as_str()
+            .is_some_and(|id| self.callbacks.binary_search(&id).is_ok())
+    }
+
     pub fn route(&self, name: &str) -> Route<'_> {
         if let Some(&(index, kind)) = self.operations.get(name) {
             Route::Declared {
