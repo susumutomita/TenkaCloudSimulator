@@ -407,6 +407,13 @@ func (g gatewayTarget) change(live, wanted *gatewayState) gatewayChange {
 
 // changeGateways makes the changes if the stack may do every step and its opposite.
 func (c *provisionChannel) changeGateways(ctx context.Context, region string, request customRequest, changes ...gatewayChange) error {
+	if err := c.authorizeGatewayChanges(ctx, region, request, changes); err != nil {
+		return err
+	}
+	return applyGatewayChanges(ctx, changes)
+}
+
+func (c *provisionChannel) authorizeGatewayChanges(ctx context.Context, region string, request customRequest, changes []gatewayChange) error {
 	var grants []stackAction
 	for _, change := range changes {
 		for _, call := range slices.Concat(change.calls, change.undo) {
@@ -416,9 +423,10 @@ func (c *provisionChannel) changeGateways(ctx context.Context, region string, re
 	if len(grants) == 0 {
 		return nil
 	}
-	if err := c.allowAll(ctx, region, request, "HttpMethod", grants...); err != nil {
-		return err
-	}
+	return c.allowAll(ctx, region, request, "HttpMethod", grants...)
+}
+
+func applyGatewayChanges(ctx context.Context, changes []gatewayChange) error {
 	for _, change := range changes {
 		if len(change.calls) == 0 {
 			continue

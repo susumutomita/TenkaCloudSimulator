@@ -79,9 +79,8 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 			if undone {
 				// The failed update can have brought more methods here.
 				add(old.Methods, true)
-			} else {
-				previous = old.Snapshots
 			}
+			previous = old.Snapshots
 		}
 	}
 	add(stated.Methods, deleting)
@@ -123,10 +122,10 @@ func (c *provisionChannel) methodResponses(ctx context.Context, region string, r
 			return about(changesResponse, "HttpMethod", errMissing)
 		}
 	}
-	if err := c.changeGateways(ctx, region, request, changes...); err != nil {
+	if err := c.authorizeGatewayChanges(ctx, region, request, changes); err != nil {
 		return err
 	}
-	return c.redeploy(ctx, region, request, stated, previous, deleting)
+	return c.redeploy(ctx, region, request, stated, previous, undone, changes)
 }
 
 // UpdateIntegration preserves the responses. Its map keys are JSON Pointer tokens.
@@ -195,7 +194,8 @@ var redeployment = regexp.MustCompile(` \(` + provision.MethodResponsesType + ` 
 
 // redeploy makes each new deployment once after the method writes. Stages
 // added later share that same snapshot, even after more response changes.
-func (c *provisionChannel) redeploy(ctx context.Context, region string, request customRequest, stated provision.GatewayResponses, previous map[string]string, ends bool) error {
+func (c *provisionChannel) redeploy(ctx context.Context, region string, request customRequest, stated provision.GatewayResponses, previous map[string]string, rollback bool, changes []gatewayChange) error {
+	ends := request.RequestType == "Delete"
 	api := stated.RestApiID
 	path := "/restapis/" + api
 	arn := "arn:aws:apigateway:" + region + "::" + path
@@ -212,6 +212,11 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 			return unanswered(operation, "RestApiId", status)
 		}
 		return nil
+	}
+	if err := c.allowAll(ctx, region, request, "RestApiId",
+		stackAction{name: "apigateway:GET", resource: arn + "/deployments"},
+		stackAction{name: "apigateway:GET", resource: arn + "/stages"}); err != nil {
+		return err
 	}
 	described, made := map[string]string{}, map[string]string{} // by ID and by snapshot key
 	for position := ""; ; {
@@ -251,9 +256,16 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 		serving[stage.StageName] = stage.DeploymentID
 		active[stage.CanarySettings.DeploymentID] = true
 	}
+	// On an Update rollback, only copies from the failed request are
+	// candidates for removal. An older denied deletion must not recur.
 	keep := map[string]bool{}
+	if rollback && !ends {
+		for key := range made {
+			keep[key] = true
+		}
+	}
 	for id, generation := range previous {
-		keep[snapshotKey(id, generation)] = true
+		keep[snapshotKey(id, generation)] = !rollback
 	}
 	if ends {
 		stated.Snapshots = nil
@@ -271,7 +283,11 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 	// Check permissions for the switches before creating any copies.
 	var grants []stackAction
 	for _, stage := range stated.Stages {
-		if present, exists := serving[stage.StageName]; exists && present != target(stage) {
+		present, exists := serving[stage.StageName]
+		if !exists && !rollback {
+			return about(changesResponse, "StageName", errMissing)
+		}
+		if exists && present != target(stage) {
 			grants = append(grants, stackAction{name: "apigateway:PATCH", resource: arn + "/stages/" + stage.StageName})
 		}
 	}
@@ -286,10 +302,33 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 	if len(create) > 0 {
 		grants = append(grants, stackAction{name: "apigateway:POST", resource: arn + "/deployments"})
 	}
+	// Preflight cleanup against the stage assignments after the switches.
+	planned := maps.Clone(serving)
+	for _, stage := range stated.Stages {
+		if _, exists := planned[stage.StageName]; exists {
+			planned[stage.StageName] = target(stage)
+		}
+	}
+	for _, id := range planned {
+		active[id] = true
+	}
+	var remove []string
+	for _, key := range slices.Sorted(maps.Keys(made)) {
+		id := made[key]
+		if !keep[key] && !active[id] {
+			if !rollback {
+				grants = append(grants, stackAction{name: "apigateway:DELETE", resource: arn + "/deployments/" + id})
+			}
+			remove = append(remove, id)
+		}
+	}
 	if len(grants) > 0 {
 		if err := c.allowAll(ctx, region, request, "RestApiId", grants...); err != nil {
 			return err
 		}
+	}
+	if err := applyGatewayChanges(ctx, changes); err != nil {
+		return err
 	}
 	for _, id := range create {
 		key := snapshotKey(id, stated.Snapshots[id])
@@ -310,18 +349,12 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 		}
 		serving[stage.StageName] = wanted
 	}
-	// Keep the previous generation for a possible rollback. During rollback
-	// itself only the restored generation and live stage references survive.
-	for _, id := range serving {
-		active[id] = true
-	}
-	for _, key := range slices.Sorted(maps.Keys(made)) {
-		id := made[key]
-		if keep[key] || active[id] {
-			continue
-		}
-		if err := c.allow(ctx, region, request, "apigateway:DELETE", "RestApiId", arn+"/deployments/"+id, nil); err != nil {
-			return err
+	for _, id := range remove {
+		// A cleanup denial during rollback must not prevent restoration.
+		if rollback {
+			if err := c.allow(ctx, region, request, "apigateway:DELETE", "RestApiId", arn+"/deployments/"+id, nil); err != nil {
+				return err
+			}
 		}
 		if err := call("DeleteDeployment", http.MethodDelete, "/deployments/"+id, nil, nil, nil); err != nil {
 			return err

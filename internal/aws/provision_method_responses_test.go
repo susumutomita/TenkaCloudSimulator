@@ -309,6 +309,13 @@ func TestAStackNeedsThePermissionToChangeResponses(t *testing.T) {
 	if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || len(c.asked) != 0 || !slices.Equal(asked, []string{"apigateway:GET " + arn + harborRead, refused}) {
 		t.Errorf("%+v, asked %q, then %q", got, asked, c.asked)
 	}
+	for _, collection := range []string{"/deployments", "/stages"} {
+		refused = "apigateway:GET " + arn + harborAPI + collection
+		asked = nil
+		if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || !slices.Contains(asked, refused) || len(c.asked) != 0 {
+			t.Errorf("denied inventory: %+v, asked %q, then %q", got, asked, c.asked)
+		}
+	}
 	refused = "apigateway:PATCH " + arn + harborAPI + "/stages/prod"
 	if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || slices.Contains(c.asked, "POST /deployments") {
 		t.Errorf("%+v after %q", got, c.asked)
@@ -455,6 +462,8 @@ func TestDeploymentSnapshotsFollowCreation(t *testing.T) {
 func TestManagedMappingUpdateAndRollback(t *testing.T) {
 	c := newGatewayCloud(t)
 	channel := wafChannel(t, c.wafCloud)
+	c.deploy("first", "harbor")
+	c.stages["prod"] = "first"
 	in := &c.methods[harborRead].MethodIntegration
 	in.Type, in.PassthroughBehavior = "MOCK", "WHEN_NO_MATCH"
 	in.RequestTemplates = map[string]string{"application/json": "old"}
@@ -499,5 +508,30 @@ func TestManagedMappingUpdateAndRollback(t *testing.T) {
 	}}}
 	if got := c.send(t, deployChannel(t, c.fakeEmulator), "Update", tableUpdate, after, before); got.Status != "FAILED" || !denied || len(c.asked) != 0 {
 		t.Fatalf("denied mapping change: %+v after %v", got, c.asked)
+	}
+}
+
+func TestDeploymentPreflightAndRollback(t *testing.T) {
+	c := newGatewayCloud(t)
+	c.trail = startedBy(deployKey)
+	c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, resource string, _ map[string]string) bool {
+		return action != "apigateway:DELETE"
+	}}}
+	channel := deployChannel(t, c.fakeEmulator)
+	c.deploy("first", "initial")
+	c.deploy("stale", "old ("+provision.MethodResponsesType+" for old)")
+	c.deploy("current", "live ("+provision.MethodResponsesType+" for second)")
+	c.stages["prod"] = "current"
+	before, after := harborMethods("second", nil), harborMethods("third", nil)
+	if got := c.send(t, channel, "Update", tableUpdate, after, before); got.Status != "FAILED" || len(c.asked) != 0 {
+		t.Errorf("denied cleanup: %+v after %v", got, c.asked)
+	}
+	if got := c.send(t, channel, "Update", tableRollback, before, after); got.Status != "SUCCESS" || len(c.asked) != 0 || c.stages["prod"] != "current" {
+		t.Errorf("rollback: %+v after %v", got, c.asked)
+	}
+	delete(c.stages, "prod")
+	delete(c.deployments, "stale")
+	if got := c.send(t, channel, "Update", tableUpdate, after, before); got.Status != "FAILED" || len(c.asked) != 0 || !strings.Contains(got.Reason, "StageName") {
+		t.Errorf("missing stage: %+v after %v", got, c.asked)
 	}
 }
