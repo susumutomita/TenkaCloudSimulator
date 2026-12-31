@@ -2,12 +2,11 @@
 //! available without an active profile binding. Requests never change limits.
 use rusqlite::{Connection, Transaction};
 use serde_json::{Map, Value, json};
-#[path = "quota/page.rs"]
 mod page;
-#[path = "quota/requests.rs"]
 mod requests;
-const QUOTA: &str = "L-05F6A9EF";
-const DEFAULT: i64 = 5;
+#[path = "../../../rules/src/aws/service-quotas/mod.rs"]
+mod rules;
+use rules::QUOTA;
 type Fields = Map<String, Value>;
 type Result<T> = std::result::Result<T, Error>;
 
@@ -62,12 +61,10 @@ impl History<'_> {
         )
     }
     fn profile(&self, applied: bool) -> Option<Value> {
-        if applied && self.limit == 0 {
-            return None;
-        }
+        let limit = rules::profile_limit(applied, self.limit)?;
         let mut fields = json!({
             "ServiceCode": "b2bi", "QuotaCode": QUOTA, "QuotaName": "Profiles",
-            "Value": if applied { self.limit } else { DEFAULT },
+            "Value": limit,
             "GlobalQuota": false, "Adjustable": true
         });
         if applied {
@@ -112,7 +109,7 @@ impl History<'_> {
             _ => return Err(Error::Unsupported),
         };
         host.authorize(&format!("servicequotas:{name}"), &resource)?;
-        let region = matches!(self.region, "us-east-1" | "us-west-2" | "eu-west-1");
+        let region = rules::available(self.region);
         let supported = region && service == Some("b2bi");
         let exact = supported && code == Some(QUOTA);
         let unavailable =
@@ -146,9 +143,10 @@ impl History<'_> {
                     return Err(unavailable());
                 }
                 let mut items = Vec::new();
-                if code.is_none_or(|v| v == QUOTA)
-                    && input.get("QuotaAppliedAtLevel").and_then(Value::as_str) != Some("RESOURCE")
-                {
+                if rules::include_profile(
+                    code,
+                    input.get("QuotaAppliedAtLevel").and_then(Value::as_str),
+                ) {
                     items.extend(self.profile(name == "ListServiceQuotas"));
                 }
                 Ok(json!({"Quotas":items}))

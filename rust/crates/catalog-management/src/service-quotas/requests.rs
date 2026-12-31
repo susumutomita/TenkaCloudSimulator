@@ -1,11 +1,9 @@
 //! Local B2BI profile requests are history only. A pending request never
 //! changes the enforced profile capacity.
-use super::{Error, Fields, History, Host, QUOTA, Result, invalid, missing, page};
+use super::{Error, Fields, History, Host, QUOTA, Result, invalid, missing, page, rules};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-const CAPACITY: i64 = 1000;
-const WINDOW_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 const SELECT: &str =
     "SELECT seq,id,requester,status,desired,created_ms FROM aws_b2bi_profile_quota_requests";
 
@@ -101,7 +99,7 @@ impl History<'_> {
             .get("DesiredValue")
             .and_then(Value::as_f64)
             .ok_or(Error::Storage)?;
-        if desired <= self.limit as f64 {
+        if !rules::valid_increase(desired, self.limit) {
             return Err(invalid(
                 "DesiredValue must exceed the currently applied quota.",
             ));
@@ -113,24 +111,22 @@ impl History<'_> {
             [self.region],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        if pending {
-            return Err(Error::Modeled(
+        rules::admit(count, pending).map_err(|reason| match reason {
+            rules::Refusal::Pending => Error::Modeled(
                 "ResourceAlreadyExistsException",
                 "This quota already has a pending increase request.",
-            ));
-        }
-        if count >= CAPACITY {
-            return Err(Error::Modeled(
+            ),
+            rules::Refusal::Full => Error::Modeled(
                 "QuotaExceededException",
                 "The local quota request history is full.",
-            ));
-        }
+            ),
+        })?;
         let id = host.request_id()?;
-        let status = match input.get("SupportCaseAllowed") {
-            Some(Value::Bool(false)) => "NOT_APPROVED",
-            None | Some(Value::Bool(true)) => "PENDING",
-            _ => return Err(Error::Storage),
-        };
+        let allowed = input
+            .get("SupportCaseAllowed")
+            .map(|value| value.as_bool().ok_or(Error::Storage))
+            .transpose()?;
+        let status = rules::status(allowed);
         let created_ms = self.now_ms;
         if tx.execute(
             "INSERT INTO aws_b2bi_profile_quota_requests
@@ -172,19 +168,19 @@ impl History<'_> {
         };
         let mut items = Vec::new();
         let mut out = json!({"RequestedQuotas":[]});
-        if input.get("QuotaRequestedAtLevel").and_then(Value::as_str) == Some("RESOURCE")
-            || input.get("ServiceCode").is_some_and(|s| s != "b2bi")
-        {
+        if !rules::include_history(
+            input
+                .get("ServiceCode")
+                .map(|v| v.as_str().unwrap_or_default()),
+            input.get("QuotaRequestedAtLevel").and_then(Value::as_str),
+        ) {
             return Ok(out);
         }
-        let (first, end) = if name == "ListRequestedServiceQuotaChangeHistoryByQuota" {
-            (i64::MIN, i64::MAX)
-        } else {
-            (
-                self.now_ms.checked_sub(WINDOW_MS).ok_or(Error::Storage)?,
-                self.now_ms,
-            )
-        };
+        let (first, end) = rules::history_window(
+            name == "ListRequestedServiceQuotaChangeHistoryByQuota",
+            self.now_ms,
+        )
+        .ok_or(Error::Storage)?;
         let status = input
             .get("Status")
             .and_then(Value::as_str)

@@ -1,5 +1,5 @@
 // Registration and model decoding belong to the catalog integration.
-#[path = "../../aws-catalog/src/quota.rs"]
+#[path = "../../catalog-management/src/service-quotas/mod.rs"]
 mod quota;
 use quota::{Error, History, Host};
 use rusqlite::{Connection, Transaction, params};
