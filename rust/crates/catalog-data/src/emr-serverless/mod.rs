@@ -1,22 +1,20 @@
-//! CreateApplication and UpdateApplication check only the incoming fields.
-//! A retained image from an earlier request does not participate.
-use crate::{
+//! CreateApplication and UpdateApplication pass only incoming fields here.
+use tenka_sim_aws_catalog::{
     dispatch::Fields,
     raw::{Fault, Raw},
+    value::Failure,
 };
+use tenka_sim_rules::aws::emr_serverless;
 
-pub(super) fn image_scope(input: &Fields) -> Result<(), Fault> {
-    if input.contains_key("imageConfiguration")
-        && let Some(Raw::Object(workers)) = input.get("workerTypeSpecifications")
-        && workers.values().any(
+pub fn image_scope(input: &Fields) -> Result<(), Failure> {
+    let worker_image = match input.get("workerTypeSpecifications") {
+        Some(Raw::Object(workers)) => workers.values().any(
             |worker| matches!(worker, Raw::Object(spec) if spec.contains_key("imageConfiguration")),
-        )
-    {
-        return Err(Fault::invalid(
-            "Specify imageConfiguration for all workers or per worker type, not both in the same request.",
-        ));
-    }
-    Ok(())
+        ),
+        _ => false,
+    };
+    emr_serverless::image_scope(input.contains_key("imageConfiguration"), worker_image)
+        .map_err(|message| Fault::invalid(message).into())
 }
 
 #[cfg(test)]
@@ -40,7 +38,7 @@ mod tests {
         workers.insert("Executor".into(), Raw::Object(executor));
         request.insert("workerTypeSpecifications".into(), Raw::Object(workers));
         let error = image_scope(&request).unwrap_err();
-        assert_eq!(error.kind, "validation");
+        assert_eq!(error.fault.kind, "validation");
 
         request.remove("imageConfiguration");
         image_scope(&request).unwrap();
