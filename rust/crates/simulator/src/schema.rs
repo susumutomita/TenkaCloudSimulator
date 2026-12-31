@@ -95,6 +95,8 @@ fn setup(
         tenka_sim_aws::schema::bind_logs(tx, host)?;
         #[cfg(any(has_catalog, feature = "aws-lambda"))]
         tenka_sim_aws::iam::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-catalog", not(feature = "gcp")))]
+        tenka_sim_gcp::schema::bind_catalog(tx)?;
         #[cfg(feature = "gcp")]
         tenka_sim_gcp::schema::bind(tx, host)?;
         #[cfg(feature = "azure")]

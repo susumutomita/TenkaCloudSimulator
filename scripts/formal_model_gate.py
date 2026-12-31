@@ -6208,6 +6208,13 @@ REQUIRED_MUTANTS['CloudFrontLocalCache'] = {
     'InvalidationRetainsCache', 'FailedInvalidationEvicts',
 }
 REQUIRED_SOURCE_SCOPES['CloudFrontLocalCache'] = {
+    'rust/crates/aws/src/cloudfront/distribution.rs',
+    'rust/crates/aws/src/cloudfront/http_api.rs',
+    'rust/crates/aws/src/cloudfront/mod.rs',
+    'rust/crates/aws/src/cloudfront/service.rs',
+    'rust/crates/aws/src/cloudfront/viewer.rs',
+    'rust/crates/aws/tests/cloudfront_invalidation.rs',
+    'rust/crates/rules/src/aws/cloudfront.rs',
     'internal/aws/cloudfront_distribution.go', 'internal/aws/cloudfront_distribution_store.go',
     'internal/aws/cloudfront_distribution_http.go', 'internal/aws/cloudfront_distribution_list.go',
     'internal/aws/cloudfront_vpc_origin.go', 'internal/aws/ssm.go', 'internal/server/server.go',
@@ -16558,6 +16565,12 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/catalog/apis_lustre.go',
     'internal/gcp/catalog/apis_lustre_test.go',
     'internal/gcp/catalog/edges_test.go',
+    'tools/gcpcatalogspec/README.md',
+    'tools/gcpcatalogspec/fixture.go',
+    'tools/gcpcatalogspec/main.go',
+    'tools/gcpcatalogspec/main_test.go',
+    'rust/generated/gcp-catalog/bindings.json',
+    'rust/generated/gcp-catalog/steps.json',
     'internal/gcp/catalog/engine.go',
     'internal/gcp/catalog/flat.go',
     'internal/gcp/catalog/semantics.go',
@@ -22236,11 +22249,62 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudfront/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
 
 if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/catalog/mod.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/catalog/spec.rs',
+        'rust/crates/gcp/src/catalog/store.rs',
+        'rust/crates/gcp/src/catalog/tests.rs',
+        'rust/crates/rules/src/gcp/catalog/mod.rs',
+        'rust/crates/simulator/tests/gcp_catalog.rs',
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })
+
+# Native VPC inventory, DNS settings and ownership.
+for _vpc_model in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2DetachedNetworkACLRules',
+    'EC2DetachedSecurityGroupRules',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayLifecycle',
+    'EC2LegacyNativeMainRepair',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeIPv4RouteSet',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetPublicIPv4',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2SecurityGroupRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _vpc_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_vpc_model].update({
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/mod.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/service.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/store/tests.rs',
+            'rust/crates/aws/src/ec2/xml.rs',
+        })
