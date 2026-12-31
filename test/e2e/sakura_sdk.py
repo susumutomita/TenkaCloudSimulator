@@ -10,6 +10,24 @@ import tempfile
 from sakura_cli import BASE, CLI, create, frame
 
 
+def directories(cli, participant):
+    """Public reference data still uses the configured owner's zone and authority."""
+    root = BASE.removesuffix('/disk')
+    caps = cli.call('GET', '/_simulator/v1/capabilities', token=participant)['sakuraDirectory']
+    names = ('region', 'zone', 'product/disk', 'product/server')
+    assert caps['endpoint'] == root and not caps['availabilityReported']
+    assert caps['operations'] == sorted('GET /' + name + suffix for name in names for suffix in ('', '/{id}'))
+    other = cli.call('POST', '/_simulator/v1/access', {'Principal': 'other'})['AccessToken']
+    before = frame(cli.db)
+    zone = cli.call('GET', root + '/zone/31001', token=participant)['Zone']
+    assert zone['Name'] == 'is1a' and zone['Region']['ID'] == '310'
+    assert cli.call('GET', root + '/region/310', token=participant)['Region'] == zone['Region']
+    cli.call('GET', root + '/product/disk', status=403, token=other, principal='other')
+    cli.call('GET', root.replace('/is1a/', '/tk1a/') + '/zone', status=404, token=participant)
+    cli.call('DELETE', root + '/product/server/1', status=405, token=participant)
+    assert frame(cli.db) == before, 'directory reads or refusals changed the team database'
+
+
 def network(binary, client, owned, directory):
     """Switches, interfaces and the resources beside them, across a restart of the process."""
     for phase in ('create', 'restarted'):
@@ -47,6 +65,7 @@ def run(binary, client, report, server_metadata=False):
                 before = frame(peer.db)
                 participant = cli.call('POST', '/_simulator/v1/access',
                                        {'Principal': 'learner'})['AccessToken']
+                directories(cli, participant)
                 completed = subprocess.run(
                     [client], input=json.dumps({'Origin': cli.origin, 'Token': participant}),
                     text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45,
@@ -97,6 +116,8 @@ def run(binary, client, report, server_metadata=False):
                    'JSON pagination', 'neutral Icon', '400 and 404 SDK errors',
                    'description clear', 'participant credentials',
                    'peer SQLite preservation', 'native cleanup',
+                   'region, zone and local disk and server plan list and detail',
+                   'directory owner, zone, unchanged database and read-only methods',
                    'switch, interface, packet filter, bridge, note, icon, SSH key and disk connection',
                    'network state after a restart'],
         'unverified': ['stock SDK authentication/endpoint/retry/waiter behavior',

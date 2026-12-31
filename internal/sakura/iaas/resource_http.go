@@ -21,17 +21,17 @@ func NewResourceHandler(servers *ServerHandler) *ResourceHandler {
 		gate: gate{noun: "resource", config: servers.config, extract: servers.extract}}
 }
 
-// notImplemented are the other documented resources of the API. They answer 501, not that
-// the path does not exist.
-var notImplemented = []string{"appliance", "archive", "auth", "cdrom", "commonserviceitem", "internet", "ipaddress", "ipv6addr", "ipv6net",
-	"license", "privatehost", "product", "public", "region", "subnet", "zone"}
+// Other documented roots, including unimplemented product families, return
+// 501 for unsupported operations.
+var otherRoots = []string{"appliance", "archive", "auth", "cdrom", "commonserviceitem", "internet", "ipaddress", "ipv6addr", "ipv6net",
+	"license", "privatehost", "product", "public", "subnet"}
 
 // Serves tells whether a literal path belongs to a documented resource beside servers and disks.
 func (h *ResourceHandler) Serves(path string) bool {
 	tail, ok := strings.CutPrefix(path, h.base)
 	name, _, _ := strings.Cut(tail, "/")
 	_, known := kinds[name]
-	return ok && (known || slices.Contains(notImplemented, name))
+	return ok && (known || directories[name].one != "" || slices.Contains(otherRoots, name))
 }
 
 type reply struct {
@@ -51,7 +51,11 @@ func (h *ResourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, h.base), "/")
 	kind := path[0]
-	if kinds[kind].one == "" || len(path) == 2 && path[1] == "tag" && kinds[kind].set["Tags"] != nil {
+	if kind == "product" && len(path) > 1 {
+		kind += "/" + path[1]
+		path = path[1:]
+	}
+	if directories[kind].one == "" && (kinds[kind].one == "" || len(path) == 2 && path[1] == "tag" && kinds[kind].set["Tags"] != nil) {
 		h.fail(w, 501, "simulator_unsupported", "This resource is not implemented here")
 		return
 	}
@@ -114,6 +118,9 @@ func (h *ResourceHandler) search(k kind, read func(unit) ([]any, error)) action 
 
 // route answers the action, or the methods that the path allows, or neither for a path that does not exist here.
 func (h *ResourceHandler) route(kind string, id int64, rest []string, method string) (action, string) {
+	if d, ok := directories[kind]; ok {
+		return h.directoryRead(d, id, rest, method)
+	}
 	k := kinds[kind]
 	switch {
 	case id == 0:
