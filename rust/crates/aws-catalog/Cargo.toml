@@ -10,6 +10,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+http = "1"
+base64 = "0.23"
+percent-encoding = "2"
+form_urlencoded = "1"
+time = { workspace = true, features = ["formatting","macros"] }
+regex = { version = "1", default-features = false, features = ["unicode"] }
 tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data" }
 tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
 tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network" }

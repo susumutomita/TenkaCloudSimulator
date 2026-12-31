@@ -1607,6 +1607,11 @@ name = "tenka-sim-aws-catalog"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
+ "form_urlencoded",
+ "http",
+ "percent-encoding",
+ "regex",
  "serde",
  "serde_json",
  "tenka-sim-catalog-business",
@@ -1618,6 +1623,7 @@ dependencies = [
  "tenka-sim-catalog-ml",
  "tenka-sim-catalog-network",
  "tenka-sim-catalog-security",
+ "time",
 ]
 
 [[package]]
