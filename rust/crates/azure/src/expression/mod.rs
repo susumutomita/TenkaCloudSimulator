@@ -41,7 +41,11 @@ fn decode(
     Ok(match text.as_bytes()[0] {
         b'n' => Data::Null,
         b't' | b'f' => Data::Boolean(text == "true"),
-        b'"' => Data::Text(serde_json::from_str::<String>(text).map_err(|_| INVALID)?.into()),
+        b'"' => Data::Text(
+            serde_json::from_str::<String>(text)
+                .map_err(|_| INVALID)?
+                .into(),
+        ),
         b'[' => {
             let list: Vec<&RawValue> = serde_json::from_str(text).map_err(|_| INVALID)?;
             Data::array(
