@@ -264,3 +264,38 @@ async fn empty_registry_matches_go_responses() {
         "07721b2b3a7d69144babd3a89bbf4b6f46557ce3038a2b7ade3483d0867f169d"
     );
 }
+
+#[tokio::test]
+async fn registered_provider_resolves_and_joins_through_handler() {
+    use crate::battle::capabilities::{PATH, response};
+    use serde_json::{Value, json};
+
+    let ctx = Context::default();
+    let owner = owner();
+    let src = vm();
+    let registry = registry();
+    registry.register_provider(src.clone()).unwrap();
+    let request = |action: &str| {
+        http::Request::post(format!("{PATH}/{action}"))
+            .body(
+                serde_json::to_vec(&json!({
+                    "version": 1, "key": owner.key(), "owner": owner
+                }))
+                .unwrap(),
+            )
+            .unwrap()
+    };
+    let resolved = response::handle(&registry, &ctx, true, request("resolve")).await;
+    assert_eq!(resolved.status(), 200);
+    let receipt: Value = serde_json::from_slice(resolved.body()).unwrap();
+    assert_eq!(receipt["binding"]["owner"], json!(owner));
+    assert!(!src.waited.load(SeqCst));
+
+    src.joined.store(true, SeqCst);
+    let stopped = response::handle(&registry, &ctx, true, request("seal")).await;
+    assert_eq!(stopped.status(), 200);
+    let result: Value = serde_json::from_slice(stopped.body()).unwrap();
+    assert_eq!(result, json!({"sealed": true, "joined": true}));
+    assert!(!src.ready());
+    assert!(src.waited.load(SeqCst));
+}
