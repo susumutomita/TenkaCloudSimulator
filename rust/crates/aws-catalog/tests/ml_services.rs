@@ -90,3 +90,10 @@ fn seasonal_samples_and_short_history() {
     );
     assert_eq!(forecast(&values, "D", 1, &["0.00"], 1), Err(Error::Types));
 }
+#[test]
+fn no_empty_model_lookup() {
+    assert_eq!(
+        bedrock::inventory("us-east-1", Some(""), |_, _| panic!(), || panic!()),
+        Err(bedrock::Error::InvalidInput)
+    )
+}

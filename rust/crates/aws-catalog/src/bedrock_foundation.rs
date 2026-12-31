@@ -1,6 +1,7 @@
 //! Operator-selected local model IDs only. The registry is read after IAM.
 #[derive(Debug, PartialEq)]
 pub enum Error {
+    InvalidInput,
     InvalidArn,
     Denied,
     NotFound,
@@ -38,6 +39,7 @@ pub fn inventory(
 ) -> Result<Reply, Error> {
     let prefix = format!("arn:aws:bedrock:{region}::foundation-model/");
     let selected = match identifier {
+        Some("") => return Err(Error::InvalidInput),
         Some(arn) if arn.starts_with("arn:") => {
             Some(arn.strip_prefix(&prefix).ok_or(Error::InvalidArn)?)
         }
