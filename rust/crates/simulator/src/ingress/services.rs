@@ -89,6 +89,11 @@ impl<H: Host> Simulator<H> {
                 return Ok(response);
             }
         }
+        if provider == "gcp"
+            && let Some(name) = tenka_sim_rules::registry::google_service(request.uri().path())
+        {
+            return Ok(missing_google_service(name));
+        }
         if provider != "aws" {
             return Ok(super::super::registry::NotFound.response());
         }

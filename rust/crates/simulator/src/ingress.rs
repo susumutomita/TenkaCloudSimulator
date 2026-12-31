@@ -50,6 +50,16 @@ pub struct Simulator<H> {
     _state: std::sync::Arc<Mutex<schema::Database>>,
 }
 
+fn missing_google_service(service: &str) -> Reply {
+    let message = format!("Google Cloud service {service} is not available in this build.");
+    let body = serde_json::json!({"error":{"code":501,"message":message,"status":"UNIMPLEMENTED","errors":[{"domain":"global","reason":"notImplemented","message":message}]}});
+    Response::builder()
+        .status(StatusCode::NOT_IMPLEMENTED)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .body(format!("{body}\n").into_bytes())
+        .expect("static provider response headers")
+}
+
 fn error(status: StatusCode, message: &str) -> Reply {
     let mut reply = Response::new(format!("{message}\n").into_bytes());
     *reply.status_mut() = status;
@@ -558,6 +568,10 @@ impl<H: Host> Simulator<H> {
         if path.starts_with(PREFIX)
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
+            let google = path
+                .strip_prefix(PREFIX)
+                .and_then(|p| p.strip_prefix("gcp"))
+                .and_then(tenka_sim_rules::registry::google_service);
             return Self::service_headers(match self.providers.route(request) {
                 Ok((Provider::External(handler), request)) => handler(request),
                 #[cfg(has_services)]
@@ -579,7 +593,7 @@ impl<H: Host> Simulator<H> {
                         }
                     }
                 }
-                Err(missing) => missing.response(),
+                Err(missing) => google.map_or_else(|| missing.response(), missing_google_service),
             });
         }
         // Unmatched management routes use the same 404 as the Go HTTP mux.
@@ -844,6 +858,32 @@ mod tests {
         let unknown = get("/_simulator/providers/gcp/sqladmin/v1/unknown");
         assert_eq!(unknown.status(), 501);
         assert!(String::from_utf8_lossy(unknown.body()).contains("notImplemented"));
+        assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
+    }
+
+    #[test]
+    fn unbundled_google_service_is_distinct_from_an_unknown_path() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let get = |path: &str| {
+            sim.handle(
+                Request::get(path)
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .body(Vec::new())
+                    .unwrap(),
+            )
+        };
+        let reply = get("/_simulator/providers/gcp/compute/v1/projects");
+        assert_eq!(reply.status(), 501);
+        let value: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
+        assert_eq!(value["error"]["status"], "UNIMPLEMENTED");
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("compute")
+        );
         assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
     }
 
