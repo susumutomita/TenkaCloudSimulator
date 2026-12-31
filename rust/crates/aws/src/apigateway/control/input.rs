@@ -6,13 +6,13 @@
 //! Each operation accepts an exact set of top-level keys. Decode duplicate
 //! occurrences in order, including failures hidden by a later field.
 use super::{Error, Result, bad};
-use crate::parameters::wire::{Fields, normalize};
+use crate::shared::wire::{Fields, normalize};
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 pub(super) const OVERSIZED: &str = "REST API request exceeds128KiB.";
 
 pub(super) fn query(raw: &str, list: bool) -> Result<(usize, String)> {
-    if !crate::query::valid_form(raw.as_bytes()) {
+    if !crate::shared::query::valid_form(raw.as_bytes()) {
         return Err(bad("Malformed REST API query string."));
     }
     let mut fields = BTreeMap::new();

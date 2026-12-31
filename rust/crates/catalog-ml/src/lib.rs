@@ -1,2 +1,2 @@
 //! AWS catalog: ml.
-pub const SECTOR: &str = "ml";
+pub use tenka_sim_aws_catalog::sector::ML as SECTOR;

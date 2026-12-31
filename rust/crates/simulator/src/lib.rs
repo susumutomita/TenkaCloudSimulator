@@ -75,3 +75,18 @@ pub mod registry;
 #[cfg(feature = "aws-ssm")]
 mod identity;
 pub mod management;
+
+/// Catalog sectors linked by the umbrella build. Linking a sector does not
+/// itself advertise any operation or install an HTTP handler.
+#[cfg(feature = "aws")]
+pub const CATALOG_SECTORS: &[&str] = &[
+    tenka_sim_catalog_business::SECTOR,
+    tenka_sim_catalog_compute::SECTOR,
+    tenka_sim_catalog_data::SECTOR,
+    tenka_sim_catalog_integration::SECTOR,
+    tenka_sim_catalog_management::SECTOR,
+    tenka_sim_catalog_media::SECTOR,
+    tenka_sim_catalog_ml::SECTOR,
+    tenka_sim_catalog_network::SECTOR,
+    tenka_sim_catalog_security::SECTOR,
+];

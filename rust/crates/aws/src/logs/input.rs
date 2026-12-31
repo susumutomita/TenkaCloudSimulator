@@ -1,7 +1,7 @@
 //! CloudWatch Logs JSON validation in gateway order. Walk every value before
 //! checking field types, including fields the selected operation will refuse.
 use super::{Error, Result};
-use crate::parameters::wire::{Fields, normalize};
+use crate::shared::wire::{Fields, normalize};
 use serde::{
     Deserialize,
     de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor},

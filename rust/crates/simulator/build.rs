@@ -7,33 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-// The SSM adapter also records parameter activity and checks IAM sessions.
-// Select only the supporting ownership and policy tables, never their APIs.
-fn ssm_schema(name: &str) -> bool {
-    name.starts_with("aws_ssm_")
-        || name.starts_with("aws_cloudtrail_events")
-        || matches!(
-            name,
-            "aws_cfn_stacks"
-                | "aws_cfn_ownership"
-                | "aws_iam_roles"
-                | "aws_iam_role_generation"
-                | "aws_iam_role_policies"
-                | "aws_iam_managed_policies"
-                | "aws_iam_managed_policy_versions"
-                | "aws_iam_role_managed_policies"
-                | "aws_iam_role_boundaries"
-        )
-}
-
-// Lambda reads IAM roles, writes log streams and serves local S3 calls
-// through the role-bound SDK channel. DDL selection does not expose routes.
-fn lambda_schema(name: &str) -> bool {
-    name.starts_with("aws_lambda_")
-        || name.starts_with("aws_iam_")
-        || name.starts_with("aws_logs_")
-        || name.starts_with("aws_s3_")
-}
+mod services;
 
 fn owner(name: &str) -> &'static str {
     match name {
@@ -65,6 +39,7 @@ fn statements(sql: &str) -> Vec<String> {
     reason = "build-time schema generation only"
 )]
 fn main() {
+    let selected = services::selected();
     let dir = Path::new("../../generated/schema");
     println!("cargo::rerun-if-changed={}", dir.display());
     let startup: Value =
@@ -93,18 +68,7 @@ fn main() {
             let name = rest.split([' ', '(', '\n']).next().unwrap();
             let feature = owner(name);
             if feature == "core"
-                || (cfg!(feature = "aws-ssm") && ssm_schema(name))
-                || (cfg!(feature = "aws-lambda") && lambda_schema(name))
-                || (cfg!(feature = "aws-cloudformation")
-                    && (name.starts_with("aws_apigateway_")
-                        || matches!(
-                            name,
-                            "aws_cfn_delete_tokens"
-                                | "aws_cfn_event_history"
-                                | "aws_cfn_events"
-                                | "aws_wafv2_associations"
-                                | "aws_wafv2_acls"
-                        )))
+                || selected.iter().any(|service| (service.owns)(name))
                 || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
             {
                 // SQLite strips IF NOT EXISTS when writing sqlite_master.
@@ -132,6 +96,11 @@ fn main() {
         "unexpected exported SQL statement"
     );
     let out = env::var_os("OUT_DIR").unwrap();
+    fs::write(
+        Path::new(&out).join("services.rs"),
+        services::routes(&selected),
+    )
+    .unwrap();
     fs::write(
         Path::new(&out).join("startup.rs"),
         format!("[{}]", batches.join(",\n")),
