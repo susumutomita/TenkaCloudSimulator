@@ -151,7 +151,7 @@ pub fn error(
     }
     if matches!(
         service,
-        "deadline" | "nova-act" | "repostspace" | "vpc-lattice"
+        "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb"
     ) {
         for (k, v) in &failure.fields {
             if has(k) {

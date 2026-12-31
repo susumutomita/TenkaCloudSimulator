@@ -126,6 +126,8 @@ impl Projection<'_, '_> {
                 _ => 0,
             };
             doc.insert("VersionCount".into(), Raw::Number(count.to_string()));
+        } else if crate::table::odb::project(call.service, res) {
+            crate::table::odb::status(&mut doc);
         } else if !res["ProjectResponse"].is_null() {
             self.hooks.project_response(call, res, &mut doc)?;
         }

@@ -112,6 +112,9 @@ pub fn run(
     if crate::table::athena::delete_hook(&call.service.definition().model, spec) {
         crate::table::athena::check_history(&tx, q, &row)?;
     }
+    if crate::table::odb::handles(call.service, spec) && !spec["CheckInUse"].is_null() {
+        crate::table::odb::in_use(&tx, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

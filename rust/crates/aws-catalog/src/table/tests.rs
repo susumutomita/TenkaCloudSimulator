@@ -264,3 +264,65 @@ fn schema_versions_keep_their_numbers_after_removal() {
             .is_empty()
     );
 }
+
+#[cfg(any(feature = "all-services", feature = "service-odb"))]
+#[test]
+fn odb_records_stay_unprovisioned_and_retries_reuse_the_cluster() {
+    let index = Index::new(vec![crate::load("odb").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |op: &str, body: Value| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("Odb.{op}"))
+            .header("content-type", "application/x-amz-json-1.0")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            200,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    let net = send(
+        "CreateOdbNetwork",
+        json!({"displayName":"local_net","availabilityZoneId":"use1-az4","clientSubnetCidr":"10.1.0.0/24","backupSubnetCidr":"10.1.1.0/24"}),
+    );
+    let infra = send(
+        "CreateCloudExadataInfrastructure",
+        json!({"displayName":"local_exa","shape":"Exadata.X9M","availabilityZoneId":"use1-az4","computeCount":2,"storageCount":3}),
+    );
+    let input = json!({"cloudExadataInfrastructureId":infra["cloudExadataInfrastructureId"],"odbNetworkId":net["odbNetworkId"],"displayName":"local_avm","autonomousDataStorageSizeInTBs":5,"cpuCoreCountPerNode":4,"memoryPerOracleComputeUnitInGBs":2,"totalContainerDatabases":2,"clientToken":"local-replay-01"});
+    let created = send("CreateCloudAutonomousVmCluster", input.clone());
+    assert_eq!(created["status"], "FAILED");
+    assert_eq!(created, send("CreateCloudAutonomousVmCluster", input));
+    let listed = send(
+        "ListCloudAutonomousVmClusters",
+        json!({"cloudExadataInfrastructureId":infra["cloudExadataInfrastructureId"]}),
+    );
+    let rows = listed["cloudAutonomousVmClusters"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["cloudAutonomousVmClusterId"],
+        created["cloudAutonomousVmClusterId"]
+    );
+    assert_eq!(rows[0]["odbNetworkId"], net["odbNetworkId"]);
+}

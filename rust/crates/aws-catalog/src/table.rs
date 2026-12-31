@@ -44,6 +44,7 @@ mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
+pub(crate) mod odb;
 pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
@@ -161,6 +162,22 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(athena::catalog)
         }
+        ("odb", "create", "odb.CreateOdbNetwork.check", "")
+            if spec["Name"] == "CreateOdbNetwork" && spec["Resource"] == "odbNetwork" =>
+        {
+            Some(odb::network)
+        }
+        ("odb", "update", "odb.UpdateOdbNetwork.check", "")
+            if spec["Name"] == "UpdateOdbNetwork" && spec["Resource"] == "odbNetwork" =>
+        {
+            Some(odb::display_name)
+        }
+        ("odb", "create", "odb.CreateCloudExadataInfrastructure.check", "")
+            if spec["Name"] == "CreateCloudExadataInfrastructure"
+                && spec["Resource"] == "cloudExadataInfrastructure" =>
+        {
+            Some(odb::infrastructure)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -185,8 +202,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
+    let odb_hook = odb::handles(service, spec);
     if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
-        return timestream::writer(&d.model, spec);
+        return timestream::writer(&d.model, spec) || (odb_hook && !spec["Handle"].is_null());
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -197,6 +215,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
         && !schema_hook
+        && !odb_hook
         && !rtb_operation
         && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
@@ -302,7 +321,8 @@ fn ready(service: &Service, res: &Value) -> bool {
                 !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
                     || (key == "At" && rtb::link_clock(&service.definition().model, res))
-                    || (key == "ProjectResponse" && schemas::projection(service, res))
+                    || (key == "ProjectResponse"
+                        && (schemas::projection(service, res) || odb::project(service, res)))
             })
         })
 }
@@ -386,17 +406,21 @@ impl Executor for Tables<'_> {
             owner: None,
             ancestor: None,
         };
-        let result = run(&mut q, &input);
-        *decision = auth.decision;
-        Some(result.map_err(|err| {
-            let mut error = failure(err);
+        let result = run(&mut q, &input).map_err(|e| {
+            let mut err = failure(e);
             if call.service.definition().model == "vpc-lattice"
                 && call.name == "CreateServiceNetwork"
             {
-                lattice::create_details(&fields, &mut error);
+                lattice::create_details(&fields, &mut err);
             }
-            error
-        }))
+            if call.service.definition().model == "odb" {
+                odb::details(&q, err)
+            } else {
+                err
+            }
+        });
+        *decision = auth.decision;
+        Some(result)
     }
     fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
         (self.audit)(call, reply);
@@ -408,6 +432,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     q.auth.pass_roles()?;
     if timestream::writer(&call.service.definition().model, call.spec) {
         return timestream::write(q);
+    }
+    if odb::handles(call.service, call.spec) && !call.spec["Handle"].is_null() {
+        return odb::run(q, input);
     }
     let mut out = Projection {
         call,
