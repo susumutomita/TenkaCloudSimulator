@@ -8,3 +8,9 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+hmac = "0.13"
+http = "1"
+nix = { version = "0.32", default-features = false, features = ["time"] }
+sha2_mac = { package = "sha2", version = "0.11" }
