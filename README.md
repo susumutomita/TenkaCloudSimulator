@@ -818,11 +818,17 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
+
+The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 
 The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.
+
+The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
 
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 

@@ -1,10 +1,16 @@
 # Go単一バイナリの設計
 
+Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
+
+Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
+
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
 AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
+
+AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 

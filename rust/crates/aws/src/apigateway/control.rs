@@ -9,7 +9,7 @@ mod input;
 #[cfg(test)]
 mod tests;
 use super::{Error, Result, store};
-use crate::{parameters::wire::encode, sdk::Verified};
+use crate::{sdk::Verified, shared::wire::encode};
 use http::{HeaderValue, Request, Response};
 use rusqlite::{Connection, Transaction};
 use serde::Serialize;

@@ -1,6 +1,6 @@
 //! The Python SDK has no network transport. Construct a fresh native request
 //! for each operation, with only the saved execution role and function region.
-use crate::parameters::{
+use crate::shared::{
     Principal,
     wire::{Fields, encode, normalize},
 };

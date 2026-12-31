@@ -1,7 +1,7 @@
 //! Both REST code uploads and console edits are UpdateFunctionCode calls.
 //! Capture only persisted names before the operation. Finalize the record
 //! after the handler's transaction has ended and before sending the response.
-use crate::parameters::{
+use crate::shared::{
     audit::{NativeEvent, uuid},
     wire::encode,
 };
