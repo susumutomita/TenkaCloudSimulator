@@ -1,0 +1,239 @@
+use super::*;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+struct Message {
+    data: Vec<u8>,
+    attributes: String,
+    ordering: String,
+}
+impl Message {
+    fn bytes(&self) -> usize {
+        self.data.len() + self.attributes.len() + self.ordering.len()
+    }
+}
+fn read(q: &Checked<'_>) -> Result<Vec<Message>> {
+    use Shape::*;
+    let doc = object(
+        q,
+        &[(
+            "messages",
+            List(&Object(&[
+                ("data", Text),
+                ("attributes", Map(&Text)),
+                ("orderingKey", Text),
+            ])),
+        )],
+    )?;
+    let given = doc["messages"].as_array().ok_or(INVALID)?;
+    if !(1..=MAX_MESSAGES).contains(&given.len()) {
+        return Err(INVALID);
+    }
+    let mut total = 0;
+    let mut result: Vec<Message> = Vec::new();
+    for v in given {
+        let ordering = v["orderingKey"].as_str().unwrap_or_default();
+        if ordering.len() > 1024 || result.first().is_some_and(|m| m.ordering != ordering) {
+            return Err(INVALID);
+        }
+        let raw = v["data"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_end_matches('=')
+            .replace('-', "+")
+            .replace('_', "/");
+        let data = STANDARD_NO_PAD.decode(raw).map_err(|_| INVALID)?;
+        total += data.len() + ordering.len();
+        let attrs = v["attributes"].as_object();
+        if data.is_empty() && attrs.is_none_or(|m| m.is_empty()) {
+            return Err(INVALID);
+        }
+        if let Some(map) = attrs {
+            if map.len() > 100 {
+                return Err(INVALID);
+            }
+            for (key, value) in map {
+                let value = value.as_str().ok_or(INVALID)?;
+                if !attribute(key, value) {
+                    return Err(INVALID);
+                }
+                total += key.len() + value.len();
+            }
+        }
+        if total > MAX_BYTES {
+            return Err(INVALID);
+        }
+        // Go encoding/json escapes these characters in the stored quota charge.
+        let attributes = v["attributes"]
+            .to_string()
+            .replace('&', "\\u0026")
+            .replace('<', "\\u003c")
+            .replace('>', "\\u003e")
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029");
+        result.push(Message {
+            data,
+            attributes,
+            ordering: ordering.into(),
+        });
+    }
+    Ok(result)
+}
+pub(super) fn publish(
+    tx: &Transaction<'_>,
+    q: &Checked<'_>,
+    topic: i64,
+    now: i64,
+) -> Result<Value> {
+    let messages = read(q)?;
+    let attached: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_subscriptions
+                       WHERE project=? AND topic=? AND detached=0)",
+        params![PROJECT, topic],
+        |r| r.get(0),
+    )?;
+    let n = messages.len() as i64;
+    if attached {
+        let size = messages.iter().map(Message::bytes).sum::<usize>() as i64;
+        let full: bool = tx.query_row(
+            "SELECT count(*)+?3>10000 OR coalesce(sum(bytes),0)+?4>67108864
+            OR count(*) FILTER(WHERE topic=?2)+?3>2000
+            OR coalesce(sum(bytes) FILTER(WHERE topic=?2),0)+?4>16777216
+            FROM gcp_pubsub_messages WHERE project=?1",
+            params![PROJECT, topic, n, size],
+            |r| r.get(0),
+        )?;
+        if full {
+            return Err(FULL);
+        }
+    }
+    let last: i64 = tx.query_row(
+        "INSERT INTO gcp_pubsub_issued(id,message) VALUES(1,?)
+        ON CONFLICT(id) DO UPDATE SET message=message+excluded.message RETURNING message",
+        [n],
+        |r| r.get(0),
+    )?;
+    if last < n {
+        return Err(INTERNAL);
+    }
+    let mut ids = Vec::new();
+    for (i, m) in messages.into_iter().enumerate() {
+        let seq = last - n + 1 + i as i64;
+        ids.push(seq.to_string());
+        if !attached {
+            continue;
+        }
+        one(tx.execute("INSERT INTO gcp_pubsub_messages(seq,project,topic,published,bytes,ordering,attributes,data)
+            VALUES(?,?,?,?,?,?,?,?)",params![seq,PROJECT,topic,now,m.bytes() as i64,m.ordering,m.attributes,m.data])?)?;
+        let changed=tx.execute("INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
+            SELECT seq,?,'ready',0 FROM gcp_pubsub_subscriptions WHERE project=? AND topic=? AND detached=0",params![seq,PROJECT,topic])?;
+        if changed == 0 {
+            return Err(INTERNAL);
+        }
+    }
+    Ok(json!({"messageIds":ids}))
+}
+fn stamp(ms: i64) -> Result<String> {
+    let instant = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .map_err(|_| INTERNAL)?;
+    let mut text = instant.format(&Rfc3339).map_err(|_| INTERNAL)?;
+    if ms % 1000 != 0 {
+        text.truncate(19);
+        text.push_str(&format!(".{:03}Z", ms.rem_euclid(1000)));
+    }
+    Ok(text)
+}
+pub(super) fn pull(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    q: &Checked<'_>,
+    s: &Subscription,
+    now: i64,
+) -> Result<Value> {
+    let doc = object(
+        q,
+        &[
+            ("maxMessages", Shape::Integer),
+            ("returnImmediately", Shape::Boolean),
+        ],
+    )?;
+    let max = doc["maxMessages"]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or(INVALID)?
+        .min(MAX_MESSAGES as i64);
+    let mut statement = tx.prepare(
+        "SELECT m.seq,m.published,m.bytes,m.ordering,m.attributes,m.data
+        FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_messages m ON m.seq=d.message
+        WHERE d.subscription=? AND d.state='ready' AND d.due<=? AND m.project=? AND m.topic=?
+        ORDER BY m.seq LIMIT ?",
+    )?;
+    let mut rows = statement.query(params![s.seq, now, PROJECT, s.topic, max])?;
+    let mut out = Vec::new();
+    let mut total = 0_i64;
+    while let Some(row) = rows.next()? {
+        let seq: i64 = row.get(0)?;
+        total = total.checked_add(row.get(2)?).ok_or(INTERNAL)?;
+        if total > MAX_BYTES as i64 && !out.is_empty() {
+            break;
+        }
+        let key: String = row.get(3)?;
+        let attrs: Option<std::collections::BTreeMap<String, String>> =
+            serde_json::from_str(&row.get::<_, String>(4)?).map_err(|_| INTERNAL)?;
+        let data: Vec<u8> = row.get(5)?;
+        let mut message = json!({"messageId":seq.to_string(),"publishTime":stamp(row.get(1)?)?});
+        if !key.is_empty() {
+            message["orderingKey"] = json!(key)
+        }
+        if let Some(attrs) = attrs.filter(|a| !a.is_empty()) {
+            message["attributes"] = json!(attrs)
+        }
+        if !data.is_empty() {
+            message["data"] = json!(STANDARD.encode(data))
+        }
+        out.push((seq, message));
+    }
+    drop(rows);
+    // Never hold a database transaction while waiting for publishers.
+    if out.is_empty() {
+        return if doc["returnImmediately"] == true {
+            Ok(json!({}))
+        } else {
+            Err(UNSERVED)
+        };
+    }
+    let mut received = Vec::new();
+    for (seq, message) in out {
+        let mut nonce = [0u8; 12];
+        host.random(&mut nonce).map_err(|_| INTERNAL)?;
+        let lease = URL_SAFE_NO_PAD.encode(nonce);
+        let mut id = s.seq.to_be_bytes().to_vec();
+        id.extend(seq.to_be_bytes());
+        id.extend(lease.as_bytes());
+        one(tx.execute(
+            "UPDATE gcp_pubsub_deliveries SET state='leased',due=?,lease=?
+            WHERE subscription=? AND message=? AND state='ready'",
+            params![now + s.deadline * 1000, lease, s.seq, seq],
+        )?)?;
+        received.push(json!({"ackId":URL_SAFE_NO_PAD.encode(id),"message":message}));
+    }
+    Ok(json!({"receivedMessages":received}))
+}
+pub(super) fn ack(tx: &Transaction<'_>, q: &Checked<'_>, subscription: i64) -> Result<Value> {
+    let doc = object(q, &[("ackIds", Shape::List(&Shape::Text))])?;
+    let ids = doc["ackIds"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .ok_or(INVALID)?;
+    for id in ids {
+        let text = id.as_str().filter(|s| s.len() <= 43).ok_or(INVALID)?;
+        let raw = URL_SAFE_NO_PAD.decode(text).map_err(|_| INVALID)?;
+        if raw.len() <= 16 || raw[..8] != subscription.to_be_bytes() {
+            return Err(INVALID);
+        }
+        let seq = i64::from_be_bytes(raw[8..16].try_into().map_err(|_| INVALID)?);
+        let lease = std::str::from_utf8(&raw[16..]).map_err(|_| INVALID)?;
+        tx.execute("DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message=? AND lease=? AND state='leased'",params![subscription,seq,lease])?;
+    }
+    collect(tx)?;
+    Ok(json!({}))
+}

@@ -1,0 +1,534 @@
+//! Local Pub/Sub v1 pull subscriptions. The caller supplies the authenticated
+//! principal and the request relative to the GCP provider mount.
+use crate::rest::{Api, Checked, Request as RestRequest};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
+};
+use http::{Request, Response};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde_json::{Value, json};
+use tenka_sim_core::Host;
+use tenka_sim_rules::gcp::{
+    OWNER, PROJECT,
+    pubsub::*,
+    rest::{Method, Project},
+};
+use tenka_sim_wire::google_azure_json::{Protocol, Shape};
+mod messages;
+
+#[derive(Debug, Clone, Copy)]
+struct Error(u16, &'static str);
+type Result<T> = std::result::Result<T, Error>;
+const INVALID: Error = Error(400, "INVALID_ARGUMENT");
+const CONFLICT: Error = Error(409, "ALREADY_EXISTS");
+const MISSING: Error = Error(404, "NOT_FOUND");
+const FULL: Error = Error(429, "RESOURCE_EXHAUSTED");
+const INTERNAL: Error = Error(500, "INTERNAL");
+const UNSERVED: Error = Error(501, "UNIMPLEMENTED");
+impl From<rusqlite::Error> for Error {
+    fn from(_: rusqlite::Error) -> Self {
+        INTERNAL
+    }
+}
+fn one(n: usize) -> Result<()> {
+    if n == 1 { Ok(()) } else { Err(INTERNAL) }
+}
+
+pub const PREFIX: &str = "/pubsub/v1/";
+const CONTROL: usize = 64 << 10;
+fn api() -> Api<'static> {
+    let methods = [
+        ("PUT topics/*", "pubsub.topics.create", CONTROL),
+        ("GET topics/*", "pubsub.topics.get", 0),
+        ("GET topics", "pubsub.topics.list", 0),
+        ("DELETE topics/*", "pubsub.topics.delete", 0),
+        ("POST topics/*:publish", "pubsub.topics.publish", 14 << 20),
+        (
+            "PUT subscriptions/*",
+            "pubsub.subscriptions.create",
+            CONTROL,
+        ),
+        ("GET subscriptions/*", "pubsub.subscriptions.get", 0),
+        ("GET subscriptions", "pubsub.subscriptions.list", 0),
+        ("DELETE subscriptions/*", "pubsub.subscriptions.delete", 0),
+        (
+            "POST subscriptions/*:pull",
+            "pubsub.subscriptions.consume",
+            CONTROL,
+        ),
+        (
+            "POST subscriptions/*:acknowledge",
+            "pubsub.subscriptions.consume",
+            512 << 10,
+        ),
+    ]
+    .into_iter()
+    .map(|(key, permission, body_limit)| {
+        let query: &[&str] = if permission.ends_with(".list") {
+            &["pageSize", "pageToken"]
+        } else {
+            &[]
+        };
+        (
+            key,
+            Method {
+                permission,
+                query,
+                body_limit,
+            },
+        )
+    })
+    .collect();
+    Api {
+        prefix: PREFIX,
+        methods,
+        valid_id,
+        unserved: Default::default(),
+        config: Project {
+            service: "Pub/Sub",
+            project: PROJECT,
+            owner: OWNER,
+            locations: &[],
+        },
+    }
+}
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    actor: &str,
+    req: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let mut response = Response::builder().header("content-type", "application/json");
+    let api = api();
+    let mut types = req.headers().get_all("content-type").iter();
+    let is_json = types.next().is_some_and(|ty| {
+        ty.to_str().is_ok_and(|s| {
+            s.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("application/json")
+                && tenka_sim_wire::local::form_media_type(ty.as_bytes()).is_some()
+        })
+    }) && types.next().is_none();
+    let request = RestRequest {
+        method: req.method().as_str(),
+        escaped_path: req.uri().path(),
+        raw_query: req.uri().query().unwrap_or_default(),
+        body: req.body(),
+        is_json,
+    };
+    let checked = api.check(Some(actor), request);
+    if let Some(permission) = checked.as_ref().err().and_then(|e| e.permission) {
+        response = response.header("X-Simulator-GCP-Permission", permission);
+    }
+    let result = checked.map_err(|e| Error(e.code, e.status));
+    let result = result.and_then(|q| {
+        if !req.uri().path().starts_with(PREFIX)
+            || req.uri().path().contains("/projects//")
+            || req.uri().path().ends_with(':')
+        {
+            return Err(INVALID);
+        }
+        let tx = db.transaction()?;
+        let now = host.unix_millis();
+        if !(0..=253402300799999 - EXPIRY_MS).contains(&now) {
+            return Err(INTERNAL);
+        }
+        settle(&tx, now)?;
+        let answer = serve(&tx, host, &q, now)?;
+        tx.commit()?;
+        Ok(answer)
+    });
+    let (code, body) = match result {
+        Ok(doc) => (200, doc),
+        Err(Error(code, status)) => (
+            code,
+            json!({"error":{"code":code,"status":status,"message":status}}),
+        ),
+    };
+    response
+        .status(code)
+        .body(body.to_string().into_bytes())
+        .unwrap()
+}
+
+fn object(q: &Checked<'_>, fields: &[(&str, Shape<'_>)]) -> Result<Value> {
+    let body = if q.body.is_empty() { b"{}" } else { q.body };
+    Protocol::Protobuf
+        .object(body, "PubSub", fields)
+        .map_err(|_| INVALID)
+}
+fn resource(collection: &str, id: &str) -> String {
+    format!("projects/{PROJECT}/{collection}/{id}")
+}
+fn topic(tx: &Transaction<'_>, id: &str) -> Result<i64> {
+    let (seq, raw): (i64, String) = tx
+        .query_row(
+            "SELECT seq,spec FROM gcp_pubsub_topics WHERE project=? AND id=?",
+            [PROJECT, id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or(MISSING)?;
+    if raw != "{}" {
+        return Err(UNSERVED);
+    }
+    Ok(seq)
+}
+fn defaults(seconds: i64) -> Value {
+    json!({"ackDeadlineSeconds":seconds,"expirationPolicy":{"ttl":"2678400s"},"messageRetentionDuration":"604800s"})
+}
+struct Subscription {
+    seq: i64,
+    topic: i64,
+    deadline: i64,
+}
+fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
+    let (seq, topic, raw, detached): (i64, i64, String, bool) = tx
+        .query_row(
+            "SELECT seq,topic,spec,detached FROM gcp_pubsub_subscriptions WHERE project=? AND id=?",
+            [PROJECT, id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?
+        .ok_or(MISSING)?;
+    let spec: Value = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
+    let seconds = spec["ackDeadlineSeconds"].as_i64().ok_or(INTERNAL)?;
+    if detached || deadline(seconds) != Some(seconds) || spec != defaults(seconds) {
+        return Err(UNSERVED);
+    }
+    Ok(Subscription {
+        seq,
+        topic,
+        deadline: seconds,
+    })
+}
+
+// Do not interpret a stored policy as a default subscription. Snapshot,
+// retention and filtered deliveries require a different collection policy.
+fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE project=?1)
+          OR EXISTS(SELECT 1 FROM gcp_pubsub_topics WHERE project=?1 AND spec<>'{}')",
+        [PROJECT],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(UNSERVED);
+    }
+    let mut stmt = tx.prepare("SELECT id FROM gcp_pubsub_subscriptions WHERE project=?")?;
+    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
+        subscription(tx, &id?)?;
+    }
+    tx.execute(
+        "DELETE FROM gcp_pubsub_subscriptions WHERE project=? AND expires>0 AND expires<=?",
+        params![PROJECT, now],
+    )?;
+    tx.execute(
+        "DELETE FROM gcp_pubsub_deliveries WHERE subscription IN
+        (SELECT seq FROM gcp_pubsub_subscriptions WHERE project=?1) AND message IN
+        (SELECT seq FROM gcp_pubsub_messages WHERE project=?1 AND published<?2)",
+        params![PROJECT, now - RETENTION_MS],
+    )?;
+    tx.execute(
+        "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1
+        WHERE state='leased' AND due<=? AND subscription IN
+        (SELECT seq FROM gcp_pubsub_subscriptions WHERE project=?)",
+        params![now, PROJECT],
+    )?;
+    collect(tx)
+}
+fn collect(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute("DELETE FROM gcp_pubsub_messages WHERE project=? AND NOT EXISTS
+         (SELECT 1 FROM gcp_pubsub_deliveries WHERE message=gcp_pubsub_messages.seq)
+         AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages WHERE message=gcp_pubsub_messages.seq)",[PROJECT])?;
+    Ok(())
+}
+fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
+    let name = resource(collection, id);
+    if collection == "topics" {
+        topic(tx, id)?;
+        return Ok(json!({"name":name,"state":"ACTIVE"}));
+    }
+    let s = subscription(tx, id)?;
+    let parent = tx
+        .query_row(
+            "SELECT id FROM gcp_pubsub_topics WHERE project=? AND seq=?",
+            params![PROJECT, s.topic],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    let mut doc = defaults(s.deadline);
+    doc["topic"] = json!(
+        parent
+            .map(|id| resource("topics", &id))
+            .unwrap_or_else(|| "_deleted-topic_".into())
+    );
+    doc["name"] = json!(name);
+    doc["state"] = json!("ACTIVE");
+    doc["pushConfig"] = json!({});
+    Ok(doc)
+}
+fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value> {
+    let size = match q.query.get("pageSize").map(String::as_str) {
+        None | Some("") => 100,
+        Some(text) => match text.parse::<i32>().map_err(|_| INVALID)? {
+            0 => 100,
+            n if n > 0 => n.min(100) as usize,
+            _ => return Err(INVALID),
+        },
+    };
+    let mut after = String::new();
+    if let Some(token) = q.query.get("pageToken").filter(|s| !s.is_empty()) {
+        let raw = URL_SAFE_NO_PAD.decode(token).map_err(|_| INVALID)?;
+        after = std::str::from_utf8(&raw)
+            .map_err(|_| INVALID)?
+            .strip_prefix(&format!("{collection}\n"))
+            .ok_or(INVALID)?
+            .into();
+    }
+    let mut stmt = tx.prepare(&format!(
+        "SELECT id FROM gcp_pubsub_{collection} WHERE project=? ORDER BY id"
+    ))?;
+    let mut items = Vec::new();
+    let mut reply = json!({});
+    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
+        let id = id?;
+        let name = resource(collection, &id);
+        if name <= after {
+            continue;
+        }
+        if items.len() == size {
+            reply["nextPageToken"] =
+                json!(URL_SAFE_NO_PAD.encode(format!("{collection}\n{after}")));
+            break;
+        }
+        items.push(describe(tx, collection, &id)?);
+        after = name;
+    }
+    if !items.is_empty() {
+        reply[collection] = Value::Array(items)
+    }
+    Ok(reply)
+}
+fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Result<Value> {
+    use Shape::*;
+    let collection = match q.key() {
+        "GET topics"
+        | "PUT topics/*"
+        | "GET topics/*"
+        | "DELETE topics/*"
+        | "POST topics/*:publish" => "topics",
+        _ => "subscriptions",
+    };
+    let Some(id) = q.ids.first() else {
+        return list(tx, q, collection);
+    };
+    match q.key() {
+        "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
+        "DELETE topics/*" | "DELETE subscriptions/*" => {
+            if tx.execute(
+                &format!("DELETE FROM gcp_pubsub_{collection} WHERE project=? AND id=?"),
+                [PROJECT, id],
+            )? == 0
+            {
+                return Err(MISSING);
+            }
+            collect(tx)?;
+            Ok(json!({}))
+        }
+        "PUT topics/*" | "PUT subscriptions/*" => {
+            let fields: &[(&str, Shape<'_>)] = if collection == "topics" {
+                &[("name", Text)]
+            } else {
+                &[
+                    ("name", Text),
+                    ("topic", Text),
+                    ("ackDeadlineSeconds", Integer),
+                    ("pushConfig", Object(&[])),
+                ]
+            };
+            let body = object(q, fields)?;
+            if body["name"]
+                .as_str()
+                .is_some_and(|v| !v.is_empty() && v != resource(collection, id))
+            {
+                return Err(INVALID);
+            }
+            let (exists, count): (bool, i64) = tx.query_row(
+                &format!(
+                    "SELECT coalesce(max(id=?),0), count(*)
+                           FROM gcp_pubsub_{collection} WHERE project=?"
+                ),
+                [id, PROJECT],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if exists {
+                return Err(CONFLICT);
+            }
+            if count >= 100 {
+                return Err(FULL);
+            }
+            if collection == "topics" {
+                one(tx.execute(
+                    "INSERT INTO gcp_pubsub_topics(project,id,spec) VALUES(?,?,'{}')",
+                    [PROJECT, id],
+                )?)?;
+            } else {
+                let parent = body["topic"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix(&resource("topics", "")))
+                    .filter(|s| valid_id("topics", s))
+                    .ok_or(INVALID)?;
+                let seq = topic(tx, parent)?;
+                let seconds =
+                    deadline(body["ackDeadlineSeconds"].as_i64().unwrap_or(0)).ok_or(INVALID)?;
+                if tx.query_row(
+                    "SELECT count(*)>=20 FROM gcp_pubsub_subscriptions WHERE topic=?",
+                    [seq],
+                    |r| r.get::<_, bool>(0),
+                )? {
+                    return Err(FULL);
+                }
+                one(tx.execute("INSERT INTO gcp_pubsub_subscriptions(project,id,topic,expires,spec) VALUES(?,?,?,?,?)",params![PROJECT,id,seq,now+EXPIRY_MS,defaults(seconds).to_string()])?)?;
+            }
+            describe(tx, collection, id)
+        }
+        "POST topics/*:publish" => messages::publish(tx, q, topic(tx, id)?, now),
+        "POST subscriptions/*:pull" | "POST subscriptions/*:acknowledge" => {
+            let s = subscription(tx, id)?;
+            tx.execute(
+                "UPDATE gcp_pubsub_subscriptions SET expires=?1 WHERE seq=?2 AND ?1-expires>=60000",
+                params![now + EXPIRY_MS, s.seq],
+            )?;
+            if q.key().ends_with(":pull") {
+                messages::pull(tx, host, q, &s, now)
+            } else {
+                messages::ack(tx, q, s.seq)
+            }
+        }
+        _ => Err(UNSERVED),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, time::Duration};
+    use tenka_sim_core::Task;
+
+    struct Fixture {
+        now: Cell<i64>,
+        counter: Cell<u8>,
+    }
+    impl Host for Fixture {
+        fn unix_millis(&self) -> i64 {
+            self.now.get()
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
+            self.counter.set(self.counter.get() + 1);
+            bytes.fill(self.counter.get());
+            Ok(())
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            unreachable!()
+        }
+        fn spawn(&self, _: Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn fanout_and_lease_changes_are_atomic_and_subscription_local() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        db.execute_batch(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/schema/default.sql"
+        )))
+        .unwrap();
+        let host = Fixture {
+            now: Cell::new(1800000000120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, body: Value, code: u16| {
+            let req = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap();
+            assert_eq!(handle(&mut db, &host, "another", &req).status(), 403);
+            let reply = handle(&mut db, &host, OWNER, &req);
+            assert_eq!(reply.status(), code, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        call("PUT", "topics/jobs", json!({}), 200);
+        for sub in ["one", "two"] {
+            call(
+                "PUT",
+                &format!("subscriptions/{sub}"),
+                json!({"topic":resource("topics","jobs")}),
+                200,
+            );
+        }
+        call(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"AQ=="},{}]}),
+            400,
+        );
+        let ids = call(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"AQ=="}]}),
+            200,
+        );
+        assert_eq!(ids["messageIds"], json!(["1"]));
+        let pull = json!({"maxMessages":1,"returnImmediately":true});
+        let first = call("POST", "subscriptions/one:pull", pull.clone(), 200);
+        let other = call("POST", "subscriptions/two:pull", pull.clone(), 200);
+        let a = &first["receivedMessages"][0];
+        let b = &other["receivedMessages"][0];
+        assert_eq!(a["message"], b["message"]);
+        assert_ne!(a["ackId"], b["ackId"]);
+        call(
+            "POST",
+            "subscriptions/one:acknowledge",
+            json!({"ackIds":[a["ackId"],b["ackId"]]}),
+            400,
+        );
+        call(
+            "POST",
+            "subscriptions/two:acknowledge",
+            json!({"ackIds":[b["ackId"]]}),
+            200,
+        );
+        host.now.set(host.now.get() + 10_000);
+        assert_eq!(
+            call("POST", "subscriptions/two:pull", pull.clone(), 200),
+            json!({})
+        );
+        let redelivery = call("POST", "subscriptions/one:pull", pull, 200);
+        let current = &redelivery["receivedMessages"][0];
+        assert_eq!(current["message"], a["message"]);
+        assert_ne!(current["ackId"], a["ackId"]);
+        call(
+            "POST",
+            "subscriptions/one:acknowledge",
+            json!({"ackIds":[current["ackId"]]}),
+            200,
+        );
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM gcp_pubsub_messages", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+}
