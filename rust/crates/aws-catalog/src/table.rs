@@ -33,6 +33,7 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+mod chime_identity;
 #[path = "checks/events.rs"]
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
@@ -266,6 +267,17 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("chime-sdk-identity", "create", "chime-sdk-identity.CreateAppInstance.check", "")
+            if spec["Resource"] == "appInstance" && spec["Name"] == "CreateAppInstance" =>
+        {
+            Some(chime_identity::app_check)
+        }
+        ("chime-sdk-identity", "native", _, "")
+            if chime_identity::handles(service, spec)
+                && spec["Name"] == "CreateAppInstanceUser" =>
+        {
+            Some(chime_identity::user_check)
+        }
         ("deadline", _, _, "") => crate::deadline::check(spec),
         ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
@@ -352,7 +364,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     let odb_hook = odb::handles(service, spec);
     if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
-        return crate::deadline::jobs::handles(&d.model, name, spec)
+        return chime_identity::handles(service, spec)
+            || crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
             || ivs::channel_read(&d.model, name, spec)
             || crate::forecast::update_spec(&d.model, name, spec)
@@ -658,6 +671,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     }
     if crate::mediapackage_vod::handles(&call.service.definition().model, call.name, call.spec) {
         return crate::mediapackage_vod::run(q);
+    }
+    if chime_identity::handles(call.service, call.spec) {
+        return chime_identity::users(q, input);
     }
     if timestream::writer(&call.service.definition().model, call.spec) {
         return timestream::write(q);

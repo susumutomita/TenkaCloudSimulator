@@ -69,6 +69,8 @@ AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulato
 
 ネイティブ Rust 版の Amazon IVS 低遅延 API は、再生制限ポリシーの作成・取得・一覧・更新・削除、録画設定の作成・取得・一覧・削除、タグの追加・削除・一覧をローカル SQLite で扱う。GetChannel、BatchGetChannel、ListChannels は既存チャンネルの参照に限る。録画先はバケット名のみを保存し、S3 には接続しない。実録画・配信、チャンネルの作成・変更・削除、キー管理、ストリームセッションは未対応。IVS RealTime は別サービスである。
 
+Rust 版の Amazon Chime SDK Identity はアプリインスタンスの作成・取得・一覧・更新・削除と、配下の利用者の作成・取得・一覧・削除を提供する。既存のチーム DB でリージョンごとに最大25インスタンス、各インスタンスに最大10万件の利用者を保存する。作成時のメタデータは UTF-8 で1,024バイトまで。同じ利用者作成要求を再送すると同じ ARN を返し、親を削除すると配下の利用者も削除する。利用者一覧は作成順で最大50件ずつ返す。サインイン、メッセージ送信、利用者の更新や期限設定、作成時のタグ、管理者、ボット、プッシュ通知先には対応しない。
+
 AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
 
 Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応する。CreateStream、DescribeStream、ListStreams、UpdateStream、UpdateDataRetention、DeleteStream は SQLite 上のメタデータを扱う。同名再作成時の ARN 再利用を防ぐため、作成時刻のミリ秒値をストリームと同じトランザクションで保存する。更新時は現在のバージョンを照合し、保持期間は 0〜87,600 時間の設定値として扱う。CreateSignalingChannel、DescribeSignalingChannel、ListSignalingChannels、UpdateSignalingChannel、DeleteSignalingChannel は SINGLE_MASTER の設定を扱う。各種類はリージョンごとに最大50件で、TagResource、UntagResource、ListTagsForResource を共用する。GetDataEndpoint、メディアの送受信、断片の保存、シグナリング接続は未対応。
