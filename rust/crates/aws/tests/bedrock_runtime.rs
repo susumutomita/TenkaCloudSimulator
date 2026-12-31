@@ -1,8 +1,7 @@
-// The integration owner will register the module in aws/src/lib.rs.
-#[path = "../src/bedrock_runtime/mod.rs"]
-mod bedrock_runtime;
-use bedrock_runtime::{Error, Operation, Reason, Stream, prepare_after_admission};
 use serde_json::{Value, json};
+use tenka_sim_aws::bedrock_runtime::{
+    self, Error, Operation, Reason, Stream, prepare_after_admission,
+};
 use tenka_sim_rules::startup::Bedrock;
 
 fn settings<'a>(models: &'a [String], claude: &'a [String]) -> Bedrock<'a> {

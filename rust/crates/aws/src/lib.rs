@@ -4,6 +4,7 @@ pub const COMPONENT: &str = "aws";
     any(not(target_family = "wasm"), feature = "browser-stack")
 ))]
 pub mod apigateway;
+pub mod bedrock_runtime;
 pub mod cloudformation;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
