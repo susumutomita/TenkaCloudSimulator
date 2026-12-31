@@ -20727,3 +20727,101 @@ for _browser_stack in (
 ):
     if _browser_stack in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_browser_stack].add('rust/crates/browser/worker/stack.test.mjs')
+
+# SQS lifecycle
+if 'SQSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSStorageBudget' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSStorageBudget'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSBatchDeletion'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/sqs.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/sqs.rs',
+    })

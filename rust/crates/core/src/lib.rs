@@ -15,6 +15,11 @@ pub trait Host {
     fn elapsed(&self) -> Duration;
     fn random(&self, bytes: &mut [u8]) -> Result<(), String>;
     fn sleep(&self, duration: Duration) -> Task;
+    /// Wait on the caller's blocking thread, independently of any task executor.
+    /// A host without a synchronous timer must refuse a blocking operation.
+    fn blocking_sleep(&self, _duration: Duration) -> Result<(), String> {
+        Err("blocking sleep unavailable".into())
+    }
     fn spawn(&self, task: Task);
     fn log(&self, line: &str);
 }

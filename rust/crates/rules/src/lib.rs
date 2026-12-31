@@ -51,5 +51,7 @@ pub mod roles;
 #[cfg(feature = "aws")]
 pub mod sdk;
 #[cfg(feature = "aws")]
+pub mod sqs;
+#[cfg(feature = "aws")]
 pub mod ssm;
 pub mod terminal;
