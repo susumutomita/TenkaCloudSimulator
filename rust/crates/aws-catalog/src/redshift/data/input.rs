@@ -7,7 +7,7 @@ pub(super) struct Column {
     pub value: i32,
 }
 
-fn reserved(alias: &str) -> bool {
+pub(in crate::redshift) fn reserved(alias: &str) -> bool {
     // Redshift reserved identifiers from the Go catalog.
     static WORDS: std::sync::LazyLock<std::collections::BTreeSet<&str>> =
         std::sync::LazyLock::new(|| {

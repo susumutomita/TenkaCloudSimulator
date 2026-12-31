@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod input;
+pub(super) use input::reserved;
 mod read;
 #[cfg(test)]
 mod tests;

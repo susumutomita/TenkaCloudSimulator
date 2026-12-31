@@ -2,7 +2,7 @@ use super::*;
 use regex::Regex;
 use std::sync::LazyLock;
 
-fn omit(v: &Fields, keys: &[&str], reason: &str) -> Checked {
+pub(super) fn omit(v: &Fields, keys: &[&str], reason: &str) -> Checked {
     for &key in keys {
         if v.contains_key(key) {
             return Err(invalid(format!("{key} {reason}")));
@@ -46,28 +46,32 @@ fn refuse(v: &Fields) -> Checked {
 }
 
 fn identity(v: &Fields) -> Checked {
-    static USER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_+.@-]{0,127}$").unwrap());
-    static DB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]{1,64}$").unwrap());
     let id = text(v.get(ID));
     if !name(id, 63) || id.bytes().any(|b| b.is_ascii_uppercase()) {
         return Err(invalid(
             "ClusterIdentifier must be 1 to 63 lowercase letters, digits or hyphens, start with a letter and neither end with a hyphen nor contain two consecutive hyphens.",
         ));
     }
-    if let Some(Raw::String(user)) = v.get("MasterUsername")
+    login(v, "MasterUsername", "DBName")
+}
+
+pub(super) fn login(v: &Fields, user_key: &str, db_key: &str) -> Checked {
+    static USER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_+.@-]{0,127}$").unwrap());
+    static DB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]{1,64}$").unwrap());
+    if let Some(Raw::String(user)) = v.get(user_key)
         && (user == "public" || !USER.is_match(user))
     {
-        return Err(invalid(
-            "MasterUsername must be 1 to 128 lowercase letters, digits or _+.@- characters, start with a letter and not be public.",
-        ));
+        return Err(invalid(format!(
+            "{user_key} must be 1 to 128 lowercase letters, digits or _+.@- characters, start with a letter and not be public.",
+        )));
     }
-    if let Some(Raw::String(db)) = v.get("DBName")
+    if let Some(Raw::String(db)) = v.get(db_key)
         && !DB.is_match(db)
     {
-        return Err(invalid(
-            "DBName must be 1 to 64 lowercase letters or digits.",
-        ));
+        return Err(invalid(format!(
+            "{db_key} must be 1 to 64 lowercase letters or digits.",
+        )));
     }
     Ok(())
 }
@@ -129,12 +133,16 @@ fn member(k: &str, id: Raw, status: &str, value: &str) -> Raw {
     ]))
 }
 
-fn references(v: &mut Fields) -> Checked {
-    static PARAM_NAME: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9.:-]{0,254}$").unwrap());
+pub(super) fn role(arn: &str) -> bool {
     static ROLE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$").unwrap()
     });
+    ROLE.is_match(arn)
+}
+
+fn references(v: &mut Fields) -> Checked {
+    static PARAM_NAME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9.:-]{0,254}$").unwrap());
     lower(v, SUBNET);
     if let Some(Raw::String(s)) = v.remove("ClusterParameterGroupName") {
         if !PARAM_NAME.is_match(&s) {
@@ -170,7 +178,7 @@ fn references(v: &mut Fields) -> Checked {
         }
         let mut items = Vec::new();
         for arn in roles {
-            if !ROLE.is_match(text(Some(&arn))) {
+            if !role(text(Some(&arn))) {
                 return Err(invalid("IamRoles must be IAM role ARNs."));
             }
             items.push(member("IamRoleArn", arn, "ApplyStatus", "in-sync"));
