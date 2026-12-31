@@ -45,10 +45,13 @@ class GoTestScope(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "test")
 
-    def merge(self):
+    def merge(self, advance=False):
         self.commit()
         self.head = self.git("rev-parse", "HEAD")
         self.git("switch", "-q", "base")
+        if advance:
+            self.write("other.go")
+            self.commit()
         self.git("merge", "--no-ff", "-qm", "merge", "pr")
 
     def skip_go(self, count, **override):
@@ -70,6 +73,38 @@ class GoTestScope(unittest.TestCase):
         self.assertFalse(self.skip_go(2, PR_HEAD=self.base))
         (self.repo / ".git").rename(self.repo / "unavailable")
         self.assertFalse(self.skip_go(2))
+
+    def test_develop_advanced_after_event(self):
+        self.init_repo()
+        (self.repo / SOURCE).write_text("updated")
+        self.registry(["pkg/main.go", SOURCE])
+        self.merge(advance=True)
+        self.assertTrue(self.skip_go(2))
+        self.assertFalse(self.skip_go(2, BASE="0" * 40))
+        self.assertFalse(self.skip_go(2, BASE=self.head))
+        self.assertFalse(self.skip_go(2, PR_HEAD=self.base))
+        self.assertFalse(self.skip_go(1))
+        # The merged registry must independently pass the mapping check.
+        self.registry(["pkg/main.go", SOURCE], version=2)
+        self.git("commit", "-a", "--amend", "--no-edit", "-q")
+        self.assertFalse(self.skip_go(2))
+        # A same-size merge diff with different Rust paths is incomplete.
+        self.git("restore", "--source=HEAD^1", "formal/models.json")
+        self.write("rust/crates/aws/src/other.rs")
+        self.git("add", ".")
+        self.git("commit", "--amend", "--no-edit", "-q")
+        self.assertFalse(self.skip_go(2))
+
+    def test_advanced_base_preserves_go_inputs(self):
+        for path in (
+            "pkg/service.go", "scripts/formal_model_gate.py", "rust/generated/gcp-catalog/bindings.json",
+            "rust/crates/aws/src/route53/capabilities.json", "unknown",
+        ):
+            with self.subTest(path=path):
+                self.init_repo()
+                self.write(path)
+                self.merge(advance=True)
+                self.assertFalse(self.skip_go(1))
 
     def test_rust_build(self):
         self.init_repo()

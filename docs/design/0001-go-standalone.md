@@ -1,5 +1,7 @@
 # Go単一バイナリの設計
 
+Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
+
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
 AWS を有効にしたネイティブ Rust 版は、MediaTailor のソースロケーションを保存します。`CreateSourceLocation` と `UpdateSourceLocation` はセグメント配信設定名の重複を拒否します。ソースと既定の配信先の URL は `http://` または `https://` で始めます。個別のセグメント配信先には `/` で始まるパスも使えます。作成時は `aws:` で始まるタグキーを拒否します。設定は `DescribeSourceLocation` と `ListSourceLocations` で確認できます。指定 URL への接続や再生セッションの提供は行いません。
@@ -12,15 +14,42 @@ AWS を有効にしたネイティブ Rust 版では、AWS App Mesh の設定を
 
 AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネルグループ、チャネル、タグを管理します。`CreateChannel` の既定入力は HLS です。作成時と `UpdateChannel` による更新時に設定を検査し、変更後に `MQCSInputSwitching` または `PublishMQCS` が有効になる場合は CMAF 入力を要求します。設定だけを保存し、取り込み URL やオリジンエンドポイントの発行、映像の配信は行いません。
 
+Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
+
+Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
+
+ネイティブ Rust 版の標準 CLI では、`/_simulator/providers/azure-arm` 配下で Azure Log Analytics ワークスペースの保存済みメタデータだけを読み取れます。利用できるのは認証済みのローカルサブスクリプション所有者だけで、範囲を限定したコンソールセッションからは利用できません。`GET` に `api-version=2025-07-01` を指定して、1件の取得（`Workspaces_Get`）、リソースグループ別の一覧（`Workspaces_ListByResourceGroup`）、サブスクリプション全体の一覧（`Workspaces_List`）を行います。続きは `nextLink` で取得します。ワークスペースの作成・更新・削除、ログの取り込み・照会には対応しません。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
+標準のネイティブ Rust CLI の `sakura` は、`--enable-sakura-disks` と環境・プロジェクト・ゾーン・所有者の設定がそろった場合に設備とプランを読み取ります。コンソール外の認証済み所有者に限り、[公開のローカル目印](../sakura.md)も必要です。`/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1` 配下の `region`、`zone`、`product/disk`、`product/server` は GET で一覧、末尾に `/{id}` を付けて詳細を取得できます。`sakuraDirectory` に掲載する8操作です。検索はパーセント符号化した JSON でページ、フィールド条件、ID・Name 順（ゾーンでは Region.ID 順も可）、Include・Exclude を指定でき、上限は100項目・8192バイトです。継続接続での生 JSON、比較演算子、ディスクやサーバーの実体、VM 実行は未対応です。
+
+標準のネイティブ Rust CLI は `azure-blob` を有効にします。`/_simulator/providers/azure/tenkacloudlocal`（版 `2023-11-03`）では、コンソール外のローカル所有者に限りコンテナーの作成・一覧・プロパティ取得と Blob の保存・取得・一覧・プロパティ取得ができます。メタデータは作成・保存時に指定し、一覧に含められます。削除、メタデータ単独の更新、ブロックの分割登録、SharedKey、SAS は未対応です。
+
+標準のネイティブ Rust CLI は `tenka-simulator` の `azure-appconfig` を有効にします。ローカルの Azure Resource Manager（ARM）に既にある構成ストアが対象です。コンソールのセッション外で、選択した主体が設定済みのローカル Azure 所有者の場合に限り、機能一覧の `azureData.services.azure-appconfig` に次の2操作を表示します。ストアの存在を調べる前に所有者とセッションの条件を確認し、条件を満たさない要求には 403 を返します。ストアの公開ネットワーク設定でアクセスが禁止されている場合も 403 を返します。
+
+- `GetKeys` は `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01` でキー名を一覧します。
+- `GetLabels` は `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01` でラベル名を一覧します。
+
+どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
+
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
+
+AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
 
 AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
 
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
+
+AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（ELBv2）は、Query/XML の 8 操作に対応します。`X-Simulator-Service: elasticloadbalancing` を指定し、`Version=2015-12-01` と `Action` をフォーム形式で `POST /` に送ります。
+
+- ターゲットグループの操作は `CreateTargetGroup`、`DescribeTargetGroups`、`ModifyTargetGroup`、`DeleteTargetGroup` です。新規作成は `TargetType=lambda` に限ります。
+- タグの操作は `AddTags`、`RemoveTags`、`DescribeTags` です。
+- `DescribeLoadBalancers` で保存済みのロードバランサーを一覧できます。
+
+設定はリージョンごとに SQLite に保存します。ターゲットの登録、Lambda 関数の呼び出し、トラフィック転送、能動的なヘルスチェックは行いません。署名付き SDK セッションには対応していません。
 
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 

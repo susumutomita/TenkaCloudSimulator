@@ -823,6 +823,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
+
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
 With AWS enabled, the native Rust CLI stores MediaTailor source locations. `CreateSourceLocation` and `UpdateSourceLocation` reject duplicate segment delivery names. Source and default delivery URLs must start with `http://` or `https://`. Individual segment delivery URLs may also start with `/`. Creation rejects tag keys beginning with `aws:`. Use `DescribeSourceLocation` or `ListSourceLocations` to read the settings. The CLI does not contact these URLs or serve playback sessions.
@@ -835,15 +837,42 @@ The native Rust build with AWS enabled stores AWS App Mesh configuration locally
 
 With AWS enabled, the native Rust CLI supports MediaPackage v2 channel groups, channels and tags. `CreateChannel` defaults to HLS. Both `CreateChannel` and `UpdateChannel` require CMAF input if the resulting settings enable `MQCSInputSwitching` or `PublishMQCS`. The simulator stores settings only. It provides no ingest URLs, origin endpoints or media delivery.
 
+The native Rust CLI with `gcp-telcoautomation` exposes two read-only Telco Automation methods. Pass `--enable-telco-automation` on each start. Only the configured project owner can use them, outside a console session, in `us-central1` or `europe-west1`. Send `GET` to `/_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` for `ListPublicBlueprints` or append `/local-example` for `GetPublicBlueprint`. The Rust CLI does not support blueprint editing, approval or revisions.
+
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+
+With `gcp-catalog` enabled, the native Rust CLI lets the project owner create, list and get BigLake v1 catalog metadata under `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs`. Send `POST` with `?catalogId={id}` to create a catalog. Use `GET` on the collection to list catalogs or append `/{id}` to get one. The CLI does not support deleting catalogs or managing databases or tables.
+
+The default native Rust CLI exposes saved Azure Log Analytics workspace metadata under `/_simulator/providers/azure-arm`. Only the authenticated local subscription owner can read it, outside a scoped console session. Use `GET` with `api-version=2025-07-01` to fetch one workspace (`Workspaces_Get`), list a resource group's workspaces (`Workspaces_ListByResourceGroup`) or list the subscription's workspaces (`Workspaces_List`). Follow `nextLink` for subsequent pages. Workspace creation, updates, deletion, log ingestion and log queries are unsupported.
 
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
+The default native Rust CLI includes the `sakura` feature. The read-only IaaS directory requires `--enable-sakura-disks` and the configured Sakura environment, project, zone and owner. The authenticated local owner outside console scope must also send the [public local protocol marker](docs/sakura.md). Under `/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1`, GET on `region`, `zone`, `product/disk` and `product/server` lists the local catalog. Append `/{id}` to read one entry. These eight operations appear in `sakuraDirectory`. Use a percent-encoded JSON query for paging, field filters, sorting by ID or name (also Region.ID for zones), Include and Exclude. Searches are limited to 100 terms and 8192 query bytes. Literal JSON across persistent connections, comparison operators, disk or server instances and VM execution are unsupported.
+
+The default native Rust CLI enables `azure-blob` at `/_simulator/providers/azure/tenkacloudlocal` (version `2023-11-03`). Only the local account owner outside a console session can create, list and inspect containers or put, get, list and inspect blobs. Metadata can be set on creation or upload and included in listings. Deletes, separate metadata updates, block staging, SharedKey and SAS are unsupported.
+
+The default native Rust CLI includes the `tenka-simulator` feature `azure-appconfig`. It supports two Azure App Configuration operations on a store that already exists in the local Azure Resource Manager (ARM) database. Only the configured local Azure owner outside a console session can use them. The store's public network access setting must allow the request.
+
+- `GetKeys` lists key names with `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01`.
+- `GetLabels` lists label names with `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01`.
+
+Each page contains up to 100 names. An unlabelled entry has a null name. Both routes accept `HEAD` for headers only. The Rust API does not return configuration values or support store creation, writes, locks, filtered listings, revision history or snapshots. The [fuller App Configuration API](docs/azure-app-configuration.md) describes the Go implementation.
+
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
+
+The native Rust AWS build supports Route 53 REST/XML 2013-04-01 for public zones in local SQLite. Use CreateHostedZone, GetHostedZone, ListHostedZones, DeleteHostedZone, ChangeResourceRecordSets, ListResourceRecordSets, GetChange and TestDNSAnswer. Each value has its own ResourceRecord. Batches accept up to 100 changes. TestDNSAnswer reads saved records only. Private zones, external DNS, delegation, signed SDK sessions and CloudFormation integration are unsupported.
 
 The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.
 
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
+
+The native Rust build with AWS enabled supports eight Elastic Load Balancing v2 (ELBv2) Query/XML operations. Send a form-encoded `POST /` with `X-Simulator-Service: elasticloadbalancing` and `Version=2015-12-01`.
+
+- Manage target groups with `CreateTargetGroup`, `DescribeTargetGroups`, `ModifyTargetGroup` and `DeleteTargetGroup`. New groups require `TargetType=lambda`.
+- Manage tags with `AddTags`, `RemoveTags` and `DescribeTags`.
+- List saved load balancers with `DescribeLoadBalancers`.
+
+This API stores regional configuration in SQLite. It does not register targets, invoke Lambda functions, forward traffic or run active health checks. Signed SDK sessions are unsupported.
 
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 

@@ -22,6 +22,10 @@ pub mod handoff;
 pub mod keys;
 pub mod local;
 pub mod policy;
+#[cfg(feature = "sakura")]
+pub mod sakura {
+    pub mod directory;
+}
 pub mod scope;
 pub mod state;
 pub mod store;

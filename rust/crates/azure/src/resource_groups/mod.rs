@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{self, ENV, OWNER, SUBSCRIPTION, TENANT};
+use tenka_sim_rules::azure::{self, ENV, OWNER, SUBSCRIPTION};
 
 const VERSION: &str = "2025-04-01";
 const KIND: &str = "microsoft.resources/resourcegroups";
@@ -19,11 +19,10 @@ type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 type Result<T> = std::result::Result<T, Failure>;
 
-pub fn capabilities() -> Value {
-    json!({"subscription":SUBSCRIPTION,"tenant":TENANT,"endpoint":PREFIX,"availability":"partial",
-        "providers":[{"namespace":"Microsoft.Resources","apiVersion":VERSION,
-        "title":"Resource groups","operations":3,"types":[{"type":"Microsoft.Resources/resourceGroups","title":"Resource groups"}]}],
-        "operations":[GET,HEAD,LIST]})
+pub fn describe(catalog: &mut Value) {
+    let provider = json!({"namespace":"Microsoft.Resources","apiVersion":VERSION,
+        "title":"Resource groups","operations":3,"types":[{"type":"Microsoft.Resources/resourceGroups","title":"Resource groups"}]});
+    crate::append_provider(catalog, provider, &[GET, HEAD, LIST]);
 }
 
 #[derive(Debug)]
@@ -337,7 +336,7 @@ mod tests {
         .unwrap();
         db.execute(
             "INSERT INTO azure_arm_scopes VALUES(?,?,?,?)",
-            [ENV, SUBSCRIPTION, TENANT, OWNER],
+            [ENV, SUBSCRIPTION, azure::TENANT, OWNER],
         )
         .unwrap();
         let parent = format!("/subscriptions/{SUBSCRIPTION}");

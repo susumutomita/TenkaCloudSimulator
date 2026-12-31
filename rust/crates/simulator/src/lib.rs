@@ -6,7 +6,12 @@ pub const COMPONENTS: &[&str] = &[
     tenka_sim_cognito::COMPONENT,
     #[cfg(has_catalog)]
     tenka_sim_aws_catalog::COMPONENT,
-    #[cfg(any(feature = "gcp-cloudsql", feature = "gcp-catalog"))]
+    #[cfg(any(
+        feature = "gcp-cloudscheduler",
+        feature = "gcp-cloudsql",
+        feature = "gcp-catalog",
+        feature = "gcp-telcoautomation"
+    ))]
     tenka_sim_gcp::COMPONENT,
     #[cfg(feature = "azure")]
     tenka_sim_azure::COMPONENT,
@@ -63,6 +68,8 @@ mod catalog;
 #[cfg(has_catalog)]
 pub use catalog::owns as catalog_selected;
 mod ingress;
+#[cfg(feature = "sakura")]
+pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
 pub mod schema;
 pub use ingress::Simulator;
 #[cfg(not(target_family = "wasm"))]
@@ -94,3 +101,6 @@ pub const CATALOG_SECTORS: &[&str] = &[
     tenka_sim_catalog_network::SECTOR,
     tenka_sim_catalog_security::SECTOR,
 ];
+
+#[cfg(feature = "aws-route53")]
+pub use tenka_sim_aws::route53::selected as route53_selected;

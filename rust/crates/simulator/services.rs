@@ -89,6 +89,7 @@ pub fn selected() -> Vec<Registration> {
         functions,
         cfg!(feature = "aws-lambda")
     );
+    add!("aws", "aws", "elb", aws);
     add!("aws", "aws", "sns", aws);
     add!(
         "aws",
@@ -97,11 +98,38 @@ pub fn selected() -> Vec<Registration> {
         aws || stack,
         cfg!(feature = "aws-cloudformation")
     );
+    add!("azure", "azure", "blob", cfg!(feature = "azure-blob"));
     add!("aws", "aws", "sqs", aws);
+    add!(
+        "azure-appconfig",
+        "azure",
+        "appconfig",
+        cfg!(feature = "azure-appconfig")
+    );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!(
+        "gcp",
+        "gcp",
+        "cloudscheduler",
+        cfg!(feature = "gcp-cloudscheduler")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "telcoautomation",
+        cfg!(feature = "gcp-telcoautomation")
+    );
+    add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
+    add!("aws", "aws", "route53", cfg!(feature = "aws-route53"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));
+    add!(
+        "azure-arm",
+        "azure",
+        "workspaces",
+        cfg!(feature = "azure-workspaces")
+    );
     add!(
         "azure-arm",
         "azure",

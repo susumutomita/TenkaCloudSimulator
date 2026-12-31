@@ -53,7 +53,8 @@ fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {
 
 pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Provider> {
     for (name, _) in services::<H>() {
-        if !registry.names().contains(&name) {
+        // Sakura also requires the explicit, database-bound startup scope.
+        if name != "sakura" && !registry.names().contains(&name) {
             registry
                 .register(name, Provider::Builtin(name))
                 .expect("unique provider");

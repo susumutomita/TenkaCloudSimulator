@@ -10,6 +10,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-tenka-sim-rules = { version = "0.1.0", path = "../rules" }
+base64.workspace = true
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["sakura"] }
+http = "1"
+serde.workspace = true
+serde_json.workspace = true
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }

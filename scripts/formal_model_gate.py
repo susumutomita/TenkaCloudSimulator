@@ -914,6 +914,13 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'test/e2e/sakura_sdk.py',
                          'test/sdk/sakura/network.go',
                          'internal/sakura/iaas/directory.go',
+                         'rust/crates/rules/src/sakura/directory.rs',
+                         'rust/crates/sakura/src/directory/catalog.rs',
+                         'rust/crates/sakura/src/directory/export_directory.py',
+                         'rust/crates/sakura/src/directory/mod.rs',
+                         'rust/crates/sakura/src/directory/service.rs',
+                         'rust/crates/sakura/src/directory/http.rs',
+                         'rust/crates/cli/src/server/sakura.rs',
                          'internal/sakura/iaas/directory_test.go',
                          'internal/sakura/iaas/resource_http.go',
                          'internal/sakura/iaas/disk_http.go',
@@ -8040,6 +8047,10 @@ REQUIRED_MUTANTS['TelcoBlueprints'] = {
     'ReadPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['TelcoBlueprints'] = {
+    'rust/crates/gcp/src/telcoautomation/mod.rs',
+    'rust/crates/gcp/src/telcoautomation/service.rs',
+    'rust/crates/rules/src/gcp/telcoautomation.rs',
+    'rust/crates/simulator/tests/gcp_telcoautomation.rs',
     'internal/gcp/telcoautomation/model.go',
     'internal/gcp/telcoautomation/store.go',
     'internal/gcp/telcoautomation/http.go',
@@ -22224,6 +22235,10 @@ for _scope in (
 
 if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/cloudscheduler/locations.rs',
+        'rust/crates/gcp/src/cloudscheduler/service.rs',
+        'rust/crates/rules/src/gcp/cloudscheduler/locations.rs',
+        'rust/crates/simulator/tests/gcp_cloudscheduler.rs',
         'rust/crates/gcp/src/cloudsql/mod.rs',
         'rust/crates/gcp/src/cloudsql/operations.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
@@ -22266,8 +22281,10 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
         'rust/crates/aws/src/cloudfront/service.rs',
+        'rust/crates/gcp/src/cloudscheduler/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
         'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/telcoautomation/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
 
@@ -22326,4 +22343,53 @@ for _vpc_model in (
             'rust/crates/aws/src/ec2/store/ownership.rs',
             'rust/crates/aws/src/ec2/store/tests.rs',
             'rust/crates/aws/src/ec2/xml.rs',
+        })
+
+# Route 53 public zones and saved answers.
+for _dns_model in (
+    'Route53AtomicBatch',
+    'IAMConditionEvaluation',
+    'AWSServiceRouting',
+    'SESLocalDomainProof',
+):
+    if _dns_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_dns_model].update({
+            'rust/crates/aws/src/route53/capabilities.json',
+            'rust/crates/aws/src/route53/dns.rs',
+            'rust/crates/aws/src/route53/input.rs',
+            'rust/crates/aws/src/route53/mod.rs',
+            'rust/crates/aws/src/route53/output.rs',
+            'rust/crates/aws/src/route53/service.rs',
+            'rust/crates/aws/src/route53/store.rs',
+            'rust/crates/aws/src/route53/tests.rs',
+            'rust/crates/aws/src/route53/xml.rs',
+        })
+
+# ELBv2 regional metadata.
+for _elb_control in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_control in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_control].update({
+            'rust/crates/aws/src/elb/form.rs',
+            'rust/crates/aws/src/elb/form/action.rs',
+            'rust/crates/aws/src/elb/mod.rs',
+            'rust/crates/aws/src/elb/query.rs',
+            'rust/crates/aws/src/elb/query/describe.rs',
+            'rust/crates/aws/src/elb/service.rs',
+            'rust/crates/aws/src/elb/store.rs',
+            'rust/crates/aws/src/elb/store/list.rs',
+            'rust/crates/aws/src/elb/store/placement.rs',
+            'rust/crates/aws/src/elb/store/registration.rs',
+            'rust/crates/aws/src/elb/tags.rs',
+            'rust/crates/aws/src/elb/tests.rs',
+            'rust/crates/aws/src/elb/xml.rs',
         })

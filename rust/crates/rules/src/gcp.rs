@@ -1,6 +1,9 @@
 //! Startup decisions for the standalone synthetic GCP project.
 pub mod catalog;
 pub mod cloudsql;
+#[path = "gcp/cloudscheduler/locations.rs"]
+pub mod scheduler_locations;
+pub mod telcoautomation;
 pub const ENVIRONMENT: &str = "local";
 pub const PROJECT: &str = "tenkacloud-local";
 pub const NUMBER: &str = "100000000001";
