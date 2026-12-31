@@ -87,9 +87,7 @@ fn load_service(tx: &Transaction<'_>, project: &str, id: &str) -> Result<Service
             |row| row.get(0),
         )
         .optional()?
-        .ok_or_else(|| {
-            Error::NotFound(format!("Service {id} was not found in apps/{project}."))
-        })?;
+        .ok_or_else(|| Error::NotFound(format!("Service {id} was not found in apps/{project}.")))?;
     let mut stmt = tx.prepare(
         "SELECT version, share FROM gcp_appengine_allocations WHERE project = ? AND service = ?",
     )?;
@@ -106,6 +104,14 @@ fn load_service(tx: &Transaction<'_>, project: &str, id: &str) -> Result<Service
 pub fn service(tx: &Transaction<'_>, project: &str, id: &str) -> Result<Service> {
     application(tx, project)?;
     load_service(tx, project, id)
+}
+
+// Bind the validated page and one lookahead row as a SQLite INTEGER.
+fn page_limit(size: usize) -> Result<i64> {
+    match size {
+        1..=1000 => Ok(size as i64 + 1),
+        _ => Err(rusqlite::Error::InvalidQuery.into()),
+    }
 }
 
 fn page<T>(mut items: Vec<T>, size: usize, id: fn(&T) -> &str) -> Page<T> {
@@ -130,7 +136,7 @@ pub fn services(
          WHERE project = ? AND id > CAST(? AS TEXT) ORDER BY id LIMIT ?",
     )?;
     let ids = stmt
-        .query_map(params![project, after, size + 1], |row| {
+        .query_map(params![project, after, page_limit(size)?], |row| {
             row.get::<_, String>(0)
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -194,7 +200,10 @@ pub fn versions(
          WHERE project = ? AND service = ? AND id > CAST(? AS TEXT) ORDER BY id LIMIT ?",
     )?;
     let items = stmt
-        .query_map(params![project, service, after, size + 1], read_version)?
+        .query_map(
+            params![project, service, after, page_limit(size)?],
+            read_version,
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok((app, page(items, size, |v| &v.id)))
 }
