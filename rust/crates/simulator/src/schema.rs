@@ -128,6 +128,69 @@ mod tests {
         assert_eq!(table("aws_ssm_parameters")?, 1);
         assert_eq!(table("aws_iam_role_policies")?, 1);
         assert_eq!(table("aws_ec2_network_resources")?, 0);
+        assert_eq!(table("aws_ecr_blobs")?, 0);
+        Ok(())
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn ecr_shared_content_survives_restart_until_last_repository_is_removed() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("state.db");
+        let options = Options::default();
+        let db = open(&path, &options)?;
+        db.execute_batch(
+            "INSERT INTO aws_ecr_blobs(id,digest,size) VALUES(1,'layer',1);
+             INSERT INTO aws_ecr_parts VALUES(1,0,X'01');
+             INSERT INTO aws_ecr_manifests VALUES('manifest',X'7B7D');",
+        )?;
+        for id in [1, 2] {
+            let owner = format!("repository-{id}");
+            db.execute(
+                "INSERT INTO aws_catalog_resources VALUES('ecr','us-east-1','repository','',?1,?1,?1,'{}','{}',?2,1)",
+                (&owner,id),
+            )?;
+            db.execute("INSERT INTO aws_ecr_layers VALUES(?,1)", [&owner])?;
+            db.execute(
+                "INSERT INTO aws_ecr_images VALUES(?,?,'manifest','application/json','',0)",
+                (id, &owner),
+            )?;
+            db.execute(
+                "INSERT INTO aws_ecr_image_layers VALUES(?,?,1)",
+                (id, &owner),
+            )?;
+            db.execute(
+                "INSERT INTO aws_ecr_tags VALUES(?,'latest','manifest')",
+                [&owner],
+            )?;
+        }
+        drop(db);
+        let db = open(&path, &options)?;
+        for id in [1, 2] {
+            assert_eq!(
+                db.execute(
+                    "DELETE FROM aws_catalog_resources WHERE arn=?",
+                    [format!("repository-{id}")]
+                )?,
+                1
+            );
+            for table in [
+                "aws_ecr_blobs",
+                "aws_ecr_parts",
+                "aws_ecr_layers",
+                "aws_ecr_images",
+                "aws_ecr_image_layers",
+                "aws_ecr_tags",
+                "aws_ecr_manifests",
+            ] {
+                let rows: i64 =
+                    db.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                        row.get(0)
+                    })?;
+                assert_eq!(rows, 2 - id, "{table}");
+            }
+            assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        }
         Ok(())
     }
 
