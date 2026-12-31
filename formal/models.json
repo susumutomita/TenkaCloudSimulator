@@ -8340,7 +8340,9 @@
         "rust/crates/rules/src/azure/dataplane.rs",
         "rust/crates/rules/src/gcp/rest.rs",
         "rust/crates/rules/src/gcp/rest/mask.rs",
-        "rust/crates/rules/src/gcp/retry.rs"
+        "rust/crates/rules/src/gcp/retry.rs",
+        "rust/crates/wire/src/google_azure_json.rs",
+        "rust/crates/wire/tests/google_azure.rs"
       ],
       "mutants": [
         {
