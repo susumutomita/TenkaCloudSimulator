@@ -21,12 +21,12 @@ def rust_file(path):
     return CRATE.fullmatch(path) and not DATA.intersection(path.split(b"/"))
 
 
-def mapping_additions(base, paths):
+def mapping_additions(base, tip, paths):
     """Removing the new Rust paths must restore the entire old registry."""
     def registry(ref):
         return json.loads(subprocess.check_output(["git", "show", f"{ref}:{REGISTRY}"]))
 
-    old, new = registry(base), registry("HEAD")
+    old, new = registry(base), registry(tip)
     added = False
     for before, after in zip(old["models"], new["models"], strict=True):
         extra = set(after["source_scope"]) - set(before["source_scope"])
@@ -44,25 +44,37 @@ def check(base, head, expected):
         return False
     if not expected.isdecimal() or int(expected) <= 0:
         return False
-    parents = subprocess.check_output(["git", "rev-parse", "HEAD^1", "HEAD^2"], text=True)
-    if parents.splitlines() != [base, head]:
+    if not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in (base, head)):
         return False
+    parents = subprocess.check_output(["git", "show", "-s", "--format=%P", "HEAD"], text=True).split()
+    if len(parents) != 2 or parents[1] != head:
+        return False
+    parent = parents[0]
+    # develop may advance between the event and GitHub's test merge.
+    subprocess.run(["git", "merge-base", "--is-ancestor", base, parent], check=True)
+    roots = subprocess.check_output(["git", "merge-base", "--all", base, head], text=True).split()
+    if len(roots) != 1:
+        return False
+    proposed = verified_paths(roots[0], head, int(expected))
+    return bool(proposed) and proposed == verified_paths(parent, "HEAD", int(expected))
+
+
+def verified_paths(base, tip, expected):
     # With rename detection disabled a move includes a deletion, even into src/.
-    diff = subprocess.check_output(["git", "diff", "--raw", "-z", "--no-renames", base, "HEAD", "--"])
+    diff = subprocess.check_output(["git", "diff", "--raw", "-z", "--no-renames", base, tip, "--"])
     fields = diff.split(b"\0")
-    if len(fields) != 2 * int(expected) + 1 or fields[-1]:
-        return False
+    if len(fields) != 2 * expected + 1 or fields[-1]:
+        return None
     paths = set()
     for header, path in zip(fields[::2], fields[1::2]):
         if not re.fullmatch(rb":(000000|100644) 100644 [0-9a-f]+ [0-9a-f]+ [AM]", header):
-            return False
+            return None
         if path != REGISTRY.encode() and not rust_file(path):
-            return False
+            return None
         paths.add(path.decode("ascii"))
-    if REGISTRY in paths:
-        paths.remove(REGISTRY)
-        return bool(paths) and mapping_additions(base, paths)
-    return True
+    if REGISTRY in paths and not mapping_additions(base, tip, paths - {REGISTRY}):
+        return None
+    return paths
 
 
 if __name__ == "__main__":
