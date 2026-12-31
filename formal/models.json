@@ -8434,7 +8434,18 @@
         "rust/crates/aws-catalog/Cargo.toml",
         "rust/crates/aws-catalog/build.rs",
         "rust/crates/aws-catalog/src/model.rs",
-        "rust/crates/aws-catalog/src/spec.rs"
+        "rust/crates/aws-catalog/src/spec.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -54079,7 +54090,21 @@
         "tools/console/test/glacier-jobs.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -54961,7 +54986,21 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/security-ir-cases.jsx",
         "tools/console/src/security-ir-cases.mjs",
-        "tools/console/test/security-ir-cases.test.mjs"
+        "tools/console/test/security-ir-cases.test.mjs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -55413,7 +55452,21 @@
         "tools/console/test/codeartifact-packages.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -58970,7 +59023,21 @@
         "rust/crates/rules/src/startup/flags.rs",
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -61626,7 +61693,21 @@
         "rust/crates/rules/src/startup/flags.rs",
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -62000,7 +62081,21 @@
         "rust/crates/rules/src/startup/flags.rs",
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -73330,7 +73425,21 @@
         "internal/aws/catalog/services_management.go",
         "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/selection.json",
-        "internal/aws/catalog/models/appconfig.json"
+        "internal/aws/catalog/models/appconfig.json",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
@@ -75792,7 +75901,21 @@
         "tools/console/src/catalog.jsx",
         "tools/console/src/tnb-packages.jsx",
         "tools/console/src/tnb-packages.mjs",
-        "tools/console/test/tnb-packages.test.mjs"
+        "tools/console/test/tnb-packages.test.mjs",
+        "rust/crates/aws-catalog/Cargo.toml",
+        "rust/crates/aws-catalog/src/lib.rs",
+        "rust/crates/aws-catalog/src/model.rs",
+        "rust/crates/aws-catalog/src/query.rs",
+        "rust/crates/aws-catalog/src/query/form.rs",
+        "rust/crates/aws-catalog/src/query/tests.rs",
+        "rust/crates/aws-catalog/src/raw.rs",
+        "rust/crates/aws-catalog/src/rest.rs",
+        "rust/crates/aws-catalog/src/rest/date.rs",
+        "rust/crates/aws-catalog/src/rest/input.rs",
+        "rust/crates/aws-catalog/src/rest/tests.rs",
+        "rust/crates/aws-catalog/src/xml.rs",
+        "rust/crates/aws-catalog/src/xml/scalar.rs",
+        "rust/crates/aws-catalog/src/xml/tests.rs"
       ],
       "mutants": [
         {
