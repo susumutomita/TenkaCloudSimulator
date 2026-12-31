@@ -105,7 +105,10 @@ pub fn supported(service: &Service, name: &str) -> bool {
         ("resource-groups", "GetGroupQuery" | "ListGroupResources")
             | ("kinesisvideo", "CreateStream")
             | ("sesv2", "TestRenderEmailTemplate")
-            | ("firehose", "StartDeliveryStreamEncryption")
+            | (
+                "firehose",
+                "DescribeDeliveryStream" | "StartDeliveryStreamEncryption"
+            )
             | (
                 "billingconductor",
                 "ListPricingPlans" | "ListBillingGroups" | "ListCustomLineItems"
@@ -129,6 +132,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     if !matches!(action, "read" | "create" | "list" | "update" | "delete")
         || matches!(model, "acm" | "pcs" | "servicediscovery")
+        || change::requires_workflow(model, action, resource, name)
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || crate::project::hooks::view(model, resource, "", false).is_some()

@@ -109,3 +109,80 @@ pub(super) fn update(
     crate::mutation::commit(q.call.request, tx)?;
     Ok(fields)
 }
+
+/// The reference implementation also has transaction guards and side
+/// effects outside the generated declarations. Never commit a generic
+/// row in place of an absent workflow.
+pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &str) -> bool {
+    match action {
+        "create" => matches!(
+            (model, kind),
+            (
+                "billingconductor"
+                    | "budgets"
+                    | "mwaa"
+                    | "m2"
+                    | "thinclient"
+                    | "grafana"
+                    | "mediapackage-vod"
+                    | "appflow",
+                _
+            ) | (
+                "chatbot",
+                "chimeWebhookConfiguration"
+                    | "slackChannelConfiguration"
+                    | "teamsChannelConfiguration"
+            ) | ("route53-recovery-control-config", "cluster")
+                | ("cloud9", "environment")
+                | ("macie2", "classificationJob")
+                | ("deadline", "queue" | "fleet")
+                | ("wellarchitected", "workload")
+                | ("workspaces-web", "networkSettings")
+        ),
+        "update" => {
+            matches!(
+                (model, name),
+                ("resource-explorer-2", "UpdateIndexType")
+                    | ("budgets", "UpdateBudget")
+                    | ("timestream-write", "UpdateTable")
+                    | (
+                        "kinesis",
+                        "IncreaseStreamRetentionPeriod" | "DecreaseStreamRetentionPeriod"
+                    )
+                    | ("kinesisvideo", "UpdateDataRetention")
+                    | ("m2", "UpdateApplication")
+                    | (
+                        "appflow"
+                            | "billingconductor"
+                            | "wellarchitected"
+                            | "grafana"
+                            | "mediapackage-vod",
+                        _
+                    )
+            ) || matches!(
+                (model, kind),
+                ("deadline", "queue" | "fleet")
+                    | ("workspaces-web", "networkSettings" | "userSettings")
+                    | (
+                        "chatbot",
+                        "chimeWebhookConfiguration"
+                            | "slackChannelConfiguration"
+                            | "teamsChannelConfiguration"
+                    )
+                    | ("entityresolution", "schemaMapping" | "matchingWorkflow")
+            )
+        }
+        "delete" => matches!(
+            (model, kind),
+            ("billingconductor" | "elasticbeanstalk" | "sso-admin", _)
+                | ("route53-recovery-control-config", "cluster")
+                | ("workspaces-web", "portal")
+                | ("wellarchitected", "workload")
+                | (
+                    "appconfig",
+                    "environment" | "configurationProfile" | "deploymentStrategy"
+                )
+        ),
+        _ => false,
+    }
+}
