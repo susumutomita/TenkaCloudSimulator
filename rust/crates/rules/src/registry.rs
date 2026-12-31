@@ -6,6 +6,12 @@ pub const PREFIX: &str = "/_simulator/providers/";
 /// Keep unknown paths distinct from known, unbundled APIs. This list
 /// grants no permissions and never contributes to capabilities.
 pub fn google_service(path: &str) -> Option<&'static str> {
+    if path.starts_with("/upload/storage/v1/")
+        || path.starts_with("/download/storage/v1/")
+        || path == "/batch/storage/v1"
+    {
+        return Some("storage");
+    }
     let name = path.strip_prefix('/')?.split('/').next()?;
     const NAMES: &[&str] = &[
         "alloydb",

@@ -884,6 +884,16 @@ mod tests {
                 .unwrap()
                 .contains("compute")
         );
+        for path in [
+            "/upload/storage/v1/b",
+            "/download/storage/v1/b",
+            "/batch/storage/v1",
+        ] {
+            let reply = get(&format!("/_simulator/providers/gcp{path}"));
+            assert_eq!(reply.status(), 501);
+            assert!(String::from_utf8_lossy(reply.body()).contains("storage"));
+        }
+        assert_eq!(get("/_simulator/providers/gcp/upload/other").status(), 404);
         assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
     }
 
