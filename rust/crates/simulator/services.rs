@@ -102,6 +102,12 @@ pub fn selected() -> Vec<Registration> {
     add!(
         "gcp",
         "gcp",
+        "cloudscheduler",
+        cfg!(feature = "gcp-cloudscheduler")
+    );
+    add!(
+        "gcp",
+        "gcp",
         "telcoautomation",
         cfg!(feature = "gcp-telcoautomation")
     );

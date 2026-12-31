@@ -7,6 +7,7 @@ pub const COMPONENTS: &[&str] = &[
     #[cfg(has_catalog)]
     tenka_sim_aws_catalog::COMPONENT,
     #[cfg(any(
+        feature = "gcp-cloudscheduler",
         feature = "gcp-cloudsql",
         feature = "gcp-catalog",
         feature = "gcp-telcoautomation"

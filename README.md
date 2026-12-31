@@ -819,6 +819,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
+
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
 The native Rust CLI with `gcp-telcoautomation` exposes two read-only Telco Automation methods. Pass `--enable-telco-automation` on each start. Only the configured project owner can use them, outside a console session, in `us-central1` or `europe-west1`. Send `GET` to `/_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` for `ListPublicBlueprints` or append `/local-example` for `GetPublicBlueprint`. The Rust CLI does not support blueprint editing, approval or revisions.
