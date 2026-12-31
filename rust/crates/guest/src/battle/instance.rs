@@ -10,6 +10,8 @@ pub mod fleet;
 pub mod nic;
 mod properties;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod retirement;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod sessions;
 #[cfg(test)]
 mod tests;

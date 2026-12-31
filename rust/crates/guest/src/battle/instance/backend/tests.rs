@@ -185,3 +185,75 @@ async fn seal_between_acquisition_and_handoff_revokes_access() {
         Disposition::Accepted
     );
 }
+
+#[tokio::test]
+async fn held_before_nic_requires_the_same_owner_and_successful_process_join() {
+    for fault in ["close", ""] {
+        let mut p = fixture(fault);
+        let record = &mut Arc::get_mut(&mut Arc::get_mut(&mut p).unwrap().file)
+            .unwrap()
+            .record;
+        record.uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".into();
+        record.base_sha256 = "b".repeat(64);
+        record.seed_sha256 = "c".repeat(64);
+        record.lease = format!("vm-{}", record.intent.fence);
+        let ctx = lifetime();
+        let b = backend(&p);
+        let i = intent(Action::Acquire);
+        assert_eq!(b.dispatch(&ctx, i.clone()).await.0, Disposition::Accepted);
+        assert_eq!(b.observe(&ctx, i).await.unwrap().state, State::Acquired);
+        assert!(
+            b.record_pre_nic_exit(&ctx, &"owner", |_, _| panic!())
+                .await
+                .is_err()
+        );
+        b.seal_nic();
+        p.device.stopped.cancelled().await;
+        assert!(
+            b.record_pre_nic_exit(&ctx, &"other", |_, _| panic!())
+                .await
+                .is_err()
+        );
+        let cancelled = lifetime();
+        cancelled.cancel();
+        assert!(
+            b.record_pre_nic_exit(&cancelled, &"owner", |_, _| panic!())
+                .await
+                .is_err()
+        );
+        if fault.is_empty() {
+            let mut attempted = false;
+            assert!(
+                b.record_pre_nic_exit(&ctx, &"owner", |_, _| {
+                    attempted = true;
+                    anyhow::bail!("journal write failed")
+                })
+                .await
+                .is_err()
+            );
+            assert!(attempted);
+            assert!(b.process().is_some() && b.prepared().is_some());
+        }
+        let mut saved = None;
+        let result = b
+            .record_pre_nic_exit(&ctx, &"owner", |r, state| {
+                assert_eq!(r, &p.file.record);
+                assert_eq!(p.device.joins.load(SeqCst), 2);
+                saved = Some(state.to_owned());
+                Ok(())
+            })
+            .await;
+        if fault == "close" {
+            assert!(result.is_err());
+            assert!(saved.is_none());
+        } else {
+            result.unwrap();
+            assert_eq!(
+                saved.as_deref(),
+                Some("stopped:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+            );
+        }
+        assert_eq!(p.launches.load(SeqCst), 1);
+        assert!(!p.file.discarded.load(SeqCst));
+    }
+}

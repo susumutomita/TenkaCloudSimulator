@@ -271,3 +271,42 @@ impl<P: Provider> Phase<P> {
     }
 }
 mod lifecycle;
+
+impl<P: Provider> Backend<P> {
+    /// Only for an acquired stack whose launch ended before NIC reservation.
+    /// No terminal state is emitted by seal alone. The adapter must compare
+    /// the same plan, owner and preparation in seal_pending before persisting.
+    pub async fn record_pre_nic_exit(
+        &self,
+        ctx: &Context,
+        owner: &P::Owner,
+        persist: impl FnOnce(&Record, &str) -> Result<()>,
+    ) -> Result<()> {
+        ctx.check()?;
+        ensure!(
+            &self.0.owner == owner && self.lifetime().is_cancelled(),
+            LEASE
+        );
+        let acquired = || -> Result<_> {
+            let r = self.0.resources.lock().unwrap();
+            ensure!(!r.running && r.state == State::Acquired, PENDING);
+            let prepared = r.prepared.clone().context(LEASE)?;
+            ensure!(
+                r.intent.as_ref() == Some(&prepared.record().intent)
+                    && crate::vm::recover::valid_receipt(prepared.record()),
+                LEASE
+            );
+            Ok((prepared, r.process.clone().context(PENDING)?))
+        };
+        let (prepared, process) = acquired()?;
+        process.wait_cleanup(ctx).await?;
+        ctx.check()?;
+        let (current, joined) = acquired()?;
+        ensure!(
+            Arc::ptr_eq(&prepared, &current) && Arc::ptr_eq(&process, &joined),
+            LEASE
+        );
+        let record = prepared.record();
+        persist(record, &super::retirement::stopped(record))
+    }
+}
