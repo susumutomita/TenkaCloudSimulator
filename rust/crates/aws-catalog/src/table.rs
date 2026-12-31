@@ -34,6 +34,8 @@ pub(crate) mod ivschat;
 mod lattice;
 #[path = "checks/mediaconnect.rs"]
 mod mediaconnect;
+#[path = "checks/medialive.rs"]
+mod medialive;
 mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
@@ -95,6 +97,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
         {
             Some(mediaconnect::gateway)
+        }
+        ("medialive", "create", "medialive.CreateNetwork.check", "")
+            if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
+        {
+            Some(medialive::network)
         }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
