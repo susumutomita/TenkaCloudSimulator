@@ -34,6 +34,8 @@ Rust CLI の Oracle Database@AWS（ODB）はローカルの設定管理21操作�
 
 Rust 版の BCM Data Exports は定義をローカルに保存し、CreateExport、GetExport、ListExports、UpdateExport、DeleteExport、TagResource、UntagResource、ListTagsForResource に対応する。UpdateExport は定義全体を置き換え、省略した Description を削除し、一覧の ExportName を更新する。Export 内の ExportArn は指定先と一致する必要がある。クエリは先頭の SELECT と後続の語の有無を確認し、文字列として保存する。クエリ実行、定期更新、S3 通信は行わない。GetExecution、ListExecutions、GetTable、ListTables は未対応。
 
+Rust 版の AWS Resource Groups は CreateGroup、GetGroup、UpdateGroup、DeleteGroup、ListGroups、Tag、Untag、GetTags に対応する。名前または ARN は Group で指定する。GetGroupQuery と UpdateGroupQuery は作成時に保存した TAG_FILTERS_1_0 の照会条件を取得・置換する。対象は AWS::ECR::Repository のタグキーと値各1個の完全一致に限る。ListGroupResources は未接続で、所属リポジトリは返さない。その他の照会種別、明示的な所属変更、検索、サービス設定、タグ同期は未対応。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。

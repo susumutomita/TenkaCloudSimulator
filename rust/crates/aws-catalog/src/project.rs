@@ -151,7 +151,9 @@ impl Projection<'_, '_> {
     pub fn output(&mut self, row: &Row) -> Result<Fields, Failure> {
         let call = self.call;
         let svc = call.service.definition();
-        if svc.model == "resource-groups" && call.name == "UpdateGroupQuery" {
+        if svc.model == "resource-groups"
+            && matches!(call.name, "GetGroupQuery" | "UpdateGroupQuery")
+        {
             let query = Fields::from([
                 ("GroupName".into(), Raw::String(row.name.clone())),
                 (

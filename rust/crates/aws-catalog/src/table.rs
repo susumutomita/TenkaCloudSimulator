@@ -46,6 +46,8 @@ mod mediatailor;
 pub(crate) mod msk;
 mod networkmanager;
 pub(crate) mod odb;
+#[path = "checks/resource_groups.rs"]
+mod resource_groups;
 pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
@@ -223,6 +225,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(odb::infrastructure)
         }
+        ("resource-groups", _, _, "") => resource_groups::validator(service, spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -302,6 +305,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
                         && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
                         && service.is_callback(v)
+                        && !(key == "CheckReplacement"
+                            && resource_groups::replacement(service, spec))
                         && !(key == "Merged"
                             && crate::bcm_data_exports::handles_update(service, spec))
                 })
@@ -331,7 +336,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
     ) || matches!(
         (model, name),
-        ("resource-groups", "GetGroupQuery" | "ListGroupResources")
+        ("resource-groups", "ListGroupResources")
             // Discovery needs a working media transport, not a projected stream row.
             | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
@@ -568,6 +573,10 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             let (mut row, _) = q.lookup(res)?;
             if versioned {
                 schemas::describe(q, &mut row)?;
+            }
+            if call.service.definition().model == "resource-groups" && call.name == "GetGroupQuery"
+            {
+                resource_groups::require_query(&row.document)?;
             }
             let mut output = out.output(&row)?;
             if rtb::handles(call.service, call.spec) {
