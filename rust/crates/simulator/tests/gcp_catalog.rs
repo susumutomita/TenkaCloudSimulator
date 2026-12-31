@@ -70,3 +70,55 @@ fn catalog_replays_pinned_go_steps_through_provider_after_reopen() {
         assert_eq!(value["gcpCatalog"]["apis"][0]["methods"], 5);
     }
 }
+
+#[test]
+fn biglake_catalog_metadata_is_scoped_to_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let call = |method: &str, path: &str| {
+        let host = Fixed(NativeHost::default());
+        let db = schema::open(&dir.path().join("lake.db"), &Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "127.0.0.1:9000")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(if method == "POST" {
+                b"{}".to_vec()
+            } else {
+                vec![]
+            })
+            .unwrap();
+        let res = sim.handle(req);
+        assert_eq!(
+            res.status(),
+            200,
+            "{path}: {}",
+            String::from_utf8_lossy(res.body())
+        );
+        serde_json::from_slice::<Value>(res.body()).unwrap()
+    };
+    let caps = call("GET", "/_simulator/v1/capabilities");
+    let api = caps["gcpCatalog"]["apis"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "biglake")
+        .unwrap();
+    assert_eq!(api["methods"], 3);
+    for location in ["us-central1", "us-east1"] {
+        let parent = format!("projects/tenkacloud-local/locations/{location}/catalogs");
+        let path = format!("/_simulator/providers/gcp/biglake/v1/{parent}");
+        assert_eq!(call("GET", &path), serde_json::json!({"catalogs":[]}));
+        let expected = serde_json::json!({"name":format!("{parent}/sales_catalog"),"createTime":"2026-11-06T12:00:00Z","updateTime":"2026-11-06T12:00:00Z"});
+        assert_eq!(
+            call("POST", &format!("{path}?catalogId=sales_catalog")),
+            expected
+        );
+        assert_eq!(call("GET", &format!("{path}/sales_catalog")), expected);
+        assert_eq!(
+            call("GET", &path),
+            serde_json::json!({"catalogs":[expected]})
+        );
+    }
+}

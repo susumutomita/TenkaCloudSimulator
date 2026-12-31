@@ -37,8 +37,10 @@ aws = [
     "tenka-sim-web?/aws",
 ]
 gcp-catalog = ["dep:tenka-sim-gcp"]
+gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
-gcp = ["gcp-cloudsql", "gcp-catalog", "tenka-sim-web?/gcp"]
+gcp-telcoautomation = ["dep:tenka-sim-gcp"]
+gcp = ["gcp-cloudscheduler", "gcp-cloudsql", "gcp-catalog", "gcp-telcoautomation", "tenka-sim-web?/gcp"]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 azure-appconfig = ["azure", "tenka-sim-azure/appconfig"]
 azure-resource-groups = ["azure", "tenka-sim-azure/resource-groups"]

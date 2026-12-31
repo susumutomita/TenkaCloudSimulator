@@ -71833,6 +71833,8 @@
         "rust/crates/simulator/src/catalog.rs",
         "rust/crates/catalog-integration/src/codeconnections/service.rs",
         "rust/crates/gcp/src/catalog/service.rs",
+        "rust/crates/gcp/src/cloudscheduler/service.rs",
+        "rust/crates/gcp/src/telcoautomation/service.rs",
         "rust/crates/gcp/src/cloudsql/service.rs"
       ],
       "mutants": [
@@ -93081,6 +93083,10 @@
         "rust/crates/web/src/reference/gcp.rs",
         "rust/crates/web/src/reference/gcp/descriptors.rs",
         "rust/crates/rules/src/gcp.rs",
+        "rust/crates/gcp/src/cloudscheduler/locations.rs",
+        "rust/crates/gcp/src/cloudscheduler/service.rs",
+        "rust/crates/rules/src/gcp/cloudscheduler/locations.rs",
+        "rust/crates/simulator/tests/gcp_cloudscheduler.rs",
         "rust/crates/gcp/src/cloudsql/mod.rs",
         "rust/crates/gcp/src/cloudsql/operations.rs",
         "rust/crates/gcp/src/cloudsql/service.rs",
@@ -94563,6 +94569,10 @@
       ],
       "limits": "One atomic request at a time. The model abstracts file bytes, quotas, cluster and source identity, team credentials, project binding, transaction failure and revision lists. It does not model pagination, HTTP, SDK or browser behavior, prove SQLite durability or Go refinement, or simulate deployment.",
       "source_scope": [
+        "rust/crates/gcp/src/telcoautomation/mod.rs",
+        "rust/crates/gcp/src/telcoautomation/service.rs",
+        "rust/crates/rules/src/gcp/telcoautomation.rs",
+        "rust/crates/simulator/tests/gcp_telcoautomation.rs",
         "internal/gcp/telcoautomation/model.go",
         "internal/gcp/telcoautomation/store.go",
         "internal/gcp/telcoautomation/http.go",

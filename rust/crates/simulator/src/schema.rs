@@ -99,6 +99,10 @@ fn setup(
         tenka_sim_gcp::schema::bind_catalog(tx)?;
         #[cfg(feature = "gcp")]
         tenka_sim_gcp::schema::bind(tx, host)?;
+        #[cfg(feature = "gcp-telcoautomation")]
+        if options.telco_automation {
+            tenka_sim_gcp::telcoautomation::bind(tx)?;
+        }
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;
         #[cfg(not(any(

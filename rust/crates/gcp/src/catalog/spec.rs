@@ -14,10 +14,22 @@ static LOGGING: LazyLock<Value> = LazyLock::new(|| {
     .expect("pinned discovery model")
 });
 
+static BIGLAKE: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../internal/gcp/catalog/models/biglake.v1.json"
+    ))
+    .expect("pinned discovery model")
+});
+
+fn models() -> [&'static Value; 2] {
+    [&LOGGING, &BIGLAKE]
+}
+
 pub(super) struct Operation<'a> {
     pub action: Action,
     pub api: &'static str,
     pub collection: &'static Value,
+    pub location: Option<&'a str>,
     pub project: &'a str,
     pub resource: &'a str,
     pub id: Option<&'a str>,
@@ -51,10 +63,22 @@ fn selected(spec: &Value, method_id: &str, binding: &Value, model: &Value) -> Op
     let key = spec["Key"].as_str()?;
     let collection = binding["Collection"].as_str()?;
     let c = &spec["Collections"][collection];
-    if spec["Scope"] != "project"
-        || c["ShortName"] != true
-        || c["IDField"] != "name"
-        || c["IDPattern"] != catalog::ID_PATTERN
+    let supported = match key {
+        "logging.v2" => {
+            spec["Scope"] == "project"
+                && c["ShortName"] == true
+                && c["IDField"] == "name"
+                && c["IDPattern"] == catalog::ID_PATTERN
+        }
+        "biglake.v1" => {
+            spec["Scope"] == "location"
+                && c["IDParam"] == "catalogId"
+                && c["IDPattern"] == catalog::CATALOG_PATTERN
+                && c.get("Parent").is_none()
+        }
+        _ => false,
+    };
+    if !supported
         || c["Generate"] != json!({"createTime":"$now","updateTime":"$now"})
         || model["methods"][method_id]["flatPath"].as_str().is_none()
     {
@@ -91,7 +115,11 @@ pub(super) fn decoded_path(raw: &str) -> Result<std::borrow::Cow<'_, str>> {
 }
 
 pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Operation<'a>> {
-    let model = &*LOGGING;
+    let prefix = path.split('/').nth(1).ok_or_else(unsupported)?;
+    let model = models()
+        .into_iter()
+        .find(|m| m["name"] == prefix)
+        .ok_or_else(unsupported)?;
     let api = model["name"].as_str().ok_or_else(internal)?;
     let key = format!("{api}.{}", model["version"].as_str().ok_or_else(internal)?);
     let spec = INVENTORY
@@ -103,9 +131,18 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
         .ok_or_else(unsupported)?;
     let (_, resource) = path.split_once('/').ok_or_else(unsupported)?;
     let parts: Vec<_> = resource.split('/').collect();
-    let (project, collection, id) = match parts.as_slice() {
-        ["projects", p, c] => (*p, *c, None),
-        ["projects", p, c, i] => (*p, *c, Some(*i)),
+    let (parent, tail) = parts.split_at_checked(2).ok_or_else(unsupported)?;
+    let ["projects", project] = parent else {
+        return Err(unsupported());
+    };
+    let (location, tail) = match (spec["Scope"].as_str(), tail) {
+        (Some("location"), ["locations", loc, rest @ ..]) => (Some(*loc), rest),
+        (Some("project"), rest) => (None, rest),
+        _ => return Err(unsupported()),
+    };
+    let (collection, id) = match tail {
+        [c] => (*c, None),
+        [c, i] => (*c, Some(*i)),
         _ => return Err(unsupported()),
     };
     let c = &spec["Collections"][collection];
@@ -123,11 +160,12 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
         let flat = m["flatPath"].as_str().ok_or_else(internal)?;
         let expected = flat
             .replace("{projectsId}", project)
+            .replace("{locationsId}", location.unwrap_or_default())
             .replace(&format!("{{{collection}Id}}"), id.unwrap_or_default());
         if expected != path {
             continue;
         }
-        if project.is_empty() || id.is_some_and(|i| !catalog::valid_id(i)) {
+        if project.is_empty() || id.is_some_and(|i| !catalog::valid_id(api, i)) {
             return Err(invalid("Invalid resource name."));
         }
         return Ok(Operation {
@@ -135,6 +173,7 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
             api,
             collection: c,
             project,
+            location,
             resource,
             id,
             method: m,
@@ -146,6 +185,13 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
 
 impl Operation<'_> {
     pub fn input(&self, req: &Request<Vec<u8>>) -> Result<Input> {
+        if let Some(loc) = self.location
+            && !catalog::valid_location(loc)
+        {
+            return Err(invalid(&format!(
+                "Location {loc:?} is not supported by the simulator."
+            )));
+        }
         let mut query = BTreeMap::new();
         let raw = req.uri().query().unwrap_or_default().as_bytes();
         if raw.contains(&b';')
@@ -282,13 +328,17 @@ fn inventory_limits_selection_to_reviewed_bindings() {
             }
         }
     }
-    assert_eq!(counts, [5, 616, 174]);
+    assert_eq!(counts, [8, 616, 174]);
 }
 
 pub fn capabilities() -> Value {
-    let model = &*LOGGING;
     let mut apis = Vec::new();
-    for api in INVENTORY.iter().filter(|a| a["Key"] == "logging.v2") {
+    for model in models() {
+        let name = model["name"].as_str().expect("model name");
+        let key = format!("{name}.{}", model["version"].as_str().expect("version"));
+        let Some(api) = INVENTORY.iter().find(|a| a["Key"] == key) else {
+            continue;
+        };
         let methods = api["Bindings"]
             .as_object()
             .into_iter()
@@ -300,7 +350,7 @@ pub fn capabilities() -> Value {
                 "name":model["name"], "version":model["version"],
                 "title":api["Title"], "issues":api["Issues"], "methods":methods,
                 "officialMethods":model["routes"].as_object().map_or(0,|m|m.len()),
-                "endpoint":"/_simulator/providers/gcp/logging/"
+                "endpoint":format!("/_simulator/providers/gcp/{name}/")
             }));
         }
     }

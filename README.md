@@ -819,9 +819,15 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
+
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
+The native Rust CLI with `gcp-telcoautomation` exposes two read-only Telco Automation methods. Pass `--enable-telco-automation` on each start. Only the configured project owner can use them, outside a console session, in `us-central1` or `europe-west1`. Send `GET` to `/_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` for `ListPublicBlueprints` or append `/local-example` for `GetPublicBlueprint`. The Rust CLI does not support blueprint editing, approval or revisions.
+
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+
+With `gcp-catalog` enabled, the native Rust CLI lets the project owner create, list and get BigLake v1 catalog metadata under `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs`. Send `POST` with `?catalogId={id}` to create a catalog. Use `GET` on the collection to list catalogs or append `/{id}` to get one. The CLI does not support deleting catalogs or managing databases or tables.
 
 The default native Rust CLI exposes saved Azure Log Analytics workspace metadata under `/_simulator/providers/azure-arm`. Only the authenticated local subscription owner can read it, outside a scoped console session. Use `GET` with `api-version=2025-07-01` to fetch one workspace (`Workspaces_Get`), list a resource group's workspaces (`Workspaces_ListByResourceGroup`) or list the subscription's workspaces (`Workspaces_List`). Follow `nextLink` for subsequent pages. Workspace creation, updates, deletion, log ingestion and log queries are unsupported.
 
