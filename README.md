@@ -821,6 +821,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
+With AWS enabled, the native Rust CLI supports MediaPackage v2 channel groups, channels and tags. `CreateChannel` defaults to HLS. Both `CreateChannel` and `UpdateChannel` require CMAF input if the resulting settings enable `MQCSInputSwitching` or `PublishMQCS`. The simulator stores settings only. It provides no ingest URLs, origin endpoints or media delivery.
+
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
 
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.

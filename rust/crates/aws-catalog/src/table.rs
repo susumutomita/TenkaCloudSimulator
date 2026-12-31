@@ -98,6 +98,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     }
     if kind == OperationKind::Hooks
+        && !crate::mediapackagev2::handles(service, name, spec)
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
@@ -242,10 +243,15 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if !text(call.spec, "Check").is_empty()
-            && let Err(e) = validator(call.service, call.spec)?(&fields)
-        {
-            return Some(Err(e));
+        if !text(call.spec, "Check").is_empty() {
+            let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
+                crate::mediapackagev2::validate
+            } else {
+                validator(call.service, call.spec)?
+            };
+            if let Err(e) = validate(&fields) {
+                return Some(Err(e));
+            }
         }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
