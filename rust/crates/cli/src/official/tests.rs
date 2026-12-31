@@ -61,6 +61,24 @@ signal.pause()
         .await
         .is_err()
     );
+    // Cancel while the probe is pending, after the child reported its own PID.
+    let (ready, mut notified) = tokio::sync::mpsc::channel(1);
+    let profile = tokio::select! {
+        _ = Official::start(&binary, wait, async |p| {
+            if p.is_dir() {
+                ready.send(p.to_owned()).await?;
+                std::future::pending::<()>().await;
+            }
+            Ok(false)
+        }) => panic!("start finished before cancellation"),
+        profile = notified.recv() => profile.context("missing profile")?,
+    };
+    assert!(!profile.exists());
+    assert!(
+        !Path::new("/proc")
+            .join(fs::read_to_string(&marker)?)
+            .exists()
+    );
     let script = fs::read_to_string(&binary)?.replace("SIGTERM,finish", "SIGTERM,signal.SIG_IGN");
     fs::write(&binary, script)?;
     let stubborn = Official::start(&binary, wait, async |p| Ok(p.is_dir())).await?;
@@ -92,7 +110,18 @@ async fn restart() -> Result<()> {
     };
     store.save(&Setting::Shield)?;
     store.save(&p)?;
+    let oversized = Setting::Parameter {
+        region: "us-west-2".into(),
+        input: json!({"Name":"/test","Type":"String","Value":"x".repeat(1 << 20)}),
+    };
+    assert!(store.save(&oversized).is_err());
     drop(store);
+    let key = root.path().join("settings.key");
+    let backup = root.path().join("backup");
+    fs::rename(&key, &backup)?;
+    assert!(Store::open(root.path()).is_err());
+    assert!(!key.exists());
+    fs::rename(backup, key)?;
     let store = Store::open(root.path())?;
     let mut replay = Replay::begin(Store::open(root.path())?, |_| true)?;
     assert!(!replay.attempt(async |_| Reply::Offline).await);
