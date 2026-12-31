@@ -65,3 +65,23 @@ fn protobuf_numbers_keep_precision_and_reject_ambiguous_inputs() {
     );
     assert!(read(&format!(r#"{{"many":[{}0]}}"#, "0,".repeat(10000))).is_err());
 }
+
+#[test]
+fn google_rest_text_map_limit_and_types() {
+    let fields = [("tags", Map(&Text))];
+    let read = |s: &str| Protobuf.object(s.as_bytes(), "m", &fields);
+    for bad in [r#"{"tags":{"a":"x","a":"y"}}"#, r#"{"tags":{"a":null}}"#] {
+        assert_eq!(
+            read(bad).unwrap_err(),
+            "A map must be an object of texts without repeated keys."
+        );
+    }
+    for n in [1000, 1001] {
+        let entries = (0..n)
+            .map(|i| format!(r#""{i}":"""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let raw = format!(r#"{{"tags":{{{entries}}}}}"#);
+        assert_eq!(read(&raw).is_ok(), n == 1000);
+    }
+}

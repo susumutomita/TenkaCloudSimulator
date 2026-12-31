@@ -14,6 +14,7 @@ pub enum Protocol {
 #[derive(Clone, Copy)]
 pub enum Shape<'a> {
     Object(&'a [(&'a str, Shape<'a>)]),
+    /// With Protobuf and Text values, follows Google REST Texts (unique keys, 1000 entries).
     Map(&'a Shape<'a>),
     List(&'a Shape<'a>),
     Text,
@@ -107,9 +108,20 @@ impl Protocol {
         match shape {
             Shape::Object(_) | Shape::Map(_) => {
                 let Members(pairs) = serde_json::from_str(s).map_err(|_| self.error())?;
+                let texts = self == Self::Protobuf && matches!(shape, Shape::Map(Shape::Text));
                 let mut seen = BTreeSet::new();
                 let mut result = serde_json::Map::new();
                 for (key, item) in pairs {
+                    if texts {
+                        if seen.len() == 1000 {
+                            return Err("A map must have at most 1000 entries.".into());
+                        }
+                        if !item.get().starts_with('"') || seen.contains(&key) {
+                            return Err(
+                                "A map must be an object of texts without repeated keys.".into()
+                            );
+                        }
+                    }
                     let canonical = if tags || self == Self::Protobuf {
                         key.clone()
                     } else {
