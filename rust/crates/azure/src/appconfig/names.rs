@@ -54,7 +54,7 @@ fn cursor(query: &str) -> Result<Option<String>, StatusCode> {
 
 fn list(
     db: &mut Connection,
-    host: &dyn Host,
+    clock: impl FnOnce() -> i64,
     request: &Request<Vec<u8>>,
 ) -> Result<Reply, StatusCode> {
     let (store, path) = request
@@ -122,7 +122,7 @@ fn list(
     Store {
         tx: &tx,
         id: &id,
-        now_ms: host.unix_millis(),
+        now_ms: clock(),
         free,
     }
     .expire()
@@ -149,7 +149,9 @@ fn list(
     if names.len() > 100 {
         names.pop();
         let token = URL_SAFE_NO_PAD.encode(encode(&json!([names.last()])));
-        body["@nextLink"] = json!(format!("/{path}?after={token}&api-version=2026-04-01"));
+        body["@nextLink"] = json!(format!(
+            "/_simulator/providers/azure-appconfig/{store}/{path}?after={token}&api-version=2026-04-01"
+        ));
     }
     body["items"] = Value::Array(
         names
@@ -200,7 +202,7 @@ fn list(
 }
 
 pub fn handle(db: &mut Connection, host: &dyn Host, request: &Request<Vec<u8>>) -> Reply {
-    let reply = list(db, host, request).unwrap_or_else(|status| {
+    let reply = list(db, || host.unix_millis(), request).unwrap_or_else(|status| {
         let mut result = Response::new(Vec::new());
         *result.status_mut() = status;
         result
@@ -230,4 +232,54 @@ fn with_request_id(host: &dyn Host, mut reply: Reply) -> Reply {
         reply.headers_mut().insert("x-ms-request-id", value);
     }
     reply
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_links_keep_the_public_store_and_collection() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE azure_arm_resources(subscription,type,key,document);
+             CREATE TABLE azure_appconfig_revisions(store,seq,key,label,until);
+             CREATE TABLE azure_appconfig_snapshots(store,expires);",
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO azure_arm_resources VALUES(?,'microsoft.appconfiguration/configurationstores','/stores/sample','{}')",
+            [SUBSCRIPTION],
+        ).unwrap();
+        for i in 0..101 {
+            db.execute(
+                "INSERT INTO azure_appconfig_revisions VALUES('/stores/sample',?,?,?,NULL)",
+                params![i, format!("key-{i:03}"), format!("label-{i:03}")],
+            )
+            .unwrap();
+        }
+        let mut get = |path: &str| {
+            let req = Request::get(path).body(Vec::new()).unwrap();
+            let reply = list(&mut db, || 0, &req).unwrap();
+            let data: Value = serde_json::from_slice(reply.body()).unwrap();
+            (data, reply.headers().get("link").cloned())
+        };
+        for (collection, last) in [("keys", "key-100"), ("labels", "label-100")] {
+            let path = format!("/Sample/{collection}");
+            let (first, header) = get(&format!("{path}?api-version=2026-04-01"));
+            assert_eq!(first["items"].as_array().unwrap().len(), 100);
+            let link = first["@nextLink"].as_str().unwrap();
+            assert_eq!(
+                header.unwrap().to_str().unwrap(),
+                format!("<{link}>; rel=\"next\"")
+            );
+            let routed = link
+                .strip_prefix("/_simulator/providers/azure-appconfig")
+                .unwrap();
+            assert_eq!(routed.split_once('?').unwrap().0, path);
+            let (second, header) = get(routed);
+            assert_eq!(second, json!({"items":[{"name":last}]}));
+            assert!(header.is_none());
+        }
+    }
 }
