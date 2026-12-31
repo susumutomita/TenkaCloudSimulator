@@ -3,7 +3,7 @@
 A draft pull request runs nothing. When it is marked ready for review, and on
 every push after that, it runs one job, `ci`, with one command,
 `make structure`; so does a push to main. The budget is two minutes. Beside it, and
-without holding the merge, `go-tests.yml` runs [the Go tests](#go-tests-of-a-pull-request).
+without holding the merge, `go-tests.yml` selects [the Go tests](#go-tests-of-a-pull-request).
 Browsers, SDK scripts, coverage floors and the full set of finite models run for a
 release or another manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
@@ -65,9 +65,33 @@ a Go test with the race detector or a coverage floor, it means a full run.
 
 ## Go tests of a pull request
 
-`go-tests.yml` runs every Go test once for each pull request that is ready for
-review, and again for every push after that, in eight jobs named `Go tests (…)`. They
-run without the race detector and measure no coverage, because a full run does both.
+Only ready PRs targeting `develop` can skip the Go suite. All other targets
+run all eight shares. On each eligible PR and push, `go-tests.yml` compares the
+merge commit to its first parent. The base branch's classifier checks both
+parents, the file count and every path. Only additions and edits of regular,
+non-executable files on this list can skip the eight optional Go jobs.
+
+- Rust crate sources under `src`, `tests` and `examples`, crate build scripts and
+  `rust/crates/simulator/services.rs`. Parity and data directories are excluded.
+- Rust workspace and non-parity crate Cargo manifests and the Rust lockfile.
+- Only additions to existing `source_scope` lists in `formal/models.json` for
+  eligible Rust files changed in the same PR. Mapping-only PRs run Go tests.
+
+The Go test suite does not run the standalone `tools/catalogspec` generators.
+Schema exports reflect the Go database. All of `rust/generated/`, including
+new SQL files, stays on the full Go path. Keep parity inputs, models, fixtures,
+scripts, workflow changes, unknown paths, deletions and renames there too.
+Incomplete diffs and classifier failures also run the suite. Narrow the list before adding
+a Go dependency on a listed file. Required checks, Rust checks, formal checks
+and Go reference comparisons still apply.
+
+Run `python3 test/ci/test_go_test_scope.py` for local synthetic merge tests.
+For the daily run, select `go-tests.yml` with `workflow_dispatch` on `develop`.
+This always runs all eight shares on the dispatched SHA. The workflow has no
+timer. Check the run history for the day before dispatching.
+
+The eight jobs named `Go tests (…)` run without the race detector and measure
+no coverage, because a full run does both.
 `internal/server`, `internal/aws` and `internal/aws/catalog` are split by test name,
 and `rest` is every package that no other job names, so a new package needs no
 registration. When you name a package in a job, add it to `exclude` of `rest` as well.
