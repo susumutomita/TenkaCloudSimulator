@@ -3,7 +3,7 @@
 mod page;
 #[cfg(test)]
 mod tests;
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use std::collections::BTreeSet;
 use tenka_sim_core::Host;

@@ -1,2 +1,2 @@
 //! AWS catalog: media.
-pub const SECTOR: &str = "media";
+pub use tenka_sim_aws_catalog::sector::MEDIA as SECTOR;

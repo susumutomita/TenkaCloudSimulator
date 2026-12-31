@@ -1,5 +1,5 @@
 use super::*;
-use crate::parameters::wire::Fields;
+use crate::shared::wire::Fields;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use tenka_sim_rules::{aws::REGIONS, logs::matches_media_type};
@@ -171,7 +171,7 @@ pub(super) fn parse(r: &Input) -> Result<(&str, &str, Form)> {
     if std::str::from_utf8(data).is_err() {
         return Err(invalid("Request JSON must be UTF-8."));
     }
-    let data = crate::parameters::wire::normalize(data);
+    let data = crate::shared::wire::normalize(data);
     let mut d = serde_json::Deserializer::from_slice(&data);
     let bad = || invalid("Expected non-null JSON with unique fields and bounded nesting.");
     let root = <&RawValue>::deserialize(&mut d).map_err(|_| bad())?;

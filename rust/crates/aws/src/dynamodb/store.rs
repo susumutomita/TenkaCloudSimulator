@@ -6,7 +6,7 @@ mod tests;
 pub(crate) use items::*;
 
 use super::{Error, Result, internal, invalid};
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

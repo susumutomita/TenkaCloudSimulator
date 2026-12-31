@@ -130,7 +130,7 @@ fn decode(s: &[u8]) -> Vec<u8> {
     percent_encoding::percent_decode(&replaced).collect()
 }
 pub(super) fn parse(bytes: &[u8]) -> Result<Form> {
-    if !crate::query::valid_form(bytes) {
+    if !crate::shared::query::valid_form(bytes) {
         return Err(INVALID);
     }
     let mut p = Params::new();

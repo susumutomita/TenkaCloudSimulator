@@ -4,7 +4,7 @@
 //! AWS REST v1 proxy payload. Only application headers cross the boundary.
 //! https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html
 use super::{Error, Input, Result, Route, Target, query_pair, rules, too_many};
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use percent_encoding::percent_decode_str;
 use serde_json::json;
 use std::{

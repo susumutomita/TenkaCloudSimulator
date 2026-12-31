@@ -1,15 +1,27 @@
 pub const COMPONENT: &str = "aws-catalog";
 
+pub mod sector {
+    pub const BUSINESS: &str = "business";
+    pub const COMPUTE: &str = "compute";
+    pub const DATA: &str = "data";
+    pub const INTEGRATION: &str = "integration";
+    pub const MANAGEMENT: &str = "management";
+    pub const MEDIA: &str = "media";
+    pub const ML: &str = "ml";
+    pub const NETWORK: &str = "network";
+    pub const SECURITY: &str = "security";
+}
+
 pub const SECTORS: &[&str] = &[
-    tenka_sim_catalog_business::SECTOR,
-    tenka_sim_catalog_compute::SECTOR,
-    tenka_sim_catalog_data::SECTOR,
-    tenka_sim_catalog_integration::SECTOR,
-    tenka_sim_catalog_management::SECTOR,
-    tenka_sim_catalog_media::SECTOR,
-    tenka_sim_catalog_ml::SECTOR,
-    tenka_sim_catalog_network::SECTOR,
-    tenka_sim_catalog_security::SECTOR,
+    sector::BUSINESS,
+    sector::COMPUTE,
+    sector::DATA,
+    sector::INTEGRATION,
+    sector::MANAGEMENT,
+    sector::MEDIA,
+    sector::ML,
+    sector::NETWORK,
+    sector::SECURITY,
 ];
 
 pub mod model;
