@@ -116,6 +116,9 @@ pub fn run(
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;
     }
+    if call.name == "DeleteSchemaVersion" && crate::table::schemas::handles(call.service, spec) {
+        crate::table::schemas::forget(&tx, q, &row)?;
+    }
     write::delete_row(&tx, &row)?;
 
     // Generation and projection can fail in Rust. Build the reply from the

@@ -184,3 +184,83 @@ fn timestream_settings_through_dispatch() {
         .unwrap();
     assert_eq!(saved, ("8".into(), 2, 43_200_000_000_000));
 }
+
+#[cfg(any(feature = "all-services", feature = "service-schemas"))]
+#[test]
+fn schema_versions_keep_their_numbers_after_removal() {
+    let index = Index::new(vec![crate::load("schemas").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |method: &str, path: &str, body: Value, status: u16| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "schemas")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{method} {path}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if rep.body().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(rep.body()).unwrap()
+        }
+    };
+    let registry = "/v1/registries/name/shop";
+    let path = "/v1/registries/name/shop/schemas/name/order";
+    let content = |title: &str| json!({"Type":"JSONSchemaDraft4","Content":json!({"title":title}).to_string()});
+    send("POST", registry, json!({}), 201);
+    assert_eq!(
+        send("POST", path, content("first"), 201)["SchemaVersion"],
+        "1"
+    );
+    assert_eq!(
+        send("PUT", path, content("second"), 200)["SchemaVersion"],
+        "2"
+    );
+    assert_eq!(
+        send("PUT", path, content("second"), 200)["SchemaVersion"],
+        "2"
+    );
+    send("DELETE", &format!("{path}/version/2"), Value::Null, 204);
+    assert_eq!(
+        send("GET", path, Value::Null, 200)["Content"],
+        content("first")["Content"]
+    );
+    assert_eq!(
+        send("PUT", path, content("third"), 200)["SchemaVersion"],
+        "3"
+    );
+    send("DELETE", path, Value::Null, 204);
+    assert!(
+        store::read::list_kind(&db, "schemas", "schemaVersion")
+            .unwrap()
+            .is_empty()
+    );
+}

@@ -8968,6 +8968,8 @@
         "rust/crates/aws-catalog/src/table/rtb.rs",
         "rust/crates/aws-catalog/src/table/timestream.rs",
         "rust/crates/aws-catalog/src/table/timestream/records.rs",
+        "rust/crates/aws-catalog/src/table/schemas.rs",
+        "rust/crates/aws-catalog/src/table/schemas/versions.rs",
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",

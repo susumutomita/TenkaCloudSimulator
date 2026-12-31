@@ -45,6 +45,7 @@ mod mediatailor;
 pub(crate) mod msk;
 mod networkmanager;
 pub(crate) mod rtb;
+pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -86,6 +87,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
     let kind = text(spec, "Kind");
     if let Some(h) = service.hooks {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
+    }
+    if schemas::handles(service, spec) {
+        return match text(spec, "Name") {
+            "CreateRegistry" | "CreateSchema" => Some(schemas::names),
+            "ListRegistries" => Some(schemas::scope),
+            "TagResource" | "UntagResource" | "ListTagsForResource" => Some(schemas::taggable),
+            _ => None,
+        };
     }
     match (service.definition().model.as_str(), kind, check, record) {
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
@@ -167,6 +176,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
+    let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     if !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
@@ -175,7 +185,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
-    if kind == OperationKind::Handler && !rtb_operation {
+    if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
         return timestream::writer(&d.model, spec);
     }
     // A dedicated model without its operator configuration is not a
@@ -186,6 +196,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
+        && !schema_hook
         && !rtb_operation
         && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
@@ -291,6 +302,7 @@ fn ready(service: &Service, res: &Value) -> bool {
                 !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
                     || (key == "At" && rtb::link_clock(&service.definition().model, res))
+                    || (key == "ProjectResponse" && schemas::projection(service, res))
             })
         })
 }
@@ -414,9 +426,18 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         .ok_or(store::Error::Invalid("unbound resource"))?;
     match kind {
         "read" => {
-            members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
+            let versioned =
+                schemas::handles(call.service, call.spec) && call.name == "DescribeSchema";
+            let mut consumed = BTreeSet::new();
+            if versioned {
+                consumed.insert("SchemaVersion".to_owned());
+            }
+            members::reject_unconsumed(call.service, call.spec, q.input, &consumed)
                 .map_err(Failure::from)?;
-            let (row, _) = q.lookup(res)?;
+            let (mut row, _) = q.lookup(res)?;
+            if versioned {
+                schemas::describe(q, &mut row)?;
+            }
             let mut output = out.output(&row)?;
             if rtb::handles(call.service, call.spec) {
                 rtb::counts(q.db, &row, &mut output)?;

@@ -161,7 +161,7 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     if !call.spec["Handle"].is_null() {
         return Err(unavailable(q));
     }
-    if !call.spec["Check"].is_null() {
+    if !call.spec["Check"].is_null() && !crate::table::schemas::handles(call.service, call.spec) {
         if call.name == "TagResource"
             && crate::table::ivschat::handles(call.service, call.name, call.spec)
         {
