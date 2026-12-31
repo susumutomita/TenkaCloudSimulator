@@ -101,3 +101,6 @@ pub const CATALOG_SECTORS: &[&str] = &[
     tenka_sim_catalog_network::SECTOR,
     tenka_sim_catalog_security::SECTOR,
 ];
+
+#[cfg(feature = "aws-route53")]
+pub use tenka_sim_aws::route53::selected as route53_selected;

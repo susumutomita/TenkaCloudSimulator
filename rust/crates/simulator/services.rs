@@ -89,6 +89,7 @@ pub fn selected() -> Vec<Registration> {
         functions,
         cfg!(feature = "aws-lambda")
     );
+    add!("aws", "aws", "elb", aws);
     add!("aws", "aws", "sns", aws);
     add!(
         "aws",
@@ -121,6 +122,7 @@ pub fn selected() -> Vec<Registration> {
     add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
+    add!("aws", "aws", "route53", cfg!(feature = "aws-route53"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));
     add!(
         "azure-arm",

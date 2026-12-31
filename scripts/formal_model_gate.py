@@ -22325,3 +22325,52 @@ for _vpc_model in (
             'rust/crates/aws/src/ec2/store/tests.rs',
             'rust/crates/aws/src/ec2/xml.rs',
         })
+
+# Route 53 public zones and saved answers.
+for _dns_model in (
+    'Route53AtomicBatch',
+    'IAMConditionEvaluation',
+    'AWSServiceRouting',
+    'SESLocalDomainProof',
+):
+    if _dns_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_dns_model].update({
+            'rust/crates/aws/src/route53/capabilities.json',
+            'rust/crates/aws/src/route53/dns.rs',
+            'rust/crates/aws/src/route53/input.rs',
+            'rust/crates/aws/src/route53/mod.rs',
+            'rust/crates/aws/src/route53/output.rs',
+            'rust/crates/aws/src/route53/service.rs',
+            'rust/crates/aws/src/route53/store.rs',
+            'rust/crates/aws/src/route53/tests.rs',
+            'rust/crates/aws/src/route53/xml.rs',
+        })
+
+# ELBv2 regional metadata.
+for _elb_control in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_control in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_control].update({
+            'rust/crates/aws/src/elb/form.rs',
+            'rust/crates/aws/src/elb/form/action.rs',
+            'rust/crates/aws/src/elb/mod.rs',
+            'rust/crates/aws/src/elb/query.rs',
+            'rust/crates/aws/src/elb/query/describe.rs',
+            'rust/crates/aws/src/elb/service.rs',
+            'rust/crates/aws/src/elb/store.rs',
+            'rust/crates/aws/src/elb/store/list.rs',
+            'rust/crates/aws/src/elb/store/placement.rs',
+            'rust/crates/aws/src/elb/store/registration.rs',
+            'rust/crates/aws/src/elb/tags.rs',
+            'rust/crates/aws/src/elb/tests.rs',
+            'rust/crates/aws/src/elb/xml.rs',
+        })

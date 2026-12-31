@@ -846,9 +846,19 @@ Each page contains up to 100 names. An unlabelled entry has a null name. Both ro
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 
+The native Rust AWS build supports Route 53 REST/XML 2013-04-01 for public zones in local SQLite. Use CreateHostedZone, GetHostedZone, ListHostedZones, DeleteHostedZone, ChangeResourceRecordSets, ListResourceRecordSets, GetChange and TestDNSAnswer. Each value has its own ResourceRecord. Batches accept up to 100 changes. TestDNSAnswer reads saved records only. Private zones, external DNS, delegation, signed SDK sessions and CloudFormation integration are unsupported.
+
 The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.
 
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
+
+The native Rust build with AWS enabled supports eight Elastic Load Balancing v2 (ELBv2) Query/XML operations. Send a form-encoded `POST /` with `X-Simulator-Service: elasticloadbalancing` and `Version=2015-12-01`.
+
+- Manage target groups with `CreateTargetGroup`, `DescribeTargetGroups`, `ModifyTargetGroup` and `DeleteTargetGroup`. New groups require `TargetType=lambda`.
+- Manage tags with `AddTags`, `RemoveTags` and `DescribeTags`.
+- List saved load balancers with `DescribeLoadBalancers`.
+
+This API stores regional configuration in SQLite. It does not register targets, invoke Lambda functions, forward traffic or run active health checks. Signed SDK sessions are unsupported.
 
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 

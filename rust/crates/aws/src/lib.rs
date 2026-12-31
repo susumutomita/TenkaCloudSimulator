@@ -9,10 +9,12 @@ pub mod cloudfront;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
 pub mod ec2;
+pub mod elb;
 pub mod iam;
 #[cfg(feature = "python")]
 pub mod lambda;
 pub mod logs;
+pub mod route53;
 pub mod s3;
 pub mod shared;
 pub mod simpledb;
