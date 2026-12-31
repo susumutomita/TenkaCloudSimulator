@@ -16,7 +16,13 @@ pub fn input(
     op: &Operation,
     form: &BTreeMap<String, Vec<String>>,
 ) -> Result<Raw, Fault> {
-    let root = Node::build(form)?;
+    decode(model, op, Node::build(form)?)
+}
+
+pub fn input_bytes(model: &Model, op: &Operation, form: &crate::form::Form) -> Result<Raw, Fault> {
+    decode(model, op, Node::build(form)?)
+}
+fn decode(model: &Model, op: &Operation, root: Node<'_>) -> Result<Raw, Fault> {
     let raw = match op.input.as_deref().filter(|s| !s.is_empty()) {
         Some(name) => value(model, name, &root, false, 0)?.ok_or_else(incomplete)?,
         None => Raw::Object(BTreeMap::new()),
