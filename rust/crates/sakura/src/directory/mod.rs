@@ -30,6 +30,7 @@ struct Options {
     filter: Filter,
     sort: Option<Keys>,
     include: Option<Keys>,
+    exclude: Option<Keys>,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -127,6 +128,7 @@ pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String,
         q.filter.name.as_deref(),
         q.sort.as_ref().map_or(&[], Keys::list),
         q.include.as_ref().map_or(&[], Keys::list),
+        q.exclude.as_ref().map_or(&[], Keys::list),
     )?;
     read(method, path, Some(search))
 }
@@ -152,6 +154,55 @@ impl Directory {
             rows.truncate(usize::try_from(search.count).unwrap_or(total));
         }
         Ok((total, rows))
+    }
+}
+
+impl Row {
+    fn project(&self, search: &Search<'_>) -> Result<std::borrow::Cow<'static, str>, Error> {
+        if search.exclude.is_empty() {
+            match search.include {
+                [] => return Ok(self.body.into()),
+                [key] if key == "Name" => return Ok(self.name_only.into()),
+                _ => {}
+            }
+        }
+        // Read only the generated public row. Filter, sort and paging have
+        // already consumed the original fields before projection.
+        let mut row = serde_json::from_str(self.body).map_err(|_| Error::InvalidQuery)?;
+        if !search.include.is_empty() {
+            pick(&mut row, "", search.include, true);
+        }
+        if !search.exclude.is_empty() {
+            pick(&mut row, "", search.exclude, false);
+        }
+        Ok(row.to_string().into())
+    }
+}
+
+// Array elements share the field path of their container. Inclusion drops
+// unmatched branches. Exclusion keeps the container even when it is empty.
+fn pick(value: &mut serde_json::Value, path: &str, keys: &[String], include: bool) -> bool {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|key, child| {
+                let next = if path.is_empty() {
+                    key.to_owned()
+                } else {
+                    format!("{path}.{key}")
+                };
+                if keys.iter().any(|pattern| rules::selects(pattern, &next)) {
+                    include
+                } else {
+                    pick(child, &next, keys, include)
+                }
+            });
+            !include || !fields.is_empty()
+        }
+        serde_json::Value::Array(children) => {
+            children.retain_mut(|child| pick(child, path, keys, include));
+            !include || !children.is_empty()
+        }
+        _ => !include,
     }
 }
 
@@ -185,14 +236,8 @@ fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<String, E
     // Only generated JSON fragments and validated integers enter this envelope.
     let items = rows
         .iter()
-        .map(|r| {
-            if search.name_only {
-                r.name_only
-            } else {
-                r.body
-            }
-        })
-        .collect::<Vec<_>>()
+        .map(|row| row.project(&search))
+        .collect::<Result<Vec<_>, _>>()?
         .join(",");
     Ok(format!(
         r#"{{"From":{},"Count":{count},"Total":{total},"{kind}s":[{items}],"is_ok":true}}"#,
@@ -206,6 +251,7 @@ mod tests {
 
     #[test]
     fn name_words_share_the_search_budget_with_region_order_and_projection() {
+        let include = ["Name".into()];
         let search = |name| {
             rules::options(
                 0,
@@ -213,7 +259,8 @@ mod tests {
                 Some("310"),
                 Some(name),
                 &["Name".into()],
-                &["Name".into()],
+                &include,
+                &[],
             )
         };
         let words = "IS ".repeat(97);
@@ -222,6 +269,38 @@ mod tests {
         assert!(!options.matches(Some("210"), "is1b"));
         assert!(matches!(
             search(&"IS ".repeat(98)),
+            Err(Error::InvalidQuery)
+        ));
+    }
+
+    #[test]
+    fn projection_preserves_array_paths_and_excludes_after_inclusion() {
+        let mut value = serde_json::json!({
+            "ID": "4", "Name": "SSD", "Size": [{"SizeMB": 20480, "DisplaySize": 20}]
+        });
+        pick(&mut value, "", &["ID".into(), "Size.*".into()], true);
+        pick(&mut value, "", &["Size.Display*".into()], false);
+        assert_eq!(
+            value,
+            serde_json::json!({"ID":"4","Size":[{"SizeMB":20480}]})
+        );
+        pick(&mut value, "", &["Size.*".into()], false);
+        assert_eq!(value, serde_json::json!({"ID":"4","Size":[{}]}));
+    }
+
+    #[test]
+    fn selection_budget_counts_names_and_wildcard_runs_across_both_lists() {
+        let include = ["Region.**".to_owned(), "ID".to_owned()];
+        let exclude = ["*Description".to_owned()];
+        let options = |name| rules::options(0, 0, None, Some(name), &[], &include, &exclude);
+        let within = "x ".repeat(95);
+        assert!(options(&within).is_ok());
+        assert!(matches!(
+            options(&"x ".repeat(96)),
+            Err(Error::InvalidQuery)
+        ));
+        assert!(matches!(
+            rules::options(0, 0, None, None, &[], &[], &[String::new()]),
             Err(Error::InvalidQuery)
         ));
     }

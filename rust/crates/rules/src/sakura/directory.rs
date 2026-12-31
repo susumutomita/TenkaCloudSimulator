@@ -17,7 +17,8 @@ pub struct Search<'a> {
     pub name_words: alloc::vec::Vec<alloc::string::String>,
     pub region_id: Option<&'a str>,
     pub order: Order,
-    pub name_only: bool,
+    pub include: &'a [alloc::string::String],
+    pub exclude: &'a [alloc::string::String],
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -41,7 +42,8 @@ pub fn options<'a>(
     region_id: Option<&'a str>,
     name: Option<&str>,
     sort: &[alloc::string::String],
-    include: &[alloc::string::String],
+    include: &'a [alloc::string::String],
+    exclude: &'a [alloc::string::String],
 ) -> Result<Search<'a>, Error> {
     let order = match sort {
         [] => Order::Catalog,
@@ -49,11 +51,6 @@ pub fn options<'a>(
         [s] if s == "-ID" => Order::DescendingId,
         [s] if s == "Name" => Order::Name,
         [s] if s == "-Name" => Order::DescendingName,
-        _ => return Err(Error::UnsupportedQuery),
-    };
-    let name_only = match include {
-        [] => false,
-        [s] if s == "Name" => true,
         _ => return Err(Error::UnsupportedQuery),
     };
     if region_id.is_some_and(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit())) {
@@ -66,10 +63,24 @@ pub fn options<'a>(
         .take(MAX_TERMS + 1)
         .map(str::to_lowercase)
         .collect();
-    let terms = name_words.len().max(usize::from(name.is_some()))
+    let mut terms = name_words.len().max(usize::from(name.is_some()))
         + usize::from(region_id.is_some())
         + sort.len()
-        + include.len();
+        + include.len()
+        + exclude.len();
+    if terms > MAX_TERMS {
+        return Err(Error::InvalidQuery);
+    }
+    for pattern in include.iter().chain(exclude) {
+        if pattern.is_empty() {
+            return Err(Error::InvalidQuery);
+        }
+        // Consecutive stars form one wildcard in Go's selection grammar.
+        terms += pattern
+            .split(|ch| ch != '*')
+            .filter(|part| !part.is_empty())
+            .count();
+    }
     if terms > MAX_TERMS {
         return Err(Error::InvalidQuery);
     }
@@ -79,9 +90,29 @@ pub fn options<'a>(
         count,
         region_id,
         order,
-        name_only,
+        include,
+        exclude,
     })
 }
+/// Match a complete dotted field path. Only '*' has special meaning.
+pub fn selects(pattern: &str, path: &str) -> bool {
+    let Some((prefix, rest)) = pattern.split_once('*') else {
+        return pattern == path;
+    };
+    let Some(mut tail) = path.strip_prefix(prefix) else {
+        return false;
+    };
+    let mut parts = rest.split('*');
+    let suffix = parts.next_back().unwrap_or_default();
+    for part in parts {
+        let Some((_, remaining)) = tail.split_once(part) else {
+            return false;
+        };
+        tail = remaining;
+    }
+    tail.ends_with(suffix)
+}
+
 pub fn page(path: &str, search: &Search<'_>) -> Result<(), Error> {
     if search.from < 0 || search.count < 0 {
         return Err(Error::InvalidPage);
