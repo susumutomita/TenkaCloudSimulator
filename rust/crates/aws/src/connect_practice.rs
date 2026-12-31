@@ -245,6 +245,7 @@ fn one(n: usize) -> Result<()> {
 }
 pub fn appointments(
     db: &mut Connection,
+    cancelled: impl FnOnce() -> bool,
     actor: &Actor<'_>,
     r: &Http,
     fresh: impl FnOnce() -> Result<String>,
@@ -262,7 +263,7 @@ pub fn appointments(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if matches!(op, Operation::List) {
         let domains=tx.prepare("SELECT d.id,d.name,p.domain IS NOT NULL FROM aws_catalog_resources d LEFT JOIN aws_health_appointment_practice p ON p.domain=d.arn WHERE d.service='connecthealth' AND d.region=? AND d.kind='domain' AND d.parent='' ORDER BY d.seq")?.query_map([region],|row|Ok(json!({"domainId":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"enabled":row.get::<_,bool>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        tx.commit()?;
+        commit(tx, cancelled)?;
         return Ok((200, json!({"domains":domains})));
     }
     let arn:String=tx.query_row("SELECT arn FROM aws_catalog_resources WHERE service='connecthealth' AND region=? AND kind='domain' AND parent='' AND id=?",[region,&m[2]],|row|row.get(0)).optional()?.ok_or(Error::Missing)?;
@@ -272,7 +273,7 @@ pub fn appointments(
             return Err(Error::Internal);
         }
         one(tx.execute("INSERT INTO aws_health_appointment_practice VALUES(?,?,'none','none','[]') ON CONFLICT(domain) DO NOTHING",params![arn,revision])?)?;
-        tx.commit()?;
+        commit(tx, cancelled)?;
         return Ok((
             201,
             json!({"revision":revision,"appointments":[],"interactions":[]}),
@@ -284,7 +285,7 @@ pub fn appointments(
             "DELETE FROM aws_health_appointment_practice WHERE domain=? AND revision=?",
             params![arn, end.revision],
         )?)?;
-        tx.commit()?;
+        commit(tx, cancelled)?;
         return Ok((204, Value::Null));
     }
     let mut history: Vec<Interaction> = serde_json::from_str(&raw).map_err(|_| Error::Internal)?;
@@ -308,9 +309,17 @@ pub fn appointments(
         .filter(|(_, s)| s != "none")
         .map(|(visitor, slot)| json!({"visitor":visitor,"slot":slot}))
         .collect();
-    tx.commit()?;
+    commit(tx, cancelled)?;
     Ok((
         200,
         json!({"revision":revision,"appointments":appointments,"interactions":history}),
     ))
+}
+
+fn commit(tx: rusqlite::Transaction<'_>, cancelled: impl FnOnce() -> bool) -> Result<()> {
+    if cancelled() {
+        return Err(Error::Cancelled);
+    }
+    tx.commit()?;
+    Ok(())
 }

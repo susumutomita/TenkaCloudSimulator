@@ -233,9 +233,6 @@ pub fn run(
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let output = apply(&tx, &region, op)?;
-    if cancelled() {
-        return Err(Error::Cancelled);
-    }
-    tx.commit()?;
+    super::commit(tx, cancelled)?;
     Ok(output)
 }

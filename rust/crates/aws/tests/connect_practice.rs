@@ -86,6 +86,7 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
     assert_eq!(
         appointments(
             &mut db,
+            || false,
             &Actor {
                 operator: false,
                 ..admin()
@@ -96,15 +97,21 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
         Err(Error::Denied)
     );
     assert_eq!(
-        appointments(&mut db, &admin(), &start, || Ok("r0".into()))
+        appointments(&mut db, || false, &admin(), &start, || Ok("r0".into()))
             .unwrap()
             .0,
         201
     );
     assert_eq!(
-        appointments(&mut db, &admin(), &request(base, Value::Null), || panic!())
-            .unwrap()
-            .1["domains"][0]["enabled"],
+        appointments(
+            &mut db,
+            || false,
+            &admin(),
+            &request(base, Value::Null),
+            || panic!()
+        )
+        .unwrap()
+        .1["domains"][0]["enabled"],
         true
     );
     let book = |rev: &str, v: &str| {
@@ -113,13 +120,33 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
             json!({"action":"Book","visitor":v,"slot":"09:00","revision":rev}),
         )
     };
-    appointments(&mut db, &admin(), &book("r0", "Visitor1"), || {
-        Ok("r1".into())
-    })
+    assert_eq!(
+        appointments(
+            &mut db,
+            || true,
+            &admin(),
+            &book("r0", "Visitor1"),
+            || Ok("cancelled".into())
+        ),
+        Err(Error::Cancelled)
+    );
+    appointments(
+        &mut db,
+        || false,
+        &admin(),
+        &book("r0", "Visitor1"),
+        || Ok("r1".into()),
+    )
     .unwrap();
     for revision in ["r0", "r1"] {
         assert_eq!(
-            appointments(&mut db, &admin(), &book(revision, "Visitor2"), || panic!()),
+            appointments(
+                &mut db,
+                || false,
+                &admin(),
+                &book(revision, "Visitor2"),
+                || panic!()
+            ),
             Err(Error::Conflict)
         );
     }
@@ -127,7 +154,7 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
     let mut db = Connection::open(file.path())?;
     let get = request(&path, Value::Null);
     assert_eq!(
-        appointments(&mut db, &admin(), &get, || panic!())
+        appointments(&mut db, || false, &admin(), &get, || panic!())
             .unwrap()
             .1["appointments"],
         json!([{"visitor":"Visitor1","slot":"09:00"}])
@@ -143,9 +170,15 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
             &record,
             json!({"visitor":"Visitor1","action":action,"slot":slot,"revision":format!("r{step}")}),
         );
-        let result = appointments(&mut db, &admin(), &req, || Ok(format!("r{}", step + 1)))
-            .unwrap()
-            .1;
+        let result = appointments(
+            &mut db,
+            || false,
+            &admin(),
+            &req,
+            || Ok(format!("r{}", step + 1)),
+        )
+        .unwrap()
+        .1;
         assert_eq!(result["interactions"][0]["outcome"], expected);
         assert_eq!(
             result["interactions"].as_array().unwrap().len(),
@@ -154,15 +187,15 @@ fn schedule_revisions_and_history_survive_restart() -> rusqlite::Result<()> {
     }
     let end = |rev: &str| request(&format!("{path}/end"), json!({"revision":rev}));
     assert_eq!(
-        appointments(&mut db, &admin(), &end("r1"), || panic!()),
+        appointments(&mut db, || false, &admin(), &end("r1"), || panic!()),
         Err(Error::Conflict)
     );
     assert_eq!(
-        appointments(&mut db, &admin(), &end("r23"), || panic!()),
+        appointments(&mut db, || false, &admin(), &end("r23"), || panic!()),
         Ok((204, Value::Null))
     );
     assert_eq!(
-        appointments(&mut db, &admin(), &get, || panic!()),
+        appointments(&mut db, || false, &admin(), &get, || panic!()),
         Err(Error::Missing)
     );
     Ok(())

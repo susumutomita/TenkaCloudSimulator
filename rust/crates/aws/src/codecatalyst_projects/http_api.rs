@@ -99,6 +99,7 @@ fn workflow_query(query: Option<&str>) -> Result<(Option<usize>, Option<String>)
 
 fn dispatch(
     db: &mut Connection,
+    cancelled: impl FnOnce() -> bool,
     actor: &Actor<'_>,
     r: &Request<Vec<u8>>,
     fresh: impl FnOnce() -> Result<String>,
@@ -203,6 +204,7 @@ fn dispatch(
     };
     let result = execute(
         db,
+        cancelled,
         actor,
         r.headers(),
         tail.first().copied().unwrap_or_default(),
@@ -213,12 +215,13 @@ fn dispatch(
 }
 pub fn serve(
     db: &mut Connection,
+    cancelled: impl FnOnce() -> bool,
     actor: &Actor<'_>,
     r: &Request<Vec<u8>>,
     fresh: impl FnOnce() -> Result<String>,
 ) -> Response<Vec<u8>> {
     let mut builder = Response::builder().header("content-type", "application/json");
-    let (status, value) = match dispatch(db, actor, r, fresh) {
+    let (status, value) = match dispatch(db, cancelled, actor, r, fresh) {
         Ok(result) => result,
         Err(e) => {
             let (status, kind, message) = match e {
@@ -249,7 +252,7 @@ pub fn serve(
                     "ServiceQuotaExceededException",
                     "A space can have at most 100 projects.",
                 ),
-                Error::Internal => (
+                Error::Internal | Error::Cancelled => (
                     500,
                     "InternalServerException",
                     "CodeCatalyst state operation failed.",

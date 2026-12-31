@@ -23,6 +23,7 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     assert_eq!(
         execute(
             &mut db,
+            || false,
             &Actor {
                 selected: "participant",
                 ..admin
@@ -38,6 +39,7 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
         assert_eq!(
             execute(
                 &mut db,
+                || false,
                 &admin,
                 &headers,
                 "one",
@@ -53,7 +55,15 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
         );
     }
     let mut call = |space, op, cursor: &str| {
-        execute(&mut db, &admin, &headers, space, op, || Ok(cursor.into()))
+        execute(
+            &mut db,
+            || false,
+            &admin,
+            &headers,
+            space,
+            op,
+            || Ok(cursor.into()),
+        )
     };
     for (display, cursor) in [("Test Two", "two-id"), ("Test One", "one-id")] {
         call(
@@ -108,6 +118,7 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     db.execute_batch("INSERT INTO aws_cc_workflows VALUES('one','test-one','id','{}','cursor')")?;
     let deleted = execute(
         &mut db,
+        || false,
         &admin,
         &headers,
         "one",
@@ -123,6 +134,7 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     );
     execute(
         &mut db,
+        || false,
         &admin,
         &headers,
         "one",
@@ -134,13 +146,22 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     )
     .unwrap();
     assert_eq!(
-        execute(&mut db, &admin, &headers, "one", next(), || panic!()),
+        execute(
+            &mut db,
+            || false,
+            &admin,
+            &headers,
+            "one",
+            next(),
+            || panic!()
+        ),
         Err(Error::Validation("nextToken does not belong to this list."))
     );
     db.execute_batch("WITH RECURSIVE nums(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM nums WHERE x<98) INSERT INTO aws_cc_projects SELECT 'one','prj'||x,'Prj'||x,'','cursor'||x FROM nums")?;
     assert_eq!(
         execute(
             &mut db,
+            || false,
             &admin,
             &headers,
             "one",
@@ -180,9 +201,13 @@ fn request(method: &str, path: &str, body: &str) -> Request<Vec<u8>> {
         .unwrap()
 }
 fn call(db: &mut Connection, method: &str, path: &str, body: &str, status: u16) -> Value {
-    let reply = serve(db, &actor(), &request(method, path, body), || {
-        Ok("new-cursor".into())
-    });
+    let reply = serve(
+        db,
+        || false,
+        &actor(),
+        &request(method, path, body),
+        || Ok("new-cursor".into()),
+    );
     assert_eq!(
         reply.status(),
         status,
@@ -356,11 +381,53 @@ fn failed_requests_do_not_access_storage() {
             ..actor()
         },
     ] {
-        let reply = serve(&mut db, &a, &req, || panic!());
+        let reply = serve(&mut db, || false, &a, &req, || panic!());
         assert_eq!(reply.status(), 403);
         assert_eq!(reply.headers()["x-amzn-errortype"], "AccessDeniedException");
     }
     req.headers_mut()
         .insert("authorization", "".parse().unwrap());
-    assert_eq!(serve(&mut db, &actor(), &req, || panic!()).status(), 403);
+    assert_eq!(
+        serve(&mut db, || false, &actor(), &req, || panic!()).status(),
+        403
+    );
+}
+
+#[test]
+fn cancelled_changes_do_not_replace_project_or_remove_workflows() -> rusqlite::Result<()> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path())?;
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    db.execute_batch("PRAGMA foreign_keys=ON")?;
+    seed(&mut db, SEED).unwrap();
+    let project = format!("{PROJECTS}/sample");
+    let original = call(&mut db, "GET", &project, "", 200);
+    let workflows = call(&mut db, "POST", FLOWS, "{}", 200);
+    assert_eq!(workflows["items"].as_array().unwrap().len(), 2);
+    for (method, path, body) in [
+        ("PATCH", project.as_str(), r#"{"description":"New"}"#),
+        ("DELETE", project.as_str(), ""),
+        ("PUT", PROJECTS, r#"{"displayName":"Another"}"#),
+    ] {
+        let response = serve(
+            &mut db,
+            || true,
+            &actor(),
+            &request(method, path, body),
+            || Ok("discarded".into()),
+        );
+        assert_eq!(response.status(), 500);
+    }
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    assert_eq!(call(&mut db, "GET", &project, "", 200), original);
+    assert_eq!(call(&mut db, "POST", FLOWS, "{}", 200), workflows);
+    assert_eq!(
+        call(&mut db, "POST", PROJECTS, "{}", 200)["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    Ok(())
 }

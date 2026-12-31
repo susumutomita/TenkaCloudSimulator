@@ -17,6 +17,7 @@ pub enum Error {
     Quota,
     SpaceNotEmpty,
     Unsupported,
+    Cancelled,
     Internal,
 }
 impl From<rusqlite::Error> for Error {
@@ -207,6 +208,7 @@ fn authorize(actor: &Actor<'_>, headers: &http::HeaderMap) -> Result<()> {
 }
 pub fn execute(
     db: &mut Connection,
+    cancelled: impl FnOnce() -> bool,
     actor: &Actor<'_>,
     headers: &http::HeaderMap,
     space: &str,
@@ -230,7 +232,7 @@ pub fn execute(
                 )
             },
         )?;
-        tx.commit()?;
+        commit(tx, cancelled)?;
         return Ok(result);
     }
     let (region, display, description) = tx
@@ -358,7 +360,7 @@ pub fn execute(
             output
         }
     };
-    tx.commit()?;
+    commit(tx, cancelled)?;
     Ok(result)
 }
 fn require_project(tx: &Connection, space: &str, project: &str) -> Result<(String, String)> {
@@ -369,4 +371,12 @@ fn require_project(tx: &Connection, space: &str, project: &str) -> Result<(Strin
     )
     .optional()?
     .ok_or(Error::Missing)
+}
+
+fn commit(tx: rusqlite::Transaction<'_>, cancelled: impl FnOnce() -> bool) -> Result<()> {
+    if cancelled() {
+        return Err(Error::Cancelled);
+    }
+    tx.commit()?;
+    Ok(())
 }
