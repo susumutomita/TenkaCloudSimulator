@@ -30,6 +30,8 @@ use time::OffsetDateTime;
 mod appmesh;
 mod change;
 pub(crate) mod ivschat;
+#[path = "checks/lattice.rs"]
+mod lattice;
 mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
@@ -81,6 +83,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if networkmanager::device_check(service, text(spec, "Name"), spec) =>
         {
             Some(networkmanager::validate)
+        }
+        ("vpc-lattice", "create", "vpc-lattice.CreateServiceNetwork.check", "")
+            if spec["Name"] == "CreateServiceNetwork" && spec["Resource"] == "serviceNetwork" =>
+        {
+            Some(lattice::service_network)
         }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
@@ -287,7 +294,15 @@ impl Executor for Tables<'_> {
         };
         let result = run(&mut q, &input);
         *decision = auth.decision;
-        Some(result.map_err(failure))
+        Some(result.map_err(|err| {
+            let mut error = failure(err);
+            if call.service.definition().model == "vpc-lattice"
+                && call.name == "CreateServiceNetwork"
+            {
+                lattice::create_details(&fields, &mut error);
+            }
+            error
+        }))
     }
     fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
         (self.audit)(call, reply);

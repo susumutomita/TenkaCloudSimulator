@@ -140,7 +140,10 @@ pub fn error(
         }
         _ => {}
     }
-    if matches!(service, "deadline" | "nova-act" | "repostspace") {
+    if matches!(
+        service,
+        "deadline" | "nova-act" | "repostspace" | "vpc-lattice"
+    ) {
         for (k, v) in &failure.fields {
             if has(k) {
                 fields.insert(k.clone(), v.clone());

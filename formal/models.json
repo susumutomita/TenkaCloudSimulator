@@ -7952,6 +7952,7 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/lattice.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "rust/crates/aws-catalog/src/table/ivschat.rs",
         "rust/crates/aws-catalog/src/table/appmesh.rs",
@@ -74798,6 +74799,7 @@
       ],
       "limits": "The finite model checks that an association never outlives its service network or service, that the stored service count equals the associations, that a refused control-plane call changes nothing, that a request is routed only when the VPC and the service are both associated, that with AWS_IAM on either resource a routed request had an allowing identity policy and an allowing auth policy on every resource that uses AWS_IAM, that auth policies of resources with auth type NONE deny nothing, and that a denial names the first failing level. It abstracts the HTTP wire, SQLite, Regions, policy parsing and pattern matching, principals, listeners and their fixed responses, pagination, client tokens, quotas, the console and rows written by earlier versions, which native tests and the SDK script exercise. It is not a proof of the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/lattice.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "formal/VPCLatticeRequestPath.tla",
         "formal/VPCLatticeRequestPath.cfg",
