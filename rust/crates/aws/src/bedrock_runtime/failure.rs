@@ -84,7 +84,7 @@ const BUSY: &str = "The local Ollama backend is busy.";
 const LIMIT: &str =
     "The translated request exceeds the 2097152-byte local backend transport limit.";
 
-fn response(status: StatusCode, body: Value) -> Response<Value> {
+pub(super) fn response(status: StatusCode, body: Value) -> Response<Value> {
     let mut reply = Response::new(body);
     *reply.status_mut() = status;
     reply.headers_mut().insert(

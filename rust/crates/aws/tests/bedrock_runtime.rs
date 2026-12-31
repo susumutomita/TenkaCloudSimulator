@@ -40,6 +40,12 @@ fn local_chat_matches_go() {
         let call = call.unwrap();
         let actual: Value = serde_json::from_slice(call.payload()).unwrap();
         assert_eq!(actual, case["chat"]);
+        // Check the actual JSON string literals observed at Go's loopback
+        // server, independently of object key order or number formatting.
+        let encoded = std::str::from_utf8(call.payload()).unwrap();
+        for part in case["encoded_text"].as_array().unwrap() {
+            assert!(encoded.contains(part.as_str().unwrap()));
+        }
         let answer = call
             .finish(
                 200,
@@ -49,10 +55,19 @@ fn local_chat_matches_go() {
                 12,
             )
             .unwrap();
-        assert_eq!(answer, case["answer"]);
+        assert_eq!(answer.status(), 200);
+        let expected = case["headers"].as_object().unwrap();
+        assert_eq!(answer.headers().len(), expected.len());
+        for (name, values) in expected {
+            assert_eq!(
+                answer.headers()[name.as_str()].to_str().unwrap(),
+                values[0].as_str().unwrap()
+            );
+        }
+        assert_eq!(answer.into_body(), case["answer"]);
         counts.0 += 1;
     }
-    assert_eq!(counts, (5, 7));
+    assert_eq!(counts, (8, 7));
 }
 
 #[test]
@@ -111,6 +126,7 @@ fn incomplete_or_unsupported_model_output_never_becomes_a_message() {
         prepare(request)
             .unwrap()
             .finish(status, "application/json", body, "", 0)
+            .map(http::Response::into_body)
     };
     assert_eq!(finish(404, b""), Err(Error::LocalModelMissing));
     assert_eq!(finish(503, b""), Err(Error::Busy));

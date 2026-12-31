@@ -4,6 +4,7 @@ mod failure;
 mod input;
 pub use failure::{Error, Reason, Stream};
 
+use http::{Response, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -18,13 +19,19 @@ pub enum Operation<'a> {
     Claude(&'a str),
 }
 
+enum Protocol {
+    InvokeModel,
+    Converse,
+    Claude,
+}
+
 // Avoid Debug on both sides of generation: text must stay out of logs.
 pub struct Call {
     /// The transport shares these operator limits across both APIs.
     pub timeout: Duration,
     pub concurrency: u8,
     model: String,
-    converse: bool,
+    protocol: Protocol,
     payload: Vec<u8>,
 }
 
@@ -70,7 +77,11 @@ pub fn prepare_after_admission(
         timeout: Duration::from_nanos(config.timeout_ns.unwrap_or(60_000_000_000) as u64),
         concurrency: config.concurrency.unwrap_or(2) as u8,
         model,
-        converse,
+        protocol: match operation {
+            Operation::InvokeModel(_) => Protocol::InvokeModel,
+            Operation::Converse(_) => Protocol::Converse,
+            Operation::Claude(_) => Protocol::Claude,
+        },
         payload: input::chat(fields, tag, converse)?,
     })
 }
@@ -111,7 +122,7 @@ impl Call {
         body: &[u8],
         id: &str,
         latency_ms: u64,
-    ) -> Result<Value, Error> {
+    ) -> Result<Response<Value>, Error> {
         let failure = |reason| Error::Backend(status, reason);
         if body.len() > 1 << 20 {
             return Err(failure(Reason::Oversize));
@@ -154,23 +165,38 @@ impl Call {
         let mut content = Vec::new();
         if !text.is_empty() {
             let mut part = json!({"text":text});
-            if !self.converse {
+            if !matches!(self.protocol, Protocol::Converse) {
                 part["type"] = "text".into();
             }
             content.push(part);
         }
-        if self.converse {
-            Ok(
-                json!({"output":{"message":{"role":"assistant","content":content}},
+        let body = if matches!(self.protocol, Protocol::Converse) {
+            json!({"output":{"message":{"role":"assistant","content":content}},
                 "stopReason":stop,"usage":{"inputTokens":input,"outputTokens":output,"totalTokens":input+output},
-                "metrics":{"latencyMs":latency_ms}}),
-            )
+                "metrics":{"latencyMs":latency_ms}})
         } else {
-            Ok(
-                json!({"id":id,"type":"message","role":"assistant","model":self.model,
+            json!({"id":id,"type":"message","role":"assistant","model":self.model,
                 "content":content,"stop_reason":stop,"stop_sequence":null,
-                "usage":{"input_tokens":input,"output_tokens":output}}),
-            )
+                "usage":{"input_tokens":input,"output_tokens":output}})
+        };
+        // Only InvokeModel publishes usage as HTTP headers. The Claude
+        // endpoint shares the message body but must identify local inference.
+        let mut reply = failure::response(StatusCode::OK, body);
+        let headers = reply.headers_mut();
+        match self.protocol {
+            Protocol::InvokeModel => {
+                headers.insert("x-amzn-bedrock-input-token-count", input.into());
+                headers.insert("x-amzn-bedrock-output-token-count", output.into());
+                headers.insert("x-amzn-bedrock-invocation-latency", latency_ms.into());
+            }
+            Protocol::Claude => {
+                headers.insert(
+                    "x-simulator-inference",
+                    http::HeaderValue::from_static("a local ollama model answers, not Claude"),
+                );
+            }
+            Protocol::Converse => {}
         }
+        Ok(reply)
     }
 }

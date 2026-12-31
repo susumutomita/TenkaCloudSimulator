@@ -279,10 +279,20 @@ pub(super) fn chat(fields: Fields<'_>, local: &str, converse: bool) -> Result<Ve
     if let Some(n) = config.get("top_k") {
         options["top_k"] = json!(integer(n, "top_k", 500)?);
     }
-    let mut bytes = serde_json::to_vec(
+    let encoded = serde_json::to_string(
         &json!({"model":local,"messages":messages,"stream":false,"options":options}),
     )
     .map_err(|_| Error::Backend(0, super::Reason::Encoding))?;
+    // Go's JSON encoder still escapes the line and paragraph separators
+    // with HTML escaping disabled. Apply the transport cap to encoded bytes.
+    let mut bytes = if encoded.contains(['\u{2028}', '\u{2029}']) {
+        encoded
+            .replace('\u{2028}', r"\u2028")
+            .replace('\u{2029}', r"\u2029")
+            .into_bytes()
+    } else {
+        encoded.into_bytes()
+    };
     bytes.push(b'\n');
     if bytes.len() > 2 << 20 {
         return Err(Error::TranslatedTooLarge);
