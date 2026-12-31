@@ -818,6 +818,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+With AWS enabled, the native Rust CLI manages IVS Chat rooms, logging configurations and tags. `CreateRoom` and `CreateLoggingConfiguration` also require `ivschat:TagResource` when tags are supplied. A destination supplied on creation or in `UpdateLoggingConfiguration` must select exactly one of S3, CloudWatch Logs or Firehose. Tag keys cannot start with `aws:`, and tags cannot contain control characters. Chat connections, token issuance and log delivery are unavailable.
+
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.

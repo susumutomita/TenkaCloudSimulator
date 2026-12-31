@@ -1,5 +1,7 @@
 # Go単一バイナリの設計
 
+AWS を有効にしたネイティブ Rust 版は、IVS Chat のルーム、ログ設定、タグを管理します。`CreateRoom` と `CreateLoggingConfiguration` でタグを付けるには `ivschat:TagResource` の許可も必要です。作成時または `UpdateLoggingConfiguration` で出力先を指定する場合は、S3、CloudWatch Logs、Firehose から1つだけ選びます。タグキーの先頭に `aws:` は使えず、キーと値に制御文字は使えません。チャット接続、トークン発行、ログ転送には対応しません。
+
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
