@@ -40,6 +40,8 @@ const CREATE: &str = "CreateMilestone";
 const LIST: &str = "ListMilestones";
 const GET: &str = "GetMilestone";
 const READ: &str = "GetWorkload";
+const ATTACH: &str = "AssociateLenses";
+const DETACH: &str = "DisassociateLenses";
 const UPDATE: &str = "UpdateWorkload";
 
 fn encode(v: &impl serde::Serialize) -> Result<String> {
@@ -142,6 +144,9 @@ impl Workload {
                 name = &self.name;
             }
         }
+        self.save(tx, ctx, name)
+    }
+    fn save(&self, tx: &Transaction<'_>, ctx: &Context<'_>, name: &str) -> Result<()> {
         let text = encode(&self.doc)?;
         if text.len() > 65536 {
             return Err(Fault::Limit);
@@ -153,7 +158,7 @@ impl Workload {
             return Err(Fault::Limit);
         }
         let saved:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='wellarchitected' AND kind='workload' AND region=? AND parent='' AND id=? AND name=? AND arn=? AND document=? AND tags=? AND seq=? AND generation=?)",
-            params![ctx.region,input["WorkloadId"].as_str(),name,self.arn,text,self.tags,self.seq,self.generation.checked_add(1).ok_or(Fault::Storage)?],|r|r.get(0))?;
+            params![ctx.region,self.doc["WorkloadId"].as_str(),name,self.arn,text,self.tags,self.seq,self.generation.checked_add(1).ok_or(Fault::Storage)?],|r|r.get(0))?;
         if !saved {
             return Err(Fault::Storage);
         }
@@ -167,7 +172,7 @@ pub fn execute(
     input: &Value,
     allow: impl FnOnce(&str, &str) -> bool,
 ) -> Result<Value> {
-    if !matches!(op, READ | UPDATE | CREATE | GET | LIST) {
+    if !matches!(op, READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH) {
         return Err(Fault::Unsupported);
     }
     let id = input["WorkloadId"]
@@ -190,6 +195,7 @@ pub fn execute(
     }
     let mut workload = Workload::load(tx, ctx.region, id, arn)?;
     match op {
+        ATTACH | DETACH => milestones::lenses::change(tx, ctx, &mut workload, input, op == DETACH),
         GET => milestones::get(tx, &workload.arn, id, input),
         LIST => milestones::list(tx, ctx, &workload.arn, id, input),
         _ => {

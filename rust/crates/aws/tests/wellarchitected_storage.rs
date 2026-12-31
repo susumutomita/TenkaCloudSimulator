@@ -201,3 +201,6 @@ fn legacy_document_name_does_not_block_unrelated_settings() {
     let stored:(String,i64,String)=db.query_row("SELECT name,generation,json_extract(document,'$.Notes') FROM aws_catalog_resources WHERE arn=?",[ARN],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
     assert_eq!(stored, ("legacy".into(), 2, "new".into()));
 }
+
+#[path = "wellarchitected/lenses.rs"]
+mod lenses;

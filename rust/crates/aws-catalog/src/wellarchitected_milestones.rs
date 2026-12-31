@@ -73,7 +73,9 @@ struct Snapshot {
     reviews: Vec<Review>,
 }
 
-fn snapshot(tx: &Transaction<'_>, w: &Workload) -> Result<String> {
+#[path = "wellarchitected_lenses.rs"]
+pub(super) mod lenses;
+fn reviews(tx: &Transaction<'_>, w: &Workload) -> Result<Vec<Review>> {
     let mut q = tx.prepare(
         "SELECT r.lens,l.version,l.spec,r.answers,r.updated FROM aws_wa_reviews r
         JOIN aws_wa_lenses l ON l.arn=r.lens WHERE r.workload=? ORDER BY r.lens",
@@ -97,6 +99,10 @@ fn snapshot(tx: &Transaction<'_>, w: &Workload) -> Result<String> {
             answers: serde_json::from_str(&answers)?,
         });
     }
+    Ok(reviews)
+}
+fn snapshot(tx: &Transaction<'_>, w: &Workload) -> Result<String> {
+    let reviews = reviews(tx, w)?;
     if reviews.is_empty() {
         return Err(Fault::Conflict);
     }
@@ -158,13 +164,7 @@ pub(super) fn create(
     let result = encode(&out)?;
     let replay = params![ctx.region, CREATE, token, hash, result, ctx.now_seconds];
     one(tx.execute("INSERT INTO aws_wa_tokens(region,operation,token,fingerprint,result,created) VALUES(?,?,?,?,?,?)",replay)?)?;
-    let size:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(CAST(spec AS BLOB))+length(CAST(tags AS BLOB))),0) FROM aws_wa_lenses)
-        +(SELECT coalesce(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_reviews)
-        +(SELECT coalesce(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_detached_reviews)
-        +(SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) FROM aws_wa_milestones)",[],|r|r.get(0))?;
-    if size > 16 * 1024 * 1024 {
-        return Err(Fault::Limit);
-    }
+    budget(tx)?;
     let stored:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=? AND number=? AND name=? AND recorded=? AND snapshot=?)",row,|r|r.get(0))?;
     let replayable:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wa_tokens WHERE region=? AND operation=? AND token=? AND fingerprint=? AND result=? AND created=?)",replay,|r|r.get(0))?;
     if !stored || !replayable {
@@ -266,4 +266,15 @@ pub(super) fn list(
     }
     out["MilestoneSummaries"] = Value::Array(page);
     Ok(out)
+}
+
+fn budget(tx: &Transaction<'_>) -> Result<()> {
+    let size:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(CAST(spec AS BLOB))+length(CAST(tags AS BLOB))),0) FROM aws_wa_lenses)
+        +(SELECT coalesce(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_reviews)
+        +(SELECT coalesce(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_detached_reviews)
+        +(SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) FROM aws_wa_milestones)",[],|r|r.get(0))?;
+    if size > 16 * 1024 * 1024 {
+        return Err(Fault::Limit);
+    }
+    Ok(())
 }
