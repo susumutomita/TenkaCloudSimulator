@@ -29,6 +29,7 @@ impl From<rusqlite::Error> for Error {
         INTERNAL
     }
 }
+
 fn json_reply(code: u16, value: Value) -> Reply {
     Response::builder()
         .status(code)
@@ -40,6 +41,18 @@ fn json_reply(code: u16, value: Value) -> Reply {
         })
         .unwrap()
 }
+
+pub fn capabilities() -> Value {
+    json!({
+       "service":"Cloud Storage","project":PROJECT,"projectNumber":NUMBER,
+       "endpoint":"/_simulator/providers/gcp","availability":"partial",
+       "operations":["buckets.insert","buckets.list","buckets.get","buckets.delete",
+                     "objects.insert","objects.list","objects.get","objects.patch","objects.delete"],
+       "authorization":"Local configured project owner only",
+       "unsupported":["Google credentials and IAM","resumable uploads","copy and rewrite","delimiter and field selection"]
+    })
+}
+
 pub fn matches(path: &str) -> bool {
     [
         "/storage/v1/",
@@ -49,6 +62,7 @@ pub fn matches(path: &str) -> bool {
     .iter()
     .any(|prefix| path.starts_with(prefix))
 }
+
 pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, req: &Input) -> Reply {
     let result = (|| -> Result<Reply> {
         if actor != OWNER || req.headers().contains_key("authorization") {
@@ -57,8 +71,9 @@ pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, req: &Input) ->
         let tx = db.transaction()?;
         let bound = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM gcp_storage_project_owners o
- JOIN gcp_storage_projects p ON p.environment=o.environment AND p.id=o.project
- WHERE o.environment=? AND o.project=? AND o.subject=? AND p.number=?)",
+             JOIN gcp_storage_projects p ON p.environment=o.environment AND
+             p.id=o.project
+             WHERE o.environment=? AND o.project=? AND o.subject=? AND p.number=?)",
             [ENV, PROJECT, actor, NUMBER],
             |r| r.get::<_, bool>(0),
         )?;
@@ -69,8 +84,15 @@ pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, req: &Input) ->
         tx.commit()?;
         Ok(reply)
     })();
-    result.unwrap_or_else(|Error(code,reason)|json_reply(code,json!({"error":{"code":code,"message":reason,"errors":[{"domain":"global","reason":reason,"message":reason}]}})))
+    result.unwrap_or_else(|Error(code, reason)| {
+        let detail = json!({"domain":"global","reason":reason,"message":reason});
+        json_reply(
+            code,
+            json!({"error":{"code":code,"message":reason,"errors":[detail]}}),
+        )
+    })
 }
+
 fn decoded(raw: &str) -> Result<String> {
     if raw.match_indices('%').any(|(i, _)| {
         !raw.as_bytes()
@@ -132,17 +154,27 @@ impl Query {
             .transpose()
     }
 }
+
 fn now(host: &dyn Host) -> Result<String> {
     OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos())
         .map_err(|_| INTERNAL)?
         .format(&Rfc3339)
         .map_err(|_| INTERNAL)
 }
+
 fn bucket(tx: &Transaction<'_>, name: &str) -> Result<Value> {
     if !bucket_name(name) {
         return Err(INVALID);
     }
-    let (project,location,created):(String,String,String)=tx.query_row("SELECT project,location,created FROM gcp_storage_buckets WHERE environment=? AND name=?",[ENV,name],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.ok_or(MISSING)?;
+    let (project, location, created): (String, String, String) = tx
+        .query_row(
+            "SELECT project,location,created FROM gcp_storage_buckets WHERE
+             environment=? AND name=?",
+            [ENV, name],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or(MISSING)?;
     if project != PROJECT {
         return Err(DENIED);
     }
@@ -150,6 +182,7 @@ fn bucket(tx: &Transaction<'_>, name: &str) -> Result<Value> {
         json!({"kind":"storage#bucket","name":name,"id":name,"projectNumber":NUMBER,"location":location,"storageClass":"STANDARD","metageneration":"1","timeCreated":created,"updated":created}),
     )
 }
+
 fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8]) -> Result<Reply> {
     if data.len() > 65536 {
         return Err(INVALID);
@@ -165,6 +198,9 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8]) -> Result<Reply> {
             ],
         )
         .map_err(|_| INVALID)?;
+    if doc.as_object().ok_or(INVALID)?.values().any(Value::is_null) {
+        return Err(INVALID);
+    }
     let name = doc["name"].as_str().ok_or(INVALID)?;
     let location = doc
         .get("location")
@@ -215,6 +251,7 @@ fn digests(bytes: &[u8]) -> (String, String) {
         STANDARD.encode(Md5::digest(bytes)),
     )
 }
+
 fn mime(value: &str) -> bool {
     let token = |s: &str| {
         !s.is_empty()
@@ -235,15 +272,18 @@ fn mime(value: &str) -> bool {
         })
         && !value.contains(['\r', '\n'])
 }
+
 struct Object {
     data: Vec<u8>,
     doc: Value,
     generation: i64,
     meta: i64,
 }
+
 fn load(tx: &Transaction<'_>, b: &str, name: &str) -> Result<Option<Object>> {
-    let mut stmt=tx.prepare("SELECT length(data),data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated
- FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=?")?;
+    let mut stmt=tx.prepare("SELECT
+             length(data),data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated
+             FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=?")?;
     let mut rows = stmt.query([ENV, b, name])?;
     let Some(r) = rows.next()? else {
         return Ok(None);
@@ -276,7 +316,13 @@ fn load(tx: &Transaction<'_>, b: &str, name: &str) -> Result<Option<Object>> {
     } else {
         format!("{generation}/{meta}")
     };
-    let doc = json!({"kind":"storage#object","id":format!("{b}/{name}/{generation}"),"name":name,"bucket":b,"generation":generation.to_string(),"metageneration":meta.to_string(),"etag":STANDARD_NO_PAD.encode(tag),"contentType":ty,"storageClass":"STANDARD","size":data.len().to_string(),"crc32c":crc,"md5Hash":md,"metadata":metadata,"timeCreated":r.get::<_,String>(8)?,"updated":r.get::<_,String>(9)?});
+    let doc = json!({
+        "kind":"storage#object","id":format!("{b}/{name}/{generation}"),"name":name,"bucket":b,
+        "generation":generation.to_string(),"metageneration":meta.to_string(),
+        "etag":STANDARD_NO_PAD.encode(tag),"contentType":ty,"storageClass":"STANDARD",
+        "size":data.len().to_string(),"crc32c":crc,"md5Hash":md,"metadata":metadata,
+        "timeCreated":r.get::<_,String>(8)?,"updated":r.get::<_,String>(9)?
+    });
     Ok(Some(Object {
         data,
         doc,
@@ -284,6 +330,17 @@ fn load(tx: &Transaction<'_>, b: &str, name: &str) -> Result<Option<Object>> {
         meta,
     }))
 }
+
+fn canonical_metadata(raw: &str) -> Result<String> {
+    metadata(raw)?;
+    Ok(raw
+        .replace('&', "\\u0026")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029"))
+}
+
 fn metadata(raw: &str) -> Result<BTreeMap<String, String>> {
     if raw.len() > 32768 {
         return Err(INVALID);
@@ -303,6 +360,7 @@ fn metadata(raw: &str) -> Result<BTreeMap<String, String>> {
     }
     Ok(fields)
 }
+
 fn read(req: &Input, o: &Object) -> Result<Reply> {
     let tag = format!("\"{}\"", o.doc["etag"].as_str().ok_or(INTERNAL)?);
     let ranges = req
@@ -321,6 +379,8 @@ fn read(req: &Input, o: &Object) -> Result<Reply> {
         .header("etag", &tag)
         .header("accept-ranges", "bytes")
         .header("content-disposition", "attachment")
+        .header("content-security-policy", "default-src 'none'; sandbox")
+        .header("x-content-type-options", "nosniff")
         .header(
             "content-type",
             o.doc["contentType"].as_str().ok_or(INTERNAL)?,
@@ -452,16 +512,24 @@ fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> 
     }
     Ok((doc, data, content(headers)?))
 }
+
 fn limits(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     let expired = host.unix_millis() / 1000 - 7 * 86400;
-    let full=tx.query_row("SELECT count(*)>10000 OR coalesce(sum(length(data)+length(CAST(metadata AS BLOB))),0)+
- (SELECT coalesce(sum(length(data)),0) FROM gcp_storage_uploads WHERE environment=? AND created>?)>67108864
- FROM gcp_storage_objects WHERE environment=?",params![ENV,expired,ENV],|r|r.get::<_,bool>(0))?;
+    let full = tx.query_row(
+        "SELECT count(*)>10000 OR
+             coalesce(sum(length(data)+length(CAST(metadata AS BLOB))),0)+
+             (SELECT coalesce(sum(length(data)),0) FROM gcp_storage_uploads WHERE
+             environment=? AND created>?)>67108864
+             FROM gcp_storage_objects WHERE environment=?",
+        params![ENV, expired, ENV],
+        |r| r.get::<_, bool>(0),
+    )?;
     if full {
         return Err(QUOTA);
     }
     Ok(())
 }
+
 fn preconditions(q: &Query, o: Option<&Object>) -> Result<()> {
     if let Some(n) = q.number("generation")?
         && o.is_none_or(|item| item.generation != n)
@@ -475,6 +543,7 @@ fn preconditions(q: &Query, o: Option<&Object>) -> Result<()> {
     )
     .map_err(|_| Error(412, "conditionNotMet"))
 }
+
 fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query) -> Result<Reply> {
     q.allow(&[
         "name",
@@ -496,16 +565,17 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
         "multipart" => multipart(req.body(), ty)?,
         _ => return Err(UNSERVED),
     };
-    let name = doc["name"].as_str().unwrap_or(q.get("name"));
+    let name =
+        q.0.get("name")
+            .map(String::as_str)
+            .or_else(|| doc["name"].as_str())
+            .ok_or(INVALID)?;
     if !object_name(name)
-        || (!q.get("name").is_empty() && name != q.get("name"))
         || doc.get("bucket").is_some_and(|s| s != b)
         || doc.get("storageClass").is_some_and(|s| s != "STANDARD")
     {
         return Err(INVALID);
     }
-    let old = load(tx, b, name)?;
-    preconditions(q, old.as_ref())?;
     let content = doc["contentType"].as_str().unwrap_or(&content);
     if !mime(content) {
         return Err(INVALID);
@@ -526,18 +596,28 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
     let raw = doc
         .get("metadata")
         .map_or_else(|| "{}".into(), Value::to_string);
-    metadata(&raw)?;
-    let generation=tx.query_row("UPDATE gcp_storage_sequence SET next_generation=next_generation+1
- WHERE environment=? AND next_generation>=0 AND next_generation<9223372036854775807 RETURNING next_generation",[ENV],|r|r.get::<_,i64>(0))?;
+    let raw = canonical_metadata(&raw)?;
+    let old = load(tx, b, name)?;
+    preconditions(q, old.as_ref())?;
+    let generation = tx.query_row(
+        "UPDATE gcp_storage_sequence SET next_generation=next_generation+1
+             WHERE environment=? AND next_generation>=0 AND
+             next_generation<9223372036854775807 RETURNING next_generation",
+        [ENV],
+        |r| r.get::<_, i64>(0),
+    )?;
     let stamp = now(host)?;
-    tx.execute("INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated)
- VALUES(?,?,?,?,?,?,?,1,?,?,?,?) ON CONFLICT(environment,bucket,name) DO UPDATE SET
- data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,
- metageneration=1,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated",
+    tx.execute("INSERT INTO
+             gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated)
+             VALUES(?,?,?,?,?,?,?,1,?,?,?,?) ON CONFLICT(environment,bucket,name)
+             DO UPDATE SET
+             data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,
+             metageneration=1,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated",
  params![ENV,b,name,bytes,content,raw,generation,crc,md,stamp,stamp])?;
     limits(tx, host)?;
     Ok(json_reply(200, load(tx, b, name)?.ok_or(INTERNAL)?.doc))
 }
+
 fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
     use sha2::{Digest, Sha256};
     q.allow(&["project", "maxResults", "prefix", "pageToken"])?;
@@ -612,7 +692,96 @@ fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
     doc["items"] = Value::Array(items);
     Ok(json_reply(200, doc))
 }
+
+fn patch(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    req: &Input,
+    b: &str,
+    name: &str,
+    o: &Object,
+) -> Result<Reply> {
+    use Shape::*;
+    if req.body().len() > 65536 {
+        return Err(INVALID);
+    }
+    let body = if req.body().is_empty() {
+        b"{}".as_slice()
+    } else {
+        req.body().as_slice()
+    };
+    // Google Storage uses merge patch: a null value removes a metadata key.
+    let changes = Protocol::Google
+        .object(
+            body,
+            "Object",
+            &[
+                ("metadata", Map(&Text)),
+                ("contentType", Text),
+                ("name", Text),
+                ("storageClass", Text),
+                ("md5Hash", Text),
+                ("crc32c", Text),
+            ],
+        )
+        .map_err(|_| INVALID)?;
+    for field in ["name", "storageClass", "md5Hash", "crc32c"] {
+        if changes.get(field).is_some_and(|v| v != &o.doc[field]) {
+            return Err(INVALID);
+        }
+    }
+    let ty = match changes.get("contentType") {
+        Some(Value::Null) => "application/octet-stream",
+        Some(v) => v.as_str().ok_or(INVALID)?,
+        None => o.doc["contentType"].as_str().ok_or(INTERNAL)?,
+    };
+    if !mime(ty) {
+        return Err(INVALID);
+    }
+    let mut fields = o.doc["metadata"].as_object().ok_or(INTERNAL)?.clone();
+    if let Some(value) = changes.get("metadata") {
+        if value.is_null() {
+            fields.clear()
+        } else {
+            for (k, v) in value.as_object().ok_or(INVALID)? {
+                if v.is_null() {
+                    fields.remove(k);
+                } else {
+                    fields.insert(k.to_owned(), v.clone());
+                }
+            }
+        }
+    }
+    let raw = Value::Object(fields).to_string();
+    let raw = canonical_metadata(&raw)?;
+    if tx.execute(
+        "UPDATE gcp_storage_objects SET
+             metadata=?,content_type=?,updated=?,metageneration=metageneration+1
+             WHERE environment=? AND bucket=? AND name=? AND generation=? AND
+             metageneration=? AND metageneration<9223372036854775807",
+        params![raw, ty, now(host)?, ENV, b, name, o.generation, o.meta],
+    )? != 1
+    {
+        return Err(INTERNAL);
+    }
+    limits(tx, host)?;
+    Ok(json_reply(200, load(tx, b, name)?.ok_or(INTERNAL)?.doc))
+}
+
 fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
+    if req.headers().keys().any(|k| {
+        k.as_str().starts_with("x-goog-encryption-")
+            || matches!(
+                k.as_str(),
+                "x-goog-user-project"
+                    | "x-http-method-override"
+                    | "content-encoding"
+                    | "if-match"
+                    | "if-none-match"
+            )
+    }) {
+        return Err(INVALID);
+    }
     let q = Query::parse(req)?;
     let path = req.uri().path();
     let method = req.method().as_str();
@@ -658,7 +827,14 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         return match method {
             "GET" => Ok(json_reply(200, info)),
             "DELETE" => {
-                if tx.query_row("SELECT EXISTS(SELECT 1 FROM gcp_storage_objects WHERE environment=? AND bucket=?)",[ENV,&b],|r|r.get::<_,bool>(0))?{return Err(CONFLICT)}
+                if tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM gcp_storage_objects WHERE environment=?
+             AND bucket=?)",
+                    [ENV, &b],
+                    |r| r.get::<_, bool>(0),
+                )? {
+                    return Err(CONFLICT);
+                }
                 tx.execute(
                     "DELETE FROM gcp_storage_buckets WHERE environment=? AND name=?",
                     [ENV, &b],
@@ -694,9 +870,17 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
     preconditions(&q, Some(&o))?;
     match method {
         "GET" if q.get("alt") == "media" || path.starts_with("/download/") => read(req, &o),
+        "PATCH" => patch(tx, host, req, &b, &name, &o),
         "GET" => Ok(json_reply(200, o.doc)),
         "DELETE" => {
-            if tx.execute("DELETE FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=? AND generation=?",params![ENV,b,name,o.generation])?!=1{return Err(INTERNAL)}
+            if tx.execute(
+                "DELETE FROM gcp_storage_objects WHERE environment=? AND bucket=? AND
+             name=? AND generation=?",
+                params![ENV, b, name, o.generation],
+            )? != 1
+            {
+                return Err(INTERNAL);
+            }
             Ok(json_reply(204, Value::Null))
         }
         _ => Err(UNSERVED),
