@@ -827,6 +827,8 @@ The [Rust port](rust/README.md) is in development. In a native build with the `c
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 
+The native Rust AWS build supports Route 53 REST/XML 2013-04-01 for public zones in local SQLite. Use CreateHostedZone, GetHostedZone, ListHostedZones, DeleteHostedZone, ChangeResourceRecordSets, ListResourceRecordSets, GetChange and TestDNSAnswer. Each value has its own ResourceRecord. Batches accept up to 100 changes. TestDNSAnswer reads saved records only. Private zones, external DNS, delegation, signed SDK sessions and CloudFormation integration are unsupported.
+
 The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.
 
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.

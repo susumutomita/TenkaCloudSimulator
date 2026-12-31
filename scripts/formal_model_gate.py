@@ -22308,3 +22308,23 @@ for _vpc_model in (
             'rust/crates/aws/src/ec2/store/tests.rs',
             'rust/crates/aws/src/ec2/xml.rs',
         })
+
+# Route 53 public zones and saved answers.
+for _dns_model in (
+    'Route53AtomicBatch',
+    'IAMConditionEvaluation',
+    'AWSServiceRouting',
+    'SESLocalDomainProof',
+):
+    if _dns_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_dns_model].update({
+            'rust/crates/aws/src/route53/capabilities.json',
+            'rust/crates/aws/src/route53/dns.rs',
+            'rust/crates/aws/src/route53/input.rs',
+            'rust/crates/aws/src/route53/mod.rs',
+            'rust/crates/aws/src/route53/output.rs',
+            'rust/crates/aws/src/route53/service.rs',
+            'rust/crates/aws/src/route53/store.rs',
+            'rust/crates/aws/src/route53/tests.rs',
+            'rust/crates/aws/src/route53/xml.rs',
+        })

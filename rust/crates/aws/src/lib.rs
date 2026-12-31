@@ -13,6 +13,7 @@ pub mod iam;
 #[cfg(feature = "python")]
 pub mod lambda;
 pub mod logs;
+pub mod route53;
 pub mod s3;
 pub mod shared;
 pub mod simpledb;
