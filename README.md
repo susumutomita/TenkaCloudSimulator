@@ -502,6 +502,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [Sakura Cloud regions, zones and local disk and server plans](docs/sakura.md#regions-zones-and-plans),
   [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
+  [Sakura network console and 27 local API operations for switches, bridges, interfaces and packet filters](docs/sakura.md#network-console),
   [opt-in Sakura Object Storage management console and S3-compatible data API](docs/sakura-object-storage.md),
   [opt-in Sakura AppRun configuration API and console (no container runs)](docs/sakura-apprun.md),
   [opt-in Red Hat OpenShift Service on AWS (ROSA) cluster settings through OpenShift Cluster Manager, without provisioning](docs/rosa.md),
