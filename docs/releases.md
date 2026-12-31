@@ -43,14 +43,33 @@ approve a run.
 
 ## Asset contract
 
-Each release contains these uncompressed executable files:
+New dual candidates contain these uncompressed executable files and manifests:
 
 - `tenkacloud-simulator_linux_amd64`
 - `tenkacloud-simulator_linux_arm64`
 - `tenkacloud-simulator_darwin_amd64`
 - `tenkacloud-simulator_darwin_arm64`
-- `SHA256SUMS` (SHA-256, two spaces, basename; includes all four binaries and BUILDINFO)
+- `tenkacloud-simulator-rust_linux_amd64`
+- `tenkacloud-simulator-rust_linux_arm64`
+- `tenkacloud-simulator-rust_darwin_amd64`
+- `tenkacloud-simulator-rust_darwin_arm64`
+- `SHA256SUMS` (SHA-256, two spaces, basename; includes all eight binaries and BUILDINFO)
 - `BUILDINFO.json` (full source commit, version, toolchain and build options)
+
+The existing Go names and BUILDINFO fields stay unchanged. Each Rust job builds
+the CLI with the pinned Rust toolchain and locked dependencies from the same
+commit archive. Its temporary receipt binds the commit, version, filename and
+digest. Only the binaries go into the release. The four native runners verify
+the complete manifest, run the Go smoke test and start the Rust binary with
+an authenticated loopback health check. This does not test participant UI on macOS.
+Consumers must pin the two digests independently and keep their data directories separate.
+
+For an offline candidate from a prepared toolchain and dependency cache, run
+`python3 scripts/build-release.py --native-rust --ref COMMIT --version VERSION --output native`
+on each target. Collect the four files and four receipts into one directory.
+Pass that directory as `--rust-dir DIR` to the ordinary build below and add
+`--with-rust` to the verification command. Omitting both options retains the
+Go-only local build and verification contract. The release workflow requires both.
 
 Consumers resolve a compatible stable release, fetch its checksum file and
 matching binary, verify SHA-256 before execution, and apply executable permissions.
@@ -77,7 +96,7 @@ mismatches, not a compromised publisher replacing both binary and manifest;
 locally locked hashes detect later same-version replacement.
 
 After verifying the downloaded release checksums, each native smoke job runs
-the selected executable with an empty PATH. Its help must declare the SDK
+the Go executable with an empty PATH. Its help must declare the SDK
 routing and storage options (`aws-route`, `aws-emulator-dir`, `aws-sdk-dir`,
 `ssm-key-file`), the `entra-graph register-application` command and the
 `entra-saml` switch `wait-for-sp`. Each help command must exit successfully.

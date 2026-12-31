@@ -1109,3 +1109,7 @@ and records the role generation in the same transaction. With delegated IAM,
 native creation, replay and deletion of these attachments fail before writing.
 Delegated CloudFormation retains its own resource operations. The policy
 does not install a runtime layer or execute the Lambda Insights extension.
+
+### Go 版と Rust 版の配布
+
+[配布候補](../releases.md#asset-contract)は同じコミットから作り、既存の Go 版と別名の Rust 版を個別に SHA-256 で照合する。Linux と macOS の amd64、arm64 それぞれで両方の起動に成功してから、従来どおりメンテナーの承認を待つ。呼び出し側は実行ファイルごとに状態の保存先を分ける。

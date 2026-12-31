@@ -104,6 +104,8 @@ class ManifestTests(unittest.TestCase):
 
     def test_complete_candidate(self):
         self.assertEqual(self.check(), self.info)
+        with self.assertRaises(ValueError):
+            verify.verify(self.directory, COMMIT, with_rust=True)
 
     def test_wrong_source_and_version(self):
         with self.assertRaises(ValueError):
@@ -257,7 +259,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
             jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
             for name, body in zip(jobs[1::2], jobs[2::2]):
-                self.assertRegex(body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
+                self.assertRegex('\n' + body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
                                  path.name + ' ' + name)
 
     def test_the_gate_accepts_only_a_whole_run(self):
@@ -327,6 +329,65 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 """
+    RELEASE_RUST = """\
+    needs: permit
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: N
+    steps:
+      - uses: actions/checkout@V
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build the native Rust executable from the selected commit
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: python3 scripts/build-release.py --native-rust --ref "$GITHUB_SHA" --version "$RELEASE_VERSION" --output dist/native
+      - uses: actions/upload-artifact@V
+        with:
+          name: simulator-rust-${{ github.sha }}-${{ matrix.runner }}
+          path: dist/native/*
+          if-no-files-found: error
+          retention-days: 14
+"""
+    RELEASE_BUILD = """\
+    needs: [permit, rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: N
+    steps:
+      - uses: actions/checkout@V
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@V
+        with:
+          go-version: '1.26.12'
+          cache: true
+      - name: Check release packaging and refusal regressions
+        run: python3 test/ci/release_pipeline.py
+      - uses: actions/download-artifact@V
+        with:
+          pattern: simulator-rust-${{ github.sha }}-*
+          path: dist/native
+          merge-multiple: true
+      - name: Build immutable selected source
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          python3 scripts/build-release.py --ref "$SOURCE_COMMIT" --version "$RELEASE_VERSION" --output dist/release --rust-dir dist/native
+          python3 scripts/verify-release.py --with-rust dist/release --commit "$SOURCE_COMMIT" --version "$RELEASE_VERSION"
+      - name: Retain candidate for native execution and publication
+        uses: actions/upload-artifact@V
+        with:
+          name: simulator-release-${{ github.sha }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+"""
     RELEASE_SMOKE = """\
     needs: build
     strategy:
@@ -357,8 +418,11 @@ concurrency:
           SOURCE_COMMIT: ${{ github.sha }}
           TARGET: ${{ matrix.target }}
         run: |
-          python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
+          python3 scripts/verify-release.py --with-rust release --commit "$SOURCE_COMMIT"
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
+          rust_binary="release/tenkacloud-simulator-rust_$TARGET"
+          chmod +x "$rust_binary"
+          python3 test/ci/starts.py "$rust_binary"
 """
     RELEASE_PUBLISH = r"""
     if: inputs.publish
@@ -384,7 +448,7 @@ concurrency:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
+          python3 scripts/verify-release.py --with-rust release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
           if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null; then
             gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
           fi
@@ -394,7 +458,7 @@ concurrency:
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
-            "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
+            "${flags[@]}" tenkacloud-simulator_* tenkacloud-simulator-rust_* BUILDINFO.json SHA256SUMS
           gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"
           python3 - <<'PYTHON'
           import json, os
@@ -425,10 +489,12 @@ concurrency:
         self.assertEqual(head[head.index('\npermissions:\n') + 1:] + '\n', self.RELEASE_HEAD)
         parts = re.split(r'(?m)^  (\S.*)\n', jobs)
         self.assertEqual(parts[0], '')
-        self.assertEqual(parts[1::2], ['permit:', 'validate:', 'formal:', 'build:', 'smoke:', 'publish:'])
+        self.assertEqual(parts[1::2], ['permit:', 'validate:', 'formal:', 'rust:', 'build:', 'smoke:', 'publish:'])
         job = {name[:-1]: body for name, body in zip(parts[1::2], parts[2::2])}
-        for name in ('validate', 'formal', 'build'):
+        for name in ('validate', 'formal', 'rust'):
             self.assertTrue(job[name].startswith('    needs: permit\n'), name)
+        self.assertEqual(job['rust'], self.RELEASE_RUST)
+        self.assertEqual(job['build'], self.RELEASE_BUILD)
         self.assertEqual(job['smoke'], self.RELEASE_SMOKE)
         self.assertEqual(job['publish'], self.RELEASE_PUBLISH)
         # No other job may take more than the read permission of the head, or
@@ -443,7 +509,7 @@ concurrency:
     def test_release_checks_every_binary_before_publication(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         self.check_release_verification(workflow)
-        verify_run = '          python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"\n'
+        verify_run = '          python3 scripts/verify-release.py --with-rust release --commit "$SOURCE_COMMIT"\n'
         smoke_run = '          python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"\n'
         smoke_step = '      - name: Verify every checksum and execute the native artifact\n'
         enter_release = '          cd release\n'
@@ -480,7 +546,10 @@ concurrency:
                 ('publication without the approval', approval, ''),
                 ('publication by a pushed tag', '  workflow_dispatch:\n', "  push:\n    tags: ['v*']\n  workflow_dispatch:\n"),
                 ('approval check switched off', '        if: inputs.publish\n', '        if: false\n'),
-                ('approval not checked first', '  build:\n    needs: permit\n', '  build:\n'),
+                ('approval not checked first', '  build:\n    needs: [permit, rust]\n', '  build:\n'),
+                ('native builds not awaited', '    needs: [permit, rust]', '    needs: permit'),
+                ('native binary not run', '          python3 test/ci/starts.py "$rust_binary"', ''),
+                ('native assets not published', ' tenkacloud-simulator-rust_* BUILDINFO.json', ' BUILDINFO.json'),
                 ('tag moved', '            gh api "repos/$GH_REPO/git/refs" -f', '            gh api -X PATCH "repos/$GH_REPO/git/refs" -f'),
                 ('publication after a failure', publish_if, publish_if.replace('\n', ' && !cancelled()\n', 1))]:
             with self.subTest(name):
@@ -717,11 +786,11 @@ else:
     def git(self, *args):
         return subprocess.check_output(['git', *args], cwd=self.root, text=True).strip()
 
-    def invoke(self, ref=None, version='v0.1.0', env=None):
+    def invoke(self, ref=None, version='v0.1.0', env=None, extra=()):
         with patch.object(build, '__file__', str(self.root / 'scripts/build-release.py')), \
                 patch.dict(os.environ, {'GO': str(self.go), **(env or {})}), \
                 patch.object(sys, 'argv', ['build-release.py', '--ref=' + (ref or self.commit),
-                                         '--version', version, '--output', str(self.output)]), \
+                                         '--version', version, '--output', str(self.output), *extra]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             build.main()
 
@@ -734,6 +803,46 @@ else:
             self.assertEqual((self.output / ('tenkacloud-simulator_' + target)).read_text(),
                              'committed' + target.replace('_', ''))
         self.assertEqual((self.root / 'source.txt').read_text(), 'uncommitted')
+
+    def native_candidates(self):
+        native = self.root / 'native'
+        native.mkdir()
+        for name in verify.RUST:
+            payload = ('native-fixture-' + name).encode()
+            (native / name).write_bytes(payload)
+            (native / (name + '.receipt')).write_text(
+                f'{self.commit}  v0.1.0  {hashlib.sha256(payload).hexdigest()}  {name}\n')
+        return native
+
+    def test_dual_candidate_retains_go_and_checks_each_native_digest(self):
+        native = self.native_candidates()
+        self.invoke(extra=['--rust-dir', str(native)])
+        verify.verify(self.output, self.commit, 'v0.1.0', with_rust=True)
+        for target in verify.TARGETS:
+            self.assertEqual((self.output / ('tenkacloud-simulator_' + target)).read_text(),
+                             'committed' + target.replace('_', ''))
+            path = self.output / ('tenkacloud-simulator-rust_' + target)
+            payload = path.read_bytes()
+            self.assertEqual(payload, (native / path.name).read_bytes())
+            path.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                verify.verify(self.output, self.commit, with_rust=True)
+            path.write_bytes(payload)
+
+    def test_native_receipts_bind_source_version_name_and_content(self):
+        native = self.native_candidates()
+        name = sorted(verify.RUST)[0]
+        receipt = native / (name + '.receipt')
+        original = receipt.read_text()
+        for part in original.split():
+            receipt.write_text(original.replace(part, 'changed'))
+            with self.assertRaisesRegex(ValueError, 'unexpected build receipt'):
+                build.assemble(self.output, native, self.commit, 'v0.1.0')
+        receipt.write_text(original)
+        (native / name).unlink()
+        with self.assertRaises(ValueError):
+            self.invoke(extra=['--rust-dir', str(native)])
+        self.assertFalse((self.output / 'SHA256SUMS').exists())
 
     def test_ambient_build_flags_do_not_change_release(self):
         self.invoke(env={'GOFLAGS': '-tags=ambient', 'GOEXPERIMENT': 'ambient'})

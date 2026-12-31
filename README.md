@@ -77,6 +77,7 @@ More: [startup options and existing binaries](docs/start.md),
 [token-file help](docs/login-token-file.md), [sessions](docs/console-sessions.md).
 This README describes this source tree; main and released binaries may differ,
 including Lambda Tail support. Check the [binary's source/version](docs/releases.md).
+The [release workflow](docs/releases.md#asset-contract) packages Rust separately as `tenkacloud-simulator-rust_<os>_<arch>`. Check its own SHA-256 before use.
 
 ### Optional: local Cognito and Entra sign-in sample
 
