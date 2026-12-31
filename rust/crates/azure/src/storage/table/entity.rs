@@ -4,6 +4,7 @@ use serde::{
     Deserialize, Serialize,
     de::{MapAccess, Visitor},
 };
+use serde_json::{Number, value::RawValue};
 use std::fmt;
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
@@ -21,6 +22,19 @@ pub(super) struct Entity {
     pub props: Props,
 }
 
+// Read decimal tokens before serde_json can round them through its default
+// float parser. Keep integer tokens on the Int32 inference path.
+fn scalar(raw: &RawValue) -> Option<Value> {
+    let text = raw.get();
+    match text.as_bytes()[0] {
+        b'[' | b'{' => None,
+        b'-' | b'0'..=b'9' if text.contains(['.', 'e', 'E']) => {
+            Number::from_f64(text.parse().ok()?).map(Value::Number)
+        }
+        _ => serde_json::from_str(text).ok(),
+    }
+}
+
 struct Properties;
 impl<'de> Visitor<'de> for Properties {
     type Value = BTreeMap<String, Value>;
@@ -29,10 +43,8 @@ impl<'de> Visitor<'de> for Properties {
     }
     fn visit_map<M: MapAccess<'de>>(self, mut m: M) -> std::result::Result<Self::Value, M::Error> {
         let mut result = BTreeMap::new();
-        while let Some((name, v)) = m.next_entry::<String, Value>()? {
-            if v.is_array() || v.is_object() {
-                return Err(serde::de::Error::custom("nested"));
-            }
+        while let Some((name, raw)) = m.next_entry::<String, &RawValue>()? {
+            let v = scalar(raw).ok_or_else(|| serde::de::Error::custom("invalid scalar"))?;
             if result.len() > 515 {
                 return Err(serde::de::Error::custom("count"));
             }
@@ -169,7 +181,12 @@ impl Property {
             }
             "Edm.Double" => {
                 if !matches!(v.as_str(), "NaN" | "Infinity" | "-Infinity") {
-                    let n = serde_json::from_str::<f64>(&v).map_err(|_| INVALID)?;
+                    // Annotated doubles may arrive as strings. Validate their
+                    // JSON syntax independently of the binary64 conversion.
+                    if value.is_string() {
+                        serde_json::from_str::<&RawValue>(&v).map_err(|_| INVALID)?;
+                    }
+                    let n = v.parse::<f64>().map_err(|_| INVALID)?;
                     if !n.is_finite() {
                         return Err(INVALID);
                     }
@@ -199,7 +216,8 @@ impl Property {
                 (serde_json::from_str(&self.v).map_err(|_| INTERNAL)?, false)
             }
             "Edm.Double" if !matches!(self.v.as_str(), "NaN" | "Infinity" | "-Infinity") => {
-                (serde_json::from_str(&self.v).map_err(|_| INTERNAL)?, false)
+                let n = self.v.parse::<f64>().map_err(|_| INTERNAL)?;
+                (Value::Number(Number::from_f64(n).ok_or(INTERNAL)?), false)
             }
             "Edm.DateTime" => (json!(trim_time(&self.v)), true),
             "Edm.String" => (json!(self.v), false),
@@ -340,5 +358,31 @@ impl Entity {
             };
         }
         Ok(doc)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doubles_keep_their_bits_in_storage_and_on_the_wire() {
+        let entity = Entity::parse(
+            br#"{"PartitionKey":"p","RowKey":"r","Reading":0.24324324324324326,
+                 "Quoted":"2.4324324324324326e-1","Quoted@odata.type":"Edm.Double",
+                 "Count":9,"Whole":9.0}"#,
+            None,
+        )
+        .unwrap();
+        let expected = 9.0_f64 / 37.0;
+        for name in ["Reading", "Quoted"] {
+            let property = &entity.props[name];
+            assert_eq!(property.v, "0.24324324324324326");
+            let (wire, typed) = property.wire().unwrap();
+            assert!(!typed);
+            assert_eq!(wire.as_f64().unwrap().to_bits(), expected.to_bits());
+        }
+        assert_eq!(entity.props["Count"].t, "Edm.Int32");
+        assert_eq!(entity.props["Whole"].t, "Edm.Double");
     }
 }
