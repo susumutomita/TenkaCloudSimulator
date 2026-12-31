@@ -163,12 +163,8 @@ pub fn stored_metadata<'a>(
 /// Bounds checked before reading a stored blob body. Dates, metadata and
 /// the stored digest are verified separately in the same read transaction.
 pub fn stored_properties(name: &str, tag: &str, content_type: &str, length: i64) -> bool {
-    let Some(hex) = tag.strip_prefix("\"0x").and_then(|s| s.strip_suffix('"')) else {
-        return false;
-    };
     (0..=8 << 20).contains(&length)
-        && hex.len() == 32
-        && hex.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
+        && stored_tag(tag)
         && blob_name(name)
         && content_type.len() <= 256
         && !content_type.trim().is_empty()
@@ -191,4 +187,11 @@ pub fn container_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+pub fn stored_tag(tag: &str) -> bool {
+    let Some(hex) = tag.strip_prefix("\"0x").and_then(|s| s.strip_suffix('"')) else {
+        return false;
+    };
+    hex.len() == 32 && hex.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
 }
