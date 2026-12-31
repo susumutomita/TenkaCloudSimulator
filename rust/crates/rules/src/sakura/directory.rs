@@ -5,13 +5,16 @@ pub enum Order {
     Catalog,
     Id,
     DescendingId,
+    Name,
+    DescendingName,
 }
 
 /// Decoded list options. Count zero is unbounded within this fixed directory.
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone)]
 pub struct Search<'a> {
     pub from: i64,
     pub count: i64,
+    pub name_words: alloc::vec::Vec<alloc::string::String>,
     pub region_id: Option<&'a str>,
     pub order: Order,
     pub name_only: bool,
@@ -36,6 +39,7 @@ pub fn options<'a>(
     from: i64,
     count: i64,
     region_id: Option<&'a str>,
+    name: Option<&str>,
     sort: &[alloc::string::String],
     include: &[alloc::string::String],
 ) -> Result<Search<'a>, Error> {
@@ -43,6 +47,8 @@ pub fn options<'a>(
         [] => Order::Catalog,
         [s] if s == "ID" => Order::Id,
         [s] if s == "-ID" => Order::DescendingId,
+        [s] if s == "Name" => Order::Name,
+        [s] if s == "-Name" => Order::DescendingName,
         _ => return Err(Error::UnsupportedQuery),
     };
     let name_only = match include {
@@ -53,7 +59,22 @@ pub fn options<'a>(
     if region_id.is_some_and(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit())) {
         return Err(Error::UnsupportedQuery);
     }
+    const MAX_TERMS: usize = 100;
+    let name_words: alloc::vec::Vec<_> = name
+        .unwrap_or_default()
+        .split_whitespace()
+        .take(MAX_TERMS + 1)
+        .map(str::to_lowercase)
+        .collect();
+    let terms = name_words.len().max(usize::from(name.is_some()))
+        + usize::from(region_id.is_some())
+        + sort.len()
+        + include.len();
+    if terms > MAX_TERMS {
+        return Err(Error::InvalidQuery);
+    }
     Ok(Search {
+        name_words,
         from,
         count,
         region_id,
@@ -61,7 +82,7 @@ pub fn options<'a>(
         name_only,
     })
 }
-pub fn page(path: &str, search: Search<'_>) -> Result<(), Error> {
+pub fn page(path: &str, search: &Search<'_>) -> Result<(), Error> {
     if search.from < 0 || search.count < 0 {
         return Err(Error::InvalidPage);
     }
@@ -70,6 +91,19 @@ pub fn page(path: &str, search: Search<'_>) -> Result<(), Error> {
     }
     Ok(())
 }
+impl Search<'_> {
+    pub fn matches(&self, region_id: Option<&str>, name: &str) -> bool {
+        if self.region_id.is_some() && self.region_id != region_id {
+            return false;
+        }
+        if self.name_words.is_empty() {
+            return true;
+        }
+        let lower = name.to_lowercase();
+        self.name_words.iter().all(|word| lower.contains(word))
+    }
+}
+
 pub fn detail(method: &str, suffix: Option<&str>, query: bool) -> Result<Option<i64>, Error> {
     let id = if let Some(suffix) = suffix {
         let (text, extra) = suffix

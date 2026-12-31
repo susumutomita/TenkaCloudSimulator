@@ -7,6 +7,7 @@ pub(super) const DIRECTORIES: &[Directory] = &[
         rows: &[Row {
             id: 4,
             region_id: None,
+            name: "SSDプラン",
             body: r##"{"ID":"4","Name":"SSDプラン","Size":[{"DisplaySize":20,"DisplaySuffix":"GB","SizeMB":20480}]}"##,
             name_only: r##"{"Name":"SSDプラン"}"##,
         }],
@@ -17,6 +18,7 @@ pub(super) const DIRECTORIES: &[Directory] = &[
         rows: &[Row {
             id: 1,
             region_id: None,
+            name: "2コア 4GB",
             body: r##"{"CPU":2,"Commitment":"standard","ID":"1","MemoryMB":4096,"Name":"2コア 4GB"}"##,
             name_only: r##"{"Name":"2コア 4GB"}"##,
         }],
@@ -28,12 +30,14 @@ pub(super) const DIRECTORIES: &[Directory] = &[
             Row {
                 id: 210,
                 region_id: None,
+                name: "東京",
                 body: r##"{"Description":"東京","ID":"210","Name":"東京"}"##,
                 name_only: r##"{"Name":"東京"}"##,
             },
             Row {
                 id: 310,
                 region_id: None,
+                name: "石狩",
                 body: r##"{"Description":"石狩","ID":"310","Name":"石狩"}"##,
                 name_only: r##"{"Name":"石狩"}"##,
             },
@@ -46,36 +50,42 @@ pub(super) const DIRECTORIES: &[Directory] = &[
             Row {
                 id: 21001,
                 region_id: Some("210"),
+                name: "tk1a",
                 body: r##"{"Description":"東京第1ゾーン","ID":"21001","IsDummy":false,"Name":"tk1a","Region":{"Description":"東京","ID":"210","Name":"東京"}}"##,
                 name_only: r##"{"Name":"tk1a"}"##,
             },
             Row {
                 id: 21002,
                 region_id: Some("210"),
+                name: "tk1b",
                 body: r##"{"Description":"東京第2ゾーン","ID":"21002","IsDummy":false,"Name":"tk1b","Region":{"Description":"東京","ID":"210","Name":"東京"}}"##,
                 name_only: r##"{"Name":"tk1b"}"##,
             },
             Row {
                 id: 31001,
                 region_id: Some("310"),
+                name: "is1a",
                 body: r##"{"Description":"石狩第1ゾーン","ID":"31001","IsDummy":false,"Name":"is1a","Region":{"Description":"石狩","ID":"310","Name":"石狩"}}"##,
                 name_only: r##"{"Name":"is1a"}"##,
             },
             Row {
                 id: 31002,
                 region_id: Some("310"),
+                name: "is1b",
                 body: r##"{"Description":"石狩第2ゾーン","ID":"31002","IsDummy":false,"Name":"is1b","Region":{"Description":"石狩","ID":"310","Name":"石狩"}}"##,
                 name_only: r##"{"Name":"is1b"}"##,
             },
             Row {
                 id: 31003,
                 region_id: Some("310"),
+                name: "is1c",
                 body: r##"{"Description":"石狩第3ゾーン","ID":"31003","IsDummy":false,"Name":"is1c","Region":{"Description":"石狩","ID":"310","Name":"石狩"}}"##,
                 name_only: r##"{"Name":"is1c"}"##,
             },
             Row {
                 id: 29001,
                 region_id: Some("210"),
+                name: "tk1v",
                 body: r##"{"Description":"Sandbox","ID":"29001","IsDummy":true,"Name":"tk1v","Region":{"Description":"東京","ID":"210","Name":"東京"}}"##,
                 name_only: r##"{"Name":"tk1v"}"##,
             },

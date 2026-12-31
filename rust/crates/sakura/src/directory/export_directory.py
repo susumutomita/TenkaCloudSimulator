@@ -37,6 +37,7 @@ def export(binary):
             body = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
             name = json.dumps({"Name": row["Name"]}, ensure_ascii=False, separators=(",", ":"))
             yield f'Row {{ id: {int(row["ID"])}, region_id: {region_id},'
+            yield f'name: {json.dumps(row["Name"], ensure_ascii=False)},'
             yield f'body: r##"{body}"##, name_only: r##"{name}"## }},'
         yield "]},"
     yield "];"

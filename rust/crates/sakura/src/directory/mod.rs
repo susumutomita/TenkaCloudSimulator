@@ -12,6 +12,7 @@ struct Directory {
 struct Row {
     id: i64,
     region_id: Option<&'static str>,
+    name: &'static str,
     body: &'static str,
     name_only: &'static str,
 }
@@ -25,14 +26,58 @@ struct Options {
     from: i64,
     count: i64,
     filter: Filter,
-    sort: Vec<String>,
-    include: Vec<String>,
+    sort: Option<Keys>,
+    include: Option<Keys>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Keys {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Keys {
+    fn list(&self) -> &[String] {
+        match self {
+            Self::One(key) => std::slice::from_ref(key),
+            Self::Many(keys) => keys,
+        }
+    }
 }
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Filter {
-    #[serde(rename = "Region.ID")]
+    #[serde(rename = "Region.ID", deserialize_with = "filter_text")]
     region: Option<String>,
+    #[serde(rename = "Name", deserialize_with = "filter_text")]
+    name: Option<String>,
+}
+
+// Only absence omits a condition. Explicit null is not a filter value.
+fn filter_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
+}
+
+// Sakura uses path escaping even in the query. A literal plus stays a plus.
+fn unescape(raw: &str) -> Result<String, Error> {
+    let mut bytes = raw.bytes();
+    let mut decoded = Vec::with_capacity(raw.len());
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let mut nibble = || {
+                bytes
+                    .next()
+                    .and_then(|c| char::from(c).to_digit(16))
+                    .map(|v| v as u8)
+                    .ok_or(Error::InvalidQuery)
+            };
+            decoded.push(nibble()? * 16 + nibble()?);
+        } else {
+            decoded.push(b);
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| Error::InvalidQuery)
 }
 
 /// Called with the admitted relative path and the original URI query.
@@ -43,31 +88,38 @@ pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String,
     if raw.len() > 8192 {
         return Err(Error::QueryLimit);
     }
-    let q = serde_json::from_str::<Options>(raw)
-        .or_else(|_| {
-            let bytes = percent_encoding::percent_decode_str(raw).collect::<Vec<_>>();
-            serde_json::from_slice(&bytes)
-        })
-        .map_err(|_| Error::InvalidQuery)?;
+    // The SDK sends literal JSON with escaped filter values. Browsers
+    // escape the whole query instead. Decode each representation once.
+    let q = match serde_json::from_str::<Options>(raw) {
+        Ok(mut q) => {
+            q.filter.region = q.filter.region.as_deref().map(unescape).transpose()?;
+            q.filter.name = q.filter.name.as_deref().map(unescape).transpose()?;
+            q
+        }
+        Err(_) => serde_json::from_str(&unescape(raw)?).map_err(|_| Error::InvalidQuery)?,
+    };
     let search = rules::options(
         q.from,
         q.count,
         q.filter.region.as_deref(),
-        &q.sort,
-        &q.include,
+        q.filter.name.as_deref(),
+        q.sort.as_ref().map_or(&[], Keys::list),
+        q.include.as_ref().map_or(&[], Keys::list),
     )?;
     read(method, path, Some(search))
 }
 impl Directory {
-    fn page(&self, search: Search<'_>) -> Result<(usize, Vec<&Row>), Error> {
+    fn page(&self, search: &Search<'_>) -> Result<(usize, Vec<&Row>), Error> {
         rules::page(self.path, search)?;
         let mut rows: Vec<_> = self
             .rows
             .iter()
-            .filter(|r| search.region_id.is_none() || r.region_id == search.region_id)
+            .filter(|r| search.matches(r.region_id, r.name))
             .collect();
         match search.order {
             Order::Catalog => {}
+            Order::Name => rows.sort_by_key(|r| r.name),
+            Order::DescendingName => rows.sort_by_key(|r| std::cmp::Reverse(r.name)),
             Order::Id => rows.sort_by_key(|r| r.id),
             Order::DescendingId => rows.sort_by_key(|r| std::cmp::Reverse(r.id)),
         }
@@ -106,7 +158,7 @@ fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<String, E
         return Ok(format!(r#"{{"{kind}":{},"is_ok":true}}"#, row.body));
     }
     let search = query.unwrap_or_default();
-    let (total, rows) = directory.page(search)?;
+    let (total, rows) = directory.page(&search)?;
     let count = rows.len();
     // Only generated JSON fragments and validated integers enter this envelope.
     let items = rows
@@ -131,6 +183,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn name_words_share_the_search_budget_with_region_order_and_projection() {
+        let search = |name| {
+            rules::options(
+                0,
+                0,
+                Some("310"),
+                Some(name),
+                &["Name".into()],
+                &["Name".into()],
+            )
+        };
+        let words = "IS ".repeat(97);
+        let options = search(&words).unwrap();
+        assert!(options.matches(Some("310"), "is1b"));
+        assert!(!options.matches(Some("210"), "is1b"));
+        assert!(matches!(
+            search(&"IS ".repeat(98)),
+            Err(Error::InvalidQuery)
+        ));
+    }
+
+    #[test]
     fn pages_borrow_catalog_rows_and_bound_work_by_directory_size() {
         for directory in catalog::DIRECTORIES {
             let mut search = Search {
@@ -138,7 +212,7 @@ mod tests {
                 order: Order::DescendingId,
                 ..Search::default()
             };
-            let (total, rows) = directory.page(search).unwrap();
+            let (total, rows) = directory.page(&search).unwrap();
             assert_eq!(total, directory.rows.len());
             assert_eq!(rows.len(), total);
             assert!(rows.windows(2).all(|pair| pair[0].id > pair[1].id));
@@ -146,7 +220,7 @@ mod tests {
                 assert!(directory.rows.iter().any(|r| std::ptr::eq(r, row)));
             }
             search.from = i64::MAX;
-            let (full_count, beyond_end) = directory.page(search).unwrap();
+            let (full_count, beyond_end) = directory.page(&search).unwrap();
             assert_eq!(full_count, total);
             assert!(beyond_end.is_empty());
         }
