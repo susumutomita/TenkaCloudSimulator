@@ -16,6 +16,8 @@ AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネ
 
 Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
 
+Rust の AWS カタログでは IVS RealTime の設定16操作を扱う。CreateEncoderConfiguration、CreateStorageConfiguration、CreateStage、TagResource は予約済みタグと制御文字を検査し、CreateStage は参加者トークンの要求を拒否する。共通処理は各設定の取得・一覧・削除と UpdateStage、UntagResource、ListTagsForResource を担う。リージョンごとに各種類を最大20件保存する。S3 へのアクセス、トークン発行、メディア用エンドポイントの提供、配信、録画は行わない。取り込み設定、公開鍵、参加者とその複製、セッション、合成処理は未対応。
+
 AWS を有効にした Rust CLI は Amazon MSK の公開 56 操作のうち 12 操作に対応します。プロビジョンドクラスターとカスタム設定の作成・取得・一覧・削除、設定リビジョン 1 の取得、クラスターのタグの追加・削除・一覧です。同じアカウントとリージョンで Kafka バージョンが適合する設定を作成時に関連付けられます。参照中の設定は削除できません。クラスターは `CREATING` のままで、ブローカー起動、ネットワークインターフェイス作成、メッセージ送受信は行いません。Serverless、V2、更新操作は未対応です。
 
 AWS を有効にした Rust CLI は、RTB Fabric の公開 27 操作のうち、両ゲートウェイの管理 10 操作、リンクの管理 7 操作、タグの管理 3 操作に対応します。リンクの両側を同じトランザクションで作成・承認・拒否・削除し、タグ、属性、ログ設定は各側で別々に保持します。未回答の要求は 7 日経過後の参照時に `FAILED` となります。ゲートウェイはリンクを削除してから削除します。入札リクエストの転送、ネットワークインターフェイスの作成、外部リンク、モジュールフローには対応しません。
@@ -47,7 +49,15 @@ AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulato
 
 AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
 
+Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応する。CreateStream、DescribeStream、ListStreams、UpdateStream、UpdateDataRetention、DeleteStream は SQLite 上のメタデータを扱う。同名再作成時の ARN 再利用を防ぐため、作成時刻のミリ秒値をストリームと同じトランザクションで保存する。更新時は現在のバージョンを照合し、保持期間は 0〜87,600 時間の設定値として扱う。CreateSignalingChannel、DescribeSignalingChannel、ListSignalingChannels、UpdateSignalingChannel、DeleteSignalingChannel は SINGLE_MASTER の設定を扱う。各種類はリージョンごとに最大50件で、TagResource、UntagResource、ListTagsForResource を共用する。GetDataEndpoint、メディアの送受信、断片の保存、シグナリング接続は未対応。
+
 AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
+
+Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLite に保存する。ファーム、キュー、フリート、ストレージプロファイル、上限、予算の作成・取得・一覧・更新・削除と、ファーム、キュー、フリートの TagResource、UntagResource、ListTagsForResource の計33操作を扱う。キューとフリートでロールを指定する場合は既存の iam:PassRole 判定を使う。フリートの更新時は保存済みの値と合わせてワーカー数の範囲を検査する。予算や上限による実行制御は行わない。
+
+このほか CreateJob、GetJob、ListJobs、UpdateJob とステップ・タスクの取得、一覧、更新の計10操作は、独立した1ステップ・1タスクのメタデータに限る。最大64 KiB の JSON 形式の jobtemplate-2023-09 を受け付ける。必須の onRun コマンドは存在を検査し、保存も実行もしない。ジョブ単位で既存の認可判定を使い、優先度と READY・SUSPENDED の状態を SQLite に保存する。保持期間は120日で、キュー削除時には連動して削除する。ジョブ一覧は最大100件の1ページのみ。YAML、パラメーター、依存関係、添付、既存ジョブの複製、アーカイブ、ワーカー確保、レンダリングには対応しない。
+
+Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
 
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
@@ -58,6 +68,8 @@ AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（EL
 - `DescribeLoadBalancers` で保存済みのロードバランサーを一覧できます。
 
 設定はリージョンごとに SQLite に保存します。ターゲットの登録、Lambda 関数の呼び出し、トラフィック転送、能動的なヘルスチェックは行いません。署名付き SDK セッションには対応していません。
+
+Rust の AWS カタログは MediaPackage VOD のグループと暗号化を伴わないパッケージ設定を SQLite に保存する。各リソースの作成、取得、一覧、削除と共通の TagResource、UntagResource、ListTagsForResource の計11操作を扱う。リージョンごとに最大10グループ、各グループに最大10設定を保存できる。グループの削除前に配下の設定を削除する。Authorization 指定、UpdatePackagingGroup、アセット、ログ設定、メディア処理、配信には対応しない。
 
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 

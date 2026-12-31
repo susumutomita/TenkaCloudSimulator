@@ -26,6 +26,7 @@ pub const SECTORS: &[&str] = &[
 
 pub mod admit;
 pub mod authorize;
+mod deadline;
 pub mod describe;
 mod detail;
 pub mod dispatch;
@@ -34,8 +35,11 @@ pub mod failure;
 pub mod form;
 pub mod generate;
 pub mod history;
+mod ivs_realtime;
+mod kinesisvideo;
 pub mod list;
 pub mod lookup;
+mod mediapackage_vod;
 mod mediapackagev2;
 pub mod members;
 pub mod model;

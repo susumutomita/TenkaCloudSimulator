@@ -6835,6 +6835,7 @@ REQUIRED_MUTANTS['KinesisVideoRetention'] = {
     'SubstitutePayload',
 }
 REQUIRED_SOURCE_SCOPES['KinesisVideoRetention'] = {
+    'rust/crates/aws-catalog/src/kinesisvideo.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/kinesisvideo_fragments.go',
     'internal/aws/catalog/kinesisvideo_http.go',
@@ -15806,6 +15807,7 @@ REQUIRED_MUTANTS['MediaConnectFlows'] = {
 }
 REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
     'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/mediaconnect_flows.go',
     'internal/aws/catalog/mediaconnect_flows_test.go',
     'internal/aws/catalog/services_media2.go',
@@ -15856,6 +15858,7 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
     'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
+    'rust/crates/aws-catalog/src/mediapackage_vod.rs',
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',
     'internal/aws/catalog/mediapackage_hls.go',
@@ -15943,6 +15946,7 @@ REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
 }
 REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
     'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/ivs_channels.go',
     'internal/aws/catalog/ivs_channels_test.go',
     'internal/aws/catalog/ivs_channels_faults_test.go',
@@ -15999,6 +16003,7 @@ REQUIRED_MUTANTS['MediaLiveSchedule'] = {
 }
 REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
     'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/medialive_inputs.go',
     'internal/aws/catalog/medialive_schedule.go',
     'internal/aws/catalog/medialive_audio.go',
@@ -16482,6 +16487,9 @@ REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
     'NeverCancelConsumers',
 }
 REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'rust/crates/aws-catalog/src/deadline.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
     'internal/aws/catalog/deadline_jobs.go',
     'internal/aws/catalog/deadline_jobs_test.go',
     'internal/aws/catalog/deadline_template.go',
@@ -19274,6 +19282,15 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/logs/mod.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/kinesisvideo.rs')
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/aws-catalog/src/deadline.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
+    })
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/mediapackage_vod.rs')
 
 # Native Python invocation and bounded capability exchange.
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:

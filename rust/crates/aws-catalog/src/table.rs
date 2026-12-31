@@ -123,6 +123,34 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
             Some(mediatailor::source_location)
         }
+        ("kinesisvideo", "create", "kinesisvideo.CreateStream.check", "")
+            if spec["Name"] == "CreateStream" && spec["Resource"] == "stream" =>
+        {
+            Some(crate::kinesisvideo::stream)
+        }
+        ("kinesisvideo", "read", "kinesisvideo.DescribeStream.check", "")
+            if spec["Name"] == "DescribeStream" && spec["Resource"] == "stream" =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "update", "kinesisvideo.UpdateStream.check", "")
+            if spec["Name"] == "UpdateStream"
+                && spec["Resource"] == "stream"
+                && spec["Token"] == "CurrentVersion" =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "update", _, "")
+            if crate::kinesisvideo::retention_spec("kinesisvideo", spec) =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "create", "kinesisvideo.CreateSignalingChannel.check", "")
+            if text(spec, "Name") == "CreateSignalingChannel"
+                && text(spec, "Resource") == "channel" =>
+        {
+            Some(signaling_channel)
+        }
         ("kafka", _, _, "") => msk::validator(spec),
         ("rtbfabric", _, _, "rtbfabric.CreateLink.record" | "rtbfabric.AcceptLink.record")
             if rtb::handles(service, spec)
@@ -156,8 +184,31 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("deadline", _, _, "") => crate::deadline::check(spec),
+        ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
+            if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
+        {
+            Some(crate::mediapackage_vod::group)
+        }
+        (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
+            Some(crate::mediapackage_vod::tags)
+        }
         _ => None,
     }
+}
+
+// The catalog supplies SINGLE_MASTER when ChannelType is omitted.
+fn signaling_channel(fields: &Fields) -> std::result::Result<(), Failure> {
+    if let Some(crate::raw::Raw::String(kind)) = fields.get("ChannelType")
+        && kind != "SINGLE_MASTER"
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("SINGLE_MASTER is the only supported channel type."),
+            code: Some("InvalidArgumentException".into()),
+        });
+    }
+    Ok(())
 }
 
 /// Resolve the callbacks actually used by this operation. A callback attached
@@ -176,7 +227,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     }
     if kind == OperationKind::Handler && !rtb_operation {
-        return timestream::writer(&d.model, spec);
+        return crate::deadline::jobs::handles(&d.model, name, spec)
+            || crate::mediapackage_vod::handles(&d.model, name, spec)
+            || timestream::writer(&d.model, spec);
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -186,6 +239,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
+        && !crate::ivs_realtime::handles(service, name, spec)
+        && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && !rtb_operation
         && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
@@ -195,7 +250,10 @@ pub fn supported(service: &Service, name: &str) -> bool {
                     } else {
                         matches!(key.as_str(), "Check" | "Record")
                     };
-                    !handled && service.is_callback(v)
+                    !handled
+                        && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
+                        && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
+                        && service.is_callback(v)
                 })
             }))
     {
@@ -204,6 +262,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let action = text(spec, "Kind");
     let model = d.model.as_str();
     let resource = text(spec, "Resource");
+    if model == "kinesisvideo"
+        && matches!(
+            name,
+            "CreateStream" | "DescribeStream" | "UpdateStream" | "UpdateDataRetention"
+        )
+        && validator(service, spec).is_none()
+    {
+        return false;
+    }
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
     if matches!(
@@ -215,7 +282,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     ) || matches!(
         (model, name),
         ("resource-groups", "GetGroupQuery" | "ListGroupResources")
-            | ("kinesisvideo", "CreateStream")
+            // Discovery needs a working media transport, not a projected stream row.
+            | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
             | (
                 "firehose",
@@ -330,7 +398,7 @@ impl Executor for Tables<'_> {
         if !supported(call.service, call.name) {
             return None;
         }
-        let fields = match input
+        let mut fields = match input
             .iter()
             .map(|(k, v)| Ok((k.clone(), v.stored()?)))
             .collect::<std::result::Result<Fields, Fault>>()
@@ -344,7 +412,17 @@ impl Executor for Tables<'_> {
         // MSK tag operations validate the ARN at the tagging entry point.
         let tag_check = call.service.definition().model == "kafka"
             && matches!(text(call.spec, "Kind"), "tag" | "untag" | "list-tags");
-        if !tag_check
+        if call.service.definition().model == "deadline" {
+            crate::deadline::defaults(call.name, &mut fields);
+        }
+        if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
+            // The tagging entry point runs the check for TagResource.
+            if call.spec["Kind"] == "create"
+                && let Err(e) = crate::ivs_realtime::create(call.name, &fields)
+            {
+                return Some(Err(e.into()));
+            }
+        } else if !tag_check
             && !text(call.spec, "Check").is_empty()
             && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
         {
@@ -394,6 +472,12 @@ impl Executor for Tables<'_> {
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
+    if crate::deadline::jobs::handles(&call.service.definition().model, call.name, call.spec) {
+        return crate::deadline::jobs::run(q, input);
+    }
+    if crate::mediapackage_vod::handles(&call.service.definition().model, call.name, call.spec) {
+        return crate::mediapackage_vod::run(q);
+    }
     if timestream::writer(&call.service.definition().model, call.spec) {
         return timestream::write(q);
     }

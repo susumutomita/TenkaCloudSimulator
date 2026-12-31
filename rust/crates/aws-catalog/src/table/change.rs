@@ -33,23 +33,55 @@ pub(super) fn create(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (mut row, parent) = prepare::create(q, res, 0)?;
-    if row.service == "kafka" && q.call.name == "CreateCluster" {
-        q.auth.msk_create(&row)?;
-    } else {
-        q.auth
-            .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
-    }
-    if !row.tags.is_empty()
-        && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
-    {
-        q.auth.action(
-            &format!("{}:{action}", q.call.service.definition().iam_prefix),
-            &row.arn,
-        )?;
-    }
-    refs(q.db, q.env.account, q.call, res, &row)?;
     let now = q.env.now.unix_timestamp();
-    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let video = row.service == "kinesisvideo" && q.call.name == "CreateStream";
+    let mut attempts = 0;
+    let tx = loop {
+        let ms = if video {
+            Some(crate::kinesisvideo::candidate(q.db, &mut row, q.env.now)?)
+        } else {
+            None
+        };
+        if row.service == "kafka" && q.call.name == "CreateCluster" {
+            q.auth.msk_create(&row)?;
+        } else {
+            q.auth
+                .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+        }
+        if !row.tags.is_empty()
+            && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
+        {
+            q.auth.action(
+                &format!("{}:{action}", q.call.service.definition().iam_prefix),
+                &row.arn,
+            )?;
+        }
+        if row.service == "deadline"
+            && matches!(row.kind.as_str(), "queue" | "fleet")
+            && let Some(crate::raw::Raw::String(role)) = row.document.get("roleArn")
+        {
+            q.auth.action("iam:PassRole", role)?;
+        }
+        refs(q.db, q.env.account, q.call, res, &row)?;
+
+        let tx = crate::mutation::begin(q.call.request, q.db)?;
+
+        if let Some(ms) = ms
+            && !crate::kinesisvideo::claim(&tx, ms)?
+        {
+            attempts += 1;
+            if attempts >= 8 {
+                return Err(store::Error::Modeled(
+                    Fault::invalid("Concurrent stream creation is busy."),
+                    "ClientLimitExceededException",
+                )
+                .into());
+            }
+            row.arn = q.env.arn(text(res, "ARN"), &row, parent.as_ref(), q.input);
+            continue;
+        }
+        break tx;
+    };
     if let Some(request) = intent(q.call, &row, input)? {
         match request.create_replay(&tx, now)? {
             Replay::Current(found) => return Ok(out.output(&found)?),
@@ -92,6 +124,12 @@ pub(super) fn update(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (row, parent) = q.lookup(res)?;
+    if row.service == "deadline"
+        && matches!(row.kind.as_str(), "queue" | "fleet")
+        && let Some(crate::raw::Raw::String(role)) = q.input.get("roleArn")
+    {
+        q.auth.action("iam:PassRole", role)?;
+    }
     let replay = q.call.spec["Replay"] == true;
     let now = q.env.now.unix_timestamp();
     if replay
@@ -137,6 +175,9 @@ pub(super) fn update(
 /// row in place of an absent workflow.
 pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &str) -> bool {
     match action {
+        "create" if model == "mediapackage-vod" => {
+            (kind, name) != ("packagingGroup", "CreatePackagingGroup")
+        }
         "create" => matches!(
             (model, kind),
             (
@@ -146,7 +187,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     | "m2"
                     | "workspaces-thin-client"
                     | "grafana"
-                    | "mediapackage-vod"
                     | "appflow",
                 _
             ) | (
@@ -157,7 +197,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
             ) | ("route53-recovery-control-config", "cluster")
                 | ("cloud9", "environment")
                 | ("macie2", "classificationJob")
-                | ("deadline", "queue" | "fleet")
                 | ("wellarchitected", "workload")
                 | ("workspaces-web", "networkSettings")
         ),
@@ -171,7 +210,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                         "kinesis",
                         "IncreaseStreamRetentionPeriod" | "DecreaseStreamRetentionPeriod"
                     )
-                    | ("kinesisvideo", "UpdateDataRetention")
                     | ("m2", "UpdateApplication")
                     | (
                         "appflow"
@@ -183,8 +221,7 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     )
             ) || matches!(
                 (model, kind),
-                ("deadline", "queue" | "fleet")
-                    | ("workspaces-web", "networkSettings" | "userSettings")
+                ("workspaces-web", "networkSettings" | "userSettings")
                     | (
                         "chatbot",
                         "chimeWebhookConfiguration"
