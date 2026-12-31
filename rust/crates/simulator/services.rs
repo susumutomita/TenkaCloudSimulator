@@ -99,6 +99,7 @@ pub fn selected() -> Vec<Registration> {
     );
     add!("aws", "aws", "sqs", aws);
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));

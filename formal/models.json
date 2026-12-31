@@ -22194,6 +22194,10 @@
         "internal/gcp/appengine/engine.go",
         "internal/gcp/appengine/model.go",
         "internal/gcp/appengine/store.go",
+        "rust/crates/gcp/src/appengine/locations.rs",
+        "rust/crates/gcp/src/appengine/service.rs",
+        "rust/crates/rules/src/gcp/appengine/locations.rs",
+        "rust/crates/simulator/tests/gcp_appengine_locations.rs",
         "internal/gcp/appengine/apps.go",
         "internal/gcp/appengine/services.go",
         "internal/gcp/appengine/firewall.go",
@@ -71809,6 +71813,7 @@
         "rust/crates/aws-catalog/src/mutation.rs",
         "rust/crates/simulator/src/catalog.rs",
         "rust/crates/catalog-integration/src/codeconnections/service.rs",
+        "rust/crates/gcp/src/appengine/service.rs",
         "rust/crates/gcp/src/catalog/service.rs",
         "rust/crates/gcp/src/cloudsql/service.rs"
       ],

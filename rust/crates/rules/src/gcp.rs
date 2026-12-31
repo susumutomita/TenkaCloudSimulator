@@ -1,4 +1,6 @@
 //! Startup decisions for the standalone synthetic GCP project.
+#[path = "gcp/appengine/locations.rs"]
+pub mod appengine_locations;
 pub mod catalog;
 pub mod cloudsql;
 pub const ENVIRONMENT: &str = "local";
