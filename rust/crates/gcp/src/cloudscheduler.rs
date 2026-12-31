@@ -173,3 +173,65 @@ impl Jobs<'_> {
         Ok(())
     }
 }
+
+use tenka_sim_rules::gcp::cloudscheduler::{
+    AppEngine, Configuration, PubSub, RetryConfig, Routing,
+};
+
+/// Response fields for the REST encoder. Status is stored as a JSON object,
+/// and the shared encoder supplies the protobuf timestamp formatter.
+#[derive(Debug)]
+pub struct JobReply<'a> {
+    pub name: String,
+    pub schedule: &'a str,
+    pub time_zone: &'a str,
+    pub retry_config: RetryConfig,
+    pub state: &'static str,
+    pub user_update_time: String,
+    pub description: Option<&'a str>,
+    pub attempt_deadline: Option<std::time::Duration>,
+    pub pubsub_target: Option<&'a PubSub>,
+    pub app_engine_http_target: Option<AppEngine>,
+    pub schedule_time: Option<String>,
+    pub last_attempt_time: Option<String>,
+    pub status: Option<&'a str>,
+}
+
+impl Jobs<'_> {
+    pub fn parent(&self) -> String {
+        format!(
+            "projects/{}/locations/{}/jobs/",
+            self.project, self.location
+        )
+    }
+
+    /// Supply the resolved App Engine routing for reads, preserving the
+    /// original stored target even when the resolved host has changed.
+    pub fn reply<'a, E>(
+        &self,
+        job: &'a Job,
+        config: &'a Configuration,
+        stamp: impl Fn(i64) -> String,
+        route: impl FnOnce(Option<&Routing>) -> std::result::Result<Routing, E>,
+    ) -> std::result::Result<JobReply<'a>, E> {
+        let mut app = config.app_engine_http_target.clone();
+        if let Some(target) = &mut app {
+            target.app_engine_routing = Some(route(target.app_engine_routing.as_ref())?);
+        }
+        Ok(JobReply {
+            name: format!("{}{}", self.parent(), job.id),
+            schedule: &config.schedule,
+            time_zone: &config.time_zone,
+            retry_config: config.retry_config,
+            state: job.lifecycle.state(),
+            user_update_time: stamp(job.lifecycle.updated),
+            description: (!config.description.is_empty()).then_some(config.description.as_str()),
+            attempt_deadline: config.attempt_deadline.filter(|d| !d.is_zero()),
+            pubsub_target: config.pubsub_target.as_ref(),
+            app_engine_http_target: app,
+            schedule_time: job.lifecycle.schedule_time().map(&stamp),
+            last_attempt_time: (job.last > 0).then(|| stamp(job.last)),
+            status: (!job.status.is_empty()).then_some(job.status.as_str()),
+        })
+    }
+}
