@@ -14,12 +14,16 @@ pub(super) const UI: Check = Check {
         let Some(Raw::String(content)) = template.get("Content") else {
             return Err(Fault::invalid("UiTemplate.Content is required."));
         };
-        let digest = Sha256::digest(content.as_bytes());
+        use std::fmt::Write;
+        let mut digest = String::with_capacity(64);
+        for byte in Sha256::digest(content.as_bytes()) {
+            write!(&mut digest, "{byte:02x}").expect("writing to a String cannot fail");
+        }
         input.insert(
             "UiTemplate".into(),
             Raw::Object(Fields::from([(
                 "ContentSha256".into(),
-                Raw::String(format!("{digest:x}")),
+                Raw::String(digest),
             )])),
         );
         Ok(())
