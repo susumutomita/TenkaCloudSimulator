@@ -816,6 +816,9 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+Report bugs and request features in Issues. Pull requests from outside the project are
+not accepted: see [contributing](docs/CONTRIBUTING.md).
+
 - [Working contract](AGENTS.md), [architecture](docs/design/0001-go-standalone.md),
   [parallel development](docs/contributing/parallel-development.md), [status](docs/development-status.md).
 - [CI and required checks](docs/ci.md), [formal validation](formal/README.md),
