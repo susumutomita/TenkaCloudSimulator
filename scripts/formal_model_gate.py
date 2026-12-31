@@ -22250,3 +22250,32 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })
+
+# ELBv2 regional metadata.
+for _elb_control in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_control in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_control].update({
+            'rust/crates/aws/src/elb/form.rs',
+            'rust/crates/aws/src/elb/form/action.rs',
+            'rust/crates/aws/src/elb/mod.rs',
+            'rust/crates/aws/src/elb/query.rs',
+            'rust/crates/aws/src/elb/query/describe.rs',
+            'rust/crates/aws/src/elb/service.rs',
+            'rust/crates/aws/src/elb/store.rs',
+            'rust/crates/aws/src/elb/store/list.rs',
+            'rust/crates/aws/src/elb/store/placement.rs',
+            'rust/crates/aws/src/elb/store/registration.rs',
+            'rust/crates/aws/src/elb/tags.rs',
+            'rust/crates/aws/src/elb/tests.rs',
+            'rust/crates/aws/src/elb/xml.rs',
+        })

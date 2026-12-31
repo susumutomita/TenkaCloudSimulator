@@ -7,6 +7,7 @@ pub mod apigateway;
 pub mod cloudformation;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
+pub mod elb;
 pub mod iam;
 #[cfg(feature = "python")]
 pub mod lambda;

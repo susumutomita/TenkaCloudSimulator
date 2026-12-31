@@ -88,6 +88,7 @@ pub fn selected() -> Vec<Registration> {
         functions,
         cfg!(feature = "aws-lambda")
     );
+    add!("aws", "aws", "elb", aws);
     add!("aws", "aws", "sns", aws);
     add!(
         "aws",
