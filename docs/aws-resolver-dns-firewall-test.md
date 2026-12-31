@@ -21,8 +21,10 @@ does not connect to AWS or use real customer names, accounts or credentials.
 
 On official AWS Emulator 1.0.1521, the direct CloudFormation update of an existing
 FirewallRuleGroup returned NotImplemented and rolled back. The script records
-that failure, proves the independent OFF-to-BLOCK and cleanup behavior, then
-exits nonzero. This is not a production rollout workaround and does not make
+that failure. In an isolated diagnostic, the direct local SDK rule update
+blocks a fresh synthetic name without changing the group association, records
+a BLOCK log, and restores the original rule before stack cleanup. The script
+also proves independent OFF-to-BLOCK and cleanup behavior, then exits nonzero. This is not a production rollout workaround and does not make
 the unsupported update pass. The official Emulator owns that resource and
 continues to own its CloudFormation behavior. See [issue #1420](https://github.com/susumutomita/TenkaCloudSimulator/issues/1420).
 

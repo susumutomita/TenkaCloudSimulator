@@ -15,7 +15,7 @@ from botocore.config import Config
 
 REGION = "us-east-1"
 STACK = "resolver-acceptance"
-NAMES = ("allowed", "alert", "blocked", "after-stop")
+NAMES = ("allowed", "alert", "blocked", "after-stop", "direct-api-update")
 ZONE = "resolver-acceptance.invalid"
 IP = "192.0.2.42"
 
@@ -182,6 +182,29 @@ def matched_logs(logs, group, name, action):
     raise AssertionError(f"{action} query log not recorded")
 
 
+
+def check_rule_update(resolver, lam, logs, function, group, domain_list):
+    """Diagnose the local SDK operation independently of stack ownership."""
+    associations = resolver.list_firewall_rule_group_associations()["FirewallRuleGroupAssociations"]
+    assert len(associations) == 1
+    group_id = associations[0]["FirewallRuleGroupId"]
+    association_id = associations[0]["Id"]
+    try:
+        rule = resolver.update_firewall_rule(FirewallRuleGroupId=group_id,
+            FirewallDomainListId=domain_list, Action="BLOCK", BlockResponse="NXDOMAIN")["FirewallRule"]
+        assert rule["Action"] == "BLOCK"
+        current = resolver.list_firewall_rule_group_associations()["FirewallRuleGroupAssociations"]
+        assert len(current) == 1 and current[0]["Id"] == association_id
+        query(lam, function, "direct-api-update", None)
+        matched_logs(logs, group, "direct-api-update", "BLOCK")
+        print("PASS: local direct SDK rule update with unchanged association")
+    finally:
+        # Restore the synthetic rule before CloudFormation resumes managing it.
+        restored = resolver.update_firewall_rule(FirewallRuleGroupId=group_id,
+            FirewallDomainListId=domain_list, Action="ALERT")["FirewallRule"]
+        assert restored["Action"] == "ALERT"
+
+
 def exercise(official, combined, endpoint1, endpoint2):
     resolver = client(combined, endpoint2, "route53resolver")
     direct = client(official, endpoint1, "route53resolver")
@@ -220,6 +243,7 @@ def exercise(official, combined, endpoint1, endpoint2):
             if not unsupported:
                 raise AssertionError("unexpected failure updating FirewallRuleGroup")
             print("FAIL: official CloudFormation does not support in-place ALERT to BLOCK")
+            check_rule_update(resolver, lam, logs, function, group, domain_list)
             stack = change(cf, "OFF", domain_list)
             assert output(stack, "LogGroup") == group
             matched_logs(logs, group, "alert", "ALERT")
