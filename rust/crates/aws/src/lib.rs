@@ -5,6 +5,7 @@ pub const COMPONENT: &str = "aws";
 ))]
 pub mod apigateway;
 pub mod cloudformation;
+pub mod cloudfront;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
 pub mod iam;

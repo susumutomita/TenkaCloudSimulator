@@ -16,8 +16,10 @@ aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-route53 = ["dep:tenka-sim-aws"]
 aws-ssm = ["dep:tenka-sim-aws"]
+aws-cloudfront = ["dep:tenka-sim-aws"]
 aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
 aws = [
+    "aws-cloudfront",
     "aws-codeconnections",
     "aws-route53",
     "aws-ssm",
