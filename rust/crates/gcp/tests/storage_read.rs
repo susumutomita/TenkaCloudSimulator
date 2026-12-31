@@ -112,3 +112,49 @@ fn bucket_and_exact_object_names_have_distinct_rules() {
         assert!(!object_name(key))
     }
 }
+
+#[test]
+fn upload_ranges_only_extend_the_accepted_prefix() {
+    use storage::{
+        MAX_UPLOADS, OBJECT_BYTES, Part, SESSION_SECONDS,
+        UploadError::{Invalid, TooLarge},
+    };
+    let unit = 256 << 10;
+    let first = Part::parse("bytes 0-262143/*", unit).unwrap();
+    assert_eq!(first.advance(0, None, false), Ok((0, false)));
+    assert_eq!(first.advance(unit, None, false), Ok((unit, false)));
+    assert_eq!(first.advance(0, None, true), Err(Invalid));
+    let last = Part::parse("bytes 262143-262145/262146", 3).unwrap();
+    assert_eq!(last.advance(0, None, false), Err(Invalid));
+    assert_eq!(last.advance(unit, None, true), Ok((1, true)));
+    assert_eq!(last.advance(unit, Some(262147), false), Err(Invalid));
+    assert_eq!(
+        Part::parse("bytes */262144", 0)
+            .unwrap()
+            .advance(unit, None, false),
+        Ok((0, true))
+    );
+    assert_eq!(
+        Part::parse("bytes 0-1/*", 2)
+            .unwrap()
+            .advance(0, None, false),
+        Err(Invalid)
+    );
+    assert_eq!(
+        Part::parse("bytes */1048577", 0)
+            .unwrap()
+            .advance(0, None, false),
+        Err(TooLarge)
+    );
+    assert!(matches!(Part::parse("", OBJECT_BYTES + 1), Err(TooLarge)));
+    for range in [
+        "bytes */*",
+        "bytes 0-1/2",
+        "bytes 0-0/0",
+        "bytes +0-0/*",
+        "bytes 0-0/9999999999999999999",
+    ] {
+        assert!(matches!(Part::parse(range, 1), Err(Invalid)));
+    }
+    assert_eq!((SESSION_SECONDS, MAX_UPLOADS), (604800, 100));
+}

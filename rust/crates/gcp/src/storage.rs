@@ -49,7 +49,8 @@ pub fn capabilities() -> Value {
        "operations":["buckets.insert","buckets.list","buckets.get","buckets.delete",
                      "objects.insert","objects.list","objects.get","objects.patch","objects.delete","objects.copy","objects.rewrite"],
        "authorization":"Local configured project owner only",
-       "unsupported":["Google credentials and IAM","resumable uploads","delimiter and field selection"]
+       "uploadTypes":["media","multipart","resumable"],
+       "unsupported":["Google credentials and IAM","delimiter and field selection"]
     })
 }
 
@@ -422,7 +423,6 @@ fn read(req: &Input, o: &Object) -> Result<Reply> {
 
 // Keep the media part opaque. Only the envelope is parsed as UTF-8.
 fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> {
-    use Shape::*;
     let (kind, params) = ty.split_once(';').ok_or(INVALID)?;
     if !kind.eq_ignore_ascii_case("multipart/related") {
         return Err(INVALID);
@@ -487,6 +487,17 @@ fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> 
     if raw.len() > 65536 {
         return Err(INVALID);
     }
+    let doc = object_input(raw)?;
+    let (headers, rest) = split(part, blank.as_bytes())?;
+    let (data, end) = split(rest, format!("{eol}{marker}").as_bytes())?;
+    if end != b"--" && end != format!("--{eol}").as_bytes() {
+        return Err(INVALID);
+    }
+    Ok((doc, data, content(headers)?))
+}
+
+fn object_input(raw: &[u8]) -> Result<Value> {
+    use Shape::*;
     let doc = Protocol::Protobuf
         .object(
             raw,
@@ -505,16 +516,301 @@ fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> 
     if doc.as_object().ok_or(INVALID)?.values().any(Value::is_null) {
         return Err(INVALID);
     }
-    let (headers, rest) = split(part, blank.as_bytes())?;
-    let (data, end) = split(rest, format!("{eol}{marker}").as_bytes())?;
-    if end != b"--" && end != format!("--{eol}").as_bytes() {
+    Ok(doc)
+}
+
+const TOO_LARGE: Error = Error(413, "uploadTooLarge");
+
+fn header<'a>(req: &'a Input, key: &str) -> Result<&'a str> {
+    let mut values = req.headers().get_all(key).iter();
+    let first = values
+        .next()
+        .map(|v| v.to_str().map_err(|_| INVALID))
+        .transpose()?;
+    if values.next().is_some() {
         return Err(INVALID);
     }
-    Ok((doc, data, content(headers)?))
+    Ok(first.unwrap_or_default())
+}
+
+fn begin_upload(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    req: &Input,
+    b: &str,
+    q: &Query,
+) -> Result<Reply> {
+    if req.body().len() > 65536 {
+        return Err(TOO_LARGE);
+    }
+    let mut input = if req.body().is_empty() {
+        json!({})
+    } else {
+        object_input(req.body())?
+    };
+    if let Some(name) = q.0.get("name") {
+        input["name"] = json!(name);
+    }
+    if input["contentType"].as_str().unwrap_or_default().is_empty() {
+        let ty = header(req, "x-upload-content-type")?;
+        input["contentType"] = json!(if ty.is_empty() {
+            "application/octet-stream"
+        } else {
+            ty
+        });
+    }
+    let name = input["name"].as_str().ok_or(INVALID)?;
+    if !object_name(name)
+        || !mime(input["contentType"].as_str().ok_or(INVALID)?)
+        || input["storageClass"]
+            .as_str()
+            .is_some_and(|v| !matches!(v, "" | "STANDARD"))
+        || q.number("ifMetagenerationMatch")? == Some(0)
+    {
+        return Err(INVALID);
+    }
+    if let Some(m) = input.get("metadata") {
+        metadata(&m.to_string())?;
+    }
+    let total = match header(req, "x-upload-content-length")? {
+        "" => -1,
+        v => v.parse::<i64>().ok().filter(|n| *n >= 0).ok_or(INVALID)?,
+    };
+    if total > OBJECT_BYTES as i64 {
+        return Err(TOO_LARGE);
+    }
+    preconditions(q, load(tx, b, name)?.as_ref())?;
+    let mut conditions = json!({});
+    for (key, field) in [
+        ("ifGenerationMatch", "generation"),
+        ("ifMetagenerationMatch", "metageneration"),
+    ] {
+        if let Some(v) = q.number(key)? {
+            conditions[field] = json!(v);
+        }
+    }
+    // Preserve the Go uploadRequest layout across a change of executable.
+    let saved = json!({"Input":input,"Match":conditions,"Total":total}).to_string();
+    let now = host.unix_millis() / 1000;
+    tx.execute(
+        "DELETE FROM gcp_storage_uploads WHERE environment=? AND created<=?",
+        params![ENV, now - SESSION_SECONDS],
+    )?;
+    tx.execute(
+        "DELETE FROM gcp_storage_uploads WHERE environment=? AND id IN
+        (SELECT id FROM gcp_storage_uploads WHERE environment=? AND result<>'' ORDER BY created,id
+         LIMIT max(0,(SELECT count(*) FROM gcp_storage_uploads WHERE environment=?)-?))",
+        params![ENV, ENV, ENV, MAX_UPLOADS - 1],
+    )?;
+    let id = tenka_sim_core::id::random_text(host).map_err(|_| INTERNAL)?;
+    if tx.execute("INSERT INTO gcp_storage_uploads(environment,id,bucket,subject,request,data,result,created)
+                   SELECT ?,?,?,?,?,X'','',? WHERE (SELECT count(*) FROM gcp_storage_uploads WHERE environment=?)<?",
+       params![ENV,id,b,OWNER,saved,now,ENV,MAX_UPLOADS])?!=1{return Err(QUOTA);}
+    // Only the native loopback HTTP mount is supported. Never follow a forwarded origin.
+    let authority = header(req, "host")?
+        .parse::<http::uri::Authority>()
+        .map_err(|_| INVALID)?;
+    if authority.as_str().contains('@')
+        || !matches!(authority.host(), "localhost" | "127.0.0.1" | "[::1]")
+    {
+        return Err(INVALID);
+    }
+    let mut link = form_urlencoded::Serializer::new(String::new());
+    link.append_pair("uploadType", "resumable")
+        .append_pair("upload_id", &id);
+    for key in ["alt", "fields", "prettyPrint", "projection"] {
+        if let Some(value) = q.0.get(key) {
+            link.append_pair(key, value);
+        }
+    }
+    Response::builder()
+        .status(200)
+        .header(
+            "location",
+            format!(
+                "http://{authority}/_simulator/providers/gcp/upload/storage/v1/b/{b}/o?{}",
+                link.finish()
+            ),
+        )
+        .header("x-guploader-uploadid", id)
+        .header("content-length", 0)
+        .body(vec![])
+        .map_err(|_| INTERNAL)
+}
+
+fn upload_error(error: UploadError) -> Error {
+    match error {
+        UploadError::TooLarge => TOO_LARGE,
+        UploadError::Invalid => INVALID,
+    }
+}
+
+fn resume(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query) -> Result<Reply> {
+    if !matches!(req.method().as_str(), "PUT" | "POST" | "DELETE") {
+        return Err(Error(405, "methodNotAllowed"));
+    }
+    q.allow(&["uploadType", "upload_id"])?;
+    if q.get("uploadType") != "resumable" {
+        return Err(INVALID);
+    }
+    let id = q.get("upload_id");
+    let part =
+        Part::parse(header(req, "content-range")?, req.body().len()).map_err(upload_error)?;
+    let mut hashes = BTreeMap::new();
+    for h in req.headers().get_all("x-goog-hash") {
+        for pair in h.to_str().map_err(|_| INVALID)?.split(',') {
+            let (kind, sum) = pair.trim().split_once('=').ok_or(INVALID)?;
+            if !matches!(kind, "crc32c" | "md5")
+                || sum.is_empty()
+                || hashes.insert(kind, sum).is_some()
+            {
+                return Err(INVALID);
+            }
+        }
+    }
+    let mut extra = BTreeMap::new();
+    for key in req.headers().keys() {
+        if let Some(k) = key.as_str().strip_prefix("x-goog-meta-") {
+            let values = req
+                .headers()
+                .get_all(key)
+                .iter()
+                .map(|v| v.to_str().map_err(|_| INVALID))
+                .collect::<Result<Vec<_>>>()?;
+            extra.insert(k, values.join(","));
+        }
+    }
+    let (saved,mut bytes,result):(String,Vec<u8>,String)=tx.query_row(
+         "SELECT request,data,result FROM gcp_storage_uploads WHERE environment=? AND id=? AND bucket=? AND subject=? AND created>?",
+         params![ENV,id,b,OWNER,host.unix_millis()/1000-SESSION_SECONDS],
+         |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.ok_or(MISSING)?;
+    if req.method() == "DELETE" {
+        if !result.is_empty() {
+            return Err(INVALID);
+        }
+        if tx.execute(
+            "DELETE FROM gcp_storage_uploads WHERE environment=? AND id=?",
+            params![ENV, id],
+        )? != 1
+        {
+            return Err(INTERNAL);
+        }
+        return Response::builder()
+            .status(499)
+            .header("content-length", 0)
+            .body(vec![])
+            .map_err(|_| INTERNAL);
+    }
+    if !result.is_empty() {
+        let doc: Value = serde_json::from_str(&result).map_err(|_| INTERNAL)?;
+        if extra.iter().any(|(k, v)| doc["metadata"][*k] != **v) {
+            return Err(INVALID);
+        }
+        return Ok(json_reply(200, doc));
+    }
+    let saved: Value = serde_json::from_str(&saved).map_err(|_| INTERNAL)?;
+    if !saved["Match"].as_object().is_some_and(|m| {
+        m.keys()
+            .all(|k| matches!(k.as_str(), "generation" | "metageneration"))
+    }) {
+        return Err(INTERNAL);
+    }
+    let declared = match saved["Total"].as_i64() {
+        Some(-1) => None,
+        Some(n) if (0..=OBJECT_BYTES as i64).contains(&n) => Some(n as u64),
+        _ => return Err(INTERNAL),
+    };
+    if bytes.len() > OBJECT_BYTES {
+        return Err(INTERNAL);
+    }
+    let (skip, done) = part
+        .advance(bytes.len(), declared, !extra.is_empty())
+        .map_err(upload_error)?;
+    bytes.extend_from_slice(&req.body()[skip..]);
+    if !done {
+        if skip < req.body().len() {
+            if tx.execute(
+                "UPDATE gcp_storage_uploads SET data=? WHERE environment=? AND id=?",
+                params![bytes, ENV, id],
+            )? != 1
+            {
+                return Err(INTERNAL);
+            }
+            limits(tx, host)?;
+        }
+        let mut reply = Response::builder().status(308).header("content-length", 0);
+        if !bytes.is_empty() {
+            reply = reply.header("range", format!("bytes=0-{}", bytes.len() - 1));
+        }
+        return reply.body(vec![]).map_err(|_| INTERNAL);
+    }
+    let input = &saved["Input"];
+    let name = input["name"].as_str().ok_or(INTERNAL)?;
+    let content = input["contentType"].as_str().ok_or(INTERNAL)?;
+    if !object_name(name) || !mime(content) {
+        return Err(INTERNAL);
+    }
+    let mut conditions = Query::default();
+    for (key, field) in [
+        ("ifGenerationMatch", "generation"),
+        ("ifMetagenerationMatch", "metageneration"),
+    ] {
+        if let Some(v) = saved["Match"].get(field) {
+            conditions
+                .0
+                .insert(key.into(), v.as_i64().ok_or(INTERNAL)?.to_string());
+        }
+    }
+    let mut fields = input.get("metadata").cloned().unwrap_or_else(|| json!({}));
+    if !fields.is_object() {
+        return Err(INTERNAL);
+    }
+    for (k, v) in extra {
+        fields[k] = json!(v);
+    }
+    let (crc, md) = digests(&bytes);
+    for (field, kind, sum) in [("md5Hash", "md5", &md), ("crc32c", "crc32c", &crc)] {
+        if input.get(field).is_some_and(|v| v != "" && v != sum)
+            || hashes.get(kind).is_some_and(|v| *v != sum)
+        {
+            return Err(INVALID);
+        }
+    }
+    // Move the data out of the session before applying the shared byte quota.
+    // Any failure (including a stale generation) rolls back both writes.
+    if tx.execute(
+        "UPDATE gcp_storage_uploads SET data=X'' WHERE environment=? AND id=?",
+        params![ENV, id],
+    )? != 1
+    {
+        return Err(INTERNAL);
+    }
+    let doc = write_object(
+        tx,
+        host,
+        &conditions,
+        b,
+        name,
+        Payload {
+            bytes: &bytes,
+            content,
+            metadata: &fields.to_string(),
+            crc: &crc,
+            md: &md,
+        },
+    )?;
+    if tx.execute(
+        "UPDATE gcp_storage_uploads SET result=? WHERE environment=? AND id=?",
+        params![doc.to_string(), ENV, id],
+    )? != 1
+    {
+        return Err(INTERNAL);
+    }
+    Ok(json_reply(200, doc))
 }
 
 fn limits(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
-    let expired = host.unix_millis() / 1000 - 7 * 86400;
+    let expired = host.unix_millis() / 1000 - SESSION_SECONDS;
     let full = tx.query_row(
         "SELECT count(*)>10000 OR
              coalesce(sum(length(data)+length(CAST(metadata AS BLOB))),0)+
@@ -551,6 +847,9 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
         "ifGenerationMatch",
         "ifMetagenerationMatch",
     ])?;
+    if q.get("uploadType") == "resumable" {
+        return begin_upload(tx, host, req, b, q);
+    }
     let ty = req
         .headers()
         .get("content-type")
@@ -982,7 +1281,20 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
     let q = Query::parse(req)?;
     let path = req.uri().path();
     let method = req.method().as_str();
-    if !matches!(method, "POST" | "PATCH") && !req.body().is_empty() {
+    let session = path.starts_with("/upload/storage/v1/") && q.0.contains_key("upload_id");
+    if (!session || method == "DELETE")
+        && req
+            .headers()
+            .keys()
+            .any(|k| k.as_str().starts_with("x-goog-meta-"))
+    {
+        return Err(INVALID);
+    }
+    if req.headers().contains_key("range") && (method != "GET" || q.get("alt") != "media") {
+        return Err(INVALID);
+    }
+    if !(matches!(method, "POST" | "PATCH") || session && method == "PUT") && !req.body().is_empty()
+    {
         return Err(INVALID);
     }
     if q.0.contains_key("project") && q.get("project") != PROJECT {
@@ -1018,6 +1330,9 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
     }
     let info = bucket(tx, &b)?;
     if path.starts_with("/upload/") {
+        if session && rest == "o" {
+            return resume(tx, host, req, &b, &q);
+        }
         if method != "POST" || rest != "o" {
             return Err(UNSERVED);
         }
@@ -1118,14 +1433,57 @@ mod tests {
         fn log(&self, _: &str) {}
     }
 
-    #[test]
-    fn copy_and_rewrite_preserve_snapshot_and_reject_stale_versions() {
+    fn storage_db() -> Connection {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(include_str!("../../../generated/schema/default.sql"))
             .unwrap();
         let tx = db.transaction().unwrap();
         crate::schema::bind(&tx, &Clock).unwrap();
         tx.commit().unwrap();
+        db
+    }
+
+    #[test]
+    fn upload_retries_do_not_allocate_another_generation() {
+        let mut db = storage_db();
+        let create = Request::post(format!("/storage/v1/b?project={PROJECT}"))
+            .body(br#"{"name":"upload-bucket"}"#.to_vec())
+            .unwrap();
+        assert_eq!(handle(&mut db, &Clock, OWNER, &create).status(), 200);
+        let start=Request::post("/upload/storage/v1/b/upload-bucket/o?uploadType=resumable&name=file&ifGenerationMatch=0")
+            .header("host","127.0.0.1:4566").body(vec![]).unwrap();
+        let reply = handle(&mut db, &Clock, OWNER, &start);
+        let path = reply.headers()["location"]
+            .to_str()
+            .unwrap()
+            .strip_prefix("http://127.0.0.1:4566/_simulator/providers/gcp")
+            .unwrap();
+        let put = |db: &mut Connection, span: &str, data: Vec<u8>| {
+            let req = Request::put(path)
+                .header("content-range", span)
+                .body(data)
+                .unwrap();
+            handle(db, &Clock, OWNER, &req)
+        };
+        let part = put(&mut db, "bytes 0-262143/*", vec![1; 256 << 10]);
+        assert_eq!(part.status(), 308);
+        assert_eq!(part.headers()["range"], "bytes=0-262143");
+        let done = put(&mut db, "bytes 262144-262144/262145", vec![2]);
+        assert_eq!(done.status(), 200);
+        assert_eq!(put(&mut db, "bytes */*", vec![]).body(), done.body());
+        let state:(i64,i64)=db.query_row("SELECT length(data),next_generation FROM gcp_storage_uploads JOIN gcp_storage_sequence USING(environment)",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+        assert_eq!(state, (0, 1));
+        db.execute(
+            "UPDATE gcp_storage_uploads SET created=created-?",
+            [SESSION_SECONDS],
+        )
+        .unwrap();
+        assert_eq!(put(&mut db, "bytes */*", vec![]).status(), 404);
+    }
+
+    #[test]
+    fn copy_and_rewrite_preserve_snapshot_and_reject_stale_versions() {
+        let mut db = storage_db();
         let mut post = |actor: &str, path: &str, body: &str, code: u16| {
             let req = Request::post(path).body(body.as_bytes().to_vec()).unwrap();
             let reply = handle(&mut db, &Clock, actor, &req);
