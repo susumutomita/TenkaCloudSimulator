@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 default = ["full"]
-full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
+full = ["aws", "gcp", "azure-resource-groups", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
 aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-ssm = ["dep:tenka-sim-aws"]
@@ -39,6 +39,7 @@ aws = [
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
 gcp = ["gcp-cloudsql", "tenka-sim-web?/gcp"]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
+azure-resource-groups = ["azure", "tenka-sim-azure/resource-groups"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
 sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
 partners = ["dep:tenka-sim-partners", "tenka-sim-web?/partners"]
