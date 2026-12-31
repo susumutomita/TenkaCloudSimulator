@@ -497,6 +497,7 @@ impl<H: Host> Simulator<H> {
                         }
                         #[cfg(feature = "aws")]
                         {
+                            capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
                                 feature = "aws",
