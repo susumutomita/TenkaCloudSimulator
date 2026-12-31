@@ -640,11 +640,67 @@ type grant struct {
 	pattern          string
 }
 
+// settleStackCall evaluates the outer call separately from the operations on
+// resources. Only the verified request region is known here. Never turn a
+// wildcard into a grant for another action, or change the resource scope.
+func settleStackCall(action, region string, statements []roleStatement, judge conditionJudge, granted map[grant]bool) error {
+	if !slices.Contains(evaluatedCalls, action) || region == "" {
+		return nil
+	}
+	name := "cloudformation:" + action
+	var keys []grant
+	var conditions []json.RawMessage
+	blocked := false
+	for _, s := range statements {
+		if !applies("(?i)", s.actions, s.except, name) {
+			continue
+		}
+		if s.plain() {
+			// The original policy already covers this call.
+			if s.field == "Resource" && s.resources == `"*"` {
+				blocked = true
+			}
+			continue
+		}
+		if s.literal || len(s.variables) != 0 || !slices.Equal(s.keys, []string{"aws:requestedregion"}) || s.condition == nil || len(s.actions) == 0 && s.allow {
+			// If a Deny might apply, do not add any Allow for the call.
+			blocked = blocked || !s.allow
+			continue
+		}
+		keys = append(keys, grant{s.allow, s.field, s.resources, name})
+		conditions = append(conditions, s.condition)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	holds, err := judge(map[string]contextEntry{"aws:requestedregion": oneValue("string", region)}, conditions)
+	if err != nil {
+		return err
+	}
+	if len(holds) != len(keys) {
+		return fmt.Errorf("incomplete evaluation of %s", name)
+	}
+	for i, key := range keys {
+		if holds[i] && !key.allow && key.field == "Resource" && key.resources == `"*"` {
+			blocked = true
+		}
+	}
+	for i, key := range keys {
+		if holds[i] && (!key.allow || !blocked) {
+			granted[key] = true
+		}
+	}
+	return nil
+}
+
 // settledStatements returns the policy with what the conditional statements
 // come down to for a change of a stack. It is empty if they come down to
 // nothing that the emulator does not find itself.
-func settledStatements(statements []roleStatement, services map[string]*serviceViews, region, account string, judge conditionJudge) (string, error) {
+func settledStatements(statements []roleStatement, services map[string]*serviceViews, action, region, account string, judge conditionJudge) (string, error) {
 	granted := map[grant]bool{}
+	if err := settleStackCall(action, region, statements, judge, granted); err != nil {
+		return "", err
+	}
 	for name, service := range services {
 		blocked, err := service.settle(name, statements, granted, judge)
 		if err != nil {

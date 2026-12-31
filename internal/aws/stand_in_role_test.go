@@ -55,19 +55,26 @@ const (
 
 func newStandInStage(t *testing.T) *standInStage {
 	t.Helper()
+	return stageWithConditions(t, true)
+}
+
+func stageWithConditions(t *testing.T, enabled bool) *standInStage {
+	t.Helper()
 	s := &standInStage{fakeEmulator: newFakeEmulator(t), template: map[string]string{}, made: map[string]url.Values{}, given: map[string]map[string]string{}, values: stageParameter}
 	s.state = "CREATE_COMPLETE"
 	s.secrets["ASIACALLER01"], s.secrets[standInKey] = rolesSecret, "stand-in-secret"
 	s.policies[stageManaged], s.policies[stageBoundary] = `{"Statement":[]}`, `{"Statement":{"Effect":"Allow","Action":"*","Resource":"*"}}`
 	s.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", inline: stagePolicy, attached: []string{stageManaged}, boundary: stageBoundary, tags: map[string]string{"team": "books"}}
 	s.more = s.serve
-	s.routes = &ServiceRoutes{external: map[string]bool{"cloudformation": true, "sts": true}, browser: true, roles: &emulatorRoleGrants{}, conditions: true,
+	s.routes = &ServiceRoutes{external: map[string]bool{"cloudformation": true, "sts": true}, browser: true, roles: &emulatorRoleGrants{}, conditions: enabled,
 		emulator: &localEmulator{host: s.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: s.server.Client().Transport.(*http.Transport).Clone()}}
 	if err := s.routes.ConfigureProvisioning(nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.routes.Close)
-	s.routes.standIns.pause, s.routes.standIns.grace = time.Millisecond, 20*time.Millisecond
+	if enabled {
+		s.routes.standIns.pause, s.routes.standIns.grace = time.Millisecond, 20*time.Millisecond
+	}
 	if !s.routes.roles.remember(nil, issuedSession("ASIACALLER01", stageSession, time.Now().Add(time.Hour)), false, time.Now()) {
 		t.Fatal("grant refused")
 	}
@@ -758,5 +765,55 @@ func TestOnlyRequestsThatEveryReaderUnderstandsTheSameAreEvaluated(t *testing.T)
 	s.send(request)
 	if s.called("ASIACALLER01 CreateStack") != 1 || s.called("CreateRole") != 0 || s.sent.Encode() != request.Encode() {
 		t.Errorf("calls: %v", s.calls)
+	}
+}
+
+func TestStackActionRequestedRegion(t *testing.T) {
+	const same = `{"Effect":"Allow","Action":"*","Resource":"*","Condition":{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}}`
+	const stacks = `{"Effect":"Allow","Action":"cloudformation:*","Resource":"*"}`
+	other := strings.Replace(same, "us-east-1", "eu-west-1", 1)
+	for _, action := range evaluatedCalls {
+		for _, test := range []struct {
+			name, policy string
+			project      bool
+		}{
+			{"plain", `{"Effect":"Allow","Action":"*","Resource":"*"}`, false},
+			{"same", same, true}, {"other", other, false},
+			{"plain stacks same", stacks + "," + same, false}, {"plain stacks other", stacks + "," + other, false},
+			{"unknown", strings.Replace(same, "aws:RequestedRegion", "aws:SourceIp", 1), false},
+			{"unknown deny", same + "," + strings.NewReplacer("Allow", "Deny", "aws:RequestedRegion", "aws:SourceIp").Replace(same), false},
+			{"disabled", same, false},
+		} {
+			t.Run(action+"/"+test.name, func(t *testing.T) {
+				s := stageWithConditions(t, test.name != "disabled")
+				role := s.roles["reports"]
+				role.inline = `{"Version":"2012-10-17","Statement":[` + test.policy + `]}`
+				s.roles["reports"] = role
+				request := stageRequest(action, teamParameter...)
+				switch action {
+				case "DeleteStack", "UpdateStack":
+					s.found, s.template[""] = true, stageTemplate
+					if action == "DeleteStack" {
+						request = stageRequest(action)
+					}
+				case "ExecuteChangeSet":
+					s.found, s.state, s.template["c-id"] = true, "REVIEW_IN_PROGRESS", stageTemplate
+					request = stageRequest(action, "ChangeSetName", "c")
+				}
+				if w := s.send(request); w.Code != http.StatusOK {
+					t.Fatalf("forward: %d", w.Code)
+				}
+				s.set(func() {
+					if s.allowed[neededPermission{"cloudformation:" + action, "*"}] != test.project {
+						t.Errorf("unexpected stack policy for %s", test.name)
+					}
+					for _, got := range s.settled {
+						if strings.HasPrefix(got, "cloudformation:") && got != "cloudformation:"+action {
+							t.Errorf("unrelated action %s", got)
+						}
+					}
+				})
+			})
+		}
 	}
 }
