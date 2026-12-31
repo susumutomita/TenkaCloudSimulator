@@ -20710,3 +20710,39 @@ for _worker_lambda in (
             'rust/crates/simulator/src/ingress/worker.rs',
             'rust/crates/simulator/src/schema.rs',
         })
+
+# Keep each guest networking rule and its tests in the matching model.
+REQUIRED_SOURCE_SCOPES['TCPRouteClassification'].update({
+    'rust/crates/guest/src/lib.rs',
+    'rust/crates/guest/src/net.rs',
+    'rust/crates/guest/src/net/routes.rs',
+    'rust/crates/guest/src/net/routes/tests.rs',
+})
+REQUIRED_SOURCE_SCOPES['PacketAdmission'].update({
+    'rust/crates/guest/src/lib.rs',
+    'rust/crates/guest/src/net.rs',
+    'rust/crates/guest/src/net/packet.rs',
+    'rust/crates/guest/src/net/packet/tests.rs',
+})
+REQUIRED_SOURCE_SCOPES['EngineLifecycle'].update({
+    'rust/crates/guest/src/lib.rs',
+    'rust/crates/guest/src/net.rs',
+    'rust/crates/guest/src/net/tcp.rs',
+    'rust/crates/guest/src/net/tcp/tests.rs',
+    'rust/crates/guest/src/net/tcp/link.rs',
+    'rust/crates/guest/Cargo.toml',
+    'rust/Cargo.toml',
+    'rust/Cargo.lock',
+})
+REQUIRED_SOURCE_SCOPES['ARPTrustedReply'].update({
+    'rust/crates/guest/src/lib.rs',
+    'rust/crates/guest/src/net.rs',
+    'rust/crates/guest/src/net/arp.rs',
+    'rust/crates/guest/src/net/arp/tests.rs',
+})
+REQUIRED_SOURCE_SCOPES['OwnedProbeDispatchPolicy'].update({
+    'rust/crates/guest/src/lib.rs',
+    'rust/crates/guest/src/net.rs',
+    'rust/crates/guest/src/net/arp.rs',
+    'rust/crates/guest/src/net/arp/tests.rs',
+})
