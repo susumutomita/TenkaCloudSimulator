@@ -22239,3 +22239,8 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
+
+if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/cloudsql/patch.rs',
+    })

@@ -92798,7 +92798,8 @@
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/services.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/simulator/src/ingress/services.rs"
+        "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/gcp/src/cloudsql/patch.rs"
       ],
       "mutants": [
         {

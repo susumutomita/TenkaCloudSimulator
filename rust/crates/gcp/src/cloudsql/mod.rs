@@ -12,6 +12,7 @@ use tenka_sim_rules::gcp::{
 use time::{OffsetDateTime, format_description};
 
 mod operations;
+mod patch;
 
 const ROOT: &str = "https://sqladmin.googleapis.com/v1/projects/";
 pub const METHODS: &[&str] = &[
@@ -265,29 +266,8 @@ fn patch(tx: &Transaction<'_>, host: &dyn Host, row: Stored, body: &[u8]) -> Res
     if specification(&before) != row.spec {
         return Err(unsupported());
     }
-    // Validate field names and duplicates before a generic JSON map can
-    // collapse them. The same shape describes the supported create and patch.
-    serde_json::from_slice::<Create>(body).map_err(|_| unsupported())?;
-    let change: Value = serde_json::from_slice(body).map_err(|_| unsupported())?;
-    for (key, value) in change.as_object().ok_or_else(unsupported)? {
-        if key == "settings" {
-            let settings = document[key].as_object_mut().ok_or_else(unsupported)?;
-            for (k, v) in value.as_object().ok_or_else(unsupported)? {
-                if v.is_null() {
-                    settings.remove(k);
-                } else {
-                    settings.insert(k.clone(), v.clone());
-                }
-            }
-        } else {
-            document[key] = value.clone();
-        }
-    }
-    let next = candidate(serde_json::from_value(document).map_err(|_| unsupported())?).normalize(
-        PROJECT,
-        REGIONS,
-        Some(&before),
-    )?;
+    let next =
+        candidate(patch::apply(document, body)?).normalize(PROJECT, REGIONS, Some(&before))?;
     tx.execute(
         "UPDATE gcp_sql_instances SET spec=? WHERE seq=?",
         params![specification(&next).to_string(), row.seq],
