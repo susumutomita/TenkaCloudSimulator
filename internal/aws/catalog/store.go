@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -235,6 +236,20 @@ func storedBytes(tx *sql.Tx) (int64, error) {
 	err := tx.QueryRow(`SELECT (SELECT COALESCE(sum(length(document) + length(tags)), 0) FROM aws_catalog_resources) +
  (SELECT COALESCE(sum(length(CAST(description AS BLOB)) + 200), 0) FROM aws_ec2_prefix_list_entries)`).Scan(&total)
 	return total, err
+}
+
+// inTransaction runs change in a transaction of its own. When change fails,
+// nothing that it wrote is kept.
+func (e *Engine) inTransaction(ctx context.Context, change func(*sql.Tx) error) error {
+	tx, err := e.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := change(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func nextSeq(tx *sql.Tx) (int64, error) {

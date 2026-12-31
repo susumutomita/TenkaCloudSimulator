@@ -244,7 +244,7 @@ func (q *request) slurmSubmit(r *http.Request, cluster row) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = q.e.pcsChange(q.ctx, func(tx *sql.Tx) error {
+	err = q.e.inTransaction(q.ctx, func(tx *sql.Tx) error {
 		if _, err := findARN(tx, "pcs", cluster.ARN); err != nil {
 			return missingAs(err, slurmUnknown("The cluster was deleted."))
 		}
@@ -317,7 +317,7 @@ func slurmFind(db querier, cluster row, text string) (*pcsJob, error) {
 func (q *request) slurmCancel(cluster row, text string) (any, error) {
 	answer := map[string]any{}
 	var job *pcsJob
-	err := q.e.pcsChange(q.ctx, func(tx *sql.Tx) (err error) {
+	err := q.e.inTransaction(q.ctx, func(tx *sql.Tx) (err error) {
 		if job, err = slurmFind(tx, cluster, text); err != nil {
 			return err
 		}
@@ -419,19 +419,6 @@ func (q *request) slurmOutput(cluster row, text string) (any, error) {
 	return output.String, nil
 }
 
-// pcsChange runs change in a transaction of its own.
-func (e *Engine) pcsChange(ctx context.Context, change func(*sql.Tx) error) error {
-	tx, err := e.store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := change(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // pcsQueueDeleting cancels the jobs of a queue that is deleted, as documented.
 func pcsQueueDeleting(q *request, tx *sql.Tx, queue *row) error {
 	jobs, err := pcsJobs(tx, "region=? AND queue=? AND state IN ('PENDING','RUNNING')", queue.Region, queue.ID)
@@ -467,7 +454,7 @@ func (e *Engine) runPCSJob(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	change := func(ctx context.Context, change func(*sql.Tx, *pcsJob) error) error {
-		return e.pcsChange(ctx, func(tx *sql.Tx) error {
+		return e.inTransaction(ctx, func(tx *sql.Tx) error {
 			stored, err := pcsJobs(tx, "seq=?", job.seq)
 			if err != nil {
 				return err
@@ -560,7 +547,7 @@ func pcsPlacement(nodes []pcsNodes, need int) (placed []pcsNodes) {
 // placePCSJob gives the job that waited longest its nodes. A job that needs
 // more nodes than its queue has now keeps waiting and holds up no other job.
 func (e *Engine) placePCSJob(ctx context.Context) (next *pcsJob, script string, environment map[string]string, err error) {
-	err = e.pcsChange(ctx, func(tx *sql.Tx) error {
+	err = e.inTransaction(ctx, func(tx *sql.Tx) error {
 		// Without the documents: this runs every second while jobs wait.
 		jobs, err := pcsJobRows(tx, "'{}'", "state IN ('PENDING','RUNNING')")
 		if err != nil {
