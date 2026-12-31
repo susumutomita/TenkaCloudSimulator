@@ -5164,6 +5164,13 @@
         "test/e2e/sakura_sdk.py",
         "test/sdk/sakura/network.go",
         "internal/sakura/iaas/directory.go",
+        "rust/crates/rules/src/sakura/directory.rs",
+        "rust/crates/sakura/src/directory/catalog.rs",
+        "rust/crates/sakura/src/directory/export_directory.py",
+        "rust/crates/sakura/src/directory/mod.rs",
+        "rust/crates/sakura/src/directory/service.rs",
+        "rust/crates/sakura/src/directory/http.rs",
+        "rust/crates/cli/src/server/sakura.rs",
         "internal/sakura/iaas/directory_test.go",
         "internal/sakura/iaas/resource_http.go",
         "internal/sakura/provider.go"

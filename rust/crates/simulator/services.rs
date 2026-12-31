@@ -106,6 +106,7 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "azure-appconfig")
     );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));

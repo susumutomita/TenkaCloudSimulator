@@ -1802,7 +1802,11 @@ dependencies = [
 name = "tenka-sim-sakura"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "http",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
 ]
@@ -1840,6 +1844,7 @@ version = "0.1.0"
 name = "tenka-simulator"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "constant_time_eq 0.4.2",
  "form_urlencoded",
  "getrandom",

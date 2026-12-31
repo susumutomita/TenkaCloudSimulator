@@ -96,4 +96,5 @@ tokio = { version = "1", features = ["rt", "time"] }
 [build-dependencies]
 serde_json.workspace = true
 [dev-dependencies]
+base64.workspace = true
 tempfile.workspace = true
