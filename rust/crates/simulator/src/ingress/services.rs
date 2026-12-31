@@ -13,6 +13,7 @@ type Handler<H> =
     fn(&Simulator<H>, &Principal, &mut Incoming, &mut Connection<'_>) -> Result<Option<Reply>, ()>;
 
 struct Service<H> {
+    configure: Option<fn(&Simulator<H>, &mut http::Extensions)>,
     visible: Option<fn(&Principal) -> bool>,
     capabilities: fn(&Simulator<H>, &mut Value),
     before: Option<Probe<H>>,
@@ -35,8 +36,9 @@ impl Connection<'_> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
+            configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
             capabilities: $cap,
             before: $early,
@@ -75,6 +77,21 @@ impl<H: Host> Simulator<H> {
     ) -> Result<Reply, ()> {
         let selected =
             || services::<H>().filter_map(|(name, service)| (name == provider).then_some(service));
+        self.dispatch_selected(provider, actor, request, selected)
+    }
+
+    fn dispatch_selected<I: Iterator<Item = Service<H>>>(
+        &self,
+        provider: &str,
+        actor: &Principal,
+        request: &mut Incoming,
+        selected: impl Fn() -> I,
+    ) -> Result<Reply, ()> {
+        // A shared catalog dispatcher can claim any model, even when its own
+        // registration comes later. Collect configuration before the first probe.
+        for configure in selected().filter_map(|s| s.configure) {
+            configure(self, request.extensions_mut());
+        }
         for probe in selected().filter_map(|s| s.before) {
             if let Some(response) = probe(self, actor, request) {
                 return Ok(response);
@@ -100,4 +117,66 @@ impl<H: Host> Simulator<H> {
         Ok(tenka_sim_wire::json(StatusCode::NOT_IMPLEMENTED,
             br#"{"__type":"NotImplemented","message":"This AWS service is not available in this build."}"#))
     }
+}
+
+#[cfg(all(test, feature = "aws-codeconnections", not(target_family = "wasm")))]
+#[test]
+fn earlier_catalog_dispatcher_receives_configured_connection() {
+    use crate::NativeHost;
+    use serde_json::json;
+    let host = NativeHost::default();
+    let db = schema::memory(&Default::default(), &host).unwrap();
+    let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db)
+        .unwrap()
+        .with_code_connections(["sample".to_owned()].into())
+        .unwrap();
+    let admin = tenka_sim_rules::policy::ADMINISTRATOR;
+    let actor = Principal {
+        authenticated: admin.into(),
+        selected: admin.into(),
+        console_scope: None,
+    };
+    let call = |operation: &str, input: Value| {
+        let mut request = Request::post("/")
+            .header(
+                "x-amz-target",
+                format!("CodeConnections_20231201.{operation}"),
+            )
+            .header("x-simulator-region", "us-east-1")
+            .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+            .body(serde_json::to_vec(&input).unwrap())
+            .unwrap();
+        let reply = sim
+            .dispatch_selected("aws", &actor, &mut request, || {
+                let first = Service::<NativeHost> {
+                    configure: None,
+                    visible: None,
+                    capabilities: |_, _| {},
+                    before: None,
+                    handle: |sim, actor, request, db| {
+                        Ok(crate::catalog::handle(
+                            db.get()?,
+                            &sim.host,
+                            &actor.selected,
+                            request,
+                        ))
+                    },
+                };
+                std::iter::once(first)
+                    .chain(services().filter_map(|(p, s)| (p == "aws").then_some(s)))
+            })
+            .unwrap();
+        assert_eq!(reply.status(), 200);
+        serde_json::from_slice::<Value>(reply.body()).unwrap()
+    };
+    let created = call(
+        "CreateConnection",
+        json!({"ConnectionName":"sample","ProviderType":"GitHub"}),
+    );
+    let input = json!({"ConnectionArn":created["ConnectionArn"]});
+    assert_eq!(
+        call("GetConnection", input.clone())["Connection"]["ConnectionStatus"],
+        "AVAILABLE"
+    );
+    call("DeleteConnection", input);
 }
