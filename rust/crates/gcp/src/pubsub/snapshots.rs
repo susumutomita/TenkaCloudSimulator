@@ -128,30 +128,29 @@ pub(super) fn seek(
         "SELECT m.seq,d.message IS NOT NULL,
         m.published>=?1 AND (CASE WHEN ?2 IS NULL THEN d.message IS NOT NULL AND m.published>=?3
         ELSE m.seq>?4 OR EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages x
-          WHERE x.snapshot=?2 AND x.message=m.seq) END)
+          WHERE x.snapshot=?2 AND x.message=m.seq) END), m.attributes
         FROM gcp_pubsub_messages m LEFT JOIN gcp_pubsub_deliveries d
         ON d.message=m.seq AND d.subscription=?5 WHERE m.project=?6 AND m.topic=?7",
     )?;
-    let decisions = stmt
-        .query_map(
-            params![
-                now - s.retention,
-                snapshot,
-                from,
-                after,
-                s.seq,
-                PROJECT,
-                s.topic
-            ],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, bool>(1)?,
-                    r.get::<_, bool>(2)?,
-                ))
-            },
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows = stmt.query(params![
+        now - s.retention,
+        snapshot,
+        from,
+        after,
+        s.seq,
+        PROJECT,
+        s.topic
+    ])?;
+    let mut decisions = Vec::new();
+    while let Some(row) = rows.next()? {
+        let wanted = row.get::<_, bool>(2)?
+            && (s.filter.text.is_empty()
+                || s.filter.matches(
+                    &serde_json::from_str(&row.get::<_, String>(3)?).map_err(|_| INTERNAL)?,
+                ));
+        decisions.push((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?, wanted));
+    }
+    drop(rows);
     for (seq, held, wanted) in decisions {
         if wanted {
             one(tx.execute(

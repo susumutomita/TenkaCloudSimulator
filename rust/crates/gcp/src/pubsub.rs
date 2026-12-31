@@ -15,7 +15,10 @@ use tenka_sim_rules::gcp::{
     rest::{Method, Project},
 };
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
+mod filter;
+use filter::Filter;
 mod messages;
+mod ordering;
 mod snapshots;
 mod waiting;
 pub use waiting::Engine;
@@ -203,8 +206,14 @@ fn topic(tx: &Transaction<'_>, id: &str) -> Result<i64> {
     }
     Ok(seq)
 }
-fn spec(seconds: i64, retention: i64, retain: bool) -> Value {
+fn spec(seconds: i64, retention: i64, retain: bool, filter: &Filter, ordered: bool) -> Value {
     let mut doc = json!({"ackDeadlineSeconds":seconds,"expirationPolicy":{"ttl":"2678400s"},"messageRetentionDuration":format!("{}s",retention/1000)});
+    if !filter.text.is_empty() {
+        doc["filter"] = json!(filter.text)
+    }
+    if ordered {
+        doc["enableMessageOrdering"] = json!(true)
+    }
     if retain {
         doc["retainAckedMessages"] = json!(true)
     }
@@ -239,6 +248,8 @@ struct Subscription {
     deadline: i64,
     retention: i64,
     retain: bool,
+    filter: Filter,
+    ordered: bool,
 }
 fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
     let (seq, topic, raw, detached): (i64, i64, String, bool) = tx
@@ -253,7 +264,13 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
     let seconds = saved["ackDeadlineSeconds"].as_i64().ok_or(INTERNAL)?;
     let retention = duration(&saved["messageRetentionDuration"]).map_err(|_| UNSERVED)?;
     let retain = saved["retainAckedMessages"] == true;
-    if detached || deadline(seconds) != Some(seconds) || saved != spec(seconds, retention, retain) {
+    let filter =
+        Filter::parse(saved["filter"].as_str().unwrap_or_default()).map_err(|_| INTERNAL)?;
+    let ordered = saved["enableMessageOrdering"] == true;
+    if detached
+        || deadline(seconds) != Some(seconds)
+        || saved != spec(seconds, retention, retain, &filter, ordered)
+    {
         return Err(UNSERVED);
     }
     Ok(Subscription {
@@ -262,6 +279,8 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
         deadline: seconds,
         retention,
         retain,
+        filter,
+        ordered,
     })
 }
 
@@ -285,18 +304,24 @@ fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
     let mut stmt = tx.prepare("SELECT id FROM gcp_pubsub_subscriptions WHERE project=?")?;
     for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
         let s = subscription(tx, &id?)?;
-        tx.execute(
+        let trimmed = tx.execute(
             "DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message IN
             (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND published<?)",
             params![s.seq, s.topic, now - s.retention],
         )?;
+        if trimmed > 0 {
+            ordering::advance(tx, &s)?;
+        }
+        let mut expire = tx.prepare_cached(
+            "UPDATE gcp_pubsub_deliveries
+            SET state='ready',lease='',failures=failures+1
+            WHERE state='leased' AND due<=? AND subscription=? RETURNING message",
+        )?;
+        let failed = expire
+            .query_map(params![now, s.seq], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        ordering::replay(tx, &s, &failed)?;
     }
-    tx.execute(
-        "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1
-        WHERE state='leased' AND due<=? AND subscription IN
-        (SELECT seq FROM gcp_pubsub_subscriptions WHERE project=?)",
-        params![now, PROJECT],
-    )?;
     collect(tx)
 }
 fn collect(tx: &Transaction<'_>) -> Result<()> {
@@ -324,7 +349,7 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
             |r| r.get::<_, String>(0),
         )
         .optional()?;
-    let mut doc = spec(s.deadline, s.retention, s.retain);
+    let mut doc = spec(s.deadline, s.retention, s.retain, &s.filter, s.ordered);
     doc["topic"] = json!(
         parent
             .map(|id| resource("topics", &id))
@@ -424,6 +449,8 @@ fn serve(
                     ("retainAckedMessages", Boolean),
                     ("messageRetentionDuration", Text),
                     ("pushConfig", Object(&[])),
+                    ("filter", Text),
+                    ("enableMessageOrdering", Boolean),
                 ]
             };
             let body = object(q, fields)?;
@@ -473,7 +500,14 @@ fn serve(
                 } else {
                     duration(&body["messageRetentionDuration"])?
                 };
-                let settings = spec(seconds, retention, body["retainAckedMessages"] == true);
+                let filter = Filter::parse(body["filter"].as_str().unwrap_or_default())?;
+                let settings = spec(
+                    seconds,
+                    retention,
+                    body["retainAckedMessages"] == true,
+                    &filter,
+                    body["enableMessageOrdering"] == true,
+                );
                 one(tx.execute(
                     "INSERT INTO gcp_pubsub_subscriptions(project,id,topic,expires,spec)
                     VALUES(?,?,?,?,?)",
@@ -764,5 +798,73 @@ mod tests {
             .map(|v| v["message"]["messageId"].as_str().unwrap())
             .collect::<Vec<_>>();
         assert_eq!(ids, ["2", "3"]);
+    }
+    #[test]
+    fn ordered_subscription_holds_later_acks_and_replays_only_the_failed_key() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let mut call = |path: &str, body: Value| {
+            let method = if path.contains(':') { "POST" } else { "PUT" };
+            let request = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap();
+            let reply = handle(&mut db, &host, OWNER, &request);
+            assert_eq!(reply.status(), 200, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        call("topics/jobs", json!({}));
+        call(
+            "subscriptions/ordered",
+            json!({"topic":resource("topics","jobs"),"filter":"attributes:keep","enableMessageOrdering":true}),
+        );
+        let message = |key: &str| json!({"attributes":{"keep":"y"},"orderingKey":key});
+        call(
+            "topics/jobs:publish",
+            json!({"messages":[message("k"),{"data":"AA==","orderingKey":"k"},message("k")]}),
+        );
+        let pull = json!({"maxMessages":10,"returnImmediately":true});
+        let first = call("subscriptions/ordered:pull", pull.clone());
+        let received = &first["receivedMessages"];
+        assert_eq!(received.as_array().unwrap().len(), 2);
+        assert_eq!(received[1]["message"]["messageId"], "3");
+        call(
+            "subscriptions/ordered:acknowledge",
+            json!({"ackIds":[received[1]["ackId"]]}),
+        );
+        for key in ["k", "other"] {
+            call("topics/jobs:publish", json!({"messages":[message(key)]}));
+        }
+        let free = call("subscriptions/ordered:pull", pull.clone());
+        assert_eq!(free["receivedMessages"][0]["message"]["messageId"], "5");
+        call(
+            "subscriptions/ordered:modifyAckDeadline",
+            json!({"ackIds":[received[0]["ackId"]],"ackDeadlineSeconds":0}),
+        );
+        let replay = call("subscriptions/ordered:pull", pull);
+        let messages = replay["receivedMessages"].as_array().unwrap();
+        let ids = messages
+            .iter()
+            .map(|m| m["message"]["messageId"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["1", "3", "4"]);
+        assert_ne!(messages[1]["ackId"], received[1]["ackId"]);
+        for index in [2usize, 1, 0] {
+            call(
+                "subscriptions/ordered:acknowledge",
+                json!({"ackIds":[messages[index]["ackId"]]}),
+            );
+        }
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM gcp_pubsub_deliveries", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
     }
 }

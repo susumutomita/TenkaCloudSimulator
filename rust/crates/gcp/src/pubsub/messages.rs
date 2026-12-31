@@ -5,13 +5,14 @@ struct Message {
     data: Vec<u8>,
     attributes: String,
     ordering: String,
+    targets: Vec<i64>,
 }
 impl Message {
     fn bytes(&self) -> usize {
         self.data.len() + self.attributes.len() + self.ordering.len()
     }
 }
-fn read(q: &Checked<'_>) -> Result<Vec<Message>> {
+fn read(q: &Checked<'_>, subscriptions: &[Subscription]) -> Result<Vec<Message>> {
     use Shape::*;
     let doc = object(
         q,
@@ -74,6 +75,11 @@ fn read(q: &Checked<'_>) -> Result<Vec<Message>> {
             data,
             attributes,
             ordering: ordering.into(),
+            targets: subscriptions
+                .iter()
+                .filter(|s| s.filter.matches(&v["attributes"]))
+                .map(|s| s.seq)
+                .collect(),
         });
     }
     Ok(result)
@@ -84,28 +90,32 @@ pub(super) fn publish(
     topic: i64,
     now: i64,
 ) -> Result<Value> {
-    let messages = read(q)?;
-    let attached: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_subscriptions
-                       WHERE project=? AND topic=? AND detached=0)",
-        params![PROJECT, topic],
+    let mut stmt = tx.prepare(
+        "SELECT id FROM gcp_pubsub_subscriptions
+         WHERE project=? AND topic=? AND detached=0 ORDER BY id",
+    )?;
+    let subscriptions = stmt
+        .query_map(params![PROJECT, topic], |r| r.get::<_, String>(0))?
+        .map(|id| subscription(tx, &id?))
+        .collect::<Result<Vec<_>>>()?;
+    let messages = read(q, &subscriptions)?;
+    let keep: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE topic=?)",
+        [topic],
         |r| r.get(0),
     )?;
-    let keep = attached
-        || tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE topic=?)",
-            [topic],
-            |r| r.get::<_, bool>(0),
-        )?;
     let n = messages.len() as i64;
-    if keep {
-        let size = messages.iter().map(Message::bytes).sum::<usize>() as i64;
+    // Even filtered-out messages consume IDs. Only retained ones consume quota.
+    let retained = messages.iter().filter(|m| keep || !m.targets.is_empty());
+    let count = retained.clone().count() as i64;
+    if count > 0 {
+        let size = retained.map(Message::bytes).sum::<usize>() as i64;
         let full: bool = tx.query_row(
             "SELECT count(*)+?3>10000 OR coalesce(sum(bytes),0)+?4>67108864
             OR count(*) FILTER(WHERE topic=?2)+?3>2000
             OR coalesce(sum(bytes) FILTER(WHERE topic=?2),0)+?4>16777216
             FROM gcp_pubsub_messages WHERE project=?1",
-            params![PROJECT, topic, n, size],
+            params![PROJECT, topic, count, size],
             |r| r.get(0),
         )?;
         if full {
@@ -125,15 +135,17 @@ pub(super) fn publish(
     for (i, m) in messages.into_iter().enumerate() {
         let seq = last - n + 1 + i as i64;
         ids.push(seq.to_string());
-        if !keep {
+        if !keep && m.targets.is_empty() {
             continue;
         }
         one(tx.execute("INSERT INTO gcp_pubsub_messages(seq,project,topic,published,bytes,ordering,attributes,data)
             VALUES(?,?,?,?,?,?,?,?)",params![seq,PROJECT,topic,now,m.bytes() as i64,m.ordering,m.attributes,m.data])?)?;
-        let changed=tx.execute("INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
-            SELECT seq,?,'ready',0 FROM gcp_pubsub_subscriptions WHERE project=? AND topic=? AND detached=0",params![seq,PROJECT,topic])?;
-        if attached && changed == 0 {
-            return Err(INTERNAL);
+        for target in m.targets {
+            one(tx.execute(
+                "INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
+                VALUES(?,?,'ready',0)",
+                params![target, seq],
+            )?)?;
         }
     }
     Ok(json!({"messageIds":ids}))
@@ -169,21 +181,36 @@ pub(super) fn pull(
         .ok_or(INVALID)?
         .min(MAX_MESSAGES as i64);
     let mut statement = tx.prepare(
-        "SELECT m.seq,m.published,m.bytes,m.ordering,m.attributes,m.data
+        "SELECT m.seq,m.published,m.bytes,m.ordering,m.attributes,m.data,d.state,d.due
         FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_messages m ON m.seq=d.message
-        WHERE d.subscription=? AND d.state='ready' AND d.due<=? AND m.project=? AND m.topic=?
-        ORDER BY m.seq LIMIT ?",
+        WHERE d.subscription=? AND d.state<>'acked' AND m.project=? AND m.topic=?
+        ORDER BY m.seq",
     )?;
-    let mut rows = statement.query(params![s.seq, now, PROJECT, s.topic, max])?;
+    let mut rows = statement.query(params![s.seq, PROJECT, s.topic])?;
     let mut out = Vec::new();
     let mut total = 0_i64;
-    while let Some(row) = rows.next()? {
+    // A single response may take a run of ready messages on one key.
+    // A previous outstanding delivery blocks only its own key.
+    let mut blocked = std::collections::BTreeSet::new();
+    while out.len() < max as usize
+        && let Some(row) = rows.next()?
+    {
+        let key: String = row.get(3)?;
+        let ordered = s.ordered && !key.is_empty();
+        if row.get::<_, String>(6)? != "ready" || row.get::<_, i64>(7)? > now {
+            if ordered {
+                blocked.insert(key);
+            }
+            continue;
+        }
+        if ordered && blocked.contains(&key) {
+            continue;
+        }
         let seq: i64 = row.get(0)?;
         total = total.checked_add(row.get(2)?).ok_or(INTERNAL)?;
         if total > MAX_BYTES as i64 && !out.is_empty() {
             break;
         }
-        let key: String = row.get(3)?;
         let attrs: Option<std::collections::BTreeMap<String, String>> =
             serde_json::from_str(&row.get::<_, String>(4)?).map_err(|_| INTERNAL)?;
         let data: Vec<u8> = row.get(5)?;
@@ -254,6 +281,7 @@ pub(super) fn answer(
         .as_array()
         .filter(|a| !a.is_empty())
         .ok_or(INVALID)?;
+    let mut failed = Vec::new();
     for id in ids {
         let text = id.as_str().filter(|s| s.len() <= 43).ok_or(INVALID)?;
         let raw = URL_SAFE_NO_PAD.decode(text).map_err(|_| INVALID)?;
@@ -267,6 +295,7 @@ pub(super) fn answer(
                 "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1,due=?4"
             }
             Some(_) => "UPDATE gcp_pubsub_deliveries SET due=?4",
+            None if s.ordered => "UPDATE gcp_pubsub_deliveries SET state='held',lease=''",
             None if s.retain => "UPDATE gcp_pubsub_deliveries SET state='acked',lease=''",
             None => "DELETE FROM gcp_pubsub_deliveries",
         };
@@ -274,13 +303,21 @@ pub(super) fn answer(
             "{action} WHERE subscription=?1 AND message=?2 AND lease=?3 AND state='leased'"
         );
         if let Some(seconds) = update {
-            tx.execute(
+            let changed = tx.execute(
                 &sql,
                 params![subscription, seq, lease, now + seconds * 1000],
             )?;
+            if seconds == 0 && changed == 1 {
+                failed.push(seq);
+            }
         } else {
             tx.execute(&sql, params![subscription, seq, lease])?;
         }
+    }
+    if update.is_none() {
+        ordering::advance(tx, s)?;
+    } else {
+        ordering::replay(tx, s, &failed)?;
     }
     collect(tx)?;
     Ok(json!({}))
