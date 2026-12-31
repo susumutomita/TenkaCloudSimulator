@@ -1,5 +1,6 @@
 //! Changes to one answer. An omitted selection differs from an explicit empty list.
-use std::collections::BTreeSet;
+extern crate alloc;
+use self::alloc::{collections::BTreeSet, string::String, vec::Vec};
 
 pub struct State {
     pub selected: Option<Vec<String>>,
