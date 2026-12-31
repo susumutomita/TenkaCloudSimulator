@@ -5,7 +5,6 @@ use super::{Fault, Result, document, fields, save_import, statistics::Column};
 use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use time::{Date, PrimitiveDateTime, macros::format_description};
 
 pub(super) fn statistics(
     doc: &Value,
@@ -73,16 +72,7 @@ pub(super) fn statistics(
             })?;
             if *kind == "timestamp" {
                 let date = format == "yyyy-MM-dd";
-                let valid = if date {
-                    Date::parse(&s, format_description!("[year]-[month]-[day]")).is_ok()
-                } else {
-                    PrimitiveDateTime::parse(
-                        &s,
-                        format_description!("[year]-[month]-[day] [hour]:[minute]:[second]"),
-                    )
-                    .is_ok()
-                };
-                if !valid {
+                if super::timestamp(&s, format).is_none() {
                     return Err(format!(
                         "{}: {s:?} does not have the timestamp format {}.",
                         prefix(),
@@ -176,10 +166,11 @@ pub fn create(
     let mut tags = BTreeMap::new();
     if let Some(items) = input.get("Tags") {
         for item in items.as_array().ok_or(Fault::InvalidInput)? {
-            tags.insert(
-                item["Key"].as_str().ok_or(Fault::InvalidInput)?,
-                item["Value"].as_str().ok_or(Fault::InvalidInput)?,
-            );
+            let key = item["Key"].as_str().ok_or(Fault::InvalidInput)?;
+            if key.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("aws:")) {
+                return Err(Fault::InvalidInput);
+            }
+            tags.insert(key, item["Value"].as_str().ok_or(Fault::InvalidInput)?);
         }
     }
     if tags.len() > 50 {

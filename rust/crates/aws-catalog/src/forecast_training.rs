@@ -86,6 +86,31 @@ fn fields(mut line: &str, width: usize) -> Result<Vec<String>> {
     }
     Ok(result)
 }
+// Go time.Parse accepts a fractional suffix even with a seconds-only
+// layout. Training identities and period indices use whole Unix seconds.
+fn timestamp(s: &str, format: &str) -> Option<PrimitiveDateTime> {
+    match format {
+        "yyyy-MM-dd" => Date::parse(s, format_description!("[year]-[month]-[day]"))
+            .ok()
+            .map(Date::midnight),
+        "" | "yyyy-MM-dd HH:mm:ss" => {
+            let whole = if let Some((base, suffix)) = s.split_once(['.', ',']) {
+                if suffix.is_empty() || !suffix.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                base
+            } else {
+                s
+            };
+            PrimitiveDateTime::parse(
+                whole,
+                format_description!("[year]-[month]-[day] [hour]:[minute]:[second]"),
+            )
+            .ok()
+        }
+        _ => None,
+    }
+}
 fn parse(
     data: &[u8],
     format: &str,
@@ -110,16 +135,7 @@ fn parse(
         {
             return Err(Fault::InvalidInput);
         }
-        let at = match format {
-            "yyyy-MM-dd" => Date::parse(&row[s.date], format_description!("[year]-[month]-[day]"))
-                .map(Date::midnight),
-            "" | "yyyy-MM-dd HH:mm:ss" => PrimitiveDateTime::parse(
-                &row[s.date],
-                format_description!("[year]-[month]-[day] [hour]:[minute]:[second]"),
-            ),
-            _ => return Err(Fault::InvalidInput),
-        }
-        .map_err(|_| Fault::InvalidInput)?;
+        let at = timestamp(&row[s.date], format).ok_or(Fault::InvalidInput)?;
         let raw = &row[s.value];
         let n = if raw.is_empty() {
             0.
@@ -424,4 +440,18 @@ pub fn train(tx: &Transaction<'_>, region: &str, owner: &str, req: &mut Value) -
     req["DatasetGroupArn"] = json!(group);
     req["DatasetImportJobArns"] = json!(jobs);
     Ok(())
+}
+
+#[test]
+fn fractional_imports_keep_whole_second_identity() {
+    let doc = json!({"Domain":"RETAIL","DatasetType":"TARGET_TIME_SERIES","Schema":{"Attributes":[{"AttributeName":"item_id","AttributeType":"string"},{"AttributeName":"timestamp","AttributeType":"timestamp"},{"AttributeName":"demand","AttributeType":"float"}]}});
+    let bytes = b"a,1970-01-01 00:00:01.123,1\na,\"1970-01-01 00:00:01,1234567890\",2";
+    assert_eq!(jobs::statistics(&doc, "", bytes).unwrap().0, 2);
+    let s = schema(&doc).unwrap();
+    let mut r = Records::default();
+    parse(bytes, "", &s, |row, at, n| {
+        r.add(&s, row, at, n, at.assume_utc().unix_timestamp())
+    })
+    .unwrap();
+    assert_eq!(r.entries, vec![("item_id=a".to_string(), 1, 2.)]);
 }

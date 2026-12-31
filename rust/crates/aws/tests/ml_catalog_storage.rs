@@ -302,6 +302,12 @@ fn failure_jobs_survive_restart_without_replacing_data() {
             Err(Fault::Denied)
         );
     }
+    let mut reserved = input("reserved");
+    reserved["Tags"][0]["Key"] = json!("aWs:team");
+    assert_eq!(
+        create(&tx, &scope, &reserved, |_, _| true, |_, _| panic!()),
+        Err(Fault::InvalidInput)
+    );
     let original = b"1,9007199254740992\n3,9007199254740993\nNaN,\n";
     for (name, src) in [
         ("valid", Source::Bytes(original.to_vec())),
