@@ -37,3 +37,32 @@ worker. A completed exchange can have already committed a local change.
 The SSM-only build does not require a Python host. To run its tests on Node 24,
 set `TENKA_SIMULATOR_WASM` to the built SSM-enabled simulator artifact, then run
 `node --no-addons --test rust/crates/browser/worker/simulator.test.mjs` from the repository root.
+
+## Selecting a browser build
+
+From the Rust workspace run `cargo metadata --format-version=1 --locked --offline --no-deps`.
+Find `tenka-sim-browser` in `packages`. Its `metadata.tenka.browser` maps selectable
+Cargo features to their primary `service` and bundled `requires` service names.
+Follow local feature names in the same package's `features` map recursively,
+ignoring dependency edges containing `/`. Take the union of the service names.
+These are the keys expected in the authenticated capabilities response.
+Check individual operations and limitations there before starting an exercise.
+
+Choose the smallest profile covering all requested services, rejecting unsupported
+sets. For example, `aws-ssm` covers SSM alone. `aws-lambda` adds IAM, Lambda and
+Logs and enables `aws-ssm` automatically. Build the chosen feature with
+`cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda`.
+
+When a feature declares `lazyPython`, use its `package`, `feature` and
+`crateType` to build the host. The native library stays unchanged.
+
+```sh
+cargo rustc --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host --lib --crate-type rlib,cdylib
+mkdir -p target/browser-python
+cargo run --locked -p tenka-sim-python --example prepare_browser > target/browser-python/python.wasm.gz
+cp ../internal/workload/python/assets/stdlib.zip target/browser-python/
+```
+
+Supply the host Wasm through `python.host` and the prepared assets from
+`target/browser-python` through `python.read`. The same worker loads these
+on first execution. A dry run or a denied invocation loads neither.
