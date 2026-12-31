@@ -233,7 +233,10 @@ fn stored_times(value: &mut Value) {
     match value {
         Value::Object(map) => {
             for (key, v) in map {
-                if matches!(key.as_str(), "CreatedAt" | "UpdatedAt" | "DeletedAt") {
+                if matches!(
+                    key.as_str(),
+                    "CreatedAt" | "UpdatedAt" | "DeletedAt" | "StartedAt" | "EndedAt"
+                ) {
                     let ts =
                         time::OffsetDateTime::from_unix_timestamp(v.as_i64().unwrap()).unwrap();
                     *v = ts
@@ -446,4 +449,196 @@ fn failed_delete_keeps_history_and_success_retains_latest_hundred() {
     };
     service.delete(arn, "delete", remove).unwrap();
     assert_eq!(range(&db), (2, 101, 100));
+}
+
+// Test substitute for the shared catalog writer. Preserve tags and sequence on update.
+fn persist(tx: &rusqlite::Transaction<'_>, doc: &Value, tags: Option<&Value>) -> Result<(), Error> {
+    let arn = doc["ServiceArn"].as_str().unwrap();
+    if let Some(tags) = tags {
+        tx.execute(
+            "INSERT INTO aws_catalog_resources VALUES('apprunner',?,'service','',?,?,?,?,?,3,1)",
+            params![
+                REGION,
+                doc["ServiceId"].as_str(),
+                doc["ServiceName"].as_str(),
+                arn,
+                doc.to_string(),
+                tags.to_string()
+            ],
+        )?;
+    } else {
+        assert_eq!(
+            tx.execute(
+                "UPDATE aws_catalog_resources SET document=? WHERE arn=?",
+                (doc.to_string(), arn)
+            )?,
+            1
+        );
+    }
+    Ok(())
+}
+
+const DEMO: &str =
+    "arn:aws:apprunner:us-east-1:000000000000:service/demo/00000000000000000000000000000001";
+
+// Go catalog JSON 1.0 responses with the same two paused rows as the delete
+// test. Both runs inject identical completion records, never run a worker.
+#[test]
+fn operations_match_go_across_reopens() {
+    use apprunner_config::service::Services;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    seed_services(&mut Connection::open(file.path()).unwrap());
+    let steps: Vec<_> = include_str!("apprunner_operations.jsonl").lines().collect();
+    assert_eq!(steps.len(), 17);
+    for (index, line) in steps.into_iter().enumerate() {
+        let (now, op, input, code, mut expected): (i64, String, Value, u16, Value) =
+            serde_json::from_str(line).unwrap();
+        let mut db = Connection::open(file.path()).unwrap();
+        let arn = input["ServiceArn"]
+            .as_str()
+            .unwrap_or("arn:aws:apprunner:us-east-1:000000000000:service/local-demo/*");
+        if index == 11 {
+            let tags: String = db
+                .query_row(
+                    "SELECT tags FROM aws_catalog_resources WHERE arn=?",
+                    [arn],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&tags).unwrap(),
+                json!({"env":"local"})
+            );
+        }
+        if matches!(index, 9 | 12 | 15) {
+            let seq = match index {
+                9 => 1,
+                12 => 2,
+                _ => 4,
+            };
+            assert_eq!(db.execute("UPDATE aws_apprunner_deployments SET ended_ms=?,failed=? WHERE operation_id=(SELECT id FROM aws_apprunner_operations WHERE service_arn=? AND seq=?)",params![now,index==9,arn,seq]).unwrap(),1);
+        }
+        let mut service = Services {
+            db: &mut db,
+            region: REGION,
+            account: ACCOUNT,
+            now_ms: now,
+        };
+        let check = |a: &str, t: &str| a == format!("apprunner:{op}") && t == arn;
+        let id = expected["OperationId"].as_str().unwrap_or("unused");
+        let result = match op.as_str() {
+            "CreateService" => service.configure(
+                &input,
+                Some(
+                    expected["Service"]["ServiceId"]
+                        .as_str()
+                        .unwrap_or("00000000000000000000000000000003"),
+                ),
+                id,
+                check,
+                persist,
+            ),
+            "UpdateService" => service.configure(&input, None, id, check, persist),
+            "ListOperations" => service.operations(&input, check),
+            "DescribeService" => service.describe(arn, check),
+            "PauseService" | "ResumeService" | "StartDeployment" => {
+                service.transition(&op, arn, id, check)
+            }
+            _ => panic!("unexpected operation"),
+        };
+        stored_times(&mut expected);
+        match result {
+            Ok(value) => assert_eq!((code, expected), (200, value), "step {index}: {op}"),
+            Err(Error::InvalidState(msg)) => assert_eq!(
+                (code, expected),
+                (400, json!({"Message":msg,"__type":"InvalidStateException"}))
+            ),
+            Err(Error::InvalidConfiguration(msg)) => assert_eq!(
+                (code, expected),
+                (
+                    400,
+                    json!({"Message":msg,"__type":"InvalidRequestException"})
+                )
+            ),
+            Err(e) => panic!("{op} {e:?}"),
+        }
+    }
+}
+
+#[test]
+fn configuration_preserves_live_version_and_is_atomic() {
+    use apprunner_config::service::Services;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    seed_services(&mut db);
+    db.execute("UPDATE aws_catalog_resources SET document=json_set(document,'$._instance',json('{}')) WHERE arn=?",[DEMO]).unwrap();
+    db.execute(
+        "UPDATE aws_apprunner_operations SET type='CREATE_SERVICE' WHERE service_arn=?",
+        [DEMO],
+    )
+    .unwrap();
+    let mut service = Services {
+        db: &mut db,
+        region: REGION,
+        account: ACCOUNT,
+        now_ms: 1793966400000,
+    };
+    let update = |a: &str, t: &str| a == "apprunner:UpdateService" && t == DEMO;
+    let mut input = json!({"ServiceArn":DEMO});
+    assert!(matches!(
+        service.configure(&input, None, "empty", update, persist),
+        Err(Error::InvalidRequest(_))
+    ));
+    input["AutoScalingConfigurationArn"] =
+        "arn:aws:apprunner:us-east-1:000000000000:autoscalingconfiguration/demo".into();
+    assert_eq!(
+        service.configure(&input, None, "denied", update, persist),
+        Err(Error::Denied)
+    );
+    input = json!({"ServiceArn":DEMO,"SourceConfiguration":{"ImageRepository":{"ImageIdentifier":"000000000000.dkr.ecr.us-east-1.amazonaws.com/demo:local","ImageRepositoryType":"ECR","ImageConfiguration":{"Port":"0"}},"AuthenticationConfiguration":{"AccessRoleArn":"arn:aws:iam::000000000000:role/local"}},"InstanceConfiguration":{}});
+    assert!(matches!(
+        service.configure(&input, None, "port", update, persist),
+        Err(Error::InvalidRequest(_))
+    ));
+    input["SourceConfiguration"]["ImageRepository"]["ImageConfiguration"]["Port"] = "9000".into();
+    service.db.execute_batch("CREATE TEMP TRIGGER refuse_pending BEFORE INSERT ON aws_apprunner_deployments BEGIN SELECT RAISE(ABORT,'fixture'); END;").unwrap();
+    assert_eq!(
+        service.configure(&input, None, "failed", update, persist),
+        Err(Error::Storage)
+    );
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let mut service = Services {
+        db: &mut db,
+        region: REGION,
+        account: ACCOUNT,
+        now_ms: 1793966400000,
+    };
+    let read = |a: &str, t: &str| a == "apprunner:ListOperations" && t == DEMO;
+    assert_eq!(
+        service.operations(&input, read).unwrap()["OperationSummaryList"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let got = service
+        .configure(&input, None, "new", update, persist)
+        .unwrap();
+    assert_eq!(
+        got["Service"]["SourceConfiguration"]["AutoDeploymentsEnabled"],
+        true
+    );
+    assert_eq!(got["Service"]["InstanceConfiguration"]["Cpu"], "1 vCPU");
+    assert!(got["Service"].get("_rollback").is_none());
+    let text: String = db
+        .query_row(
+            "SELECT document FROM aws_catalog_resources WHERE arn=?",
+            [DEMO],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["_rollback"]["InstanceConfiguration"]["Cpu"], "2 vCPU");
+    assert!(saved["_rollback"].get("SourceConfiguration").is_none());
 }

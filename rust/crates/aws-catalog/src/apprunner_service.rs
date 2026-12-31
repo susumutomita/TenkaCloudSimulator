@@ -1,5 +1,9 @@
 //! Service metadata after catalog shape validation. No deployment, worker,
 //! source ingestion or container execution. Projection to wire is external.
+#[path = "apprunner_changes.rs"]
+mod changes;
+#[path = "apprunner_operations.rs"]
+mod operations;
 use super::{Configuration, Error, Result, apply_scaling, default_scaling, stored};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
@@ -39,6 +43,34 @@ fn instance(input: &Value) -> Result<Value> {
     Ok(config)
 }
 
+fn validate_references(input: &Value) -> Result<()> {
+    let egress = &input["NetworkConfiguration"]["EgressConfiguration"];
+    match (
+        egress["EgressType"] == "VPC",
+        egress.get("VpcConnectorArn").is_some(),
+    ) {
+        (true, false) => {
+            return Err(Error::InvalidRequest(
+                "EgressType VPC requires VpcConnectorArn.",
+            ));
+        }
+        (false, true) => {
+            return Err(Error::InvalidRequest(
+                "VpcConnectorArn is valid only when EgressType is VPC.",
+            ));
+        }
+        _ => {}
+    }
+    let v = &input["ObservabilityConfiguration"];
+    let arn = v["ObservabilityConfigurationArn"].as_str();
+    if (v["ObservabilityEnabled"] == true) != arn.is_some() {
+        return Err(Error::InvalidRequest(
+            "ObservabilityConfigurationArn is required when ObservabilityEnabled is true and is not allowed otherwise.",
+        ));
+    }
+    Ok(())
+}
+
 /// Merge only the configuration members owned by this hook. The caller
 /// handles a source separately and checks each referenced ARN before use.
 pub fn settings(
@@ -55,6 +87,7 @@ pub fn settings(
     if let Some(v) = input.get("InstanceConfiguration") {
         next["InstanceConfiguration"] = instance(v)?;
     }
+    validate_references(input)?;
     if let Some(v) = input.get("HealthCheckConfiguration") {
         next["HealthCheckConfiguration"] = fill(
             v,
@@ -72,13 +105,7 @@ pub fn settings(
             }),
         )?;
         let egress = &mut network["EgressConfiguration"];
-        let vpc = egress["EgressType"] == "VPC";
         if let Some(arn) = egress["VpcConnectorArn"].as_str() {
-            if !vpc {
-                return Err(Error::InvalidRequest(
-                    "VpcConnectorArn is valid only when EgressType is VPC.",
-                ));
-            }
             let connector = stored(tx, region, account, Configuration::Vpc, arn)?.ok_or(
                 Error::InvalidRequest("The referenced vpcConnector does not exist in this Region."),
             )?;
@@ -86,20 +113,11 @@ pub fn settings(
                 .as_str()
                 .ok_or(Error::Storage)?
                 .into();
-        } else if vpc {
-            return Err(Error::InvalidRequest(
-                "EgressType VPC requires VpcConnectorArn.",
-            ));
         }
         next["NetworkConfiguration"] = network;
     }
     if let Some(v) = input.get("ObservabilityConfiguration") {
         let arn = v["ObservabilityConfigurationArn"].as_str();
-        if (v["ObservabilityEnabled"] == true) != arn.is_some() {
-            return Err(Error::InvalidRequest(
-                "ObservabilityConfigurationArn is required when ObservabilityEnabled is true and is not allowed otherwise.",
-            ));
-        }
         let mut config = v.clone();
         if let Some(arn) = arn {
             let found = stored(tx, region, account, Configuration::Observability, arn)?.ok_or(
@@ -135,14 +153,15 @@ impl Operation {
                 kind:r.get(0)?,started:r.get(1)?,deployment:r.get(2)?,ended:r.get(3)?,failed:r.get(4)?,
             }))?)
     }
+    fn end(&self, now: i64) -> Result<Option<i64>> {
+        if self.deployment {
+            return Ok(self.ended);
+        }
+        let until = self.started.checked_add(3000).ok_or(Error::Storage)?;
+        Ok((now >= until).then_some(until))
+    }
     fn state(&self, doc: &Value, now: i64) -> Result<(&'static str, i64)> {
-        let end = if self.deployment {
-            self.ended
-        } else {
-            let until = self.started.checked_add(3000).ok_or(Error::Storage)?;
-            (now >= until).then_some(until)
-        };
-        let Some(at) = end else {
+        let Some(at) = self.end(now)? else {
             return Ok(("OPERATION_IN_PROGRESS", self.started));
         };
         let status = match self.kind.as_str() {
@@ -255,8 +274,8 @@ fn find(db: &Connection, region: &str, arn: &str) -> Result<Value> {
     }
     Ok(doc)
 }
-fn prefix(region: &str) -> String {
-    let digest = Sha256::digest(format!("ListServices\0{region}\0"));
+fn prefix(action: &str, region: &str, scope: &str) -> String {
+    let digest = Sha256::digest(format!("{action}\0{region}\0{scope}"));
     let mut prefix = String::with_capacity(16);
     for byte in &digest[..8] {
         write!(&mut prefix, "{byte:02x}").unwrap();
@@ -283,23 +302,9 @@ impl Services<'_> {
         if !authorize("apprunner:ListServices", "*") {
             return Err(Error::Denied);
         }
-        let prefix = prefix(self.region);
+        let prefix = prefix("ListServices", self.region, "");
         let limit = input["MaxResults"].as_u64().unwrap_or(0);
-        let after = match input.get("NextToken") {
-            None => 0,
-            Some(v) => v
-                .as_str()
-                .and_then(|s| s.strip_prefix(&prefix))
-                .filter(|s| {
-                    s.len() == 16
-                        && s.bytes()
-                            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-                })
-                .and_then(|s| i64::from_str_radix(s, 16).ok())
-                .ok_or(Error::InvalidRequest(
-                    "The NextToken is not valid for this request.",
-                ))?,
-        };
+        let after = cursor(input, &prefix, 0)?;
         let cutoff = self.now_ms.checked_sub(3000).ok_or(Error::Storage)?;
         let mut query = self.db.prepare(
             "SELECT seq,document,tags,arn FROM aws_catalog_resources r
@@ -347,36 +352,23 @@ impl Services<'_> {
         operation_id: &str,
         authorize: impl FnOnce(&str, &str) -> bool,
     ) -> Result<Value> {
-        if !authorize("apprunner:DeleteService", arn) {
-            return Err(Error::Denied);
-        }
-        let tx = self.db.transaction()?;
-        let doc = find(&tx, self.region, arn)?;
-        let (status, _) = Operation::latest(&tx, arn)?.state(&doc, self.now_ms)?;
-        if !matches!(status, "RUNNING" | "PAUSED" | "CREATE_FAILED") {
-            return Err(Error::InvalidState(format!(
-                "DeleteService cannot run while the service status is {status}."
-            )));
-        }
-        let seq: i64 = tx.query_row(
-            "SELECT MAX(seq)+1 FROM aws_apprunner_operations WHERE service_arn=?",
-            [arn],
-            |r| r.get(0),
-        )?;
-        let inserted = tx.execute(
-            "INSERT INTO aws_apprunner_operations(service_arn,seq,id,type,started_ms)
-             VALUES(?,?,?,'DELETE_SERVICE',?)",
-            params![arn, seq, operation_id, self.now_ms],
-        )?;
-        if inserted != 1 {
-            return Err(Error::Storage);
-        }
-        tx.execute(
-            "DELETE FROM aws_apprunner_operations WHERE service_arn=? AND seq<=?",
-            (arn, seq - 100),
-        )?;
-        let result = view(&tx, &doc, self.region, self.account, self.now_ms, false)?;
-        tx.commit()?;
-        Ok(json!({"Service":result,"OperationId":operation_id}))
+        self.transition("DeleteService", arn, operation_id, authorize)
     }
+}
+fn cursor(input: &Value, prefix: &str, default: i64) -> Result<i64> {
+    Ok(match input.get("NextToken") {
+        None => default,
+        Some(v) => v
+            .as_str()
+            .and_then(|s| s.strip_prefix(prefix))
+            .filter(|s| {
+                s.len() == 16
+                    && s.bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            })
+            .and_then(|s| i64::from_str_radix(s, 16).ok())
+            .ok_or(Error::InvalidRequest(
+                "The NextToken is not valid for this request.",
+            ))?,
+    })
 }
