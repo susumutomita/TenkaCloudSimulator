@@ -1,5 +1,5 @@
 use super::*;
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use base64::{
     Engine, alphabet,
     engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig},

@@ -1,0 +1,222 @@
+//! Admission rules for the simulator's local SDK credential surface.
+use alloc::collections::BTreeMap;
+
+pub use crate::aws::s3::sdk as s3;
+pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
+
+/// Go sts_signature.go limits reserved SDK requests before service dispatch.
+/// This includes CloudFormation even though its Query parser accepts 1 MiB.
+pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Service {
+    Sts,
+    Iam,
+    Lambda,
+    CloudFormation,
+    Ssm,
+    S3,
+}
+impl Service {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sts => "sts",
+            Self::Iam => "iam",
+            Self::Lambda => "lambda",
+            Self::CloudFormation => "cloudformation",
+            Self::Ssm => "ssm",
+            Self::S3 => "s3",
+        }
+    }
+    pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
+        if self != Self::Lambda && method != "POST" {
+            return false;
+        }
+        match self {
+            Self::Sts
+                if matches!(
+                    path,
+                    "/_simulator/v1/console-handoffs" | "/_simulator/v1/terminal-handoffs"
+                ) =>
+            {
+                mime == "application/json" && target.is_empty()
+            }
+            Self::Sts | Self::Iam | Self::CloudFormation => {
+                path == "/"
+                    && target.is_empty()
+                    && mime.starts_with("application/x-www-form-urlencoded")
+            }
+            // Native S3 requires its own route and canonical query checks.
+            Self::Lambda => {
+                crate::lambda::signed_path(method, path)
+                    && target.is_empty()
+                    && matches!(
+                        mime,
+                        "" | "application/json"
+                            | "application/octet-stream"
+                            | "binary/octet-stream"
+                    )
+            }
+            Self::S3 => false,
+            Self::Ssm => {
+                path == "/"
+                    && target.starts_with("AmazonSSM.")
+                    && mime == "application/x-amz-json-1.1"
+            }
+        }
+    }
+}
+
+pub struct Signature<'a> {
+    pub key: &'a str,
+    pub date: &'a str,
+    pub region: &'a str,
+    pub service: Service,
+    pub scope: &'a str,
+    pub headers: &'a str,
+    pub signature: [u8; 32],
+}
+
+pub fn reserved(header: &str) -> bool {
+    header.contains("Credential=TCSIMOPERATOR/") || header.contains("Credential=TCSIMASIA")
+}
+
+pub fn parse(header: &str) -> Option<Signature<'_>> {
+    let sig = parse_scope(header)?;
+    if sig.service == Service::S3 || !valid_names(sig.headers) {
+        return None;
+    }
+    Some(sig)
+}
+
+pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
+    if header.len() > 4096 {
+        return None;
+    }
+    let mut fields = BTreeMap::new();
+    for part in header.strip_prefix("AWS4-HMAC-SHA256 ")?.split(',') {
+        let (key, value) = part.trim().split_once('=')?;
+        if value.is_empty() || fields.insert(key, value).is_some() {
+            return None;
+        }
+    }
+    if fields.len() != 3 {
+        return None;
+    }
+    let (key, scope) = fields.get("Credential")?.split_once('/')?;
+    let mut parts = scope.split('/');
+    let date = parts.next()?;
+    let region = parts.next()?;
+    let service = match parts.next()? {
+        "lambda" => Service::Lambda,
+        "iam" => Service::Iam,
+        "cloudformation" => Service::CloudFormation,
+        "s3" => Service::S3,
+        "sts" => Service::Sts,
+        "ssm" => Service::Ssm,
+        _ => return None,
+    };
+    if !key.starts_with("TCSIM")
+        || date.len() != 8
+        || !matches!(
+            region,
+            "us-east-1" | "us-west-2" | "ap-northeast-1" | "eu-west-1"
+        )
+        || parts.next()? != "aws4_request"
+        || parts.next().is_some()
+    {
+        return None;
+    }
+    let hex = fields.get("Signature")?;
+    if hex.len() != 64 || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut signature = [0; 32];
+    for (i, byte) in signature.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
+    }
+    let headers = *fields.get("SignedHeaders")?;
+    Some(Signature {
+        key,
+        date,
+        region,
+        service,
+        scope,
+        headers,
+        signature,
+    })
+}
+
+pub(in crate::aws) fn valid_names(headers: &str) -> bool {
+    let mut previous = "";
+    let mut count = 0;
+    for name in headers.split(';') {
+        if previous >= name
+            || !name
+                .bytes()
+                .all(|b| b == b'-' || b.is_ascii_lowercase() || b.is_ascii_digit())
+        {
+            return false;
+        }
+        previous = name;
+        count += 1;
+    }
+    (2..=64).contains(&count)
+}
+
+pub const UNIQUE: [&str; 8] = [
+    "content-type",
+    "x-amz-target",
+    "x-amz-date",
+    "x-amz-security-token",
+    "x-amz-content-sha256",
+    "x-simulator-principal",
+    "x-simulator-service",
+    "x-simulator-region",
+];
+pub const BOUND: [&str; 5] = [
+    "x-amz-security-token",
+    "x-amz-target",
+    "x-simulator-principal",
+    "x-simulator-region",
+    "x-simulator-service",
+];
+pub fn fresh(now: i64, signed: i64) -> bool {
+    now.abs_diff(signed) <= 300_000
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct QueryError(pub u16, pub &'static str, pub &'static str);
+impl QueryError {
+    pub fn invalid(message: &'static str) -> Self {
+        Self(400, "ValidationError", message)
+    }
+}
+pub type Fields = BTreeMap<alloc::string::String, alloc::string::String>;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scoped_admission() {
+        assert!(fresh(0, -300000));
+        assert!(!fresh(0, 300001));
+        assert!(Service::Ssm.matches(
+            "POST",
+            "/",
+            "application/x-amz-json-1.1",
+            "AmazonSSM.GetParameter"
+        ));
+        assert!(!Service::Iam.matches(
+            "POST",
+            "/",
+            "application/x-amz-json-1.1",
+            "AmazonSSM.GetParameter"
+        ));
+        assert!(!Service::Ssm.matches(
+            "GET",
+            "/",
+            "application/x-amz-json-1.1",
+            "AmazonSSM.GetParameter"
+        ));
+    }
+}

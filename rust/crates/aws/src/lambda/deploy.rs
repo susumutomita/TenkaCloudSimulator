@@ -78,7 +78,7 @@ fn code_value(value: &Value) -> Result<Vec<u8>> {
 // Keep each occurrence until it has been decoded. Go merges repeated structs
 // and maps, but still rejects a wrong type hidden by a later valid field.
 fn merge(target: &mut Value, key: &str, raw: &str) -> Result<()> {
-    use crate::parameters::wire::Fields;
+    use crate::shared::wire::Fields;
     if raw == "null" {
         if matches!(
             key,
@@ -146,7 +146,7 @@ fn merge(target: &mut Value, key: &str, raw: &str) -> Result<()> {
     Ok(())
 }
 fn decode(body: &[u8]) -> Result<(Value, BTreeMap<String, bool>)> {
-    use crate::parameters::wire::{Fields, normalize};
+    use crate::shared::wire::{Fields, normalize};
     let bytes = normalize(body);
     let Some(Fields(entries)) =
         serde_json::from_slice::<Option<Fields>>(&bytes).map_err(|_| bad())?

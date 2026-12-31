@@ -18,15 +18,6 @@ percent-encoding = "2"
 form_urlencoded = "1"
 time = { workspace = true, features = ["formatting","macros","large-dates"] }
 regex = { version = "1", default-features = false, features = ["unicode"] }
-tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data" }
-tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
-tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network" }
-tenka-sim-catalog-security = { version = "0.1.0", path = "../catalog-security" }
-tenka-sim-catalog-management = { version = "0.1.0", path = "../catalog-management" }
-tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration" }
-tenka-sim-catalog-ml = { version = "0.1.0", path = "../catalog-ml" }
-tenka-sim-catalog-media = { version = "0.1.0", path = "../catalog-media" }
-tenka-sim-catalog-business = { version = "0.1.0", path = "../catalog-business" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

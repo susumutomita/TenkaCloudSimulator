@@ -253,7 +253,7 @@ pub(super) fn parse(r: &Input) -> Result<(&str, Form)> {
             "SNS Query requests are limited to 1 MiB.".into(),
         ));
     }
-    if !crate::query::valid_form(data) {
+    if !crate::shared::query::valid_form(data) {
         return Err(validation("Malformed SNS Query body."));
     }
     let mut fields = BTreeMap::new();

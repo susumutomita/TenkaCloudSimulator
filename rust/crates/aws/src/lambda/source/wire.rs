@@ -1,6 +1,6 @@
 //! Local editor JSON is an ordered token stream. Unknown and repeated
 //! field names must be rejected before reading the corresponding value.
-use crate::parameters::wire::normalize;
+use crate::shared::wire::normalize;
 
 const REQUEST: &str = "Supply Source and the current RevisionId in one JSON object.";
 const STRINGS: &str = "Source and RevisionId must be strings.";
