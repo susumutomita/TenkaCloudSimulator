@@ -10,6 +10,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rusqlite.workspace = true
+sha2 = "0.11"
 http = "1"
 base64 = "0.23"
 percent-encoding = "2"
