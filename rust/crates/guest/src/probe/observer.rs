@@ -206,8 +206,7 @@ async fn exchange<T: Transport>(
     }
     .await;
     let drained = probe.drain(ctx).await;
-    let observation = received?;
-    drained?;
+    let (observation, ()) = super::after_cleanup(received, drained)?;
     check(ctx)?;
     owner.admission()?;
     owner.commit(ctx, &observation).await?;

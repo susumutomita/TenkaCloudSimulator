@@ -156,8 +156,8 @@ async fn run(
         Ok(value)
     });
     let closed = owner.close(ctx).await;
-    let observation = received?;
-    if closed? != Terminal::Cancelled {
+    let (observation, terminal) = super::after_cleanup(received, closed)?;
+    if terminal != Terminal::Cancelled {
         return Err(Error::HttpResponse);
     }
     validate(owner, ctx)?;

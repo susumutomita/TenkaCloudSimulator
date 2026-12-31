@@ -10,6 +10,7 @@ struct Memory {
     blocked_close: bool,
     blocked_commit: bool,
     malformed: bool,
+    drain_error: Option<Error>,
     next: AtomicU16,
     child_closed: AtomicBool,
     committed: AtomicBool,
@@ -52,7 +53,7 @@ impl Child for Session {
             self.1.gate.cancelled().await;
         }
         self.1.child_closed.store(true, SeqCst);
-        Ok(())
+        self.1.drain_error.map_or(Ok(()), Err)
     }
 }
 impl Transport for Memory {
@@ -160,6 +161,16 @@ async fn memory_only_observation() {
     assert!(new(&malformed).observe(&c).await.is_err());
     assert!(!malformed.committed.load(SeqCst));
     assert!(malformed.child_closed.load(SeqCst));
+
+    let failed = Arc::new(Memory {
+        malformed: true,
+        drain_error: Some(Error::DrainUncertain),
+        ..Default::default()
+    });
+    let error = new(&failed).observe(&c).await.unwrap_err();
+    assert!(error.contains(Error::HttpResponse));
+    assert!(error.contains(Error::DrainUncertain));
+    assert!(!failed.committed.load(SeqCst));
 
     for blocked_close in [false, true] {
         let m = Arc::new(Memory {

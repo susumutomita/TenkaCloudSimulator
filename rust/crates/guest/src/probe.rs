@@ -39,12 +39,17 @@ pub enum Error {
     SessionCapacity,
     HttpResponse,
     Io,
+    WithCleanup {
+        operation: &'static str,
+        cleanup: &'static str,
+    },
 }
 
 impl std::error::Error for Error {}
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+impl Error {
+    fn message(self) -> &'static str {
+        match self {
+            Self::WithCleanup { operation, .. } => operation,
             Self::Config => "invalid private TCP binding",
             Self::Binding => "HTTP probe operation key already binds a different target",
             Self::Deadline => "context deadline exceeded",
@@ -58,7 +63,33 @@ impl std::fmt::Display for Error {
             Self::SessionCapacity => "private TCP session capacity exhausted",
             Self::HttpResponse => "unsupported private HTTP response",
             Self::Io => "private TCP stream failure",
-        })
+        }
+    }
+    pub fn contains(self, cause: Self) -> bool {
+        self == cause
+            || matches!(self, Self::WithCleanup { operation, cleanup }
+            if operation == cause.message() || cleanup == cause.message())
+    }
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::WithCleanup { operation, cleanup } => write!(f, "{operation}\n{cleanup}"),
+            _ => f.write_str(self.message()),
+        }
+    }
+}
+
+// Both single-use and persistent transports must finish teardown before
+// publishing an observation. Neither failure may hide the other.
+fn after_cleanup<T, U>(received: Result<T>, closed: Result<U>) -> Result<(T, U)> {
+    match (received, closed) {
+        (Ok(value), Ok(status)) => Ok((value, status)),
+        (Err(error), Ok(_)) | (Ok(_), Err(error)) => Err(error),
+        (Err(operation), Err(cleanup)) => Err(Error::WithCleanup {
+            operation: operation.message(),
+            cleanup: cleanup.message(),
+        }),
     }
 }
 

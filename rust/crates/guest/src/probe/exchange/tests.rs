@@ -134,6 +134,18 @@ async fn rejects_unconfirmed_or_pending_teardown() {
         Err(Error::HttpResponse)
     );
     assert!(m.channel.is_cancelled());
+    let failed = Arc::new(Mock {
+        response: b"broken\r\n\r\n",
+        terminal: Some(Err(Error::DrainUncertain)),
+        ..normal()
+    });
+    let error = observer(&failed)
+        .observe(&Context::default())
+        .await
+        .unwrap_err();
+    assert!(error.contains(Error::HttpResponse));
+    assert!(error.contains(Error::DrainUncertain));
+    assert!(!failed.accepted.load(SeqCst));
     let m = Arc::new(Mock {
         delay_close: true,
         ..normal()
