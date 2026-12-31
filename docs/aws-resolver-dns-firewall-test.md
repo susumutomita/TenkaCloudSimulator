@@ -15,7 +15,9 @@ The script uses a new temporary home, numeric loopback HTTPS endpoints, generate
 local SDK profiles and a synthetic private DNS zone. It exercises a VPC Lambda
 through the existing Simulator delegation: ordinary Resolver list, allowed
 resolution, ALERT and query logs, direct ALERT-to-BLOCK update, blocked resolution,
-OFF, preserved log records and cleanup. It waits for Resolver's associations to
+OFF, preserved log records and cleanup. It also verifies that an invalid local
+identity is rejected and that the same fresh name still resolves in a separate
+control VPC without a firewall association. It waits for Resolver's associations to
 be active before querying. The generated profiles are never printed. The test
 does not connect to AWS or use real customer names, accounts or credentials.
 

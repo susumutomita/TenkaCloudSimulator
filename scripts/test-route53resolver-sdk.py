@@ -12,10 +12,11 @@ from urllib.parse import urlparse
 
 import botocore.session
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 REGION = "us-east-1"
 STACK = "resolver-acceptance"
-NAMES = ("allowed", "alert", "blocked", "after-stop", "direct-api-update")
+NAMES = ("allowed", "alert", "blocked", "after-stop", "direct-api-update", "control-vpc")
 ZONE = "resolver-acceptance.invalid"
 IP = "192.0.2.42"
 
@@ -78,11 +79,11 @@ def attr(name, key):
     return {"Fn::GetAtt": [name, key]}
 
 
-def template(mode, domain_list):
+def template(mode, domain_list, network="10.41"):
     resources = {
-        "Vpc": resource("AWS::EC2::VPC", CidrBlock="10.41.0.0/16",
+        "Vpc": resource("AWS::EC2::VPC", CidrBlock=f"{network}.0.0/16",
                         EnableDnsSupport=True, EnableDnsHostnames=True),
-        "Subnet": resource("AWS::EC2::Subnet", VpcId=ref("Vpc"), CidrBlock="10.41.1.0/24",
+        "Subnet": resource("AWS::EC2::Subnet", VpcId=ref("Vpc"), CidrBlock=f"{network}.1.0/24",
                            AvailabilityZone=REGION + "a"),
         "SecurityGroup": resource("AWS::EC2::SecurityGroup", VpcId=ref("Vpc"),
                                   GroupDescription="Resolver acceptance"),
@@ -205,7 +206,26 @@ def check_rule_update(resolver, lam, logs, function, group, domain_list):
         assert restored["Action"] == "ALERT"
 
 
+def check_invalid_local_auth(profile, endpoint):
+    session = botocore.session.Session()
+    session.set_config_variable("config_file", str(profile / "config"))
+    session.set_config_variable("credentials_file", str(profile / "emulator_credentials"))
+    invalid = session.create_client("route53resolver", region_name=REGION,
+        endpoint_url=local_endpoint(endpoint), verify=str(profile / "ca.pem"),
+        aws_access_key_id="invalid-local-identity", aws_secret_access_key="invalid-local-signature",
+        config=Config(connect_timeout=3, read_timeout=10, retries={"max_attempts": 0}))
+    try:
+        invalid.list_firewall_domain_lists()
+    except ClientError as error:
+        status = error.response["ResponseMetadata"]["HTTPStatusCode"]
+        assert status in (401, 403), "unexpected status for invalid local authentication"
+        print("PASS: invalid local authentication rejected")
+    else:
+        raise AssertionError("invalid local authentication was accepted")
+
+
 def exercise(official, combined, endpoint1, endpoint2):
+    check_invalid_local_auth(combined, endpoint2)
     resolver = client(combined, endpoint2, "route53resolver")
     direct = client(official, endpoint1, "route53resolver")
     expected = sorted(r["Id"] for r in direct.list_firewall_domain_lists()["FirewallDomainLists"])
@@ -218,6 +238,7 @@ def exercise(official, combined, endpoint1, endpoint2):
     domain_list = resolver.create_firewall_domain_list(Name="resolver-acceptance",
                     CreatorRequestId="resolver-acceptance")["FirewallDomainList"]["Id"]
     stack_id = None
+    control_id = None
     unsupported = False
     try:
         resolver.update_firewall_domains(FirewallDomainListId=domain_list, Operation="REPLACE",
@@ -228,6 +249,12 @@ def exercise(official, combined, endpoint1, endpoint2):
         assert stack["StackStatus"] == "CREATE_COMPLETE"
         function = output(stack, "FunctionName")
         query(lam, function, "allowed", IP)
+        control_id = cf.create_stack(StackName=STACK + "-control",
+            TemplateBody=template("DEFAULT", domain_list, network="10.42"),
+            Capabilities=["CAPABILITY_IAM"])["StackId"]
+        control = stack_status(cf, control_id)
+        assert control["StackStatus"] == "CREATE_COMPLETE"
+        control_function = output(control, "FunctionName")
         stack = change(cf, "ALERT", domain_list)
         group = output(stack, "LogGroup")
         await_associations(resolver)
@@ -253,6 +280,11 @@ def exercise(official, combined, endpoint1, endpoint2):
         query(lam, function, "blocked", None)
         query(lam, function, "allowed", IP)
         matched_logs(logs, group, "blocked", "BLOCK")
+        # A fresh name in the same synthetic domain must behave differently in
+        # the control VPC that has no firewall association.
+        query(lam, function, "control-vpc", None)
+        query(lam, control_function, "control-vpc", IP)
+        print("PASS: unrelated VPC remained unchanged")
         stack = change(cf, "OFF", domain_list)
         assert output(stack, "LogGroup") == group
         query(lam, function, "after-stop", IP)
@@ -264,6 +296,11 @@ def exercise(official, combined, endpoint1, endpoint2):
             assert stack["StackStatus"] == "DELETE_COMPLETE", "stack cleanup failed"
             assert not resolver.list_firewall_rule_group_associations()["FirewallRuleGroupAssociations"]
             print("PASS: stack deleted; no rule group associations remain")
+        if control_id is not None:
+            cf.delete_stack(StackName=control_id)
+            control = stack_status(cf, control_id)
+            assert control["StackStatus"] == "DELETE_COMPLETE", "control VPC cleanup failed"
+            print("PASS: control VPC stack deleted")
         resolver.delete_firewall_domain_list(FirewallDomainListId=domain_list)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
