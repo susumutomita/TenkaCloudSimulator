@@ -164,6 +164,13 @@ fn list(db: &Connection, req: &Input, parent: Option<&str>, token: &str) -> Resu
                         && matches!(v.host(), "127.0.0.1" | "localhost" | "[::1]")
                 })
                 .ok_or_else(invalid)?;
+            // Dispatch sets the scheme from the listener. Plain HTTP origin-form
+            // requests have no scheme. Keep the validated local authority above.
+            let scheme = match req.uri().scheme_str() {
+                Some("https") => "https",
+                Some("http") | None => "http",
+                _ => return Err(invalid()),
+            };
             let cursor = Cursor {
                 s: scope,
                 t: KIND.into(),
@@ -173,7 +180,7 @@ fn list(db: &Connection, req: &Input, parent: Option<&str>, token: &str) -> Resu
                 URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).map_err(|_| internal())?);
             let path = req.uri().path().trim_matches('/');
             result["nextLink"] = json!(format!(
-                "http://{host}/_simulator/providers/azure-arm/{path}?%24skiptoken={encoded}&api-version={VERSION}"
+                "{scheme}://{host}/_simulator/providers/azure-arm/{path}?%24skiptoken={encoded}&api-version={VERSION}"
             ));
             break;
         }
@@ -372,6 +379,59 @@ impl Route<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_pages_keep_the_listener_and_scope() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute(
+            "CREATE TABLE azure_arm_resources(subscription, parent, type, seq, document)",
+            [],
+        )
+        .unwrap();
+        let group = format!("/subscriptions/{SUBSCRIPTION}/resourcegroups/demo");
+        for seq in 1..=101 {
+            let doc = json!({"type":KIND,"name":format!("workspace-{seq}")});
+            db.execute(
+                "INSERT INTO azure_arm_resources VALUES(?,?,?,?,?)",
+                params![SUBSCRIPTION, group, KIND, seq, doc.to_string()],
+            )
+            .unwrap();
+        }
+        let host = "127.0.0.1:8443";
+        for (scheme, parent) in [("http", None), ("https", Some(group.as_str()))] {
+            let base = format!("/subscriptions/{SUBSCRIPTION}");
+            let path = format!(
+                "{}/providers/Microsoft.OperationalInsights/workspaces",
+                parent.unwrap_or(&base)
+            );
+            let uri = if scheme == "https" {
+                format!("https://{host}{path}")
+            } else {
+                path.clone()
+            };
+            let req = Request::get(uri)
+                .header("host", host)
+                .body(Vec::new())
+                .unwrap();
+            let first = list(&db, &req, parent, "").unwrap();
+            assert_eq!(first["value"].as_array().unwrap().len(), PAGE);
+            let link: http::Uri = first["nextLink"].as_str().unwrap().parse().unwrap();
+            assert_eq!(link.scheme_str(), Some(scheme));
+            assert_eq!(link.authority().unwrap().as_str(), host);
+            assert_eq!(
+                link.path(),
+                format!("/_simulator/providers/azure-arm{path}")
+            );
+            let token = form_urlencoded::parse(link.query().unwrap().as_bytes())
+                .find(|(k, _)| k == "$skiptoken")
+                .unwrap()
+                .1;
+            let last = list(&db, &req, parent, &token).unwrap();
+            assert_eq!(last["value"].as_array().unwrap().len(), 1);
+            assert_eq!(last["value"][0]["name"], "workspace-101");
+            assert!(last.get("nextLink").is_none());
+        }
+    }
 
     #[test]
     fn lists_preserve_creation_order_and_group_scope() {
