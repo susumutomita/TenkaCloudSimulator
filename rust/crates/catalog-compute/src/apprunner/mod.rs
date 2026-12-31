@@ -1,12 +1,14 @@
 //! App Runner configuration hooks. The catalog owns shape checks, IAM,
 //! identity generation, writes and projection. No service deployment here.
-#[path = "apprunner_service.rs"]
+use tenka_sim_rules::aws::apprunner as rules;
 pub mod service;
+#[cfg(test)]
+mod tests;
 use regex::Regex;
 use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::sync::LazyLock;
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
@@ -28,26 +30,26 @@ impl From<rusqlite::Error> for Error {
 type Result<T> = std::result::Result<T, Error>;
 
 pub fn check_tags(input: &Value) -> Result<()> {
-    let mut keys = BTreeSet::new();
-    if let Some(tags) = input.get("Tags") {
-        for item in tags
-            .as_array()
-            .ok_or(Error::InvalidRequest("Expected Tags."))?
-        {
-            let key = item["Key"].as_str().unwrap_or_default();
-            if key.is_empty() || key.starts_with("aws:") || !keys.insert(key) {
-                return Err(Error::InvalidRequest(
-                    "Tag keys must be unique, not empty and must not start with aws:.",
-                ));
-            }
-        }
+    let Some(tags) = input.get("Tags") else {
+        return Ok(());
+    };
+    let tags = tags
+        .as_array()
+        .ok_or(Error::InvalidRequest("Expected Tags."))?;
+    if !rules::valid_tags(
+        tags.iter()
+            .map(|item| item["Key"].as_str().unwrap_or_default()),
+    ) {
+        return Err(Error::InvalidRequest(
+            "Tag keys must be unique, not empty and must not start with aws:.",
+        ));
     }
     Ok(())
 }
 
 pub fn check_scaling(input: &Value) -> Result<()> {
     check_tags(input)?;
-    if input["MinSize"].as_i64().unwrap_or(1) > input["MaxSize"].as_i64().unwrap_or(25) {
+    if !rules::valid_scaling(input["MinSize"].as_i64(), input["MaxSize"].as_i64()) {
         return Err(Error::InvalidRequest("MinSize must not exceed MaxSize."));
     }
     Ok(())
@@ -137,7 +139,7 @@ pub fn stored(
 /// The old configuration is still in use until a pending replacement can
 /// no longer roll back. A delete operation keeps its references for 3 s.
 pub fn associated(db: &Connection, region: &str, arn: &str, now_ms: i64) -> Result<bool> {
-    let cutoff = now_ms.checked_sub(3000).ok_or(Error::Storage)?;
+    let cutoff = now_ms.checked_sub(rules::WINDOW_MS).ok_or(Error::Storage)?;
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources r
          WHERE r.service='apprunner' AND r.region=?1 AND r.kind='service'

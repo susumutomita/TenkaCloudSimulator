@@ -159,7 +159,10 @@ impl Services<'_> {
                 return Err(Error::TooManyTags);
             }
             let name = input["ServiceName"].as_str().ok_or(Error::Storage)?;
-            let cutoff = self.now_ms.checked_sub(3000).ok_or(Error::Storage)?;
+            let cutoff = self
+                .now_ms
+                .checked_sub(rules::WINDOW_MS)
+                .ok_or(Error::Storage)?;
             let (count,duplicate):(i64,bool)=tx.query_row("SELECT count(*),COALESCE(MAX(r.name=?),0) FROM aws_catalog_resources r
  WHERE service='apprunner' AND kind='service' AND region=? AND NOT EXISTS(SELECT 1 FROM aws_apprunner_operations o WHERE o.service_arn=r.arn AND o.type='DELETE_SERVICE' AND o.started_ms<=?)",(name,self.region,cutoff),|r|Ok((r.get(0)?,r.get(1)?)))?;
             if duplicate {
@@ -181,7 +184,8 @@ impl Services<'_> {
             base
         } else {
             let mut existing = find(&tx, self.region, &target)?;
-            let (status, _) = Operation::latest(&tx, &target)?.state(&existing, self.now_ms)?;
+            let (status, _) =
+                latest(&tx, &target)?.state(!existing["_instance"].is_null(), self.now_ms)?;
             if !matches!(status, "RUNNING" | "CREATE_FAILED") {
                 return Err(Error::InvalidState(format!(
                     "UpdateService cannot run while the service status is {status}."

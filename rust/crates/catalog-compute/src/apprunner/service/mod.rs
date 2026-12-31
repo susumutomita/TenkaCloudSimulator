@@ -1,8 +1,12 @@
 //! Service metadata after catalog shape validation. No deployment, worker,
 //! source ingestion or container execution. Projection to wire is external.
-#[path = "apprunner_changes.rs"]
+use super::rules::{self, Operation, TimeOverflow};
+impl From<TimeOverflow> for Error {
+    fn from(_: TimeOverflow) -> Self {
+        Self::Storage
+    }
+}
 mod changes;
-#[path = "apprunner_operations.rs"]
 mod operations;
 use super::{Configuration, Error, Result, apply_scaling, default_scaling, stored};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -24,18 +28,7 @@ fn instance(input: &Value) -> Result<Value> {
     let config = fill(input, json!({"Cpu":"1 vCPU","Memory":"2 GB"}))?;
     let cpu = config["Cpu"].as_str().ok_or(Error::Storage)?;
     let memory = config["Memory"].as_str().ok_or(Error::Storage)?;
-    let valid = match cpu {
-        "256" | "0.25 vCPU" => matches!(memory, "512" | "0.5 GB" | "1024" | "1 GB"),
-        "512" | "0.5 vCPU" => matches!(memory, "1024" | "1 GB"),
-        "1024" | "1 vCPU" => matches!(memory, "2048" | "2 GB" | "3072" | "3 GB" | "4096" | "4 GB"),
-        "2048" | "2 vCPU" => matches!(memory, "4096" | "4 GB" | "6144" | "6 GB"),
-        "4096" | "4 vCPU" => matches!(
-            memory,
-            "8192" | "8 GB" | "10240" | "10 GB" | "12288" | "12 GB"
-        ),
-        _ => false,
-    };
-    if !valid {
+    if !rules::supported_size(cpu, memory) {
         return Err(Error::InvalidSize(format!(
             "Cpu {cpu} with Memory {memory} is not a supported App Runner size."
         )));
@@ -138,43 +131,12 @@ pub fn settings(
     Ok(next)
 }
 
-struct Operation {
-    kind: String,
-    started: i64,
-    deployment: bool,
-    ended: Option<i64>,
-    failed: bool,
-}
-impl Operation {
-    fn latest(db: &Connection, arn: &str) -> Result<Self> {
-        Ok(db.query_row("SELECT o.type,o.started_ms,d.operation_id IS NOT NULL,d.ended_ms,COALESCE(d.failed,0)
+fn latest(db: &Connection, arn: &str) -> Result<Operation> {
+    Ok(db.query_row("SELECT o.type,o.started_ms,d.operation_id IS NOT NULL,d.ended_ms,COALESCE(d.failed,0)
             FROM aws_apprunner_operations o LEFT JOIN aws_apprunner_deployments d ON d.operation_id=o.id
-            WHERE o.service_arn=? ORDER BY o.seq DESC LIMIT 1",[arn],|r|Ok(Self{
+            WHERE o.service_arn=? ORDER BY o.seq DESC LIMIT 1",[arn],|r|Ok(Operation{
                 kind:r.get(0)?,started:r.get(1)?,deployment:r.get(2)?,ended:r.get(3)?,failed:r.get(4)?,
             }))?)
-    }
-    fn end(&self, now: i64) -> Result<Option<i64>> {
-        if self.deployment {
-            return Ok(self.ended);
-        }
-        let until = self.started.checked_add(3000).ok_or(Error::Storage)?;
-        Ok((now >= until).then_some(until))
-    }
-    fn state(&self, doc: &Value, now: i64) -> Result<(&'static str, i64)> {
-        let Some(at) = self.end(now)? else {
-            return Ok(("OPERATION_IN_PROGRESS", self.started));
-        };
-        let status = match self.kind.as_str() {
-            "PAUSE_SERVICE" => "PAUSED",
-            "RESUME_SERVICE" if self.failed => "PAUSED",
-            "DELETE_SERVICE" => "DELETED",
-            "RESUME_SERVICE" if self.ended.is_some() => "RUNNING",
-            "RESUME_SERVICE" => "CREATE_FAILED",
-            _ if !doc["_instance"].is_null() => "RUNNING",
-            _ => "CREATE_FAILED",
-        };
-        Ok((status, at))
-    }
 }
 
 fn timestamp(ms: i64) -> Result<String> {
@@ -193,7 +155,7 @@ fn view(
     summary: bool,
 ) -> Result<Value> {
     let arn = doc["ServiceArn"].as_str().ok_or(Error::Storage)?;
-    let (status, updated) = Operation::latest(db, arn)?.state(doc, now)?;
+    let (status, updated) = latest(db, arn)?.state(!doc["_instance"].is_null(), now)?;
     let mut out = json!({"Status":status,"UpdatedAt":timestamp(updated)?});
     for key in [
         "ServiceName",
@@ -305,7 +267,10 @@ impl Services<'_> {
         let prefix = prefix("ListServices", self.region, "");
         let limit = input["MaxResults"].as_u64().unwrap_or(0);
         let after = cursor(input, &prefix, 0)?;
-        let cutoff = self.now_ms.checked_sub(3000).ok_or(Error::Storage)?;
+        let cutoff = self
+            .now_ms
+            .checked_sub(rules::WINDOW_MS)
+            .ok_or(Error::Storage)?;
         let mut query = self.db.prepare(
             "SELECT seq,document,tags,arn FROM aws_catalog_resources r
              WHERE service='apprunner' AND kind='service' AND region=?

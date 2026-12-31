@@ -99,13 +99,8 @@ impl Services<'_> {
         }
         let tx = self.db.transaction()?;
         let doc = find(&tx, self.region, arn)?;
-        let (status, _) = Operation::latest(&tx, arn)?.state(&doc, self.now_ms)?;
-        let allowed = match action {
-            "DeleteService" => matches!(status, "RUNNING" | "PAUSED" | "CREATE_FAILED"),
-            "ResumeService" => status == "PAUSED",
-            _ => status == "RUNNING",
-        };
-        if !allowed {
+        let (status, _) = latest(&tx, arn)?.state(!doc["_instance"].is_null(), self.now_ms)?;
+        if !rules::transition_allowed(action, status) {
             return Err(Error::InvalidState(format!(
                 "{action} cannot run while the service status is {status}."
             )));
