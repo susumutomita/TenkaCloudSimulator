@@ -63,6 +63,8 @@ Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロ�
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
+ネイティブ Rust 版の AWS Account Management は、単独アカウントの7操作に対応する。`GetAccountInformation` と `PutAccountName`、`GetContactInformation` と `PutContactInformation` はチーム DB の既存の `aws_account_profile` をリージョン間で共有する。作成日時が不明な旧 DB では日時を省く。主連絡先が未設定なら `ResourceNotFoundException` を返し、更新時は省略した任意項目を含めて全体を置き換える。`PutAlternateContact`、`GetAlternateContact`、`DeleteAlternateContact` は BILLING、OPERATIONS、SECURITY ごとに1件ずつ保存する。アカウント ARN と種類別の旧 ARN の既存の認可判定を使い、明示的な拒否を優先する。組織用の `AccountId` 指定、プライマリメール操作、リージョン管理には対応せず、通知や電話も行わない。
+
 ネイティブ Rust 版の MediaConvert はオンデマンドキュー、ジョブテンプレート、プリセットをリージョン別に SQLite に保存し、作成・取得・一覧・更新・削除に対応する。既定のシステムキュー Default は読み取り専用。キューの件数はローカルの未処理レコードから集計する。テンプレートは既存キューの ARN を参照でき、テンプレートとプリセットの一覧は Category で絞り込める。GetJob は保存済みジョブのメタデータを ID で取得する。タグ、予約キュー、ポリシー操作、ジョブの投入・一覧・検索・キャンセル、メディア変換は未対応。
 
 ネイティブ Rust 版の CodeGuru Profiler はグループ設定とタグをリージョン別に SQLite に保存する。グループは作成・取得・一覧・更新・削除に対応する。ListProfilingGroups は includeDescription の指定にかかわらず名前と詳細の両方を返す。取得・一覧・更新では保存済みのエージェント時刻があれば応答に含める。エージェントは実行せず、ConfigureAgent、PostAgentProfile、ListProfileTimes、GetProfile は未対応。
