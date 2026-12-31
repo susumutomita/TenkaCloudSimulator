@@ -1,6 +1,8 @@
 //! Auto Scaling group document transitions, applied after catalog shape
 //! checks. Callers supply the authorized identity and simulator clock, check
 //! launch references inside the transaction, then commit with generation CAS.
+#[path = "autoscaling_list.rs"]
+pub mod list;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -13,6 +15,13 @@ pub enum Error {
     Corrupt,
     Storage,
     Conflict,
+    Denied,
+    InvalidNextToken,
+}
+impl From<rusqlite::Error> for Error {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::Storage
+    }
 }
 type Result<T> = std::result::Result<T, Error>;
 fn invalid(s: impl Into<String>) -> Error {
@@ -81,6 +90,29 @@ fn settings(v: &Value, create: bool) -> Result<()> {
     let fields = v
         .as_object()
         .ok_or_else(|| invalid("Expected group settings."))?;
+    // Report the first unsupported member in the same order as the Go
+    // service, independent of the JSON object's key ordering.
+    let unsupported = [
+        "LaunchTemplate",
+        "MixedInstancesPolicy",
+        "InstanceId",
+        "LoadBalancerNames",
+        "TargetGroupARNs",
+        "TrafficSources",
+        "LifecycleHookSpecificationList",
+        "ServiceLinkedRoleARN",
+        "InstanceMaintenancePolicy",
+        "AvailabilityZoneDistribution",
+        "AvailabilityZoneImpairmentPolicy",
+        "SkipZonalShiftValidation",
+        "CapacityReservationSpecification",
+        "InstanceLifecyclePolicy",
+    ];
+    if let Some(key) = unsupported.iter().find(|key| fields.contains_key(**key)) {
+        return Err(invalid(format!(
+            "{key} is not supported by {operation} in the simulator."
+        )));
+    }
     for key in fields.keys() {
         if key != "AutoScalingGroupName"
             && !(create && key == "Tags")
@@ -406,4 +438,34 @@ pub fn delete_authorized(
         return Err(Error::Conflict);
     }
     tx.commit().map_err(|_| Error::Storage)
+}
+
+/// Called after IAM, in the write transaction for a create or a change
+/// of LaunchConfigurationName. It must not accept a reference in another Region.
+pub fn require_launch(tx: &rusqlite::Transaction<'_>, region: &str, name: &str) -> Result<()> {
+    use rusqlite::OptionalExtension;
+    let record = tx
+        .query_row(
+            "SELECT document,tags FROM aws_catalog_resources
+          WHERE service='autoscaling' AND kind='launchConfiguration'
+            AND region=? AND parent='' AND name=? ORDER BY seq LIMIT 1",
+            (region, name),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    let Some((document, tags)) = record else {
+        return Err(invalid(format!(
+            "Launch configuration name not found - no launch configuration named {name} exists in this Region."
+        )));
+    };
+    let document: Value = serde_json::from_str(&document).map_err(|_| Error::Corrupt)?;
+    let tags: Value = serde_json::from_str(&tags).map_err(|_| Error::Corrupt)?;
+    if !document.is_object()
+        || !tags
+            .as_object()
+            .is_some_and(|t| t.values().all(Value::is_string))
+    {
+        return Err(Error::Corrupt);
+    }
+    Ok(())
 }

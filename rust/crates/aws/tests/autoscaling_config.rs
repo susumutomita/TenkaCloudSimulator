@@ -206,3 +206,108 @@ fn tags_noop_and_invalid_settings() {
     broken["DesiredCapacity"] = json!(20);
     assert_eq!(group::describe(&broken, false), Err(group::Error::Corrupt));
 }
+
+fn allow_list(action: &str, target: &str) -> bool {
+    action == "autoscaling:DescribeAutoScalingGroups" && target == "*"
+}
+
+#[test]
+fn go_filtered_page_token_survives_reopen_and_page_size_change() {
+    use group::list::groups;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let request = json!({"MaxRecords":1,"IncludeInstances":false,"Filters":[{"Name":"tag:color","Values":["green"]}]});
+    assert_eq!(
+        groups(&db, REGION, &request, |_, _| false),
+        Err(group::Error::Denied)
+    );
+    assert_eq!(
+        groups(&db, REGION, &request, allow_list).unwrap(),
+        json!({"AutoScalingGroups":[]})
+    );
+    for (i, color) in ["green", "blue", "green"].iter().enumerate() {
+        let name = format!("group{i}");
+        let arn = format!(
+            "arn:aws:autoscaling:us-east-1:000000000000:autoScalingGroup:{i}:autoScalingGroupName/{name}"
+        );
+        let doc=group::create(&json!({"AutoScalingGroupName":name,"LaunchConfigurationName":"web","MinSize":1,"MaxSize":10,"Tags":[{"Key":"color","Value":color}]}),&arn,"2026-11-06T12:00:00.123Z").unwrap();
+        db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'autoScalingGroup','',?,?,?,?,?,?,1)",
+            params![REGION,i.to_string(),name,arn,doc.to_string(),json!({"color":color}).to_string(),i as i64+2]).unwrap();
+    }
+    let first = groups(&db, REGION, &request, allow_list).unwrap();
+    assert_eq!(
+        first["AutoScalingGroups"][0]["AutoScalingGroupName"],
+        "group0"
+    );
+    assert!(first["AutoScalingGroups"][0].get("Instances").is_none());
+    // Exact NextToken from the Go Query harness. The launch configuration used seq=1.
+    assert_eq!(
+        first["NextToken"],
+        "NDc5ZTMxYjFiZDczY2E3MzMwMDNhYzI2NjQxNGIzNmY6Mg"
+    );
+    drop(db);
+    let db = Connection::open(file.path()).unwrap();
+    let mut next = request;
+    next["NextToken"] = first["NextToken"].clone();
+    next["MaxRecords"] = json!(2);
+    let second = groups(&db, REGION, &next, allow_list).unwrap();
+    assert_eq!(second["AutoScalingGroups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        second["AutoScalingGroups"][0]["AutoScalingGroupName"],
+        "group2"
+    );
+    assert!(second.get("NextToken").is_none());
+    assert_eq!(
+        groups(&db, "us-west-2", &next, allow_list),
+        Err(group::Error::InvalidNextToken)
+    );
+    next["Filters"][0]["Values"] = json!(["blue"]);
+    assert_eq!(
+        groups(&db, REGION, &next, allow_list),
+        Err(group::Error::InvalidNextToken)
+    );
+    let combined = json!({"AutoScalingGroupNames":["group0","group1"],"Filters":[{"Name":"tag-key","Values":["stage","color"]},{"Name":"tag-value","Values":["blue"]}]});
+    let page = groups(&db, REGION, &combined, allow_list).unwrap();
+    assert_eq!(page["AutoScalingGroups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        page["AutoScalingGroups"][0]["AutoScalingGroupName"],
+        "group1"
+    );
+    assert_eq!(page["AutoScalingGroups"][0]["Instances"], json!([]));
+    for invalid in [
+        json!({"Filters":[{"Name":"tag:","Values":["demo"]}]}),
+        json!({"Filters":[{"Name":"tag-value","Values":[]}]}),
+        json!({"MaxRecords":1,"AutoScalingGroupNames":["group0","group1"]}),
+    ] {
+        assert!(matches!(
+            groups(&db, REGION, &invalid, allow_list),
+            Err(group::Error::Validation(_))
+        ));
+    }
+}
+
+#[test]
+fn launch_reference_follows_the_current_transaction_and_region() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let tx = db.transaction().unwrap();
+    tx.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'launchConfiguration','','id','web','local-launch','{}','{}',1,1)",[REGION]).unwrap();
+    group::require_launch(&tx, REGION, "web").unwrap();
+    assert!(matches!(
+        group::require_launch(&tx, "us-west-2", "web"),
+        Err(group::Error::Validation(_))
+    ));
+    tx.rollback().unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(group::require_launch(&tx,REGION,"web"),Err(group::Error::Validation("Launch configuration name not found - no launch configuration named web exists in this Region.".into())));
+    let bad = json!({"InstanceId":"i-local","LaunchTemplate":{}});
+    assert_eq!(
+        group::create(&bad, "arn", "time"),
+        Err(group::Error::Validation(
+            "LaunchTemplate is not supported by CreateAutoScalingGroup in the simulator.".into()
+        ))
+    );
+}
