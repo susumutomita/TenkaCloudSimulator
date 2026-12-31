@@ -2,10 +2,9 @@
 //! validated resource IDs, host time in milliseconds and Go-compatible specs.
 //! Use one transaction per operation and roll it back on any error. Paging,
 //! App Engine routing, view filtering and wire encoding belong to the caller.
-mod rules;
-pub use rules::Limit;
-use rules::{MAX_NAMES, MAX_QUEUES, NAME_WINDOW_MS};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
+pub use tenka_sim_rules::gcp::cloudtasks::Limit;
+use tenka_sim_rules::gcp::cloudtasks::{MAX_NAMES, MAX_QUEUES, NAME_WINDOW_MS};
 
 #[derive(Debug)]
 pub enum Error {
