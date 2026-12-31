@@ -47,9 +47,9 @@ pub fn capabilities() -> Value {
        "service":"Cloud Storage","project":PROJECT,"projectNumber":NUMBER,
        "endpoint":"/_simulator/providers/gcp","availability":"partial",
        "operations":["buckets.insert","buckets.list","buckets.get","buckets.delete",
-                     "objects.insert","objects.list","objects.get","objects.patch","objects.delete"],
+                     "objects.insert","objects.list","objects.get","objects.patch","objects.delete","objects.copy","objects.rewrite"],
        "authorization":"Local configured project owner only",
-       "unsupported":["Google credentials and IAM","resumable uploads","copy and rewrite","delimiter and field selection"]
+       "unsupported":["Google credentials and IAM","resumable uploads","delimiter and field selection"]
     })
 }
 
@@ -596,7 +596,204 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
     let raw = doc
         .get("metadata")
         .map_or_else(|| "{}".into(), Value::to_string);
-    let raw = canonical_metadata(&raw)?;
+    let doc = write_object(
+        tx,
+        host,
+        q,
+        b,
+        name,
+        Payload {
+            bytes,
+            content,
+            metadata: &raw,
+            crc: &crc,
+            md: &md,
+        },
+    )?;
+    Ok(json_reply(200, doc))
+}
+
+struct Payload<'a> {
+    bytes: &'a [u8],
+    content: &'a str,
+    metadata: &'a str,
+    crc: &'a str,
+    md: &'a str,
+}
+
+fn copy_body(body: &[u8]) -> Result<Value> {
+    use Shape::*;
+    if body.len() > 65536 {
+        return Err(Error(413, "uploadTooLarge"));
+    }
+    if body.is_empty() {
+        return Ok(json!({}));
+    }
+    // Storage uses exact field names and non-null string metadata values.
+    let mut fields = vec![("metadata", Map(&Text)), ("componentCount", Integer)];
+    for key in [
+        "name",
+        "contentType",
+        "storageClass",
+        "md5Hash",
+        "crc32c",
+        "bucket",
+        "etag",
+        "generation",
+        "hardDeleteTime",
+        "id",
+        "kind",
+        "mediaLink",
+        "metageneration",
+        "restoreToken",
+        "retentionExpirationTime",
+        "selfLink",
+        "size",
+        "softDeleteTime",
+        "timeCreated",
+        "timeDeleted",
+        "timeFinalized",
+        "timeStorageClassUpdated",
+        "updated",
+        "cacheControl",
+    ] {
+        fields.push((key, Text));
+    }
+    let unsupported = [
+        "acl",
+        "contentDisposition",
+        "contentEncoding",
+        "contentLanguage",
+        "contexts",
+        "customTime",
+        "eventBasedHold",
+        "retention",
+        "temporaryHold",
+    ];
+    fields.extend(unsupported.map(|key| (key, Text)));
+    let doc = Protocol::Protobuf
+        .object(body, "Object", &fields)
+        .map_err(|_| INVALID)?;
+    if unsupported.iter().any(|k| !doc[*k].is_null())
+        || doc["cacheControl"]
+            .as_str()
+            .is_some_and(|s| s != "no-store")
+        || doc["storageClass"]
+            .as_str()
+            .is_some_and(|s| !matches!(s, "" | "STANDARD"))
+    {
+        return Err(INVALID);
+    }
+    Ok(doc)
+}
+
+fn copy_object(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    req: &Input,
+    q: &Query,
+    b: &str,
+    route: [&str; 4],
+) -> Result<Reply> {
+    if req.method() != "POST" {
+        return Err(Error(405, "methodNotAllowed"));
+    }
+    let [from, operation, target, name] = route;
+    let (from, target, name) = (decoded(from)?, decoded(target)?, decoded(name)?);
+    if !object_name(&from) || !bucket_name(&target) || !object_name(&name) {
+        return Err(INVALID);
+    }
+    q.allow(&[
+        "sourceGeneration",
+        "ifSourceGenerationMatch",
+        "ifSourceMetagenerationMatch",
+        "ifGenerationMatch",
+        "ifMetagenerationMatch",
+    ])?;
+    let selected = q.number("sourceGeneration")?;
+    let generation = q.number("ifSourceGenerationMatch")?;
+    let meta = q.number("ifSourceMetagenerationMatch")?;
+    q.number("ifGenerationMatch")?;
+    if selected == Some(0) || meta == Some(0) || q.number("ifMetagenerationMatch")? == Some(0) {
+        return Err(INVALID);
+    }
+    let doc = copy_body(req.body())?;
+    // A denial on either side takes precedence over a missing bucket.
+    let src = bucket(tx, b);
+    let dst = bucket(tx, &target);
+    if let Err(Error(403, _)) = dst {
+        return Err(DENIED);
+    }
+    src?;
+    dst?;
+    let source = load(tx, b, &from)?.ok_or(MISSING)?;
+    if selected.is_some_and(|n| n != source.generation) {
+        return Err(MISSING);
+    }
+    check_version(Some((source.generation, source.meta)), generation, meta)
+        .map_err(|_| Error(412, "conditionNotMet"))?;
+    let ty = doc["contentType"].as_str().filter(|s| !s.is_empty());
+    let keep = ty.is_none() && doc["metadata"].is_null();
+    let (content, raw) = if keep {
+        (
+            source.doc["contentType"].as_str().ok_or(INTERNAL)?,
+            source.doc["metadata"].to_string(),
+        )
+    } else {
+        (
+            ty.unwrap_or("application/octet-stream"),
+            if doc["metadata"].is_null() {
+                "{}".into()
+            } else {
+                doc["metadata"].to_string()
+            },
+        )
+    };
+    if !mime(content) {
+        return Err(INVALID);
+    }
+    // load verified both checksums against the snapshot, even for a self-copy.
+    let resource = write_object(
+        tx,
+        host,
+        q,
+        &target,
+        &name,
+        Payload {
+            bytes: &source.data,
+            content,
+            metadata: &raw,
+            crc: source.doc["crc32c"].as_str().ok_or(INTERNAL)?,
+            md: source.doc["md5Hash"].as_str().ok_or(INTERNAL)?,
+        },
+    )?;
+    let size = source.data.len().to_string();
+    Ok(json_reply(
+        200,
+        if operation == "rewriteTo" {
+            json!({"kind":"storage#rewriteResponse","totalBytesRewritten":size,"objectSize":size,"done":true,"resource":resource})
+        } else {
+            resource
+        },
+    ))
+}
+
+fn write_object(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    q: &Query,
+    b: &str,
+    name: &str,
+    payload: Payload<'_>,
+) -> Result<Value> {
+    let Payload {
+        bytes,
+        content,
+        metadata,
+        crc,
+        md,
+    } = payload;
+    let raw = canonical_metadata(metadata)?;
     let old = load(tx, b, name)?;
     preconditions(q, old.as_ref())?;
     let generation = tx.query_row(
@@ -615,7 +812,7 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
              metageneration=1,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated",
  params![ENV,b,name,bytes,content,raw,generation,crc,md,stamp,stamp])?;
     limits(tx, host)?;
-    Ok(json_reply(200, load(tx, b, name)?.ok_or(INTERNAL)?.doc))
+    Ok(load(tx, b, name)?.ok_or(INTERNAL)?.doc)
 }
 
 fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
@@ -812,6 +1009,13 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         .ok_or(UNSERVED)?;
     let (b, rest) = tail.split_once('/').unwrap_or((tail, ""));
     let b = decoded(b)?;
+    if path.starts_with("/storage/")
+        && let Some(tail) = rest.strip_prefix("o/")
+        && let [from, op @ ("copyTo" | "rewriteTo"), "b", target, "o", name] =
+            tail.split('/').collect::<Vec<_>>().as_slice()
+    {
+        return copy_object(tx, host, req, &q, &b, [from, op, target, name]);
+    }
     let info = bucket(tx, &b)?;
     if path.starts_with("/upload/") {
         if method != "POST" || rest != "o" {
@@ -884,5 +1088,91 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
             Ok(json_reply(204, Value::Null))
         }
         _ => Err(UNSERVED),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use tenka_sim_core::Task;
+
+    struct Clock;
+    impl Host for Clock {
+        fn unix_millis(&self) -> i64 {
+            1_800_000_000_000
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
+            bytes.fill(42);
+            Ok(())
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            unreachable!()
+        }
+        fn spawn(&self, _: Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn copy_and_rewrite_preserve_snapshot_and_reject_stale_versions() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+            .unwrap();
+        let tx = db.transaction().unwrap();
+        crate::schema::bind(&tx, &Clock).unwrap();
+        tx.commit().unwrap();
+        let mut post = |actor: &str, path: &str, body: &str, code: u16| {
+            let req = Request::post(path).body(body.as_bytes().to_vec()).unwrap();
+            let reply = handle(&mut db, &Clock, actor, &req);
+            assert_eq!(reply.status(), code, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        for b in ["src-bucket", "dst-bucket"] {
+            post(
+                OWNER,
+                &format!("/storage/v1/b?project={PROJECT}"),
+                &json!({"name":b}).to_string(),
+                200,
+            );
+        }
+        let src = post(
+            OWNER,
+            "/upload/storage/v1/b/src-bucket/o?uploadType=media&name=a%2Fb",
+            "bytes",
+            200,
+        );
+        let copy = "/storage/v1/b/src-bucket/o/a%2Fb/copyTo/b/dst-bucket/o/c";
+        post("other", copy, "{}", 403);
+        post(OWNER, copy, r#"{"metadata":{"k":"a","k":"b"}}"#, 400);
+        post(
+            OWNER,
+            &format!("{copy}?ifSourceGenerationMatch=0"),
+            "{}",
+            412,
+        );
+        let dest = post(
+            OWNER,
+            &format!("{copy}?ifGenerationMatch=0"),
+            r#"{"metadata":{"k":"v"}}"#,
+            200,
+        );
+        assert_eq!(dest["generation"], "2");
+        post(OWNER, &format!("{copy}?ifGenerationMatch=0"), "{}", 412);
+        let result = post(
+            OWNER,
+            "/storage/v1/b/dst-bucket/o/c/rewriteTo/b/dst-bucket/o/c?ifSourceGenerationMatch=2&ifGenerationMatch=2",
+            "{}",
+            200,
+        );
+        assert_eq!(result["done"], true);
+        assert_eq!(result["totalBytesRewritten"], "5");
+        assert_eq!(result["resource"]["generation"], "3");
+        assert_eq!(result["resource"]["metadata"]["k"], "v");
+        assert_eq!(result["resource"]["md5Hash"], src["md5Hash"]);
     }
 }
