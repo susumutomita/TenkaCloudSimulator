@@ -51,6 +51,11 @@ pub fn list(
     query: &List<'_>,
     after: Option<&str>,
 ) -> Result<Page> {
+    // The rules cap pages at 100. Bind the extra lookahead row as a SQLite INTEGER.
+    let limit = match query.size {
+        1..=100 => query.size as i64 + 1,
+        _ => return Err(rusqlite::Error::InvalidQuery),
+    };
     let mut statement = tx.prepare(LIST)?;
     let mut rows = statement.query(params![
         project,
@@ -58,7 +63,7 @@ pub fn list(
         query.name,
         query.filter as u8,
         after,
-        query.size + 1,
+        limit,
     ])?;
     let mut jobs = Vec::new();
     let mut next_key = None;
