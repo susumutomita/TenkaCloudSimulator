@@ -1,4 +1,4 @@
-//! Single-page Cost Explorer reports over native local CUR observations.
+//! Cost Explorer reports over native local CUR observations.
 //! The caller holds one transaction and one policy snapshot throughout.
 use super::budgets::{Fault, Policy, Result, SERVICE, USAGE, measure, require};
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -6,6 +6,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Date, OffsetDateTime, macros::format_description};
+#[path = "cost_explorer_pages.rs"]
+mod pages;
+pub use pages::Session;
+#[derive(Debug, PartialEq)]
+pub enum ReportError {
+    Service(Fault),
+    RequestChanged,
+}
+impl From<Fault> for ReportError {
+    fn from(e: Fault) -> Self {
+        Self::Service(e)
+    }
+}
 const DAY: i64 = 86400;
 
 #[derive(Serialize, Deserialize)]
@@ -20,7 +33,7 @@ fn validate(buckets: &[Bucket]) -> Result<()> {
     let mut seen = BTreeSet::new();
     let mut left = 64_i64 << 30;
     if buckets.len() > 128 {
-        return Err(Fault::Limit);
+        return Err(Fault::Storage);
     }
     for b in buckets {
         if b.bucket.is_empty()
@@ -44,10 +57,19 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
     }
     require(allow, "s3:ListAllMyBuckets", "*")?;
     let mut buckets = Vec::new();
-    for (bucket, region, bytes) in measure(tx)? {
+    let usage = measure(tx)?;
+    if usage.len() > 128 {
+        return Err(Fault::Invalid);
+    }
+    let mut remaining = 64_i64 << 30;
+    for (bucket, region, bytes) in usage {
         let arn = format!("arn:aws:s3:::{bucket}");
         require(allow, "s3:ListBucket", &arn)?;
         require(allow, "s3:GetBucketTagging", &arn)?;
+        if !(0..=remaining).contains(&bytes) {
+            return Err(Fault::Invalid);
+        }
+        remaining -= bytes;
         let mut tags = BTreeMap::new();
         if let Some(text) = tx
             .query_row(
@@ -91,7 +113,7 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
         .replace('<', "\\u003c")
         .replace('>', "\\u003e");
     if text.len() > 1 << 20 {
-        return Err(Fault::Limit);
+        return Err(Fault::Invalid);
     }
     let latest: Option<i64> =
         tx.query_row("SELECT max(observed) FROM aws_ce_observations", [], |r| {
@@ -209,6 +231,12 @@ fn filters(input: &Value) -> Result<Vec<Filter<'_>>> {
             }
             let tag = term.get("Tags").is_some();
             let obj = &term[if tag { "Tags" } else { "Dimensions" }];
+            if obj.as_object().is_none_or(|m| {
+                m.keys()
+                    .any(|k| !matches!(k.as_str(), "Key" | "Values" | "MatchOptions"))
+            }) {
+                return Err(Fault::Invalid);
+            }
             let key = obj["Key"]
                 .as_str()
                 .filter(|k| !k.is_empty() && k.len() <= 128 && (tag || dimension(k)))
@@ -245,7 +273,10 @@ impl Amount {
         output
     }
 }
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct Sample {
+    at: i64,
     rate: i64,
     buckets: Vec<Bucket>,
 }
@@ -268,7 +299,7 @@ fn read(
         }
         result.insert(
             if forecast { at } else { midnight(at)? },
-            Sample { rate, buckets },
+            Sample { at, rate, buckets },
         );
         if forecast && result.len() > 2 {
             result.pop_first();
@@ -286,212 +317,279 @@ pub fn report(
     input: &Value,
     allow: &Policy<'_>,
 ) -> Result<Value> {
-    let primary = format!("arn:aws:billing::{account}:billingview/primary");
-    let view = input["BillingViewArn"].as_str().unwrap_or(&primary);
-    require(allow, &format!("ce:{op}"), view)?;
-    if view != primary {
-        return Err(Fault::Missing);
+    Reports {
+        account,
+        now,
+        enabled,
+        session: None,
+        allow,
     }
-    if input.get("NextPageToken").is_some() {
-        return Err(Fault::Unsupported);
-    }
-    let start = date(&input["TimePeriod"]["Start"])?;
-    let end = date(&input["TimePeriod"]["End"])?;
-    let today = midnight(now)?;
-    let forecast = op == "GetCostForecast";
-    if end <= start
-        || if forecast {
-            start != today
-                || end > today + 7 * DAY
-                || input["Metric"] != "UNBLENDED_COST"
-                || input.get("PredictionIntervalLevel").is_some()
-        } else {
-            start < today - 30 * DAY || end > today + DAY
+    .query(tx, op, input)
+    .map_err(|err| match err {
+        ReportError::Service(fault) => fault,
+        ReportError::RequestChanged => Fault::InvalidToken,
+    })
+}
+/// One provider-owned authorization snapshot for the full observation set.
+/// A session is required for any query that needs a continuation token.
+pub struct Reports<'a> {
+    pub account: &'a str,
+    pub now: i64,
+    pub enabled: bool,
+    pub session: Option<Session<'a>>,
+    pub allow: &'a Policy<'a>,
+}
+impl Reports<'_> {
+    pub fn query(
+        &self,
+        tx: &Transaction<'_>,
+        op: &str,
+        input: &Value,
+    ) -> std::result::Result<Value, ReportError> {
+        let (account, now, enabled, allow) = (self.account, self.now, self.enabled, self.allow);
+        let primary = format!("arn:aws:billing::{account}:billingview/primary");
+        let view = input["BillingViewArn"].as_str().unwrap_or(&primary);
+        require(allow, &format!("ce:{op}"), view)?;
+        if view != primary {
+            return Err(Fault::Missing.into());
         }
-    {
-        return Err(Fault::Invalid);
-    }
-    let filters = filters(input)?;
-    let mut groups = Vec::new();
-    let mut metrics = Vec::new();
-    let dim = input["Dimension"].as_str().unwrap_or_default();
-    let search = input["SearchString"]
-        .as_str()
-        .unwrap_or_default()
-        .to_lowercase();
-    let tag_key = input["TagKey"].as_str();
-    match op {
-        "GetCostAndUsage" | "GetCostForecast" => {
-            if input["Granularity"] != "DAILY" {
-                return Err(Fault::Invalid);
+
+        let start = date(&input["TimePeriod"]["Start"])?;
+        let end = date(&input["TimePeriod"]["End"])?;
+        let today = midnight(now)?;
+        let forecast = op == "GetCostForecast";
+        if end <= start
+            || if forecast {
+                start != today
+                    || end > today + 7 * DAY
+                    || input["Metric"] != "UNBLENDED_COST"
+                    || input.get("PredictionIntervalLevel").is_some()
+            } else {
+                start < today - 30 * DAY || end > today + DAY
             }
-            if !forecast {
-                metrics = strings(&input["Metrics"], 2)?;
-                if metrics
-                    .iter()
-                    .any(|k| !matches!(*k, "UsageQuantity" | "UnblendedCost"))
-                {
-                    return Err(Fault::Invalid);
+        {
+            return Err(Fault::Invalid.into());
+        }
+        let filters = filters(input)?;
+        let mut groups = Vec::new();
+        let mut metrics = Vec::new();
+        let dim = input["Dimension"].as_str().unwrap_or_default();
+        let search = input["SearchString"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase();
+        let tag_key = input["TagKey"].as_str();
+        match op {
+            "GetCostAndUsage" | "GetCostForecast" => {
+                if input["Granularity"] != "DAILY" {
+                    return Err(Fault::Invalid.into());
                 }
-                if let Some(g) = input.get("GroupBy") {
-                    for item in g
-                        .as_array()
-                        .filter(|g| g.len() <= 2)
-                        .ok_or(Fault::Invalid)?
+                if !forecast {
+                    metrics = strings(&input["Metrics"], 2)?;
+                    if metrics
+                        .iter()
+                        .any(|k| !matches!(*k, "UsageQuantity" | "UnblendedCost"))
                     {
-                        let tag = item["Type"] == "TAG";
-                        let key = item["Key"].as_str().ok_or(Fault::Invalid)?;
-                        if key.is_empty()
-                            || key.len() > 128
-                            || groups.contains(&(tag, key))
-                            || !tag
-                                && (item["Type"] != "DIMENSION"
-                                    || !dimension(key)
-                                    || key == "REGION")
+                        return Err(Fault::Invalid.into());
+                    }
+                    if let Some(g) = input.get("GroupBy") {
+                        for item in g
+                            .as_array()
+                            .filter(|g| g.len() <= 2)
+                            .ok_or(Fault::Invalid)?
                         {
-                            return Err(Fault::Invalid);
+                            let tag = item["Type"] == "TAG";
+                            let key = item["Key"].as_str().ok_or(Fault::Invalid)?;
+                            if key.is_empty()
+                                || key.len() > 128
+                                || groups.contains(&(tag, key))
+                                || !tag
+                                    && (item["Type"] != "DIMENSION"
+                                        || !dimension(key)
+                                        || key == "REGION")
+                            {
+                                return Err(Fault::Invalid.into());
+                            }
+                            groups.push((tag, key));
                         }
-                        groups.push((tag, key));
+                    }
+                }
+            }
+            "GetTags" | "GetDimensionValues" => {
+                if op == "GetDimensionValues"
+                    && (!dimension(dim)
+                        || input.get("Context").is_some_and(|s| s != "COST_AND_USAGE"))
+                    || input.get("SortBy").is_some()
+                    || op == "GetTags" && input.get("MaxResults").is_some()
+                    || tag_key.is_some_and(|k| k.is_empty() || k.len() > 128)
+                    || input["SearchString"]
+                        .as_str()
+                        .is_some_and(|s| s.len() > 256)
+                    || search.contains('\0')
+                {
+                    return Err(Fault::Invalid.into());
+                }
+            }
+            _ => return Err(Fault::Unsupported.into()),
+        }
+        if !enabled {
+            return Err(Fault::Unavailable.into());
+        }
+        require(allow, "s3:ListAllMyBuckets", "*")?;
+        let samples = if forecast {
+            read(tx, now - 7 * DAY, now + 1, true)?
+        } else {
+            read(tx, start, end.min(now + 1), false)?
+        };
+        if samples.len()
+            != if forecast {
+                2
+            } else {
+                ((end - start) / DAY) as usize
+            }
+        {
+            return Err(Fault::Unavailable.into());
+        }
+        let tags = op == "GetTags" || filters.iter().any(|f| f.tag) || groups.iter().any(|g| g.0);
+        let mut checked = BTreeSet::new();
+        // Page boundaries and filters must never reduce the required permissions.
+        for sample in samples.values() {
+            for b in &sample.buckets {
+                if checked.insert(b.bucket.clone()) {
+                    let arn = format!("arn:aws:s3:::{}", b.bucket);
+                    require(allow, "s3:ListBucket", &arn)?;
+                    if tags {
+                        require(allow, "s3:GetBucketTagging", &arn)?
                     }
                 }
             }
         }
-        "GetTags" | "GetDimensionValues" => {
-            if op == "GetDimensionValues"
-                && (!dimension(dim) || input.get("Context").is_some_and(|s| s != "COST_AND_USAGE"))
-                || input.get("SortBy").is_some()
-                || op == "GetTags" && input.get("MaxResults").is_some()
-                || tag_key.is_some_and(|k| k.is_empty() || k.len() > 128)
-                || search.len() > 256
-                || search.contains('\0')
-            {
-                return Err(Fault::Invalid);
-            }
-        }
-        _ => return Err(Fault::Unsupported),
-    }
-    if !enabled {
-        return Err(Fault::Unavailable);
-    }
-    require(allow, "s3:ListAllMyBuckets", "*")?;
-    let samples = if forecast {
-        read(tx, now - 7 * DAY, now + 1, true)?
-    } else {
-        read(tx, start, end.min(now + 1), false)?
-    };
-    if samples.len()
-        != if forecast {
-            2
+        let daily = if op == "GetCostAndUsage" {
+            Some(pages::select(
+                self.session.as_ref(),
+                op,
+                input,
+                &samples,
+                samples.len(),
+            )?)
         } else {
-            ((end - start) / DAY) as usize
-        }
-    {
-        return Err(Fault::Unavailable);
-    }
-    let tags = op == "GetTags" || filters.iter().any(|f| f.tag) || groups.iter().any(|g| g.0);
-    let mut checked = BTreeSet::new();
-    let mut suggestions = BTreeSet::new();
-    let mut results = Vec::new();
-    let mut pair = 0;
-    for (day, sample) in samples {
-        let mut total = Amount::default();
-        let mut grouped = BTreeMap::new();
-        for b in sample.buckets {
-            if checked.insert(b.bucket.clone()) {
-                let arn = format!("arn:aws:s3:::{}", b.bucket);
-                require(allow, "s3:ListBucket", &arn)?;
-                if tags {
-                    require(allow, "s3:GetBucketTagging", &arn)?
-                }
-            }
-            if !filters
-                .iter()
-                .all(|f| value(&b, account, f.tag, f.key).is_some_and(|s| f.values.contains(&s)))
-            {
+            None
+        };
+        let mut suggestions = BTreeSet::new();
+        let mut results = Vec::new();
+        let mut pair = 0;
+        for (index, (&day, sample)) in samples.iter().enumerate() {
+            if daily.as_ref().is_some_and(|p| !p.range.contains(&index)) {
                 continue;
             }
-            let keys: Vec<String> = groups
-                .iter()
-                .map(|&(tag, key)| {
-                    let s = value(&b, account, tag, key).unwrap_or_default();
-                    if tag { format!("{key}${s}") } else { s.into() }
-                })
-                .collect();
-            let group = grouped.entry(keys).or_insert_with(Amount::default);
-            for a in [&mut total, group] {
-                a.bytes += b.bytes;
-                a.micros += b.bytes * sample.rate;
-            }
-            if op == "GetDimensionValues" {
-                suggestions.insert(
-                    value(&b, account, false, dim)
-                        .ok_or(Fault::Invalid)?
-                        .to_owned(),
-                );
-            }
-            if op == "GetTags" {
-                if let Some(k) = tag_key {
-                    if let Some(v) = b.tags.get(k) {
-                        suggestions.insert(v.clone());
-                    }
-                } else {
-                    suggestions.extend(b.tags.into_keys());
+            let mut total = Amount::default();
+            let mut grouped = BTreeMap::new();
+            for b in &sample.buckets {
+                if !filters
+                    .iter()
+                    .all(|f| value(b, account, f.tag, f.key).is_some_and(|s| f.values.contains(&s)))
+                {
+                    continue;
                 }
+                let keys: Vec<String> = groups
+                    .iter()
+                    .map(|&(tag, key)| {
+                        let s = value(b, account, tag, key).unwrap_or_default();
+                        if tag { format!("{key}${s}") } else { s.into() }
+                    })
+                    .collect();
+                let group = grouped.entry(keys).or_insert_with(Amount::default);
+                for a in [&mut total, group] {
+                    a.bytes += b.bytes;
+                    a.micros += b.bytes * sample.rate;
+                }
+                if op == "GetDimensionValues" {
+                    suggestions.insert(
+                        value(b, account, false, dim)
+                            .ok_or(Fault::Invalid)?
+                            .to_owned(),
+                    );
+                }
+                if op == "GetTags" {
+                    if let Some(k) = tag_key {
+                        if let Some(v) = b.tags.get(k) {
+                            suggestions.insert(v.clone());
+                        }
+                    } else {
+                        suggestions.extend(b.tags.keys().cloned());
+                    }
+                }
+            }
+            if forecast {
+                pair += total.micros;
+            }
+            if op == "GetCostAndUsage" {
+                let mut day_result = json!({"TimePeriod":interval(day)?,"Estimated":day==today});
+                if groups.is_empty() {
+                    day_result["Total"] = total.metrics(&metrics)
+                } else {
+                    day_result["Total"] = json!({});
+                    day_result["Groups"] = Value::Array(
+                        grouped
+                            .into_iter()
+                            .map(|(keys, a)| json!({"Keys":keys,"Metrics":a.metrics(&metrics)}))
+                            .collect(),
+                    );
+                }
+                results.push(day_result)
             }
         }
         if forecast {
-            pair += total.micros;
-        }
-        if op == "GetCostAndUsage" {
-            let mut day_result = json!({"TimePeriod":interval(day)?,"Estimated":day==today});
-            if groups.is_empty() {
-                day_result["Total"] = total.metrics(&metrics)
-            } else {
-                day_result["Total"] = json!({});
-                day_result["Groups"] = Value::Array(
-                    grouped
-                        .into_iter()
-                        .map(|(keys, a)| json!({"Keys":keys,"Metrics":a.metrics(&metrics)}))
-                        .collect(),
-                );
+            let mut t = start;
+            while t < end {
+                results.push(json!({"TimePeriod":interval(t)?,"MeanValue":usd(pair,2)}));
+                t += DAY
             }
-            results.push(day_result)
+            return Ok(
+                json!({"ForecastResultsByTime":results,"Total":{"Amount":usd(pair*((end-start)/DAY),2),"Unit":"USD"}}),
+            );
         }
-    }
-    if forecast {
-        let mut t = start;
-        while t < end {
-            results.push(json!({"TimePeriod":interval(t)?,"MeanValue":usd(pair,2)}));
-            t += DAY
+        if let Some(page) = daily {
+            let mut out = json!({"ResultsByTime":results});
+            if let Some(token) = page.next {
+                out["NextPageToken"] = json!(token)
+            }
+            if !groups.is_empty() {
+                out["GroupDefinitions"] = input["GroupBy"].clone()
+            }
+            return Ok(out);
         }
-        return Ok(
-            json!({"ForecastResultsByTime":results,"Total":{"Amount":usd(pair*((end-start)/DAY),2),"Unit":"USD"}}),
-        );
-    }
-    if op == "GetCostAndUsage" {
-        if results.len() > 4 {
-            return Err(Fault::Unsupported);
+        suggestions.retain(|s| s.to_lowercase().contains(&search));
+        let page = pages::select(
+            self.session.as_ref(),
+            op,
+            input,
+            &samples,
+            suggestions.len(),
+        )?;
+        let mut out = json!({"TotalSize":suggestions.len(),"ReturnSize":page.range.len()});
+        if let Some(token) = page.next {
+            out["NextPageToken"] = json!(token)
         }
-        let mut out = json!({"ResultsByTime":results});
-        if !groups.is_empty() {
-            out["GroupDefinitions"] = input["GroupBy"].clone()
+        let suggestions: Vec<_> = suggestions
+            .into_iter()
+            .skip(page.range.start)
+            .take(page.range.len())
+            .collect();
+        if op == "GetTags" {
+            out["Tags"] = json!(suggestions)
+        } else {
+            out["DimensionValues"] = Value::Array(
+                suggestions
+                    .into_iter()
+                    .map(|v| json!({"Value":v}))
+                    .collect(),
+            )
         }
-        return Ok(out);
+        Ok(out)
     }
-    suggestions.retain(|s| s.to_lowercase().contains(&search));
-    if suggestions.len() > 16 {
-        return Err(Fault::Unsupported);
-    }
-    let mut out = json!({"TotalSize":suggestions.len(),"ReturnSize":suggestions.len()});
-    if op == "GetTags" {
-        out["Tags"] = json!(suggestions)
-    } else {
-        out["DimensionValues"] = Value::Array(
-            suggestions
-                .into_iter()
-                .map(|v| json!({"Value":v}))
-                .collect(),
-        )
-    }
-    Ok(out)
 }
+
+#[cfg(test)]
+#[path = "cost_explorer_storage.rs"]
+mod storage_tests;
