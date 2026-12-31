@@ -40,6 +40,8 @@ mod mediaconnect;
 mod medialive;
 #[path = "checks/mediatailor.rs"]
 mod mediatailor;
+#[path = "checks/msk.rs"]
+pub(crate) mod msk;
 mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
@@ -118,6 +120,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
             Some(mediatailor::source_location)
         }
+        ("kafka", _, _, "") => msk::validator(spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -241,9 +244,12 @@ pub fn supported(service: &Service, name: &str) -> bool {
 
 fn ready(service: &Service, res: &Value) -> bool {
     res.get("ParentService").is_none()
-        && res
-            .as_object()
-            .is_some_and(|fields| !fields.values().any(|v| service.is_callback(v)))
+        && res.as_object().is_some_and(|fields| {
+            fields.iter().all(|(key, v)| {
+                !service.is_callback(v)
+                    || (service.definition().model == "kafka" && msk::resource_hook(res, key))
+            })
+        })
 }
 
 fn failure(error: Error) -> Failure {
@@ -292,7 +298,11 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if !text(call.spec, "Check").is_empty()
+        // MSK tag operations validate the ARN at the tagging entry point.
+        let tag_check = call.service.definition().model == "kafka"
+            && matches!(text(call.spec, "Kind"), "tag" | "untag" | "list-tags");
+        if !tag_check
+            && !text(call.spec, "Check").is_empty()
             && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
         {
             let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {

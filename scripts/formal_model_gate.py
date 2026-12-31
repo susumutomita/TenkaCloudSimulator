@@ -22210,6 +22210,10 @@ for _scope in (
             'rust/crates/aws-catalog/src/tagging/visibility.rs',
         })
 
+# MSK configuration revisions and cluster attachments
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/msk.rs')
+
 # Authenticated catalog gateway and audit history
 for _scope in (
     'AWSServiceRouting',

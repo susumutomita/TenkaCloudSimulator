@@ -89,7 +89,10 @@ pub fn create(
     let spec = call.spec;
     let (token, tags_member, tags_shape) = bindings(q);
     let mut document = Fields::new();
-    let input = members::flatten(spec, q.input);
+    let mut input = members::flatten(spec, q.input);
+    if call.service.definition().model == "kafka" && call.name == "CreateCluster" {
+        crate::table::msk::project(&mut input)?;
+    }
     for (key, value) in &input {
         let put_lookup = spec["Kind"] == "put" && spec["Lookup"] == key.as_str();
         if key == tags_member
@@ -154,7 +157,9 @@ pub fn create(
     defaults(q, res, &mut row, parent.as_ref(), ecs_revision)?;
     touch_set(q, &mut row, parent.as_ref())?;
     rotate(q, res, &mut row)?;
-    if !res["InitDocument"].is_null() {
+    if row.service == "kafka" && crate::table::msk::resource_hook(res, "InitDocument") {
+        crate::table::msk::initialize(&mut row.document);
+    } else if !res["InitDocument"].is_null() {
         return Err(unavailable(q));
     }
     Ok((row, parent))

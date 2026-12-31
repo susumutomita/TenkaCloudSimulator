@@ -64,6 +64,16 @@ impl Policy for Iam {
             .as_str()
             .to_owned())
     }
+    fn snapshot_actions(
+        &mut self,
+        principal: &str,
+        checks: &[(&str, &str)],
+    ) -> Result<Vec<String>, Failure> {
+        checks
+            .iter()
+            .map(|(action, resource)| self.decide(principal, action, resource))
+            .collect()
+    }
     fn snapshot(
         &mut self,
         principal: &str,

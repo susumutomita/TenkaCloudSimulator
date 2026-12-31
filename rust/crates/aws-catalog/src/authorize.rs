@@ -27,6 +27,15 @@ pub trait Policy {
     ) -> Result<String, Failure> {
         self.decide(principal, action, resource)
     }
+    /// Evaluate different action/resource pairs on a single policy revision.
+    /// Independent calls to decide cannot provide this guarantee.
+    fn snapshot_actions(
+        &mut self,
+        _principal: &str,
+        _checks: &[(&str, &str)],
+    ) -> Result<Vec<String>, Failure> {
+        Err(internal())
+    }
     /// All resources must be evaluated against the same policy snapshot.
     /// An implementation without that guarantee cannot perform this check.
     fn snapshot(

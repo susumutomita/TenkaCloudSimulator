@@ -12,6 +12,17 @@ impl Policy for Decisions {
         self.calls.push(format!("{action} {resource}"));
         Ok(self.outcomes.pop_front().unwrap_or("allowed").to_owned())
     }
+    fn snapshot_actions(
+        &mut self,
+        principal: &str,
+        checks: &[(&str, &str)],
+    ) -> Result<Vec<String>, Failure> {
+        self.calls.push("snapshot".into());
+        checks
+            .iter()
+            .map(|(action, resource)| self.decide(principal, action, resource))
+            .collect()
+    }
     fn snapshot(
         &mut self,
         principal: &str,
@@ -221,5 +232,35 @@ fn incident_record_tag_check_follows_automation_roles() {
             |q| q.pass_roles().unwrap()
         )
         .is_empty()
+    );
+}
+
+#[test]
+fn msk_creation_checks_cluster_configuration_and_tags_in_one_snapshot() {
+    let mut cluster = row("cluster");
+    cluster.tags.insert("team".into(), "local".into());
+    cluster.document = crate::raw::json_object(
+        br#"{"CurrentBrokerSoftwareInfo":{"ConfigurationArn":"configuration"}}"#,
+    )
+    .unwrap();
+    let calls = check(
+        "kafka",
+        "CreateCluster",
+        b"{}",
+        &["allowed", "allowed", "implicitDeny"],
+        |auth| {
+            let error = auth.msk_create(&cluster).unwrap_err();
+            assert_eq!(error.fault.kind, "denied");
+            assert_eq!(auth.decision.as_deref(), Some("implicitDeny"));
+        },
+    );
+    assert_eq!(
+        calls,
+        [
+            "snapshot",
+            "kafka:CreateCluster cluster",
+            "kafka:CreateCluster configuration",
+            "kafka:TagResource cluster"
+        ]
     );
 }

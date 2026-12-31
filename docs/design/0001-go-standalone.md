@@ -16,6 +16,8 @@ AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネ
 
 Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
 
+AWS を有効にした Rust CLI は Amazon MSK の公開 56 操作のうち 12 操作に対応します。プロビジョンドクラスターとカスタム設定の作成・取得・一覧・削除、設定リビジョン 1 の取得、クラスターのタグの追加・削除・一覧です。同じアカウントとリージョンで Kafka バージョンが適合する設定を作成時に関連付けられます。参照中の設定は削除できません。クラスターは `CREATING` のままで、ブローカー起動、ネットワークインターフェイス作成、メッセージ送受信は行いません。Serverless、V2、更新操作は未対応です。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
