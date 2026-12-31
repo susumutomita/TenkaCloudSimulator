@@ -26,6 +26,10 @@ Rust CLI の Timestream Write はデータベースとテーブルの作成・�
 
 Rust CLI の Athena はワークグループとデータカタログの作成・取得・一覧・更新・削除、TagResource、UntagResource、ListTagsForResource の計13操作を扱う。ワークグループの更新は状態と説明に限る。過去45日以内の実行履歴が残るワークグループの削除には RecursiveDeleteOption が必要。カタログのパラメータと出力先はローカル設定として保存する。フェデレーテッドカタログ、外部リソースの作成、クエリ実行・結果取得・実行履歴一覧、外部ストレージへの接続は未対応。署名付き SDK は未検証。
 
+Rust CLI の EventBridge Schemas はカスタムレジストリ、スキーマ、版、タグの管理16操作を扱う。JSON オブジェクトをローカル保存し、OpenApi3 では openapi が 3.x であることを確認する。内容または型が変わったときだけ新版を作る。現行版を削除すると残った最新の版に戻り、削除済み番号は再利用しない。SearchSchemas は名称・説明・現行の内容にすべての検索語を含むものを返す。上限はリージョンごとにレジストリ10件、レジストリごとにスキーマ100件、スキーマごとに100版、保存文書ごとにメタデータ込み64 KiB。AWS 提供レジストリ、イベント検証、検出、コードバインディング、エクスポート、リソースポリシーは未対応。署名付き SDK は未検証。
+
+Rust CLI の Oracle Database@AWS（ODB）はローカルの設定管理21操作を扱う。ODB ネットワークと Exadata 基盤の作成・取得・一覧・更新・削除、VM クラスタと Autonomous VM クラスタの作成・取得・一覧・削除、タグ管理3操作が対象。クラスタは同一リージョンのネットワークと基盤を参照し、比較可能なゾーン名・ID の一致を確認する。上限はリージョン・種別ごとに10件。OCI 基盤、データベース、リスナー、ネットワーク接続は作成せず、状態は FAILED と表示する。クラスタ更新、マネージドサービスへのアクセス、ピアリング、オンボーディングは未対応。署名付き SDK は未検証。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。

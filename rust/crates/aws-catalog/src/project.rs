@@ -120,7 +120,15 @@ impl Projection<'_, '_> {
             row
         };
         let mut doc = row.document.clone();
-        if !res["ProjectResponse"].is_null() {
+        if crate::table::schemas::projection(call.service, res) {
+            let count = match doc.get("SchemaVersions") {
+                Some(Raw::Array(v)) => v.len(),
+                _ => 0,
+            };
+            doc.insert("VersionCount".into(), Raw::Number(count.to_string()));
+        } else if crate::table::odb::project(call.service, res) {
+            crate::table::odb::status(&mut doc);
+        } else if !res["ProjectResponse"].is_null() {
             self.hooks.project_response(call, res, &mut doc)?;
         }
         self.views(res, row, shape, &mut doc)?;

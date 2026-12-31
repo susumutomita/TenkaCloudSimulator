@@ -163,6 +163,7 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     }
     let model = &call.service.definition().model;
     if !call.spec["Check"].is_null()
+        && !crate::table::schemas::handles(call.service, call.spec)
         && !crate::mediapackage_vod::tag_check(model, call.spec)
         && !(model == "deadline" && crate::deadline::check(call.spec).is_some())
     {

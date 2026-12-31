@@ -202,10 +202,18 @@ pub fn run(
             crate::table::rtb::at(row, q.env.now);
         }
     }
-    if !res["Supplied"].is_null() || !spec["Keep"].is_null() {
+    let schema_filter =
+        crate::table::schemas::handles(call.service, spec) && !spec["Keep"].is_null();
+    if !res["Supplied"].is_null() || (!spec["Keep"].is_null() && !schema_filter) {
         return Err(unsupported(call));
     }
-    let filtered: Vec<&Row> = rows.iter().filter(|r| keep(call, q.input, r)).collect();
+    let filtered: Vec<&Row> = rows
+        .iter()
+        .filter(|r| {
+            keep(call, q.input, r)
+                && (!schema_filter || crate::table::schemas::keep(call.name, q.input, r))
+        })
+        .collect();
     let template = if spec["FailureItem"].is_object() {
         Some(
             crate::raw::json_object(spec["FailureItem"].to_string().as_bytes())

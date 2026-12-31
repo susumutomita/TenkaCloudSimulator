@@ -44,7 +44,9 @@ mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
+pub(crate) mod odb;
 pub(crate) mod rtb;
+pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -86,6 +88,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
     let kind = text(spec, "Kind");
     if let Some(h) = service.hooks {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
+    }
+    if schemas::handles(service, spec) {
+        return match text(spec, "Name") {
+            "CreateRegistry" | "CreateSchema" => Some(schemas::names),
+            "ListRegistries" => Some(schemas::scope),
+            "TagResource" | "UntagResource" | "ListTagsForResource" => Some(schemas::taggable),
+            _ => None,
+        };
     }
     match (service.definition().model.as_str(), kind, check, record) {
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
@@ -180,6 +190,22 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(athena::catalog)
         }
+        ("odb", "create", "odb.CreateOdbNetwork.check", "")
+            if spec["Name"] == "CreateOdbNetwork" && spec["Resource"] == "odbNetwork" =>
+        {
+            Some(odb::network)
+        }
+        ("odb", "update", "odb.UpdateOdbNetwork.check", "")
+            if spec["Name"] == "UpdateOdbNetwork" && spec["Resource"] == "odbNetwork" =>
+        {
+            Some(odb::display_name)
+        }
+        ("odb", "create", "odb.CreateCloudExadataInfrastructure.check", "")
+            if spec["Name"] == "CreateCloudExadataInfrastructure"
+                && spec["Resource"] == "cloudExadataInfrastructure" =>
+        {
+            Some(odb::infrastructure)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -218,6 +244,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
+    let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     if !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
@@ -226,10 +253,12 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
-    if kind == OperationKind::Handler && !rtb_operation {
+    let odb_hook = odb::handles(service, spec);
+    if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
         return crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
-            || timestream::writer(&d.model, spec);
+            || timestream::writer(&d.model, spec)
+            || (odb_hook && !spec["Handle"].is_null());
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -241,6 +270,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && !crate::mediapackagev2::handles(service, name, spec)
         && !crate::ivs_realtime::handles(service, name, spec)
         && !crate::mediapackage_vod::group_delete(&d.model, spec)
+        && !schema_hook
+        && !odb_hook
         && !rtb_operation
         && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
@@ -359,6 +390,8 @@ fn ready(service: &Service, res: &Value) -> bool {
                 !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
                     || (key == "At" && rtb::link_clock(&service.definition().model, res))
+                    || (key == "ProjectResponse"
+                        && (schemas::projection(service, res) || odb::project(service, res)))
             })
         })
 }
@@ -452,17 +485,21 @@ impl Executor for Tables<'_> {
             owner: None,
             ancestor: None,
         };
-        let result = run(&mut q, &input);
-        *decision = auth.decision;
-        Some(result.map_err(|err| {
-            let mut error = failure(err);
+        let result = run(&mut q, &input).map_err(|e| {
+            let mut err = failure(e);
             if call.service.definition().model == "vpc-lattice"
                 && call.name == "CreateServiceNetwork"
             {
-                lattice::create_details(&fields, &mut error);
+                lattice::create_details(&fields, &mut err);
             }
-            error
-        }))
+            if call.service.definition().model == "odb" {
+                odb::details(&q, err)
+            } else {
+                err
+            }
+        });
+        *decision = auth.decision;
+        Some(result)
     }
     fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
         (self.audit)(call, reply);
@@ -481,6 +518,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if timestream::writer(&call.service.definition().model, call.spec) {
         return timestream::write(q);
     }
+    if odb::handles(call.service, call.spec) && !call.spec["Handle"].is_null() {
+        return odb::run(q, input);
+    }
     let mut out = Projection {
         call,
         hooks: &mut (),
@@ -498,9 +538,18 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         .ok_or(store::Error::Invalid("unbound resource"))?;
     match kind {
         "read" => {
-            members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
+            let versioned =
+                schemas::handles(call.service, call.spec) && call.name == "DescribeSchema";
+            let mut consumed = BTreeSet::new();
+            if versioned {
+                consumed.insert("SchemaVersion".to_owned());
+            }
+            members::reject_unconsumed(call.service, call.spec, q.input, &consumed)
                 .map_err(Failure::from)?;
-            let (row, _) = q.lookup(res)?;
+            let (mut row, _) = q.lookup(res)?;
+            if versioned {
+                schemas::describe(q, &mut row)?;
+            }
             let mut output = out.output(&row)?;
             if rtb::handles(call.service, call.spec) {
                 rtb::counts(q.db, &row, &mut output)?;

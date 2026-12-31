@@ -184,3 +184,145 @@ fn timestream_settings_through_dispatch() {
         .unwrap();
     assert_eq!(saved, ("8".into(), 2, 43_200_000_000_000));
 }
+
+#[cfg(any(feature = "all-services", feature = "service-schemas"))]
+#[test]
+fn schema_versions_keep_their_numbers_after_removal() {
+    let index = Index::new(vec![crate::load("schemas").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |method: &str, path: &str, body: Value, status: u16| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "schemas")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{method} {path}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if rep.body().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(rep.body()).unwrap()
+        }
+    };
+    let registry = "/v1/registries/name/shop";
+    let path = "/v1/registries/name/shop/schemas/name/order";
+    let content = |title: &str| json!({"Type":"JSONSchemaDraft4","Content":json!({"title":title}).to_string()});
+    send("POST", registry, json!({}), 201);
+    assert_eq!(
+        send("POST", path, content("first"), 201)["SchemaVersion"],
+        "1"
+    );
+    assert_eq!(
+        send("PUT", path, content("second"), 200)["SchemaVersion"],
+        "2"
+    );
+    assert_eq!(
+        send("PUT", path, content("second"), 200)["SchemaVersion"],
+        "2"
+    );
+    send("DELETE", &format!("{path}/version/2"), Value::Null, 204);
+    assert_eq!(
+        send("GET", path, Value::Null, 200)["Content"],
+        content("first")["Content"]
+    );
+    assert_eq!(
+        send("PUT", path, content("third"), 200)["SchemaVersion"],
+        "3"
+    );
+    send("DELETE", path, Value::Null, 204);
+    assert!(
+        store::read::list_kind(&db, "schemas", "schemaVersion")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-odb"))]
+#[test]
+fn odb_records_stay_unprovisioned_and_retries_reuse_the_cluster() {
+    let index = Index::new(vec![crate::load("odb").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |op: &str, body: Value| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("Odb.{op}"))
+            .header("content-type", "application/x-amz-json-1.0")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            200,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    let net = send(
+        "CreateOdbNetwork",
+        json!({"displayName":"local_net","availabilityZoneId":"use1-az4","clientSubnetCidr":"10.1.0.0/24","backupSubnetCidr":"10.1.1.0/24"}),
+    );
+    let infra = send(
+        "CreateCloudExadataInfrastructure",
+        json!({"displayName":"local_exa","shape":"Exadata.X9M","availabilityZoneId":"use1-az4","computeCount":2,"storageCount":3}),
+    );
+    let input = json!({"cloudExadataInfrastructureId":infra["cloudExadataInfrastructureId"],"odbNetworkId":net["odbNetworkId"],"displayName":"local_avm","autonomousDataStorageSizeInTBs":5,"cpuCoreCountPerNode":4,"memoryPerOracleComputeUnitInGBs":2,"totalContainerDatabases":2,"clientToken":"local-replay-01"});
+    let created = send("CreateCloudAutonomousVmCluster", input.clone());
+    assert_eq!(created["status"], "FAILED");
+    assert_eq!(created, send("CreateCloudAutonomousVmCluster", input));
+    let listed = send(
+        "ListCloudAutonomousVmClusters",
+        json!({"cloudExadataInfrastructureId":infra["cloudExadataInfrastructureId"]}),
+    );
+    let rows = listed["cloudAutonomousVmClusters"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["cloudAutonomousVmClusterId"],
+        created["cloudAutonomousVmClusterId"]
+    );
+    assert_eq!(rows[0]["odbNetworkId"], net["odbNetworkId"]);
+}

@@ -22245,6 +22245,19 @@ for _scope in ("CatalogResourceLifecycle", "TimestreamRecordLifecycle"):
 for _scope in ('CatalogResourceLifecycle', 'AthenaQueryExecutions'):
     if _scope in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_scope].add('rust/crates/aws-catalog/src/table/athena.rs')
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/aws-catalog/src/table/schemas.rs',
+        'rust/crates/aws-catalog/src/table/schemas/versions.rs',
+    })
+
+for _scope in ('CatalogResourceLifecycle', 'OdbClusterLifecycle'):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/table/odb.rs',
+            'rust/crates/aws-catalog/src/table/odb/clusters.rs',
+            'rust/crates/aws-catalog/src/table/odb/validation.rs',
+        })
 
 # Authenticated catalog gateway and audit history
 for _scope in (

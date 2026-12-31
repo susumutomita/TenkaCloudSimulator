@@ -94,6 +94,8 @@ pub(super) fn create(
     refs(&tx, q.env.account, q.call, res, &row)?;
     if rtb::handles(q.call.service, q.call.spec) && q.call.name == "CreateLink" {
         rtb::request(&tx, q, res, &row)?;
+    } else if q.call.name == "CreateSchema" && schemas::handles(q.call.service, q.call.spec) {
+        schemas::record(&tx, q, &mut row)?;
     } else if let Some(record) = q
         .call
         .spec
@@ -162,6 +164,9 @@ pub(super) fn update(
         }
         if answering {
             rtb::answer(&tx, &row)?;
+        }
+        if q.call.name == "UpdateSchema" && schemas::handles(q.call.service, q.call.spec) {
+            schemas::record(&tx, q, &mut row)?;
         }
         write::update_row(&tx, &row)?;
     }
