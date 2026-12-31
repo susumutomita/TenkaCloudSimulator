@@ -16486,6 +16486,9 @@ REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
     'NeverCancelConsumers',
 }
 REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'rust/crates/aws-catalog/src/deadline.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
     'internal/aws/catalog/deadline_jobs.go',
     'internal/aws/catalog/deadline_jobs_test.go',
     'internal/aws/catalog/deadline_template.go',
@@ -19281,6 +19284,11 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
 
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/kinesisvideo.rs')
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/aws-catalog/src/deadline.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
+    })
 
 # Native Python invocation and bounded capability exchange.
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:

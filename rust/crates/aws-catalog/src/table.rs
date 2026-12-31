@@ -150,6 +150,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("deadline", _, _, "") => crate::deadline::check(spec),
         _ => None,
     }
 }
@@ -175,13 +176,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if kind == OperationKind::Handler
-        || !d.questions.is_empty()
+    if !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
         || d.attributes.contains_key("Preflight")
         || d.attributes.contains_key("Ports")
     {
         return false;
+    }
+    if kind == OperationKind::Handler {
+        return crate::deadline::jobs::handles(&d.model, name, spec);
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -196,6 +199,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 fields.iter().any(|(key, v)| {
                     !matches!(key.as_str(), "Check" | "Record")
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
+                        && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
                         && service.is_callback(v)
                 })
             }))
@@ -336,7 +340,7 @@ impl Executor for Tables<'_> {
         if !supported(call.service, call.name) {
             return None;
         }
-        let fields = match input
+        let mut fields = match input
             .iter()
             .map(|(k, v)| Ok((k.clone(), v.stored()?)))
             .collect::<std::result::Result<Fields, Fault>>()
@@ -346,6 +350,9 @@ impl Executor for Tables<'_> {
         };
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
+        }
+        if call.service.definition().model == "deadline" {
+            crate::deadline::defaults(call.name, &mut fields);
         }
         if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
@@ -403,6 +410,9 @@ impl Executor for Tables<'_> {
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
+    if crate::deadline::jobs::handles(&call.service.definition().model, call.name, call.spec) {
+        return crate::deadline::jobs::run(q, input);
+    }
     let mut out = Projection {
         call,
         hooks: &mut (),

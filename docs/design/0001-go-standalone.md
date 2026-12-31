@@ -45,6 +45,10 @@ Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応す
 
 AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
 
+Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLite に保存する。ファーム、キュー、フリート、ストレージプロファイル、上限、予算の作成・取得・一覧・更新・削除と、ファーム、キュー、フリートの TagResource、UntagResource、ListTagsForResource の計33操作を扱う。キューとフリートでロールを指定する場合は既存の iam:PassRole 判定を使う。フリートの更新時は保存済みの値と合わせてワーカー数の範囲を検査する。予算や上限による実行制御は行わない。
+
+このほか CreateJob、GetJob、ListJobs、UpdateJob とステップ・タスクの取得、一覧、更新の計10操作は、独立した1ステップ・1タスクのメタデータに限る。最大64 KiB の JSON 形式の jobtemplate-2023-09 を受け付ける。必須の onRun コマンドは存在を検査し、保存も実行もしない。ジョブ単位で既存の認可判定を使い、優先度と READY・SUSPENDED の状態を SQLite に保存する。保持期間は120日で、キュー削除時には連動して削除する。ジョブ一覧は最大100件の1ページのみ。YAML、パラメーター、依存関係、添付、既存ジョブの複製、アーカイブ、ワーカー確保、レンダリングには対応しない。
+
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
 AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（ELBv2）は、Query/XML の 8 操作に対応します。`X-Simulator-Service: elasticloadbalancing` を指定し、`Version=2015-12-01` と `Action` をフォーム形式で `POST /` に送ります。

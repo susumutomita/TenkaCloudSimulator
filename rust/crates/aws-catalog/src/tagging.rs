@@ -161,7 +161,10 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     if !call.spec["Handle"].is_null() {
         return Err(unavailable(q));
     }
-    if !call.spec["Check"].is_null() {
+    if !call.spec["Check"].is_null()
+        && !(call.service.definition().model == "deadline"
+            && crate::deadline::check(call.spec).is_some())
+    {
         if call.name != "TagResource" {
             return Err(unavailable(q));
         }

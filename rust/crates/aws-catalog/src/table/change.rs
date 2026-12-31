@@ -47,6 +47,12 @@ pub(super) fn create(
                 &row.arn,
             )?;
         }
+        if row.service == "deadline"
+            && matches!(row.kind.as_str(), "queue" | "fleet")
+            && let Some(crate::raw::Raw::String(role)) = row.document.get("roleArn")
+        {
+            q.auth.action("iam:PassRole", role)?;
+        }
         refs(q.db, q.call, res, &row)?;
 
         let tx = crate::mutation::begin(q.call.request, q.db)?;
@@ -107,6 +113,12 @@ pub(super) fn update(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (row, parent) = q.lookup(res)?;
+    if row.service == "deadline"
+        && matches!(row.kind.as_str(), "queue" | "fleet")
+        && let Some(crate::raw::Raw::String(role)) = q.input.get("roleArn")
+    {
+        q.auth.action("iam:PassRole", role)?;
+    }
     let replay = q.call.spec["Replay"] == true;
     let now = q.env.now.unix_timestamp();
     if replay
@@ -161,7 +173,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
             ) | ("route53-recovery-control-config", "cluster")
                 | ("cloud9", "environment")
                 | ("macie2", "classificationJob")
-                | ("deadline", "queue" | "fleet")
                 | ("wellarchitected", "workload")
                 | ("workspaces-web", "networkSettings")
         ),
@@ -186,8 +197,7 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     )
             ) || matches!(
                 (model, kind),
-                ("deadline", "queue" | "fleet")
-                    | ("workspaces-web", "networkSettings" | "userSettings")
+                ("workspaces-web", "networkSettings" | "userSettings")
                     | (
                         "chatbot",
                         "chimeWebhookConfiguration"
