@@ -1,5 +1,7 @@
 //! Local Connect practice. The ingress supplies authenticated actor fields
 //! and validates the JSON media type using the shared HTTP parser.
+#[path = "connect_practice/stock.rs"]
+pub mod stock;
 use http::Request;
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -21,6 +23,8 @@ pub enum Error {
     Invalid,
     Missing,
     Conflict,
+    Fixture,
+    Cancelled,
     Internal,
 }
 impl From<rusqlite::Error> for Error {
