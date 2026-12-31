@@ -27,6 +27,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod appmesh;
 mod change;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
@@ -57,6 +58,7 @@ impl Service {
     }
 }
 
+pub(crate) type ResolveCheck = fn(&str, &Value) -> Option<Validator>;
 type Validator = fn(&Fields) -> std::result::Result<(), Failure>;
 
 // Admission and dispatch must resolve the same modeled callback. A validator
@@ -69,6 +71,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)

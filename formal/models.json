@@ -8917,6 +8917,7 @@
         "rust/crates/aws-catalog/src/remove/tests.rs",
         "rust/crates/aws-catalog/src/checks/stepfunctions.rs",
         "rust/crates/aws-catalog/src/table.rs",
+        "rust/crates/aws-catalog/src/table/appmesh.rs",
         "rust/crates/aws-catalog/src/table/change.rs",
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",

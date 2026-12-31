@@ -31,6 +31,7 @@ pub struct Service {
     model: Model,
     operations: BTreeMap<String, (usize, OperationKind)>,
     pub(crate) hooks: Option<&'static crate::table::Hooks>,
+    pub(crate) input_check: Option<crate::table::ResolveCheck>,
     callbacks: &'static [&'static str],
 }
 
@@ -166,6 +167,7 @@ impl Service {
             operations,
             callbacks: source.hooks,
             hooks: None,
+            input_check: None,
         };
         service.check_sites()?;
         Ok(service)
