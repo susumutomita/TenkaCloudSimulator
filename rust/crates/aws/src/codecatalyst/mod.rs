@@ -1,12 +1,10 @@
 //! Local CodeCatalyst spaces, projects and workflow metadata.
-#[path = "codecatalyst_projects/fixture.rs"]
 pub mod fixture;
-#[path = "codecatalyst_projects/http_api.rs"]
 pub mod http_api;
+pub use rules::{Actor, Operation};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use tenka_sim_rules::policy::ADMINISTRATOR;
-
+use tenka_sim_rules::aws::codecatalyst as rules;
 #[derive(Debug, PartialEq)]
 pub enum Error {
     Denied,
@@ -20,110 +18,27 @@ pub enum Error {
     Cancelled,
     Internal,
 }
+pub type Result<T> = core::result::Result<T, Error>;
+
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         Self::Internal
     }
 }
-type Result<T> = std::result::Result<T, Error>;
-
-/// Populated by the authenticated local gateway, never deserialized.
-pub struct Actor<'a> {
-    pub operator: bool,
-    pub authenticated: &'a str,
-    pub selected: &'a str,
-    pub temporary: bool,
-}
-pub enum Operation<'a> {
-    ListSpaces(Option<&'a str>),
-    GetSpace,
-    UpdateSpace(&'a str),
-    DeleteSpace,
-    ListWorkflows {
-        project: &'a str,
-        limit: Option<usize>,
-        token: Option<&'a str>,
-    },
-    GetWorkflow {
-        project: &'a str,
-        id: &'a str,
-    },
-    Create {
-        display: &'a str,
-        description: &'a str,
-    },
-    Get(&'a str),
-    Update {
-        project: &'a str,
-        description: &'a str,
-    },
-    Delete(&'a str),
-    List {
-        limit: Option<usize>,
-        token: Option<&'a str>,
-    },
-}
-fn name(s: &str, display: bool) -> bool {
-    (3..=63).contains(&s.len())
-        && s.split(|c| matches!(c, '-' | '_' | '.') || (display && c == ' '))
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
-}
-fn description_ok(s: &str) -> bool {
-    s.is_empty()
-        || (s.len() <= 200
-            && s.as_bytes()[0].is_ascii_alphanumeric()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.,;:/+=?&$% ".contains(&b)))
-}
-impl Operation<'_> {
-    fn validate(&self, space: &str) -> Result<()> {
-        use Error::Validation;
-        if !matches!(self, Self::ListSpaces(_)) && !name(space, false) {
-            return Err(Validation("Provide a valid space name."));
-        }
-        let project = match *self {
-            Self::Get(id)
-            | Self::Delete(id)
-            | Self::Update { project: id, .. }
-            | Self::GetWorkflow { project: id, .. }
-            | Self::ListWorkflows { project: id, .. } => Some(id),
-            _ => None,
-        };
-        if project.is_some_and(|id| !name(id, false)) {
-            return Err(Validation("Provide a valid project name."));
-        }
-        match *self {
-            Self::GetWorkflow { id, .. } if !fixture::uuid(id) => {
-                Err(Validation("Provide a workflow UUID."))
-            }
-            Self::Create { display, .. } if !name(display, true) => Err(Validation(
-                "Provide a project displayName of 3 to 63 characters.",
-            )),
-            Self::Create { description, .. }
-            | Self::Update { description, .. }
-            | Self::UpdateSpace(description)
-                if !description_ok(description) =>
-            {
-                Err(Validation(
-                    "Provide a valid description of at most 200 characters.",
-                ))
-            }
-            Self::List { limit, .. } | Self::ListWorkflows { limit, .. }
-                if !(1..=100).contains(&limit.unwrap_or(25)) =>
-            {
-                Err(Validation("maxResults must be from 1 to 100."))
-            }
-            Self::List {
-                token: Some(""), ..
-            }
-            | Self::ListWorkflows {
-                token: Some(""), ..
-            }
-            | Self::ListSpaces(Some("")) => Err(Validation("Provide a nonempty nextToken.")),
-            _ => Ok(()),
+impl From<rules::Error> for Error {
+    fn from(error: rules::Error) -> Self {
+        match error {
+            rules::Error::Validation(message) => Self::Validation(message),
+            rules::Error::Quota => Self::Quota,
+            rules::Error::Conflict => Self::Conflict,
+            rules::Error::SpaceNotEmpty => Self::SpaceNotEmpty,
         }
     }
 }
+
+use rules::{description_ok, name, project_name};
+#[cfg(test)]
+mod tests;
 fn page(
     mut rows: rusqlite::Rows<'_>,
     limit: usize,
@@ -152,9 +67,6 @@ fn page(
     }
     Ok(json!({"items":items}))
 }
-fn project_name(display: &str) -> String {
-    display.to_ascii_lowercase().replace(' ', "-")
-}
 fn create_project(
     tx: &Connection,
     space: &str,
@@ -176,10 +88,7 @@ fn one(n: usize) -> Result<()> {
     if n == 1 { Ok(()) } else { Err(Error::Internal) }
 }
 fn authorize(actor: &Actor<'_>, headers: &http::HeaderMap) -> Result<()> {
-    if !actor.operator
-        || actor.authenticated != ADMINISTRATOR
-        || actor.selected != actor.authenticated
-        || actor.temporary
+    if !rules::operator(actor)
         || headers.contains_key("authorization")
         || headers.contains_key("x-amz-security-token")
         || headers
@@ -268,9 +177,7 @@ pub fn execute(
                 [space],
                 |r| r.get(0),
             )?;
-            if exists {
-                return Err(Error::SpaceNotEmpty);
-            }
+            rules::can_delete_space(exists)?;
             one(tx.execute("DELETE FROM aws_cc_spaces WHERE name=?", [space])?)?;
             json!({"name":space,"displayName":display})
         }
@@ -326,12 +233,7 @@ pub fn execute(
                 "SELECT count(*),count(CASE WHEN name=? THEN 1 END) FROM aws_cc_projects WHERE space=?",
                 [&project,space],|r|Ok((r.get(0)?,r.get(1)?))
             )?;
-            if exists {
-                return Err(Error::Conflict);
-            }
-            if count >= 100 {
-                return Err(Error::Quota);
-            }
+            rules::can_create(exists, count)?;
             let project = create_project(&tx, space, display, description, &fresh_cursor()?)?;
             json!({
                 "spaceName":space,"name":project,
@@ -379,4 +281,30 @@ fn commit(tx: rusqlite::Transaction<'_>, cancelled: impl FnOnce() -> bool) -> Re
     }
     tx.commit()?;
     Ok(())
+}
+
+pub fn matches(request: &http::Request<Vec<u8>>) -> bool {
+    let headers = request.headers();
+    let path = request.uri().path();
+    headers
+        .get_all("x-simulator-service")
+        .iter()
+        .any(|v| v == "codecatalyst")
+        || headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|v| {
+                (v.starts_with("Bearer ")
+                    && (path == "/v1/spaces" || path.starts_with("/v1/spaces/")))
+                    || v.split_once("Credential=")
+                        .and_then(|(_, scope)| scope.split('/').nth(3))
+                        == Some("codecatalyst")
+            })
+}
+
+pub fn capabilities() -> Value {
+    json!({"operations":["ListSpaces","GetSpace","UpdateSpace","DeleteSpace",
+        "ListProjects","CreateProject","GetProject","UpdateProject","DeleteProject",
+        "ListWorkflows","GetWorkflow"], "protocol":"REST-JSON","scope":"team",
+        "console":false,"workflowExecution":false,"authorization":"local operator"})
 }

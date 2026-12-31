@@ -1,12 +1,11 @@
-#[path = "../src/codecatalyst_projects.rs"]
-mod projects;
+use crate::codecatalyst as projects;
 use projects::{Actor, Error, Operation::*, execute};
 use rusqlite::Connection;
 use serde_json::json;
 #[test]
 fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     let mut db = Connection::open_in_memory()?;
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
     db.execute_batch("INSERT INTO aws_cc_spaces VALUES('one','us-east-1','One','','a'),('two','us-east-1','Two','','b');")?;
     let admin = Actor {
         operator: true,
@@ -232,7 +231,7 @@ fn rest_lifecycle_is_atomic_and_deletions_survive_import() -> rusqlite::Result<(
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path())?;
     let tx = db.transaction()?;
-    tx.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    tx.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
     tx.commit()?;
     assert_eq!(
         seed(&mut db, &SEED.replace("lint.yaml", "../lint.yaml")),
@@ -397,8 +396,10 @@ fn failed_requests_do_not_access_storage() {
 fn cancelled_changes_do_not_replace_project_or_remove_workflows() -> rusqlite::Result<()> {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path())?;
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
     db.execute_batch("PRAGMA foreign_keys=ON")?;
+    let tx = db.transaction()?;
+    tx.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
+    tx.commit()?;
     seed(&mut db, SEED).unwrap();
     let project = format!("{PROJECTS}/sample");
     let original = call(&mut db, "GET", &project, "", 200);

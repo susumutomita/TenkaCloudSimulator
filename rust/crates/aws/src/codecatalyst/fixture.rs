@@ -61,41 +61,6 @@ pub(super) fn workflow(raw: &str) -> Result<Value> {
     }
     serde_json::to_value(record).map_err(|_| Error::Internal)
 }
-pub(super) fn uuid(text: &str) -> bool {
-    text.len() == 36
-        && text.bytes().enumerate().all(|(i, c)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                c == b'-'
-            } else {
-                c.is_ascii_hexdigit()
-            }
-        })
-}
-fn text(s: &str, max: usize) -> bool {
-    !s.is_empty() && s.len() <= max && s.trim() == s && !s.chars().any(char::is_control)
-}
-impl Source {
-    fn valid(&self) -> bool {
-        let repo = &self.source_repository_name;
-        let path = &self.definition.path;
-        uuid(&self.id)
-            && text(&self.name, 100)
-            && text(&self.source_branch_name, 100)
-            && (1..=100).contains(&repo.len())
-            && repo
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-            && !matches!(repo.as_str(), "." | "..")
-            && !repo.ends_with(".git")
-            && text(path, 256)
-            && path.starts_with(".codecatalyst/workflows/")
-            && !path.contains('\\')
-            && path.split('/').all(|s| !matches!(s, "" | "." | ".."))
-            && (path.ends_with(".yml") || path.ends_with(".yaml"))
-            && matches!(self.run_mode.as_str(), "QUEUED" | "PARALLEL" | "SUPERSEDED")
-            && matches!(self.status.as_str(), "ACTIVE" | "INVALID")
-    }
-}
 // Serde structs also accept positional arrays. The Go fixture requires objects,
 // and rejects explicit null even when missing fields would receive defaults.
 fn object_tree(v: &Value) -> bool {
@@ -185,7 +150,16 @@ pub fn import(
             }
             let project = create_project(&tx, &s.name, &p.display_name, &p.description, &fresh()?)?;
             for mut source in workflows {
-                if !source.valid() {
+                let metadata = super::rules::Workflow {
+                    id: &source.id,
+                    name: &source.name,
+                    repo: &source.source_repository_name,
+                    branch: &source.source_branch_name,
+                    path: &source.definition.path,
+                    mode: &source.run_mode,
+                    status: &source.status,
+                };
+                if !metadata.valid() {
                     return Err(Error::Invalid);
                 }
                 source.id.make_ascii_lowercase();

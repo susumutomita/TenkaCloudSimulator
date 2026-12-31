@@ -33,10 +33,7 @@ fn body(r: &Request<Vec<u8>>, allowed: &[&str]) -> Result<Fields> {
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .ok_or(Error::Validation("Use one application/json object."))?;
-    let (media, parameters) = ct.split_once(';').unwrap_or((ct, ""));
-    if !media.trim().eq_ignore_ascii_case("application/json")
-        || !tenka_sim_rules::logs::media_type(&format!("application/x-amz-json-1.1;{parameters}"))
-    {
+    if !tenka_sim_rules::logs::matches_media_type(ct, "application/json") {
         return Err(Error::Validation("Use one application/json object."));
     }
     let values: serde_json::Map<String, Value> = serde_json::from_slice(r.body())
