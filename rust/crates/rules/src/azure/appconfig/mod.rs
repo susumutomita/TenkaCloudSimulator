@@ -1,5 +1,5 @@
 //! Single-record rules for Azure App Configuration.
-use std::collections::BTreeMap;
+use alloc::{collections::BTreeMap, string::String};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fields {

@@ -226,7 +226,7 @@ mod tests {
                           INSERT INTO azure_arm_resources VALUES('sample');",
         )
         .unwrap();
-        for statement in include_str!("../../../generated/schema/default.sql").split(';') {
+        for statement in include_str!("../../../../generated/schema/default.sql").split(';') {
             if statement
                 .trim_start()
                 .starts_with("CREATE TABLE azure_appconfig_")
