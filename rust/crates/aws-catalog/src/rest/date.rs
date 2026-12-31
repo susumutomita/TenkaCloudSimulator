@@ -20,7 +20,10 @@ fn weekday(s: &str, full: bool) -> bool {
     .iter()
     .any(|name| s.eq_ignore_ascii_case(if full { name } else { &name[..3] }))
 }
-fn zone(s: &str) -> bool {
+pub(crate) fn zone(s: &str) -> bool {
+    if s.len() < 3 {
+        return false;
+    }
     if matches!(s, "ChST" | "MeST" | "WITA" | "GMT") {
         return true;
     }
@@ -34,7 +37,7 @@ fn zone(s: &str) -> bool {
         && (s.len() == 3 || (matches!(s.len(), 4 | 5) && s.ends_with('T')))
         || s == "UTC"
 }
-pub(super) fn timestamp(text: &str) -> Option<String> {
+pub(crate) fn timestamp(text: &str) -> Option<String> {
     if !text.is_ascii() || text.trim() != text {
         return None;
     }
@@ -103,11 +106,16 @@ pub(super) fn timestamp(text: &str) -> Option<String> {
         (sec, "")
     };
     let time = date
-        .with_hms(number(h, 2)?, number(m, 2)?, number(s, 2)?)
+        .with_hms(
+            number(h, h.len().clamp(1, 2))?,
+            number(m, 2)?,
+            number(s, 2)?,
+        )
         .ok()?;
     let dot = if tail.is_empty() { "" } else { "." };
     Some(format!(
-        "{:04}-{month:02}-{day:02}T{h}:{m}:{s}{dot}{tail}Z",
-        time.year()
+        "{:04}-{month:02}-{day:02}T{:02}:{m}:{s}{dot}{tail}Z",
+        time.year(),
+        time.hour()
     ))
 }

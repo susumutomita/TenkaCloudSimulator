@@ -1,6 +1,6 @@
 //! Botocore REST templates. Match the escaped segments before decoding labels,
 //! and keep repeated values ordered for list-shaped HTTP bindings.
-mod date;
+pub(crate) mod date;
 mod input;
 pub use input::{input, scalar};
 #[cfg(test)]

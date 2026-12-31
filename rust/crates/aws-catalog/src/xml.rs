@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::fmt::Write;
 
 mod scalar;
+pub(crate) use scalar::float;
 #[cfg(test)]
 mod tests;
 
