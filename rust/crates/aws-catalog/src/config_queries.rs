@@ -16,16 +16,36 @@ fn field<'a>(input: &'a Value, k: &str) -> Result<&'a str> {
         .filter(|s| !s.is_empty())
         .ok_or(Fault::Invalid)
 }
-struct Page {
-    limit: usize,
-    after: i64,
+pub(super) struct Page {
+    pub(super) limit: usize,
+    pub(super) after: i64,
     prefix: String,
+    token: &'static str,
 }
 impl Page {
     fn new(input: &Value, op: &str, ctx: &Context<'_>, scope: String) -> Result<Self> {
+        Self::parse(
+            input,
+            op,
+            ctx,
+            scope,
+            if op == HISTORY { 10 } else { 100 },
+            "nextToken",
+            "limit",
+        )
+    }
+    pub(super) fn parse(
+        input: &Value,
+        op: &str,
+        ctx: &Context<'_>,
+        scope: String,
+        default: usize,
+        token: &'static str,
+        size: &str,
+    ) -> Result<Self> {
         let prefix =
             hex(&Sha256::digest(format!("{op}\0{}\0{scope}", ctx.region)))[..16].to_owned();
-        let after = match input.get("nextToken") {
+        let after = match input.get(token) {
             None => 0,
             Some(v) => {
                 let suffix = v
@@ -40,26 +60,26 @@ impl Page {
                 id
             }
         };
-        let limit = match input.get("limit") {
+        let limit = match input.get(size) {
             Some(v) => v.as_u64().filter(|n| *n <= 100).ok_or(Fault::Invalid)? as usize,
             None => 0,
         };
         let limit = match limit {
-            0 if op == HISTORY => 10,
-            0 => 100,
+            0 => default,
             n => n,
         };
         Ok(Self {
             limit,
             after,
             prefix,
+            token,
         })
     }
-    fn render(&self, member: &str, mut values: Vec<(i64, Value)>) -> Value {
+    pub(super) fn render(&self, member: &str, mut values: Vec<(i64, Value)>) -> Value {
         let mut out = json!({});
         if values.len() > self.limit {
             values.truncate(self.limit);
-            out["nextToken"] = json!(format!("{}{:016x}", self.prefix, values[self.limit - 1].0));
+            out[self.token] = json!(format!("{}{:016x}", self.prefix, values[self.limit - 1].0));
         }
         out[member] = Value::Array(values.into_iter().map(|(_, v)| v).collect());
         out

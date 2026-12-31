@@ -6,6 +6,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "config_queries.rs"]
 pub mod queries;
+#[path = "config_rules.rs"]
+pub mod rules;
 
 #[derive(Debug, PartialEq)]
 pub enum Fault {
@@ -14,6 +16,9 @@ pub enum Fault {
     InvalidToken,
     InvalidTimeRange,
     NotDiscovered,
+    NoSuchRule,
+    LimitExceeded,
+    Unsupported,
     Storage,
 }
 impl From<rusqlite::Error> for Fault {

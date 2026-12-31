@@ -31,7 +31,7 @@ fn call(db: &mut Connection, now_ms: i64, op: &str, input: Value) -> Result<Valu
         op,
         &input,
         |a, r| a == format!("config:{op}") && r == "*",
-        |_, _| Ok(()),
+        config_recording::rules::evaluate,
     )?;
     tx.commit()?;
     Ok(result)
@@ -298,3 +298,6 @@ fn arn_identity_and_exclusion_of_previously_recorded_type() {
         "ResourceDiscovered"
     );
 }
+
+#[path = "config/compliance.rs"]
+mod compliance;
