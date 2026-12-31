@@ -28,6 +28,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod change;
+#[path = "checks/medialive.rs"]
+mod medialive;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -72,6 +74,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
+        }
+        ("medialive", "create", "medialive.CreateNetwork.check", "")
+            if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
+        {
+            Some(medialive::network)
         }
         _ => None,
     }
