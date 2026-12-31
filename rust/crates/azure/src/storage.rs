@@ -56,6 +56,19 @@ fn decode(s: &str) -> Result<String> {
         .map_err(|_| QUERY)
 }
 
+fn query(raw: &str) -> Result<Query> {
+    if raw.contains(';') {
+        return Err(QUERY);
+    }
+    decode(raw)?;
+    let mut q = Query::new();
+    for (k, v) in form_urlencoded::parse(raw.as_bytes()) {
+        if q.insert(k.into_owned(), v.into_owned()).is_some() {
+            return Err(QUERY);
+        }
+    }
+    Ok(q)
+}
 #[derive(Clone, Copy)]
 pub enum Service {
     Queue,
@@ -99,17 +112,7 @@ impl Service {
             if account != ACCOUNT {
                 return Err(MISSING);
             }
-            let raw = r.uri().query().unwrap_or_default();
-            if raw.contains(';') {
-                return Err(QUERY);
-            }
-            decode(raw)?;
-            let mut q = Query::new();
-            for (k, v) in form_urlencoded::parse(raw.as_bytes()) {
-                if q.insert(k.into_owned(), v.into_owned()).is_some() {
-                    return Err(QUERY);
-                }
-            }
+            let q = query(r.uri().query().unwrap_or_default())?;
             let tx = db.transaction()?;
             let bound: bool = tx.query_row(
                 &format!(
@@ -124,7 +127,15 @@ impl Service {
             }
             let out = match self {
                 Self::Queue => queue::serve(&tx, host, r, &decode(path)?, q)?,
-                Self::Table => table::serve(&tx, host, r, path, q)?,
+                Self::Table if path == "$batch" && r.method() == "POST" => {
+                    let (answer, commit) = table::batch::run(&tx, host, r, q)?;
+                    if !commit {
+                        tx.rollback()?;
+                        return Ok(answer);
+                    }
+                    answer
+                }
+                Self::Table => table::serve(&tx, host, r, path, q, None)?,
             };
             tx.commit()?;
             Ok(out)
@@ -200,6 +211,7 @@ mod tests {
                     "content-type",
                     match service {
                         Service::Queue => "application/xml",
+                        Service::Table if path == "$batch" => "multipart/mixed; boundary=batch",
                         Service::Table => "application/json",
                     },
                 );
@@ -265,5 +277,46 @@ mod tests {
             serde_json::from_slice::<Value>(read.body()).unwrap()["Count"],
             2
         );
+    }
+    #[test]
+    fn changeset_returns_only_the_failed_operation_and_rolls_back() {
+        let mut send = fixture(Service::Table);
+        send("POST", "Tables", r#"{"TableName":"Items"}"#, None, 201);
+        let batch = |rows: &[&str]| {
+            let mut data =
+                String::from("--batch\r\nContent-Type: multipart/mixed; boundary=changes\r\n\r\n");
+            for (i, row) in rows.iter().enumerate() {
+                let entity = json!({"PartitionKey":"p","RowKey":row,"N":i,"Active":true});
+                data.push_str(&format!("--changes\r\nContent-Type: application/http\r\nContent-ID: {i}\r\n\r\nPOST Items HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{entity}\r\n"));
+            }
+            data + "--changes--\r\n\r\n--batch--\r\n"
+        };
+        let ok = send("POST", "$batch", &batch(&["a", "b"]), None, 202);
+        assert_eq!(
+            std::str::from_utf8(ok.body())
+                .unwrap()
+                .matches("201 Created")
+                .count(),
+            2
+        );
+        let failed = send("POST", "$batch", &batch(&["c", "b"]), None, 202);
+        let mime = std::str::from_utf8(failed.body()).unwrap();
+        assert_eq!(mime.matches("HTTP/1.1").count(), 1);
+        assert!(
+            mime.contains("409 Conflict")
+                && mime.contains("Content-Id: 1")
+                && mime.contains("1:EntityAlreadyExists")
+        );
+        send("GET", "Items(PartitionKey='p',RowKey='c')", "", None, 404);
+        let reply = send(
+            "GET",
+            "Items()?$filter=Active%20and%200%20lt%20N&$select=RowKey",
+            "",
+            None,
+            200,
+        );
+        let rows = serde_json::from_slice::<Value>(reply.body()).unwrap();
+        assert_eq!(rows["value"].as_array().unwrap().len(), 1);
+        assert_eq!(rows["value"][0]["RowKey"], "b");
     }
 }

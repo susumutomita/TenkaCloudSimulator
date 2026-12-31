@@ -238,34 +238,21 @@ fn selected(q: &Query) -> Result<Vec<&str>> {
     Ok(names)
 }
 // Unsupported expressions must not silently return an unfiltered page.
-fn filter(q: &Query, allowed: &[&str]) -> Result<Option<(String, String)>> {
-    static EQ: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^([A-Za-z]+) +eq +'((?:[^']|'')*)'$").unwrap());
-    let Some(f) = q.get("$filter").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
-        return Ok(None);
-    };
-    if f.len() > 32768 {
-        return Err(INVALID);
-    }
-    let cap = EQ.captures(f).ok_or(INVALID)?;
-    if !allowed.contains(&&cap[1]) {
-        return Err(INVALID);
-    }
-    Ok(Some((cap[1].to_owned(), cap[2].replace("''", "'"))))
-}
+pub(super) mod batch;
+mod filter;
 fn tables(tx: &Transaction<'_>, fmt: &Format, q: &Query) -> Result<Reply> {
     let limit = top(q)?;
     let fields = selected(q)?;
     if !fields.is_empty() && fields != ["TableName"] {
         return Err(INVALID);
     }
-    let criteria = filter(q, &["TableName"])?;
+    let criteria = filter::parse(q)?;
     let mut stmt = tx.prepare("SELECT name FROM azure_tables WHERE name>=? ORDER BY name")?;
     let mut page = vec![];
     let mut more = None;
     for row in stmt.query_map([token(q, "NextTableName")?], |r| r.get::<_, String>(0))? {
         let name = row?;
-        if criteria.as_ref().is_some_and(|(_, v)| *v != name) {
+        if !criteria.matches(&name, None)? {
             continue;
         }
         if page.len() == limit {
@@ -283,7 +270,7 @@ fn tables(tx: &Transaction<'_>, fmt: &Format, q: &Query) -> Result<Reply> {
 fn entities(tx: &Transaction<'_>, fmt: &Format, q: &Query, id: i64, name: &str) -> Result<Reply> {
     let limit = top(q)?;
     let fields = selected(q)?;
-    let criteria = filter(q, &["PartitionKey", "RowKey"])?;
+    let criteria = filter::parse(q)?;
     let mut stmt = tx.prepare(&format!(
         "{COLUMNS} AND (partition_key,row_key)>=(?,?) ORDER BY partition_key,row_key"
     ))?;
@@ -304,13 +291,7 @@ fn entities(tx: &Transaction<'_>, fmt: &Format, q: &Query, id: i64, name: &str) 
     };
     while let Some(r) = rows.next()? {
         let e = Entity::read(r)?;
-        if criteria.as_ref().is_some_and(|(k, v)| {
-            v != if k == "PartitionKey" {
-                &e.partition
-            } else {
-                &e.row
-            }
-        }) {
+        if !criteria.matches(name, Some(&e))? {
             continue;
         }
         stored = stored
@@ -339,6 +320,7 @@ pub(super) fn serve(
     r: &Input,
     path: &str,
     q: Query,
+    mut changes: Option<&mut batch::Changes>,
 ) -> Result<Reply> {
     if path.is_empty()
         || path == "$batch"
@@ -356,6 +338,9 @@ pub(super) fn serve(
     let collection = matches!(tail, "" | "()");
     let tables_route = name.eq_ignore_ascii_case("tables");
     let method = r.method().as_str();
+    if changes.is_some() && (tables_route || method == "GET") {
+        return Err(INVALID);
+    }
     let condition = header(r, "if-match")?;
     if header(r, "if-none-match")?.is_some()
         || condition.is_some_and(|v| {
@@ -489,6 +474,9 @@ pub(super) fn serve(
         if method == "DELETE" && condition.is_none() {
             return Err(Error(400, "MissingRequiredHeader"));
         }
+        if let Some(set) = changes.take() {
+            set.add(id, pk, rk)?;
+        }
         let old = load(pk, rk)?;
         if method == "GET" {
             return fmt.single(&actual, Some(&old.ok_or(MISSING)?), &selected(&q)?, false);
@@ -516,6 +504,9 @@ pub(super) fn serve(
         Ok(out)
     } else {
         let mut e = Entity::parse(r.body(), None)?;
+        if let Some(set) = changes {
+            set.add(id, &e.partition, &e.row)?;
+        }
         if load(&e.partition, &e.row)?.is_some() {
             return Err(Error(409, "EntityAlreadyExists"));
         }

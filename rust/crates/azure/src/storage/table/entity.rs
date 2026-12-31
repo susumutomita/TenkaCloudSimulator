@@ -10,8 +10,8 @@ use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Property {
-    t: String,
-    v: String,
+    pub(super) t: String,
+    pub(super) v: String,
 }
 pub(super) type Props = BTreeMap<String, Property>;
 pub(super) struct Entity {
@@ -90,7 +90,7 @@ fn trim_time(s: &str) -> String {
     )
 }
 impl Property {
-    fn parse(value: &Value, annotation: &str) -> Result<Self> {
+    pub(super) fn parse(value: &Value, annotation: &str) -> Result<Self> {
         let natural = match value {
             Value::Bool(_) => "Edm.Boolean",
             Value::String(_) => "Edm.String",
@@ -152,6 +152,10 @@ impl Property {
             "Edm.DateTime" => {
                 if v.len() == 10 {
                     v.push_str("T00:00:00Z");
+                } else if matches!(v.as_bytes().get(16), Some(b'Z' | b'+' | b'-'))
+                    && v.is_char_boundary(16)
+                {
+                    v.insert_str(16, ":00");
                 } else if v.len() >= 19 && !v.get(19..).ok_or(INVALID)?.contains(['Z', '+', '-']) {
                     v.push('Z');
                 }
