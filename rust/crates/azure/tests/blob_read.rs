@@ -147,3 +147,12 @@ fn stored_blob_requires_canonical_keys_and_bounded_properties() {
         assert!(!stored_metadata(15, [pair]));
     }
 }
+
+#[test]
+fn a_blob_path_is_not_a_container_name() {
+    assert!(blob::container_name("sdk-exact"));
+    for key in ["a/b", "a--b", "ab", "a.b", "A-b", "a-b-", "雪"] {
+        assert!(!blob::container_name(key));
+        assert!(blob::blob_name(key));
+    }
+}

@@ -169,13 +169,26 @@ pub fn stored_properties(name: &str, tag: &str, content_type: &str, length: i64)
     (0..=8 << 20).contains(&length)
         && hex.len() == 32
         && hex.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
-        && !name.is_empty()
+        && blob_name(name)
+        && content_type.len() <= 256
+        && !content_type.trim().is_empty()
+        && !content_type.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
+pub fn blob_name(name: &str) -> bool {
+    !name.is_empty()
         && name.chars().count() <= 1024
         && name.matches('/').count() < 254
         && !name
             .chars()
             .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
-        && content_type.len() <= 256
-        && !content_type.trim().is_empty()
-        && !content_type.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+pub fn container_name(name: &str) -> bool {
+    (3..=63).contains(&name.len())
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
