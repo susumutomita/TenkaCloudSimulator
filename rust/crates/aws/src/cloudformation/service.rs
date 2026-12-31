@@ -11,11 +11,59 @@ service! {
                 | "aws_wafv2_acls"
         )
     },
-    capabilities: |_, _out| {
-        #[cfg(all(feature = "aws-cloudformation", target_family = "wasm"))]
+    capabilities: |_sim, out| {
+        #[cfg(all(target_family = "wasm", feature = "aws-cloudformation"))]
         {
-            _out["services"]["cloudformation"] =
+            out["services"]["cloudformation"] =
                 serde_json::json!({"resourceTypes":aws::cloudformation::RESOURCE_TYPES});
+        }
+        // Test the features of the router, not the dependency's unified
+        // Python feature. A native build may also select a browser profile.
+        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+        {
+            let mut resources = vec![
+                "AWS::SSM::Parameter",
+                "AWS::IAM::Role",
+                "AWS::IAM::InstanceProfile",
+                "AWS::IAM::ManagedPolicy",
+                "AWS::S3::Bucket",
+            ];
+            #[cfg(feature = "python")]
+            resources.extend([
+                "AWS::Lambda::Function",
+                "AWS::ApiGateway::RestApi",
+                "AWS::ApiGateway::Resource",
+                "AWS::ApiGateway::Method",
+                "AWS::ApiGateway::Deployment",
+                "AWS::ApiGateway::Stage",
+                "AWS::Lambda::Permission",
+                "AWS::Lambda::Url",
+            ]);
+            resources.push("AWS::Logs::LogGroup");
+            out["services"]["cloudformation"] =
+                serde_json::json!({"resourceTypes":resources});
+        }
+        // The signed SDK and console both require an access authority.
+        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+        if _sim.access.is_some() {
+            use tenka_sim_rules::sdk::Service;
+            let signed = [
+                Service::Sts,
+                Service::Iam,
+                Service::CloudFormation,
+                Service::Ssm,
+                #[cfg(feature = "python")]
+                Service::Lambda,
+                Service::S3,
+            ];
+            out["nativeSdk"] = serde_json::json!({
+                "version": 1, "services": signed.map(Service::as_str)
+            });
+            #[cfg(feature = "console")]
+            {
+                out["consoleHandoff"] =
+                    serde_json::json!({"version": 1, "services": ["ssm-parameter"]});
+            }
         }
     },
     before: None,

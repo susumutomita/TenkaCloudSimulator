@@ -1,7 +1,6 @@
 //! Process-local role sessions. Only the response contains the raw secret.
 //! The session keeps a keyed MAC state and a digest of the random token.
 use super::{Authority, Hmac256, Verified};
-use crate::roles;
 use hmac::KeyInit;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -49,17 +48,21 @@ impl Session {
 
     pub fn checked_snapshot(&self, db: &Connection) -> Result<Snapshot, sdk::s3::Error> {
         use sdk::s3::Error;
-        let role = roles::get(db, &self.name).map_err(|e| {
-            if e.code == "NoSuchEntity" {
-                Error::Key
-            } else {
-                Error::State
-            }
-        })?;
-        if role.name != self.name || role.id != self.generation {
+        // Bind the ownership/generation and the current policy to one read,
+        // including callers outside a service transaction.
+        let read = db
+            .is_autocommit()
+            .then(|| db.unchecked_transaction())
+            .transpose()
+            .map_err(|_| Error::State)?;
+        if self.generation.is_empty() || role::generation(db, &self.name)? != self.generation {
             return Err(Error::Key);
         }
-        Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)
+        let snapshot = Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)?;
+        if let Some(tx) = read {
+            tx.commit().map_err(|_| Error::State)?;
+        }
+        Ok(snapshot)
     }
 }
 
@@ -110,7 +113,7 @@ impl Authority {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| DENIED)?;
-        let role = roles::get(&tx, input.role).map_err(|_| DENIED)?;
+        let role = role::resolve(&tx, input.role).map_err(|_| DENIED)?;
         if role.name != input.role {
             return Err(DENIED);
         }
@@ -185,5 +188,224 @@ impl Authority {
             },
         );
         Ok(xml)
+    }
+}
+
+mod role {
+    //! STS also recognizes stacks that store an inline identity policy without
+    //! creating an IAM role row. Neither IAM GetRole nor service roles use this path.
+    use crate::{
+        cloudformation::records::Record,
+        roles::{self, Role},
+        shared::wire::encode,
+    };
+    use rusqlite::{Connection, OptionalExtension};
+    use serde_json::Value;
+    use tenka_sim_rules::sdk::s3::Error;
+
+    fn duration(value: &Value) -> Option<i64> {
+        let seconds = match value {
+            Value::String(s) => {
+                let n = s.parse::<i64>().ok()?;
+                if n.to_string() != *s {
+                    return None;
+                }
+                n
+            }
+            Value::Number(n) => {
+                let n = n.as_f64()?;
+                if n.fract() != 0.0 {
+                    return None;
+                }
+                n as i64
+            }
+            _ => return None,
+        };
+        (3600..=43200).contains(&seconds).then_some(seconds)
+    }
+
+    /// The caller holds the read transaction. A native role, including its
+    /// tombstone, always takes precedence over a stack with the same name.
+    pub(super) fn resolve(db: &Connection, name: &str) -> Result<Role, Error> {
+        let owned: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM aws_iam_roles WHERE name=?)",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(|_| Error::State)?;
+        if owned {
+            return roles::get(db, name).map_err(|e| {
+                if e.code == "NoSuchEntity" {
+                    Error::Key
+                } else {
+                    Error::State
+                }
+            });
+        }
+        let (stack, index, id) = stack_role(db, name)?;
+        let role = &stack.resources[index];
+        let limit = match role.properties.get("MaxSessionDuration") {
+            None => 3600,
+            Some(value) => duration(value).ok_or(Error::State)?,
+        };
+        Ok(Role {
+            name: name.into(),
+            id,
+            trust: encode(&role.properties["AssumeRolePolicyDocument"]),
+            duration: limit,
+            created: stack.created,
+            description: String::new(),
+            boundary: String::new(),
+        })
+    }
+
+    /// Existing sessions follow the current policy of the original generation.
+    /// Session duration and trust apply only when issuing credentials.
+    pub(super) fn generation(db: &Connection, name: &str) -> Result<String, Error> {
+        let native: Option<(String, String, i64)> = db
+            .query_row(
+                "SELECT name,role_id,deleted FROM aws_iam_roles WHERE name=?",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|_| Error::State)?;
+        match native {
+            Some((stored, id, 0)) if name == stored => Ok(id),
+            Some(_) => Err(Error::Key),
+            None => stack_role(db, name).map(|(_, _, id)| id),
+        }
+    }
+
+    fn stack_role(db: &Connection, name: &str) -> Result<(Record, usize, String), Error> {
+        let (raw, id): (String, String) = db
+            .query_row(
+                "SELECT s.document,s.id FROM aws_cfn_stacks s
+ JOIN aws_cfn_ownership o ON o.stack_id=s.id
+ JOIN identity_policies i ON i.name=o.physical_id
+ WHERE o.kind='AWS::IAM::Role' AND o.physical_id=?",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|_| Error::State)?
+            .ok_or(Error::Key)?;
+        let stack: Record = serde_json::from_str(&raw).map_err(|_| Error::State)?;
+        if stack.id != id {
+            return Err(Error::Key);
+        }
+        let index = stack
+            .resources
+            .iter()
+            .position(|r| r.kind == "AWS::IAM::Role" && r.physical_id == name)
+            .ok_or(Error::Key)?;
+        let digest = crate::sdk::digest_text(
+            format!("{id}\0{}", stack.resources[index].logical_id).as_bytes(),
+        );
+        Ok((
+            stack,
+            index,
+            format!("AROA{}", digest[..16].to_ascii_uppercase()),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::time::Duration;
+    use tenka_sim_core::Task;
+
+    struct Fixture;
+    impl Host for Fixture {
+        fn unix_millis(&self) -> i64 {
+            1000
+        }
+        fn random(&self, buf: &mut [u8]) -> Result<(), String> {
+            buf.fill(3);
+            Ok(())
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            panic!()
+        }
+        fn spawn(&self, _: Task) {
+            panic!()
+        }
+        fn log(&self, _: &str) {}
+    }
+
+    const PARAM: &str = "arn:aws:ssm:ap-northeast-1:000000000000:parameter/team/hello";
+    fn stack() -> Connection {
+        let db = crate::schema::test_db().unwrap();
+        let record = json!({"ID":"stack1","Resources":[{"LogicalID":"Viewer","PhysicalID":"TeamViewer","Type":"AWS::IAM::Role","Properties":{
+        "MaxSessionDuration":3600,
+        "AssumeRolePolicyDocument":{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::999999999999:root"},"Action":"sts:AssumeRole","Condition":{"StringEquals":{"sts:ExternalId":"job-id"}}}]}
+        }}]});
+        let policy = json!({"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ssm:GetParameter","Resource":PARAM}]});
+        db.execute(
+            "INSERT INTO aws_cfn_stacks VALUES ('ap-northeast-1','Demo','stack1',?)",
+            [record.to_string()],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO aws_cfn_ownership VALUES ('','AWS::IAM::Role','TeamViewer','stack1')",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO identity_policies VALUES ('TeamViewer',?)",
+            [policy.to_string()],
+        )
+        .unwrap();
+        db
+    }
+
+    #[test]
+    fn stack_role_session_ends_with_its_owner() {
+        let mut db = stack();
+        let authority = Authority::new("fixture");
+        let caller = Verified {
+            service: sdk::Service::Sts,
+            session: None,
+            s3_signed_millis: None,
+        };
+        let mut input = sdk::Fields::from([
+            (
+                "RoleArn".into(),
+                "arn:aws:iam::000000000000:role/TeamViewer".into(),
+            ),
+            ("RoleSessionName".into(), "team-east".into()),
+        ]);
+        input.insert("ExternalId".into(), "job-id".into());
+        input.insert("DurationSeconds".into(), "3600".into());
+        authority
+            .assume(&caller, &input, &mut db, &Fixture)
+            .unwrap();
+        let role = authority
+            .1
+            .lock()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()
+            .identity
+            .clone();
+        assert_eq!(role.user_id(), "AROADD1C39C045F0849C:team-east");
+        let policy = role.snapshot(&db).unwrap();
+        assert_eq!(
+            policy.decision("ssm:GetParameter", PARAM),
+            Decision::Allowed
+        );
+        db.execute("DELETE FROM aws_cfn_ownership WHERE stack_id='stack1'", [])
+            .unwrap();
+        assert!(role.snapshot(&db).is_none());
+        db.execute("DELETE FROM aws_cfn_stacks WHERE id='stack1'", [])
+            .unwrap();
+        assert!(role.snapshot(&db).is_none());
     }
 }
