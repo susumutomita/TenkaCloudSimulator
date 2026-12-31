@@ -1,6 +1,10 @@
 //! Definition validation for CreateStateMachine and UpdateStateMachine.
-//! The caller supplies the normalized definition string, if present, and
-//! maps a rejection to InvalidDefinition. No state is executed here.
+//! No state is executed here.
+use crate::{
+    dispatch::Fields,
+    raw::{self, Fault, Raw},
+    value::Failure,
+};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor},
@@ -85,17 +89,29 @@ fn definition(text: &str) -> Option<(String, BTreeMap<String, &RawValue>)> {
     (!start.is_empty() && !states.is_empty()).then_some((start, states))
 }
 
-pub(super) fn state_machine_definition(text: Option<&str>) -> Result<(), String> {
-    let Some(text) = text else {
+pub(crate) fn state_machine_definition(fields: &Fields) -> Result<(), Failure> {
+    // Shape validation handles required members. Updates may omit the definition.
+    let Some(Raw::String(text)) = fields.get("definition") else {
         return Ok(());
     };
-    let (start, states) = definition(text).ok_or(INVALID)?;
-    validate(
-        states.contains_key(&start),
-        states
-            .into_iter()
-            .map(|(name, state)| (name, state_type(state))),
-    )
+    let normalized = raw::normalize(text.as_bytes());
+    let result = std::str::from_utf8(&normalized)
+        .ok()
+        .and_then(definition)
+        .ok_or_else(|| INVALID.to_owned())
+        .and_then(|(start, states)| {
+            validate(
+                states.contains_key(&start),
+                states
+                    .into_iter()
+                    .map(|(name, state)| (name, state_type(state))),
+            )
+        });
+    result.map_err(|message| Failure {
+        fields: Fields::new(),
+        fault: Fault::invalid(message),
+        code: Some("InvalidDefinition".into()),
+    })
 }
 
 fn validate(
