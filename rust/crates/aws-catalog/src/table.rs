@@ -33,6 +33,10 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+#[path = "checks/events.rs"]
+pub(crate) mod events;
+#[path = "checks/events_pattern.rs"]
+mod events_pattern;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
 pub(crate) mod ivschat;
@@ -240,6 +244,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(b2bi::partnership_capabilities)
         }
+        ("events", _, _, "") => events::validator(spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -319,6 +324,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
                         && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
                         && service.is_callback(v)
+                        && !(d.model == "events"
+                            && key == "CheckDelete"
+                            && events::delete_rule(spec))
                         && !(key == "CheckReplacement"
                             && resource_groups::replacement(service, spec))
                         && !(key == "Merged"
