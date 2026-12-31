@@ -16,6 +16,7 @@ import boto3
 from botocore.exceptions import ClientError
 def handler(event, context):
     if event.get('wait'):
+        print("before deadline" if event.get("deadline") else "before cancellation", flush=True)
         try:
             boto3.client('ssm').get_parameter(Name='/sample/setting')
         except ClientError:
@@ -58,7 +59,10 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   const ssm = op => ({'x-amz-target': 'AmazonSSM.' + op, 'content-type': 'application/x-amz-json-1.1'});
   await call('POST', '/', ssm('PutParameter'), {Name:name, Type:'String', Value:'東京'}, 200);
   const policy = Effect => call('PUT', '/_simulator/v1/iam/principals/executor/policy', {}, {
-    Version: '2012-10-17', Statement: [{Effect, Action:'ssm:GetParameter', Resource:'*'}],
+    Version: '2012-10-17', Statement: [
+      {Effect, Action:'ssm:GetParameter', Resource:'*'},
+      {Effect:'Allow', Action:['logs:CreateLogGroup','logs:CreateLogStream','logs:PutLogEvents'], Resource:'*'},
+    ],
   }, 200);
   await policy('Allow');
   const api = {'x-simulator-service':'lambda', 'x-simulator-region':'us-east-1'};
@@ -98,7 +102,7 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   });
   const pending = sim.handle(new TextEncoder().encode([
     'POST ' + invoke, 'host:127.0.0.1', 'x-simulator-token:' + operator,
-    'x-simulator-service:lambda', '', '{"wait":true}',
+    'x-simulator-service:lambda', 'x-amz-log-type:Tail', '', '{"wait":true}',
   ].join('\n')), { signal:stop.signal });
   let timer;
   const cancelled = await Promise.race([
@@ -114,6 +118,24 @@ test('Lambda uses its own execution role and keeps SSM responsive', async t => {
   assert.equal(cancelled.status, 200);
   assert.equal(new Map(cancelled.headers).get('x-amz-function-error'), 'Unhandled');
   assert.equal(JSON.parse(decode(cancelled.body)).errorType, 'Runtime.SandboxError');
+  const tail = new Map(cancelled.headers).get('x-amz-log-result');
+  assert.match(Buffer.from(tail, 'base64').toString(), /before cancellation/);
+  const timedOut = await call('POST', invoke, {...api,'x-amz-log-type':'Tail'}, {wait:true, deadline:true}, 200);
+  assert.equal(JSON.parse(decode(timedOut.body)).errorType, 'Runtime.SandboxError');
+  const timedTail = new Map(timedOut.headers).get('x-amz-log-result');
+  assert.match(Buffer.from(timedTail, 'base64').toString(), /before deadline/);
+  const logs = async (op, args) => JSON.parse(decode((await call('POST', '/', {
+    'x-amz-target': 'Logs_20140328.' + op, 'content-type': 'application/x-amz-json-1.1',
+  }, args, 200)).body));
+  const logGroupName = '/aws/lambda/BrowserJob';
+  const { logStreams } = await logs('DescribeLogStreams', {logGroupName});
+  const messages = [];
+  for (const {logStreamName} of logStreams) {
+    const {events} = await logs('GetLogEvents', {logGroupName, logStreamName});
+    messages.push(...events.map(event => event.message));
+  }
+  assert.ok(messages.some(message => message.includes('before cancellation')));
+  assert.ok(messages.some(message => message.includes('before deadline')));
   await policy('Allow');
   const restored = await call('POST', invoke, api, {name}, 200);
   assert.equal(JSON.parse(decode(restored.body)), '東京');

@@ -40,7 +40,7 @@ export class PythonRunner {
 
   // Input and output are the Rust host's UTF-8 invocation and execution envelopes.
   // The deadline includes queueing and any outstanding local SDK request.
-  async run(input, { timeoutMs, signal, exchange }) {
+  async run(input, { timeoutMs, signal, exchange, interrupted }) {
     if (!(input instanceof Uint8Array)) throw new TypeError('Expected Python invocation bytes');
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
       throw new RangeError('Invalid Python invocation timeout');
@@ -78,7 +78,7 @@ export class PythonRunner {
       this.#busy = true;
       try {
         return invoke({ ...assets, input: bytes }, {
-          check,
+          check, interrupted,
           answer(ms) { deadline = Math.min(deadline, now() + ms); },
           exchange(request) {
             check();

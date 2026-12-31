@@ -161,7 +161,7 @@ export class Simulator {
     signal?.addEventListener('abort', cancel, { once: true });
     const timer = setTimeout(cancel, timeoutMs);
     try {
-      let output;
+      let output, partial;
       try {
         if (!timeoutMs) cancel();
         if (!this.#runner) {
@@ -177,6 +177,7 @@ export class Simulator {
         output = await this.#runner.run(reply.body, {
           timeoutMs: Math.max(1, remaining),
           signal: controller.signal,
+          interrupted(bytes) { partial = bytes; },
           exchange: (request, active) => {
             if (active.aborted || controller.signal.aborted || performance.now() >= deadline) throw abort();
             const response = this.#call(() => api.tenka_exchange(id), request);
@@ -185,6 +186,9 @@ export class Simulator {
           },
         });
       } catch (error) {
+        // Only the Rust host can produce a stopped execution envelope.
+        // Loading failures have no guest output and use the fallback below.
+        if (partial) return this.#call(() => api.tenka_finish(id), partial);
         if (error?.name === 'TimeoutError') cancel();
         output = new Uint8Array();
       }
