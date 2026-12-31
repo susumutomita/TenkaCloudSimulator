@@ -1,4 +1,4 @@
-#[path = "../src/secrets_manager.rs"]
+#[path = "../src/secretsmanager/mod.rs"]
 mod secrets_manager;
 use rusqlite::Connection;
 use secrets_manager::{Error, delete_secret, update_description};

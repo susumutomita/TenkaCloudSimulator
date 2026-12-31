@@ -2,7 +2,7 @@
 //! always comes from the selected principal supplied by the trusted ingress.
 pub use super::list::initialize;
 use super::{Error, Policy, REGIONS, ResultOf, list, metadata_request, resolve, versions};
-use http::{Request, Response};
+use ::http::{Request, Response};
 use rusqlite::{Connection, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{Value, json};

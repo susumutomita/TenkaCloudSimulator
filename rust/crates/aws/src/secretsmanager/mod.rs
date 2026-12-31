@@ -1,9 +1,6 @@
 //! Local practice data on the existing Go Secrets Manager schema.
-#[path = "secrets_manager/list.rs"]
+pub mod http;
 mod list;
-#[path = "secrets_manager/service.rs"]
-pub mod service;
-#[path = "secrets_manager/versions.rs"]
 mod versions;
 type ResultOf<T> = Result<T, Error>;
 type Policy<'a> = dyn FnMut(&str, &str) -> ResultOf<()> + 'a;

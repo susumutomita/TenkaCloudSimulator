@@ -1,4 +1,4 @@
-use super::secrets_manager::service::{initialize, serve};
+use super::secrets_manager::http::{initialize, serve};
 use http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
