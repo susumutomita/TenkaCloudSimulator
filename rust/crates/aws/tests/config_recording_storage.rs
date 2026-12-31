@@ -304,3 +304,6 @@ mod compliance;
 
 #[path = "config/definitions.rs"]
 mod definitions;
+
+#[path = "config/management.rs"]
+mod management;

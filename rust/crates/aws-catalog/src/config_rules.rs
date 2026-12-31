@@ -223,7 +223,7 @@ fn evaluate_rules(tx: &Transaction<'_>, ctx: &Context<'_>, rules: &[Rule]) -> Re
     Ok(())
 }
 
-fn go_json(value: &Value) -> Result<String> {
+pub(super) fn go_json(value: &Value) -> Result<String> {
     Ok(serde_json::to_string(value)?
         .replace('&', r"\u0026")
         .replace('<', r"\u003c")

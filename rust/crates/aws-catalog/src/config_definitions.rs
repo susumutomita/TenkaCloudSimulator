@@ -95,7 +95,7 @@ fn document(v: &Value) -> Result<Value> {
     RequiredTags::parse(&doc.to_string()).map_err(|_| Fault::Invalid)?;
     Ok(doc)
 }
-fn tags(input: &Value) -> Result<Tags> {
+pub(in super::super) fn tags(input: &Value) -> Result<Tags> {
     let mut tags = Tags::new();
     if let Some(values) = input.get("Tags") {
         for tag in values.as_array().ok_or(Fault::Invalid)? {
@@ -143,19 +143,13 @@ fn identify<'a>(all: &'a [Rule], v: &Value) -> Result<Option<&'a Rule>> {
     Ok(existing)
 }
 
-fn one(n: usize) -> Result<()> {
+pub(in super::super) fn one(n: usize) -> Result<()> {
     if n != 1 {
         return Err(Fault::Storage);
     }
     Ok(())
 }
-fn create(
-    tx: &Transaction<'_>,
-    ctx: &Context<'_>,
-    doc: &Value,
-    text: &str,
-    tags: &Tags,
-) -> Result<()> {
+pub(in super::super) fn next_seq(tx: &Transaction<'_>) -> Result<i64> {
     let seq: i64 = tx.query_row(
         "SELECT next FROM aws_catalog_sequence WHERE id=1",
         [],
@@ -165,6 +159,16 @@ fn create(
         "UPDATE aws_catalog_sequence SET next=? WHERE id=1 AND next=?",
         params![seq.checked_add(1).ok_or(Fault::Storage)?, seq],
     )?)?;
+    Ok(seq)
+}
+fn create(
+    tx: &Transaction<'_>,
+    ctx: &Context<'_>,
+    doc: &Value,
+    text: &str,
+    tags: &Tags,
+) -> Result<()> {
+    let seq = next_seq(tx)?;
     let arn = doc["ConfigRuleArn"].as_str().ok_or(Fault::Storage)?;
     one(tx.execute("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
       VALUES('config',?,'configRule','',?,?,?,?,?,?,1)",
@@ -231,14 +235,18 @@ fn put(
         }
         create(tx, ctx, &doc, &text, &labels)?;
     }
+    check_capacity(tx)?;
+    capture(tx, ctx)?;
+    evaluate(tx, ctx)?;
+    Ok(json!({}))
+}
+pub(in super::super) fn check_capacity(tx: &Transaction<'_>) -> Result<()> {
     let total:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(document)+length(tags)),0) FROM aws_catalog_resources)
         + (SELECT coalesce(sum(length(CAST(description AS BLOB))+200),0) FROM aws_ec2_prefix_list_entries)",[],|r|r.get(0))?;
     if total > 32 * 1024 * 1024 {
         return Err(Fault::MetadataLimit);
     }
-    capture(tx, ctx)?;
-    evaluate(tx, ctx)?;
-    Ok(json!({}))
+    Ok(())
 }
 fn describe(tx: &Transaction<'_>, ctx: &Context<'_>, input: &Value) -> Result<Value> {
     let mut names = super::compliance::strings(input, "ConfigRuleNames")?;

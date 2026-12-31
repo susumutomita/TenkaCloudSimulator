@@ -4,6 +4,8 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "config_management.rs"]
+pub mod management;
 #[path = "config_queries.rs"]
 pub mod queries;
 #[path = "config_rules.rs"]
@@ -18,6 +20,18 @@ pub enum Fault {
     NotDiscovered,
     NoSuchRule,
     NoRecorder,
+    NoSuchRetentionConfiguration,
+    NoSuchRecorder,
+    InvalidRecorderName,
+    InvalidRole,
+    InvalidRecordingGroup,
+    UnmodifiableEntity,
+    RecorderQuota,
+    NoSuchBucket,
+    NoChannel,
+    NoSuchChannel,
+    ChannelQuota,
+    ChannelInUse,
     RuleQuota,
     MetadataLimit,
     LimitExceeded,
