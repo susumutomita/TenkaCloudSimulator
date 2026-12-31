@@ -1,4 +1,4 @@
-use crate::codecatalyst as projects;
+use crate::projects;
 use projects::{Actor, Error, Operation::*, execute};
 use rusqlite::Connection;
 use serde_json::json;

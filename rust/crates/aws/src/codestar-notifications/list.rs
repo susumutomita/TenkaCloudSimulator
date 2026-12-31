@@ -2,9 +2,9 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
+use notification_rules::Groups;
 use serde::Deserialize;
 use sha2::Sha256;
-use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
@@ -25,26 +25,6 @@ struct Query {
 fn default_limit() -> i64 {
     100
 }
-type Groups = BTreeMap<String, BTreeSet<String>>;
-fn groups(filters: Vec<Filter>) -> Result<Groups, Error> {
-    if filters.len() > 10 {
-        return Err(Error::ValidationException);
-    }
-    let mut grouped = Groups::new();
-    for Filter { name, value } in filters {
-        if value.is_empty()
-            || !matches!(
-                name.as_str(),
-                "RESOURCE" | "CREATED_BY" | "EVENT_TYPE_ID" | "TARGET_ADDRESS"
-            )
-        {
-            return Err(Error::ValidationException);
-        }
-        grouped.entry(name).or_default().insert(value);
-    }
-    Ok(grouped)
-}
-
 fn scoped(
     key: &[u8; 32],
     region: &str,
@@ -86,7 +66,7 @@ pub fn list_rules(
     region: &str,
     body: &[u8],
     key: &[u8; 32],
-    allowed: impl FnOnce(&str, &str) -> bool,
+    allowed: impl FnOnce(&Connection, &str, &str) -> bool,
 ) -> Result<Value, Error> {
     if actor.is_empty() {
         return Err(Error::AccessDeniedException);
@@ -100,13 +80,15 @@ pub fn list_rules(
     if object.contains_key("NextToken") && query.next_token.is_empty() {
         return Err(Error::ValidationException);
     }
-    if !allowed("codestar-notifications:ListNotificationRules", "*") {
+    let tx = db.transaction()?;
+    if !allowed(&tx, "codestar-notifications:ListNotificationRules", "*") {
         return Err(Error::AccessDeniedException);
     }
     if !(1..=100).contains(&query.max_results) {
         return Err(Error::ValidationException);
     }
-    let grouped = groups(query.filters)?;
+    let grouped = notification_rules::groups(query.filters.into_iter().map(|f| (f.name, f.value)))
+        .ok_or(Error::ValidationException)?;
     let mut mac = scoped(key, region, actor, &grouped)?;
     let before = if query.next_token.is_empty() {
         i64::MAX
@@ -142,7 +124,7 @@ pub fn list_rules(
     sql.push_str(" ORDER BY seq DESC LIMIT ?");
     let limit = query.max_results + 1;
     args.push(&limit);
-    let tx = db.transaction()?;
+
     let mut rows = tx
         .prepare(&sql)?
         .query_map(args.as_slice(), |r| {

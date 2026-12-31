@@ -1,4 +1,7 @@
-#[path = "../src/codestar_notifications.rs"]
+extern crate alloc;
+#[path = "../../rules/src/aws/codestar-notifications/mod.rs"]
+mod notification_rules;
+#[path = "../src/codestar-notifications/store.rs"]
 mod notifications;
 #[path = "../../rules/src/aws/support/mod.rs"]
 mod rules;
@@ -92,13 +95,15 @@ fn delete_checks_scope_generation_and_result() -> rusqlite::Result<()> {
     );
     db.execute_batch("INSERT INTO aws_catalog_resources VALUES('codecommit','us-east-1','repository','','id','repo','repo-arn','{}','{}',1,1);")?;
     db.execute("INSERT INTO aws_notification_rules VALUES(1,?,'us-east-1','test','owner','repo-arn','id',1,1,7,1,'codecommit-repository-branches-and-tags-created',NULL,'fp')",[&arn])?;
-    let allow = |a: &str, r: &str| a == "codestar-notifications:DeleteNotificationRule" && r == arn;
+    let allow = |_: &Connection, a: &str, r: &str| {
+        a == "codestar-notifications:DeleteNotificationRule" && r == arn
+    };
     assert_eq!(
-        delete_rule(&mut db, "owner", "us-west-2", &arn, |_, _| panic!()),
+        delete_rule(&mut db, "owner", "us-west-2", &arn, |_, _, _| panic!()),
         Err(Error::ValidationException)
     );
     assert_eq!(
-        delete_rule(&mut db, "other", "us-east-1", &arn, |_, _| false),
+        delete_rule(&mut db, "other", "us-east-1", &arn, |_, _, _| false),
         Err(Error::AccessDeniedException)
     );
     db.execute_batch("CREATE TRIGGER ignored BEFORE DELETE ON aws_notification_rules BEGIN SELECT RAISE(IGNORE); END;")?;
@@ -381,7 +386,9 @@ fn notification_pages_and_details_follow_the_current_destination() -> rusqlite::
         "INSERT INTO aws_notification_targets VALUES(?,'topic-arn',8)",
         [&rule],
     )?;
-    let allow = |a: &str, r: &str| a == "codestar-notifications:ListNotificationRules" && r == "*";
+    let allow = |_: &Connection, a: &str, r: &str| {
+        a == "codestar-notifications:ListNotificationRules" && r == "*"
+    };
     let first=br#"{"MaxResults":1,"Filters":[{"Name":"CREATED_BY","Value":"owner"},{"Name":"RESOURCE","Value":"none"},{"Name":"RESOURCE","Value":"repo-arn"}]}"#;
     let page = list_rules(&mut db, "reader", region, first, &[1; 32], allow).unwrap();
     assert_eq!(page["NotificationRules"][0]["Arn"], rule);

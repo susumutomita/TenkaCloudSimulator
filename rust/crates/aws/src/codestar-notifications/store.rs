@@ -1,8 +1,8 @@
 //! CodeStar Notifications rule operations after the shared SDK and region checks.
-#[path = "codestar_notifications/list.rs"]
+#[path = "list.rs"]
 mod list;
 pub use list::list_rules;
-#[path = "codestar_notifications/write.rs"]
+#[path = "write.rs"]
 mod write;
 pub use write::{Owner, Writer};
 
@@ -11,6 +11,7 @@ const UPDATED: &str = "codecommit-repository-branches-and-tags-updated";
 fn prefix(region: &str) -> String {
     format!("arn:aws:codestar-notifications:{region}:000000000000:notificationrule/")
 }
+use super::notification_rules;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 #[derive(Debug, PartialEq)]
@@ -34,14 +35,14 @@ pub fn delete_rule(
     actor: &str,
     region: &str,
     arn: &str,
-    allowed: impl FnOnce(&str, &str) -> bool,
+    allowed: impl FnOnce(&Connection, &str, &str) -> bool,
 ) -> Result<Value, Error> {
     if actor.is_empty() {
         return Err(Error::AccessDeniedException);
     }
     let tx = db.transaction()?;
     validate_arn(region, arn)?;
-    if !allowed("codestar-notifications:DeleteNotificationRule", arn) {
+    if !allowed(&tx, "codestar-notifications:DeleteNotificationRule", arn) {
         return Err(Error::AccessDeniedException);
     }
     let generation: i64 = tx
@@ -73,12 +74,7 @@ pub fn delete_rule(
 
 fn validate_arn(region: &str, arn: &str) -> Result<(), Error> {
     let prefix = prefix(region);
-    if !arn.strip_prefix(&prefix).is_some_and(|id| {
-        id.len() == 40
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    }) {
+    if !notification_rules::valid_arn(arn, &prefix) {
         return Err(Error::ValidationException);
     }
     Ok(())
