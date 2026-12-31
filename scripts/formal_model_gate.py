@@ -21191,3 +21191,17 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/simpledb/input.rs',
         'rust/crates/rules/src/simpledb.rs',
     })
+
+# Selected catalog models and exported operation definitions.
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/build.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/model.rs',
+            'rust/crates/aws-catalog/src/spec.rs',
+        })
