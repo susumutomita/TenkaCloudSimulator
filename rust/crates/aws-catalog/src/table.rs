@@ -27,6 +27,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod amplify;
 mod appmesh;
 pub(crate) mod athena;
 mod change;
@@ -98,6 +99,9 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         };
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("amplify", "create", _, "") if amplify::handles(service, text(spec, "Name"), spec) => {
+            Some(amplify::validate)
+        }
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
         ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
             Some(ivschat::validate)

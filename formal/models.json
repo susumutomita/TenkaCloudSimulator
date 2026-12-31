@@ -8270,6 +8270,7 @@
         "internal/aws/catalog/services_data.go",
         "internal/aws/catalog/services_data2.go",
         "internal/aws/catalog/services_developer.go",
+        "rust/crates/aws-catalog/src/table/amplify.rs",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/services_engine2.go",
         "internal/aws/catalog/services_health.go",

@@ -30,6 +30,8 @@ Rust CLI の EventBridge Schemas はカスタムレジストリ、スキーマ�
 
 Rust CLI の Oracle Database@AWS（ODB）はローカルの設定管理21操作を扱う。ODB ネットワークと Exadata 基盤の作成・取得・一覧・更新・削除、VM クラスタと Autonomous VM クラスタの作成・取得・一覧・削除、タグ管理3操作が対象。クラスタは同一リージョンのネットワークと基盤を参照し、比較可能なゾーン名・ID の一致を確認する。上限はリージョン・種別ごとに10件。OCI 基盤、データベース、リスナー、ネットワーク接続は作成せず、状態は FAILED と表示する。クラスタ更新、マネージドサービスへのアクセス、ピアリング、オンボーディングは未対応。署名付き SDK は未検証。
 
+ネイティブ Rust CLI で AWS Amplify を有効にすると、リージョンごとのアプリとブランチの設定を SQLite に保存します。アプリとブランチの作成、取得、一覧、更新、削除とタグの追加・削除・一覧に対応します。上限はリージョンごとにアプリ25件、アプリごとにブランチ50件です。アプリを削除する前にブランチをすべて削除してください。`CreateApp` と `CreateBranch` は自動ブランチ作成設定も含めて `basicAuthCredentials` の指定と `enableBasicAuth=true` を `BadRequestException` で拒否します。リポジトリへの接続、ビルド、デプロイ、ホスティング、ドメインの作成は行いません。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
