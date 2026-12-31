@@ -37,7 +37,8 @@ aws = [
     "tenka-sim-web?/aws",
 ]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
-gcp = ["gcp-cloudsql", "tenka-sim-web?/gcp"]
+gcp-telcoautomation = ["dep:tenka-sim-gcp"]
+gcp = ["gcp-cloudsql", "gcp-telcoautomation", "tenka-sim-web?/gcp"]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
 sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
