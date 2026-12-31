@@ -203,6 +203,11 @@ fn create(
         .optional()?;
     if let Some(doc) = old {
         let result: Invalidation = serde_json::from_str(&doc).map_err(|_| Error::Internal)?;
+        if !identifier(&result.id, 'I')
+            || result.invalidation_batch.caller_reference != batch.caller_reference
+        {
+            return Err(Error::Internal);
+        }
         if result.invalidation_batch.paths.items != batch.paths.items {
             return Err(Error::InvalidationBatchAlreadyExists);
         }
@@ -349,3 +354,6 @@ impl Invalidation {
         )
     }
 }
+
+#[path = "cloudfront_invalidation/http_api.rs"]
+pub mod http_api;

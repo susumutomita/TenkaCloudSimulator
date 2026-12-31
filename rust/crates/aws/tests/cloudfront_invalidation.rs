@@ -122,3 +122,61 @@ fn cache_and_receipt_commit_together_and_replay_survives_restart() -> rusqlite::
     assert_eq!(count(&db), 0);
     Ok(())
 }
+
+#[test]
+fn native_receipt_location_policy_and_error_xml() {
+    use tenka_sim_core::policy::{ADMINISTRATOR, Identities, Policy};
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let arn = format!("arn:aws:cloudfront::000000000000:distribution/{D}");
+    let doc = serde_json::json!({"Id":D,"ARN":arn,"DistributionConfig":{"CallerReference":"c"}});
+    db.execute(
+        "INSERT INTO aws_cloudfront_distributions VALUES(?,'c','v','bucket','t','us-east-1',?)",
+        [D, &doc.to_string()],
+    )
+    .unwrap();
+    let policy=Policy::parse(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"cloudfront:GetInvalidation","Resource":"*"}]}"#).unwrap();
+    Identities::new(&mut db).set("reader", &policy).unwrap();
+    let path = format!("/2020-05-31/distribution/{D}/invalidation");
+    let req = http::Request::post(&path)
+        .body(XML.as_bytes().to_vec())
+        .unwrap();
+    let denied = cf::http_api::serve(&mut db, &req, "reader", || panic!());
+    assert_eq!(denied.status(), 403);
+    assert_eq!(denied.headers()["x-simulator-iam-decision"], "implicitDeny");
+    assert!(!denied.headers().contains_key("location"));
+    let post = cf::http_api::serve(&mut db, &req, ADMINISTRATOR, || {
+        Ok((I.into(), "2026-01-01T00:00:00Z".into()))
+    });
+    // Go cfInvalidation with a fixed clock and ID, encoded by encoding/xml and encoding/json.
+    let expected_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Invalidation xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/"><Id>I0123456789abcdef01234567</Id><Status>Completed</Status><CreateTime>2026-01-01T00:00:00Z</CreateTime><InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/"><Paths><Quantity>1</Quantity><Items><Path>/a.txt</Path></Items></Paths><CallerReference>r&amp;1</CallerReference></InvalidationBatch></Invalidation>"#;
+    assert_eq!(post.body(), expected_xml.as_bytes());
+    let stored: String = db
+        .query_row(
+            "SELECT document FROM aws_cloudfront_invalidations WHERE id=?",
+            [I],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        r#"{"Id":"I0123456789abcdef01234567","Status":"Completed","CreateTime":"2026-01-01T00:00:00Z","InvalidationBatch":{"Paths":{"Quantity":1,"Items":["/a.txt"]},"CallerReference":"r\u00261"}}"#
+    );
+    assert_eq!(post.status(), 201);
+    assert_eq!(post.headers()["location"], format!("{path}/{I}"));
+    assert_eq!(post.headers()["content-type"], "application/xml");
+    let get = http::Request::get(post.headers()["location"].to_str().unwrap())
+        .body(vec![])
+        .unwrap();
+    let read = cf::http_api::serve(&mut db, &get, "reader", || panic!());
+    assert_eq!(read.status(), 200);
+    assert_eq!(read.body(), post.body());
+    let invalid = http::Request::get(format!("{path}/{I}?unexpected"))
+        .body(vec![])
+        .unwrap();
+    let err = cf::http_api::serve(&mut db, &invalid, "reader", || panic!());
+    assert_eq!(err.status(), 400);
+    assert!(String::from_utf8_lossy(err.body()).contains("<Code>InvalidArgument</Code>"));
+}
