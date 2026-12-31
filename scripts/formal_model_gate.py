@@ -12049,6 +12049,8 @@ REQUIRED_MUTANTS['FraudDetectorVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['FraudDetectorVersions'] = {
     'internal/aws/catalog/fraud_detector.go',
+    'rust/crates/aws-catalog/src/frauddetector.rs',
+    'rust/crates/aws-catalog/src/frauddetector/event.rs',
     'internal/aws/catalog/fraud_expression.go',
     'internal/aws/catalog/fraud_detector_test.go',
     'internal/aws/catalog/fraud_expression_test.go',
@@ -14529,6 +14531,8 @@ REQUIRED_MUTANTS['ForecastDatasetImports'] = {
 REQUIRED_SOURCE_SCOPES['ForecastDatasetImports'] = {
     'internal/aws/catalog/forecast_baseline.go',
     'internal/aws/catalog/forecast_baseline_test.go',
+    'rust/crates/aws-catalog/src/forecast.rs',
+    'rust/crates/aws-catalog/src/forecast/state.rs',
     'internal/aws/catalog/forecast_import.go',
     'internal/aws/catalog/forecast_import_test.go',
     'internal/aws/catalog/services_ml2.go',

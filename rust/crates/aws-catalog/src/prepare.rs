@@ -140,6 +140,8 @@ pub fn update(
     } else if crate::bcm_data_exports::handles_update(call.service, spec) {
         crate::bcm_data_exports::refresh_summary(&mut row.document)
             .ok_or_else(|| unavailable(q))?;
+    } else if crate::frauddetector::variable_update(&row.service, spec) {
+        crate::frauddetector::check_default(&row.document)?;
     } else if !spec["Merged"].is_null() {
         if !crate::mediapackagev2::handles(call.service, call.name, spec) {
             return Err(unavailable(q));

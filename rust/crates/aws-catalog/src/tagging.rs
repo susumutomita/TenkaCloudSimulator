@@ -164,8 +164,10 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     let model = &call.service.definition().model;
     if !call.spec["Check"].is_null()
         && !crate::table::schemas::handles(call.service, call.spec)
+        && !crate::forecast::tag_spec(model, call.spec)
         && !crate::mediapackage_vod::tag_check(model, call.spec)
         && !(model == "deadline" && crate::deadline::check(call.spec).is_some())
+        && !crate::frauddetector::tag_spec(model, call.spec)
     {
         if model == "kafka" {
             let validate = crate::table::msk::validator(call.spec).ok_or_else(|| unavailable(q))?;
@@ -193,6 +195,9 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
         _ => return Err(unavailable(q)),
     };
     let mut row = tagged(q)?;
+    if row.service == "forecast" && !matches!(row.kind.as_str(), "dataset" | "datasetGroup") {
+        return Err(unavailable(q));
+    }
     apply(q, &mut row, add)?;
     // These services require stateful ownership or commit checks.
     if matches!(
