@@ -155,6 +155,9 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 ## 開発する
 
+不具合の報告と要望はIssueで受け付けます。外部からのプルリクエストは受け付けていません。
+詳しくは[参加のしかた](docs/CONTRIBUTING.md#日本語)を見てください。
+
 - [ブラウザーから教材を始めるための要件案（Web 常設・教材リンク・学習記録）](docs/design/browser-learning-access.md)。
 
 - [作業ルール](AGENTS.md)、[設計](docs/design/0001-go-standalone.md)、
