@@ -3,7 +3,7 @@
 A draft pull request runs nothing. When it is marked ready for review, and on
 every push after that, it runs one job, `ci`, with one command,
 `make structure`; so does a push to main. The budget is two minutes. Beside it, and
-without holding the merge, `go-tests.yml` runs [the Go tests](#go-tests-of-a-pull-request).
+without holding the merge, `go-tests.yml` selects [the Go tests](#go-tests-of-a-pull-request).
 Browsers, SDK scripts, coverage floors and the full set of finite models run for a
 release or another manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
@@ -65,9 +65,26 @@ a Go test with the race detector or a coverage floor, it means a full run.
 
 ## Go tests of a pull request
 
-`go-tests.yml` runs every Go test once for each pull request that is ready for
-review, and again for every push after that, in eight jobs named `Go tests (…)`. They
-run without the race detector and measure no coverage, because a full run does both.
+On a ready pull request and each subsequent push, `go-tests.yml` compares the
+merge commit to its first parent. Only a complete diff of regular, non-executable
+`.rs` additions and edits under `rust/crates/<crate>/{src,tests,examples}/` can
+skip the eight optional jobs. The classifier from the base commit excludes
+the parity crate and data directories. Deletions, renames, manifests, generated
+schemas, models, fixtures, scripts, workflows, unknown paths and failures to
+verify both parents or the change count all select the entire Go suite.
+Keep Go inputs outside the allowlist. Narrow it first if Go starts reading Rust
+source. Required checks, Rust checks and Go reference comparisons still apply.
+Run `python3 test/ci/test_go_test_scope.py` to check the selection on local synthetic merges.
+
+The daily schedule (16:37 UTC, 01:37 JST) selects the entire suite on develop.
+The scope job resolves develop once for all eight jobs. If resolution fails,
+the workflow reports that failure and each job still tries develop directly.
+[GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+require this workflow on the default branch. While main is the default, merging
+into develop alone does not activate the timer.
+
+The eight jobs named `Go tests (…)` run without the race detector and measure
+no coverage, because a full run does both.
 `internal/server`, `internal/aws` and `internal/aws/catalog` are split by test name,
 and `rest` is every package that no other job names, so a new package needs no
 registration. When you name a package in a job, add it to `exclude` of `rest` as well.
