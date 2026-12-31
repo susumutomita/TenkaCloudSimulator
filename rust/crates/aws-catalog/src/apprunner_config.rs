@@ -2,7 +2,8 @@
 //! identity generation, writes and projection. No service deployment here.
 use regex::Regex;
 use rusqlite::{Connection, Transaction};
-use serde_json::Value;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, sync::LazyLock};
 
 #[derive(Debug, PartialEq)]
@@ -88,18 +89,29 @@ pub fn stored(
         return Ok(None);
     }
     let mut query = db.prepare(
-        "SELECT id,document FROM aws_catalog_resources
-        WHERE service='apprunner' AND region=? AND kind=? AND parent='' AND name=? ORDER BY seq",
+        "SELECT id,document,name,tags FROM aws_catalog_resources
+        WHERE service='apprunner' AND region=? AND kind=? AND parent='' ORDER BY seq",
     )?;
-    let mut rows = query.query((region, resource, &parts[4]))?;
+    let mut rows = query.query((region, resource))?;
+    // The Go catalog reads all rows of this kind before choosing a match.
+    let mut found = None;
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         let doc: Value =
             serde_json::from_str(&row.get::<_, String>(1)?).map_err(|_| Error::Storage)?;
-        if !doc.is_object() {
+        let name: String = row.get(2)?;
+        let tags: Value =
+            serde_json::from_str(&row.get::<_, String>(3)?).map_err(|_| Error::Storage)?;
+        if !doc.is_object()
+            || !tags
+                .as_object()
+                .is_some_and(|t| t.values().all(Value::is_string))
+        {
             return Err(Error::Storage);
         }
-        if doc["Status"] == "ACTIVE"
+        if found.is_none()
+            && name == parts[4]
+            && doc["Status"] == "ACTIVE"
             && parts.get(5).is_none_or(|m| {
                 doc[revision]
                     .as_u64()
@@ -107,10 +119,10 @@ pub fn stored(
             })
             && parts.get(6).is_none_or(|m| m.as_str() == id)
         {
-            return Ok(Some(doc));
+            found = Some(doc);
         }
     }
-    Ok(None)
+    Ok(found)
 }
 
 /// The old configuration is still in use until a pending replacement can
@@ -141,5 +153,63 @@ pub fn check_delete(tx: &Transaction<'_>, region: &str, arn: &str, now_ms: i64) 
             "The configuration is used by an App Runner service and cannot be deleted.",
         ));
     }
+    Ok(())
+}
+
+/// The built-in configuration is an output-only value, never a catalog row.
+pub fn default_scaling(region: &str, account: &str) -> Value {
+    use std::fmt::Write;
+    let hash = Sha256::digest(format!("apprunner-default-scaling\0{region}\0{account}"));
+    let mut id = String::with_capacity(32);
+    for byte in &hash[..16] {
+        write!(id, "{byte:02x}").unwrap();
+    }
+    json!({
+        "AutoScalingConfigurationArn":format!("arn:aws:apprunner:{region}:{account}:autoscalingconfiguration/DefaultConfiguration/1/{id}"),
+        "AutoScalingConfigurationName":"DefaultConfiguration",
+        "AutoScalingConfigurationRevision":1,
+        "IsDefault":true
+    })
+}
+
+/// Apply a reference to the pending service document after authorization.
+/// A stored configuration can have the same name as the built-in one.
+pub fn apply_scaling(
+    tx: &Transaction<'_>,
+    region: &str,
+    account: &str,
+    arn: &str,
+    service: &mut Value,
+) -> Result<()> {
+    let fields = service.as_object_mut().ok_or(Error::Storage)?;
+    if let Some(config) = stored(tx, region, account, Configuration::Scaling, arn)? {
+        let mut summary = json!({});
+        for key in [
+            "AutoScalingConfigurationArn",
+            "AutoScalingConfigurationName",
+            "AutoScalingConfigurationRevision",
+            "CreatedAt",
+        ] {
+            summary[key] = config.get(key).ok_or(Error::Storage)?.clone();
+        }
+        fields.insert(
+            "AutoScalingConfigurationArn".into(),
+            summary["AutoScalingConfigurationArn"].clone(),
+        );
+        fields.insert("AutoScalingConfigurationSummary".into(), summary);
+        return Ok(());
+    }
+    let builtin = default_scaling(region, account);
+    let full = builtin["AutoScalingConfigurationArn"]
+        .as_str()
+        .ok_or(Error::Storage)?;
+    let (base, _) = full.split_once("/1/").ok_or(Error::Storage)?;
+    if arn != full && arn != base && arn != format!("{base}/1") {
+        return Err(Error::InvalidRequest(
+            "The referenced autoScalingConfiguration does not exist in this Region.",
+        ));
+    }
+    fields.remove("AutoScalingConfigurationArn");
+    fields.remove("AutoScalingConfigurationSummary");
     Ok(())
 }

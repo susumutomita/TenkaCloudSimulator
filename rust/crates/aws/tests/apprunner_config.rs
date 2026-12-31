@@ -177,3 +177,52 @@ fn go_configuration_reference_survives_reopen() {
     assert_eq!(cases[4].3["AutoScalingConfiguration"]["Status"], "INACTIVE");
     assert_eq!(cases[5].3["AutoScalingConfigurationSummaryList"], json!([]));
 }
+
+#[test]
+fn stored_default_has_priority_and_switching_back_releases_the_reference() {
+    use apprunner_config::{apply_scaling, default_scaling};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let base =
+        "arn:aws:apprunner:us-east-1:000000000000:autoscalingconfiguration/DefaultConfiguration";
+    let builtin = default_scaling(REGION, ACCOUNT);
+    let full = builtin["AutoScalingConfigurationArn"].as_str().unwrap();
+    assert_eq!(full, format!("{base}/1/1fbdc679a5bebd726507716f765fe6ab"));
+    let id = "0123456789abcdef0123456789abcdef";
+    let own = format!("{base}/1/{id}");
+    let doc = json!({"Status":"ACTIVE","AutoScalingConfigurationArn":own,"AutoScalingConfigurationName":"DefaultConfiguration","AutoScalingConfigurationRevision":1,"CreatedAt":"2026-11-06T12:00:00Z"});
+    db.execute("INSERT INTO aws_catalog_resources VALUES('apprunner',?,'autoScalingConfiguration','',?,'DefaultConfiguration',?,?,'{}',1,1)",params![REGION,id,own,doc.to_string()]).unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    let mut service = json!({"ServiceName":"demo"});
+    for reference in [base, &format!("{base}/1"), &own] {
+        apply_scaling(&tx, REGION, ACCOUNT, reference, &mut service).unwrap();
+        assert_eq!(service["AutoScalingConfigurationArn"], own);
+        assert_eq!(
+            service["AutoScalingConfigurationSummary"]["CreatedAt"],
+            doc["CreatedAt"]
+        );
+    }
+    let before = service.clone();
+    assert!(matches!(
+        apply_scaling(&tx, REGION, ACCOUNT, &format!("{base}/2"), &mut service),
+        Err(Error::InvalidRequest(_))
+    ));
+    assert_eq!(service, before);
+    apply_scaling(&tx, REGION, ACCOUNT, full, &mut service).unwrap();
+    assert_eq!(service, json!({"ServiceName":"demo"}));
+    tx.execute(
+        "UPDATE aws_catalog_resources SET tags='[]' WHERE arn=?",
+        [&own],
+    )
+    .unwrap();
+    assert_eq!(
+        apply_scaling(&tx, REGION, ACCOUNT, base, &mut service),
+        Err(Error::Storage)
+    );
+    assert_eq!(service, json!({"ServiceName":"demo"}));
+    tx.rollback().unwrap();
+}
