@@ -1,5 +1,6 @@
 //! Startup decisions for the standalone synthetic GCP project.
 pub mod rest;
+pub mod retry;
 pub const ENVIRONMENT: &str = "local";
 pub const PROJECT: &str = "tenkacloud-local";
 pub const NUMBER: &str = "100000000001";
