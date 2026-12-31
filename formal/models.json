@@ -1376,7 +1376,13 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/sqs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -1535,7 +1541,13 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/sqs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -8838,7 +8850,24 @@
         "internal/aws/sns_storage_regression_test.go",
         "internal/aws/sns_test.go",
         "internal/server/sns_test.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -8988,7 +9017,25 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/unique.rs"
       ],
       "mutants": [
         {
@@ -12911,7 +12958,19 @@
         "rust/crates/cli/src/server.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/sqs.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -20029,7 +20088,13 @@
         "rust/crates/aws/src/sqs/capabilities.json",
         "rust/crates/aws/src/sqs/input.rs",
         "rust/crates/aws/src/sqs/output.rs",
-        "rust/crates/rules/src/sqs.rs"
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -24763,7 +24828,24 @@
         "internal/aws/sns_store.go",
         "internal/aws/sns_sqs_fanout.go",
         "internal/aws/sns_subscription_attributes_test.go",
-        "test/e2e/sns_subscription_readback.py"
+        "test/e2e/sns_subscription_readback.py",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24965,7 +25047,24 @@
         "tools/console/src/console-navigation.mjs",
         "tools/console/src/sns.jsx",
         "tools/console/src/sns-client.mjs",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -39346,7 +39445,25 @@
         "internal/aws/sns.go",
         "internal/aws/sns_store.go",
         "internal/aws/sns_topic_policy.go",
-        "internal/aws/sns_topic_policy_test.go"
+        "internal/aws/sns_topic_policy_test.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/unique.rs"
       ],
       "mutants": [
         {
@@ -64273,7 +64390,13 @@
         "rust/crates/aws/src/sqs/capabilities.json",
         "rust/crates/aws/src/sqs/input.rs",
         "rust/crates/aws/src/sqs/output.rs",
-        "rust/crates/rules/src/sqs.rs"
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {

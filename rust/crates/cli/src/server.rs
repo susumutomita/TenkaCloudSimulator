@@ -137,6 +137,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             .unwrap_or_default(),
     ) {
         tenka_sim_rules::roles::http::BODY_LIMIT + 1
+    } else if tenka_sim_rules::sns::selected(field("x-simulator-service"), field("authorization")) {
+        tenka_sim_rules::sns::LIMIT + 1
     } else if tenka_sim_rules::cfn::query::matches(
         parts.method.as_str(),
         parts
