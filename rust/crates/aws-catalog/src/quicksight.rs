@@ -1,5 +1,4 @@
-//! Saved QuickSight analysis definitions. This module never evaluates expressions
-//! or connects to a data source. Dataset metadata must already be in the catalog.
+//! QuickSight metadata and lifecycle operations on local catalog state.
 use crate::{
     authorize::internal,
     dispatch::Fields,
@@ -15,10 +14,38 @@ use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod definition;
+mod metadata;
+mod dashboard;
+mod sharing;
 #[cfg(all(test, any(feature = "all-services", feature = "service-quicksight")))]
 mod tests;
 
 pub const HANDLERS: &[&str] = &[
+    "quicksight.CreateGroup.handle",
+    "quicksight.DescribeGroup.handle",
+    "quicksight.ListGroups.handle",
+    "quicksight.DeleteGroup.handle",
+    "quicksight.CreateDataSource.handle",
+    "quicksight.UpdateDataSource.handle",
+    "quicksight.DescribeDataSource.handle",
+    "quicksight.ListDataSources.handle",
+    "quicksight.DeleteDataSource.handle",
+    "quicksight.DescribeDataSet.handle",
+    "quicksight.ListDataSets.handle",
+    "quicksight.DeleteDataSet.handle",
+    "quicksight.DescribeIngestion.handle",
+    "quicksight.ListIngestions.handle",
+    "quicksight.CreateDashboard.handle",
+    "quicksight.UpdateDashboard.handle",
+    "quicksight.DescribeDashboard.handle",
+    "quicksight.DescribeDashboardDefinition.handle",
+    "quicksight.DeleteDashboard.handle",
+    "quicksight.UpdateDashboardPublishedVersion.handle",
+    "quicksight.ListDashboardVersions.handle",
+    "quicksight.ListDashboards.handle",
+    "quicksight.SearchDashboards.handle",
+    "quicksight.UpdateDashboardPermissions.handle",
+    "quicksight.DescribeDashboardPermissions.handle",
     "quicksight.CreateAnalysis.handle",
     "quicksight.UpdateAnalysis.handle",
     "quicksight.DescribeAnalysis.handle",
@@ -325,7 +352,7 @@ fn change_deletion(q: &mut Lookup, id: &str, arn: &str, now: i64) -> Result<Fiel
 }
 
 /// Called after the catalog account and request-shape checks. Only declared
-/// analysis handlers are accepted, even if a different operation has similar fields.
+/// QuickSight handlers are accepted, even if a different operation has similar fields.
 pub fn serve(q: &mut Lookup) -> Result<Fields> {
     if q.call.service.definition().model != "quicksight"
         || !q.call.spec["Handle"]
@@ -341,6 +368,9 @@ pub fn serve(q: &mut Lookup) -> Result<Fields> {
         q.call.region, q.env.account
     );
     let mut out = match q.call.name {
+        "CreateGroup"|"DescribeGroup"|"ListGroups"|"DeleteGroup" => metadata::group(q,now)?,
+        "CreateDataSource"|"UpdateDataSource"|"DescribeDataSource"|"ListDataSources"|"DeleteDataSource"|"DescribeDataSet"|"ListDataSets"|"DeleteDataSet"|"DescribeIngestion"|"ListIngestions" => metadata::data(q,now)?,
+        "CreateDashboard"|"UpdateDashboard"|"DescribeDashboard"|"DescribeDashboardDefinition"|"DeleteDashboard"|"UpdateDashboardPublishedVersion"|"ListDashboardVersions"|"ListDashboards"|"SearchDashboards"|"UpdateDashboardPermissions"|"DescribeDashboardPermissions" => dashboard::serve(q,now)?,
         "ListAnalyses" => list(q, now)?,
         "DescribeAnalysis" | "DescribeAnalysisDefinition" => describe(q, id, &arn, now)?,
         "CreateAnalysis" | "UpdateAnalysis" => save(q, id, &arn, now)?,
@@ -358,4 +388,24 @@ pub fn serve(q: &mut Lookup) -> Result<Fields> {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }
+}
+
+/// Generic folder records accept an empty root marker, but never persist it.
+pub fn check_folder(input: &mut Fields) -> std::result::Result<(), Fault> {
+    let reject = |message: &str| Fault {
+        kind: "validation".into(),
+        message: message.into(),
+    };
+    if input.contains_key("ParentFolderArn") {
+        if text(input, "ParentFolderArn") != Some("") {
+            return Err(reject(
+                "ParentFolderArn is not supported by the simulator for nested folders.",
+            ));
+        }
+        input.remove("ParentFolderArn");
+    }
+    if input.contains_key("Permissions") {
+        return Err(reject("Permissions is not supported by the simulator."));
+    }
+    Ok(())
 }

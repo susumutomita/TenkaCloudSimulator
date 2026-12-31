@@ -137,3 +137,74 @@ fn recovery_expiry_and_failed_replacement_share_one_transaction() {
     .unwrap();
     assert_eq!(count(), 0);
 }
+
+#[test]
+fn group_removal_rolls_back_when_grant_cleanup_fails() {
+    let db = store::testing::db();
+    let account = "000000000000";
+    let group = "arn:aws:quicksight:us-east-1:000000000000:group/default/readers";
+    let service = crate::load("quicksight").unwrap();
+    let req = Request::new(vec![]);
+    let call = |name: &str| {
+        let crate::Route::Declared { spec, .. } = service.route(name) else {
+            panic!("unbound group")
+        };
+        let ctx = Context {
+            service: &service,
+            name,
+            spec,
+            request: &req,
+            principal: "reader",
+            endpoint: "us-east-1",
+            region: "us-east-1".into(),
+            caller_region: "us-east-1".into(),
+            request_id: "rid",
+        };
+        let input = fields(json!({
+            "AwsAccountId":account,"Namespace":"default","GroupName":"readers"
+        })).unwrap();
+        let mut policy = Caller { deny_pass: false };
+        let mut auth = Checks::new(&ctx, &input, account, &mut policy);
+        let mut env = Environment {
+            region: "us-east-1",
+            account,
+            principal: "reader",
+            now: OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut |b: &mut [u8]| {
+                b.fill(0);
+                Ok(())
+            },
+        };
+        serve(&mut Lookup {
+            db: &db,
+            call: &ctx,
+            input: &input,
+            env: &mut env,
+            auth: &mut auth,
+            owner: None,
+            ancestor: None,
+        })
+    };
+    call("CreateGroup").unwrap();
+    db.execute_batch(
+        "INSERT INTO aws_qs_dashboards(arn,region,id,name,published,next_version,
+          created_ms,updated_ms,published_ms,seq)
+          VALUES('dash','us-east-1','dash','Sales',1,2,0,0,0,2);
+         CREATE TRIGGER reject_cleanup BEFORE DELETE ON aws_qs_dashboard_grants
+          BEGIN SELECT RAISE(ABORT,'cleanup failed'); END;",
+    ).unwrap();
+    db.execute(
+        "INSERT INTO aws_qs_dashboard_grants(dashboard,principal,actions) VALUES('dash',?,?)",
+        params![group, r#"["quicksight:DescribeDashboard"]"#],
+    ).unwrap();
+    let grants = || db.query_row(
+        "SELECT count(*) FROM aws_qs_dashboard_grants WHERE principal=?",
+        [group], |r| r.get::<_, i64>(0),
+    ).unwrap();
+    assert!(matches!(call("DeleteGroup"), Err(Error::Store(_))));
+    call("DescribeGroup").unwrap();
+    assert_eq!(grants(), 1);
+    db.execute_batch("DROP TRIGGER reject_cleanup").unwrap();
+    call("DeleteGroup").unwrap();
+    assert_eq!(grants(), 0);
+}
