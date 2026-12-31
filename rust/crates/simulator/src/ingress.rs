@@ -27,6 +27,8 @@ enum Provider {
 pub struct Simulator<H> {
     #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
     calls: std::cell::RefCell<worker::Calls>,
+    #[cfg(feature = "sakura")]
+    sakura: Option<tenka_sim_sakura::directory::Scope>,
     providers: Registry<Provider>,
     host: H,
     #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
@@ -169,10 +171,37 @@ impl<H: Host> Simulator<H> {
         registry
     }
 
+    #[cfg(feature = "sakura")]
+    pub fn with_sakura(mut self, scope: Option<schema::Sakura<'_>>) -> Result<Self, &'static str> {
+        if let Some(scope) = scope {
+            if self.access.is_none() {
+                return Err("Sakura requires authenticated access");
+            }
+            let mut state = self._state.lock().map_err(|_| "state unavailable")?;
+            let tx = state.transaction().map_err(|_| "state unavailable")?;
+            let bound = tenka_sim_sakura::schema::check(
+                &tx,
+                [scope.environment, scope.project, scope.zone, scope.owner],
+            )
+            .map_err(|_| "Sakura scope mismatch")?;
+            if bound != [false, false] {
+                return Err("Sakura scope not initialized");
+            }
+            tx.commit().map_err(|_| "state unavailable")?;
+            self.providers
+                .register("sakura", Provider::Builtin("sakura"))
+                .map_err(|_| "Sakura already registered")?;
+            self.sakura = Some(tenka_sim_sakura::directory::Scope::new(scope));
+        }
+        Ok(self)
+    }
+
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
+            #[cfg(feature = "sakura")]
+            sakura: None,
             providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
@@ -218,6 +247,8 @@ impl<H: Host> Simulator<H> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
+            #[cfg(feature = "sakura")]
+            sakura: None,
             providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
@@ -831,6 +862,50 @@ mod tests {
             call(&sim, "ListConnections", json!({}))["Connections"],
             json!([])
         );
+    }
+
+    #[cfg(feature = "sakura")]
+    #[test]
+    fn sakura_directory_requires_explicit_bound_scope() {
+        let scope = schema::Sakura {
+            environment: "local",
+            project: "practice",
+            zone: "is1a",
+            owner: "learner",
+        };
+        let host = NativeHost::default();
+        let db = schema::memory(
+            &schema::Options {
+                sakura: Some(scope),
+                ..Default::default()
+            },
+            &host,
+        )
+        .unwrap();
+        let token = "a".repeat(64);
+        let sim = Simulator::new(host, &token, db).unwrap();
+        let get = |sim: &Simulator<NativeHost>, owner: &str, marker: &str| {
+            sim.handle(
+                Request::get(
+                    "/_simulator/providers/sakura/cloud/zone/is1a/api/cloud/1.1/zone/31001",
+                )
+                .header(header::HOST, "localhost")
+                .header("x-simulator-token", &token)
+                .header("x-simulator-principal", owner)
+                .header(header::AUTHORIZATION, marker)
+                .body(vec![])
+                .unwrap(),
+            )
+        };
+        let marker = "Basic VENTSU1TQUtVUkE6ZHVtbXktbG9jYWwtb25seQ==";
+        assert_eq!(get(&sim, "learner", marker).status(), 404);
+        let sim = sim.with_sakura(Some(scope)).unwrap();
+        assert_eq!(get(&sim, "other", marker).status(), 403);
+        assert_eq!(get(&sim, "learner", "").status(), 401);
+        let reply = get(&sim, "learner", marker);
+        assert_eq!(reply.status(), 200);
+        let zone: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
+        assert_eq!(zone["Zone"]["Name"], "is1a");
     }
 
     #[cfg(feature = "gcp-cloudsql")]

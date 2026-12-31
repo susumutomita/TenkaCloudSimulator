@@ -367,6 +367,7 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| sim.with_sakura(startup.sakura))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
         .map_err(anyhow::Error::msg)?,
