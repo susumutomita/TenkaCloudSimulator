@@ -38,6 +38,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [features]
+browser-stack = ["python"]
 python = ["dep:tenka-sim-python"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]
