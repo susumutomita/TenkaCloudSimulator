@@ -132,6 +132,9 @@ pub fn run(
     {
         crate::table::mediaconvert::unused(&tx, &row)?;
     }
+    if let Some(member) = crate::table::ivs::dependency(&row.service, spec) {
+        crate::table::ivs::unused(&tx, &row, member)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

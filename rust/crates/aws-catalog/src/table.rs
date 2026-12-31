@@ -39,6 +39,7 @@ pub(crate) mod events;
 mod events_pattern;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
+pub(crate) mod ivs;
 pub(crate) mod ivschat;
 #[path = "checks/lattice.rs"]
 mod lattice;
@@ -260,6 +261,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(mediaconvert::check)
         }
+        ("ivs", _, _, "") => ivs::validator("ivs", spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -352,6 +354,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
         return crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
+            || ivs::channel_read(&d.model, name, spec)
             || crate::forecast::update_spec(&d.model, name, spec)
             || (name == "PutEventType" && crate::frauddetector::event::handles(&d.model, spec))
             || timestream::writer(&d.model, spec)
@@ -369,6 +372,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && crate::frauddetector::dependency(&d.model, spec).is_none()
         && !(media && matches!(name, "DeleteQueue" | "UpdateQueue"))
         && !profiler::list(service, spec)
+        && ivs::dependency(&d.model, spec).is_none()
         && !crate::ivs_realtime::handles(service, name, spec)
         && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && !schema_hook
@@ -451,6 +455,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
             )
             && d.resources.iter().all(|res| {
                 ready(service, res)
+                    || ivs::tag_target(service, res)
                     || (crate::forecast::tag_spec(model, spec)
                         && crate::forecast::tag_resource(service, res))
             });
@@ -674,6 +679,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let mut counts = mediaconvert::Counts(q.db);
     let mut status = profiler::Status(q.db);
     let mut empty = ();
+    if ivs::channel_read(&call.service.definition().model, call.name, call.spec) {
+        return ivs::run(q, input);
+    }
     let mut out = Projection {
         call,
         hooks: if media {

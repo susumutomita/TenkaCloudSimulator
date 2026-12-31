@@ -15963,6 +15963,7 @@ REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/ivs.json',
     'test/e2e/catalog_fixtures/ivs.json',
+    'rust/crates/aws-catalog/src/table/ivs.rs',
     'test/e2e/ivs_channels.py',
     'tools/console/src/ivs-channels.jsx',
     'tools/console/src/ivs-channels.mjs',
