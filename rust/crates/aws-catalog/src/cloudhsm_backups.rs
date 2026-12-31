@@ -165,7 +165,7 @@ pub fn describe(
                 _ => None,
             })
         })
-        .map(|r| public(r.doc))
+        .map(|r| backup_view(tx, r))
         .collect()
 }
 pub enum Operation {
@@ -215,8 +215,25 @@ pub fn change(
         _ => return Err(Fault::Invalid),
     }
     save(tx, &r)?;
-    Ok(json!({"Backup":public(r.doc)?}))
+    Ok(json!({"Backup":backup_view(tx,r)?}))
 }
 
 #[path = "cloudhsm_clusters.rs"]
 pub mod clusters;
+
+fn tags(tx: &Transaction<'_>, arn: &str) -> Result<BTreeMap<String, String>> {
+    let text:String=tx.query_row("SELECT tags FROM aws_catalog_resources WHERE arn=? AND service='cloudhsmv2' AND kind='backup'",[arn],|r|r.get(0))?;
+    Ok(serde_json::from_str(&text)?)
+}
+fn backup_view(tx: &Transaction<'_>, row: Row) -> Result<Value> {
+    let mut doc = public(row.doc)?;
+    doc["TagList"] = Value::Array(
+        tags(tx, &row.arn)?
+            .into_iter()
+            .map(|(k, v)| json!({"Key":k,"Value":v}))
+            .collect(),
+    );
+    Ok(doc)
+}
+#[path = "cloudhsm_copy.rs"]
+pub mod copy;

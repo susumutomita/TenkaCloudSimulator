@@ -200,3 +200,83 @@ fn cluster_placement_restore_and_reopen() {
         vec![updated["Cluster"].clone()]
     );
 }
+
+#[test]
+fn copy_authorizes_inherited_tags_and_rolls_back_quota_eviction() {
+    use backups::{clusters::Scope, copy::run};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    setup(&db);
+    let dest = "us-west-2";
+    let scope = Scope {
+        region: REGION,
+        account: "000000000000",
+    };
+    let input = json!({"BackupId":"backup-aaaaaaaaaaa","DestinationRegion":dest});
+    db.execute_batch("INSERT INTO aws_catalog_sequence VALUES(1,204);
+ UPDATE aws_catalog_resources SET tags='{\"team\":\"blue\"}',document=json_set(document,'$.HsmType','hsm2m.medium','$.Mode','FIPS') WHERE kind='backup';").unwrap();
+    let tx = db.transaction().unwrap();
+    let copy = |tx: &rusqlite::Transaction<'_>, tag: bool| {
+        run(
+            tx,
+            &scope,
+            &[REGION, dest],
+            &input,
+            "backup-ccccccccccc",
+            Duration::from_secs(1),
+            |action, target| match action {
+                "cloudhsm:CopyBackupToRegion" => target == ARN,
+                "cloudhsm:TagResource" => {
+                    tag && target
+                        == "arn:aws:cloudhsm:us-west-2:000000000000:backup/backup-ccccccccccc"
+                }
+                _ => false,
+            },
+        )
+    };
+    assert_eq!(copy(&tx, false), Err(Fault::Denied));
+    for i in 0..200 {
+        let id = format!("backup-{i:011}");
+        let arn = format!("arn:aws:cloudhsm:{dest}:000000000000:backup/{id}");
+        let doc = json!({"BackupId":id,"BackupArn":arn,"BackupState":"READY"});
+        tx.execute("INSERT INTO aws_catalog_resources VALUES('cloudhsmv2',?,'backup','',?,?,?,?, '{}',?,1)",params![dest,id,id,arn,doc.to_string(),4+i]).unwrap();
+    }
+    assert_eq!(copy(&tx, true), Err(Fault::Limit));
+    tx.execute_batch("UPDATE aws_catalog_resources SET document=json_set(document,'$.BackupState','PENDING_DELETION','$.DeleteTimestamp','2030-01-01T00:00:00Z') WHERE seq=5;
+ CREATE TRIGGER reject_copy BEFORE INSERT ON aws_catalog_resources BEGIN SELECT RAISE(ABORT,'failed'); END;").unwrap();
+    tx.commit().unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(copy(&tx, true), Err(Fault::Storage));
+    tx.rollback().unwrap();
+    assert_eq!(
+        db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        204
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM aws_catalog_resources WHERE seq=5",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    db.execute_batch("DROP TRIGGER reject_copy").unwrap();
+    let tx = db.transaction().unwrap();
+    let result = copy(&tx, true).unwrap();
+    assert_eq!(result["DestinationBackup"]["SourceRegion"], REGION);
+    assert_eq!(result["DestinationBackup"].as_object().unwrap().len(), 4);
+    tx.commit().unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    let rows = describe(&tx, dest, &BTreeMap::new(), false, |_, _| true).unwrap();
+    assert_eq!(rows.len(), 200);
+    assert!(!rows.iter().any(|v| v["BackupId"] == "backup-00000000001"));
+    let copy = rows.last().unwrap();
+    assert_eq!(copy["SourceBackup"], input["BackupId"]);
+    assert_eq!(copy["TagList"], json!([{"Key":"team","Value":"blue"}]));
+    assert!(copy.get("simulatorClusterCertificate").is_none());
+}
