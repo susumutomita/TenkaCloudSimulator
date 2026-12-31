@@ -210,6 +210,9 @@ pub fn modify(
     input: &Value,
     allow: impl FnOnce(&str, &str) -> bool,
 ) -> Result<Value> {
+    if input.get("HsmType").is_some() {
+        return Err(Fault::Invalid);
+    }
     let id = input["ClusterId"].as_str().ok_or(Fault::Invalid)?;
     cloudhsm::retention(Some(policy(input)?)).map_err(|_| Fault::Invalid)?;
     let target = arn(scope, "cluster", id);

@@ -176,6 +176,12 @@ fn cluster_placement_restore_and_reopen() {
     );
     assert_eq!(made["Cluster"]["TagList"], args["TagList"]);
     let change = json!({"ClusterId":id,"BackupRetentionPolicy":{"Type":"DAYS","Value":"30"}});
+    let mut unsupported = change.clone();
+    unsupported["HsmType"] = json!("hsm2m.medium");
+    assert_eq!(
+        clusters::modify(&tx, &scope, &unsupported, |_, _| true),
+        Err(Fault::Invalid)
+    );
     let updated = clusters::modify(&tx, &scope, &change, |action, target| {
         action == "cloudhsm:ModifyCluster" && target.ends_with(id)
     })
