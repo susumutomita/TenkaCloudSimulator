@@ -87,17 +87,7 @@ pub fn insert_solution(
             "missing Personalize solution definition",
         ))?;
     let group = text(input, "datasetGroupArn");
-    match read::find_arn(tx, "personalize", group) {
-        Ok(r) if r.kind == "datasetGroup" && r.region == env.region => (),
-        Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
-            return Err(Failure::from(Fault {
-                kind: "notfound".into(),
-                message: format!("The datasetGroup {group} does not exist."),
-            })
-            .into());
-        }
-        Err(e) => return Err(e.into()),
-    }
+    require_row(tx, env.region, "datasetGroup", group)?;
     let count = read::list(tx, "personalize", env.region, "solution", "")?
         .iter()
         .filter(|r| text(&r.document, "datasetGroupArn") == group)
@@ -155,6 +145,51 @@ pub fn insert_solution(
     }
     admit::insert(tx, resource, &mut row, None)?;
     Ok(row)
+}
+
+/// Call after authorizing the solution ARN. Roll back the whole transaction on error.
+pub fn delete_solution(tx: &Transaction<'_>, region: &str, arn: &str) -> Result<()> {
+    let solution = require_row(tx, region, "solution", arn)?;
+    let linked = |row: &Row| text(&row.document, "solutionArn") == arn;
+    if let Some(campaign) = read::list(tx, "personalize", region, "campaign", "")?
+        .into_iter()
+        .find(linked)
+    {
+        return Err(Failure {
+            fault: Fault {
+                kind: "dependents".into(),
+                message: format!(
+                    "The campaign {} uses a version of the solution; delete it first.",
+                    campaign.arn
+                ),
+            },
+            code: Some("ResourceInUseException".into()),
+            fields: Fields::new(),
+        }
+        .into());
+    }
+    for version in read::list(tx, "personalize", region, "solutionVersion", "")?
+        .into_iter()
+        .filter(linked)
+    {
+        store::write::delete_row(tx, &version)?;
+    }
+    store::write::delete_row(tx, &solution)?;
+    Ok(())
+}
+
+fn require_row(tx: &Transaction<'_>, region: &str, kind: &str, arn: &str) -> Result<Row> {
+    match read::find_arn(tx, "personalize", arn) {
+        Ok(r) if r.kind == kind && r.region == region => Ok(r),
+        Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            Err(Failure::from(Fault {
+                kind: "notfound".into(),
+                message: format!("The {kind} {arn} does not exist."),
+            })
+            .into())
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[cfg(all(test, any(feature = "all-services", feature = "service-personalize")))]
@@ -254,6 +289,62 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        check_delete(&mut db, env.region, &row.arn);
+    }
+
+    fn check_delete(db: &mut rusqlite::Connection, region: &str, arn: &str) {
+        let tx = db.transaction().unwrap();
+
+        for (region, target) in [("us-west-2", arn), (region, GROUP)] {
+            assert!(matches!(
+                delete_solution(&tx, region, target),
+                Err(Error::Modeled(f)) if f.fault.kind == "notfound"
+            ));
+        }
+        for (kind, id, target) in [
+            ("solutionVersion", "one", arn),
+            ("solutionVersion", "two", arn),
+            (
+                "solutionVersion",
+                "other",
+                "arn:aws:personalize:us-east-1:000000000000:solution/manual1",
+            ),
+            ("campaign", "demo", arn),
+        ] {
+            let item = Row {
+                service: "personalize".into(),
+                region: region.into(),
+                kind: kind.into(),
+                id: id.into(),
+                name: id.into(),
+                arn: format!("arn:aws:personalize:us-east-1:000000000000:{kind}/{id}"),
+                document: Fields::from([("solutionArn".into(), Raw::String(target.into()))]),
+                seq: store::write::next_seq(&tx).unwrap(),
+                ..Row::default()
+            };
+            store::write::insert_row(&tx, &item).unwrap();
+        }
+        tx.commit().unwrap();
+        let tx = db.transaction().unwrap();
+        let versions = |tx: &Transaction<'_>| {
+            read::list(tx, "personalize", region, "solutionVersion", "").unwrap()
+        };
+        assert!(matches!(
+            delete_solution(&tx, region, arn),
+            Err(Error::Modeled(f)) if f.code.as_deref() == Some("ResourceInUseException")
+        ));
+        assert_eq!(versions(&tx).len(), 3);
+        let campaign = read::list(&tx, "personalize", region, "campaign", "").unwrap();
+        store::write::delete_row(&tx, &campaign[0]).unwrap();
+        delete_solution(&tx, region, arn).unwrap();
+        let remaining = versions(&tx);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "other");
+        tx.rollback().unwrap();
+        let tx = db.transaction().unwrap();
+        assert_eq!(versions(&tx).len(), 3);
+        require_row(&tx, region, "solution", arn).unwrap();
+        tx.rollback().unwrap();
     }
 
     #[test]
