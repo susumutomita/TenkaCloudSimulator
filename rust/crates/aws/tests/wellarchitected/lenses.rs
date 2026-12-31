@@ -191,3 +191,40 @@ fn answer_uses_the_selected_review_even_after_lens_deletion() {
     assert_eq!(call(&mut db, op, past).unwrap(), baseline);
     assert_eq!(counts(&db), (3, 1, 1));
 }
+
+#[test]
+fn answer_and_workload_commit_together_without_changing_the_snapshot() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db);
+    call(&mut db, ATTACH, aliases()).unwrap();
+    let op = "UpdateAnswer";
+    let first = json!({"LensAlias":LENS,"QuestionId":"question","SelectedChoices":["weekly"]});
+    call(&mut db, op, first.clone()).unwrap();
+    call(&mut db, CREATE, milestone("weekly")).unwrap();
+    let second = json!({
+        "LensAlias":LENS,"QuestionId":"question","SelectedChoices":["daily","weekly"]
+    });
+    let before = (review(&db), counts(&db), current(&mut db));
+    db.execute_batch(
+        "CREATE TEMP TRIGGER discard_answer AFTER UPDATE ON aws_catalog_resources
+         BEGIN DELETE FROM aws_wa_reviews; END;",
+    )
+    .unwrap();
+    assert_eq!(call(&mut db, op, second.clone()), Err(Fault::Storage));
+    assert_eq!((review(&db), counts(&db), current(&mut db)), before);
+    db.execute_batch("DROP TRIGGER discard_answer").unwrap();
+    call(&mut db, op, second).unwrap();
+    let historical = json!({"LensAlias":LENS,"MilestoneNumber":1});
+    let past = call(&mut db, "GetLensReview", historical.clone()).unwrap();
+    assert_eq!(past["LensReview"]["RiskCounts"], json!({"MEDIUM":1}));
+    let answers = call(&mut db, "ListAnswers", historical).unwrap();
+    assert_eq!(answers["AnswerSummaries"][0]["Risk"], "MEDIUM");
+    let live = call(&mut db, "ListLensReviews", json!({})).unwrap();
+    let totals = &live["LensReviewSummaries"][0]["RiskCounts"];
+    assert_eq!(totals, &json!({"NONE":1}));
+    assert_eq!(&current(&mut db)["RiskCounts"], totals);
+    let mut invalid = first;
+    invalid["SelectedChoices"] = json!(["weekly", "weekly"]);
+    assert_eq!(call(&mut db, op, invalid), Err(Fault::Invalid));
+    assert_eq!(counts(&db), (4, 1, 1));
+}

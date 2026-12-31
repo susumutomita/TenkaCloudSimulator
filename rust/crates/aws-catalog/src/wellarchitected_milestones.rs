@@ -221,11 +221,6 @@ pub(super) fn list(
     id: &str,
     input: &Value,
 ) -> Result<Value> {
-    let limit = input.get("MaxResults").map_or(Ok(50), |v| {
-        v.as_u64()
-            .filter(|n| (1..=50).contains(n))
-            .ok_or(Fault::Invalid)
-    })? as usize;
     let mut q=tx.prepare("SELECT number,name,recorded,json_extract(snapshot,'$.Workload') FROM aws_wa_milestones WHERE workload=? ORDER BY number")?;
     let mut rows = q.query([arn])?;
     let mut items = Vec::new();
@@ -233,19 +228,8 @@ pub(super) fn list(
         let doc: Value = serde_json::from_str(&r.get::<_, String>(3)?)?;
         items.push(json!({"MilestoneNumber":r.get::<_,i64>(0)?,"MilestoneName":r.get::<_,String>(1)?,"RecordedAt":r.get::<_,String>(2)?,"WorkloadSummary":doc}));
     }
-    let sum = fingerprint(
-        &json!({"rows":items,"input":fingerprint(&json!({"WorkloadId":id}))?,"op":LIST,"region":ctx.region,"principal":ctx.principal}),
-    )?;
-    let start = input
-        .get("NextToken")
-        .map_or(Ok(0), |v| offset(ctx, &sum, items.len(), v))?;
-    let end = (start + limit).min(items.len());
     let mut out = json!({"WorkloadId":id});
-    if end < items.len() {
-        let tag = page_mac(ctx, &sum, end)?.finalize().into_bytes();
-        out["NextToken"] = json!(format!("{end}.{}", hex(&tag[..16])));
-    }
-    let mut page = items.drain(start..end).collect::<Vec<_>>();
+    let mut page = paginate(ctx, LIST, input, items, &mut out)?;
     for v in &mut page {
         let doc = v["WorkloadSummary"].as_object_mut().ok_or(Fault::Storage)?;
         doc.retain(|k, _| {
@@ -320,34 +304,37 @@ impl Review {
     }
 }
 
-// A historical read must use the saved lens definition as well as the
-// saved selections, even after the live review or lens has been removed.
-pub(super) fn answer(tx: &Transaction<'_>, w: &Workload, id: &str, input: &Value) -> Result<Value> {
-    let alias = input["LensAlias"].as_str().ok_or(Fault::Invalid)?;
-    let question = input["QuestionId"].as_str().ok_or(Fault::Invalid)?;
-    let mut out = json!({"WorkloadId":id,"LensAlias":alias,"LensArn":alias});
-    let candidates = if let Some(number) = input.get("MilestoneNumber") {
-        let n = number
-            .as_i64()
-            .filter(|n| (1..=100).contains(n))
-            .ok_or(Fault::Invalid)?;
-        let raw: String = tx
-            .query_row(
-                "SELECT snapshot FROM aws_wa_milestones WHERE workload=? AND number=?",
-                params![w.arn, n],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or(Fault::Missing)?;
-        out["MilestoneNumber"] = json!(n);
-        serde_json::from_str::<Snapshot>(&raw)?.reviews
-    } else {
-        reviews(tx, w)?
-    };
-    let review = candidates
-        .iter()
-        .find(|r| r.arn == alias)
-        .ok_or(Fault::Missing)?;
-    out["Answer"] = review.answer(question)?;
-    Ok(out)
+fn paginate(
+    ctx: &Context<'_>,
+    op: &str,
+    input: &Value,
+    mut items: Vec<Value>,
+    out: &mut Value,
+) -> Result<Vec<Value>> {
+    let maximum = if op == LIST { 50 } else { 100 };
+    let limit = input.get("MaxResults").map_or(Ok(50), |v| {
+        v.as_u64()
+            .filter(|n| (1..=maximum).contains(n))
+            .ok_or(Fault::Invalid)
+    })? as usize;
+    let mut query = input.clone();
+    let fields = query.as_object_mut().ok_or(Fault::Invalid)?;
+    fields.remove("NextToken");
+    fields.remove("MaxResults");
+    let sum = fingerprint(&json!({
+        "rows":items,"input":fingerprint(&query)?,"op":op,
+        "region":ctx.region,"principal":ctx.principal
+    }))?;
+    let start = input
+        .get("NextToken")
+        .map_or(Ok(0), |v| offset(ctx, &sum, items.len(), v))?;
+    let end = (start + limit).min(items.len());
+    if end < items.len() {
+        let tag = page_mac(ctx, &sum, end)?.finalize().into_bytes();
+        out["NextToken"] = json!(format!("{end}.{}", hex(&tag[..16])));
+    }
+    Ok(items.drain(start..end).collect())
 }
+
+#[path = "../../catalog-management/src/wellarchitected/reviews.rs"]
+pub(super) mod review_api;

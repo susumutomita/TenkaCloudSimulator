@@ -40,6 +40,10 @@ const CREATE: &str = "CreateMilestone";
 const LIST: &str = "ListMilestones";
 const GET: &str = "GetMilestone";
 const ANSWER: &str = "GetAnswer";
+const REVISE: &str = "UpdateAnswer";
+const ANSWERS: &str = "ListAnswers";
+const REVIEW: &str = "GetLensReview";
+const REVIEWS: &str = "ListLensReviews";
 const READ: &str = "GetWorkload";
 const ATTACH: &str = "AssociateLenses";
 const DETACH: &str = "DisassociateLenses";
@@ -175,7 +179,8 @@ pub fn execute(
 ) -> Result<Value> {
     if !matches!(
         op,
-        READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH | ANSWER
+        READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH | ANSWER | REVISE | ANSWERS
+            | REVIEW | REVIEWS
     ) {
         return Err(Fault::Unsupported);
     }
@@ -200,7 +205,9 @@ pub fn execute(
     let mut workload = Workload::load(tx, ctx.region, id, arn)?;
     match op {
         ATTACH | DETACH => milestones::lenses::change(tx, ctx, &mut workload, input, op == DETACH),
-        ANSWER => milestones::answer(tx, &workload, id, input),
+        ANSWER | REVISE | ANSWERS | REVIEW | REVIEWS => {
+            milestones::review_api::execute(tx, ctx, &mut workload, op, id, input)
+        }
         GET => milestones::get(tx, &workload.arn, id, input),
         LIST => milestones::list(tx, ctx, &workload.arn, id, input),
         _ => {

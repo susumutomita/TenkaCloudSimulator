@@ -127,6 +127,16 @@ pub(in super::super) fn change(
     if aliases.len() > 20 {
         return Err(Fault::Limit);
     }
+    w.doc["Lenses"] = json!(aliases);
+    refresh(tx, ctx, w)?;
+    for t in transfers {
+        t.verify(tx, &w.arn, detach)?
+    }
+    Ok(json!({}))
+}
+
+pub(super) fn refresh(tx: &Transaction<'_>, ctx: &Context<'_>, w: &mut Workload) -> Result<()> {
+    let aliases = w.doc["Lenses"].as_array().ok_or(Fault::Storage)?;
     let active = reviews(tx, w)?;
     // Public aliases have no local review. Never present partial totals.
     if !aliases.is_empty() && aliases.len() == active.len() {
@@ -146,14 +156,9 @@ pub(in super::super) fn change(
             .ok_or(Fault::Storage)?
             .remove("RiskCounts");
     }
-    w.doc["Lenses"] = json!(aliases);
     w.doc["UpdatedAt"] = json!(ctx.now_rfc3339);
     w.save(tx, ctx, &w.name)?;
-    budget(tx)?;
-    for t in transfers {
-        t.verify(tx, &w.arn, detach)?
-    }
-    Ok(json!({}))
+    budget(tx)
 }
 
 pub(super) fn risk(q: &Question, answer: Option<&Answer>) -> Result<&'static str> {
