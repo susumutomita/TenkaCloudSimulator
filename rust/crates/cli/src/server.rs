@@ -100,7 +100,11 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
-    } else if !signed && (field("x-amz-target").starts_with("DynamoDB_20120810.") || simpledb) {
+    } else if !signed
+        && (field("x-amz-target").starts_with("DynamoDB_20120810.")
+            || simpledb
+            || tenka_simulator::route53_selected(&parts.headers, parts.uri.path()))
+    {
         (1 << 20) + 1
     } else if !signed
         && tenka_sim_rules::logs::matches(
