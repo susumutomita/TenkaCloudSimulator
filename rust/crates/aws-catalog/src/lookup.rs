@@ -195,7 +195,7 @@ impl Lookup<'_, '_, '_, '_> {
         let parent = self.parent_row(res)?;
         let p = parent.as_ref();
         let id = self.identifier(res);
-        if self.model() == "ecs" && field(self.call.spec, "Resource") == "taskDefinition" {
+        if needs_revision(self.model(), field(self.call.spec, "Resource")) {
             return Err(self.unsupported());
         }
         let found = self.find(res, &id, p)?;
@@ -223,4 +223,8 @@ impl Lookup<'_, '_, '_, '_> {
         }
         Ok((row, parent))
     }
+}
+
+pub(crate) fn needs_revision(service: &str, kind: &str) -> bool {
+    service == "ecs" && kind == "taskDefinition"
 }

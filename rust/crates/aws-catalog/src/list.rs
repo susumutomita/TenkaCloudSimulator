@@ -145,6 +145,13 @@ fn keep(call: &Context<'_>, fields: &Fields, row: &Row) -> bool {
     true
 }
 
+pub(crate) fn needs_override(service: &str, kind: &str) -> bool {
+    matches!(
+        (service, kind),
+        ("firehose" | "acm", _) | ("ecs", "taskDefinition") | ("medical-imaging", "datastore")
+    )
+}
+
 pub fn run(
     q: &mut Lookup<'_, '_, '_, '_>,
     res: &Value,
@@ -154,7 +161,7 @@ pub fn run(
     let call = q.call;
     let spec = call.spec;
     let service = call.service.definition().model.as_str();
-    if service == "firehose" {
+    if needs_override(service, text(res, "Kind")) {
         return Err(unsupported(call));
     }
     let parent = q.parent_row(res)?;
@@ -187,14 +194,7 @@ pub fn run(
     };
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
-    if !res["Supplied"].is_null()
-        || !res["At"].is_null()
-        || !spec["Keep"].is_null()
-        || matches!(
-            (service, kind),
-            ("acm", _) | ("ecs", "taskDefinition") | ("medical-imaging", "datastore")
-        )
-    {
+    if !res["Supplied"].is_null() || !res["At"].is_null() || !spec["Keep"].is_null() {
         return Err(unsupported(call));
     }
     let filtered: Vec<&Row> = rows.iter().filter(|r| keep(call, q.input, r)).collect();

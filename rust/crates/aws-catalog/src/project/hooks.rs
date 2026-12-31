@@ -89,31 +89,37 @@ impl Projection<'_, '_> {
     ) -> Result<(), Failure> {
         let service = self.call.service.definition().model.as_str();
         let kind = res["Kind"].as_str().unwrap_or_default();
-        let view = match (service, kind) {
-            ("rds", _) => {
-                self.hooks
-                    .decorate(View::DocDb, self.call, res, row, shape, doc)?;
-                View::Aurora
-            }
-            ("lexv2-models", "botLocale") => View::LexLocale,
-            ("medical-imaging", "datastore") => View::MedicalImaging,
-            ("entityresolution", "schemaMapping") => View::EntityWorkflows,
-            ("redshift", "cluster") => View::RedshiftCluster,
-            ("elasticbeanstalk", "application") => View::BeanstalkTemplates,
-            ("acm-pca", _) => View::Pca,
-            ("elasticache", _) => View::ElastiCache,
-            ("fsx", _) => View::Fsx,
-            ("acm", _) if doc.contains_key("Status") || shape == "CertificateSummary" => View::Acm,
-            ("apprunner", "autoScalingConfiguration") => View::AppRunnerAssociation,
-            ("license-manager", "licenseConfiguration") => View::License,
-            ("codeguruprofiler", "profilingGroup") => View::ProfilingGroup,
-            ("cloudhsmv2", "cluster") => View::CloudHsm,
-            ("pcs", _) if shape == "Cluster" => View::PcsEndpoints,
-            ("mediaconvert", "queue") => View::MediaConvertCounts,
-            ("devicefarm", "upload") => View::DeviceFarmUrl,
-            ("mediapackage", "channel") => View::MediaPackageChannel,
-            _ => return Ok(()),
+        let Some(view) = view(service, kind, shape, doc.contains_key("Status")) else {
+            return Ok(());
         };
+        if view == View::Aurora {
+            self.hooks
+                .decorate(View::DocDb, self.call, res, row, shape, doc)?;
+        }
         self.hooks.decorate(view, self.call, res, row, shape, doc)
     }
+}
+
+pub(crate) fn view(service: &str, kind: &str, shape: &str, status: bool) -> Option<View> {
+    Some(match (service, kind) {
+        ("rds", _) => View::Aurora,
+        ("lexv2-models", "botLocale") => View::LexLocale,
+        ("medical-imaging", "datastore") => View::MedicalImaging,
+        ("entityresolution", "schemaMapping") => View::EntityWorkflows,
+        ("redshift", "cluster") => View::RedshiftCluster,
+        ("elasticbeanstalk", "application") => View::BeanstalkTemplates,
+        ("acm-pca", _) => View::Pca,
+        ("elasticache", _) => View::ElastiCache,
+        ("fsx", _) => View::Fsx,
+        ("acm", _) if status || shape == "CertificateSummary" => View::Acm,
+        ("apprunner", "autoScalingConfiguration") => View::AppRunnerAssociation,
+        ("license-manager", "licenseConfiguration") => View::License,
+        ("codeguruprofiler", "profilingGroup") => View::ProfilingGroup,
+        ("cloudhsmv2", "cluster") => View::CloudHsm,
+        ("pcs", _) if shape == "Cluster" => View::PcsEndpoints,
+        ("mediaconvert", "queue") => View::MediaConvertCounts,
+        ("devicefarm", "upload") => View::DeviceFarmUrl,
+        ("mediapackage", "channel") => View::MediaPackageChannel,
+        _ => return None,
+    })
 }

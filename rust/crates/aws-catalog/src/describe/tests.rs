@@ -72,3 +72,24 @@ fn partial_service_lists_only_executable_operations() {
             .contains(&serde_json::json!("CreateSchedulingPolicy"))
     );
 }
+
+#[test]
+fn implicit_workflows_are_not_generic_table_operations() {
+    for (model, name) in [
+        ("service-quotas", "GetServiceQuota"),
+        ("firehose", "ListDeliveryStreams"),
+        ("ecs", "DescribeTaskDefinition"),
+        ("ecs", "DeregisterTaskDefinition"),
+        ("ecs", "ListTaskDefinitions"),
+        ("medical-imaging", "ListDatastores"),
+        ("mediapackage", "DescribeChannel"),
+        ("codeguruprofiler", "CreateProfilingGroup"),
+    ] {
+        let s = crate::load(model).unwrap();
+        let (enabled, unavailable) = advertised(&s);
+        assert!(
+            !enabled.contains(&name) && unavailable.contains(&name),
+            "{model}.{name}"
+        );
+    }
+}

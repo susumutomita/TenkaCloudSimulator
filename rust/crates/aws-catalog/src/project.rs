@@ -11,7 +11,7 @@ use crate::{
 use serde_json::Value;
 use std::borrow::Cow;
 
-mod hooks;
+pub(crate) mod hooks;
 mod tags_output;
 pub use hooks::{Hooks, View};
 #[cfg(all(test, feature = "all-services"))]
