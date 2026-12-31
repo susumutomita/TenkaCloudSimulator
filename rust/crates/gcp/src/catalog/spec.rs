@@ -21,8 +21,8 @@ static BIGLAKE: LazyLock<Value> = LazyLock::new(|| {
     .expect("pinned discovery model")
 });
 
-fn models() -> [&'static Value; 2] {
-    [&LOGGING, &BIGLAKE]
+fn models() -> [&'static Value; 3] {
+    [&LOGGING, &BIGLAKE, &dataplex::MODEL]
 }
 
 pub(super) struct Operation<'a> {
@@ -61,6 +61,9 @@ fn has_hooks(binding: &Value, c: &Value) -> bool {
 
 fn selected(spec: &Value, method_id: &str, binding: &Value, model: &Value) -> Option<Action> {
     let key = spec["Key"].as_str()?;
+    if key == "dataplex.v1" {
+        return dataplex::select(spec, method_id, binding, model);
+    }
     let collection = binding["Collection"].as_str()?;
     let c = &spec["Collections"][collection];
     let supported = match key {
@@ -143,11 +146,18 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
     let (collection, id) = match tail {
         [c] => (*c, None),
         [c, i] => (*c, Some(*i)),
+        [.., c] if api == "dataplex" && tail.len() % 2 == 1 => (*c, None),
+        [.., c, i] if api == "dataplex" => (*c, Some(*i)),
         _ => return Err(unsupported()),
     };
-    let c = &spec["Collections"][collection];
+    let history = api == "dataplex" && collection == "operations";
+    let c = if history {
+        &*dataplex::OPERATIONS
+    } else {
+        &spec["Collections"][collection]
+    };
     for (method_id, b) in spec["Bindings"].as_object().ok_or_else(internal)? {
-        if b["Collection"] != collection {
+        if b["Collection"] != collection && !(history && b.get("Collection").is_none()) {
             continue;
         }
         let Some(action) = selected(spec, method_id, b, model) else {
@@ -158,15 +168,41 @@ pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Opera
             continue;
         }
         let flat = m["flatPath"].as_str().ok_or_else(internal)?;
-        let expected = flat
-            .replace("{projectsId}", project)
-            .replace("{locationsId}", location.unwrap_or_default())
-            .replace(&format!("{{{collection}Id}}"), id.unwrap_or_default());
-        if expected != path {
-            continue;
-        }
-        if project.is_empty() || id.is_some_and(|i| !catalog::valid_id(api, i)) {
-            return Err(invalid("Invalid resource name."));
+        if api == "dataplex" {
+            // Include every ancestor in the template match and in the storage key.
+            if flat.split('/').count() != path.split('/').count()
+                || !flat
+                    .split('/')
+                    .zip(path.split('/'))
+                    .all(|(template, value)| {
+                        if template.starts_with('{') && template.ends_with('}') {
+                            !value.is_empty()
+                        } else {
+                            template == value
+                        }
+                    })
+            {
+                continue;
+            }
+            if tail
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .any(|v| !dataplex::valid_id(v))
+            {
+                return Err(invalid("Invalid resource name."));
+            }
+        } else {
+            let expected = flat
+                .replace("{projectsId}", project)
+                .replace("{locationsId}", location.unwrap_or_default())
+                .replace(&format!("{{{collection}Id}}"), id.unwrap_or_default());
+            if expected != path {
+                continue;
+            }
+            if project.is_empty() || id.is_some_and(|i| !catalog::valid_id(api, i)) {
+                return Err(invalid("Invalid resource name."));
+            }
         }
         return Ok(Operation {
             action,
@@ -239,6 +275,9 @@ impl Operation<'_> {
         }
         if req.body().len() > catalog::REQUEST_LIMIT {
             return Err(invalid("Requests are limited to 256 KiB."));
+        }
+        if self.api == "dataplex" {
+            return dataplex::input(self, req.body(), query);
         }
         let mut body = json!({});
         if let Some(schema) = self.method["request"].as_str() {

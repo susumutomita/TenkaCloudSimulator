@@ -46,6 +46,10 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
 
+Rust 版のネイティブ CLI の `gcp-catalog` は Dataplex v1（Knowledge Catalog）の固定モデル216操作のうち47操作を扱う。プロジェクト所有者は `/_simulator/providers/gcp/dataplex/v1/projects/{project}/locations/{location}` 以下で9種類の設定を作成・取得・一覧・部分更新・削除できる。親ごとの上限はレイク、ゾーン、用語集が各20、アセット、エントリグループ、エントリタイプ、アスペクトタイプが各50、用語集のカテゴリが100、用語が200。子から順に削除する。対応する操作で `validateOnly=true` を指定すると設定も履歴も保存しない。
+
+カテゴリと用語を除く7種類の変更では、同じトランザクションで完了済みの操作を記録する。履歴はカタログ共通で上限1万件とし、場所ごとに `operations.get` と `operations.list` で参照する。レイク、ゾーン、アセットは直ちに `ACTIVE` になる。参照先のバケット、データセット、メタストアにはアクセスせず、探索・スキャン・タスク・ジョブを実行しない。エントリ、エントリリンク、データプロダクト、分類体系は未対応。
+
 ネイティブ Rust 版の標準 CLI では、`/_simulator/providers/azure-arm` 配下で Azure Log Analytics ワークスペースの保存済みメタデータだけを読み取れます。利用できるのは認証済みのローカルサブスクリプション所有者だけで、範囲を限定したコンソールセッションからは利用できません。`GET` に `api-version=2025-07-01` を指定して、1件の取得（`Workspaces_Get`）、リソースグループ別の一覧（`Workspaces_ListByResourceGroup`）、サブスクリプション全体の一覧（`Workspaces_List`）を行います。続きは `nextLink` で取得します。ワークスペースの作成・更新・削除、ログの取り込み・照会には対応しません。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。

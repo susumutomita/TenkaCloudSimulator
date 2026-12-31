@@ -122,3 +122,50 @@ fn biglake_catalog_metadata_is_scoped_to_location() {
         );
     }
 }
+
+#[test]
+fn dataplex_nested_metadata_and_completed_operations_survive_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let call = |method: &str, path: &str, body: &str| {
+        let host = Fixed(NativeHost::default());
+        let db = schema::open(&dir.path().join("dataplex.db"), &Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/_simulator/providers/gcp/dataplex/v1/projects/tenkacloud-local/locations/us-central1/{path}"))
+            .header(header::HOST, "127.0.0.1:9000")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.as_bytes().to_vec()).unwrap();
+        let res = sim.handle(request);
+        let value: Value = serde_json::from_slice(res.body()).unwrap();
+        assert_eq!(res.status(), 200, "{path} {value}");
+        value
+    };
+    let preview = call("POST", "lakes?lakeId=sales&validateOnly=true", "{}");
+    assert_eq!(preview["done"], true);
+    assert_eq!(
+        call("GET", "operations", ""),
+        serde_json::json!({"operations":[]})
+    );
+    assert_eq!(call("GET", "lakes", ""), serde_json::json!({"lakes":[]}));
+    let lake = call("POST", "lakes?lakeId=sales", "{}");
+    let zone = call(
+        "POST",
+        "lakes/sales/zones?zoneId=raw",
+        r#"{"type":"RAW","resourceSpec":{"locationType":"SINGLE_REGION"},"discoverySpec":{"enabled":false}}"#,
+    );
+    let resource = call("GET", "lakes/sales/zones/raw", "");
+    assert_eq!(resource["state"], "ACTIVE");
+    assert_eq!(resource["uid"], zone["response"]["uid"]);
+    let first = call("GET", "operations?pageSize=1", "");
+    assert_eq!(first["operations"], serde_json::json!([lake]));
+    let token = first["nextPageToken"].as_str().unwrap();
+    let last = call(
+        "GET",
+        &format!("operations?pageSize=1&pageToken={token}"),
+        "",
+    );
+    assert_eq!(last, serde_json::json!({"operations":[zone]}));
+    let id = zone["name"].as_str().unwrap().rsplit('/').next().unwrap();
+    assert_eq!(call("GET", &format!("operations/{id}"), ""), zone);
+}

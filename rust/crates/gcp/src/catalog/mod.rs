@@ -8,6 +8,7 @@ use tenka_sim_rules::gcp::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+mod dataplex;
 mod spec;
 pub use spec::capabilities;
 mod store;
@@ -96,7 +97,12 @@ pub fn handle(
                 .format(&Rfc3339)
                 .map_err(|_| internal())?;
         let tx = db.transaction()?;
-        let answer = store::run(&tx, &op, input, &stamp)?;
+        let dry =
+            op.api == "dataplex" && input.query.get("validateOnly").is_some_and(|v| v == "true");
+        let mut answer = store::run(&tx, &op, input, &stamp, host, dry)?;
+        if op.api == "dataplex" {
+            answer = dataplex::history::complete(&tx, host, &op, answer, dry)?;
+        }
         tx.commit()?;
         Ok(answer)
     })();

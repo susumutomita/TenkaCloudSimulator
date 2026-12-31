@@ -20,7 +20,7 @@ fn document(value: &Value) -> Result<String> {
     }
     Ok(s)
 }
-fn exactly_one(n: usize) -> Result<()> {
+pub(super) fn exactly_one(n: usize) -> Result<()> {
     if n != 1 {
         return Err(Failure(
             409,
@@ -60,12 +60,15 @@ fn list(
     parent: &str,
     kind: &str,
 ) -> Result<Value> {
+    let history = op.api == "dataplex" && kind == "operations";
     let size = match input
         .query
         .get("pageSize")
         .map(|s| s.parse::<i32>())
         .transpose()
     {
+        // The pinned AIP operations list is unpaged unless a page option is supplied.
+        Ok(None) if history && !input.query.contains_key("pageToken") => dataplex::history::LIMIT,
         Ok(None | Some(0)) => 50,
         Ok(Some(n)) if n > 0 => n.min(1000),
         _ => return Err(invalid("Invalid page size.")),
@@ -82,8 +85,17 @@ fn list(
         }
         after = cursor.a;
     }
-    let mut stmt=tx.prepare("SELECT seq,document FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? AND seq>? ORDER BY seq LIMIT ?")?;
-    let mut rows = stmt.query(params![op.api, parent, kind, after, size + 1])?;
+    let sql = if history {
+        "SELECT seq,document FROM gcp_catalog_operations WHERE api=? AND scope=? AND seq>? ORDER BY seq LIMIT ?"
+    } else {
+        "SELECT seq,document FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? AND seq>? ORDER BY seq LIMIT ?"
+    };
+    let mut stmt = tx.prepare(sql)?;
+    let mut rows = if history {
+        stmt.query(params![op.api, parent, after, size + 1])?
+    } else {
+        stmt.query(params![op.api, parent, kind, after, size + 1])?
+    };
     let mut items = Vec::new();
     let mut out = json!({});
     while let Some(row) = rows.next()? {
@@ -106,19 +118,57 @@ fn list(
     Ok(out)
 }
 
+pub(super) fn next(tx: &Transaction<'_>) -> Result<i64> {
+    Ok(tx.query_row(
+        "UPDATE gcp_catalog_sequence SET next=next+1 WHERE id=1 RETURNING next-1",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 pub(super) fn run(
     tx: &Transaction<'_>,
     op: &Operation<'_>,
     input: Input,
     stamp: &str,
+    host: &dyn tenka_sim_core::Host,
+    dry: bool,
 ) -> Result<Value> {
     let api = op.api;
-    let parent = match op.location {
+    let mut parent = match op.location {
         Some(loc) => format!("projects/{PROJECT}/locations/{loc}"),
         None => format!("projects/{PROJECT}"),
     };
     let c = op.collection;
     let kind = c["ID"].as_str().ok_or_else(internal)?;
+    if api == "dataplex" {
+        if kind == "operations" && op.action == Action::Get {
+            return dataplex::history::get(tx, &parent, op.id.ok_or_else(internal)?);
+        }
+        if let Some(ancestor) = c["Parent"].as_str() {
+            let parts: Vec<_> = op.resource.split('/').collect();
+            let end = parts
+                .len()
+                .checked_sub(if op.id.is_some() { 2 } else { 1 })
+                .ok_or_else(internal)?;
+            parent.push('/');
+            parent.push_str(&parts.get(4..end).ok_or_else(internal)?.join("/"));
+            if matches!(op.action, Action::List | Action::Create) {
+                let found: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM gcp_catalog_resources WHERE api=? AND name=? AND collection=?)",
+                    params![api, parent, ancestor],
+                    |r| r.get(0),
+                )?;
+                if !found {
+                    return Err(Failure(
+                        404,
+                        "NOT_FOUND",
+                        format!("Resource '{parent}' was not found."),
+                    ));
+                }
+            }
+        }
+    }
     if op.action == Action::List {
         return list(tx, op, input, &parent, kind);
     }
@@ -128,7 +178,13 @@ pub(super) fn run(
             Some(param) => input.query.get(param).map(String::as_str),
             None => body["name"].as_str(),
         }
-        .filter(|v| catalog::valid_id(api, v))
+        .filter(|v| {
+            if api == "dataplex" {
+                dataplex::valid_id(v)
+            } else {
+                catalog::valid_id(api, v)
+            }
+        })
         .ok_or_else(|| invalid("Invalid resource ID."))?
         .to_owned()
     } else {
@@ -161,12 +217,14 @@ pub(super) fn run(
         body["name"] = display.clone().into();
         body["createTime"] = stamp.into();
         body["updateTime"] = stamp.into();
+        if api == "dataplex" {
+            dataplex::history::generate(host, op, &mut body)?;
+        }
         let data = document(&body)?;
-        let seq: i64 = tx.query_row(
-            "UPDATE gcp_catalog_sequence SET next=next+1 WHERE id=1 RETURNING next-1",
-            [],
-            |r| r.get(0),
-        )?;
+        if dry {
+            return Ok(body);
+        }
+        let seq = next(tx)?;
         exactly_one(tx.execute("INSERT INTO gcp_catalog_resources(api,name,parent,collection,id,document,seq,generation) VALUES(?,?,?,?,?,?,?,1)",params![api,name,parent,kind,id,data,seq])?)?;
         budget(tx)?;
         return Ok(body);
@@ -181,6 +239,26 @@ pub(super) fn run(
     let mut saved: Value = serde_json::from_str(&data).map_err(|_| internal())?;
     if !saved.is_object() || saved["name"] != display.as_str() {
         return Err(internal());
+    }
+    if api == "dataplex" {
+        let tag = match op.action {
+            Action::Patch => body["etag"]
+                .as_str()
+                .filter(|_| saved.get("etag").is_some()),
+            Action::Delete => input
+                .query
+                .get("etag")
+                .map(String::as_str)
+                .filter(|s| !s.is_empty()),
+            _ => None,
+        };
+        if tag.is_some_and(|t| saved["etag"] != t) {
+            return Err(Failure(
+                409,
+                "ABORTED",
+                "The etag does not match the current resource.".into(),
+            ));
+        }
     }
     match op.action {
         Action::Get => Ok(saved),
@@ -197,6 +275,9 @@ pub(super) fn run(
             };
             let obj = saved.as_object_mut().ok_or_else(internal)?;
             for key in fields {
+                if key == "etag" && api == "dataplex" {
+                    continue;
+                }
                 if key == "name" && body[key] == id {
                     continue;
                 }
@@ -212,15 +293,31 @@ pub(super) fn run(
                 }
             }
             saved["updateTime"] = stamp.into();
+            if api == "dataplex" {
+                dataplex::history::generate(host, op, &mut saved)?;
+            }
             let data = document(&saved)?;
+            if dry {
+                return Ok(saved);
+            }
             exactly_one(tx.execute("UPDATE gcp_catalog_resources SET document=?,generation=generation+1 WHERE api=? AND name=? AND generation=?",params![data,api,name,generation])?)?;
             budget(tx)?;
             Ok(saved)
         }
         Action::Delete => {
             let related:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM gcp_catalog_resources WHERE api=?1 AND instr(name,?2||'/')=1) OR EXISTS(SELECT 1 FROM gcp_catalog_waiting WHERE api=?1 AND (resource=?2 OR instr(resource,?2||'/')=1))",params![api,name],|r|r.get(0))?;
+            if related && api == "dataplex" {
+                return Err(Failure(
+                    400,
+                    "FAILED_PRECONDITION",
+                    format!("Resource '{name}' still has children."),
+                ));
+            }
             if related {
                 return Err(unsupported());
+            }
+            if dry {
+                return Ok(json!({}));
             }
             exactly_one(tx.execute(
                 "DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?",
