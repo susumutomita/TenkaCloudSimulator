@@ -73,22 +73,57 @@ fn budget(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn next_revision(db: &Connection, region: &str, name: &str) -> Result<i64> {
+fn tags(text: &str) -> Result<Value> {
+    let values = decode(text)?;
+    if !values
+        .as_object()
+        .is_some_and(|m| m.values().all(Value::is_string))
+    {
+        return Err(Error::Storage);
+    }
+    Ok(values)
+}
+
+struct Revision {
+    seq: i64,
+    id: String,
+    arn: String,
+    document: Value,
+    tags: Value,
+}
+
+// As in the Go catalog, validate the bounded regional snapshot before filtering.
+// A corrupt row must not turn into a partial page or allow another allocation.
+fn revisions(db: &Connection, region: &str) -> Result<Vec<Revision>> {
     let mut stmt = db.prepare(
-        "SELECT document FROM aws_catalog_resources
-          WHERE service='batch' AND region=? AND kind='jobDefinition' AND parent='' LIMIT 50",
+        "SELECT seq,id,arn,document,tags FROM aws_catalog_resources
+          WHERE service='batch' AND region=? AND kind='jobDefinition' AND parent=''
+          ORDER BY seq",
     )?;
-    let docs = stmt
-        .query_map([region], |r| r.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows = stmt.query([region])?;
+    let mut saved = Vec::new();
+    while let Some(row) = rows.next()? {
+        saved.push(Revision {
+            seq: row.get(0)?,
+            id: row.get(1)?,
+            arn: row.get(2)?,
+            document: decode(&row.get::<_, String>(3)?)?,
+            tags: tags(&row.get::<_, String>(4)?)?,
+        });
+    }
+    Ok(saved)
+}
+
+fn next_revision(db: &Connection, region: &str, name: &str) -> Result<i64> {
+    let docs = revisions(db, region)?;
     if docs.len() >= 50 {
         return Err(Error::Limit(
             "The simulator job definition revision limit for this region is exhausted.",
         ));
     }
     let mut next = 1;
-    for text in docs {
-        let doc = decode(&text)?;
+    for row in docs {
+        let doc = row.document;
         if doc["jobDefinitionName"] == name {
             let revision = doc["revision"]
                 .as_i64()
@@ -176,7 +211,7 @@ impl Definitions<'_> {
         let saved = self
             .db
             .query_row(
-                "SELECT seq,generation,document FROM aws_catalog_resources
+                "SELECT seq,generation,document,tags FROM aws_catalog_resources
               WHERE service='batch' AND region=? AND kind='jobDefinition' AND parent='' AND arn=?",
                 params![self.region, arn],
                 |r| {
@@ -184,14 +219,16 @@ impl Definitions<'_> {
                         r.get::<_, i64>(0)?,
                         r.get::<_, i64>(1)?,
                         r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
                     ))
                 },
             )
             .optional()?;
         authorize(&mut check, "batch:DeregisterJobDefinition", &arn)?;
-        let (seq, generation, text) = saved
+        let (seq, generation, text, tag_text) = saved
             .ok_or_else(|| Error::Invalid(format!("The jobDefinition {id} does not exist.")))?;
         let mut doc = decode(&text)?;
+        tags(&tag_text)?;
         if doc["status"] != "ACTIVE" {
             return Err(Error::Invalid(
                 "The active job definition revision does not exist.".into(),

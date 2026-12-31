@@ -1,4 +1,4 @@
-use super::{Definitions, Error, Result, authorize, decode, validate};
+use super::{Definitions, Error, Result, authorize, revisions, validate};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -73,23 +73,18 @@ impl Definitions<'_> {
             .filter(|n| (1..=100).contains(n))
             .ok_or_else(|| Error::Invalid("maxResults must be between 1 and 100.".into()))?;
         let (prefix, after) = cursor(self.region, input)?;
-        let mut stmt = self.db.prepare(
-            "SELECT seq,id,arn,document,tags FROM aws_catalog_resources
-              WHERE service='batch' AND region=? AND kind='jobDefinition' AND parent='' AND seq>?
-              ORDER BY seq",
-        )?;
-        let mut rows = stmt.query((self.region, after))?;
         let mut page = Vec::new();
         let mut result = json!({});
         let mut last = after;
-        while let Some(r) = rows.next()? {
-            if !selected.is_empty()
-                && !selected.contains(r.get::<_, String>(1)?.as_str())
-                && !selected.contains(r.get::<_, String>(2)?.as_str())
+        for row in revisions(self.db, self.region)? {
+            if row.seq <= after
+                || (!selected.is_empty()
+                    && !selected.contains(row.id.as_str())
+                    && !selected.contains(row.arn.as_str()))
             {
                 continue;
             }
-            let mut doc = decode(&r.get::<_, String>(3)?)?;
+            let mut doc = row.document;
             if name.is_some_and(|n| doc["jobDefinitionName"] != n)
                 || status.is_some_and(|s| &doc["status"] != s)
             {
@@ -99,8 +94,8 @@ impl Definitions<'_> {
                 result["nextToken"] = json!(format!("{prefix}{last:016x}"));
                 break;
             }
-            last = r.get(0)?;
-            doc["tags"] = decode(&r.get::<_, String>(4)?)?;
+            last = row.seq;
+            doc["tags"] = row.tags;
             page.push(doc);
         }
         result["jobDefinitions"] = Value::Array(page);

@@ -35,34 +35,69 @@ fn allow(action: &str, target: &str) -> bool {
         _ => false,
     }
 }
-#[test]
-fn go_metadata_responses_survive_reopen() {
-    // Captured from the Go catalog newHarness(t, batch).rest("batch","POST",
-    // "/v1/"+operation,input), main f3f4e8cb. Reopen before every Rust operation.
-    let file = tempfile::NamedTempFile::new().unwrap();
-    drop(open(&file));
+// Captured from the Go catalog newHarness(t, batch).rest("batch","POST",
+// "/v1/"+operation,input), main f3f4e8cb. Reopen before every Rust operation.
+fn replay(file: &tempfile::NamedTempFile, pairs: &str, check: fn(&str, &str) -> bool) -> usize {
+    drop(open(file));
     let mut count = 0;
-    for line in include_str!("batch_definitions.jsonl").lines() {
+    for line in pairs.lines() {
         let (op, input, expected): (String, Value, Value) = serde_json::from_str(line).unwrap();
         let mut db = Connection::open(file.path()).unwrap();
         let mut s = service(&mut db);
         let result = match op.as_str() {
-            "registerjobdefinition" => s.register(&input, allow),
-            "describejobdefinitions" => s.describe(&input, allow),
-            "deregisterjobdefinition" => s.deregister(&input, |action, target| {
-                allow(action, target)
-                    || (action == "batch:DeregisterJobDefinition" && target == format!("{ARN}:9"))
-            }),
+            "registerjobdefinition" => s.register(&input, check),
+            "describejobdefinitions" => s.describe(&input, check),
+            "deregisterjobdefinition" => s.deregister(&input, check),
             _ => panic!("unexpected operation"),
         };
-        let response = match result {
-            Ok(v) => v,
-            Err(Error::Invalid(message)) => json!({"message":message}),
-            Err(e) => panic!("{e:?}"),
-        };
-        assert_eq!(response, expected, "{op}");
+        if let Some(message) = expected.get("message") {
+            assert_eq!(expected, json!({"message":message}), "{op} {input}");
+            assert_eq!(
+                result,
+                Err(Error::Invalid(message.as_str().unwrap().to_owned())),
+                "{op} {input}"
+            );
+        } else {
+            assert_eq!(result, Ok(expected), "{op} {input}");
+        }
         count += 1;
     }
+    count
+}
+
+#[test]
+fn go_fargate_and_multiple_families_survive_reopen() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let count = replay(
+        &file,
+        include_str!("batch_definition_settings.jsonl"),
+        |a, t| {
+            let prefix = "arn:aws:batch:us-east-1:000000000000:job-definition/";
+            match a {
+                "batch:RegisterJobDefinition" => {
+                    matches!(t.strip_prefix(prefix), Some("scheduled" | "sibling"))
+                }
+                "iam:PassRole" => t == "arn:aws:iam::000000000000:role/demo",
+                "batch:DescribeJobDefinitions" => t == "*",
+                "batch:DeregisterJobDefinition" => t == format!("{prefix}scheduled:1"),
+                _ => false,
+            }
+        },
+    );
+    assert_eq!(count, 17);
+}
+
+#[test]
+fn go_metadata_responses_survive_reopen() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let count = replay(
+        &file,
+        include_str!("batch_definitions.jsonl"),
+        |action, target| {
+            allow(action, target)
+                || (action == "batch:DeregisterJobDefinition" && target == format!("{ARN}:9"))
+        },
+    );
     assert_eq!(count, 7);
     let mut db = Connection::open(file.path()).unwrap();
     let mut s = service(&mut db);
@@ -260,4 +295,84 @@ fn registration_uses_latest_committed_revision_after_authorization() {
             .unwrap(),
         3
     );
+}
+
+#[test]
+fn corrupt_tags_block_partial_pages_and_writes_across_reopen() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = open(&file);
+    let mut s = service(&mut db);
+    for _ in 0..3 {
+        s.register(&input(), allow).unwrap();
+    }
+    db.execute(
+        "UPDATE aws_catalog_resources SET tags=? WHERE seq=1",
+        [r#"{"demo":123}"#],
+    )
+    .unwrap();
+    drop(db);
+
+    let mut db = Connection::open(file.path()).unwrap();
+    let mut s = service(&mut db);
+    assert_eq!(
+        s.describe(&json!({"jobDefinitions":["metadata:2"]}), allow),
+        Err(Error::Storage)
+    );
+    assert_eq!(s.register(&input(), allow), Err(Error::Storage));
+    assert_eq!(
+        s.deregister(&json!({"jobDefinition":"metadata:1"}), allow),
+        Err(Error::Storage)
+    );
+    drop(db);
+    let db = Connection::open(file.path()).unwrap();
+    let unchanged: bool = db
+        .query_row(
+            "SELECT tags=? AND generation=1 AND json_extract(document,'$.status')='ACTIVE'
+          AND (SELECT next FROM aws_catalog_sequence)=4 FROM aws_catalog_resources WHERE seq=1",
+            [r#"{"demo":123}"#],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(unchanged);
+}
+
+#[test]
+fn failed_deregistration_does_not_consume_a_generation() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = open(&file);
+    let mut s = service(&mut db);
+    s.register(&input(), allow).unwrap();
+    let before = s.describe(&json!({}), allow).unwrap();
+    let by_id = json!({"jobDefinition":"metadata:1"});
+    s.db.execute_batch(
+        "CREATE TEMP TRIGGER refuse_update BEFORE UPDATE ON aws_catalog_resources
+        BEGIN SELECT RAISE(ABORT,'fixture write failure'); END;",
+    )
+    .unwrap();
+    assert_eq!(s.deregister(&by_id, allow), Err(Error::Storage));
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let mut s = service(&mut db);
+    assert_eq!(s.describe(&json!({}), allow).unwrap(), before);
+    s.deregister(&by_id, allow).unwrap();
+    assert!(matches!(
+        s.deregister(&by_id, allow),
+        Err(Error::Invalid(_))
+    ));
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT generation FROM aws_catalog_resources WHERE seq=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    let mut s = service(&mut db);
+    assert_eq!(s.register(&input(), allow).unwrap()["revision"], 2);
+    let all = s.describe(&json!({}), allow).unwrap();
+    assert_eq!(all["jobDefinitions"][0]["status"], "INACTIVE");
+    assert_eq!(all["jobDefinitions"][1]["status"], "ACTIVE");
 }
