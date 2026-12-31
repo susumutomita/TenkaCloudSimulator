@@ -147,6 +147,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             .map_or(&[][..], |h| h.as_bytes()),
     ) {
         tenka_sim_rules::cfn::query::LIMIT + 1
+    } else if field("x-amz-target").starts_with(tenka_sim_rules::sqs::TARGET) {
+        tenka_sim_rules::sqs::REQUEST_LIMIT + 1
     } else {
         if parts
             .headers
@@ -191,7 +193,24 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             full_input = bytes.len() == limit;
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
-            let request = Request::from_parts(parts, bytes);
+            let mut request = Request::from_parts(parts, bytes);
+            // A running blocking job cannot be aborted. Let a pending receive
+            // stop polling when the HTTP client disconnects.
+            struct CancelReceive(Arc<std::sync::atomic::AtomicBool>);
+            impl Drop for CancelReceive {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _receive = request
+                .headers()
+                .get("x-amz-target")
+                .is_some_and(|target| target == "AmazonSQS.ReceiveMessage")
+                .then(|| {
+                    let cancel = CancelReceive(Arc::default());
+                    request.extensions_mut().insert(cancel.0.clone());
+                    cancel
+                });
             let job = tokio::task::spawn_blocking(move || {
                 // Once running, a blocking task cannot be aborted. Retain its
                 // shutdown receiver until the handler releases the simulator.

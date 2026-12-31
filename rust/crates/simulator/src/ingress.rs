@@ -522,6 +522,7 @@ impl<H: Host> Simulator<H> {
                             capabilities["services"]["dynamodb"] =
                                 tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
                                 feature = "aws",
@@ -737,6 +738,15 @@ impl<H: Host> Simulator<H> {
                                 .store(true, std::sync::atomic::Ordering::Release);
                         }
                         reply
+                    } else if actor.console_scope.is_none() && tenka_sim_aws::sqs::matches(&request)
+                    {
+                        drop(db);
+                        tenka_sim_aws::sqs::handle(
+                            &self._state,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        )
                     } else if request
                         .headers()
                         .get("x-amz-target")
@@ -909,6 +919,35 @@ mod tests {
             "",
             "Use an HTTP method and /_lambda-url/",
         );
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn empty_queue_waits_without_an_async_runtime() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let call = |op: &str, data: serde_json::Value| {
+            let reply = sim.handle(
+                Request::post("/")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+                    .header("x-amz-target", format!("AmazonSQS.{op}"))
+                    .header("x-simulator-region", "us-east-1")
+                    .body(serde_json::to_vec(&data).unwrap())
+                    .unwrap(),
+            );
+            assert_eq!(reply.status(), StatusCode::OK);
+            serde_json::from_slice::<serde_json::Value>(reply.body()).unwrap()
+        };
+        let queue = call("CreateQueue", serde_json::json!({"QueueName":"local-sync"}));
+        let start = sim.host.elapsed();
+        let empty = call(
+            "ReceiveMessage",
+            serde_json::json!({"QueueUrl":queue["QueueUrl"], "WaitTimeSeconds":1}),
+        );
+        assert_eq!(empty, serde_json::json!({}));
+        assert!(sim.host.elapsed() - start >= std::time::Duration::from_secs(1));
     }
 
     #[test]
