@@ -7,9 +7,9 @@ catalog and module files against that commit before generating files.
 
 ```sh
 git diff --exit-code a1349057781508aaa796b991dfedb4e5663f1b3e -- internal/gcp/catalog go.mod go.sum
+go run ./tools/gcpcatalogspec > rust/generated/gcp-catalog/bindings.json
+go run ./tools/gcpcatalogspec -fixture > rust/generated/gcp-catalog/steps.json
 go test ./tools/gcpcatalogspec
-go run ./tools/gcpcatalogspec > /tmp/gcp-bindings.json
-go run ./tools/gcpcatalogspec -fixture > /tmp/gcp-steps.json
 ```
 
 Each API's Key selects the existing pinned
