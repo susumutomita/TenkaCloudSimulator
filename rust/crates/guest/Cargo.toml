@@ -8,3 +8,19 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+nix = { version = "0.32", default-features = false }
+rustix = { workspace = true, features = ["fs"] }
+tokio = { version = "1", features = ["net"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["event", "fs", "process", "signal"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "supervisor"
+harness = false
