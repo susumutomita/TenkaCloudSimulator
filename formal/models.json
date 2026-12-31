@@ -19090,7 +19090,6 @@
         "rust/crates/guest/src/bundle/manifest.rs",
         "rust/crates/guest/src/bundle/storage.rs",
         "rust/crates/guest/src/bundle/tests.rs",
-        "rust/crates/guest/src/lib.rs",
         "rust/crates/guest/src/vm.rs",
         "rust/crates/guest/src/vm/prepare.rs",
         "cmd/simulator/battle_runtime_unix.go",

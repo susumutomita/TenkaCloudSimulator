@@ -1606,7 +1606,11 @@ REQUIRED_SOURCE_SCOPES['SSMSecureString'] = {
 BASE_MODELS.add('GuestCommandLifecycle')
 BASE_INVARIANTS['GuestCommandLifecycle'] = {'TerminalPublicationEvidence', 'TypeOK', 'AbandonDoesNotStop', 'RejectedCannotRun', 'StaleAbandonFrame', 'StartingAbortDefersCleanup', 'PollBound', 'UnsentCloses', 'CorrelationGuard', 'ExitEvidence', 'QuarantineSticky', 'NoClosedAdmission', 'TerminalObservationsSticky', 'CleanupOnlyPossible', 'StartEvidence', 'ExclusiveAdmission', 'CleanupRequired'}
 REQUIRED_MUTANTS['GuestCommandLifecycle'] = {'PublishPendingAsExit', 'PretendAbandonStopsGuest', 'IgnorePollCorrelation', 'ResetClosedOnResolution', 'DiscardExitEvidence', 'IgnoreStartCorrelation', 'InventCleanupForRejected', 'CleanupBeforeClassification', 'IgnorePollBudget', 'ReuseUnsentTransport', 'RetargetStaleAbandon', 'IgnoreStartingAbort', 'OmitCleanup', 'RejectMayRun', 'AllowConcurrentStart', 'AcceptLatePoll', 'AdmitAfterClose'}
-REQUIRED_SOURCE_SCOPES['GuestCommandLifecycle'] = {'internal/workload/qga/protocol.go', 'internal/workload/guestcommand/driver.go', 'internal/workload/qga/client.go'}
+REQUIRED_SOURCE_SCOPES['GuestCommandLifecycle'] = {'internal/workload/qga/protocol.go', 'internal/workload/guestcommand/driver.go', 'internal/workload/qga/client.go',
+    'rust/crates/guest/src/qga.rs',
+    'rust/crates/guest/src/qga/context.rs',
+    'rust/crates/guest/src/qga/error.rs',
+}
 
 
 BASE_MODELS.add('CFNNativeIAMTransaction')
@@ -1757,7 +1761,10 @@ REQUIRED_SOURCE_SCOPES['ListenerLifecycle'] = {'internal/workload/guesttcp/liste
 BASE_MODELS.add('CommandDispatchLifecycle')
 BASE_INVARIANTS['CommandDispatchLifecycle'] = {'Admission', 'ExactDomain', 'ReadOnly', 'UnknownNotSettled', 'AtMostOnce', 'TypeOK', 'ReadAfterExpiry', 'ReadAdmission', 'OriginalDeadline', 'DuplicatePreserved'}
 REQUIRED_MUTANTS['CommandDispatchLifecycle'] = {'RepeatDuplicateExecution', 'IgnoreService', 'RenewFromReceipt', 'UnknownMeansSettled', 'ReadIgnoresShape', 'IgnoreDomain', 'IgnoreShape', 'ReadIgnoresBinding', 'FreshCheckBeforeDuplicate', 'StartRefusalMeansSettled', 'ReadEntersStart', 'ReadIgnoresService', 'IgnoreExpiry', 'ReadRequiresLiveClock', 'IgnoreQualification', 'IgnoreBinding'}
-REQUIRED_SOURCE_SCOPES['CommandDispatchLifecycle'] = {'internal/workload/guesttcp/http_probe_command.go'}
+REQUIRED_SOURCE_SCOPES['CommandDispatchLifecycle'] = {'internal/workload/guesttcp/http_probe_command.go',
+    'rust/crates/guest/src/probe.rs',
+    'rust/crates/guest/src/probe/command.rs',
+}
 
 # Exact bounded owned-session composition obligations, additive to accepted models.
 BASE_MODELS.add('OwnedProbeSessionLifecycle')
@@ -2422,6 +2429,21 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'internal/aws/ec2_network.go',
                                              'internal/aws/ec2_network_actor.go',
                                              'internal/aws/ec2_network_cloudformation.go',
+                                             'rust/crates/guest/src/battle.rs',
+                                             'rust/crates/guest/src/battle/admission.rs',
+                                             'rust/crates/guest/src/battle/document.rs',
+                                             'rust/crates/guest/src/battle/loader.rs',
+                                             'rust/crates/guest/src/battle/loader/tests.rs',
+                                             'rust/crates/guest/src/battle/storage.rs',
+                                             'rust/crates/guest/src/battle/tests.rs',
+                                             'rust/crates/guest/src/bundle.rs',
+                                             'rust/crates/guest/src/bundle/archive.rs',
+                                             'rust/crates/guest/src/bundle/embedded.rs',
+                                             'rust/crates/guest/src/bundle/manifest.rs',
+                                             'rust/crates/guest/src/bundle/storage.rs',
+                                             'rust/crates/guest/src/bundle/tests.rs',
+                                             'rust/crates/guest/src/vm.rs',
+                                             'rust/crates/guest/src/vm/prepare.rs',
                                              'cmd/simulator/battle_runtime_unix.go',
                                              'cmd/simulator/battle_runtime_config.go',
                                              'cmd/simulator/battle_runtime_other.go',
@@ -2582,6 +2604,11 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                              'internal/workload/probeclock/bootstrap_darwin.go',
                              'internal/workload/probeclock/clock_darwin.go',
                                               'internal/workload/probeclock/bootstrap_other.go',
+                                              'rust/crates/guest/src/probeclock.rs',
+                                              'rust/crates/guest/src/probeclock/http.rs',
+                                              'rust/crates/guest/src/probeclock/platform.rs',
+                                              'rust/crates/guest/src/probeclock/platform/tests.rs',
+                                              'rust/crates/guest/src/probeclock/tests.rs',
                                               'internal/workload/probeclock/clock.go',
                                               'internal/workload/probeclock/clock_linux.go',
                                               'internal/workload/probeclock/clock_other.go',
