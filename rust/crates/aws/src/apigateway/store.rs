@@ -8,7 +8,7 @@
 //! Writes run in the caller's transaction so that the API, root and any
 //! CloudFormation ownership changes commit together.
 use super::{Error, Result};
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;

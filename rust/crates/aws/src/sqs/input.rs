@@ -1,5 +1,5 @@
 use super::*;
-use crate::parameters::wire::{Fields, normalize};
+use crate::shared::wire::{Fields, normalize};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::collections::BTreeMap;

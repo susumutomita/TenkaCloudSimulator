@@ -15,8 +15,27 @@ full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python
 aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-ssm = ["dep:tenka-sim-aws"]
-aws = ["aws-ssm", "tenka-sim-aws/dynamodb", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-web?/aws"]
-gcp = ["dep:tenka-sim-gcp", "tenka-sim-web?/gcp"]
+aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
+aws = [
+    "aws-codeconnections",
+    "aws-ssm",
+    "tenka-sim-aws/dynamodb",
+    "dep:tenka-sim-cognito",
+    "dep:tenka-sim-aws-catalog",
+    "tenka-sim-aws-catalog/all-services",
+    "dep:tenka-sim-catalog-business",
+    "dep:tenka-sim-catalog-compute",
+    "dep:tenka-sim-catalog-data",
+    "dep:tenka-sim-catalog-integration",
+    "dep:tenka-sim-catalog-management",
+    "dep:tenka-sim-catalog-media",
+    "dep:tenka-sim-catalog-ml",
+    "dep:tenka-sim-catalog-network",
+    "dep:tenka-sim-catalog-security",
+    "tenka-sim-web?/aws",
+]
+gcp-cloudsql = ["dep:tenka-sim-gcp"]
+gcp = ["gcp-cloudsql", "tenka-sim-web?/gcp"]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
 sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
@@ -35,7 +54,16 @@ tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tenka-sim-aws = { version = "0.1.0", path = "../aws", optional = true, default-features = false }
 tenka-sim-cognito = { version = "0.1.0", path = "../cognito", optional = true }
-tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false }
+tenka-sim-catalog-business = { version = "0.1.0", path = "../catalog-business", optional = true }
+tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute", optional = true }
+tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data", optional = true }
+tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration", optional = true }
+tenka-sim-catalog-management = { version = "0.1.0", path = "../catalog-management", optional = true }
+tenka-sim-catalog-media = { version = "0.1.0", path = "../catalog-media", optional = true }
+tenka-sim-catalog-ml = { version = "0.1.0", path = "../catalog-ml", optional = true }
+tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network", optional = true }
+tenka-sim-catalog-security = { version = "0.1.0", path = "../catalog-security", optional = true }
 tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true }
 tenka-sim-azure = { version = "0.1.0", path = "../azure", optional = true }
 tenka-sim-entra = { version = "0.1.0", path = "../entra", optional = true }

@@ -1,7 +1,7 @@
 //! Continuation tokens share the persisted Logs authority with Go. Both
 //! the field order and the escaped inner scope are part of the signed data.
 use super::{Error, Result};
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use base64::{
     Engine, alphabet,
     engine::{

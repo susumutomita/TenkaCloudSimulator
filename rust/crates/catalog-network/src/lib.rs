@@ -1,2 +1,2 @@
 //! AWS catalog: network.
-pub const SECTOR: &str = "network";
+pub use tenka_sim_aws_catalog::sector::NETWORK as SECTOR;

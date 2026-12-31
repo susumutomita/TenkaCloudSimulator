@@ -1,7 +1,7 @@
 //! Preflight every destination before publishing. Keep the queue snapshots
 //! until all writes are finished so later failures roll back earlier sends.
 use super::*;
-use crate::{parameters::wire::encode, sqs::store as queues};
+use crate::{shared::wire::encode, sqs::store as queues};
 use std::collections::BTreeMap;
 use time::{OffsetDateTime, macros::format_description};
 
