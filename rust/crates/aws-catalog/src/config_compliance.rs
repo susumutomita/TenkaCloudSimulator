@@ -10,7 +10,7 @@ const SUMMARY: &str = "DescribeComplianceByConfigRule";
 const RULE: &str = "GetComplianceDetailsByConfigRule";
 const RESOURCE: &str = "GetComplianceDetailsByResource";
 
-fn strings<'a>(input: &'a Value, key: &str) -> Result<Vec<&'a str>> {
+pub(super) fn strings<'a>(input: &'a Value, key: &str) -> Result<Vec<&'a str>> {
     let Some(values) = input.get(key) else {
         return Ok(vec![]);
     };

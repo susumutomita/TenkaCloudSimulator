@@ -301,3 +301,6 @@ fn arn_identity_and_exclusion_of_previously_recorded_type() {
 
 #[path = "config/compliance.rs"]
 mod compliance;
+
+#[path = "config/definitions.rs"]
+mod definitions;

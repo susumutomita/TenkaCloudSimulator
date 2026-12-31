@@ -7,20 +7,24 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 #[path = "config_compliance.rs"]
 mod compliance;
+#[path = "config_definitions.rs"]
+pub mod definitions;
 pub use compliance::execute;
 
 struct Rule {
     seq: i64,
+    generation: i64,
     name: String,
     arn: String,
     id: String,
     document: String,
 }
 fn rules(tx: &Transaction<'_>, region: &str) -> Result<Vec<Rule>> {
-    let mut q=tx.prepare("SELECT seq,name,arn,id,document FROM aws_catalog_resources WHERE service='config' AND region=? AND kind='configRule' AND parent='' ORDER BY seq")?;
+    let mut q=tx.prepare("SELECT seq,name,arn,id,document,generation FROM aws_catalog_resources WHERE service='config' AND region=? AND kind='configRule' AND parent='' ORDER BY seq")?;
     Ok(q.query_map([region], |r| {
         Ok(Rule {
             seq: r.get(0)?,
+            generation: r.get(5)?,
             name: r.get(1)?,
             arn: r.get(2)?,
             id: r.get(3)?,
@@ -114,12 +118,7 @@ impl RequiredTags {
             validate_scope(&scope)?;
         }
         // Match Go encoding/json HTML escaping for the persisted revision.
-        let data = serde_json::to_string(&json!([scope, d["InputParameters"]]))?
-            .replace('&', r"\u0026")
-            .replace('<', r"\u003c")
-            .replace('>', r"\u003e")
-            .replace('\u{2028}', r"\u2028")
-            .replace('\u{2029}', r"\u2029");
+        let data = go_json(&json!([scope, d["InputParameters"]]))?;
         Ok(Self {
             scope,
             required,
@@ -222,4 +221,13 @@ fn evaluate_rules(tx: &Transaction<'_>, ctx: &Context<'_>, rules: &[Rule]) -> Re
         if tx.execute("UPDATE aws_config_rule_status SET started=1,invoked_ms=CASE WHEN ? THEN ? ELSE invoked_ms END WHERE rule_arn=?",params![invoked,ctx.now_ms,rule.arn])?!=1{return Err(Fault::Storage)}
     }
     Ok(())
+}
+
+fn go_json(value: &Value) -> Result<String> {
+    Ok(serde_json::to_string(value)?
+        .replace('&', r"\u0026")
+        .replace('<', r"\u003c")
+        .replace('>', r"\u003e")
+        .replace('\u{2028}', r"\u2028")
+        .replace('\u{2029}', r"\u2029"))
 }
