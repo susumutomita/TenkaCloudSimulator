@@ -284,3 +284,27 @@ fn invalid_input_failed_create_and_version_limit_leave_existing_state_unchanged(
     );
     assert_eq!(current["VersionId"], put(99)["ClientRequestToken"]);
 }
+
+#[test]
+fn narrow_profile_persists_the_first_page_binding() -> rusqlite::Result<()> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let h = Local::default();
+    let mut db = Connection::open(file.path())?;
+    // The narrow profile installs the schema without the full AWS initializer.
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
+    for name in ["first", "second"] {
+        call(&mut db, &h, "CreateSecret", create(name), 200);
+    }
+    let query = json!({"MaxResults":1,"SortBy":"name"});
+    let first = call(&mut db, &h, "ListSecrets", query.clone(), 200);
+    assert_eq!(first["SecretList"][0]["Name"], "first");
+    assert!(first["NextToken"].is_string());
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    let mut resume = query;
+    resume["NextToken"] = first["NextToken"].clone();
+    let second = call(&mut db, &h, "ListSecrets", resume, 200);
+    assert_eq!(second["SecretList"][0]["Name"], "second");
+    assert!(second.get("NextToken").is_none());
+    Ok(())
+}

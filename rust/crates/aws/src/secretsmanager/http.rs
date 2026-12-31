@@ -157,10 +157,22 @@ fn dispatch(
     }
     let q = input(op, r.body())?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let page = || list::Page {
-        limit: q.max_results.unwrap_or(100),
-        next: q.next_token.as_deref(),
-        now: host.unix_millis(),
+    // Narrow profiles install the tables without the full AWS startup binding.
+    // Both list operations reach this point only after authorization. Keep the
+    // first binding in the same transaction and never create it on a resume.
+    let page = || -> ResultOf<list::Page<'_>> {
+        if q.next_token.is_none()
+            && !tx
+                .prepare("SELECT 1 FROM aws_secret_settings WHERE id=1")?
+                .exists([])?
+        {
+            initialize(&tx, host)?;
+        }
+        Ok(list::Page {
+            limit: q.max_results.unwrap_or(100),
+            next: q.next_token.as_deref(),
+            now: host.unix_millis(),
+        })
     };
     let value = match op {
         "CreateSecret" | "PutSecretValue" => {
@@ -175,7 +187,7 @@ fn dispatch(
         }
         "ListSecrets" => {
             authorization("secretsmanager:ListSecrets", "*")?;
-            page().secrets(
+            page()?.secrets(
                 &tx,
                 region,
                 q.sort_by.as_deref().unwrap_or("created-date"),
@@ -203,7 +215,7 @@ fn dispatch(
                     host,
                 )?,
                 "ListSecretVersionIds" => {
-                    page().versions(&tx, region, &meta, q.include_deprecated)?
+                    page()?.versions(&tx, region, &meta, q.include_deprecated)?
                 }
                 _ => return Err(Error::UnknownOperation),
             }
