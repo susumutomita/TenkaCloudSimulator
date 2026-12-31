@@ -8039,6 +8039,10 @@ REQUIRED_MUTANTS['TelcoBlueprints'] = {
     'ReadPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['TelcoBlueprints'] = {
+    'rust/crates/gcp/src/telcoautomation/mod.rs',
+    'rust/crates/gcp/src/telcoautomation/service.rs',
+    'rust/crates/rules/src/gcp/telcoautomation.rs',
+    'rust/crates/simulator/tests/gcp_telcoautomation.rs',
     'internal/gcp/telcoautomation/model.go',
     'internal/gcp/telcoautomation/store.go',
     'internal/gcp/telcoautomation/http.go',
@@ -22252,6 +22256,7 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/cloudfront/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
         'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/telcoautomation/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
 
