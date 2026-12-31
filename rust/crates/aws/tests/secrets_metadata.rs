@@ -12,7 +12,8 @@ fn allow(action: &str, arn: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn seed(db: &Connection) -> rusqlite::Result<()> {
+fn seed(conn: &mut Connection) -> rusqlite::Result<()> {
+    let db = conn.transaction()?;
     db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
     db.execute(
         "INSERT INTO aws_secret_arns VALUES(?,?,?,10)",
@@ -30,14 +31,14 @@ fn seed(db: &Connection) -> rusqlite::Result<()> {
         "INSERT INTO aws_secret_stages VALUES(?,?,'AWSCURRENT','v1')",
         [REGION, ARN],
     )?;
-    Ok(())
+    db.commit()
 }
 
 #[test]
 fn description_is_atomic_and_leaves_versions_untouched() -> rusqlite::Result<()> {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path())?;
-    seed(&db)?;
+    seed(&mut db)?;
     let token = "文".repeat(32);
     let description = "界".repeat(2048);
     let identity = update_description(
@@ -125,7 +126,7 @@ fn description_is_atomic_and_leaves_versions_untouched() -> rusqlite::Result<()>
 #[test]
 fn deletion_never_adopts_a_recreated_name() -> rusqlite::Result<()> {
     let mut db = Connection::open_in_memory()?;
-    seed(&db)?;
+    seed(&mut db)?;
     let permit = |action: &str, arn: &str| {
         assert_eq!((action, arn), ("secretsmanager:DeleteSecret", ARN));
         Ok(())
