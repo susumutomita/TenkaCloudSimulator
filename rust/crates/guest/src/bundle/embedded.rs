@@ -41,6 +41,7 @@ fn load<T>(
     assets: &impl Assets,
     name: &str,
     max: i64,
+    rollback: impl FnOnce(T) -> Result<()>,
     read: impl FnOnce(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
     let mut file = assets.open(name)?;
@@ -53,7 +54,11 @@ fn load<T>(
     });
     match (result, file.close()) {
         (Ok(value), Ok(())) => Ok(value),
-        (Err(e), Ok(())) | (Ok(_), Err(e)) => Err(e),
+        (Err(e), Ok(())) => Err(e),
+        (Ok(value), Err(close)) => match rollback(value) {
+            Ok(()) => Err(close),
+            Err(cleanup) => Err(close.context(format!("guest bundle cleanup: {cleanup}"))),
+        },
         (Err(e), Err(close)) => Err(e.context(format!("guest asset close: {close}"))),
     }
 }
@@ -68,6 +73,7 @@ pub fn extract_fs(
         assets,
         "manifest.json",
         MAX_MANIFEST_BYTES as i64,
+        |_| Ok(()),
         |input| {
             let mut raw = Vec::new();
             let mut buffer = [0; 8192];
@@ -90,7 +96,11 @@ pub fn extract_fs(
             Ok(manifest)
         },
     )?;
-    load(assets, "assets.tar.gz", MAX_ARCHIVE_BYTES, |archive| {
-        extract(cancelled, parent, archive, &manifest)
-    })
+    load(
+        assets,
+        "assets.tar.gz",
+        MAX_ARCHIVE_BYTES,
+        |mut bundle: Bundle| bundle.close(),
+        |archive| extract(cancelled, parent, archive, &manifest),
+    )
 }

@@ -39,12 +39,6 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    pub(crate) fn require_explicit_close(&mut self) {
-        if let Some(dir) = &mut self.directory {
-            dir.disable_cleanup(true);
-        }
-    }
-
     fn lookup(&self, name: &str) -> Result<(&Path, &File)> {
         let dir = self.directory.as_ref().context("guest bundle is closed")?;
         let file = self
