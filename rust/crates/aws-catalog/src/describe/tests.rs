@@ -82,7 +82,7 @@ fn implicit_workflows_are_not_generic_table_operations() {
         ("firehose", "DescribeDeliveryStream"),
         ("appconfig", "DeleteEnvironment"),
         ("resource-explorer-2", "UpdateIndexType"),
-        ("timestream-write", "UpdateTable"),
+        ("timestream-write", "DescribeEndpoints"),
         ("route53-recovery-control-config", "CreateCluster"),
         ("firehose", "ListDeliveryStreams"),
         ("ecs", "DescribeTaskDefinition"),

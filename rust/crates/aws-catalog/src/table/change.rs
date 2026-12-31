@@ -108,6 +108,9 @@ pub(super) fn update(
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     refs(&tx, q.env.account, q.call, res, &row)?;
+    if timestream::table_update(&q.call.service.definition().model, q.call.spec) {
+        timestream::update_retention(&tx, &row, q.env.now)?;
+    }
     if row.seq == 0 {
         row.seq = write::next_seq(&tx)?;
         write::insert_row(&tx, &row)?;

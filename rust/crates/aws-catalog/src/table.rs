@@ -48,6 +48,7 @@ pub(crate) mod rtb;
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
+mod timestream;
 
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
@@ -128,6 +129,13 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(rtb::no_masking)
         }
+        ("timestream-write", "list", "timestream-write.ListTables.check", "")
+            if spec["Name"] == "ListTables"
+                && spec["Resource"] == "table"
+                && spec["Parent"] == "DatabaseName" =>
+        {
+            Some(timestream::list_tables)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -144,13 +152,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
     };
     let d = service.definition();
     let rtb_operation = rtb::handles(service, spec);
-    if (kind == OperationKind::Handler && !rtb_operation)
-        || !d.questions.is_empty()
+    if !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
         || d.attributes.contains_key("Preflight")
         || d.attributes.contains_key("Ports")
     {
         return false;
+    }
+    if kind == OperationKind::Handler && !rtb_operation {
+        return timestream::writer(&d.model, spec);
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -212,7 +222,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     if !matches!(action, "read" | "create" | "list" | "update" | "delete")
         || matches!(model, "acm" | "pcs" | "servicediscovery")
-        || change::requires_workflow(model, action, resource, name)
+        || (change::requires_workflow(model, action, resource, name)
+            && !timestream::table_update(model, spec))
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || crate::project::hooks::view(model, resource, "", false).is_some()
@@ -361,6 +372,9 @@ impl Executor for Tables<'_> {
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
+    if timestream::writer(&call.service.definition().model, call.spec) {
+        return timestream::write(q);
+    }
     let mut out = Projection {
         call,
         hooks: &mut (),

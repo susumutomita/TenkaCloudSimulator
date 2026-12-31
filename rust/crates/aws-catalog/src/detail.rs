@@ -25,6 +25,15 @@ pub fn error(
     if kind == "unimplemented" || (kind == "missing" && preferred) {
         return response::error(Some(model), code, status, message, id);
     }
+    if service == "timestream-write"
+        && code == "RejectedRecordsException"
+        && failure.fields.contains_key("RejectedRecords")
+    {
+        let mut reply =
+            response::error_fields(Some(model), code, status, message, &failure.fields, id);
+        reply.body_mut().push(b'\n');
+        return reply;
+    }
     // These two writers use json.Encoder instead of json.Marshal, including
     // its final line feed. Other exceptions from the same services do not.
     let special = match (service, code) {
