@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tenka_sim_rules::startup::standalone::Sakura;
 
 pub struct Scope {
+    environment: String,
+    project: String,
     zone: String,
     base: String,
     owner: String,
@@ -25,11 +27,28 @@ fn reply(status: StatusCode, body: String) -> Reply {
 impl Scope {
     pub fn new(scope: Sakura<'_>) -> Self {
         Self {
+            environment: scope.environment.into(),
+            project: scope.project.into(),
             zone: scope.zone.into(),
             base: format!("/cloud/zone/{}/api/cloud/1.1/", scope.zone),
             owner: scope.owner.into(),
             serial: AtomicU64::new(0),
         }
+    }
+
+    // A saved database must still belong to the configured namespace on
+    // each read, including when the requested row itself is immutable.
+    pub fn verify(&self, db: &mut rusqlite::Connection) -> Result<(), &'static str> {
+        let tx = db.transaction().map_err(|_| "state unavailable")?;
+        let fresh = crate::schema::check(
+            &tx,
+            [&self.environment, &self.project, &self.zone, &self.owner],
+        )
+        .map_err(|_| "Sakura scope mismatch")?;
+        if fresh != [false, false] {
+            return Err("Sakura scope not initialized");
+        }
+        tx.commit().map_err(|_| "state unavailable")
     }
 
     pub fn capabilities(&self) -> Value {
@@ -58,6 +77,7 @@ impl Scope {
 
     pub fn handle(
         &self,
+        db: &mut rusqlite::Connection,
         selected: &str,
         console: bool,
         request: &Request<Vec<u8>>,
@@ -109,7 +129,10 @@ impl Scope {
             return Some(bad("This operation requires an empty body"));
         }
         Some(match response(request.method().as_str(),path,request.uri().query()) {
-            Ok(body) => reply(StatusCode::OK,body),
+            Ok(body) => match self.verify(db) {
+                Ok(()) => reply(StatusCode::OK, body),
+                Err(_) => self.fail(StatusCode::INTERNAL_SERVER_ERROR, "simulator_internal", "Local resource state unavailable"),
+            },
             Err(Error::QueryLimit) => limit(),
             Err(Error::InvalidId) => bad("A canonical positive resource ID is required"),
             Err(Error::GetOnly) => {

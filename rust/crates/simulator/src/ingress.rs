@@ -178,20 +178,12 @@ impl<H: Host> Simulator<H> {
                 return Err("Sakura requires authenticated access");
             }
             let mut state = self._state.lock().map_err(|_| "state unavailable")?;
-            let tx = state.transaction().map_err(|_| "state unavailable")?;
-            let bound = tenka_sim_sakura::schema::check(
-                &tx,
-                [scope.environment, scope.project, scope.zone, scope.owner],
-            )
-            .map_err(|_| "Sakura scope mismatch")?;
-            if bound != [false, false] {
-                return Err("Sakura scope not initialized");
-            }
-            tx.commit().map_err(|_| "state unavailable")?;
+            let scope = tenka_sim_sakura::directory::Scope::new(scope);
+            scope.verify(&mut state)?;
             self.providers
                 .register("sakura", Provider::Builtin("sakura"))
                 .map_err(|_| "Sakura already registered")?;
-            self.sakura = Some(tenka_sim_sakura::directory::Scope::new(scope));
+            self.sakura = Some(scope);
         }
         Ok(self)
     }

@@ -8,8 +8,8 @@ service! {
         }
     },
     before: None,
-    handle: |sim, actor, request, _| {
+    handle: |sim, actor, request, db| {
         let Some(scope) = &sim.sakura else { return Ok(None); };
-        Ok(scope.handle(&actor.selected, actor.console_scope.is_some(), request))
+        Ok(scope.handle(db.get()?, &actor.selected, actor.console_scope.is_some(), request))
     },
 }
