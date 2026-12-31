@@ -30,6 +30,8 @@ use time::OffsetDateTime;
 mod amplify;
 mod appmesh;
 pub(crate) mod athena;
+#[path = "checks/b2bi.rs"]
+mod b2bi;
 mod change;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
@@ -226,6 +228,18 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             Some(odb::infrastructure)
         }
         ("resource-groups", _, _, "") => resource_groups::validator(service, spec),
+        ("b2bi", "create", "b2bi.CreatePartnership.check", "")
+            if spec["Name"] == "CreatePartnership" && spec["Resource"] == "partnership" =>
+        {
+            Some(b2bi::partnership_capabilities)
+        }
+        ("b2bi", "update", "b2bi.UpdatePartnership.check", "")
+            if spec["Name"] == "UpdatePartnership"
+                && spec["Resource"] == "partnership"
+                && spec["Lookup"] == "partnershipId" =>
+        {
+            Some(b2bi::partnership_capabilities)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)

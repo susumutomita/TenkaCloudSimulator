@@ -36,6 +36,8 @@ Rust 版の BCM Data Exports は定義をローカルに保存し、CreateExport
 
 Rust 版の AWS Resource Groups は CreateGroup、GetGroup、UpdateGroup、DeleteGroup、ListGroups、Tag、Untag、GetTags に対応する。名前または ARN は Group で指定する。GetGroupQuery と UpdateGroupQuery は作成時に保存した TAG_FILTERS_1_0 の照会条件を取得・置換する。対象は AWS::ECR::Repository のタグキーと値各1個の完全一致に限る。ListGroupResources は未接続で、所属リポジトリは返さない。その他の照会種別、明示的な所属変更、検索、サービス設定、タグ同期は未対応。
 
+Rust 版の AWS B2B Data Interchange はプロファイル、取引機能、変換設定、取引先の作成・取得・一覧・更新・削除と、ARN によるタグの追加・削除・一覧に対応する。取引先の作成には取引機能が1件以上必要で、更新時に capabilities を省略すると既存の関連付けを保持する。マッピングと S3 の場所は設定として保存し、参照先にはアクセスしない。変換ジョブの実行・取得、マッピングの生成、変換・マッピング・構文解析のテストは未対応。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。

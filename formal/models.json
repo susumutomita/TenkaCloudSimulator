@@ -8971,6 +8971,7 @@
         "rust/crates/aws-catalog/src/bcm_data_exports.rs",
         "rust/crates/aws-catalog/src/checks/resource_groups.rs",
         "rust/crates/aws-catalog/src/checks/msk.rs",
+        "rust/crates/aws-catalog/src/checks/b2bi.rs",
         "rust/crates/aws-catalog/src/checks/stepfunctions.rs",
         "rust/crates/aws-catalog/src/table/odb.rs",
         "rust/crates/aws-catalog/src/table/odb/clusters.rs",
