@@ -127,6 +127,35 @@ See Sakura's [switch](https://manual.sakura.ad.jp/cloud/network/switch/router-sw
 [packet filter](https://manual.sakura.ad.jp/cloud/network/packet-filter-instruction.html)
 instructions and the [Interface API](https://manual.sakura.ad.jp/cloud-api/1.1/interface/).
 
+## Regions, zones and plans
+
+With Sakura enabled, `sakuraDirectory` in `/_simulator/v1/capabilities` lists
+the following read-only operations. Append the path to the returned endpoint
+for the zone chosen at startup. On a simulator started with `--sakura-zone=is1a`,
+a request for `/zone/21001` at that endpoint reads the record for `tk1a`.
+The request does not change the configured zone. Moving the request itself to
+`/cloud/zone/tk1a/...` returns 404.
+
+| List | Detail | Local records |
+| --- | --- | --- |
+| `GET /region` | `GET /region/{id}` | Tokyo (210) and Ishikari (310) |
+| `GET /zone` | `GET /zone/{id}` | Tokyo `tk1a` and `tk1b`, Ishikari `is1a`, `is1b` and `is1c`, and the sandbox `tk1v`. Each row includes its region. |
+| `GET /product/disk` | `GET /product/disk/{id}` | SSD plan 4, 20480 MB. Use its ID as `Plan.ID` and the size as `SizeMB` when creating a disk. |
+| `GET /product/server` | `GET /product/server/{id}` | One local plan with lookup ID 1. Supply `CPU` 2, `MemoryMB` 4096 and `Commitment` `standard` in `ServerPlan` when creating a server. Creation requires the plan fields. The lookup ID is only used for reads. |
+
+The lists share [IaaS search](#search). For example, `GET /zone` with the
+JSON query `{"Filter":{"Region.ID":"310"},"Sort":["Name"]}` returns the three
+Ishikari zones. A detail request accepts a positive decimal ID with no query.
+Malformed IDs return 400, missing entries return 404, and writes to the listed
+paths return 405. Other product families return 501.
+
+These records describe the [facility](https://manual.sakura.ad.jp/cloud-api/1.1/facility/)
+and [product](https://manual.sakura.ad.jp/cloud-api/1.1/product/) routes.
+Zone names and IDs follow the [pinned SDK](sakura-sdk-compatibility.md).
+The plans describe the local create operations only. No availability, pricing,
+name servers, VNC or FTP addresses are returned. Reads require the same owner
+and marker as other IaaS requests and do not allocate an ID or write to SQLite.
+
 ## Network and shared resources
 
 These records use the same mount, owner check, Basic marker, error envelope and
@@ -194,7 +223,7 @@ the documented `Index`.
 ### Not implemented
 
 Archives and ISO images need disk contents and an FTPS upload, which this provider
-does not have. Routers, global addresses, appliances, plan and zone lookup, tag
+does not have. Routers, global addresses, appliances, other plan families, tag
 lists, disk copies and edits, and SSH key generation are refused with an error, HTTP501
 for a documented resource that is missing here.
 

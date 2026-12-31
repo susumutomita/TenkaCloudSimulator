@@ -41,6 +41,9 @@ The runner starts two regular opt-in CLI processes with distinct temporary DBs,
 token authorities and environments. Each receives nine real SDK calls using a
 host-issued participant credential: create, read, paged list, update, create with a
 missing Icon (400), persisted read, delete, deleted read (404), and final list.
+Both teams also read [facility and plan information](sakura.md#regions-zones-and-plans)
+and verify that lookups and refusals leave SQLite unchanged. The SDK checks
+the eight list and detail operations, missing IDs and a filtered page of zones.
 A third process then runs the network calls of
 [Sakura](sakura.md#network-and-shared-resources): every relation, refusal and search,
 six concurrent connections of one disk, and the saved state from a new process.

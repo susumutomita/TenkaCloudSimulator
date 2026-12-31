@@ -500,6 +500,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Azure Table Storage tables, typed entities, filters and transactions with the official client](docs/azure-table-storage.md),
   [Azure Key Vault secrets and software keys with versions, soft delete, signatures and encryption](docs/azure-key-vault.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
+  [Sakura Cloud regions, zones and local disk and server plans](docs/sakura.md#regions-zones-and-plans),
   [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
   [Sakura network console and 27 local API operations for switches, bridges, interfaces and packet filters](docs/sakura.md#network-console),
   [opt-in Sakura Object Storage management console and S3-compatible data API](docs/sakura-object-storage.md),
