@@ -2,7 +2,7 @@
 //! evaluation belongs to invocation, separate from these management calls.
 pub(crate) mod visit;
 use super::{Error, Result, store::arn};
-use crate::parameters::wire::{Fields, normalize};
+use crate::shared::wire::{Fields, normalize};
 use http::Request;
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde_json::{Value, json};
