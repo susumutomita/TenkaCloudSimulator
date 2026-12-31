@@ -38,6 +38,19 @@ pub fn open_independent_image(path: &Path, digest: &str, original: &File) -> Res
     }
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let f = File::from(open(path, flags, Mode::empty()).map_err(std::io::Error::from)?);
+    match verify_copy(&f, original, path, digest, uid) {
+        Ok(()) => Ok(f),
+        Err(error) => match nix::unistd::close(f) {
+            Ok(()) => Err(error),
+            Err(close) => Err(Error::Io(std::io::Error::other(format!(
+                "{error}\n{}",
+                std::io::Error::from(close)
+            )))),
+        },
+    }
+}
+
+fn verify_copy(f: &File, original: &File, path: &Path, digest: &str, uid: u32) -> Result<()> {
     let before = f.metadata()?;
     let old = original.metadata()?;
     if !before.is_file()
@@ -79,7 +92,7 @@ pub fn open_independent_image(path: &Path, digest: &str, original: &File) -> Res
     {
         return Err(Error::Plan);
     }
-    Ok(f)
+    Ok(())
 }
 
 fn header(size: u64, read: impl Fn(u64, &mut [u8]) -> bool) -> Result<()> {
