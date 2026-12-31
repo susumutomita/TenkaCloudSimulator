@@ -439,7 +439,25 @@ fn distribution_revisions_control_cached_content_and_cleanup() {
             .unwrap(),
         0
     );
+    run(&mut db, D, None, XML.as_bytes(), permit, || {
+        Ok((I.into(), "2026-01-01T00:00:00Z".into()))
+    })
+    .unwrap();
     call(&mut db, "DELETE", &path, "", "first", 412);
+    assert!(run(&mut db, D, Some(I), &[], permit, || panic!()).is_ok());
     call(&mut db, "DELETE", &path, "", "second", 204);
     call(&mut db, "GET", &path, "", "", 404);
+
+    let second = format!("{ROOT}/D111111111111111111111111");
+    call(
+        &mut db,
+        "PUT",
+        &format!("{second}/config"),
+        &disabled.replace(">one<", ">two<"),
+        "first",
+        200,
+    );
+    call(&mut db, "DELETE", &second, "", "second", 204);
+    let remaining:i64=db.query_row("SELECT (SELECT count(*) FROM aws_cloudfront_invalidations) + (SELECT count(*) FROM aws_cloudfront_distributions) + (SELECT count(*) FROM aws_cloudfront_cache)",[],|r|r.get(0)).unwrap();
+    assert_eq!(remaining, 0);
 }
