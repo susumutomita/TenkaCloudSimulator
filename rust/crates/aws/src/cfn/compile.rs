@@ -10,7 +10,7 @@ use rusqlite::{OptionalExtension, Transaction};
 use serde_json::Value as Json;
 use tenka_sim_core::policy::Snapshot;
 use tenka_sim_core::{Host, clock};
-use tenka_sim_rules::cfn::{Object, Value, Values, conditions, declarations, parameters, plan};
+use tenka_sim_rules::cfn::{Object, Value, Values, conditions, parameters, plan};
 
 fn id(host: &dyn Host, region: &str, name: &str) -> Result<String> {
     let mut b = [0u8; 16];
@@ -97,7 +97,7 @@ fn provision(
         let entry = plan.resources[key].object().ok_or_else(internal)?;
         let kind = entry["Type"].text();
         #[cfg(all(feature = "python", not(target_family = "wasm")))]
-        if declarations::custom(kind) {
+        if tenka_sim_rules::cfn::declarations::custom(kind) {
             super::custom::admit(record, key, entry, plan.enabled[key], values)?;
             continue;
         }
@@ -109,7 +109,10 @@ fn provision(
         let properties = json(&props);
         let mut native_iam = None;
         let physical = match kind {
-            #[cfg(all(feature = "python", not(target_family = "wasm")))]
+            #[cfg(all(
+                feature = "python",
+                any(not(target_family = "wasm"), feature = "browser-stack")
+            ))]
             k if super::api::kind(k) => {
                 super::api::compile(record, key, k, &properties, &mut values.attrs)?
             }
@@ -130,7 +133,10 @@ fn provision(
                     .insert(format!("{key}.Value"), p["Value"].text().into());
                 name
             }
-            #[cfg(all(not(target_family = "wasm"), feature = "python"))]
+            #[cfg(all(
+                feature = "python",
+                any(not(target_family = "wasm"), feature = "browser-stack")
+            ))]
             "AWS::Lambda::Function" => {
                 let f = crate::lambda::source::compile(
                     host,
@@ -258,7 +264,7 @@ pub(super) fn create(
         ));
     }
     let t = yaml::parse(body)?;
-    declarations::check(&t)?;
+    super::check_template(&t)?;
     let id = id(host, region, name)?;
     let stamp = clock::timestamp(host).map_err(|_| internal())?;
     let refs = [

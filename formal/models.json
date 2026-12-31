@@ -800,7 +800,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1043,7 +1044,8 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1113,7 +1115,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1660,7 +1663,8 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -4135,7 +4139,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -4273,7 +4278,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -6897,7 +6903,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -22946,7 +22953,8 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -64236,6 +64244,7 @@
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/browser/worker/stack.test.mjs",
         "rust/crates/aws/src/dynamodb.rs",
         "rust/crates/aws/src/dynamodb/capabilities.json",
         "rust/crates/aws/src/dynamodb/input.rs",
@@ -85174,7 +85183,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {

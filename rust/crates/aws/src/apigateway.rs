@@ -1,11 +1,13 @@
 //! Regional API Gateway REST management and authenticated local stage dispatch.
 mod control;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod guest;
 mod routing;
 pub(crate) mod store;
 use crate::lambda::{Context, policy, store as functions};
 use http::{Request, Response};
 use routing::{Endpoint, Target};
+#[cfg(not(target_family = "wasm"))]
 use std::time::{Duration, Instant};
 use tenka_sim_rules::apigateway as rules;
 
@@ -34,8 +36,41 @@ fn proxy() -> Error {
 pub fn matches(r: &Input) -> bool {
     routing::matches(r)
 }
+#[cfg(not(target_family = "wasm"))]
 pub fn handle(context: &Context<'_>, r: &Input) -> Output {
-    match routing::endpoint(r) {
+    dispatch(
+        context,
+        r,
+        |reply| reply,
+        |t| serve(context, r, t, None).unwrap_or_else(control::error),
+    )
+}
+
+#[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+pub fn begin(context: &Context<'_>, r: &Input) -> crate::lambda::Start {
+    use crate::lambda::Start;
+    dispatch(context, r, Start::Ready, |t| match prepare(context, r, t) {
+        Ok((function, event)) => context.begin_proxy(function, event),
+        Err(e) => Start::Ready(control::error(e)),
+    })
+}
+
+#[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+pub(crate) fn finish(result: Option<tenka_sim_python::Execution>) -> Output {
+    result
+        .filter(|r| r.stopped.is_none() && !r.function_error)
+        .ok_or_else(proxy)
+        .and_then(|r| routing::response(&r.payload, false))
+        .unwrap_or_else(control::error)
+}
+
+fn dispatch<T>(
+    context: &Context<'_>,
+    r: &Input,
+    ready: fn(Output) -> T,
+    invoke: impl FnOnce(&Target) -> T,
+) -> T {
+    ready(match routing::endpoint(r) {
         Err(e) => {
             let close = e.1 == "REST body exceeds256KiB." && r.version() == http::Version::HTTP_11;
             let mut reply = control::error(e);
@@ -48,7 +83,7 @@ pub fn handle(context: &Context<'_>, r: &Input) -> Output {
         }
         Ok(Endpoint::Control(region)) => {
             let Ok(mut db) = context.state.lock() else {
-                return control::error(internal());
+                return ready(control::error(internal()));
             };
             control::handle(
                 &mut db,
@@ -59,9 +94,10 @@ pub fn handle(context: &Context<'_>, r: &Input) -> Output {
                 r,
             )
         }
-        Ok(Endpoint::Invoke(t)) => serve(context, r, &t, None).unwrap_or_else(control::error),
-    }
+        Ok(Endpoint::Invoke(t)) => return invoke(&t),
+    })
 }
+#[cfg(not(target_family = "wasm"))]
 /// A local HTTP caller can shorten execution or cancel the request. No
 /// CloudFormation writer or execution-role authority crosses this boundary.
 #[derive(Clone, Copy)]
@@ -71,7 +107,22 @@ pub(crate) struct Caller<'a> {
     pub stop: &'a dyn Fn() -> bool,
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Caller<'_>>) -> Result<Output> {
+    let (function, event) = prepare(ctx, r, t)?;
+    let result = ctx
+        .execute_proxy(&function, event, answer)
+        .map_err(|_| proxy())?;
+    if result.stopped == Some(tenka_sim_python::Termination::Answer) {
+        return Err(Error("Timeout", "The read operation timed out".into()));
+    }
+    if result.stopped.is_some() || result.function_error {
+        return Err(proxy());
+    }
+    routing::response(&result.payload, answer.is_some())
+}
+
+fn prepare(ctx: &Context<'_>, r: &Input, t: &Target) -> Result<(functions::Function, Vec<u8>)> {
     let method = r.method().as_str();
     if !rules::http_method(method) || method == "ANY" || !rules::stage_name(&t.stage) {
         return Err(Error(
@@ -118,16 +169,7 @@ fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Caller<'_>>) -
         tx.commit()?;
         (f, event)
     };
-    let result = ctx
-        .execute_proxy(&function, event, answer)
-        .map_err(|_| proxy())?;
-    if result.stopped == Some(tenka_sim_python::Termination::Answer) {
-        return Err(Error("Timeout", "The read operation timed out".into()));
-    }
-    if result.stopped.is_some() || result.function_error {
-        return Err(proxy());
-    }
-    routing::response(&result.payload, answer.is_some())
+    Ok((function, event))
 }
 
 /// Go 0044818b, GET /_simulator/v1/capabilities, services.apigateway.

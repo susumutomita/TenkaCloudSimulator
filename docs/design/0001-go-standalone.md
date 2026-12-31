@@ -10,6 +10,8 @@ AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulato
 
 ブラウザー版の `aws-lambda` は、Simulator と同じ専用 Worker で初回呼び出し時に Python を読み込む。実行中に SQLite の借用を保持せず、SSM の呼び出しごとに実行ロールの現在の権限を確認する。同期実行中は Worker が新しいメッセージを処理できないため、処理系内で期限を確認する。JSPI や共有メモリーは不要。
 
+ブラウザー版の `aws-cloudformation` は `aws-lambda` に CloudFormation と API Gateway を追加する。配備前に全リソースの型を検査し、対象外の型を含む場合はその型を返す。スタックとステージは同一 Worker の SQLite で管理する。ステージの呼び出しは保存済みのデプロイ、関数の許可と実行ロールを照合し、関数の制限時間と REST の 29 秒の短い方を適用する。ページの表示は呼び出し側が担当する。
+
 Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
 
 Python を有効にしたネイティブの Rust 版では API Gateway の REST API も利用できます。ステージにデプロイすると Lambda プロキシを呼び出せます。ルートの変更は再デプロイ後に反映されます。

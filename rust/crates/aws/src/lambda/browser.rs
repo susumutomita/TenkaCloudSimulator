@@ -28,6 +28,11 @@ pub struct Pending {
 }
 
 impl Context<'_> {
+    #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+    pub(crate) fn begin_proxy(&self, function: Function, event: Vec<u8>) -> Start {
+        self.start(Prepared::run(function, event, Mode::Gateway))
+    }
+
     pub fn begin(&self, request: &Input) -> Start {
         self.start(self.prepare(request))
     }
@@ -49,9 +54,19 @@ impl Context<'_> {
     }
 
     fn pending(&self, call: execution::Call) -> Result<Pending> {
+        #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+        let proxy_start = matches!(call.mode, Mode::Gateway)
+            .then(|| (self.host.unix_millis(), self.host.elapsed()));
         let f = call.function;
         let dest = self.destination(&f)?;
         let timeout = Duration::from_secs(f.timeout.try_into().map_err(|_| Error::internal())?);
+        // REST integrations also have a 29-second deadline, including setup.
+        #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+        let timeout = if proxy_start.is_some() {
+            timeout.min(Duration::from_secs(29))
+        } else {
+            timeout
+        };
         let package = package::validate_code(&f.code, &f.handler).map_err(|_| Error::internal())?;
         let frame = package::encode(
             &package,
@@ -66,10 +81,13 @@ impl Context<'_> {
             },
         )
         .map_err(|_| Error::internal())?;
+        let started = (self.host.unix_millis(), self.host.elapsed());
+        #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+        let started = proxy_start.unwrap_or(started);
         Ok(Pending {
             frame,
             timeout,
-            started: (self.host.unix_millis(), self.host.elapsed()),
+            started,
             role: f.role,
             region: f.region,
             revision: f.revision,
@@ -93,6 +111,15 @@ impl Pending {
     }
     pub fn revision(&self) -> &str {
         &self.revision
+    }
+
+    #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+    pub fn remaining_ms(&self, host: &dyn Host) -> u32 {
+        if matches!(self.mode, Mode::Gateway) {
+            let elapsed = host.elapsed().saturating_sub(self.started.1);
+            return self.timeout.saturating_sub(elapsed).as_millis() as u32;
+        }
+        self.timeout_ms()
     }
 
     fn expired(&self, host: &dyn Host) -> bool {

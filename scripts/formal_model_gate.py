@@ -20712,6 +20712,22 @@ for _worker_lambda in (
             'rust/crates/simulator/src/schema.rs',
         })
 
+# Browser REST stack exercises the shared permission and cleanup paths.
+for _browser_stack in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTRouteMatching',
+    'RESTProxyEventBoundary',
+    'CFNFinalCleanupACK',
+    'StackOwnership',
+    'NativeIAMOwnership',
+    'GatewayMethods',
+):
+    if _browser_stack in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_stack].add('rust/crates/browser/worker/stack.test.mjs')
+
 # DynamoDB regional admission and generation-bound state.
 if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
