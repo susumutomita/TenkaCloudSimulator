@@ -97,14 +97,14 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "aws-cloudformation")
     );
     add!("aws", "aws", "sqs", aws);
-    add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
-    add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!(
         "azure-appconfig",
         "azure",
         "appconfig",
         cfg!(feature = "azure-appconfig")
     );
+    add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("aws", "aws", "s3", aws, cfg!(feature = "aws-lambda"));
     for (i, entry) in entries.iter().enumerate() {
         assert!(
