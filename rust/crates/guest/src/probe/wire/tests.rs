@@ -138,3 +138,22 @@ fn rejects_inconsistent_snapshots() {
         assert!(matches!(snapshot(v), Err(Error::Config)), "case {i}");
     }
 }
+
+#[test]
+fn combined_failures_keep_go_wire_priority() {
+    for (first, second, expected) in [
+        (Error::Io, Error::DrainUncertain, "probe_failed"),
+        (Error::Cancelled, Error::DrainPending, "canceled"),
+        (Error::Io, Error::Cancelled, "canceled"),
+        (Error::Cancelled, Error::Deadline, "deadline_exceeded"),
+        (Error::Deadline, Error::Cancelled, "deadline_exceeded"),
+    ] {
+        let mut v = sample();
+        let e = crate::probe::after_cleanup::<(), ()>(Err(first), Err(second)).unwrap_err();
+        assert_eq!(e.to_string(), format!("{first}\n{second}"));
+        v.operation.result = Some(Err(e));
+        let output = snapshot(v).unwrap().result.unwrap();
+        assert_eq!(output.error, expected);
+        assert!(output.observation.is_none());
+    }
+}

@@ -164,8 +164,8 @@ pub(super) fn snapshot_clock(
         None => None,
         Some(Err(e)) => Some(Outcome {
             error: match e {
-                Error::Deadline => "deadline_exceeded",
-                Error::Cancelled => "canceled",
+                _ if e.contains(Error::Deadline) => "deadline_exceeded",
+                _ if e.contains(Error::Cancelled) => "canceled",
                 _ => "probe_failed",
             }
             .into(),

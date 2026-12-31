@@ -40,16 +40,43 @@ pub enum Error {
     HttpResponse,
     Io,
     WithCleanup {
-        operation: &'static str,
-        cleanup: &'static str,
+        operation: &'static Self,
+        cleanup: &'static Self,
     },
 }
 
 impl std::error::Error for Error {}
 impl Error {
-    fn message(self) -> &'static str {
+    // Operation snapshots are Copy. Individual errors have no payload,
+    // so a pair can borrow the two constant variants without allocation.
+    fn leaf(self) -> &'static Self {
         match self {
+            Self::Config => &Self::Config,
+            Self::Binding => &Self::Binding,
+            Self::Deadline => &Self::Deadline,
+            Self::Cancelled => &Self::Cancelled,
+            Self::Closed => &Self::Closed,
+            Self::Limit => &Self::Limit,
+            Self::Capacity => &Self::Capacity,
+            Self::DrainPending => &Self::DrainPending,
+            Self::DrainUncertain => &Self::DrainUncertain,
+            Self::OwnedSession => &Self::OwnedSession,
+            Self::SessionCapacity => &Self::SessionCapacity,
+            Self::HttpResponse => &Self::HttpResponse,
+            Self::Io => &Self::Io,
             Self::WithCleanup { operation, .. } => operation,
+        }
+    }
+    pub fn contains(self, cause: Self) -> bool {
+        self == cause
+            || matches!(self, Self::WithCleanup { operation, cleanup }
+            if *operation == cause || *cleanup == cause)
+    }
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::WithCleanup { operation, cleanup } => return write!(f, "{operation}\n{cleanup}"),
             Self::Config => "invalid private TCP binding",
             Self::Binding => "HTTP probe operation key already binds a different target",
             Self::Deadline => "context deadline exceeded",
@@ -63,20 +90,7 @@ impl Error {
             Self::SessionCapacity => "private TCP session capacity exhausted",
             Self::HttpResponse => "unsupported private HTTP response",
             Self::Io => "private TCP stream failure",
-        }
-    }
-    pub fn contains(self, cause: Self) -> bool {
-        self == cause
-            || matches!(self, Self::WithCleanup { operation, cleanup }
-            if operation == cause.message() || cleanup == cause.message())
-    }
-}
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::WithCleanup { operation, cleanup } => write!(f, "{operation}\n{cleanup}"),
-            _ => f.write_str(self.message()),
-        }
+        })
     }
 }
 
@@ -87,8 +101,8 @@ fn after_cleanup<T, U>(received: Result<T>, closed: Result<U>) -> Result<(T, U)>
         (Ok(value), Ok(status)) => Ok((value, status)),
         (Err(error), Ok(_)) | (Ok(_), Err(error)) => Err(error),
         (Err(operation), Err(cleanup)) => Err(Error::WithCleanup {
-            operation: operation.message(),
-            cleanup: cleanup.message(),
+            operation: operation.leaf(),
+            cleanup: cleanup.leaf(),
         }),
     }
 }
