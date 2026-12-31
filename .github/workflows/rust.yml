@@ -124,6 +124,15 @@ jobs:
           echo "SSM and Lambda browser gzip bytes $size"
           test "$size" -le 3500000
           node --no-addons --test crates/browser/worker/lambda.test.mjs
+      - name: Deploy, invoke and delete a browser CloudFormation stack with API Gateway
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-cloudformation -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-cloudformation
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "CloudFormation browser gzip bytes $size"
+          test "$size" -le 4000000
+          node --no-addons --test crates/browser/worker/stack.test.mjs
 
   native-startup:
     if: ${{ !github.event.pull_request.draft }}

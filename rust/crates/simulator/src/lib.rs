@@ -68,6 +68,8 @@ mod catalog;
 #[cfg(has_catalog)]
 pub use catalog::owns as catalog_selected;
 mod ingress;
+#[cfg(feature = "sakura")]
+pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
 pub mod schema;
 pub use ingress::Simulator;
 #[cfg(not(target_family = "wasm"))]

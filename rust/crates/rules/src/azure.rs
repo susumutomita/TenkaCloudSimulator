@@ -1,4 +1,5 @@
 //! Standalone Azure fixtures may not adopt existing unbound state.
+pub mod blob;
 use alloc::string::String;
 pub const ENV: &str = "local";
 pub const ACCOUNT: &str = "tenkacloudlocal";
@@ -110,3 +111,5 @@ mod tests {
         assert!(capacity(1000).is_err());
     }
 }
+
+pub mod appconfig;

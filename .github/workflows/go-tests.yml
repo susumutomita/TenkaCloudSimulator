@@ -26,7 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 2
+          # Keep the event base, merge parents and develop history for ancestry checks.
+          fetch-depth: 0
           persist-credentials: false
       - name: Check the entire merge diff with the base branch's classifier
         id: scope
@@ -35,7 +36,10 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           CHANGED: ${{ github.event.pull_request.changed_files }}
         run: |
-          if git show "$BASE:test/ci/go_test_scope.py" > "$RUNNER_TEMP/scope.py" &&
+          # Only run code from the verified develop parent, never the PR tree.
+          if parent=$(git rev-parse --verify HEAD^1) &&
+             git merge-base --is-ancestor "$parent" refs/remotes/origin/develop &&
+             git show "$parent:test/ci/go_test_scope.py" > "$RUNNER_TEMP/scope.py" &&
              python3 -I "$RUNNER_TEMP/scope.py"; then
             echo 'rust_only=true' >> "$GITHUB_OUTPUT"
             echo 'Only verified Rust files and related mappings changed. Skipping the Go matrix.' >> "$GITHUB_STEP_SUMMARY"

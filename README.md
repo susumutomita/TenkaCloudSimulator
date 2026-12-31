@@ -829,7 +829,20 @@ The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud S
 
 With `gcp-catalog` enabled, the native Rust CLI lets the project owner create, list and get BigLake v1 catalog metadata under `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs`. Send `POST` with `?catalogId={id}` to create a catalog. Use `GET` on the collection to list catalogs or append `/{id}` to get one. The CLI does not support deleting catalogs or managing databases or tables.
 
+The default native Rust CLI exposes saved Azure Log Analytics workspace metadata under `/_simulator/providers/azure-arm`. Only the authenticated local subscription owner can read it, outside a scoped console session. Use `GET` with `api-version=2025-07-01` to fetch one workspace (`Workspaces_Get`), list a resource group's workspaces (`Workspaces_ListByResourceGroup`) or list the subscription's workspaces (`Workspaces_List`). Follow `nextLink` for subsequent pages. Workspace creation, updates, deletion, log ingestion and log queries are unsupported.
+
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
+
+The default native Rust CLI includes the `sakura` feature. The read-only IaaS directory requires `--enable-sakura-disks` and the configured Sakura environment, project, zone and owner. The authenticated local owner outside console scope must also send the [public local protocol marker](docs/sakura.md). Under `/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1`, GET on `region`, `zone`, `product/disk` and `product/server` lists the local catalog. Append `/{id}` to read one entry. These eight operations appear in `sakuraDirectory`. Use a percent-encoded JSON query for paging, field filters, sorting by ID or name (also Region.ID for zones), Include and Exclude. Searches are limited to 100 terms and 8192 query bytes. Literal JSON across persistent connections, comparison operators, disk or server instances and VM execution are unsupported.
+
+The default native Rust CLI enables `azure-blob` at `/_simulator/providers/azure/tenkacloudlocal` (version `2023-11-03`). Only the local account owner outside a console session can create, list and inspect containers or put, get, list and inspect blobs. Metadata can be set on creation or upload and included in listings. Deletes, separate metadata updates, block staging, SharedKey and SAS are unsupported.
+
+The default native Rust CLI includes the `tenka-simulator` feature `azure-appconfig`. It supports two Azure App Configuration operations on a store that already exists in the local Azure Resource Manager (ARM) database. Only the configured local Azure owner outside a console session can use them. The store's public network access setting must allow the request.
+
+- `GetKeys` lists key names with `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01`.
+- `GetLabels` lists label names with `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01`.
+
+Each page contains up to 100 names. An unlabelled entry has a null name. Both routes accept `HEAD` for headers only. The Rust API does not return configuration values or support store creation, writes, locks, filtered listings, revision history or snapshots. The [fuller App Configuration API](docs/azure-app-configuration.md) describes the Go implementation.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 
