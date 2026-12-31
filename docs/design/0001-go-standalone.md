@@ -6,6 +6,8 @@ AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulato
 
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 
+ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。
+
 ブラウザー版の `aws-lambda` は、Simulator と同じ専用 Worker で初回呼び出し時に Python を読み込む。実行中に SQLite の借用を保持せず、SSM の呼び出しごとに実行ロールの現在の権限を確認する。同期実行中は Worker が新しいメッセージを処理できないため、処理系内で期限を確認する。JSPI や共有メモリーは不要。
 
 Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
