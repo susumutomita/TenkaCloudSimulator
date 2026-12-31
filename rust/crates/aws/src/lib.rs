@@ -13,6 +13,8 @@ pub mod apigateway;
 pub mod buckets;
 pub mod cfn;
 pub mod documents;
+#[cfg(feature = "dynamodb")]
+pub mod dynamodb;
 pub mod identity;
 pub mod inventory;
 #[cfg(feature = "python")]
