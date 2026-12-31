@@ -52,6 +52,8 @@ mod mediatailor;
 pub(crate) mod msk;
 mod networkmanager;
 pub(crate) mod odb;
+#[path = "checks/resiliencehub.rs"]
+mod resiliencehub;
 #[path = "checks/resource_groups.rs"]
 mod resource_groups;
 pub(crate) mod rtb;
@@ -245,6 +247,7 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             Some(b2bi::partnership_capabilities)
         }
         ("events", _, _, "") => events::validator(spec),
+        ("resiliencehub", _, _, "") => resiliencehub::validator(spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)

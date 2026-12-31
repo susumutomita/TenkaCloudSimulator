@@ -40,6 +40,8 @@ Rust 版の AWS B2B Data Interchange はプロファイル、取引機能、変�
 
 Rust 版の EventBridge はカスタムイベントバスの CreateEventBus、DescribeEventBus、ListEventBuses、UpdateEventBus、DeleteEventBus に対応する。既存ルールは DescribeRule、ListRules、EnableRule、DisableRule で保存状態を取得・変更できる。TagResource、UntagResource、ListTagsForResource の対象はバスとルールに限る。DeleteRule は Go 版のターゲット表を削除と同じトランザクションで読み、宛先がないと確認できた場合に限り既存ルールを削除する。CreateArchive と UpdateArchive は任意指定のパターンを検査して定義を保存し、DescribeArchive、ListArchives、DeleteArchive で取得・一覧・削除できる。イベントは収集しない。デフォルトバス、ルールの作成、ターゲット操作、パターン試験、イベント送信は未対応。状態変更でルールは実行しない。
 
+Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeResiliencyPolicy、ListResiliencyPolicies、UpdateResiliencyPolicy を扱う。policy を指定する場合は Software、Hardware、AZ の目標をすべて含める。説明のみ変更した場合は既存の目標を保持する。削除、独立したタグ操作、アプリ管理、評価は未対応。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
