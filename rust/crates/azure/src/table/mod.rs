@@ -318,7 +318,11 @@ fn top(q: &Query) -> Result<usize> {
 fn tables(tx: &Transaction<'_>, fmt: &Format, q: &Query) -> Result<Reply> {
     let limit = top(q)?;
 
-    if q.get("$select").is_some_and(|v| v != "TableName") {
+    // TableName is the only projected property, including for a wildcard.
+    if !matches!(
+        q.get("$select").map(|v| v.trim()),
+        None | Some("" | "*" | "TableName")
+    ) {
         return Err(INVALID);
     }
     let mut stmt = tx.prepare("SELECT name FROM azure_tables WHERE name>=? ORDER BY name")?;
@@ -472,6 +476,12 @@ mod tests {
         let first = serve(&tx, &get, "Tables", query("$top=1").unwrap()).unwrap();
         let doc = |r: &Reply| serde_json::from_slice::<Value>(r.body()).unwrap();
         assert_eq!(doc(&first)["value"], json!([{"TableName":"alpha"}]));
+        for selection in ["*", "", "TableName", "%20*%20", "%20", "%20TableName%20"] {
+            let q = query(&format!("$top=1&$select={selection}")).unwrap();
+            let page = serve(&tx, &get, "Tables", q).unwrap();
+            assert_eq!(doc(&page), doc(&first), "selection {selection:?}");
+            assert_eq!(page.headers(), first.headers());
+        }
         let cursor = first.headers()["x-ms-continuation-nexttablename"]
             .to_str()
             .unwrap();
