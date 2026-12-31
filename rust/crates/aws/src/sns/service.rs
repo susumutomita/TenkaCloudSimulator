@@ -1,6 +1,6 @@
 service! {
     name: "sns",
-    requires: &[],
+    requires: &["sqs"],
     owns: |name: &str| name.starts_with("aws_sns_"),
     capabilities: |_, out| out["services"]["sns"] = aws::sns::capabilities(),
     before: None,

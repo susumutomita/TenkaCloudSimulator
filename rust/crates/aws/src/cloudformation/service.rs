@@ -1,6 +1,6 @@
 service! {
     name: "cloudformation",
-    requires: &["ssm"],
+    requires: &["ssm", "iam", "logs", "s3"],
     owns: |name: &str| {
         matches!(
             name,
