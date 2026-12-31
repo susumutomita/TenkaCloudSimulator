@@ -20710,3 +20710,18 @@ for _worker_lambda in (
             'rust/crates/simulator/src/ingress/worker.rs',
             'rust/crates/simulator/src/schema.rs',
         })
+
+# S6-01: provider transport and per-project retention.
+REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+    'rust/crates/gcp/src/material.rs',
+    'rust/crates/gcp/src/protowire.rs',
+    'rust/crates/gcp/src/rest.rs',
+    'rust/crates/azure/src/dataplane.rs',
+    'rust/crates/rules/src/azure/dataplane.rs',
+    'rust/crates/rules/src/gcp/rest.rs',
+    'rust/crates/rules/src/gcp/rest/mask.rs',
+    'rust/crates/rules/src/gcp/retry.rs',
+})
+REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+    'rust/crates/gcp/src/retention.rs',
+})
