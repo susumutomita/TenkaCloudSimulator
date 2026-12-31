@@ -148,6 +148,10 @@ pub(super) fn update(
     if answering {
         rtb::answerable(&row)?;
     }
+    // update_row checks the same sequence and generation at commit.
+    if resource_groups::replacement(q.call.service, q.call.spec) {
+        resource_groups::require_query(&row.document)?;
+    }
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     refs(&tx, q.env.account, q.call, res, &row)?;
