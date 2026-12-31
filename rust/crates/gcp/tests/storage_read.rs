@@ -158,3 +158,29 @@ fn upload_ranges_only_extend_the_accepted_prefix() {
     }
     assert_eq!((SESSION_SECONDS, MAX_UPLOADS), (604800, 100));
 }
+
+#[test]
+fn selection_and_grouping_use_whole_response_members_and_exact_names() {
+    use storage::{listing_key, valid_fields};
+    for selector in ["*", "name,size", "crc32c,md5Hash", "prefixes,nextPageToken"] {
+        assert!(valid_fields(selector));
+    }
+    for selector in [
+        "",
+        ",",
+        "name,",
+        "*,name",
+        "items(name)",
+        "metadata/key",
+        "1name",
+        "na me",
+    ] {
+        assert!(!valid_fields(selector));
+    }
+    for name in ["親/子/", "親/子/a", "親/子/b/c"] {
+        assert_eq!(listing_key(name, "親/", "/"), Some(("親/子/", true)));
+        assert_eq!(listing_key(name, "親/", ""), Some((name, false)));
+    }
+    assert_eq!(listing_key("親/子", "親/", "/"), Some(("親/子", false)));
+    assert_eq!(listing_key("親/子", "他/", "/"), None);
+}

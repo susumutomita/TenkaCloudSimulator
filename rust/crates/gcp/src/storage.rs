@@ -50,7 +50,7 @@ pub fn capabilities() -> Value {
                      "objects.insert","objects.list","objects.get","objects.patch","objects.delete","objects.copy","objects.rewrite"],
        "authorization":"Local configured project owner only",
        "uploadTypes":["media","multipart","resumable"],
-       "unsupported":["Google credentials and IAM","delimiter and field selection"]
+       "unsupported":["Google credentials and IAM","nested field selection"]
     })
 }
 
@@ -118,11 +118,39 @@ impl Query {
         decoded(raw)?;
         let mut q = Self::default();
         for (k, v) in form_urlencoded::parse(raw.as_bytes()) {
-            if q.0.insert(k.into_owned(), v.into_owned()).is_some() {
+            let key = match k.as_ref() {
+                "$alt" | "$fields" | "$prettyPrint" => k[1..].to_owned(),
+                _ => k.into_owned(),
+            };
+            if q.0.insert(key, v.into_owned()).is_some() {
                 return Err(INVALID);
             }
         }
+        if q.0.get("fields").is_some_and(|s| !valid_fields(s)) {
+            return Err(INVALID);
+        }
         Ok(q)
+    }
+    // Keep stored documents (including replayable upload results) complete.
+    // Filtering applies only to successful JSON responses.
+    fn reply(&self, mut doc: Value) -> Reply {
+        let selector = self.get("fields");
+        if !matches!(selector, "" | "*")
+            && let Some(obj) = doc.as_object_mut()
+        {
+            let names = selector
+                .split(',')
+                .collect::<std::collections::BTreeSet<_>>();
+            obj.retain(|k, _| names.contains(k.as_str()));
+        }
+        if self.get("prettyPrint") == "true" {
+            return Response::builder()
+                .status(200)
+                .header("content-type", "application/json; charset=utf-8")
+                .body(serde_json::to_vec_pretty(&doc).unwrap())
+                .unwrap();
+        }
+        json_reply(200, doc)
     }
     fn get(&self, name: &str) -> &str {
         self.0.get(name).map_or("", String::as_str)
@@ -133,9 +161,9 @@ impl Query {
                 || matches!(
                     (name.as_str(), v.as_str()),
                     ("alt", "json")
-                        | ("projection", "noAcl")
-                        | ("prettyPrint", "true" | "false")
-                        | ("fields", "*")
+                        | ("projection", "" | "noAcl" | "full")
+                        | ("prettyPrint", "" | "true" | "false")
+                        | ("fields", _)
                 ))
             {
                 return Err(INVALID);
@@ -184,7 +212,7 @@ fn bucket(tx: &Transaction<'_>, name: &str) -> Result<Value> {
     )
 }
 
-fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8]) -> Result<Reply> {
+fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8], q: &Query) -> Result<Reply> {
     if data.len() > 65536 {
         return Err(INVALID);
     }
@@ -235,7 +263,7 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8]) -> Result<Reply> {
         "INSERT INTO gcp_storage_buckets VALUES(?,?,?,?,?)",
         params![ENV, name, PROJECT, location, now(host)?],
     )?;
-    Ok(json_reply(200, bucket(tx, name)?))
+    Ok(q.reply(bucket(tx, name)?))
 }
 
 fn digests(bytes: &[u8]) -> (String, String) {
@@ -706,7 +734,7 @@ fn resume(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
         if extra.iter().any(|(k, v)| doc["metadata"][*k] != **v) {
             return Err(INVALID);
         }
-        return Ok(json_reply(200, doc));
+        return Ok(q.reply(doc));
     }
     let saved: Value = serde_json::from_str(&saved).map_err(|_| INTERNAL)?;
     if !saved["Match"].as_object().is_some_and(|m| {
@@ -806,7 +834,7 @@ fn resume(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
     {
         return Err(INTERNAL);
     }
-    Ok(json_reply(200, doc))
+    Ok(q.reply(doc))
 }
 
 fn limits(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
@@ -909,7 +937,7 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
             md: &md,
         },
     )?;
-    Ok(json_reply(200, doc))
+    Ok(q.reply(doc))
 }
 
 struct Payload<'a> {
@@ -920,7 +948,7 @@ struct Payload<'a> {
     md: &'a str,
 }
 
-fn copy_body(body: &[u8]) -> Result<Value> {
+fn object_changes(body: &[u8], patch: bool) -> Result<Value> {
     use Shape::*;
     if body.len() > 65536 {
         return Err(Error(413, "uploadTooLarge"));
@@ -928,8 +956,30 @@ fn copy_body(body: &[u8]) -> Result<Value> {
     if body.is_empty() {
         return Ok(json!({}));
     }
-    // Storage uses exact field names and non-null string metadata values.
-    let mut fields = vec![("metadata", Map(&Text)), ("componentCount", Integer)];
+    // PATCH accepts null metadata entries, unlike copy. Derive the nullable
+    // schema only, then validate the original bytes for exact keys and
+    // duplicates before using any values.
+    let shape: Value = if patch {
+        serde_json::from_slice(body).map_err(|_| INVALID)?
+    } else {
+        Value::Null
+    };
+    let keys: Vec<_> = shape["metadata"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.keys())
+        .map(|k| (k.as_str(), Text))
+        .collect();
+    let metadata = if patch { Object(&keys) } else { Map(&Text) };
+    let mut fields = vec![
+        ("metadata", metadata),
+        ("componentCount", Integer),
+        ("owner", Object(&[("entity", Text), ("entityId", Text)])),
+        (
+            "customerEncryption",
+            Object(&[("encryptionAlgorithm", Text), ("keySha256", Text)]),
+        ),
+    ];
     for key in [
         "name",
         "contentType",
@@ -976,7 +1026,7 @@ fn copy_body(body: &[u8]) -> Result<Value> {
     if unsupported.iter().any(|k| !doc[*k].is_null())
         || doc["cacheControl"]
             .as_str()
-            .is_some_and(|s| s != "no-store")
+            .is_some_and(|s| patch || s != "no-store")
         || doc["storageClass"]
             .as_str()
             .is_some_and(|s| !matches!(s, "" | "STANDARD"))
@@ -1016,7 +1066,7 @@ fn copy_object(
     if selected == Some(0) || meta == Some(0) || q.number("ifMetagenerationMatch")? == Some(0) {
         return Err(INVALID);
     }
-    let doc = copy_body(req.body())?;
+    let doc = object_changes(req.body(), false)?;
     // A denial on either side takes precedence over a missing bucket.
     let src = bucket(tx, b);
     let dst = bucket(tx, &target);
@@ -1067,8 +1117,7 @@ fn copy_object(
         },
     )?;
     let size = source.data.len().to_string();
-    Ok(json_reply(
-        200,
+    Ok(q.reply(
         if operation == "rewriteTo" {
             json!({"kind":"storage#rewriteResponse","totalBytesRewritten":size,"objectSize":size,"done":true,"resource":resource})
         } else {
@@ -1116,7 +1165,21 @@ fn write_object(
 
 fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
     use sha2::{Digest, Sha256};
-    q.allow(&["project", "maxResults", "prefix", "pageToken"])?;
+    if b.is_some() {
+        q.allow(&["maxResults", "prefix", "pageToken", "delimiter", "versions"])?;
+        if q.0
+            .get("versions")
+            .is_some_and(|v| !v.eq_ignore_ascii_case("true") && !v.eq_ignore_ascii_case("false"))
+        {
+            return Err(INVALID);
+        }
+    } else {
+        q.allow(&["project", "maxResults", "prefix", "pageToken"])?;
+    }
+    let delimiter = q.get("delimiter");
+    if !matches!(delimiter, "" | "/") {
+        return Err(INVALID);
+    }
     let limit = q.number("maxResults")?.unwrap_or(1000);
     let prefix = q.get("prefix");
     if !(1..=1000).contains(&limit) || prefix.len() > 1024 || prefix.contains(['\0', '\r', '\n']) {
@@ -1138,10 +1201,9 @@ fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
         )
     };
     let actor = URL_SAFE_NO_PAD.encode(Sha256::digest(format!("{ENV}\0{OWNER}")));
-    let mut page =
-        json!({"Kind":kind,"Scope":scope,"Prefix":prefix,"Delimiter":"","Actor":actor,"Cursor":""});
+    let mut page = json!({"Kind":kind,"Scope":scope,"Prefix":prefix,"Delimiter":delimiter,"Actor":actor,"Cursor":""});
     let mut after = String::new();
-    if let Some(token) = q.0.get("pageToken") {
+    if let Some(token) = q.0.get("pageToken").filter(|v| !v.is_empty()) {
         if token.len() > 8192 {
             return Err(INVALID);
         }
@@ -1166,61 +1228,52 @@ fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
             return Err(INVALID);
         }
     }
+    // A single prefix may span more rows than the page size. Ordered names
+    // make its children contiguous; skip them before counting page entries.
     let mut stmt = tx.prepare(&format!(
-        "{sql} AND name>? AND instr(name,?)=1 ORDER BY name LIMIT ?"
+        "{sql} AND name>? AND instr(name,?)=1 ORDER BY name"
     ))?;
-    let mut rows = stmt.query(params![ENV, owner, after, prefix, limit + 1])?;
+    let mut rows = stmt.query(params![ENV, owner, after, prefix])?;
     let mut items = vec![];
+    let mut prefixes = vec![];
     let mut doc = json!({"kind":format!("storage#{kind}")});
     while let Some(row) = rows.next()? {
-        if items.len() == limit as usize {
+        let name = row.get::<_, String>(0)?;
+        let (key, group) = listing_key(&name, prefix, delimiter).ok_or(INTERNAL)?;
+        if key <= after.as_str() {
+            continue;
+        }
+        if items.len() + prefixes.len() == limit as usize {
+            page["Cursor"] = json!(after);
             doc["nextPageToken"] = json!(URL_SAFE_NO_PAD.encode(page.to_string()));
             break;
         }
-        let name = row.get::<_, String>(0)?;
-        items.push(if let Some(bucket_name) = b {
-            load(tx, bucket_name, &name)?.ok_or(INTERNAL)?.doc
+        if group {
+            prefixes.push(json!(key));
+        } else if let Some(bucket_name) = b {
+            items.push(load(tx, bucket_name, key)?.ok_or(INTERNAL)?.doc);
         } else {
-            bucket(tx, &name)?
-        });
-        page["Cursor"] = json!(name);
+            items.push(bucket(tx, key)?);
+        }
+        after = key.to_owned();
+    }
+    if b.is_some() {
+        doc["prefixes"] = Value::Array(prefixes);
     }
     doc["items"] = Value::Array(items);
-    Ok(json_reply(200, doc))
+    Ok(q.reply(doc))
 }
 
 fn patch(
     tx: &Transaction<'_>,
     host: &dyn Host,
-    req: &Input,
+    changes: Value,
     b: &str,
     name: &str,
-    o: &Object,
+    q: &Query,
 ) -> Result<Reply> {
-    use Shape::*;
-    if req.body().len() > 65536 {
-        return Err(INVALID);
-    }
-    let body = if req.body().is_empty() {
-        b"{}".as_slice()
-    } else {
-        req.body().as_slice()
-    };
-    // Google Storage uses merge patch: a null value removes a metadata key.
-    let changes = Protocol::Google
-        .object(
-            body,
-            "Object",
-            &[
-                ("metadata", Map(&Text)),
-                ("contentType", Text),
-                ("name", Text),
-                ("storageClass", Text),
-                ("md5Hash", Text),
-                ("crc32c", Text),
-            ],
-        )
-        .map_err(|_| INVALID)?;
+    let o = load(tx, b, name)?.ok_or(MISSING)?;
+    preconditions(q, Some(&o))?;
     for field in ["name", "storageClass", "md5Hash", "crc32c"] {
         if changes.get(field).is_some_and(|v| v != &o.doc[field]) {
             return Err(INVALID);
@@ -1261,7 +1314,7 @@ fn patch(
         return Err(INTERNAL);
     }
     limits(tx, host)?;
-    Ok(json_reply(200, load(tx, b, name)?.ok_or(INTERNAL)?.doc))
+    Ok(q.reply(load(tx, b, name)?.ok_or(INTERNAL)?.doc))
 }
 
 fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
@@ -1307,7 +1360,7 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         return match method {
             "POST" => {
                 q.allow(&["project"])?;
-                create(tx, host, req.body())
+                create(tx, host, req.body(), &q)
             }
             "GET" => list(tx, &q, None),
             _ => Err(UNSERVED),
@@ -1344,7 +1397,7 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
     if rest.is_empty() {
         q.allow(&[])?;
         return match method {
-            "GET" => Ok(json_reply(200, info)),
+            "GET" => Ok(q.reply(info)),
             "DELETE" => {
                 if tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM gcp_storage_objects WHERE environment=?
@@ -1380,17 +1433,23 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         "ifMetagenerationMatch",
         "alt",
     ])?;
-    if !matches!(q.get("alt"), "" | "json" | "media")
+    if q.number("ifMetagenerationMatch")? == Some(0)
+        || q.number("generation")? == Some(0)
+        || q.0
+            .get("alt")
+            .is_some_and(|v| !matches!(v.as_str(), "json" | "media"))
         || (method != "GET" && q.get("alt") == "media")
     {
         return Err(INVALID);
+    }
+    if method == "PATCH" {
+        return patch(tx, host, object_changes(req.body(), true)?, &b, &name, &q);
     }
     let o = load(tx, &b, &name)?.ok_or(MISSING)?;
     preconditions(&q, Some(&o))?;
     match method {
         "GET" if q.get("alt") == "media" || path.starts_with("/download/") => read(req, &o),
-        "PATCH" => patch(tx, host, req, &b, &name, &o),
-        "GET" => Ok(json_reply(200, o.doc)),
+        "GET" => Ok(q.reply(o.doc)),
         "DELETE" => {
             if tx.execute(
                 "DELETE FROM gcp_storage_objects WHERE environment=? AND bucket=? AND
@@ -1441,6 +1500,59 @@ mod tests {
         crate::schema::bind(&tx, &Clock).unwrap();
         tx.commit().unwrap();
         db
+    }
+
+    #[test]
+    fn patch_round_trip_keeps_unselected_state_and_checks_versions() {
+        let mut db = storage_db();
+        let mut call = |request: Input, status: u16| {
+            let response = handle(&mut db, &Clock, OWNER, &request);
+            assert_eq!(response.status(), status);
+            serde_json::from_slice::<Value>(response.body()).unwrap()
+        };
+        call(
+            Request::post(format!("/storage/v1/b?project={PROJECT}"))
+                .body(br#"{"name":"patch-bucket"}"#.to_vec())
+                .unwrap(),
+            200,
+        );
+        let mut doc = call(
+            Request::post("/upload/storage/v1/b/patch-bucket/o?uploadType=media&name=file")
+                .body(b"bytes".to_vec())
+                .unwrap(),
+            200,
+        );
+        let path = "/storage/v1/b/patch-bucket/o/file";
+        doc["metadata"] = json!({"A":"first","a":"second"});
+        let update = format!("{path}?ifMetagenerationMatch=1&fields=metageneration");
+        let selected = call(
+            Request::patch(&update)
+                .body(doc.to_string().into_bytes())
+                .unwrap(),
+            200,
+        );
+        assert_eq!(selected, json!({"metageneration":"2"}));
+        call(
+            Request::patch(&update)
+                .body(br#"{"metadata":null}"#.to_vec())
+                .unwrap(),
+            412,
+        );
+        call(
+            Request::patch(path)
+                .body(br#"{"metadata":{"a":null,"a":"new"}}"#.to_vec())
+                .unwrap(),
+            400,
+        );
+        let result = call(
+            Request::patch(path)
+                .body(br#"{"metadata":{"A":null}}"#.to_vec())
+                .unwrap(),
+            200,
+        );
+        assert_eq!(result["metadata"], json!({"a":"second"}));
+        assert_eq!(result["generation"], doc["generation"]);
+        assert_eq!(result["metageneration"], "3");
     }
 
     #[test]

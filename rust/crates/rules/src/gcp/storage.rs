@@ -223,3 +223,28 @@ impl Part {
         Ok(((had - first).min(self.len) as usize, done))
     }
 }
+
+/// The local JSON API accepts top-level member names only.
+pub fn valid_fields(selector: &str) -> bool {
+    selector == "*"
+        || selector.split(',').all(|field| {
+            field
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
+                && field.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+/// Group only the suffix, so a delimiter in the requested prefix is literal.
+pub fn listing_key<'a>(name: &'a str, prefix: &str, delimiter: &str) -> Option<(&'a str, bool)> {
+    let suffix = name.strip_prefix(prefix)?;
+    match delimiter {
+        "" => Some((name, false)),
+        "/" => Some(match suffix.find('/') {
+            Some(i) => (&name[..prefix.len() + i + 1], true),
+            None => (name, false),
+        }),
+        _ => None,
+    }
+}
