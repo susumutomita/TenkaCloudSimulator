@@ -1837,6 +1837,15 @@ add `--aws-route iam.policy-conditions=tenka`. The feature needs
 for example when the AWS Emulator evaluates the conditions itself, start with a
 copy of the default policy without this line.
 
+For CreateStack, UpdateStack, DeleteStack and ExecuteChangeSet the emulator
+can omit `aws:RequestedRegion` when it checks the stack operation itself.
+Tenka supplies the region of the signed request to the IAM condition check
+for that single operation. A matching regional statement keeps its original
+resource scope. An applicable explicit Deny still wins, and an undecidable
+Deny prevents additional permissions for the call. The checks for resources
+inside the stack stay separate. Without `iam.policy-conditions` the emulator
+alone checks the call.
+
 When a role creates, updates or deletes a stack or executes a change set, Tenka
 takes these steps:
 

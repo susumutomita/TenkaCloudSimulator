@@ -231,6 +231,9 @@ The default policy turns this on. If you name the owners yourself, it stays off
 until you add `--aws-route iam.policy-conditions=tenka`, or the line for it to
 your policy file.
 
+For stack changes this includes checking `aws:RequestedRegion` on the
+stack operation separately from the resources it changes.
+
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 
