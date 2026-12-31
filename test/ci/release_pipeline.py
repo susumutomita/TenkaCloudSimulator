@@ -259,6 +259,18 @@ class WorkflowTests(unittest.TestCase):
             self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
             jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
             for name, body in zip(jobs[1::2], jobs[2::2]):
+                if path.name == 'go-tests.yml':
+                    # Check both the selector and the folded matrix guard in full.
+                    conditions = {
+                        'scope': "github.event_name == 'pull_request' && github.base_ref == 'develop' && !github.event.pull_request.draft",
+                        'go-tests': "${{ !cancelled() && !github.event.pull_request.draft && "
+                                    "(github.event_name != 'pull_request' || github.base_ref != 'develop' || "
+                                    "needs.scope.result != 'success' || needs.scope.outputs.rust_only != 'true') }}",
+                    }
+                    guards = re.findall(r'^    if: (.*(?:\n      .*)*)', body, re.M)
+                    self.assertEqual([' '.join(g.removeprefix('>-').split()) for g in guards],
+                                     [conditions[name]], name)
+                    continue
                 self.assertRegex('\n' + body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
                                  path.name + ' ' + name)
 
