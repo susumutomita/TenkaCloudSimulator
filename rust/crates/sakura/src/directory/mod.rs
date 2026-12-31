@@ -22,7 +22,7 @@ struct Row {
 use serde::Deserialize;
 use tenka_sim_rules::sakura::directory::{self as rules, Error, Order, Search};
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
 struct Options {
     from: i64,
@@ -32,7 +32,7 @@ struct Options {
     include: Option<Keys>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(untagged)]
 enum Keys {
     One(String),
@@ -47,7 +47,7 @@ impl Keys {
         }
     }
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 struct Filter {
     #[serde(rename = "Region.ID", deserialize_with = "filter_text")]
@@ -82,6 +82,30 @@ fn unescape(raw: &str) -> Result<String, Error> {
     String::from_utf8(decoded).map_err(|_| Error::InvalidQuery)
 }
 
+fn literal(mut q: Options) -> Result<Options, Error> {
+    q.filter.region = q.filter.region.as_deref().map(unescape).transpose()?;
+    q.filter.name = q.filter.name.as_deref().map(unescape).transpose()?;
+    Ok(q)
+}
+
+/// Escape only quotes in a literal SDK list query. Require the exact same
+/// typed options after path decoding, including any SDK-escaped filter text.
+pub fn literal_query(kind: &str, raw: &str) -> Option<String> {
+    if raw.len() > 8192
+        || !raw.starts_with('{')
+        || !raw.ends_with('}')
+        || !raw.contains('"')
+        || raw.bytes().any(|b| b <= b' ' || b == b'#')
+        || !catalog::DIRECTORIES.iter().any(|d| d.path == kind)
+    {
+        return None;
+    }
+    let original = literal(serde_json::from_str(raw).ok()?).ok()?;
+    let encoded = raw.replace('"', "%22");
+    let decoded = serde_json::from_str::<Options>(&unescape(&encoded).ok()?).ok()?;
+    (original == decoded).then_some(encoded)
+}
+
 /// Called with the admitted relative path and the original URI query.
 pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String, Error> {
     let Some(raw) = query.filter(|q| !q.is_empty()) else {
@@ -93,11 +117,7 @@ pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String,
     // The SDK sends literal JSON with escaped filter values. Browsers
     // escape the whole query instead. Decode each representation once.
     let q = match serde_json::from_str::<Options>(raw) {
-        Ok(mut q) => {
-            q.filter.region = q.filter.region.as_deref().map(unescape).transpose()?;
-            q.filter.name = q.filter.name.as_deref().map(unescape).transpose()?;
-            q
-        }
+        Ok(q) => literal(q)?,
         Err(_) => serde_json::from_str(&unescape(raw)?).map_err(|_| Error::InvalidQuery)?,
     };
     let search = rules::options(

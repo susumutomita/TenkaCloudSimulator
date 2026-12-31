@@ -1,3 +1,4 @@
+mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -419,11 +420,13 @@ pub async fn run(opts: Options) -> Result<()> {
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let sim=sim.clone();
+                let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
                     let secure=tls.is_some();
                     let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
+                    let socket = sakura::stream(socket,sakura_zone);
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
