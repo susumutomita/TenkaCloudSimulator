@@ -13,3 +13,4 @@ workspace = true
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
+time.workspace = true

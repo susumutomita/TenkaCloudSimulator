@@ -1790,6 +1790,7 @@ dependencies = [
  "rusqlite",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]

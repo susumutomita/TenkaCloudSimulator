@@ -1,4 +1,5 @@
 //! Persistent owner and namespace bindings.
+pub mod sakura_disk;
 const MISMATCH: &str = "disk database configuration mismatch or unbound state";
 
 pub fn owner(name: &str) -> bool {
