@@ -68,16 +68,14 @@ fn choose(field: &str, value: &mut String, allowed: &[&str]) -> Result<(), Error
 }
 
 fn disk_limit(tier: &str, plus: bool) -> Option<i64> {
-    if plus {
-        let size = tier.strip_prefix("db-perf-optimized-N-")?;
-        return matches!(
-            size,
-            "2" | "4" | "8" | "16" | "32" | "48" | "64" | "80" | "96" | "128"
-        )
-        .then_some(65536);
+    if let Some((_, _, disk)) = TIERS
+        .iter()
+        .find(|(name, _, _)| *name == tier && name.starts_with("db-perf-optimized-") == plus)
+    {
+        return i64::try_from(*disk).ok();
     }
-    if matches!(tier, "db-f1-micro" | "db-g1-small") {
-        return Some(3054);
+    if plus {
+        return None;
     }
     let (cpu, mem) = tier.strip_prefix("db-custom-")?.split_once('-')?;
     if cpu.len() > 2
@@ -275,7 +273,7 @@ pub struct View<'a> {
 }
 
 /// Check the project snapshot after validating the candidate, before insertion.
-pub fn check_insert(taken: bool, count: usize) -> Result<(), Error> {
+pub fn check_insert(taken: bool, count: i64) -> Result<(), Error> {
     if taken {
         return Err(Error {
             code: 409,
@@ -291,4 +289,71 @@ pub fn check_insert(taken: bool, count: usize) -> Result<(), Error> {
         });
     }
     Ok(())
+}
+
+pub const REGIONS: &[&str] = &[
+    "us-central1",
+    "us-east1",
+    "us-west1",
+    "europe-west1",
+    "asia-northeast1",
+];
+pub const TIERS: &[(&str, u64, u64)] = &[
+    ("db-f1-micro", 614 << 20, 3054),
+    ("db-g1-small", (17 << 30) / 10, 3054),
+    ("db-perf-optimized-N-2", 16 << 30, 65536),
+    ("db-perf-optimized-N-4", 32 << 30, 65536),
+    ("db-perf-optimized-N-8", 64 << 30, 65536),
+    ("db-perf-optimized-N-16", 128 << 30, 65536),
+    ("db-perf-optimized-N-32", 256 << 30, 65536),
+    ("db-perf-optimized-N-48", 384 << 30, 65536),
+    ("db-perf-optimized-N-64", 512 << 30, 65536),
+    ("db-perf-optimized-N-80", 640 << 30, 65536),
+    ("db-perf-optimized-N-96", 768 << 30, 65536),
+    ("db-perf-optimized-N-128", 864 << 30, 65536),
+];
+
+pub const WITHDRAWN: &str = "The request was withdrawn: its target was deleted before a database server could carry it out.";
+pub const PENDING_WARNING: &str = "The simulator has no database server, so this operation stays PENDING. Passwords are not kept. Cloud SQL itself accepts databases, users, backups and changes only when the instance runs.";
+
+#[derive(Clone, Copy)]
+pub enum Action<'a> {
+    Tiers,
+    Insert,
+    List,
+    Get(&'a str),
+    Delete(&'a str),
+}
+impl Action<'_> {
+    pub fn permission(self) -> &'static str {
+        match self {
+            Self::Tiers => "",
+            Self::Insert => "cloudsql.instances.create",
+            Self::List => "cloudsql.instances.list",
+            Self::Get(_) => "cloudsql.instances.get",
+            Self::Delete(_) => "cloudsql.instances.delete",
+        }
+    }
+
+    pub fn authorize(self, project: &str, selected: &str) -> Result<(), Error> {
+        let permission = self.permission();
+        if selected.is_empty()
+            || project != super::PROJECT
+            || (!permission.is_empty() && selected != super::OWNER)
+        {
+            let need = if permission.is_empty() {
+                "access"
+            } else {
+                permission
+            };
+            return Err(Error {
+                code: 403,
+                reason: "notAuthorized",
+                message: format!(
+                    "The client is not authorized to make this request. It needs {need} on the project. Only the owner of the local project has its permissions."
+                ),
+            });
+        }
+        Ok(())
+    }
 }
