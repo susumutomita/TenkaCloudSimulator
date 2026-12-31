@@ -195,6 +195,22 @@ fn import_replace_and_train_after_restart() {
     let mut req = json!({"AlgorithmArn":"arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline","ForecastHorizon":2,"InputDataConfig":{"DatasetGroupArn":"g"},"FeaturizationConfig":{"ForecastFrequency":"D"}});
     assert_eq!(train(&tx, REGION, P, &mut req), Err(Fault::InvalidInput));
     req["ForecastHorizon"] = json!(1);
+    for (path, value) in [
+        ("ForecastTypes", json!(["0.5", "0.50"])),
+        ("TrainingParameters", json!({"x":"1"})),
+        (
+            "FeaturizationConfig",
+            json!({"ForecastFrequency":"D","ForecastDimensions":["store"]}),
+        ),
+        (
+            "InputDataConfig",
+            json!({"DatasetGroupArn":"g","SupplementaryFeatures":[]}),
+        ),
+    ] {
+        let mut bad = req.clone();
+        bad[path] = value;
+        assert_eq!(train(&tx, REGION, P, &mut bad), Err(Fault::InvalidInput));
+    }
     train(&tx, REGION, P, &mut req).unwrap();
     assert_eq!(req["DatasetImportJobArns"], json!(["one", "two"]));
     owner(&tx, "predictor", P, req);

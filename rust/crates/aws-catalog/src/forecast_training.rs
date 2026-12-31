@@ -276,6 +276,53 @@ pub fn train(tx: &Transaction<'_>, region: &str, owner: &str, req: &mut Value) -
     {
         return Err(Fault::InvalidInput);
     }
+    // The catalog adds the ARN, timestamps, status and IsAutoPredictor.
+    for (object, allowed) in [
+        (
+            &*req,
+            &[
+                "PredictorName",
+                "AlgorithmArn",
+                "ForecastHorizon",
+                "ForecastTypes",
+                "PerformAutoML",
+                "PerformHPO",
+                "InputDataConfig",
+                "FeaturizationConfig",
+                "Tags",
+                "PredictorArn",
+                "CreationTime",
+                "LastModificationTime",
+                "Status",
+                "IsAutoPredictor",
+            ][..],
+        ),
+        (&req["InputDataConfig"], &["DatasetGroupArn"][..]),
+        (&req["FeaturizationConfig"], &["ForecastFrequency"][..]),
+    ] {
+        if object
+            .as_object()
+            .ok_or(Fault::InvalidInput)?
+            .keys()
+            .any(|k| !allowed.contains(&k.as_str()))
+        {
+            return Err(Fault::InvalidInput);
+        }
+    }
+    if let Some(types) = req.get("ForecastTypes") {
+        let kinds = types
+            .as_array()
+            .filter(|v| (1..=5).contains(&v.len()))
+            .ok_or(Fault::InvalidInput)?;
+        let mut seen = std::collections::BTreeSet::new();
+        for kind in kinds {
+            let (key, _) = forecast_baseline::quantile(kind.as_str().ok_or(Fault::InvalidInput)?)
+                .map_err(|_| Fault::InvalidInput)?;
+            if !seen.insert(key) {
+                return Err(Fault::InvalidInput);
+            }
+        }
+    }
     let group = req["InputDataConfig"]["DatasetGroupArn"]
         .as_str()
         .ok_or(Fault::InvalidInput)?;

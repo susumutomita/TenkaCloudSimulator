@@ -30,7 +30,7 @@ pub(crate) fn season(frequency: &str) -> Result<usize, Error> {
         _ => Err(Error::Frequency),
     }
 }
-fn quantile(kind: &str) -> Result<(String, usize), Error> {
+pub(crate) fn quantile(kind: &str) -> Result<(String, usize), Error> {
     if kind == "mean" {
         return Ok(("mean".into(), 0));
     }
