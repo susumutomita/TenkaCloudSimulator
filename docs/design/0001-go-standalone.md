@@ -30,6 +30,18 @@ Rust CLI の EventBridge Schemas はカスタムレジストリ、スキーマ�
 
 Rust CLI の Oracle Database@AWS（ODB）はローカルの設定管理21操作を扱う。ODB ネットワークと Exadata 基盤の作成・取得・一覧・更新・削除、VM クラスタと Autonomous VM クラスタの作成・取得・一覧・削除、タグ管理3操作が対象。クラスタは同一リージョンのネットワークと基盤を参照し、比較可能なゾーン名・ID の一致を確認する。上限はリージョン・種別ごとに10件。OCI 基盤、データベース、リスナー、ネットワーク接続は作成せず、状態は FAILED と表示する。クラスタ更新、マネージドサービスへのアクセス、ピアリング、オンボーディングは未対応。署名付き SDK は未検証。
 
+ネイティブ Rust CLI で AWS Amplify を有効にすると、リージョンごとのアプリとブランチの設定を SQLite に保存します。アプリとブランチの作成、取得、一覧、更新、削除とタグの追加・削除・一覧に対応します。上限はリージョンごとにアプリ25件、アプリごとにブランチ50件です。アプリを削除する前にブランチをすべて削除してください。`CreateApp` と `CreateBranch` は自動ブランチ作成設定も含めて `basicAuthCredentials` の指定と `enableBasicAuth=true` を `BadRequestException` で拒否します。リポジトリへの接続、ビルド、デプロイ、ホスティング、ドメインの作成は行いません。
+
+Rust 版の BCM Data Exports は定義をローカルに保存し、CreateExport、GetExport、ListExports、UpdateExport、DeleteExport、TagResource、UntagResource、ListTagsForResource に対応する。UpdateExport は定義全体を置き換え、省略した Description を削除し、一覧の ExportName を更新する。Export 内の ExportArn は指定先と一致する必要がある。クエリは先頭の SELECT と後続の語の有無を確認し、文字列として保存する。クエリ実行、定期更新、S3 通信は行わない。GetExecution、ListExecutions、GetTable、ListTables は未対応。
+
+Rust 版の AWS Resource Groups は CreateGroup、GetGroup、UpdateGroup、DeleteGroup、ListGroups、Tag、Untag、GetTags に対応する。名前または ARN は Group で指定する。GetGroupQuery と UpdateGroupQuery は作成時に保存した TAG_FILTERS_1_0 の照会条件を取得・置換する。対象は AWS::ECR::Repository のタグキーと値各1個の完全一致に限る。ListGroupResources は未接続で、所属リポジトリは返さない。その他の照会種別、明示的な所属変更、検索、サービス設定、タグ同期は未対応。
+
+Rust 版の AWS B2B Data Interchange はプロファイル、取引機能、変換設定、取引先の作成・取得・一覧・更新・削除と、ARN によるタグの追加・削除・一覧に対応する。取引先の作成には取引機能が1件以上必要で、更新時に capabilities を省略すると既存の関連付けを保持する。マッピングと S3 の場所は設定として保存し、参照先にはアクセスしない。変換ジョブの実行・取得、マッピングの生成、変換・マッピング・構文解析のテストは未対応。
+
+Rust 版の EventBridge はカスタムイベントバスの CreateEventBus、DescribeEventBus、ListEventBuses、UpdateEventBus、DeleteEventBus に対応する。既存ルールは DescribeRule、ListRules、EnableRule、DisableRule で保存状態を取得・変更できる。TagResource、UntagResource、ListTagsForResource の対象はバスとルールに限る。DeleteRule は Go 版のターゲット表を削除と同じトランザクションで読み、宛先がないと確認できた場合に限り既存ルールを削除する。CreateArchive と UpdateArchive は任意指定のパターンを検査して定義を保存し、DescribeArchive、ListArchives、DeleteArchive で取得・一覧・削除できる。イベントは収集しない。デフォルトバス、ルールの作成、ターゲット操作、パターン試験、イベント送信は未対応。状態変更でルールは実行しない。
+
+Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeResiliencyPolicy、ListResiliencyPolicies、UpdateResiliencyPolicy を扱う。policy を指定する場合は Software、Hardware、AZ の目標をすべて含める。説明のみ変更した場合は既存の目標を保持する。削除、独立したタグ操作、アプリ管理、評価は未対応。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。

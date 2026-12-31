@@ -178,6 +178,10 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
             && crate::ivs_realtime::handles(call.service, call.name, call.spec)
         {
             crate::ivs_realtime::tags(q.input).map_err(Failure::from)?;
+        } else if model == "events" {
+            let validate =
+                crate::table::events::validator(call.spec).ok_or_else(|| unavailable(q))?;
+            validate(q.input)?;
         } else {
             return Err(unavailable(q));
         }

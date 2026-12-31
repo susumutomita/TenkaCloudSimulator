@@ -108,6 +108,9 @@ pub fn run(
     let kinds = children(call.service, res);
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
+        crate::table::events::check_delete(&tx, &row.arn)?;
+    }
     references::referenced(&tx, call.service, res, &row)?;
     if crate::mediapackage_vod::group_delete(&row.service, spec) {
         crate::mediapackage_vod::unused(&tx, &row)?;

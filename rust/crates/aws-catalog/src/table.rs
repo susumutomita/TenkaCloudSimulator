@@ -27,9 +27,16 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod amplify;
 mod appmesh;
 pub(crate) mod athena;
+#[path = "checks/b2bi.rs"]
+mod b2bi;
 mod change;
+#[path = "checks/events.rs"]
+pub(crate) mod events;
+#[path = "checks/events_pattern.rs"]
+mod events_pattern;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
 pub(crate) mod ivschat;
@@ -45,6 +52,10 @@ mod mediatailor;
 pub(crate) mod msk;
 mod networkmanager;
 pub(crate) mod odb;
+#[path = "checks/resiliencehub.rs"]
+mod resiliencehub;
+#[path = "checks/resource_groups.rs"]
+mod resource_groups;
 pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
@@ -98,6 +109,22 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         };
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("amplify", "create", _, "") if amplify::handles(service, text(spec, "Name"), spec) => {
+            Some(amplify::validate)
+        }
+        ("bcm-data-exports", "create", "bcm-data-exports.CreateExport.check", "")
+            if spec["Name"] == "CreateExport"
+                && spec["Resource"] == "export"
+                && spec["From"] == "Export"
+                && spec["Merged"].is_null() =>
+        {
+            Some(crate::bcm_data_exports::create)
+        }
+        ("bcm-data-exports", "update", _, "")
+            if crate::bcm_data_exports::handles_update(service, spec) =>
+        {
+            Some(crate::bcm_data_exports::update)
+        }
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
         ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
             Some(ivschat::validate)
@@ -206,6 +233,21 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(odb::infrastructure)
         }
+        ("resource-groups", _, _, "") => resource_groups::validator(service, spec),
+        ("b2bi", "create", "b2bi.CreatePartnership.check", "")
+            if spec["Name"] == "CreatePartnership" && spec["Resource"] == "partnership" =>
+        {
+            Some(b2bi::partnership_capabilities)
+        }
+        ("b2bi", "update", "b2bi.UpdatePartnership.check", "")
+            if spec["Name"] == "UpdatePartnership"
+                && spec["Resource"] == "partnership"
+                && spec["Lookup"] == "partnershipId" =>
+        {
+            Some(b2bi::partnership_capabilities)
+        }
+        ("events", _, _, "") => events::validator(spec),
+        ("resiliencehub", _, _, "") => resiliencehub::validator(spec),
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -285,6 +327,13 @@ pub fn supported(service: &Service, name: &str) -> bool {
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
                         && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
                         && service.is_callback(v)
+                        && !(d.model == "events"
+                            && key == "CheckDelete"
+                            && events::delete_rule(spec))
+                        && !(key == "CheckReplacement"
+                            && resource_groups::replacement(service, spec))
+                        && !(key == "Merged"
+                            && crate::bcm_data_exports::handles_update(service, spec))
                 })
             }))
     {
@@ -312,7 +361,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
     ) || matches!(
         (model, name),
-        ("resource-groups", "GetGroupQuery" | "ListGroupResources")
+        ("resource-groups", "ListGroupResources")
             // Discovery needs a working media transport, not a projected stream row.
             | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
@@ -549,6 +598,10 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             let (mut row, _) = q.lookup(res)?;
             if versioned {
                 schemas::describe(q, &mut row)?;
+            }
+            if call.service.definition().model == "resource-groups" && call.name == "GetGroupQuery"
+            {
+                resource_groups::require_query(&row.document)?;
             }
             let mut output = out.output(&row)?;
             if rtb::handles(call.service, call.spec) {
