@@ -116,7 +116,21 @@ pub(crate) fn join(tx: &Transaction<'_>, group: &Row) -> CatalogResult<()> {
     }
 }
 
-pub(crate) fn free(tx: &Transaction<'_>, namespace: &Row) -> CatalogResult<()> {
+// Do not inspect a replacement's dependents. A stale or missing owner is
+// rejected by the catalog delete's sequence and generation comparison.
+pub(crate) fn check_delete(tx: &Transaction<'_>, authorized: &Row) -> CatalogResult<()> {
+    match read::find_arn(tx, MODEL, &authorized.arn) {
+        Ok(current)
+            if current.seq == authorized.seq && current.generation == authorized.generation =>
+        {
+            free(tx, &current)
+        }
+        Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn free(tx: &Transaction<'_>, namespace: &Row) -> CatalogResult<()> {
     for group in read::list(tx, MODEL, &namespace.region, "workgroup", "")? {
         if text(group.document.get("namespaceName")) == namespace.name {
             return Err(Failure::from(Fault {
@@ -184,5 +198,56 @@ mod tests {
                 "{n}"
             );
         }
+    }
+
+    #[test]
+    fn stale_owner_deletion_preserves_the_current_namespace_and_group() {
+        use store::write::{delete_row, insert_row};
+        let mut db = store::testing::db();
+        let tx = db.transaction().unwrap();
+        let ns = Row {
+            service: MODEL.into(),
+            region: "us-east-1".into(),
+            kind: "namespace".into(),
+            name: "sales".into(),
+            id: "ns".into(),
+            arn: "arn:local:ns".into(),
+            seq: 2,
+            generation: 1,
+            ..Row::default()
+        };
+        let group = Row {
+            kind: "workgroup".into(),
+            name: "app".into(),
+            id: "wg".into(),
+            arn: "arn:local:wg".into(),
+            seq: 3,
+            document: Fields::from([("namespaceName".into(), string("sales"))]),
+            ..ns.clone()
+        };
+        insert_row(&tx, &ns).unwrap();
+        join(&tx, &group).unwrap();
+        insert_row(&tx, &group).unwrap();
+        assert!(join(&tx, &group).is_err());
+        assert!(check_delete(&tx, &ns).is_err());
+        for stale in [
+            Row {
+                seq: 1,
+                ..ns.clone()
+            },
+            Row {
+                generation: 2,
+                ..ns.clone()
+            },
+            Row {
+                arn: "arn:local:old".into(),
+                ..ns.clone()
+            },
+        ] {
+            check_delete(&tx, &stale).unwrap();
+            assert!(matches!(delete_row(&tx, &stale), Err(store::Error::Stale)));
+        }
+        assert_eq!(read::find_arn(&tx, MODEL, &ns.arn).unwrap(), ns);
+        assert_eq!(read::find_arn(&tx, MODEL, &group.arn).unwrap(), group);
     }
 }
