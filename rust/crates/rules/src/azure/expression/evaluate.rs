@@ -43,6 +43,11 @@ use Data::*;
 
 #[path = "collections.rs"]
 mod collections;
+#[path = "date.rs"]
+mod date;
+pub use date::DeploymentTime;
+#[path = "formatting.rs"]
+mod formatting;
 #[path = "lambda.rs"]
 mod lambda;
 #[path = "text.rs"]
@@ -177,6 +182,7 @@ impl Data {
 }
 
 pub struct Budget<'a> {
+    deployment_time: Option<DeploymentTime>,
     conversions: Option<&'a dyn ValueConversions>,
     bindings: Vec<(Arc<str>, Data)>,
     literals: alloc::collections::BTreeSet<Arc<str>>,
@@ -196,6 +202,7 @@ impl<'a> Budget<'a> {
         check: &'a mut dyn FnMut() -> Result<(), String>,
     ) -> Self {
         Self {
+            deployment_time: None,
             conversions: None,
             bindings: Vec::new(),
             literals: Default::default(),
@@ -206,6 +213,11 @@ impl<'a> Budget<'a> {
             spent: None,
             check,
         }
+    }
+
+    pub fn with_deployment_time(mut self, context: DeploymentTime) -> Self {
+        self.deployment_time = Some(context);
+        self
     }
 
     pub fn with_conversions(mut self, conversions: &'a dyn ValueConversions) -> Self {
@@ -424,6 +436,14 @@ impl<'a> Budget<'a> {
             "if" => args.len() == 3,
             "and" | "or" | "coalesce" | "concat" | "min" | "max" | "union" | "intersection" => {
                 !args.is_empty()
+            }
+            "format" if dialect == Dialect::Template => args.len() >= 2,
+            "datetimefromepoch" | "datetimetoepoch" if dialect == Dialect::Template => {
+                args.len() == 1
+            }
+            "datetimeadd" if dialect == Dialect::Template => (2..=3).contains(&args.len()),
+            "utcnow" if dialect == Dialect::Template && self.deployment_time.is_some() => {
+                args.len() <= 1
             }
             "lambdavariables" if dialect == Dialect::Template => args.len() == 1,
             "filter" | "map" | "groupby" | "mapvalues" | "sort" if dialect == Dialect::Template => {
@@ -695,6 +715,10 @@ impl<'a> Budget<'a> {
 
     fn apply(&mut self, name: &str, mut args: Vec<Data>) -> Result<Data, String> {
         match name {
+            "format" => self.composite(&args),
+            "datetimefromepoch" | "datetimetoepoch" | "datetimeadd" | "utcnow" => {
+                self.date(name, &args)
+            }
             "less" | "lessorequals" | "greater" | "greaterorequals" => {
                 let order = self.compare(&args[0], &args[1])?;
                 Ok(Boolean(match name {
