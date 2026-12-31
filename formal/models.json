@@ -8970,7 +8970,8 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/lib.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/aws/src/roles/capabilities.json"
       ],
       "mutants": [
         {
@@ -10731,7 +10732,9 @@
         "rust/crates/aws/src/roles/cfn.rs",
         "rust/crates/aws/src/roles/cfn/fingerprint.rs",
         "rust/crates/aws/src/roles/cfn/tests.rs",
-        "rust/crates/aws/src/roles/store/policies.rs"
+        "rust/crates/aws/src/roles/store/policies.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -11389,7 +11392,9 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -11640,7 +11645,9 @@
         "rust/crates/aws/src/roles/cfn/fingerprint.rs",
         "rust/crates/aws/src/roles/cfn/tests.rs",
         "rust/crates/aws/src/roles/profiles.rs",
-        "rust/crates/aws/src/roles/profiles/state.rs"
+        "rust/crates/aws/src/roles/profiles/state.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -18407,7 +18414,11 @@
       "source_scope": [
         "internal/aws/ec2_guest_attachment.go",
         "internal/aws/ec2_guest_lease.go",
-        "internal/aws/iam_instance_profiles.go"
+        "internal/aws/iam_instance_profiles.go",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "properties": [
         "TypeOK",
@@ -19673,7 +19684,9 @@
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/lib.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -46429,7 +46442,10 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -50211,7 +50227,11 @@
         "rust/crates/rules/src/buckets/multipart/checksum.rs",
         "rust/crates/rules/src/buckets/multipart.rs",
         "rust/crates/rules/src/buckets/public_access.rs",
-        "rust/crates/aws/src/buckets/multipart/state.rs"
+        "rust/crates/aws/src/buckets/multipart/state.rs",
+        "rust/crates/aws/src/roles.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -63840,7 +63860,9 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/lib.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/aws/src/roles/tests.rs"
       ],
       "mutants": [
         {
@@ -63956,7 +63978,9 @@
         "rust/crates/rules/src/roles/http.rs",
         "rust/crates/aws/src/roles/http.rs",
         "rust/crates/aws/src/parameters/audit.rs",
-        "rust/crates/aws/src/roles/xml.rs"
+        "rust/crates/aws/src/roles/xml.rs",
+        "rust/crates/aws/src/roles/capabilities.json",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
