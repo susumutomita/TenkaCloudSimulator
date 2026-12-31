@@ -97,11 +97,25 @@ pub fn selected() -> Vec<Registration> {
         aws || stack,
         cfg!(feature = "aws-cloudformation")
     );
+    add!("azure", "azure", "blob", cfg!(feature = "azure-blob"));
     add!("aws", "aws", "sqs", aws);
+    add!(
+        "azure-appconfig",
+        "azure",
+        "appconfig",
+        cfg!(feature = "azure-appconfig")
+    );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));
+    add!(
+        "azure-arm",
+        "azure",
+        "workspaces",
+        cfg!(feature = "azure-workspaces")
+    );
     add!(
         "azure-arm",
         "azure",

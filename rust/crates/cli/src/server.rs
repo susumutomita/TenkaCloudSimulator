@@ -1,3 +1,4 @@
+mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -96,7 +97,14 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     let auth = field("authorization");
     let signed = tenka_sim_rules::sdk::reserved(auth);
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
-    let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
+    let limit = if parts
+        .uri
+        .path()
+        .starts_with("/_simulator/providers/sakura/")
+    {
+        // Retain a sentinel byte so the admitted provider can enforce its 64 KiB limit.
+        65536 + 1
+    } else if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
@@ -367,6 +375,7 @@ pub async fn run(opts: Options) -> Result<()> {
             }
             None => Simulator::development(host, addr, state),
         }
+        .and_then(|sim| sim.with_sakura(startup.sakura))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
         .map_err(anyhow::Error::msg)?,
@@ -418,11 +427,13 @@ pub async fn run(opts: Options) -> Result<()> {
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let sim=sim.clone();
+                let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
                 workers.spawn(async move {
                     let secure=tls.is_some();
                     let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
+                    let socket = sakura::stream(socket,sakura_zone);
                     let mut server=http1::Builder::new();
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
