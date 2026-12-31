@@ -121,62 +121,89 @@ impl<H: Host> Simulator<H> {
 
 #[cfg(all(test, feature = "aws-codeconnections", not(target_family = "wasm")))]
 #[test]
-fn earlier_catalog_dispatcher_receives_configured_connection() {
+fn configured_connection_survives_both_catalog_orders_and_restarts() {
     use crate::NativeHost;
     use serde_json::json;
-    let host = NativeHost::default();
-    let db = schema::memory(&Default::default(), &host).unwrap();
-    let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db)
-        .unwrap()
-        .with_code_connections(["sample".to_owned()].into())
-        .unwrap();
     let admin = tenka_sim_rules::policy::ADMINISTRATOR;
     let actor = Principal {
         authenticated: admin.into(),
         selected: admin.into(),
         console_scope: None,
     };
-    let call = |operation: &str, input: Value| {
-        let mut request = Request::post("/")
-            .header(
-                "x-amz-target",
-                format!("CodeConnections_20231201.{operation}"),
+    for other_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let start = || {
+            let host = NativeHost::default();
+            let db = schema::open(
+                &dir.path().join("connections.db"),
+                &Default::default(),
+                &host,
             )
-            .header("x-simulator-region", "us-east-1")
-            .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
-            .body(serde_json::to_vec(&input).unwrap())
             .unwrap();
-        let reply = sim
-            .dispatch_selected("aws", &actor, &mut request, || {
-                let first = Service::<NativeHost> {
-                    configure: None,
-                    visible: None,
-                    capabilities: |_, _| {},
-                    before: None,
-                    handle: |sim, actor, request, db| {
-                        Ok(crate::catalog::handle(
-                            db.get()?,
-                            &sim.host,
-                            &actor.selected,
-                            request,
-                        ))
-                    },
-                };
-                std::iter::once(first)
-                    .chain(services().filter_map(|(p, s)| (p == "aws").then_some(s)))
-            })
-            .unwrap();
-        assert_eq!(reply.status(), 200);
-        serde_json::from_slice::<Value>(reply.body()).unwrap()
-    };
-    let created = call(
-        "CreateConnection",
-        json!({"ConnectionName":"sample","ProviderType":"GitHub"}),
-    );
-    let input = json!({"ConnectionArn":created["ConnectionArn"]});
-    assert_eq!(
-        call("GetConnection", input.clone())["Connection"]["ConnectionStatus"],
-        "AVAILABLE"
-    );
-    call("DeleteConnection", input);
+            Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db)
+                .unwrap()
+                .with_code_connections(["sample".to_owned()].into())
+                .unwrap()
+        };
+        let call = |sim: &Simulator<NativeHost>, operation: &str, input: Value| {
+            let mut request = Request::post("/")
+                .header(
+                    "x-amz-target",
+                    format!("CodeConnections_20231201.{operation}"),
+                )
+                .header("x-simulator-region", "us-east-1")
+                .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+                .body(serde_json::to_vec(&input).unwrap())
+                .unwrap();
+            let reply = sim
+                .dispatch_selected("aws", &actor, &mut request, || {
+                    let other = Service::<NativeHost> {
+                        configure: None,
+                        visible: None,
+                        capabilities: |_, _| {},
+                        before: None,
+                        handle: |sim, actor, request, db| {
+                            Ok(crate::catalog::handle(
+                                db.get()?,
+                                &sim.host,
+                                &actor.selected,
+                                request,
+                            ))
+                        },
+                    };
+                    // Both registrations use the same real catalog dispatcher.
+                    // Place the additional one at either side of CodeConnections.
+                    type H = NativeHost;
+                    let connections =
+                        include!("../../../catalog-integration/src/codeconnections/service.rs");
+                    let registrations = if other_first {
+                        [other, connections]
+                    } else {
+                        [connections, other]
+                    };
+                    registrations.into_iter()
+                })
+                .unwrap();
+            assert_eq!(reply.status(), 200);
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        let sim = start();
+        let created = call(
+            &sim,
+            "CreateConnection",
+            json!({"ConnectionName":"sample","ProviderType":"GitHub"}),
+        );
+        let input = json!({"ConnectionArn":created["ConnectionArn"]});
+        let check = |sim: &Simulator<NativeHost>| {
+            assert_eq!(
+                call(sim, "GetConnection", input.clone())["Connection"]["ConnectionStatus"],
+                "AVAILABLE"
+            )
+        };
+        check(&sim);
+        drop(sim);
+        let sim = start();
+        check(&sim);
+        call(&sim, "DeleteConnection", input);
+    }
 }
