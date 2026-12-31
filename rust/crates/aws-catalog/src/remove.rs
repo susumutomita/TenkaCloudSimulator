@@ -109,6 +109,9 @@ pub fn run(
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     references::referenced(&tx, call.service, res, &row)?;
+    if crate::table::athena::delete_hook(&call.service.definition().model, spec) {
+        crate::table::athena::check_history(&tx, q, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

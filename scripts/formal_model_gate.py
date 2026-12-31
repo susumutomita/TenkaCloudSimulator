@@ -22225,6 +22225,10 @@ for _scope in ("CatalogResourceLifecycle", "TimestreamRecordLifecycle"):
             "rust/crates/aws-catalog/src/table/timestream/records.rs",
         })
 
+for _scope in ('CatalogResourceLifecycle', 'AthenaQueryExecutions'):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].add('rust/crates/aws-catalog/src/table/athena.rs')
+
 # Authenticated catalog gateway and audit history
 for _scope in (
     'AWSServiceRouting',

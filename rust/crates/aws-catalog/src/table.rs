@@ -28,6 +28,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod appmesh;
+pub(crate) mod athena;
 mod change;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
@@ -136,6 +137,21 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(timestream::list_tables)
         }
+        ("athena", "create", "athena.CreateWorkGroup.check", "")
+            if spec["Name"] == "CreateWorkGroup" && spec["Resource"] == "workGroup" =>
+        {
+            Some(athena::workgroup)
+        }
+        ("athena", "create", "athena.CreateDataCatalog.check", "")
+            if spec["Name"] == "CreateDataCatalog" && spec["Resource"] == "dataCatalog" =>
+        {
+            Some(athena::catalog)
+        }
+        ("athena", "update", "athena.UpdateDataCatalog.check", "")
+            if spec["Name"] == "UpdateDataCatalog" && spec["Resource"] == "dataCatalog" =>
+        {
+            Some(athena::catalog)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -167,13 +183,19 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
+    let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
         && !rtb_operation
-        && (validator(service, spec).is_none()
+        && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
-                    !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
+                    let handled = if history_check {
+                        key == "CheckInUse"
+                    } else {
+                        matches!(key.as_str(), "Check" | "Record")
+                    };
+                    !handled && service.is_callback(v)
                 })
             }))
     {
