@@ -9,7 +9,7 @@ pub enum Error {
     Horizon,
     Limit,
 }
-fn season(frequency: &str) -> Result<usize, Error> {
+pub(crate) fn season(frequency: &str) -> Result<usize, Error> {
     let split = frequency.bytes().take_while(u8::is_ascii_digit).count();
     let (digits, unit) = frequency.split_at(split);
     if digits.starts_with('0') || digits.len() > 2 {

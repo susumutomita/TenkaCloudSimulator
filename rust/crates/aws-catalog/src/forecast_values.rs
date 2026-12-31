@@ -124,19 +124,7 @@ pub fn generate(
             })?,
         ));
     }
-    for (item, data) in pending {
-        if tx.execute(
-            "INSERT INTO aws_forecast_values(owner,item,data) VALUES(?,?,?)",
-            params![owner, item, data],
-        )? != 1
-        {
-            return Err(Fault::Storage);
-        }
-    }
-    let bytes:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(data)),0) FROM aws_forecast_objects)+(SELECT coalesce(sum(length(data)),0) FROM aws_forecast_values)",[],|r|r.get(0))?;
-    if bytes > 64 << 20 {
-        return Err(Fault::Limit);
-    }
+    store(tx, owner, pending)?;
     if request["ForecastTypes"].is_null() {
         request["ForecastTypes"] = doc["ForecastTypes"].clone()
     }
@@ -250,4 +238,27 @@ pub fn query(
         predictions.insert(name, points);
     }
     Ok(json!({"Forecast":{"Predictions":predictions}}))
+}
+
+#[path = "forecast_training.rs"]
+pub mod training;
+
+fn store(tx: &Transaction<'_>, owner: &str, pending: Vec<(String, Vec<u8>)>) -> Result<()> {
+    for (item, data) in pending {
+        if tx.execute(
+            "INSERT INTO aws_forecast_values(owner,item,data) VALUES(?,?,?)",
+            params![owner, item, data],
+        )? != 1
+        {
+            return Err(Fault::Storage);
+        }
+    }
+    budget(tx)
+}
+fn budget(tx: &Transaction<'_>) -> Result<()> {
+    let bytes:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(data)),0) FROM aws_forecast_objects)+(SELECT coalesce(sum(length(data)),0) FROM aws_forecast_values)",[],|r|r.get(0))?;
+    if bytes > 64 << 20 {
+        return Err(Fault::Limit);
+    }
+    Ok(())
 }
