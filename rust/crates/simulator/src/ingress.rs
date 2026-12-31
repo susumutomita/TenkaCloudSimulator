@@ -565,7 +565,12 @@ impl<H: Host> Simulator<H> {
             }
         }
         let path = request.uri().path();
+        #[cfg(feature = "aws-cloudfront")]
+        let delivery = path.starts_with(tenka_sim_aws::cloudfront::DELIVERY);
+        #[cfg(not(feature = "aws-cloudfront"))]
+        let delivery = false;
         if path.starts_with(PREFIX)
+            || delivery
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
             let google = path
