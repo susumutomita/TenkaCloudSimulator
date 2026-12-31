@@ -162,8 +162,11 @@ func (c *registryCall) layer(action string) error {
 		return registryRefuse(http.StatusBadRequest, "DIGEST_INVALID", "The digest must have the form sha256:<64 hexadecimal digits>.")
 	}
 	reader := &blobReader{ctx: c.ctx, db: c.e.store.db, progress: c.progress()}
+	if err := c.ecrAllow(action, c.name); err != nil {
+		return err
+	}
 	if err := c.readTogether(func(tx *sql.Tx) error {
-		repository, err := c.ecrRow(tx, action, c.name)
+		repository, err := c.ecrRow(tx, c.name)
 		if err != nil {
 			return err
 		}
@@ -251,12 +254,15 @@ func (c *registryCall) startUpload() error {
 	if c.r.URL.Query().Has("digest") {
 		return registryRefuse(http.StatusBadRequest, "UNSUPPORTED", "The simulator takes a layer in an upload of its own: POST, then PATCH and PUT.")
 	}
+	if err := c.ecrAllow("InitiateLayerUpload", c.name); err != nil {
+		return err
+	}
 	tx, err := c.beginMutation()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	repository, err := c.ecrRow(tx, "InitiateLayerUpload", c.name)
+	repository, err := c.ecrRow(tx, c.name)
 	if err != nil {
 		return err
 	}
@@ -291,8 +297,8 @@ func (c *registryCall) answerUpload(status int, size int64) {
 }
 
 // openUpload reads the upload that the path names.
-func (c *registryCall) openUpload(tx querier, action string) (repository row, blob, size int64, err error) {
-	if repository, err = c.ecrRow(tx, action, c.name); err != nil {
+func (c *registryCall) openUpload(tx querier) (repository row, blob, size int64, err error) {
+	if repository, err = c.ecrRow(tx, c.name); err != nil {
 		return repository, 0, 0, err
 	}
 	err = tx.QueryRow("SELECT id, size FROM aws_ecr_blobs WHERE upload=? AND repository=?", c.reference, repository.ARN).Scan(&blob, &size)
@@ -304,8 +310,11 @@ func (c *registryCall) openUpload(tx querier, action string) (repository row, bl
 
 func (c *registryCall) uploadStatus() error {
 	var size int64
+	if err := c.ecrAllow("UploadLayerPart", c.name); err != nil {
+		return err
+	}
 	if err := c.readTogether(func(tx *sql.Tx) (err error) {
-		_, _, size, err = c.openUpload(tx, "UploadLayerPart")
+		_, _, size, err = c.openUpload(tx)
 		return err
 	}); err != nil {
 		return err
@@ -315,12 +324,15 @@ func (c *registryCall) uploadStatus() error {
 }
 
 func (c *registryCall) cancelUpload() error {
+	if err := c.ecrAllow("UploadLayerPart", c.name); err != nil {
+		return err
+	}
 	tx, err := c.beginMutation()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, blob, _, err := c.openUpload(tx, "UploadLayerPart")
+	_, blob, _, err := c.openUpload(tx)
 	if err != nil {
 		return err
 	}
@@ -345,8 +357,11 @@ func (c *registryCall) upload(last bool) error {
 		}
 	}
 	var blob, size int64
+	if err := c.ecrAllow(action, c.name); err != nil {
+		return err
+	}
 	if err := c.readTogether(func(tx *sql.Tx) (err error) {
-		_, blob, size, err = c.openUpload(tx, action)
+		_, blob, size, err = c.openUpload(tx)
 		return err
 	}); err != nil {
 		return err
@@ -424,7 +439,7 @@ func (c *registryCall) finishUpload(blob, size int64, digest string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	repository, current, stored, err := c.openUpload(tx, "CompleteLayerUpload")
+	repository, current, stored, err := c.openUpload(tx)
 	if err != nil {
 		return err
 	}
@@ -470,8 +485,11 @@ func (c *registryCall) manifest() error {
 		digest, tag = "", c.reference
 	}
 	var image ecrImage
+	if err := c.ecrAllow("BatchGetImage", c.name); err != nil {
+		return err
+	}
 	if err := c.readTogether(func(tx *sql.Tx) error {
-		repository, err := c.ecrRow(tx, "BatchGetImage", c.name)
+		repository, err := c.ecrRow(tx, c.name)
 		if err != nil {
 			return err
 		}
@@ -534,12 +552,15 @@ func (c *registryCall) putManifest() error {
 	if err != nil {
 		return err
 	}
+	if err := c.ecrAllow("PutImage", c.name); err != nil {
+		return err
+	}
 	tx, err := c.beginMutation()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	repository, err := c.ecrRow(tx, "PutImage", c.name)
+	repository, err := c.ecrRow(tx, c.name)
 	if err != nil {
 		return err
 	}
