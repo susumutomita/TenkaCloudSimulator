@@ -30,6 +30,7 @@ use time::OffsetDateTime;
 mod appmesh;
 mod change;
 pub(crate) mod ivschat;
+mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -75,6 +76,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
         ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
             Some(ivschat::validate)
+        }
+        ("networkmanager", _, _, "")
+            if networkmanager::device_check(service, text(spec, "Name"), spec) =>
+        {
+            Some(networkmanager::validate)
         }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {

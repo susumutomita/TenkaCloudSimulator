@@ -7952,6 +7952,7 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "rust/crates/aws-catalog/src/table/ivschat.rs",
         "rust/crates/aws-catalog/src/table/appmesh.rs",
         "rust/crates/aws-catalog/src/mediapackagev2.rs",
@@ -52057,6 +52058,7 @@
       "bounds": "Two teams, a single service and one candidate instance; one action with two plausible health times and one replay.",
       "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/cloudmap.go",
         "internal/aws/catalog/cloudmap_instances.go",
         "internal/aws/catalog/engine.go",
@@ -59013,6 +59015,7 @@
       ],
       "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/arc.go",
         "internal/aws/catalog/arc_cluster.go",
         "internal/aws/catalog/arc_rules.go",
@@ -66293,6 +66296,7 @@
       ],
       "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. Endpoint health and the local route selection only read state and are not modeled.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/globalaccelerator.go",
         "internal/aws/catalog/globalaccelerator_route.go",
         "internal/aws/catalog/globalaccelerator_test.go",
@@ -74794,6 +74798,7 @@
       ],
       "limits": "The finite model checks that an association never outlives its service network or service, that the stored service count equals the associations, that a refused control-plane call changes nothing, that a request is routed only when the VPC and the service are both associated, that with AWS_IAM on either resource a routed request had an allowing identity policy and an allowing auth policy on every resource that uses AWS_IAM, that auth policies of resources with auth type NONE deny nothing, and that a denial names the first failing level. It abstracts the HTTP wire, SQLite, Regions, policy parsing and pattern matching, principals, listeners and their fixed responses, pagination, client tokens, quotas, the console and rows written by earlier versions, which native tests and the SDK script exercise. It is not a proof of the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "formal/VPCLatticeRequestPath.tla",
         "formal/VPCLatticeRequestPath.cfg",
         "internal/aws/catalog/lattice.go",
@@ -76728,6 +76733,7 @@
       ],
       "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no API keys and no GraphQL execution; a native test sends queries through a local function. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/appsync_sdl.go",
         "internal/aws/catalog/appsync_schema.go",
         "internal/aws/catalog/appsync_resolver.go",
@@ -81456,6 +81462,7 @@
       ],
       "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script. Place search over the operator's places is not modelled; internal/aws/catalog/location_places_test.go exercises it.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/location_geofence.go",
         "internal/aws/catalog/location_geometry.go",
         "internal/aws/catalog/location_places.go",
@@ -83689,6 +83696,7 @@
       ],
       "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/devicefarm_pool.go",
         "internal/aws/catalog/devicefarm_pool_test.go",
         "internal/aws/catalog/devicefarm_runs.go",
@@ -84549,6 +84557,7 @@
       ],
       "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/cloudwan.go",
         "internal/aws/catalog/cloudwan_policy.go",
         "internal/aws/catalog/cloudwan_test.go",
