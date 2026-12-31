@@ -264,3 +264,19 @@ fn msk_creation_checks_cluster_configuration_and_tags_in_one_snapshot() {
         ]
     );
 }
+
+#[test]
+fn rtb_links_use_the_modeled_iam_target() {
+    for (name, target) in [
+        ("CreateLink", "*"),
+        ("ListLinks", "*"),
+        ("AcceptLink", "link"),
+        ("GetLink", "link"),
+    ] {
+        let calls = check("rtbfabric", name, b"{}", &["implicitDeny"], |auth| {
+            let error = auth.authorize("link").unwrap_err();
+            assert_eq!(error.fault.kind, "denied");
+        });
+        assert_eq!(calls, [format!("rtbfabric:{name} {target}")]);
+    }
+}

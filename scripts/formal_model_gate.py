@@ -22214,6 +22214,10 @@ for _scope in (
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/msk.rs')
 
+# RTB Fabric gateway and paired link metadata
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/table/rtb.rs')
+
 # Authenticated catalog gateway and audit history
 for _scope in (
     'AWSServiceRouting',

@@ -206,6 +206,11 @@ impl<'a> Checks<'a> {
         if template {
             self.fis_actions()?;
         }
+        if matches!(op, ("rtbfabric", "CreateLink" | "ListLinks"))
+            && crate::table::rtb::handles(self.call.service, self.call.spec)
+        {
+            return self.action(&self.operation(), "*");
+        }
         // Operation-specific target resolvers must run before checking the action.
         // Never substitute the storage identity for the missing callback.
         if self.call.spec.get("AuthorizeEach").is_some()

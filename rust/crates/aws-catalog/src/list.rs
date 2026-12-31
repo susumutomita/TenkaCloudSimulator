@@ -179,7 +179,7 @@ pub fn run(
         .map_err(Failure::from)?;
     authorize(q, res, parent.as_ref())?;
     let kind = text(res, "Kind");
-    let rows = if spec["EveryRegion"] == true {
+    let mut rows = if spec["EveryRegion"] == true {
         read::list_kind(q.db, service, kind)?
     } else if spec["EveryParent"] == true && parent.is_none() {
         read::list_region(q.db, service, &call.region, kind)?
@@ -194,7 +194,15 @@ pub fn run(
     };
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
-    if !res["Supplied"].is_null() || !res["At"].is_null() || !spec["Keep"].is_null() {
+    if !res["At"].is_null() {
+        if !crate::table::rtb::link_clock(service, res) {
+            return Err(unsupported(call));
+        }
+        for row in &mut rows {
+            crate::table::rtb::at(row, q.env.now);
+        }
+    }
+    if !res["Supplied"].is_null() || !spec["Keep"].is_null() {
         return Err(unsupported(call));
     }
     let filtered: Vec<&Row> = rows.iter().filter(|r| keep(call, q.input, r)).collect();

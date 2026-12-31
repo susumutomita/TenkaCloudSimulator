@@ -198,12 +198,17 @@ impl Lookup<'_, '_, '_, '_> {
         if needs_revision(self.model(), field(self.call.spec, "Resource")) {
             return Err(self.unsupported());
         }
-        let found = self.find(res, &id, p)?;
+        let mut found = self.find(res, &id, p)?;
         if found.is_none() && flag(res, "Singleton") {
             return Ok((self.singleton(res, p)?, parent));
         }
-        if found.is_some() && !res["At"].is_null() {
-            return Err(self.unsupported());
+        if let Some(row) = &mut found
+            && !res["At"].is_null()
+        {
+            if !crate::table::rtb::link_clock(self.model(), res) {
+                return Err(self.unsupported());
+            }
+            crate::table::rtb::at(row, self.env.now);
         }
         let Some(row) = found.filter(|r| self.matches(r)) else {
             let guess = if id.starts_with("arn:") {

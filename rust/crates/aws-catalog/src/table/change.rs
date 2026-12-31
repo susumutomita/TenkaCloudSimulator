@@ -60,7 +60,9 @@ pub(super) fn create(
         }
     }
     refs(&tx, q.env.account, q.call, res, &row)?;
-    if let Some(record) = q
+    if rtb::handles(q.call.service, q.call.spec) && q.call.name == "CreateLink" {
+        rtb::request(&tx, q, res, &row)?;
+    } else if let Some(record) = q
         .call
         .spec
         .get("Record")
@@ -98,6 +100,11 @@ pub(super) fn update(
     {
         return Ok(out.output(&current)?);
     }
+    let answering = rtb::handles(q.call.service, q.call.spec)
+        && matches!(q.call.name, "AcceptLink" | "RejectLink");
+    if answering {
+        rtb::answerable(&row)?;
+    }
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     refs(&tx, q.env.account, q.call, res, &row)?;
@@ -111,6 +118,9 @@ pub(super) fn update(
             && let Replay::Current(current) = request.update_token(&tx, now)?
         {
             return Ok(out.output(&current)?);
+        }
+        if answering {
+            rtb::answer(&tx, &row)?;
         }
         write::update_row(&tx, &row)?;
     }

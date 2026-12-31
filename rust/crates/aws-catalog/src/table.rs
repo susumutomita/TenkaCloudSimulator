@@ -43,6 +43,7 @@ mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
+pub(crate) mod rtb;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -121,6 +122,12 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             Some(mediatailor::source_location)
         }
         ("kafka", _, _, "") => msk::validator(spec),
+        ("rtbfabric", _, _, "rtbfabric.CreateLink.record" | "rtbfabric.AcceptLink.record")
+            if rtb::handles(service, spec)
+                && matches!(text(spec, "Name"), "CreateLink" | "AcceptLink") =>
+        {
+            Some(rtb::no_masking)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -136,7 +143,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if kind == OperationKind::Handler
+    let rtb_operation = rtb::handles(service, spec);
+    if (kind == OperationKind::Handler && !rtb_operation)
         || !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
         || d.attributes.contains_key("Preflight")
@@ -151,6 +159,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
+        && !rtb_operation
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
@@ -248,6 +257,7 @@ fn ready(service: &Service, res: &Value) -> bool {
             fields.iter().all(|(key, v)| {
                 !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
+                    || (key == "At" && rtb::link_clock(&service.definition().model, res))
             })
         })
 }
@@ -371,7 +381,11 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
                 .map_err(Failure::from)?;
             let (row, _) = q.lookup(res)?;
-            Ok(out.output(&row)?)
+            let mut output = out.output(&row)?;
+            if rtb::handles(call.service, call.spec) {
+                rtb::counts(q.db, &row, &mut output)?;
+            }
+            Ok(output)
         }
         "list" => list::run(q, res, input, &mut out),
         "create" => change::create(q, res, input, &mut out),

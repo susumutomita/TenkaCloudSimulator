@@ -110,6 +110,9 @@ pub fn run(
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     references::referenced(&tx, call.service, res, &row)?;
     remove_dependents(&tx, &row, res, &kinds)?;
+    if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
+        crate::table::rtb::unlink(&tx, &row)?;
+    }
     write::delete_row(&tx, &row)?;
 
     // Generation and projection can fail in Rust. Build the reply from the

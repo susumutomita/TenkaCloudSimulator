@@ -8964,6 +8964,7 @@
         "rust/crates/aws-catalog/src/checks/stepfunctions.rs",
         "rust/crates/aws-catalog/src/table.rs",
         "rust/crates/aws-catalog/src/table/change.rs",
+        "rust/crates/aws-catalog/src/table/rtb.rs",
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
