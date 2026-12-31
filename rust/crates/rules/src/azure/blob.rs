@@ -132,3 +132,50 @@ impl Admitted<'_> {
         })
     }
 }
+
+/// Validate already decoded, canonical stored fields. The adapter must
+/// separately compare the original bytes with the canonical JSON encoding.
+pub fn stored_metadata<'a>(
+    encoded_len: usize,
+    fields: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> bool {
+    if !(2..=8192).contains(&encoded_len) {
+        return false;
+    }
+    let mut previous = None;
+    for (index, (key, value)) in fields.into_iter().enumerate() {
+        if index >= 32
+            || previous.is_some_and(|p| p >= key)
+            || key.len() > 128
+            || !matches!(key.as_bytes().first(), Some(b'a'..=b'z' | b'_'))
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            || !value.bytes().all(|b| (0x20..=0x7e).contains(&b))
+        {
+            return false;
+        }
+        previous = Some(key);
+    }
+    true
+}
+
+/// Bounds checked before reading a stored blob body. Dates, metadata and
+/// the stored digest are verified separately in the same read transaction.
+pub fn stored_properties(name: &str, tag: &str, content_type: &str, length: i64) -> bool {
+    let Some(hex) = tag.strip_prefix("\"0x").and_then(|s| s.strip_suffix('"')) else {
+        return false;
+    };
+    (0..=8 << 20).contains(&length)
+        && hex.len() == 32
+        && hex.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
+        && !name.is_empty()
+        && name.chars().count() <= 1024
+        && name.matches('/').count() < 254
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+        && content_type.len() <= 256
+        && !content_type.trim().is_empty()
+        && !content_type.bytes().any(|b| b < 0x20 || b == 0x7f)
+}

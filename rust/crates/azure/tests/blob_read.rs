@@ -115,3 +115,35 @@ fn conditional_range_never_changes_the_stored_bytes() {
         })
     ));
 }
+
+#[test]
+fn stored_blob_requires_canonical_keys_and_bounded_properties() {
+    use blob::{stored_metadata, stored_properties};
+    let tag = "\"0x0123456789abcdef0123456789abcdef\"";
+    let valid = |name: &str| stored_properties(name, tag, "application/octet-stream", 8 << 20);
+    assert!(valid(&"界".repeat(1024)));
+    assert!(valid(&"/".repeat(253)));
+    for name in [
+        "",
+        "x\u{0080}",
+        "x\u{ffff}",
+        &"a".repeat(1025),
+        &"/".repeat(254),
+    ] {
+        assert!(!valid(name));
+    }
+    assert!(!stored_properties(
+        "a",
+        &tag.to_ascii_uppercase(),
+        "text/plain",
+        0
+    ));
+    assert!(!stored_properties("a", tag, "text/plain", (8 << 20) + 1));
+    assert!(!stored_properties("a", tag, " ", 0));
+    assert!(stored_metadata(8192, [("_x", ""), ("a1", " ~")]));
+    assert!(!stored_metadata(8193, [("x", "")]));
+    assert!(!stored_metadata(12, [("a", ""), ("a", "")]));
+    for pair in [("Upper", ""), ("x", "\n"), ("x", "界"), ("1key", "")] {
+        assert!(!stored_metadata(15, [pair]));
+    }
+}
