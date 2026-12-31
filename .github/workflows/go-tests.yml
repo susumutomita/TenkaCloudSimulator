@@ -18,7 +18,7 @@ concurrency:
 jobs:
   scope:
     name: Select Go test scope
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -48,7 +48,8 @@ jobs:
     needs: scope
     if: >-
       ${{ !cancelled() && !github.event.pull_request.draft &&
-      (github.event_name != 'pull_request' || needs.scope.result != 'success' ||
+      (github.event_name != 'pull_request' || github.base_ref != 'develop' ||
+       needs.scope.result != 'success' ||
        needs.scope.outputs.rust_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25

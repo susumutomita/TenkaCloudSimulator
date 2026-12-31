@@ -11,13 +11,12 @@ CRATE = re.compile(
     rb"(Cargo\.toml|build\.rs|(src|tests|examples)/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.rs)"
 )
 DATA = {b"fixtures", b"testdata", b"generated", b"models", b"schemas", b"shared"}
-SCHEMA = re.compile(rb"rust/generated/schema/([a-z0-9_-]+\.sql|startup\.json|source-only\.json)")
 WORKSPACE = {b"rust/Cargo.toml", b"rust/Cargo.lock", b"rust/crates/simulator/services.rs"}
 REGISTRY = "formal/models.json"
 
 
 def rust_file(path):
-    if path in WORKSPACE or SCHEMA.fullmatch(path):
+    if path in WORKSPACE:
         return True
     return CRATE.fullmatch(path) and not DATA.intersection(path.split(b"/"))
 
@@ -40,6 +39,9 @@ def mapping_additions(base, paths):
 
 
 def check(base, head, expected):
+    # GitHub expression comparisons ignore case. Require the exact target here.
+    if os.environ.get("GITHUB_BASE_REF") != "develop":
+        return False
     if not expected.isdecimal() or int(expected) <= 0:
         return False
     parents = subprocess.check_output(["git", "rev-parse", "HEAD^1", "HEAD^2"], text=True)

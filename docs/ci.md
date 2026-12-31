@@ -65,7 +65,8 @@ a Go test with the race detector or a coverage floor, it means a full run.
 
 ## Go tests of a pull request
 
-On a ready pull request and each subsequent push, `go-tests.yml` compares the
+Only ready PRs targeting `develop` can skip the Go suite. All other targets
+run all eight shares. On each eligible PR and push, `go-tests.yml` compares the
 merge commit to its first parent. The base branch's classifier checks both
 parents, the file count and every path. Only additions and edits of regular,
 non-executable files on this list can skip the eight optional Go jobs.
@@ -73,16 +74,14 @@ non-executable files on this list can skip the eight optional Go jobs.
 - Rust crate sources under `src`, `tests` and `examples`, crate build scripts and
   `rust/crates/simulator/services.rs`. Parity and data directories are excluded.
 - Rust workspace and non-parity crate Cargo manifests and the Rust lockfile.
-- Rust schema exports under `rust/generated/schema` (SQL, `startup.json` and
-  `source-only.json`). The Rust parity exporter writes these from the observed
-  Go database. The Rust simulator consumes them.
 - Only additions to existing `source_scope` lists in `formal/models.json` for
   eligible Rust files changed in the same PR. Mapping-only PRs run Go tests.
 
 The Go test suite does not run the standalone `tools/catalogspec` generators.
-Keep their catalog files, parity inputs, models, fixtures, scripts, workflow
-changes, unknown paths, deletions and renames on the full Go path. Incomplete
-diffs and classifier failures also run the suite. Narrow the list before adding
+Schema exports reflect the Go database. All of `rust/generated/`, including
+new SQL files, stays on the full Go path. Keep parity inputs, models, fixtures,
+scripts, workflow changes, unknown paths, deletions and renames there too.
+Incomplete diffs and classifier failures also run the suite. Narrow the list before adding
 a Go dependency on a listed file. Required checks, Rust checks, formal checks
 and Go reference comparisons still apply.
 

@@ -52,7 +52,7 @@ class GoTestScope(unittest.TestCase):
         self.git("merge", "--no-ff", "-qm", "merge", "pr")
 
     def skip_go(self, count, **override):
-        env = dict(os.environ, BASE=self.base, PR_HEAD=self.head, CHANGED=str(count))
+        env = dict(os.environ, GITHUB_BASE_REF="develop", BASE=self.base, PR_HEAD=self.head, CHANGED=str(count))
         result = subprocess.run(
             ["python3", "-I", SCRIPT], cwd=self.repo, env={**env, **override}, capture_output=True,
         )
@@ -71,18 +71,33 @@ class GoTestScope(unittest.TestCase):
         (self.repo / ".git").rename(self.repo / "unavailable")
         self.assertFalse(self.skip_go(2))
 
-    def test_rust_build_and_generated_schema(self):
+    def test_rust_build(self):
         self.init_repo()
         paths = (
             "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/aws/Cargo.toml",
             "rust/crates/simulator/build.rs", "rust/crates/simulator/services.rs",
-            "rust/generated/schema/default.sql", "rust/generated/schema/startup.json",
-            "rust/generated/schema/source-only.json",
         )
         for path in paths:
             self.write(path)
         self.merge()
         self.assertTrue(self.skip_go(len(paths)))
+
+    def test_only_exact_develop_target(self):
+        self.init_repo()
+        self.write("rust/crates/aws/src/new.rs")
+        self.merge()
+        for branch in ("main", "release", "Develop", "develop-next", ""):
+            with self.subTest(branch=branch):
+                self.assertFalse(self.skip_go(1, GITHUB_BASE_REF=branch))
+
+    def test_generated_schema_requires_go(self):
+        for name in ("unknown.sql", "default.sql", "startup.json", "source-only.json"):
+            with self.subTest(name=name):
+                self.init_repo()
+                self.write("rust/crates/aws/src/new.rs")
+                self.write("rust/generated/schema/" + name)
+                self.merge()
+                self.assertFalse(self.skip_go(2))
 
     def test_only_additive_mappings_for_changed_rust_files(self):
         for scope, version, allow in (
