@@ -180,3 +180,129 @@ fn native_receipt_location_policy_and_error_xml() {
     assert_eq!(err.status(), 400);
     assert!(String::from_utf8_lossy(err.body()).contains("<Code>InvalidArgument</Code>"));
 }
+
+fn viewer_db(db: &Connection, ttl: i64) {
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let doc = serde_json::json!({"Id":D,"ARN":format!("arn:aws:cloudfront::000000000000:distribution/{D}"),"DistributionConfig":{"CallerReference":"c","Enabled":true,"DefaultCacheBehavior":{"DefaultTTL":ttl}}});
+    db.execute(
+        "INSERT INTO aws_cloudfront_distributions VALUES(?,'c','v','bucket','t','us-east-1',?)",
+        [D, &doc.to_string()],
+    )
+    .unwrap();
+    db.execute_batch(
+        "INSERT INTO buckets VALUES('bucket','us-east-1','t');
+        INSERT INTO objects VALUES('bucket','a.txt','text/plain','v1','t',X'616263');",
+    )
+    .unwrap();
+}
+fn read(db: &mut Connection, method: &str, user: &str, now: i64) -> http::Response<Vec<u8>> {
+    let req = http::Request::builder()
+        .method(method)
+        .uri(format!(
+            "/_simulator/cloudfront/distributions/{D}/objects/a.txt"
+        ))
+        .body(vec![])
+        .unwrap();
+    cf::viewer::serve(db, &req, user, now * 1_000_000_000)
+}
+
+#[test]
+fn viewer_rechecks_access_and_origin_even_on_hits() {
+    use tenka_sim_core::policy::{ADMINISTRATOR, Identities, Policy};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    viewer_db(&db, 10);
+    let policy=Policy::parse(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["cloudfront:GetDistribution","s3:GetObject"],"Resource":"*"}]}"#).unwrap();
+    Identities::new(&mut db).set("reader", &policy).unwrap();
+    let first = read(&mut db, "GET", "reader", 100);
+    assert_eq!(first.body(), b"abc");
+    assert_eq!(
+        first.headers()["x-cache"],
+        "Miss from local CloudFront simulator"
+    );
+    db.execute("UPDATE objects SET data=X'78',etag='v2'", [])
+        .unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let hit = read(&mut db, "HEAD", "reader", 109);
+    assert_eq!(hit.headers()["age"], "9");
+    assert_eq!(hit.headers()["content-length"], "3");
+    assert_eq!(hit.headers()["etag"], "v1");
+    assert!(hit.body().is_empty());
+    assert_eq!(read(&mut db, "GET", ADMINISTRATOR, 109).body(), b"x");
+    assert_eq!(read(&mut db, "GET", "reader", 109).body(), b"abc");
+    let revoked=Policy::parse(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"cloudfront:GetDistribution","Resource":"*"}]}"#).unwrap();
+    Identities::new(&mut db).set("reader", &revoked).unwrap();
+    assert_eq!(read(&mut db, "GET", "reader", 109).status(), 403);
+    Identities::new(&mut db).set("reader", &policy).unwrap();
+    assert_eq!(read(&mut db, "GET", "reader", 110).body(), b"x");
+    db.execute("UPDATE buckets SET created='later'", [])
+        .unwrap();
+    assert_eq!(read(&mut db, "GET", "reader", 111).status(), 404);
+    db.execute("UPDATE buckets SET created='t'", []).unwrap();
+    db.execute("UPDATE objects SET data=X'79'", []).unwrap();
+    assert_eq!(read(&mut db, "GET", "reader", 109).body(), b"y");
+    run(&mut db, D, None, XML.as_bytes(), permit, || {
+        Ok((I.into(), "2026-01-01T00:00:00Z".into()))
+    })
+    .unwrap();
+    assert_eq!(
+        read(&mut db, "GET", "reader", 110).headers()["x-cache"],
+        "Miss from local CloudFront simulator"
+    );
+}
+
+#[test]
+fn viewer_bounds_and_failed_eviction_leave_no_partial_state() {
+    use tenka_sim_core::policy::ADMINISTRATOR as ADMIN;
+    let mut db = Connection::open_in_memory().unwrap();
+    viewer_db(&db, 0);
+    for (path, header) in [
+        ("a.txt?", "accept"),
+        ("a.txt", "range"),
+        ("a.txt", "if-match"),
+        ("a%2Etxt", "accept"),
+    ] {
+        let req = http::Request::get(format!(
+            "/_simulator/cloudfront/distributions/{D}/objects/{path}"
+        ))
+        .header(header, "x")
+        .body(vec![])
+        .unwrap();
+        assert_eq!(cf::viewer::serve(&mut db, &req, ADMIN, 0).status(), 400);
+    }
+    let count = |db: &Connection| {
+        db.query_row("SELECT count(*) FROM aws_cloudfront_cache", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(read(&mut db, "GET", ADMIN, 1).status(), 200);
+    assert_eq!(count(&db), 0);
+    db.execute_batch("UPDATE aws_cloudfront_distributions SET document=json_set(document,'$.DistributionConfig.DefaultCacheBehavior.DefaultTTL',10);
+    UPDATE objects SET data=zeroblob(1048577);").unwrap();
+    assert_eq!(read(&mut db, "GET", ADMIN, 1).status(), 502);
+    db.execute("UPDATE objects SET data=zeroblob(1048576)", [])
+        .unwrap();
+    assert_eq!(read(&mut db, "HEAD", ADMIN, 1).status(), 200);
+    for table in ["DELETE", "INSERT"] {
+        db.execute_batch(&format!("CREATE TRIGGER ignored BEFORE {table} ON aws_cloudfront_cache BEGIN SELECT RAISE(IGNORE); END;")).unwrap();
+        assert_eq!(read(&mut db, "GET", ADMIN, 11).status(), 500);
+        assert_eq!(count(&db), 1);
+        assert_eq!(read(&mut db, "HEAD", ADMIN, 10).headers()["age"], "9");
+        db.execute_batch("DROP TRIGGER ignored").unwrap();
+    }
+    db.execute_batch("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<127)
+        INSERT INTO aws_cloudfront_cache SELECT distribution,revision,principal,'key'||i,expires,inserted,content_type,etag,X'01' FROM aws_cloudfront_cache,n;
+        UPDATE aws_cloudfront_distributions SET revision='other';").unwrap();
+    assert_eq!(read(&mut db, "GET", ADMIN, 10).status(), 503);
+    assert_eq!(count(&db), 128);
+    db.execute_batch("DELETE FROM aws_cloudfront_cache WHERE object_key LIKE 'key%';
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<31)
+        INSERT INTO aws_cloudfront_cache SELECT distribution,revision,principal,'key'||i,expires,inserted,content_type,etag,data FROM aws_cloudfront_cache,n;").unwrap();
+    assert_eq!(count(&db), 32);
+    assert_eq!(read(&mut db, "GET", ADMIN, 10).status(), 503);
+    assert_eq!(read(&mut db, "GET", ADMIN, 11).status(), 200);
+    assert_eq!(count(&db), 1);
+}

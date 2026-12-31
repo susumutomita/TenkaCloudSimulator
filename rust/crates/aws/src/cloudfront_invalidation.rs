@@ -57,15 +57,7 @@ fn valid_path(path: &str) -> bool {
     let Some(key) = path.strip_prefix('/') else {
         return false;
     };
-    key.len() <= 1024
-        && key
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b))
-        && key.split('/').all(|part| !matches!(part, "" | "." | ".."))
+    rules::viewer_key(key)
 }
 fn field<'a>(node: Node<'a, '_>, name: &str) -> Result<Node<'a, 'a>> {
     node.children()
@@ -156,12 +148,30 @@ fn parse(data: &[u8]) -> Result<Batch> {
         caller_reference,
     })
 }
-fn distribution(tx: &Transaction<'_>, id: &str, arn: &str) -> Result<()> {
-    let (caller, revision, document): (String, String, String) = tx
+struct Distribution {
+    bucket: String,
+    created: String,
+    region: String,
+    revision: String,
+    config: serde_json::Value,
+}
+
+fn distribution(tx: &Transaction<'_>, id: &str, arn: &str) -> Result<Distribution> {
+    let (caller, revision, document, bucket, created, region) = tx
         .query_row(
-            "SELECT caller,revision,document FROM aws_cloudfront_distributions WHERE id=?",
+            "SELECT caller,revision,document,bucket,bucket_created,bucket_region
+             FROM aws_cloudfront_distributions WHERE id=?",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
         )
         .optional()?
         .ok_or(Error::NoSuchDistribution)?;
@@ -173,7 +183,13 @@ fn distribution(tx: &Transaction<'_>, id: &str, arn: &str) -> Result<()> {
     {
         return Err(Error::Internal);
     }
-    Ok(())
+    Ok(Distribution {
+        bucket,
+        created,
+        region,
+        revision,
+        config: value["DistributionConfig"].clone(),
+    })
 }
 fn evict(tx: &Transaction<'_>, id: &str, path: &str) -> Result<()> {
     let key = (path != "/*").then_some(&path[1..]);
@@ -357,3 +373,8 @@ impl Invalidation {
 
 #[path = "cloudfront_invalidation/http_api.rs"]
 pub mod http_api;
+
+#[path = "../../rules/src/cloudfront.rs"]
+mod rules;
+#[path = "cloudfront_invalidation/viewer.rs"]
+pub mod viewer;
