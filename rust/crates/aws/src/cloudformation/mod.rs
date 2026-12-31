@@ -89,35 +89,16 @@ fn escape(s: &str) -> String {
     crate::roles::xml::escape(&clean)
 }
 
-// Only concrete handlers in compile::provision belong here. Template
-// validation also accepts declarations that cannot be provisioned locally.
-pub const RESOURCE_TYPES: &[&str] = &[
+#[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+pub const RESOURCE_TYPES: [&str; 8] = [
     "AWS::SSM::Parameter",
-    iam::ROLE,
-    #[cfg(not(target_family = "wasm"))]
-    iam::PROFILE,
-    #[cfg(not(target_family = "wasm"))]
-    iam::POLICY,
-    #[cfg(not(target_family = "wasm"))]
-    "AWS::S3::Bucket",
-    #[cfg(feature = "python")]
+    "AWS::IAM::Role",
     "AWS::Lambda::Function",
-    #[cfg(feature = "python")]
-    "AWS::ApiGateway::RestApi",
-    #[cfg(all(feature = "python", not(target_family = "wasm")))]
-    "AWS::ApiGateway::Resource",
-    #[cfg(feature = "python")]
-    "AWS::ApiGateway::Method",
-    #[cfg(feature = "python")]
-    "AWS::ApiGateway::Deployment",
-    #[cfg(feature = "python")]
-    "AWS::ApiGateway::Stage",
-    #[cfg(feature = "python")]
     "AWS::Lambda::Permission",
-    #[cfg(all(feature = "python", not(target_family = "wasm")))]
-    "AWS::Lambda::Url",
-    #[cfg(not(target_family = "wasm"))]
-    "AWS::Logs::LogGroup",
+    "AWS::ApiGateway::RestApi",
+    "AWS::ApiGateway::Method",
+    "AWS::ApiGateway::Deployment",
+    "AWS::ApiGateway::Stage",
 ];
 
 fn check_template(t: &tenka_sim_rules::cfn::Object) -> Result<()> {
