@@ -80,6 +80,10 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         };
         parts.uri = target;
     }
+    // The catalog selector uses only signed scope and protocol headers.
+    let envelope = Request::from_parts(parts, Vec::new());
+    let catalog = tenka_simulator::catalog_selected(&envelope);
+    let (parts, _) = envelope.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
     let aws_path = tenka_simulator::registry::aws_path(parts.uri.path());
@@ -109,6 +113,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         )
     {
         tenka_sim_rules::logs::LIMIT + 1
+    } else if catalog {
+        tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
     } else if aws_path.as_deref().is_some_and(|path| {
         tenka_sim_rules::apigateway::matches(service, path, auth)
             || (service.is_empty() && path.starts_with("/_lambda-url/"))
@@ -198,7 +204,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
             // A running blocking job cannot be aborted. Notify pending SQS receives
-            // and SimpleDB transactions before they poll or commit.
+            // and SimpleDB or catalog transactions before they poll or commit.
             struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
             impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
@@ -206,6 +212,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 }
             }
             let _cancel = (simpledb
+                || catalog
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -344,6 +351,8 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
+    let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
+        .map_err(anyhow::Error::msg)?;
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let token = if development {
@@ -359,6 +368,7 @@ pub async fn run(opts: Options) -> Result<()> {
             None => Simulator::development(host, addr, state),
         }
         .and_then(|sim| sim.with_ssm_key(key))
+        .and_then(|sim| sim.with_code_connections(connections))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.

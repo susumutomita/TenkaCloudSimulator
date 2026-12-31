@@ -818,6 +818,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.

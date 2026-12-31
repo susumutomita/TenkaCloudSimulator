@@ -33,6 +33,18 @@ pub fn error(
         _ => None,
     };
     let mut fields = BTreeMap::new();
+    if service == "pcs"
+        && let (Some(resource), Some(kind)) = (
+            failure.fields.get("resourceId"),
+            failure.fields.get("resourceType"),
+        )
+    {
+        fields.insert("resourceId".into(), resource.clone());
+        fields.insert("resourceType".into(), kind.clone());
+        let mut result = response::error_fields(Some(model), code, status, message, &fields, id);
+        result.body_mut().push(b'\n');
+        return result;
+    }
     if let Some((key, value)) = special {
         fields.insert(key.to_owned(), Raw::String(value.to_owned()));
         let mut result = response::error_fields(Some(model), code, status, message, &fields, id);
@@ -127,6 +139,13 @@ pub fn error(
             }
         }
         _ => {}
+    }
+    if matches!(service, "deadline" | "nova-act" | "repostspace") {
+        for (k, v) in &failure.fields {
+            if has(k) {
+                fields.insert(k.clone(), v.clone());
+            }
+        }
     }
     response::error_fields(Some(model), code, status, message, &fields, id)
 }

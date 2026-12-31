@@ -4,7 +4,9 @@ use anyhow::{Error, Result, bail, ensure};
 use tenka_simulator::schema;
 
 use crate::Options;
+mod connections;
 mod validation;
+pub use connections::connections;
 pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
@@ -58,6 +60,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "unsafe-no-auth"
                 | "allow-remote"
                 | "state"
+                | "code-connection"
                 | "token-file"
                 | "ssm-key-file"
                 | "aws-sdk-dir"

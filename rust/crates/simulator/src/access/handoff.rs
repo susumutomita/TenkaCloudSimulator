@@ -30,7 +30,7 @@ pub(crate) type Revalidate = Arc<dyn Fn(&Input) -> bool + Send + Sync>;
 pub(crate) type Binder = Arc<dyn Fn(&Scope) -> Option<Revalidate> + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct VerifiedParticipant {
-    #[cfg(feature = "aws-ssm")]
+    #[cfg(has_aws)]
     pub session: Option<tenka_sim_aws::sdk::Session>,
     pub name: String,
     pub expires: i64,
@@ -40,7 +40,7 @@ pub(crate) struct VerifiedParticipant {
 
 #[derive(Clone)]
 pub(super) struct Binding {
-    #[cfg(feature = "aws-ssm")]
+    #[cfg(has_aws)]
     pub(super) session: Option<tenka_sim_aws::sdk::Session>,
     pub(super) name: String,
     pub(super) scope: Scope,
@@ -174,7 +174,7 @@ impl Access {
         state.pending.insert(
             key,
             Binding {
-                #[cfg(feature = "aws-ssm")]
+                #[cfg(has_aws)]
                 session: identity.session.clone(),
                 name: identity.name.clone(),
                 scope,

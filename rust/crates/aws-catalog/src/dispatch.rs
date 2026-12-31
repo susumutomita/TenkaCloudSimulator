@@ -37,6 +37,7 @@ pub trait Executor {
         &mut self,
         call: &Context<'_>,
         input: BTreeMap<String, Canonical>,
+        decision: &mut Option<String>,
     ) -> Option<Result<Fields, Failure>>;
     /// Includes failures of modeled input validation, excludes protocol errors.
     fn audit(&mut self, call: &Context<'_>, reply: &Reply);
@@ -172,9 +173,11 @@ impl Dispatcher<'_> {
 fn run(call: &Context<'_>, raw: &Raw, executor: &mut dyn Executor) -> Reply {
     let (s, name, id) = (call.service, call.name, call.request_id);
     let model = s.model();
-    let reply = match validate::input(s, name, raw)
-        .map_or_else(|e| Some(Err(e)), |input| executor.execute(call, input))
-    {
+    let mut decision = None;
+    let mut reply = match validate::input(s, name, raw).map_or_else(
+        |e| Some(Err(e)),
+        |input| executor.execute(call, input, &mut decision),
+    ) {
         None => response::error(
             Some(model),
             "UnknownOperationException",
@@ -188,6 +191,11 @@ fn run(call: &Context<'_>, raw: &Raw, executor: &mut dyn Executor) -> Reply {
         Some(Err(e)) => fail(s, name, e, id),
         Some(Ok(out)) => response::output(model, name, &model.operations[name], &out, id),
     };
+    if let Some(value) = decision.and_then(|d| http::HeaderValue::from_str(&d).ok()) {
+        reply
+            .headers_mut()
+            .insert("x-simulator-iam-decision", value);
+    }
     executor.audit(call, &reply);
     reply
 }
