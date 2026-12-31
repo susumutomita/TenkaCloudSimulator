@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth"] }
 base64.workspace = true
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes","alloc"] }
 hmac = "0.13"

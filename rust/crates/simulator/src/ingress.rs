@@ -519,6 +519,8 @@ impl<H: Host> Simulator<H> {
                         }
                         #[cfg(feature = "aws")]
                         {
+                            capabilities["services"]["dynamodb"] =
+                                tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
@@ -671,6 +673,14 @@ impl<H: Host> Simulator<H> {
                                 context.visit(&request)
                             });
                         }
+                    }
+                    if actor.console_scope.is_none() && tenka_sim_aws::dynamodb::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::dynamodb::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        ));
                     }
                     if let Some(reply) = actor
                         .console_scope

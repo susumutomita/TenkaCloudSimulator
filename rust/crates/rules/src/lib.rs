@@ -14,6 +14,8 @@ pub mod aws;
 pub mod azure;
 #[cfg(feature = "hybrid")]
 pub mod delegation;
+#[cfg(feature = "aws")]
+pub mod dynamodb;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
