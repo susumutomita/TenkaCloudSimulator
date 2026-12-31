@@ -1,7 +1,6 @@
-#[path = "../src/cloudfront_invalidation.rs"]
-mod cf;
 use cf::{Error, run};
 use rusqlite::Connection;
+use tenka_sim_aws::cloudfront as cf;
 const D: &str = "D0123456789abcdef01234567";
 const I: &str = "I0123456789abcdef01234567";
 const XML: &str = r#"<InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/"><Paths><Quantity>1</Quantity><Items><Path>/a.txt</Path></Items></Paths><CallerReference>r&amp;1</CallerReference></InvalidationBatch>"#;

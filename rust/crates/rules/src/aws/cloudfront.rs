@@ -44,3 +44,18 @@ pub fn valid_labels(caller: &str, comment: &str, origin: &str) -> bool {
         && comment.len() <= 128
         && (1..=128).contains(&origin.len())
 }
+
+/// The simulator accepts only its local CloudFront signing scope. Identity
+/// still comes from the authenticated gateway, never this routing field.
+pub fn local_scope(header: &str) -> bool {
+    let Some((_, rest)) = header
+        .strip_prefix("AWS4-HMAC-SHA256 ")
+        .and_then(|h| h.split_once("Credential="))
+    else {
+        return false;
+    };
+    let mut parts = rest.split(',').next().unwrap_or_default().split('/');
+    parts.next().is_some_and(|key| key.starts_with("TCSIM"))
+        && parts.next().is_some_and(|day| !day.is_empty())
+        && parts.eq(["us-east-1", "cloudfront", "aws4_request"])
+}

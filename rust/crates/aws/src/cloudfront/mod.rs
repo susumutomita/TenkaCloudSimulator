@@ -378,13 +378,138 @@ impl Invalidation {
     }
 }
 
-#[path = "cloudfront_invalidation/http_api.rs"]
 pub mod http_api;
-
-#[path = "../../rules/src/cloudfront.rs"]
-mod rules;
-#[path = "cloudfront_invalidation/viewer.rs"]
+use tenka_sim_rules::aws::cloudfront as rules;
+#[path = "distribution.rs"]
+pub mod distributions;
 pub mod viewer;
 
-#[path = "cloudfront_invalidation/distribution.rs"]
-pub mod distributions;
+use http::{Request, Response};
+use tenka_sim_core::{Host, clock::timestamp, id::random_hex};
+
+const DELIVERY: &str = "/_simulator/cloudfront/distributions/";
+const ROOT: &str = "/2020-05-31/distribution";
+
+pub fn capabilities() -> serde_json::Value {
+    serde_json::json!({
+        "operations": ["CreateDistribution","GetDistribution","GetDistributionConfig",
+            "UpdateDistribution","DeleteDistribution","ListDistributions",
+            "CreateInvalidation","GetInvalidation"],
+        "protocol":"REST/XML 2020-05-31",
+        "distributionOrigin":"one existing local S3 bucket",
+        "distributionLimit":100,
+        "externalOriginFetch":false,
+        "distributionCloudFormation":false,
+        "vpcOriginDataPlane":false,
+        "delivery":DELIVERY,
+        "cache":"saved local object snapshots; DefaultTTL only; fresh distribution and S3 object authorization on every read"
+    })
+}
+
+pub fn matches(request: &Request<Vec<u8>>) -> bool {
+    let path = request.uri().path();
+    let headers = request.headers();
+    let selected = match headers.get("x-simulator-service").filter(|h| !h.is_empty()) {
+        Some(service) => service == "cloudfront",
+        None => headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(rules::local_scope),
+    };
+    path.starts_with(DELIVERY)
+        || selected && (path == ROOT || path.starts_with("/2020-05-31/distribution/"))
+}
+
+fn check_headers(headers: &http::HeaderMap) -> Result<()> {
+    for key in [
+        "authorization",
+        "x-simulator-service",
+        "x-simulator-region",
+        "x-simulator-principal",
+        "x-amz-target",
+        "x-amz-security-token",
+        "if-match",
+    ] {
+        if headers.get_all(key).iter().nth(1).is_some() {
+            return Err(Error::Distribution(
+                400,
+                "InvalidArgument",
+                "Repeated routing, identity and precondition headers are unsupported.",
+            ));
+        }
+    }
+    if headers
+        .get("x-amz-security-token")
+        .is_some_and(|h| !h.is_empty())
+    {
+        return Err(Error::Distribution(
+            403,
+            "AccessDenied",
+            "Session credentials are unsupported.",
+        ));
+    }
+    if headers
+        .get("authorization")
+        .is_some_and(|h| !h.is_empty() && !h.to_str().is_ok_and(rules::local_scope))
+    {
+        return Err(Error::Distribution(
+            403,
+            "AccessDenied",
+            "Use dummy TCSIM credentials signed for cloudfront in us-east-1.",
+        ));
+    }
+    if headers
+        .get("x-simulator-region")
+        .is_some_and(|h| !h.is_empty() && h != "us-east-1")
+    {
+        return Err(Error::Distribution(
+            400,
+            "InvalidArgument",
+            "The CloudFront control endpoint is global; use us-east-1.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    selected: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let path = request.uri().path();
+    if let Err(e) = check_headers(request.headers()) {
+        let (status, xml) = http_api::fault(e, "Invalid CloudFront request.");
+        return Response::builder()
+            .status(status)
+            .header("content-type", "application/xml")
+            .body(format!("{}{xml}", http_api::DECL).into_bytes())
+            .expect("static CloudFront error headers");
+    }
+    if path.starts_with(DELIVERY) {
+        let Ok(now) = host.unix_nanos().try_into() else {
+            return Response::builder().status(500).body(Vec::new()).unwrap();
+        };
+        return viewer::serve(db, request, selected, now);
+    }
+    let id = |prefix: char| {
+        random_hex::<12>(host)
+            .map(|s| format!("{prefix}{s}"))
+            .map_err(|_| Error::Internal)
+    };
+    let now = || timestamp(host).map_err(|_| Error::Internal);
+    if path.split('/').nth(4) == Some("invalidation") {
+        return http_api::serve(db, request, selected, || Ok((id('I')?, now()?)));
+    }
+    distributions::serve(db, request, selected, || {
+        Ok(distributions::Fresh {
+            id: if request.method() == "POST" {
+                id('D')?
+            } else {
+                String::new()
+            },
+            revision: random_hex::<16>(host).map_err(|_| Error::Internal)?,
+            modified: now()?,
+        })
+    })
+}
