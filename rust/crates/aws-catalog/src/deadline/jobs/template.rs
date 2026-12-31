@@ -6,13 +6,14 @@ use crate::{
     store::Result,
 };
 fn name(input: &Fields, limit: usize) -> Result<String> {
+    // Count Unicode scalar values like Go's dlName. Keep the static-name
+    // punctuation subset and allow Japanese letters and the long vowel mark.
+    static NAME: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\A[a-zA-Z0-9 ._ー[\p{Letter}&&[\p{Han}\p{Hiragana}\p{Katakana}]]-]+\z")
+            .unwrap()
+    });
     let s = field(input, "name");
-    if s.is_empty()
-        || s.len() > limit
-        || !s
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b" ._-".contains(&b))
-    {
+    if s.chars().count() > limit || !NAME.is_match(s) {
         return Err(unsupported());
     }
     Ok(s.into())
@@ -67,4 +68,14 @@ pub(super) fn parse(input: &Fields) -> Result<(String, String)> {
         return Err(unsupported());
     }
     Ok((name(&root, 128)?, name(step, 64)?))
+}
+
+#[test]
+fn japanese_names_use_character_limits() {
+    let job = "月次集計".repeat(32);
+    let step = "集計".repeat(32);
+    for (text, limit) in [(job, 128), (step, 64)] {
+        let input = Fields::from([("name".into(), Raw::String(text.clone()))]);
+        assert_eq!(name(&input, limit).unwrap(), text);
+    }
 }
