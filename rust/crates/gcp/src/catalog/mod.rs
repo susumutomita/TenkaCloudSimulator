@@ -39,6 +39,12 @@ fn unsupported() -> Failure {
     )
 }
 
+/// Probe before acquiring the simulator's shared connection. Let other
+/// handlers see unported methods before the standard GCP 501 fallback.
+pub fn handles(req: &Request<Vec<u8>>) -> bool {
+    !matches!(spec::resolve(req), Err(Failure(501, _, _)))
+}
+
 pub fn handle(
     db: &mut Connection,
     host: &dyn tenka_sim_core::Host,

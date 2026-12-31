@@ -70,6 +70,7 @@ fn replay_go_lifecycle() {
     assert_eq!(steps.len(), 7);
     for step in steps {
         let req = request(&step);
+        assert!(handles(&req));
         let res = handle(&mut db, &Clock, OWNER, false, &req).unwrap();
         let body: Value = serde_json::from_slice(res.body()).unwrap();
         assert_eq!(
@@ -141,6 +142,7 @@ fn unported_bindings_have_no_state_effects() {
         "/apigateway/v1/projects/tenkacloud-local/locations/us-central1/gateways",
     ] {
         let r = Request::post(path).body(b"{}".to_vec()).unwrap();
+        assert!(!handles(&r));
         let res = handle(&mut db, &Clock, OWNER, false, &r).unwrap();
         assert_eq!(res.status(), 501);
         let value: Value = serde_json::from_slice(res.body()).unwrap();
@@ -150,5 +152,8 @@ fn unported_bindings_have_no_state_effects() {
     let other = Request::get("/sqladmin/v1/projects/tenkacloud-local/instances")
         .body(vec![])
         .unwrap();
+    assert!(!handles(&other));
     assert!(handle(&mut db, &Clock, OWNER, false, &other).is_none());
+    let compute = Request::get("/compute/v1/projects").body(vec![]).unwrap();
+    assert!(!handles(&compute));
 }
