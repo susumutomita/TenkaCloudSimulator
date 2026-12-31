@@ -558,6 +558,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	reference := newReferenceFiles(docs, map[string]map[string]func() any{
 		"catalog": catalogEngine.Reference(), "gcp-catalog": gcpCatalog.Reference(), "azure-catalog": azureCatalog.Reference(),
 		"azure-data": azureDataReference(azureData), "vmware-cloud": vmwareCloudReference(), "rosa": rosaReference(),
+		"sakura-network": sakuraNetworkReference(sakuraScope),
 	})
 	mux.Handle("/_simulator/docs/", http.StripPrefix("/_simulator/docs/", http.FileServer(http.FS(reference))))
 	registerAzureQueueReference(mux, cloudConfig)

@@ -142,7 +142,7 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
           {identitySelection&&<button type="button" disabled={saving} onClick={event=>{event.currentTarget.closest('details').open=false;onIdentity();}}>{t('Choose identity','演習IDを選択')}</button>}
           <button type="button" disabled={saving||!authenticationRequired} onClick={event=>{event.currentTarget.closest('details').open=false;onSignOut();}}>{t('Sign out','サインアウト')}</button>
         </div></details>}
-      {!aws&&<a className="cloud-api-reference" href={provider==='rosa'?'/_simulator/docs/rosa.html':'/_simulator/docs/'}>{t('API reference','APIリファレンス')}</a>}
+      {!aws&&<a className="cloud-api-reference" href={service==='sakura-network'?'/_simulator/docs/sakura-network.html':provider==='rosa'?'/_simulator/docs/rosa.html':'/_simulator/docs/'}>{t('API reference','APIリファレンス')}</a>}
       </div>
     </div>
     {!favoritesSaved&&<div className="cloud-favorites-notice" role="status">{t('Browser storage is unavailable. Favorites will last only for this page.','ブラウザーに保存できないため、お気に入りはこのページを開いている間だけ保持されます。')}</div>}

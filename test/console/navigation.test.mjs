@@ -107,6 +107,23 @@ test('Sakura discovery requires explicit provider console capability and fixed n
   assert.equal(JSON.stringify(enabled),before);
 });
 
+test('Sakura network routes follow the current owner and configured zone',()=>{
+  const id='sakura-network';
+  const scope={service:'IaaS network and shared resource configuration',console:true,zone:'tk1a',apiVersion:'1.1',
+    endpoint:'/_simulator/providers/sakura/cloud/zone/tk1a/api/cloud/1.1',
+    resources:['switch','interface','bridge','packetfilter','icon','note','sshkey']};
+  const session={providers:['sakura'],sakuraNetwork:scope};
+  assert.equal(serviceFromHash('#/'+id),id);
+  assert.equal(providerForService(id),'sakura');
+  for(const query of ['パケットフィルタ','パケットフィルター','switch','NIC','ブリッジ'])
+    assert.deepEqual(servicesForProvider('sakura',session,query).map(s=>s.id),[id]);
+  assert.equal(serviceAvailable(id,{...session,sakuraNetwork:{...scope,zone:'is1a'}}),false);
+  const current={epoch:2,principal:'learner',sakuraNetwork:scope};
+  for(const result of [null,{...current,principal:'other'},{...current,epoch:1},{...current,sakuraNetwork:{...scope,console:false}}])
+    assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal(session,2,'learner',result)),false);
+  assert.equal(serviceAvailable(id,traceCapabilitiesForPrincipal({providers:['sakura']},2,'learner',current)),true);
+});
+
 test('Sakura Object Storage navigation requires its own management endpoint',()=>{
   const id='sakura-object-storage';
   const scope={service:'Object Storage',console:true,

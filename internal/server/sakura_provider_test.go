@@ -395,6 +395,10 @@ func TestSakuraServerConsoleConditionalVisibility(t *testing.T) {
 				if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 					t.Fatal(err)
 				}
+				network, ok := out["sakuraNetwork"].(map[string]any)
+				if !ok || network["console"] != tc.localOwner || network["endpoint"] != "/_simulator/providers/sakura/cloud/zone/"+scope.Zone+"/api/cloud/1.1" {
+					t.Fatalf("unexpected network capability: %v", network)
+				}
 				storage, ok := out["sakuraObjectStorage"].(map[string]any)
 				if !ok || storage["console"] != tc.localOwner || storage["endpoint"] != "/_simulator/providers/sakura/cloud/zone/is1a/api/objectstorage/1.0/" {
 					t.Fatalf("unexpected Object Storage capability: %v", storage)

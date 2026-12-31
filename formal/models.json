@@ -82730,6 +82730,336 @@
       ]
     },
     {
+      "id": "SakuraNetworkConsole",
+      "model": "formal/SakuraNetworkConsole.tla",
+      "config": "formal/SakuraNetworkConsole.cfg",
+      "bounds": "Two bindings, one navigation or refresh per mount, and one retired reply. A list is complete, full or invalid. One selected resource per kind. Each transaction samples its own connection graph for a switch, bridge, interface, shared segment and packet filter. Two versions stand for matching and changed rules.",
+      "properties": [
+        "TypeOK",
+        "Discovery",
+        "CurrentRead",
+        "Projection",
+        "SingleAction",
+        "Editor",
+        "ConfirmedDelete",
+        "Pair",
+        "Connection",
+        "CurrentWrite",
+        "Readback"
+      ],
+      "limits": "This is a console and management API model. Booleans abstract opt-in, the trusted owner, endpoint and zone agreement, exact deletion confirmation, first interface, bridge availability and target recheck. A transaction samples its own graph. Races after a recheck, React, HTTP parsing, identity enforcement, SQLite, quota arithmetic, hash generation and eventual delivery are outside this model. No packets or filters run.",
+      "source_scope": [
+        "internal/sakura/iaas/network_reference.go",
+        "internal/sakura/iaas/resource_http.go",
+        "internal/sakura/iaas/resource_kinds.go",
+        "internal/sakura/iaas/resource_store.go",
+        "internal/sakura/iaas/resource_test.go",
+        "internal/sakura/iaas/resource_view.go",
+        "internal/server/apidocs/catalog-init.js",
+        "internal/server/apidocs/sakura-network.html",
+        "internal/server/sakura_provider.go",
+        "internal/server/sakura_provider_test.go",
+        "internal/server/server.go",
+        "test/console/navigation.test.mjs",
+        "test/e2e/sakura_network_console.py",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/global-navigation.jsx",
+        "tools/console/src/main.jsx",
+        "tools/console/src/sakura-console.jsx",
+        "tools/console/src/sakura-network.jsx",
+        "tools/console/src/sakura-network.mjs",
+        "tools/console/test/sakura-network.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "show == enabled /\\ owner /\\ zone",
+              "new": "show == owner /\\ zone",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "NonOwner",
+          "edits": [
+            {
+              "old": "show == enabled /\\ owner /\\ zone",
+              "new": "show == enabled /\\ zone",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "WrongZone",
+          "edits": [
+            {
+              "old": "show == enabled /\\ owner /\\ zone",
+              "new": "show == enabled /\\ owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Discovery"
+        },
+        {
+          "id": "PriorOwner",
+          "edits": [
+            {
+              "old": "live == r.ctx = mount /\\ r.rev = turn",
+              "new": "live == r.rev = turn",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "PriorSelection",
+          "edits": [
+            {
+              "old": "live == r.ctx = mount /\\ r.rev = turn",
+              "new": "live == r.ctx = mount",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentRead"
+        },
+        {
+          "id": "IncompleteList",
+          "edits": [
+            {
+              "old": "IF a \\in {\"partial\",\"wrongID\",\"failed\"} THEN",
+              "new": "IF a = \"partial\" THEN \"list\" ELSE IF a \\in {\"wrongID\",\"failed\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "WrongResource",
+          "edits": [
+            {
+              "old": "IF a \\in {\"partial\",\"wrongID\",\"failed\"} THEN",
+              "new": "IF a = \"wrongID\" THEN \"detail\" ELSE IF a \\in {\"partial\",\"failed\"} THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "ForgetSuccess",
+          "edits": [
+            {
+              "old": "IF again THEN \"savedFailed\" ELSE \"failed\"",
+              "new": "\"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Projection"
+        },
+        {
+          "id": "RepeatSubmit",
+          "edits": [
+            {
+              "old": "Submit(ok) ==\n    /\\ Active = {}",
+              "new": "Submit(ok) ==\n    /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAction"
+        },
+        {
+          "id": "CreateOverQuota",
+          "edits": [
+            {
+              "old": "page = (IF create THEN \"list\" ELSE \"detail\")",
+              "new": "page = (IF create THEN \"full\" ELSE \"detail\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Editor"
+        },
+        {
+          "id": "MissingOriginalHash",
+          "edits": [
+            {
+              "old": "sent == IF guarded THEN 1 ELSE 0",
+              "new": "sent == 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Editor"
+        },
+        {
+          "id": "ReplaceOriginalHash",
+          "edits": [
+            {
+              "old": "sent == IF guarded THEN 1 ELSE 0",
+              "new": "sent == IF guarded THEN actual ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Editor"
+        },
+        {
+          "id": "AcceptStaleRules",
+          "edits": [
+            {
+              "old": "Submit(sent = 0 \\/ sent = actual)",
+              "new": "Submit(TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Editor"
+        },
+        {
+          "id": "SkipConfirmation",
+          "edits": [
+            {
+              "old": "/\\ confirmed\n        /\\ LET used",
+              "new": "/\\ TRUE\n        /\\ LET used",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfirmedDelete"
+        },
+        {
+          "id": "DeleteBridgedSwitch",
+          "edits": [
+            {
+              "old": "used == k \\in links \\/ (k = \"switch\" /\\ \"bridge\" \\in links)",
+              "new": "used == k \\in links",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfirmedDelete"
+        },
+        {
+          "id": "DropUnrelatedBridge",
+          "edits": [
+            {
+              "old": "THEN links \\cap {\"bridge\"} ELSE links",
+              "new": "THEN {} ELSE links",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfirmedDelete"
+        },
+        {
+          "id": "WrongPair",
+          "edits": [
+            {
+              "old": "IF k = \"switch\" THEN t = \"bridge\" ELSE t # \"bridge\"",
+              "new": "IF k = \"switch\" THEN t = \"bridge\" ELSE TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Pair"
+        },
+        {
+          "id": "ReplaceSwitch",
+          "edits": [
+            {
+              "old": "ok == ~add \\/ (~occupied /\\",
+              "new": "ok == ~add \\/ (",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "OccupiedBridge",
+          "edits": [
+            {
+              "old": "/\\ (t # \"bridge\" \\/ free)",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "SharedOnSecondNIC",
+          "edits": [
+            {
+              "old": "/\\ (t # \"shared\" \\/ first)",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "WrongTarget",
+          "edits": [
+            {
+              "old": "IF add THEN links \\cup {t}",
+              "new": "IF add THEN links \\cup {\"switch\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "DisconnectAll",
+          "edits": [
+            {
+              "old": "ELSE links \\ {t}",
+              "new": "ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "DisconnectReplacement",
+          "edits": [
+            {
+              "old": "(t \\in links => same)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Connection"
+        },
+        {
+          "id": "StaleWrite",
+          "edits": [
+            {
+              "old": "current == r.ctx = mount",
+              "new": "current == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentWrite"
+        },
+        {
+          "id": "ReplayWrite",
+          "edits": [
+            {
+              "old": "rest \\cup {Task(mount,turn,\"reload\")}",
+              "new": "rest \\cup {Task(mount,turn,\"saved\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "ShowFailedAsSaved",
+          "edits": [
+            {
+              "old": "IF r.kind = \"saved\" THEN \"saved\" ELSE \"failed\"",
+              "new": "\"saved\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        }
+      ]
+    },
+    {
       "id": "StackIngressRevocation",
       "model": "formal/StackIngressRevocation.tla",
       "config": "formal/StackIngressRevocation.cfg",

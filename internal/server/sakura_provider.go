@@ -153,7 +153,8 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 	}
 	base["sakuraNetwork"] = map[string]any{
 		"service": "IaaS network and shared resource configuration", "apiVersion": "1.1", "zone": scope.Zone,
-		"endpoint":      "/_simulator/providers/sakura/cloud/zone/" + scope.Zone + "/api/cloud/1.1",
+		"endpoint":      sakuraNetworkEndpoint(scope),
+		"console":       ownerConsole,
 		"resources":     []string{"switch", "interface", "packetfilter", "bridge", "note", "icon", "sshkey"},
 		"authorization": "Explicit local configured owner through authenticated typed context; not Sakura IAM",
 		"storage":       "SQLite configuration metadata only; no packet, filter or script runs",
@@ -182,6 +183,20 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"console":       true,
 	}
 	return base
+}
+
+func sakuraNetworkEndpoint(scope *sakura.Config) string {
+	return provider.Prefix + sakura.ProviderName + "/cloud/zone/" + scope.Zone + "/api/cloud/1.1"
+}
+
+func sakuraNetworkReference(scope *sakura.Config) map[string]func() any {
+	if scope == nil {
+		return nil
+	}
+	return map[string]func() any{
+		"index.json":   func() any { return []map[string]string{{"title": "Sakura Cloud networking", "model": "network"}} },
+		"network.json": func() any { return iaas.NetworkReference(sakuraNetworkEndpoint(scope)) },
+	}
 }
 
 // sakuraOwnerConsoleVisible never authenticates, routes or authorizes data.

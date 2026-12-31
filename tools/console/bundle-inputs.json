@@ -38826,7 +38826,7 @@
       "imports": []
     },
     "src/sakura-console.jsx": {
-      "bytes": 4269,
+      "bytes": 4771,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38842,6 +38842,46 @@
           "path": "src/sakura-console.css",
           "kind": "import-statement",
           "original": "./sakura-console.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/sakura-network.mjs": {
+      "bytes": 8079,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/sakura-network.css": {
+      "bytes": 2038,
+      "imports": []
+    },
+    "src/sakura-network.jsx": {
+      "bytes": 23483,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/sakura-console.jsx",
+          "kind": "import-statement",
+          "original": "./sakura-console.jsx"
+        },
+        {
+          "path": "src/sakura-network.mjs",
+          "kind": "import-statement",
+          "original": "./sakura-network.mjs"
+        },
+        {
+          "path": "src/sakura-network.css",
+          "kind": "import-statement",
+          "original": "./sakura-network.css"
         }
       ],
       "format": "esm"
@@ -39587,7 +39627,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 41090,
+      "bytes": 41554,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39643,6 +39683,11 @@
           "path": "src/autoscaling-plans.mjs",
           "kind": "import-statement",
           "original": "./autoscaling-plans.mjs"
+        },
+        {
+          "path": "src/sakura-network.mjs",
+          "kind": "import-statement",
+          "original": "./sakura-network.mjs"
         },
         {
           "path": "src/sakura-object-storage.mjs",
@@ -39840,7 +39885,7 @@
       "format": "esm"
     },
     "src/global-navigation.jsx": {
-      "bytes": 17140,
+      "bytes": 17206,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -60406,7 +60451,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 97510,
+      "bytes": 97958,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -60862,6 +60907,11 @@
           "path": "src/vmware-cloud.jsx",
           "kind": "import-statement",
           "original": "./vmware-cloud.jsx"
+        },
+        {
+          "path": "src/sakura-network.jsx",
+          "kind": "import-statement",
+          "original": "./sakura-network.jsx"
         },
         {
           "path": "src/sakura-object-storage.jsx",
@@ -61343,7 +61393,7 @@
           "bytesInOutput": 78
         },
         "node_modules/@cloudscape-design/components/internal/utils/with-native-attributes.js": {
-          "bytesInOutput": 589
+          "bytesInOutput": 592
         },
         "node_modules/@cloudscape-design/components/icon/styles.scoped.css": {
           "bytesInOutput": 0
@@ -61355,7 +61405,7 @@
           "bytesInOutput": 101
         },
         "node_modules/@cloudscape-design/components/internal/events/index.js": {
-          "bytesInOutput": 832
+          "bytesInOutput": 834
         },
         "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/index.js": {
           "bytesInOutput": 144
@@ -61364,13 +61414,13 @@
           "bytesInOutput": 185
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-modal-component-analytics/index.js": {
-          "bytesInOutput": 425
+          "bytesInOutput": 428
         },
         "node_modules/@cloudscape-design/components/internal/context/modal-context.js": {
-          "bytesInOutput": 156
+          "bytesInOutput": 158
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-performance-marks/index.js": {
-          "bytesInOutput": 991
+          "bytesInOutput": 993
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-dom-attribute/index.js": {
           "bytesInOutput": 183
@@ -61379,13 +61429,13 @@
           "bytesInOutput": 254
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-performance-marks/is-in-viewport.js": {
-          "bytesInOutput": 457
+          "bytesInOutput": 462
         },
         "node_modules/@cloudscape-design/components/internal/utils/check-safe-url.js": {
           "bytesInOutput": 358
         },
         "node_modules/@cloudscape-design/components/live-region/internal.js": {
-          "bytesInOutput": 1288
+          "bytesInOutput": 1292
         },
         "node_modules/@cloudscape-design/components/live-region/styles.scoped.css": {
           "bytesInOutput": 0
@@ -61418,13 +61468,13 @@
           "bytesInOutput": 91
         },
         "node_modules/react-transition-group/esm/Transition.js": {
-          "bytesInOutput": 3950
+          "bytesInOutput": 3954
         },
         "node_modules/react-transition-group/esm/config.js": {
-          "bytesInOutput": 21
+          "bytesInOutput": 22
         },
         "node_modules/react-transition-group/esm/TransitionGroupContext.js": {
-          "bytesInOutput": 52
+          "bytesInOutput": 53
         },
         "node_modules/react-transition-group/esm/utils/reflow.js": {
           "bytesInOutput": 40
@@ -62948,7 +62998,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 72328
+          "bytesInOutput": 72688
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -63911,7 +63961,7 @@
           "bytesInOutput": 1530
         },
         "node_modules/@cloudscape-design/components/modal/internal.js": {
-          "bytesInOutput": 4227
+          "bytesInOutput": 4228
         },
         "node_modules/@cloudscape-design/components/modal/styles.scoped.css": {
           "bytesInOutput": 0
@@ -64867,14 +64917,23 @@
         "src/vmware-cloud.css": {
           "bytesInOutput": 0
         },
-        "src/sakura-object-storage.jsx": {
-          "bytesInOutput": 21948
+        "src/sakura-network.jsx": {
+          "bytesInOutput": 24185
         },
         "src/sakura-console.jsx": {
-          "bytesInOutput": 4329
+          "bytesInOutput": 4877
         },
         "src/sakura-console.css": {
           "bytesInOutput": 0
+        },
+        "src/sakura-network.mjs": {
+          "bytesInOutput": 4736
+        },
+        "src/sakura-network.css": {
+          "bytesInOutput": 0
+        },
+        "src/sakura-object-storage.jsx": {
+          "bytesInOutput": 21948
         },
         "src/sakura-object-storage.mjs": {
           "bytesInOutput": 3987
@@ -64898,7 +64957,7 @@
           "bytesInOutput": 2015
         },
         "src/global-navigation.jsx": {
-          "bytesInOutput": 15217
+          "bytesInOutput": 15277
         },
         "node_modules/@cloudscape-design/components/top-navigation/index.js": {
           "bytesInOutput": 212
@@ -65018,7 +65077,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 29538
+          "bytesInOutput": 30000
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12253
@@ -66548,7 +66607,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 6103325
+      "bytes": 6133704
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -67128,6 +67187,9 @@
         "src/sakura-console.css": {
           "bytesInOutput": 7663
         },
+        "src/sakura-network.css": {
+          "bytesInOutput": 1980
+        },
         "src/sakura-object-storage.css": {
           "bytesInOutput": 2179
         },
@@ -67210,7 +67272,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1418361
+      "bytes": 1420341
     }
   }
 }
