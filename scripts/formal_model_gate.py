@@ -7069,6 +7069,7 @@ REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
@@ -9024,6 +9025,7 @@ REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/route53-recovery-cluster.json',
     'internal/aws/catalog/models/route53-recovery-control-config.json',
@@ -10545,6 +10547,7 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator_test.go',
     'internal/aws/catalog/local_question.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/shield_test.go',
@@ -10583,6 +10586,8 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
+    'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediatailor_playback.go',
     'internal/aws/catalog/mediatailor_session.go',
     'internal/aws/catalog/mediatailor_test.go',
@@ -10632,6 +10637,7 @@ REQUIRED_SOURCE_SCOPES['CloudWANPolicyAttachments'] = {
     'internal/aws/catalog/cloudwan_policy.go',
     'internal/aws/catalog/cloudwan_test.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
@@ -11885,10 +11891,12 @@ REQUIRED_SOURCE_SCOPES['VPCLatticeRequestPath'] = {
     'formal/VPCLatticeRequestPath.tla',
     'formal/VPCLatticeRequestPath.cfg',
     'internal/aws/catalog/lattice.go',
+    'rust/crates/aws-catalog/src/checks/lattice.rs',
     'internal/aws/catalog/lattice_auth.go',
     'internal/aws/catalog/lattice_traffic.go',
     'internal/aws/catalog/lattice_test.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
@@ -12321,6 +12329,7 @@ REQUIRED_SOURCE_SCOPES['AppSyncResolverPath'] = {
     'internal/aws/catalog/models/appsync.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/server/web/app.js',
     'test/e2e/appsync_resolver.py',
     'test/e2e/catalog_fixtures/appsync.json',
@@ -14330,6 +14339,7 @@ REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
     'internal/aws/catalog/location_places_test.go',
     'internal/aws/catalog/models/location.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/engine.go',
     'internal/server/location_events.go',
@@ -14807,6 +14817,7 @@ REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
     'internal/aws/catalog/models/devicefarm.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/services_network_test.go',
     'internal/aws/catalog/engine.go',
     'test/e2e/catalog_fixtures/devicefarm.json',
@@ -15794,6 +15805,7 @@ REQUIRED_MUTANTS['MediaConnectFlows'] = {
     'AddOutputToPeerFlow',
 }
 REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/mediaconnect_flows.go',
     'internal/aws/catalog/mediaconnect_flows_test.go',
     'internal/aws/catalog/services_media2.go',
@@ -15842,6 +15854,8 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
     'CreateChannelInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
+    'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',
     'internal/aws/catalog/mediapackage_hls.go',
@@ -15928,6 +15942,7 @@ REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
     'ReportLiveStream',
 }
 REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/ivs_channels.go',
     'internal/aws/catalog/ivs_channels_test.go',
     'internal/aws/catalog/ivs_channels_faults_test.go',
@@ -15983,6 +15998,7 @@ REQUIRED_MUTANTS['MediaLiveSchedule'] = {
     'UndocumentedChannelState',
 }
 REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/medialive_inputs.go',
     'internal/aws/catalog/medialive_schedule.go',
     'internal/aws/catalog/medialive_audio.go',
@@ -22283,6 +22299,9 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/simulator/tests/gcp_catalog.rs',
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/lattice.rs')
 
 # Native VPC inventory, DNS settings and ownership.
 for _vpc_model in (

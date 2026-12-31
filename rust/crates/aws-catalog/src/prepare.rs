@@ -134,7 +134,10 @@ pub fn update(
     }
     touch_set(q, &mut row, parent)?;
     if !spec["Merged"].is_null() {
-        return Err(unavailable(q));
+        if !crate::mediapackagev2::handles(call.service, call.name, spec) {
+            return Err(unavailable(q));
+        }
+        crate::mediapackagev2::validate(&row.document)?;
     }
     rotate(q, res, &mut row)?;
     references::check_refs_in(

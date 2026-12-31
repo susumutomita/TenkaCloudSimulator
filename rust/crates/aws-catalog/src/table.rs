@@ -27,7 +27,20 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod appmesh;
 mod change;
+#[path = "checks/iotsitewise.rs"]
+mod iotsitewise;
+pub(crate) mod ivschat;
+#[path = "checks/lattice.rs"]
+mod lattice;
+#[path = "checks/mediaconnect.rs"]
+mod mediaconnect;
+#[path = "checks/medialive.rs"]
+mod medialive;
+#[path = "checks/mediatailor.rs"]
+mod mediatailor;
+mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -57,6 +70,7 @@ impl Service {
     }
 }
 
+pub(crate) type ResolveCheck = fn(&str, &Value) -> Option<Validator>;
 type Validator = fn(&Fields) -> std::result::Result<(), Failure>;
 
 // Admission and dispatch must resolve the same modeled callback. A validator
@@ -69,6 +83,41 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
+        ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
+            Some(ivschat::validate)
+        }
+        ("networkmanager", _, _, "")
+            if networkmanager::device_check(service, text(spec, "Name"), spec) =>
+        {
+            Some(networkmanager::validate)
+        }
+        ("vpc-lattice", "create", "vpc-lattice.CreateServiceNetwork.check", "")
+            if spec["Name"] == "CreateServiceNetwork" && spec["Resource"] == "serviceNetwork" =>
+        {
+            Some(lattice::service_network)
+        }
+        ("mediaconnect", "create", "mediaconnect.CreateGateway.check", "")
+            if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
+        {
+            Some(mediaconnect::gateway)
+        }
+        ("medialive", "create", "medialive.CreateNetwork.check", "")
+            if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
+        {
+            Some(medialive::network)
+        }
+        ("iotsitewise", "create", "iotsitewise.CreateGateway.check", "")
+            if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
+        {
+            Some(iotsitewise::gateway_platform)
+        }
+        ("mediatailor", "create", "mediatailor.CreateSourceLocation.check", "") => {
+            Some(mediatailor::create)
+        }
+        ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
+            Some(mediatailor::source_location)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -98,6 +147,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     }
     if kind == OperationKind::Hooks
+        && !crate::mediapackagev2::handles(service, name, spec)
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
@@ -243,9 +293,16 @@ impl Executor for Tables<'_> {
             return Some(Err(e.into()));
         }
         if !text(call.spec, "Check").is_empty()
-            && let Err(e) = validator(call.service, call.spec)?(&fields)
+            && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
         {
-            return Some(Err(e));
+            let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
+                crate::mediapackagev2::validate
+            } else {
+                validator(call.service, call.spec)?
+            };
+            if let Err(e) = validate(&fields) {
+                return Some(Err(e));
+            }
         }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
@@ -266,7 +323,15 @@ impl Executor for Tables<'_> {
         };
         let result = run(&mut q, &input);
         *decision = auth.decision;
-        Some(result.map_err(failure))
+        Some(result.map_err(|err| {
+            let mut error = failure(err);
+            if call.service.definition().model == "vpc-lattice"
+                && call.name == "CreateServiceNetwork"
+            {
+                lattice::create_details(&fields, &mut error);
+            }
+            error
+        }))
     }
     fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
         (self.audit)(call, reply);

@@ -4,6 +4,16 @@ Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+AWS を有効にしたネイティブ Rust 版は、MediaTailor のソースロケーションを保存します。`CreateSourceLocation` と `UpdateSourceLocation` はセグメント配信設定名の重複を拒否します。ソースと既定の配信先の URL は `http://` または `https://` で始めます。個別のセグメント配信先には `/` で始まるパスも使えます。作成時は `aws:` で始まるタグキーを拒否します。設定は `DescribeSourceLocation` と `ListSourceLocations` で確認できます。指定 URL への接続や再生セッションの提供は行いません。
+
+AWS を有効にした Rust CLI は、Network Manager の既存のグローバルネットワークで `CreateDevice`、`UpdateDevice`、`GetDevices` によるデバイス情報の作成・更新・一覧取得に対応する。`SiteId` を指定したサイトへの配置は拒否し、実機への接続は行わない。
+
+AWS を有効にしたネイティブ Rust 版は、IVS Chat のルーム、ログ設定、タグを管理します。`CreateRoom` と `CreateLoggingConfiguration` でタグを付けるには `ivschat:TagResource` の許可も必要です。作成時または `UpdateLoggingConfiguration` で出力先を指定する場合は、S3、CloudWatch Logs、Firehose から1つだけ選びます。タグキーの先頭に `aws:` は使えず、キーと値に制御文字は使えません。チャット接続、トークン発行、ログ転送には対応しません。
+
+AWS を有効にしたネイティブ Rust 版では、AWS App Mesh の設定をローカルに保存します。メッシュは `CreateMesh`、`DescribeMesh`、`ListMeshes`、`DeleteMesh`、配下の仮想サービスは `CreateVirtualService`、`DescribeVirtualService`、`ListVirtualServices`、`UpdateVirtualService`、`DeleteVirtualService` で管理できます。仮想サービスの作成・更新で `spec.provider` に null 以外を指定すると `BadRequestException` を返します。DNS 名前解決、Envoy への設定配信、トラフィック転送は行いません。
+
+AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネルグループ、チャネル、タグを管理します。`CreateChannel` の既定入力は HLS です。作成時と `UpdateChannel` による更新時に設定を検査し、変更後に `MQCSInputSwitching` または `PublishMQCS` が有効になる場合は CMAF 入力を要求します。設定だけを保存し、取り込み URL やオリジンエンドポイントの発行、映像の配信は行いません。
+
 Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
@@ -230,6 +240,8 @@ Amazon MQ は、ブローカーの設定とライフサイクルだけをチー�
 
 AWS IoT SiteWise は、アセットモデル、アセット、アセットの関連付け、アセットプロパティ値をチームごとの SQLite に保存する。モデルとアセットの状態は保存せず、読み取り時のエンジン時計から CREATING を経て ACTIVE と評価する。BatchPutAssetPropertyValue はエントリごとに認可し、[-7 日, +10 分] の時刻範囲、データ型、品質、同一時刻の上書き、文書化された 1 秒あたりの上限を検査して保存し、GetAssetPropertyValue と GetAssetPropertyValueHistory は保存した値から答える。変換やメトリクスの数式、複合モデル、外部 ID、プロパティエイリアス、集計、他の AWS サービスへの転送は提供せず拒否する。[仕様](../aws-iot-sitewise.md)
 
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で IoT SiteWise のゲートウェイ設定を保存・取得・一覧表示できます。`gatewayPlatform` には `greengrass`、`greengrassV2`、`siemensIE` のうち 1 種類だけを指定します。実機への接続、ゲートウェイ機能の設定同期、ゲートウェイ経由のデータ取り込みは行いません。
+
 Amazon MemoryDB は、クラスター、ACL、ユーザー、サブネットグループ、パラメータグループをチームごとの SQLite に保存する。クラスターと ACL の状態は保存せず、読み取り時のエンジン時計から creating、updating、modifying を経て available または active と評価する。アカウントの default ユーザーと変更できない open-access ACL はコードから提供し、保存しない。ノード数の上限、エンジンのアップグレード経路、TLS を無効にしたクラスターは open-access ACL を使う規則は公式文書に従う。クラスターは[ローカルポート](../local-ports.md)で Redis クライアントに応答し、1 つのノードが全スロットを持つクラスターモードで動く。open-access ACL のクラスターはシミュレーターの資格情報、それ以外は IAM 認証トークンでサインインし、どちらも `memorydb:Connect` を求める。ユーザーのアクセス文字列はコマンドごとに評価し、評価できない規則を持つユーザーのサインインは断る。Redis OSS や Valkey のエンジンは動かさず、スナップショット、マルチリージョンクラスター、KMS、SNS 通知は拒否する。[仕様](../aws-memorydb.md)
 
 Amazon Lightsail は、インスタンス、ブロックストレージのディスク、静的 IP と、それらのアタッチをチームごとの SQLite に記録する。仮想マシンは起動しない。作成または開始したインスタンスは `pending` のまま `running` にならず、操作レコードは `Started` のまま理由を示す。停止すると `stopped` になる。テーブルの制約は、ほかの状態と二重のアタッチを受け付けない。起動以外の変更は即座に完了し、`Succeeded` の操作レコードを返す。ブループリントとバンドルは AWS CLI リファレンスの例にある各 3 件に固定する。再起動、ポート、キーペア、スナップショットなど他の操作は HTTP 501 を返す。Issue #104 のうち、ワークロードの実行は満たさない。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
@@ -255,6 +267,8 @@ AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチ
 AWS Global Accelerator は、AWS と同じく全操作を us-west-2 で署名された要求だけに提供し（他リージョンの要求は拒否する）、無効のままの標準アクセラレーターにリスナーとエンドポイントグループを持たせ、チームごとの SQLite の専用テーブルに保存する。リスナーのポートはアクセラレーター内で重複できず、エンドポイントグループはリスナーとリージョンごとに 1 つ、エンドポイントはグループごとに 10 まで、リスナーはアクセラレーターごとに 10 までとし、依存するリソースが残るリスナーやアクセラレーターは削除できない。エンドポイント ID は形式だけを検証し、名指しされたリソースの存在は確認しない。エンドポイントの HealthState は、ローカルの Application Load Balancer が実際に行ったターゲットのヘルスチェックの結果だけを HEALTHY か UNHEALTHY で返し、それ以外は INITIAL のままにする。ローカルの選択要求（`/_globalaccelerator/route`、AWS の API ではない）は、トラフィックダイヤル、重み、クライアントアフィニティ、フェイルオーバー、ポートオーバーライドの公開された規則から、あるクライアントの接続が選ぶエンドポイントを毎回同じ結果で答える。ハッシュはシミュレーター独自の規則で、クライアントに近いリージョンの順は要求が指定し、アドレスの割り当てと通信の転送は行わない。各操作は状態を読む前に `globalaccelerator:` アクションを評価し、拒否された要求は状態を変えない。[仕様と制限](../aws-global-accelerator.md)
 
 Amazon VPC Lattice は、サービスネットワーク、サービス、リスナー、サービスおよび VPC の関連付け、認証ポリシーをリージョンごとの SQLite に保存する。関連付けは対象が存在するときだけ作成でき、関連付けが残る間はサービスネットワークとサービスを削除できない。ローカルの 1 リクエストは `/_vpc-lattice/{リージョン}/{VPC ID}/{サービスのドメイン名}/{ポート}/{パス}` で受け、VPC の関連付けとサービスの関連付けで解決し、認証タイプが AWS_IAM のときは呼び出し元のアイデンティティポリシー、サービスネットワーク、サービスの順に `vpc-lattice-svcs:Invoke` を評価し、HTTP リスナーの既定アクションに従い、固定レスポンス（404 または 500）を返すか、LAMBDA ターゲットグループに登録したネイティブの Lambda 関数を、関数自身のリソースポリシーが許可するときだけ実行してその応答を返す。評価できない Condition や NotPrincipal などを含むポリシーは保存時に拒否する。Lambda 以外のターゲットへの転送は拒否し、リスナールール、TLS 終端、実ネットワーク、DNS ゾーンは作らず、それらの操作は 501 で拒否する。詳細は [docs/aws-vpc-lattice.md](../aws-vpc-lattice.md) を参照。
+
+AWS を有効にしたネイティブ Rust 版では、`CreateServiceNetwork`、`GetServiceNetwork`、`ListServiceNetworks` で VPC Lattice のサービスネットワーク設定を保存・取得・一覧表示できます。名前はリージョン内で一意とし、上限はリージョンごとに 50 件です。設定を作成してもサービスや VPC の関連付け、リスナーの作成、通信の転送は行いません。
 
 AWS RTB Fabric は、リクエスターゲートウェイ、レスポンダーゲートウェイと、その間のリンクをリージョンごとの SQLite に保存する。リンクは同じリンク ID の行を両方のゲートウェイの下に 1 つずつ持ち（ARN、タグ、属性、ログ設定は片側ずつ）、作成、承認、拒否、削除は両方の行を 1 つのトランザクションで変える。ローカルの入札リクエストは `POST /_rtbfabric/{リージョン}/{リクエスターゲートウェイ ID}/link/{リンク ID}/{パス}` で受け、ACTIVE のリンクだけを通し、レスポンダーゲートウェイのドメイン名がローカルの Application Load Balancer の DNS 名であるときに、そのリスナーの固定レスポンスまたは登録済みの Lambda 関数の応答を返す。公式 API のレスポンダーは Lambda 関数を直接指定できないため、この経路だけを提供する。応答の制限時間は公式の 1.5 秒で、超えると 408、届けられないときは 503 を返す。呼び出しごとの Python インタープリターの起動はシミュレーター側の負荷なので制限時間に含めず、関数がイベントを受け取ってから数える。サービス認可リファレンスに入札リクエストのアクションはないので IAM は評価しない。モジュール、外部リンク、HTTPS とマネージドエンドポイントへの転送は行わない。詳細は [docs/aws-rtb-fabric.md](../aws-rtb-fabric.md) を参照。
 
@@ -356,6 +370,8 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 [Amazon Aurora](../aws-aurora.md) は RDS API の DB クラスター、DB インスタンス、DB クラスタースナップショットとして扱い、Engine が aurora-mysql または aurora-postgresql の新しいレコードだけに作成時刻を保存して、状態をリクエスト到着時にエンジンの時計で評価する（作成中 3 秒の後に available）。インスタンスは同じエンジンの既存クラスターに属し、インスタンスが残るクラスターは削除できない。スナップショットは利用可能なクラスターの設定と、その時点の SQL のテーブルと行を保持する。行の複製はスナップショットの保存と同じトランザクションで行い、スナップショットの削除で消える。データの大きさは 1 クラスター 8 MiB、全スナップショット合計 64 MiB までとし、保存時のサイズと SHA-256 を復元と複製の前に照合する。`RestoreDBClusterFromSnapshot` はそのデータを持つ新しいクラスターを作り、`CopyDBClusterSnapshot` は同じリージョン内で複製する。最終スナップショットはクラスターの削除と同じトランザクションで保存し、保存できなければクラスターもデータも残す。データを持たないスナップショット（以前のリリース、Neptune）の復元と複製は拒否する。RDS Data API の ExecuteStatement は MySQL や PostgreSQL を起動せず、シミュレーターが自ら解析する小さな SQL サブセット（CREATE TABLE、DROP TABLE、INSERT、SELECT、UPDATE、DELETE）をクラスターごとの専用テーブルに対して 1 文ずつ同一トランザクションで実行し、失敗した文は何も変えない。rds-data:ExecuteStatement と secretsmanager:GetSecretValue を状態を読む前に評価し、シークレットはネイティブ Secrets Manager の同一トランザクションで読み、ユーザー名がマスターユーザーと一致することだけを確認する。以前のリリースが保存した Aurora レコードはライフサイクルを持たないまま creating を保ち、昇格させない。
 
 [AWS Elemental MediaLive](../aws-medialive.md) はエンコーダーを持たないため、変換が要らないチャネルだけを実行する。Dolby Digital（AC-3）と Dolby Digital Plus（E-AC-3）の音声を、公式の PassThroughSettings のとおりフレームを変えずに、自分の S3 の MPEG-TS か HLS、または自分の MediaPackage の配信エンドポイントから、自分の S3 の音声だけの HLS へ渡す。映像、AAC、字幕、ほかの出力グループなど変換が要る設定は、StartChannel が設定のパス付きで断る。外への通信はない。チャネルの State だけを正とし、1 本の背景処理が 1 秒ごとに進め、入力の切り替えを実時間で行い、読み書きと削除のたびにチャネルのロールの信頼と権限を評価する。再起動の後は RECOVERING から、その時のスケジュールの入力で始め直す。開始の直後にプロセスが 3 回落ちたチャネルは IDLE に戻す。ファイルの大きさ、フレーム数、プレイリスト、書き込みの回数に上限を置く。プル型入力（URL_PULL、MP4_FILE、TS_FILE、RTMP_PULL）をソース数から入力クラスを決めて保存し、チャネルへのアタッチを書き込みトランザクション内で検証する（入力は同一リージョンで 1 チャネルのみ、STANDARD チャネルは STANDARD 入力のみ、1 チャネル最大 20 入力）。入力の State と AttachedChannels はチャネルの変更と同じトランザクションで書き換える。チャネルのスケジュールは専用テーブルに保存し、BatchUpdateSchedule の削除と作成を 1 トランザクションで適用する。アクション名の一意性、フォローチェーンの参照、入力切り替え先のアタッチメント、最大 1500 アクションを検証する。入力の切り替え以外のアクションは保存だけで、それを含むチャネルは開始できない。CreateChannel と UpdateChannel は RoleArn への iam:PassRole を（RoleArn の無い UpdateChannel は保存済みのロールを消す）、タグ付きの作成は medialive:CreateTags を、スケジュール操作はチャネル ARN への自身のアクションを状態を読む前に評価し、拒否は ForbiddenException を返す。映像と AAC は動かない。エンコーダー、プッシュ型入力、ほかの出力グループは持たず、RestartChannelPipelines と UpdateChannelClass は HTTP 501 を返す。
+
+AWS を有効にしたネイティブ Rust 版では、`CreateNetwork`、`DescribeNetwork`、`ListNetworks` で MediaLive のネットワーク設定を保存・取得・一覧表示できます。IP プールと経路の範囲は IPv4 CIDR 形式で指定します。設定はクラスターと関連付けず `IDLE` で保存します。実際のネットワークインターフェース設定、経路の追加、メディア配信は行いません。
 
 [Amazon Connect Health](../aws-connect-health.md) のネイティブ API はドメイン、購読、ドメインのタグを保存する。臨床の 11 操作（コーディング、患者の要約、聞き取り、データセット、フィードバック）は選んだ操作の表に入れないため、エンジンが本文を解釈せずに HTTP 501 で断り、診療の文は SQLite にもログにも残らない。ドメインの上限 10 はアカウント単位なので、作成と同じトランザクションで全リージョンの行を数える。購読の操作は、公式の認可表に合わせてドメインと購読の両方の ARN で判定する。
 
@@ -1080,6 +1096,8 @@ Amazon FSx のファイルシステム、ボリューム、バックアップは
 ### MediaConnect のフローとソースと出力
 
 AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られる。メディアを運ぶ実装はないため、保存する状態は STANDBY と ERROR だけで、ACTIVE にはしない。StartFlow は、公式の例のとおり開始時点の状態 STARTING を応答し、フローを ERROR にする。DescribeFlow は ERROR のフローの Messages.Errors に理由を返す。StopFlow は STOPPING を応答して STANDBY に戻す。DeleteFlow は、公式の説明のとおり STANDBY のフローだけを削除する。受信アドレス、送信アドレス、リスナーアドレス、接続相手のアドレスは割り当てず、ソースの健全性を示すメトリクスやイベントも出さない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
+
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で MediaConnect ゲートウェイの設定を保存・取得・一覧表示できます。送信先とネットワークの範囲は IPv4 CIDR 形式で指定します。保存済みの `ACTIVE` は設定上の状態です。実機の登録、ブリッジの接続、メディアの送受信は行いません。
 
 ### MediaConvert の音声ジョブ
 
