@@ -154,6 +154,7 @@ pub(super) fn pull(
     q: &Checked<'_>,
     s: &Subscription,
     now: i64,
+    wait: Option<&mut Option<std::time::Duration>>,
 ) -> Result<Value> {
     let doc = object(
         q,
@@ -201,11 +202,18 @@ pub(super) fn pull(
     drop(rows);
     // Never hold a database transaction while waiting for publishers.
     if out.is_empty() {
-        return if doc["returnImmediately"] == true {
-            Ok(json!({}))
-        } else {
-            Err(UNSERVED)
-        };
+        if doc["returnImmediately"] != true {
+            let wake = wait.ok_or(UNSERVED)?;
+            let due: Option<i64> = tx.query_row(
+                "SELECT min(due) FROM gcp_pubsub_deliveries
+                WHERE subscription=? AND state='leased'",
+                [s.seq],
+                |row| row.get(0),
+            )?;
+            let delay = due.map_or(10000, |t| t.saturating_sub(now).clamp(10, 10000));
+            *wake = Some(std::time::Duration::from_millis(delay as u64));
+        }
+        return Ok(json!({}));
     }
     let mut received = Vec::new();
     for (seq, message) in out {

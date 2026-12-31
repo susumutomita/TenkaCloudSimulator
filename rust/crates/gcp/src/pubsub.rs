@@ -2,7 +2,7 @@
 //! principal and the request relative to the GCP provider mount.
 use crate::rest::{Api, Checked, Request as RestRequest};
 use base64::{
-    Engine,
+    Engine as Base64Engine,
     engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
 };
 use http::{Request, Response};
@@ -17,6 +17,8 @@ use tenka_sim_rules::gcp::{
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 mod messages;
 mod snapshots;
+mod waiting;
+pub use waiting::Engine;
 
 #[derive(Debug, Clone, Copy)]
 struct Error(u16, &'static str);
@@ -114,6 +116,15 @@ pub fn handle(
     actor: &str,
     req: &Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
+    attempt(db, host, actor, req, None)
+}
+fn attempt(
+    db: &mut Connection,
+    host: &dyn Host,
+    actor: &str,
+    req: &Request<Vec<u8>>,
+    wait: Option<&mut Option<std::time::Duration>>,
+) -> Response<Vec<u8>> {
     let mut response = Response::builder().header("content-type", "application/json");
     let api = api();
     let mut types = req.headers().get_all("content-type").iter();
@@ -152,7 +163,7 @@ pub fn handle(
             return Err(INTERNAL);
         }
         settle(&tx, now)?;
-        let answer = serve(&tx, host, &q, now)?;
+        let answer = serve(&tx, host, &q, now, wait)?;
         tx.commit()?;
         Ok(answer)
     });
@@ -366,7 +377,13 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
     }
     Ok(reply)
 }
-fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Result<Value> {
+fn serve(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    q: &Checked<'_>,
+    now: i64,
+    wait: Option<&mut Option<std::time::Duration>>,
+) -> Result<Value> {
     use Shape::*;
     let collection = match q.key() {
         "GET topics"
@@ -466,7 +483,9 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Re
             describe(tx, collection, id)
         }
         "POST topics/*:publish" => messages::publish(tx, q, topic(tx, id)?, now),
-        "POST subscriptions/*:pull" => messages::pull(tx, host, q, &active(tx, id, now)?, now),
+        "POST subscriptions/*:pull" => {
+            messages::pull(tx, host, q, &active(tx, id, now)?, now, wait)
+        }
         "POST subscriptions/*:seek" => snapshots::seek(tx, q, &active(tx, id, now)?, now),
         "POST subscriptions/*:acknowledge" | "POST subscriptions/*:modifyAckDeadline" => {
             messages::answer(tx, q, &active(tx, id, now)?, now)
@@ -490,7 +509,7 @@ mod tests {
             self.now.get()
         }
         fn elapsed(&self) -> Duration {
-            Duration::ZERO
+            Duration::from_millis(self.now.get() as u64)
         }
         fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
             self.counter.set(self.counter.get() + 1);
@@ -498,7 +517,7 @@ mod tests {
             Ok(())
         }
         fn sleep(&self, _: Duration) -> Task {
-            unreachable!()
+            Box::pin(std::future::pending())
         }
         fn spawn(&self, _: Task) {
             unreachable!()
@@ -508,13 +527,7 @@ mod tests {
 
     #[test]
     fn fanout_and_lease_changes_are_atomic_and_subscription_local() {
-        let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
-        db.execute_batch(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../generated/schema/default.sql"
-        )))
-        .unwrap();
+        let mut db = database();
         let host = Fixture {
             now: Cell::new(1800000000120),
             counter: Cell::new(0),
@@ -593,5 +606,163 @@ mod tests {
                 .unwrap(),
             0
         );
+    }
+    fn database() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        db.execute_batch(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/schema/default.sql"
+        )))
+        .unwrap();
+        db
+    }
+    #[test]
+    fn waiting_pulls_release_the_database_and_wake_after_commit() {
+        use std::{
+            sync::{
+                Arc, Mutex,
+                atomic::{AtomicBool, Ordering},
+            },
+            task::{Context, Poll, Wake, Waker},
+        };
+        struct Signal(AtomicBool);
+        impl Wake for Signal {
+            fn wake(self: Arc<Self>) {
+                self.0.store(true, Ordering::SeqCst)
+            }
+        }
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let db = Arc::new(Mutex::new(database()));
+        let engine = Engine::new(db.clone());
+        let req = |method: &str, path: &str, body: Value| {
+            Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap()
+        };
+        let immediate = |r: &Request<Vec<u8>>| {
+            let mut request = Box::pin(engine.handle(&host, OWNER, r));
+            let Poll::Ready(response) = request
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+            else {
+                panic!("unexpected wait")
+            };
+            assert_eq!(response.status(), 200);
+            serde_json::from_slice::<Value>(response.body()).unwrap()
+        };
+        immediate(&req("PUT", "topics/jobs", json!({})));
+        immediate(&req(
+            "PUT",
+            "subscriptions/reader",
+            json!({"topic":resource("topics","jobs")}),
+        ));
+        let request = req(
+            "POST",
+            "subscriptions/reader:pull",
+            json!({"maxMessages":1}),
+        );
+        let signal = Arc::new(Signal(AtomicBool::new(false)));
+        let waker = Waker::from(signal.clone());
+        let mut cx = Context::from_waker(&waker);
+        let mut pending = (0..32)
+            .map(|_| Box::pin(engine.handle(&host, OWNER, &request)))
+            .collect::<Vec<_>>();
+        for call in &mut pending {
+            assert!(call.as_mut().poll(&mut cx).is_pending())
+        }
+        assert!(db.try_lock().unwrap().is_autocommit());
+        assert_eq!(immediate(&request), json!({}));
+        pending.clear();
+        let mut waiting = Box::pin(engine.handle(&host, OWNER, &request));
+        assert!(waiting.as_mut().poll(&mut cx).is_pending());
+        immediate(&req(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"AQ=="}]}),
+        ));
+        assert!(signal.0.load(Ordering::SeqCst));
+        let Poll::Ready(reply) = waiting.as_mut().poll(&mut cx) else {
+            panic!("lost notification")
+        };
+        let doc: Value = serde_json::from_slice(reply.body()).unwrap();
+        assert_eq!(doc["receivedMessages"][0]["message"]["messageId"], "1");
+        let mut stop = Box::pin(engine.handle(&host, OWNER, &request));
+        assert!(stop.as_mut().poll(&mut cx).is_pending());
+        engine.stop();
+        assert_eq!(
+            stop.as_mut().poll(&mut cx).map(|r| r.into_body()),
+            Poll::Ready(b"{}".to_vec())
+        );
+    }
+    #[test]
+    fn snapshot_keeps_backlog_and_new_messages_across_subscription_deletion() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, doc: Value| {
+            let req = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(if doc.is_null() {
+                    vec![]
+                } else {
+                    doc.to_string().into_bytes()
+                })
+                .unwrap();
+            let r = handle(&mut db, &host, OWNER, &req);
+            assert_eq!(r.status(), 200, "{path}");
+            serde_json::from_slice::<Value>(r.body()).unwrap()
+        };
+        let spec = json!({"topic":resource("topics","jobs"),"retainAckedMessages":true});
+        call("PUT", "topics/jobs", json!({}));
+        call("PUT", "subscriptions/old", spec.clone());
+        call(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"YQ=="},{"data":"Yg=="}]}),
+        );
+        let get = json!({"maxMessages":10,"returnImmediately":true});
+        let received = call("POST", "subscriptions/old:pull", get.clone());
+        call(
+            "POST",
+            "subscriptions/old:acknowledge",
+            json!({"ackIds":[received["receivedMessages"][0]["ackId"]]}),
+        );
+        let snap = call(
+            "PUT",
+            "snapshots/checkpoint",
+            json!({"subscription":resource("subscriptions","old")}),
+        );
+        call("DELETE", "subscriptions/old", Value::Null);
+        call(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"Yw=="}]}),
+        );
+        call("PUT", "subscriptions/new", spec);
+        call(
+            "POST",
+            "subscriptions/new:seek",
+            json!({"snapshot":snap["name"]}),
+        );
+        call("DELETE", "snapshots/checkpoint", Value::Null);
+        let restored = call("POST", "subscriptions/new:pull", get);
+        let ids = restored["receivedMessages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["message"]["messageId"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["2", "3"]);
     }
 }
