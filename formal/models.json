@@ -2185,6 +2185,11 @@
       ],
       "limits": "Finite selected store/auth safety model, no Go/SQL refinement, URI/percent/UTF8 fidelity, actual byte/JSON/hash arithmetic, real AzureRBAC/Entra, host authentication, signed paging, filesystem/crash/concurrency/liveness or SDK proof. Parsed targets and owner bindings are assumed exact, storage failures abstract atomic errors. Container metadata contributes no modeled weight; native bounded-budget tests separately cover actual variable footprint and legacy over-cap read/delete. Three accepted writes bound tag history; no proof past that frontier. No UI/ARM/catalog/registration claim. Composition source binding is limited to the configured Azure owner/account/environment passed to NewOwnedHandler and its subject-versus-persisted-owner admission that corresponds to Allowed/NoDeniedRead/NoUnauthorizedMutation. It does not prove the Azure constructor schema/orphan/owner initialization transaction, all action-name mapping, credential extraction, Get/Delete conditions or Range. Typed listing XML source binding is only the stuttering/read-only projection of an already authorized, bounded page: the serializer has no database/state-writing handle and must preserve source and peer state, including on serialization/size failure. This is a limited PeerStatePreserved/FailureAtomic frame correspondence, not a modeled List action or List disclosure proof. NoDeniedRead applies to existing authorization preconditions, not XML fields. ReadExact does not prove XML encoding/parsing, escaping, element ordering, metadata names, response headers, pagination or SDK wire compatibility. Those remain separate native golden/boundary/integration checks.",
       "source_scope": [
+        "rust/crates/azure/src/blob/mod.rs",
+        "rust/crates/azure/src/blob/service.rs",
+        "rust/crates/rules/src/azure/blob/mod.rs",
+        "rust/crates/rules/src/azure/blob/tests.rs",
+        "rust/crates/azure/tests/blob_read.rs",
         "internal/azure/blob/types.go",
         "internal/azure/blob/store.go",
         "internal/azure/blob/list.go",
@@ -2455,6 +2460,11 @@
       ],
       "limits": "Stateless normalized HTTP range decision abstraction, not Go/SQLite refinement or unbounded arithmetic proof. Object payload/length/content-range/ETag/MD5-kind are abstract, not XML error body length, full HTTP headers, actual hash bytes, cryptography, token authentication, AzureRBAC, ASCII parsing/overflow/suffix/multi/repeated-header grammar, x-ms-range precedence, pinned version validation, concurrency/crash proof or SDK compatibility. Invalid is one normalized rejection input; no detailed parser proof. Totalized Selected pads only mutant-invalid slices to keep intended failures as invariant counterexamples, not runtime errors. Existing AzureBlobState handles separate bounded persisted state.",
       "source_scope": [
+        "rust/crates/azure/src/blob/mod.rs",
+        "rust/crates/azure/src/blob/service.rs",
+        "rust/crates/rules/src/azure/blob/mod.rs",
+        "rust/crates/rules/src/azure/blob/tests.rs",
+        "rust/crates/azure/tests/blob_read.rs",
         "internal/azure/blob/range.go",
         "internal/azure/blob/range_test.go",
         "internal/azure/blob/http.go"

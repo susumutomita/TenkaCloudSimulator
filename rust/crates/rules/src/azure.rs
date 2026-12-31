@@ -1,4 +1,5 @@
 //! Standalone Azure fixtures may not adopt existing unbound state.
+pub mod blob;
 use alloc::string::String;
 pub const ENV: &str = "local";
 pub const ACCOUNT: &str = "tenkacloudlocal";

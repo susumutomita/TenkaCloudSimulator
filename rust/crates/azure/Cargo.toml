@@ -10,6 +10,20 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+tenka-sim-wire = { version = "0.1.0", path = "../wire", optional = true }
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["azure"] }
+base64 = { version = "0.23", optional = true }
+constant_time_eq = { version = "0.6", optional = true }
+form_urlencoded = { version = "1", optional = true }
+hmac = { version = "0.13", optional = true }
+http = { version = "1", optional = true }
+httpdate = { version = "1", optional = true }
+md-5 = { version = "0.10", optional = true }
+percent-encoding = { version = "2", optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.11", optional = true }
+
+[features]
+blob = ["dep:tenka-sim-wire", "dep:base64", "dep:constant_time_eq", "dep:form_urlencoded", "dep:hmac", "dep:http", "dep:httpdate", "dep:md-5", "dep:percent-encoding", "dep:serde_json", "dep:sha2"]

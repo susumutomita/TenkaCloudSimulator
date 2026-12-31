@@ -528,11 +528,11 @@ pub fn capabilities() -> Value {
     json!({
         "service":"Blob Storage","account":ACCOUNT,"endpoint":format!("/_simulator/providers/azure/{ACCOUNT}"),
         "apiVersion":VERSION,"availability":"partial",
-        "operations":["CreateContainer","ListContainers","GetContainerProperties","DeleteContainer",
-                      "PutBlob","GetBlob","GetBlobProperties","ListBlobs","DeleteBlob"],
+        "operations":["CreateContainer","ListContainers","GetContainerProperties",
+                      "PutBlob","GetBlob","GetBlobProperties","ListBlobs"],
         "authorization":"Local configured account owner only",
         "metadata":{"write":["CreateContainer","PutBlob"],"list":"include=metadata","replaceWithBody":true},
-        "unsupported":["Set Blob Metadata","Azure credentials and SharedKey","SAS","block staging and commit","other accounts"]
+        "unsupported":["DeleteContainer","DeleteBlob","Set Blob Metadata","Azure credentials and SharedKey","SAS","block staging and commit","other accounts"]
     })
 }
 

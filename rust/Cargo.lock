@@ -1623,9 +1623,20 @@ dependencies = [
 name = "tenka-sim-azure"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "constant_time_eq 0.6.2",
+ "form_urlencoded",
+ "hmac",
+ "http",
+ "httpdate",
+ "md-5",
+ "percent-encoding",
  "rusqlite",
+ "serde_json",
+ "sha2 0.11.3",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "tenka-sim-wire",
 ]
 
 [[package]]

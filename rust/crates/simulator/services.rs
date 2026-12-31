@@ -99,6 +99,7 @@ pub fn selected() -> Vec<Registration> {
     add!("aws", "aws", "sqs", aws);
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
+    add!("azure", "azure", "blob", cfg!(feature = "azure-blob"));
     add!("aws", "aws", "s3", aws, cfg!(feature = "aws-lambda"));
     for (i, entry) in entries.iter().enumerate() {
         assert!(
