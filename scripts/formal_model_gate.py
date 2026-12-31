@@ -16396,6 +16396,12 @@ REQUIRED_MUTANTS['QuickSightSharing'] = {
     'IgnoreSourceChange',
 }
 REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
+    'rust/crates/aws-catalog/src/quicksight.rs',
+    'rust/crates/aws-catalog/src/quicksight/dashboard.rs',
+    'rust/crates/aws-catalog/src/quicksight/definition.rs',
+    'rust/crates/aws-catalog/src/quicksight/metadata.rs',
+    'rust/crates/aws-catalog/src/quicksight/sharing.rs',
+    'rust/crates/aws-catalog/src/quicksight/tests.rs',
     'internal/aws/catalog/quicksight_data.go',
     'internal/aws/catalog/quicksight_assets.go',
     'internal/aws/catalog/quicksight_test.go',
