@@ -91,11 +91,12 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     let service = field("x-simulator-service");
     let auth = field("authorization");
     let signed = tenka_sim_rules::sdk::reserved(auth);
+    let simpledb = service == "sdb" && field("x-amz-target").is_empty();
     let limit = if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
-    } else if !signed && field("x-amz-target").starts_with("DynamoDB_20120810.") {
+    } else if !signed && (field("x-amz-target").starts_with("DynamoDB_20120810.") || simpledb) {
         (1 << 20) + 1
     } else if !signed
         && tenka_sim_rules::logs::matches(
@@ -196,23 +197,24 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
-            // A running blocking job cannot be aborted. Let a pending receive
-            // stop polling when the HTTP client disconnects.
-            struct CancelReceive(Arc<std::sync::atomic::AtomicBool>);
-            impl Drop for CancelReceive {
+            // A running blocking job cannot be aborted. Notify pending SQS receives
+            // and SimpleDB transactions before they poll or commit.
+            struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
+            impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
                     self.0.store(true, std::sync::atomic::Ordering::Release);
                 }
             }
-            let _receive = request
-                .headers()
-                .get("x-amz-target")
-                .is_some_and(|target| target == "AmazonSQS.ReceiveMessage")
-                .then(|| {
-                    let cancel = CancelReceive(Arc::default());
-                    request.extensions_mut().insert(cancel.0.clone());
-                    cancel
-                });
+            let _cancel = (simpledb
+                || request
+                    .headers()
+                    .get("x-amz-target")
+                    .is_some_and(|target| target == "AmazonSQS.ReceiveMessage"))
+            .then(|| {
+                let cancel = CancelOnDisconnect(Arc::default());
+                request.extensions_mut().insert(cancel.0.clone());
+                cancel
+            });
             let job = tokio::task::spawn_blocking(move || {
                 // Once running, a blocking task cannot be aborted. Retain its
                 // shutdown receiver until the handler releases the simulator.
@@ -592,6 +594,59 @@ mod tests {
     use hyper::{Request, Response, body::Bytes};
     use std::{sync::mpsc, time::Duration};
     use tokio::sync::{oneshot, watch};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn simpledb_disconnect_before_commit_does_not_create_domain() {
+        use super::{NativeHost, Simulator, schema};
+        use std::sync::Arc;
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = Arc::new(Simulator::new(host, &token, db).unwrap());
+        let query = |action: &str| {
+            Request::post("/")
+                .header("host", "localhost")
+                .header("x-simulator-token", &token)
+                .header("x-simulator-service", "sdb")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(format!("Version=2009-04-15&Action={action}").into_bytes())
+                .unwrap()
+        };
+        let create = || query("CreateDomain&DomainName=pending");
+        let list = || {
+            let res = sim.handle(query("ListDomains"));
+            assert_eq!(res.status(), 200);
+            String::from_utf8(res.into_body())
+                .unwrap()
+                .contains("<DomainName>pending</DomainName>")
+        };
+        let (started, wait_started) = oneshot::channel();
+        let (release, wait) = mpsc::channel();
+        let (done, completed) = oneshot::channel();
+        let (_shutdown, active) = watch::channel(false);
+        let worker = sim.clone();
+        let pending = tokio::spawn(dispatch(
+            false,
+            "127.0.0.1:4040".parse().unwrap(),
+            active,
+            create().map(|b| Full::new(Bytes::from(b))),
+            move |request| {
+                started.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                let reply = worker.handle(request);
+                done.send(()).unwrap();
+                reply
+            },
+        ));
+        wait_started.await.unwrap();
+        pending.abort();
+        assert!(pending.await.unwrap_err().is_cancelled());
+        release.send(()).unwrap();
+        completed.await.unwrap();
+        assert!(!list());
+        assert_eq!(sim.handle(create()).status(), 200);
+        assert!(list());
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn api_body_limit_follows_decoded_aws_leaf_and_service_precedence() {

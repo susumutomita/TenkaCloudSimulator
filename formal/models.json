@@ -20140,7 +20140,11 @@
         "rust/crates/aws/src/sns/input.rs",
         "rust/crates/aws/src/sns/policy.rs",
         "rust/crates/aws/src/sns/store/fanout.rs",
-        "rust/crates/rules/src/sns.rs"
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/rules/src/simpledb.rs"
       ],
       "mutants": [
         {
@@ -24138,7 +24142,19 @@
       "source_scope": [
         "internal/aws/simpledb/store.go",
         "internal/aws/simpledb/domain.go",
-        "internal/aws/simpledb/item.go"
+        "internal/aws/simpledb/item.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24179,7 +24195,19 @@
       "limits": "Current rows only; no snapshot, token syntax/crypto, cancellation, errors not represented, SQL, SDK or Go refinement.",
       "source_scope": [
         "internal/aws/simpledb/pagination.go",
-        "internal/aws/simpledb/store.go"
+        "internal/aws/simpledb/store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24223,7 +24251,19 @@
       "source_scope": [
         "internal/aws/simpledb/validation.go",
         "internal/aws/simpledb/http.go",
-        "internal/aws/simpledb_gateway.go"
+        "internal/aws/simpledb_gateway.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24263,7 +24303,19 @@
       "limits": "One already-selected immutable local snapshot, symbolic byte weights and typed admission; no SQL snapshot isolation, cancellation, wall clock, raw Query/XML, IAM policy evaluation, SDK or Go refinement.",
       "source_scope": [
         "internal/aws/simpledb/metadata.go",
-        "internal/aws/simpledb/http.go"
+        "internal/aws/simpledb/http.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -25415,7 +25467,19 @@
         "tools/console/src/console-navigation.mjs",
         "tools/console/src/main.jsx",
         "tools/console/src/simpledb-client.mjs",
-        "tools/console/src/simpledb.jsx"
+        "tools/console/src/simpledb.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -25554,7 +25618,19 @@
       "source_scope": [
         "internal/aws/simpledb/delete.go",
         "internal/aws/simpledb/http.go",
-        "internal/aws/simpledb/item.go"
+        "internal/aws/simpledb/item.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -26617,7 +26693,19 @@
         "internal/aws/simpledb/pagination.go",
         "internal/aws/simpledb/select.go",
         "internal/aws/simpledb/select_grammar.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -27076,7 +27164,19 @@
         "internal/server/web/app.js",
         "tools/console/src/main.jsx",
         "tools/console/src/simpledb-client.mjs",
-        "tools/console/src/simpledb.jsx"
+        "tools/console/src/simpledb.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -64446,7 +64546,11 @@
         "rust/crates/aws/src/sns/input.rs",
         "rust/crates/aws/src/sns/policy.rs",
         "rust/crates/aws/src/sns/store/fanout.rs",
-        "rust/crates/rules/src/sns.rs"
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/rules/src/simpledb.rs"
       ],
       "mutants": [
         {

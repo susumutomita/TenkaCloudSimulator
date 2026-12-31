@@ -24,6 +24,7 @@ pub mod parameters;
 pub mod query;
 pub mod roles;
 pub mod sdk;
+pub mod simpledb;
 pub mod sns;
 pub mod sqs;
 pub mod ssm;

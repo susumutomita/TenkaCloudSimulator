@@ -53,6 +53,8 @@ pub mod roles;
 #[cfg(feature = "aws")]
 pub mod sdk;
 #[cfg(feature = "aws")]
+pub mod simpledb;
+#[cfg(feature = "aws")]
 pub mod sns;
 #[cfg(feature = "aws")]
 pub mod sqs;
