@@ -1,8 +1,10 @@
 //! Text-only AWS translation at the local Ollama boundary. No I/O, credentials,
 //! retries or storage. The caller owns admission, transport bounds and entropy.
 mod failure;
+mod gateway;
 mod input;
 pub use failure::{Error, Reason, Stream};
+pub use gateway::handle;
 
 use http::{Response, StatusCode};
 use serde::Deserialize;

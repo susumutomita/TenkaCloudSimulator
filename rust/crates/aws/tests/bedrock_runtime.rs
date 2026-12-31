@@ -339,3 +339,95 @@ fn limits_survive_translation_without_becoming_model_options() {
         );
     }
 }
+
+#[test]
+fn text_routes_preserve_go_replies_without_a_listener() {
+    struct Fixed;
+    impl tenka_sim_core::Host for Fixed {
+        fn unix_millis(&self) -> i64 {
+            0
+        }
+        fn elapsed(&self) -> std::time::Duration {
+            std::time::Duration::ZERO
+        }
+        fn random(&self, bytes: &mut [u8]) -> Result<(), String> {
+            bytes.fill(0);
+            Ok(())
+        }
+        fn sleep(&self, _: std::time::Duration) -> tenka_sim_core::Task {
+            unreachable!()
+        }
+        fn spawn(&self, _: tenka_sim_core::Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {
+            unreachable!()
+        }
+    }
+    let models = ["anthropic.demo-v1:0=local:1b".into()];
+    let claude = ["claude-demo=local:2b".into()];
+    let config = settings(&models, &claude);
+    for line in include_str!("bedrock_runtime/turns.jsonl").lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let request = match case["operation"].as_str().unwrap() {
+            "InvokeModel" => http::Request::post("/model/anthropic.demo-v1:0/invoke")
+                .header("x-simulator-service", "bedrock-runtime"),
+            "Converse" => http::Request::post("/model/anthropic.demo-v1:0/converse")
+                .header("x-simulator-service", "bedrock"),
+            version => http::Request::post("/v1/messages")
+                .header("anthropic-version", version)
+                .header("anthropic-workspace-id", "wrkspc_01Demo"),
+        }
+        .header("content-type", "application/json")
+        .body(serde_json::to_vec(&case["body"]).unwrap())
+        .unwrap();
+        let response = bedrock_runtime::handle(&Fixed, &request, true, |op, body| {
+            let call = prepare_after_admission(&config, op, body)?;
+            assert_eq!(
+                serde_json::from_slice::<Value>(call.payload()).unwrap(),
+                case["chat"]
+            );
+            call.finish(
+                200,
+                "application/json",
+                &serde_json::to_vec(&case["reply"]).unwrap(),
+                "msg_sample",
+                12,
+            )
+        })
+        .unwrap()
+        .unwrap();
+        let value: Value = serde_json::from_slice(response.body()).unwrap();
+        if request.uri().path() == "/v1/messages" {
+            assert_eq!(
+                response.headers()["anthropic-workspace-id"],
+                "wrkspc_01Demo"
+            );
+            assert_eq!(
+                response.headers()["request-id"],
+                "req_01AAAAAAAAAAAAAAAAAAAAAA"
+            );
+        }
+        if let Some(problem) = case["invalid"].as_str() {
+            assert_eq!(response.status(), 400);
+            assert_eq!(value.get("error").unwrap_or(&value)["message"], problem);
+        } else {
+            assert_eq!(response.status(), 200);
+            assert_eq!(value, case["answer"]);
+            for (name, values) in case["headers"].as_object().unwrap() {
+                assert_eq!(
+                    response.headers()[name.as_str()],
+                    values[0].as_str().unwrap()
+                );
+            }
+        }
+    }
+    let unrelated = http::Request::post("/model/demo/invoke")
+        .body(vec![])
+        .unwrap();
+    assert!(
+        bedrock_runtime::handle(&Fixed, &unrelated, true, |_, _| unreachable!())
+            .unwrap()
+            .is_none()
+    );
+}
