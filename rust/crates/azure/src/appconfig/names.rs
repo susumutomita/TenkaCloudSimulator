@@ -200,11 +200,29 @@ fn list(
 }
 
 pub fn handle(db: &mut Connection, host: &dyn Host, request: &Request<Vec<u8>>) -> Reply {
-    let mut reply = list(db, host, request).unwrap_or_else(|status| {
+    let reply = list(db, host, request).unwrap_or_else(|status| {
         let mut result = Response::new(Vec::new());
         *result.status_mut() = status;
         result
     });
+    with_request_id(host, reply)
+}
+
+pub fn owner_refused(host: &dyn Host) -> Reply {
+    // The response must not depend on the requested store or its existence.
+    let mut reply = Response::new(
+        br#"{"type":"about:blank","title":"Forbidden","detail":"Only the configured local Azure owner may use this store.","status":403}
+"#.to_vec(),
+    );
+    *reply.status_mut() = StatusCode::FORBIDDEN;
+    reply.headers_mut().insert(
+        http::header::CONTENT_TYPE,
+        http::HeaderValue::from_static("application/problem+json; charset=utf-8"),
+    );
+    with_request_id(host, reply)
+}
+
+fn with_request_id(host: &dyn Host, mut reply: Reply) -> Reply {
     let mut id = [0u8; 16];
     if host.random(&mut id).is_ok()
         && let Ok(value) = URL_SAFE_NO_PAD.encode(id).parse()

@@ -13,7 +13,7 @@ service! {
     before: None,
     handle: |sim, actor, request, db| {
         if actor.console_scope.is_some() || actor.selected != tenka_sim_rules::azure::OWNER {
-            return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
+            return Ok(Some(tenka_sim_azure::appconfig::owner_refused(&sim.host)));
         }
         Ok(Some(tenka_sim_azure::appconfig::handle(db.get()?, &sim.host, request)))
     },

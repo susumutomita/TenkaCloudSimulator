@@ -2,7 +2,7 @@
 //! The caller checks the addressed body, supplies Host time and fresh ETags,
 //! and rolls back the transaction on any error, including a late quota failure.
 mod names;
-pub use names::handle;
+pub use names::{handle, owner_refused};
 use rusqlite::{Transaction, params};
 use tenka_sim_rules::azure::appconfig::{
     Action, Change, Conditions, Fields, Record, Refusal, address, decide,
