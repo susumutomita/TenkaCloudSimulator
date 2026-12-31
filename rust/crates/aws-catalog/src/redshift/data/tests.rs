@@ -56,3 +56,15 @@ fn tokens_expire_before_statements_and_cleanup_is_regional_and_atomic() {
     tx.rollback().unwrap();
     assert_eq!(counts(&db), (2, 2));
 }
+
+#[test]
+fn stored_failures_quote_nonprinting_characters_like_the_catalog() {
+    assert_eq!(
+        write::failure_reason("a\u{a0}b", "dev", "other", "dbadmin", None).as_deref(),
+        Some(r#"database "a\u00a0b" does not exist"#)
+    );
+    assert_eq!(
+        write::failure_reason("dev", "dev", "x\u{200b}y", "dbadmin", None).as_deref(),
+        Some(r#"user "x\u200by" does not exist"#)
+    );
+}

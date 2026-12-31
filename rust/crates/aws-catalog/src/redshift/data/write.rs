@@ -153,6 +153,24 @@ pub(super) fn expire(db: &rusqlite::Transaction, region: &str, now: i64) -> stor
     Ok(())
 }
 
+// The error text is durable and its encoded length counts toward the regional limit.
+pub(super) fn failure_reason(
+    database: &str,
+    expected_db: &str,
+    user: &str,
+    expected_user: &str,
+    syntax: Option<String>,
+) -> Option<String> {
+    use crate::handover::quote;
+    if database != expected_db {
+        Some(format!("database {} does not exist", quote(database)))
+    } else if user != expected_user {
+        Some(format!("user {} does not exist", quote(user)))
+    } else {
+        syntax
+    }
+}
+
 pub(super) fn execute(q: &mut Lookup, input: &Input, now: i64) -> Result<Value> {
     let t = Target::authorize(q)?;
     let query = field(q.input, "Sql");
@@ -191,13 +209,7 @@ pub(super) fn execute(q: &mut Lookup, input: &Input, now: i64) -> Result<Value> 
         }
     }
     let (db, user) = t.connect(&tx, region, q.env.now)?;
-    let error = if database != db {
-        Some(format!("database {database:?} does not exist"))
-    } else if user != t.user {
-        Some(format!("user {:?} does not exist", t.user))
-    } else {
-        syntax
-    };
+    let error = failure_reason(database, &db, &t.user, &user, syntax);
     let (status, rows, result) = if error.is_some() {
         ("FAILED", -1, None)
     } else {
