@@ -195,11 +195,12 @@ pub fn run(
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
     if !res["At"].is_null() {
-        if !crate::table::rtb::link_clock(service, res) {
+        if crate::table::rtb::link_clock(service, res) {
+            for row in &mut rows {
+                crate::table::rtb::at(row, q.env.now);
+            }
+        } else if !crate::table::mediaconvert::system(call, res, &mut rows) {
             return Err(unsupported(call));
-        }
-        for row in &mut rows {
-            crate::table::rtb::at(row, q.env.now);
         }
     }
     let schema_filter =

@@ -127,6 +127,11 @@ pub fn run(
     if let Some((kind, member)) = crate::frauddetector::dependency(&row.service, spec) {
         crate::frauddetector::unused(&tx, &row, kind, member)?;
     }
+    if call.name == "DeleteQueue"
+        && crate::table::mediaconvert::metadata(call.service, call.name, spec)
+    {
+        crate::table::mediaconvert::unused(&tx, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

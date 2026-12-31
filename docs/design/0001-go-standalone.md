@@ -63,6 +63,8 @@ Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロ�
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
+ネイティブ Rust 版の MediaConvert はオンデマンドキュー、ジョブテンプレート、プリセットをリージョン別に SQLite に保存し、作成・取得・一覧・更新・削除に対応する。既定のシステムキュー Default は読み取り専用。キューの件数はローカルの未処理レコードから集計する。テンプレートは既存キューの ARN を参照でき、テンプレートとプリセットの一覧は Category で絞り込める。GetJob は保存済みジョブのメタデータを ID で取得する。タグ、予約キュー、ポリシー操作、ジョブの投入・一覧・検索・キャンセル、メディア変換は未対応。
+
 AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
 
 Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応する。CreateStream、DescribeStream、ListStreams、UpdateStream、UpdateDataRetention、DeleteStream は SQLite 上のメタデータを扱う。同名再作成時の ARN 再利用を防ぐため、作成時刻のミリ秒値をストリームと同じトランザクションで保存する。更新時は現在のバージョンを照合し、保持期間は 0〜87,600 時間の設定値として扱う。CreateSignalingChannel、DescribeSignalingChannel、ListSignalingChannels、UpdateSignalingChannel、DeleteSignalingChannel は SINGLE_MASTER の設定を扱う。各種類はリージョンごとに最大50件で、TagResource、UntagResource、ListTagsForResource を共用する。GetDataEndpoint、メディアの送受信、断片の保存、シグナリング接続は未対応。

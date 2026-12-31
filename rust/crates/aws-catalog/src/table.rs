@@ -44,6 +44,8 @@ pub(crate) mod ivschat;
 mod lattice;
 #[path = "checks/mediaconnect.rs"]
 mod mediaconnect;
+#[path = "checks/mediaconvert.rs"]
+pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
 mod medialive;
 #[path = "checks/mediatailor.rs"]
@@ -248,6 +250,15 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         }
         ("events", _, _, "") => events::validator(spec),
         ("resiliencehub", _, _, "") => resiliencehub::validator(spec),
+        ("mediaconvert", "create" | "update", _, "")
+            if mediaconvert::metadata(service, text(spec, "Name"), spec)
+                && matches!(
+                    text(spec, "Name"),
+                    "CreatePreset" | "CreateJobTemplate" | "CreateQueue" | "UpdateQueue"
+                ) =>
+        {
+            Some(mediaconvert::check)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -324,9 +335,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let d = service.definition();
     let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
+    let media = mediaconvert::metadata(service, name, spec);
     if !d.questions.is_empty()
-        || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-        || d.attributes.contains_key("Preflight")
+        || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
+            || d.attributes.contains_key("Preflight"))
+            && !media)
         || d.attributes.contains_key("Ports")
     {
         return false;
@@ -353,6 +366,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && !crate::mediapackagev2::handles(service, name, spec)
         && !crate::forecast::delete_spec(&d.model, spec)
         && crate::frauddetector::dependency(&d.model, spec).is_none()
+        && !(media && matches!(name, "DeleteQueue" | "UpdateQueue"))
         && !crate::ivs_realtime::handles(service, name, spec)
         && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && !schema_hook
@@ -446,7 +460,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
             && !timestream::table_update(model, spec))
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
-        || crate::project::hooks::view(model, resource, "", false).is_some()
+        || (crate::project::hooks::view(model, resource, "", false).is_some()
+            && !(media && resource == "queue"))
     {
         return false;
     }
@@ -459,7 +474,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if (!ready(service, res) && !crate::forecast::group_resource(service, spec, res))
+        if !(ready(service, res)
+            || crate::forecast::group_resource(service, spec, res)
+            || (media && mediaconvert::queue_resource(service, res)))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;
@@ -573,6 +590,11 @@ impl Executor for Tables<'_> {
             fields.remove("elements");
             fields.remove("updateMode");
         }
+        if call.spec["Kind"] == "create"
+            && mediaconvert::metadata(call.service, call.name, call.spec)
+        {
+            fields.remove("Tags");
+        }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
             region: &call.region,
@@ -613,6 +635,10 @@ impl Executor for Tables<'_> {
 
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
+    let media = mediaconvert::metadata(call.service, call.name, call.spec);
+    if media {
+        mediaconvert::provide_default(q)?;
+    }
     q.auth.pass_roles()?;
     if crate::deadline::jobs::handles(&call.service.definition().model, call.name, call.spec) {
         return crate::deadline::jobs::run(q, input);
@@ -637,9 +663,11 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if crate::frauddetector::event::handles(&call.service.definition().model, call.spec) {
         return crate::frauddetector::event::put(q);
     }
+    let mut counts = mediaconvert::Counts(q.db);
+    let mut empty = ();
     let mut out = Projection {
         call,
-        hooks: &mut (),
+        hooks: if media { &mut counts } else { &mut empty },
     };
     let kind = text(call.spec, "Kind");
     if matches!(kind, "tag" | "untag" | "list-tags") {
