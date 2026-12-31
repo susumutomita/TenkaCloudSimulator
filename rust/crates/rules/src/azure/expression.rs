@@ -1,5 +1,7 @@
 //! Azure Resource Manager / Policy and Logic Apps syntax, before evaluation.
 //! The caller removes the surrounding brackets or workflow @ marker.
+#[path = "expression/evaluate.rs"]
+pub mod evaluate;
 use alloc::{
     format,
     string::{String, ToString},
