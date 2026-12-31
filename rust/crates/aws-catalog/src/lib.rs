@@ -24,20 +24,36 @@ pub const SECTORS: &[&str] = &[
     sector::SECURITY,
 ];
 
+pub mod admit;
+pub mod authorize;
+pub mod describe;
 mod detail;
 pub mod dispatch;
 mod effective;
 pub mod failure;
 pub mod form;
+pub mod generate;
+pub mod history;
+pub mod list;
+pub mod lookup;
+pub mod members;
 pub mod model;
+pub mod mutation;
+pub mod prepare;
+pub mod project;
 pub mod query;
 pub mod raw;
+pub mod references;
 pub mod region;
+pub mod remove;
 pub mod response;
 pub mod rest;
 pub mod route;
 mod spec;
 pub mod store;
+pub mod table;
+pub mod tagging;
+pub mod tags;
 pub mod validate;
 pub mod value;
 pub mod wire;

@@ -30,6 +30,7 @@ pub struct Service {
     definition: Definition,
     model: Model,
     operations: BTreeMap<String, (usize, OperationKind)>,
+    pub(crate) hooks: Option<&'static crate::table::Hooks>,
     callbacks: &'static [&'static str],
 }
 
@@ -164,6 +165,7 @@ impl Service {
             model,
             operations,
             callbacks: source.hooks,
+            hooks: None,
         };
         service.check_sites()?;
         Ok(service)
@@ -287,6 +289,7 @@ impl Service {
             "unexpected legacy endpoint"
         );
         let mut legacy = crate::load("codeconnections")?;
+        legacy.hooks = self.hooks;
         legacy.definition.iam_prefix = "codestar-connections".into();
         for res in &mut legacy.definition.resources {
             res["ARN"] = field(res, "ARN")?

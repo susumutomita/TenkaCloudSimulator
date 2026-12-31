@@ -2,7 +2,7 @@ service! {
     name: "sqs",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_sqs_"),
-    capabilities: |_, out| out["services"]["sqs"] = aws::sqs::capabilities(),
+    capabilities: |_, _, out| out["services"]["sqs"] = aws::sqs::capabilities(),
     before: None,
     handle: |sim, actor, request, db| {
         if actor.console_scope.is_some() || !aws::sqs::matches(request) {

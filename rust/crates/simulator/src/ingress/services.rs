@@ -4,15 +4,16 @@ use super::*;
 use crate::Principal;
 use serde_json::Value;
 use std::sync::MutexGuard;
+#[cfg(feature = "aws-ssm")]
 use tenka_sim_aws as aws;
 
 type Incoming = Request<Vec<u8>>;
 type Probe<H> = fn(&Simulator<H>, &Principal, &Incoming) -> Option<Reply>;
 type Handler<H> =
-    fn(&Simulator<H>, &Principal, &Incoming, &mut Connection<'_>) -> Result<Option<Reply>, ()>;
+    fn(&Simulator<H>, &Principal, &mut Incoming, &mut Connection<'_>) -> Result<Option<Reply>, ()>;
 
 struct Service<H> {
-    capabilities: fn(&Simulator<H>, &mut Value),
+    capabilities: fn(&Simulator<H>, &Principal, &mut Value),
     before: Option<Probe<H>>,
     handle: Handler<H>,
 }
@@ -42,22 +43,35 @@ macro_rules! service {
     };
 }
 
-fn services<H: Host>() -> impl Iterator<Item = Service<H>> {
+fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {
     include!(concat!(env!("OUT_DIR"), "/services.rs")).into_iter()
 }
 
+pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Provider> {
+    for (name, _) in services::<H>() {
+        if !registry.names().contains(&name) {
+            registry
+                .register(name, Provider::Builtin(name))
+                .expect("unique provider");
+        }
+    }
+    registry
+}
 impl<H: Host> Simulator<H> {
-    pub(super) fn describe_services(&self, output: &mut Value) {
-        for service in services() {
-            (service.capabilities)(self, output);
+    pub(super) fn describe_services(&self, actor: &Principal, output: &mut Value) {
+        for (_, service) in services() {
+            (service.capabilities)(self, actor, output);
         }
     }
     pub(super) fn dispatch_services(
         &self,
+        provider: &str,
         actor: &Principal,
-        request: &Incoming,
+        request: &mut Incoming,
     ) -> Result<Reply, ()> {
-        for probe in services().filter_map(|s| s.before) {
+        let selected =
+            || services::<H>().filter_map(|(name, service)| (name == provider).then_some(service));
+        for probe in selected().filter_map(|s| s.before) {
             if let Some(response) = probe(self, actor, request) {
                 return Ok(response);
             }
@@ -66,7 +80,7 @@ impl<H: Host> Simulator<H> {
             state: &self._state,
             guard: None,
         };
-        for service in services() {
+        for service in selected() {
             if let Some(response) = (service.handle)(self, actor, request, &mut db)? {
                 return Ok(response);
             }

@@ -91,6 +91,7 @@ pub fn input(
                 && matches!(fields.get("Text"), Some(Raw::String(text)) if text.len() > 20_000)
             {
                 failure = Failure {
+                    fields: Default::default(),
                     fault: Fault::invalid("Text holds more than 20000 bytes."),
                     code: Some("TextSizeLimitExceededException".into()),
                 };

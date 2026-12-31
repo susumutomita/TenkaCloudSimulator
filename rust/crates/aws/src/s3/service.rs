@@ -2,7 +2,7 @@ service! {
     name: "s3",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_s3_"),
-    capabilities: |_, out| {
+    capabilities: |_, _, out| {
         out["provider"] = serde_json::json!("aws");
         out["service"] = serde_json::json!("s3");
         let operations = aws::s3::OPERATIONS;

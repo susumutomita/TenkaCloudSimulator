@@ -4,6 +4,7 @@ use crate::raw::Fault;
 fn body(model: &str, code: &str, kind: &str, preferred: Option<&str>, message: &str) -> String {
     let service = crate::load(model).unwrap();
     let failure = Failure {
+        fields: Default::default(),
         fault: Fault {
             kind: kind.into(),
             message: message.into(),

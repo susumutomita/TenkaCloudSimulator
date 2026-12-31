@@ -12,28 +12,22 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
-#[cfg(feature = "aws-ssm")]
+#[cfg(has_services)]
 mod services;
 #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
 mod worker;
 
 type Reply = Response<Vec<u8>>;
 enum Provider {
-    #[cfg(feature = "aws-ssm")]
-    Aws,
+    #[cfg(has_services)]
+    Builtin(&'static str),
     External(Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>),
 }
 
-fn providers() -> Registry<Provider> {
+fn providers<H: Host>() -> Registry<Provider> {
     let registry = Registry::new("aws");
-    #[cfg(feature = "aws-ssm")]
-    let registry = {
-        let mut registry = registry;
-        registry
-            .register("aws", Provider::Aws)
-            .expect("unique provider");
-        registry
-    };
+    #[cfg(has_services)]
+    let registry = services::register::<H>(registry);
     registry
 }
 pub struct Simulator<H> {
@@ -57,6 +51,8 @@ pub struct Simulator<H> {
     lambda: tenka_sim_aws::lambda::Runtime,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     stack_wake: std::sync::atomic::AtomicBool,
+    #[cfg(feature = "aws-codeconnections")]
+    connections: std::sync::Arc<tenka_sim_catalog_integration::codeconnections::Connections>,
     _state: std::sync::Arc<Mutex<schema::Database>>,
 }
 
@@ -166,7 +162,7 @@ impl<H: Host> Simulator<H> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
-            providers: providers(),
+            providers: providers::<H>(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
@@ -184,6 +180,8 @@ impl<H: Host> Simulator<H> {
             lambda: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
+            #[cfg(feature = "aws-codeconnections")]
+            connections: Default::default(),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
@@ -209,7 +207,7 @@ impl<H: Host> Simulator<H> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
-            providers: providers(),
+            providers: providers::<H>(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
@@ -227,10 +225,27 @@ impl<H: Host> Simulator<H> {
             lambda: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
+            #[cfg(feature = "aws-codeconnections")]
+            connections: Default::default(),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
     }
 
+    #[cfg(feature = "aws-codeconnections")]
+    pub fn with_code_connections(
+        mut self,
+        names: std::collections::BTreeSet<String>,
+    ) -> Result<Self, &'static str> {
+        let connections = tenka_sim_catalog_integration::codeconnections::Connections(names);
+        {
+            let db = self._state.lock().map_err(|_| "state unavailable")?;
+            connections
+                .complete(&db)
+                .map_err(|_| "cannot complete CodeConnections handshakes")?;
+        }
+        self.connections = std::sync::Arc::new(connections);
+        Ok(self)
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;
@@ -490,8 +505,8 @@ impl<H: Host> Simulator<H> {
                             "services": {},
                             "cloudStorage": {}
                         });
-                        #[cfg(feature = "aws-ssm")]
-                        self.describe_services(&mut capabilities);
+                        #[cfg(has_services)]
+                        self.describe_services(&principal, &mut capabilities);
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
@@ -544,15 +559,16 @@ impl<H: Host> Simulator<H> {
         {
             return Self::service_headers(match self.providers.route(request) {
                 Ok((Provider::External(handler), request)) => handler(request),
-                #[cfg(feature = "aws-ssm")]
-                Ok((Provider::Aws, request)) => {
+                #[cfg(has_services)]
+                Ok((Provider::Builtin(provider), mut request)) => {
                     let Some(actor) = request
                         .extensions()
                         .get::<std::sync::Arc<super::Principal>>()
+                        .cloned()
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
-                    match self.dispatch_services(actor, &request) {
+                    match self.dispatch_services(provider, &actor, &mut request) {
                         Ok(response) => response,
                         Err(_) => {
                             return error(

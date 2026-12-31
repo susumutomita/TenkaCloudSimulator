@@ -2,7 +2,7 @@ service! {
     name: "simpledb",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_simpledb_"),
-    capabilities: |_, out| out["services"]["simpledb"] = aws::simpledb::capabilities(),
+    capabilities: |_, _, out| out["services"]["simpledb"] = aws::simpledb::capabilities(),
     before: None,
     handle: |sim, actor, request, _| {
         Ok(aws::simpledb::matches(request).then(|| {

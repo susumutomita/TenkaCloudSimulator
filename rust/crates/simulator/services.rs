@@ -6,7 +6,9 @@ pub struct Registration {
     name: &'static str,
     requires: &'static [&'static str],
     pub owns: fn(&str) -> bool,
-    route: bool,
+    pub route: bool,
+    provider: &'static str,
+    source: &'static str,
 }
 
 macro_rules! service {
@@ -17,6 +19,8 @@ macro_rules! service {
             requires: $requires,
             owns: $owns,
             route: true,
+            provider: "",
+            source: "",
         }
     };
 }
@@ -34,8 +38,10 @@ pub fn selected() -> Vec<Registration> {
     // Some native library profiles need supporting tables without exposing
     // the corresponding APIs. Never infer HTTP support from schema inclusion.
     macro_rules! add {
-        ($id:literal, $route:expr $(, $schema:expr)?) => {{
-            let mut entry = include!(concat!("../aws/src/", $id, "/service.rs"));
+        ($provider:literal,$krate:literal,$id:literal, $route:expr $(, $schema:expr)?) => {{
+            let mut entry = include!(concat!("../",$krate,"/src/", $id, "/service.rs"));
+            entry.provider=$provider;
+            entry.source=concat!("../",$krate,"/src/", $id, "/service.rs");
             assert_eq!(entry.name, $id);
             entry.route = $route;
             if entry.route $(|| $schema)? {
@@ -43,31 +49,66 @@ pub fn selected() -> Vec<Registration> {
             }
         }};
     }
-    add!("simpledb", aws);
-    add!("sts", aws);
-    add!("logs", aws || worker, cfg!(feature = "aws-lambda"));
+    add!("aws", "aws", "simpledb", aws);
+    add!("aws", "aws", "sts", aws);
     add!(
+        "aws",
+        "catalog-integration",
+        "codeconnections",
+        cfg!(feature = "aws-codeconnections")
+    );
+    add!(
+        "aws",
+        "aws",
+        "logs",
+        aws || worker,
+        cfg!(feature = "aws-lambda")
+    );
+    add!(
+        "aws",
+        "aws",
         "apigateway",
         stack || (functions && !wasm),
         cfg!(feature = "aws-cloudformation")
     );
-    add!("dynamodb", aws);
-    add!("iam", aws || worker, cfg!(feature = "aws-lambda"));
-    add!("lambda", functions, cfg!(feature = "aws-lambda"));
-    add!("sns", aws);
+    add!("aws", "aws", "dynamodb", aws);
     add!(
+        "aws",
+        "aws",
+        "iam",
+        aws || worker,
+        cfg!(feature = "aws-lambda")
+    );
+    add!(
+        "aws",
+        "aws",
+        "lambda",
+        functions,
+        cfg!(feature = "aws-lambda")
+    );
+    add!("aws", "aws", "sns", aws);
+    add!(
+        "aws",
+        "aws",
         "cloudformation",
         aws || stack,
         cfg!(feature = "aws-cloudformation")
     );
-    add!("sqs", aws);
-    add!("ssm", cfg!(feature = "aws-ssm"));
-    add!("s3", aws, cfg!(feature = "aws-lambda"));
+    add!("aws", "aws", "sqs", aws);
+    add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
+    add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
+    add!("aws", "aws", "s3", aws, cfg!(feature = "aws-lambda"));
     for (i, entry) in entries.iter().enumerate() {
-        assert!(!entries[..i].iter().any(|other| other.name == entry.name));
+        assert!(
+            !entries[..i]
+                .iter()
+                .any(|other| other.provider == entry.provider && other.name == entry.name)
+        );
         for dependency in entry.requires {
             assert!(
-                entries.iter().any(|e| e.name == *dependency),
+                entries
+                    .iter()
+                    .any(|e| e.provider == entry.provider && e.name == *dependency),
                 "missing {dependency} for {}",
                 entry.name
             );
@@ -80,11 +121,34 @@ pub fn routes(entries: &[Registration]) -> String {
     let mut code = String::from("[\n");
     for entry in entries.iter().filter(|e| e.route) {
         code.push_str(&format!(
-            r#"include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../aws/src/{}/service.rs")),"#,
-            entry.name
+            r#"({:?},include!(concat!(env!("CARGO_MANIFEST_DIR"), "/{}"))),"#,
+            entry.provider, entry.source
         ));
         code.push('\n');
     }
     code.push(']');
     code
+}
+
+// Service ownership is authoritative for selective builds. Umbrella profiles
+// also keep unported tables to preserve existing database compatibility.
+pub fn includes(entries: &[Registration], name: &str) -> bool {
+    if entries.iter().any(|entry| (entry.owns)(name)) {
+        return true;
+    }
+    let feature = owner(name);
+    feature == "core" || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
+}
+fn owner(name: &str) -> &'static str {
+    match name {
+        "buckets" | "objects" | "identity_policies" => "core",
+        _ => match name.split('_').next().unwrap() {
+            "aws" | "glue" | "mwaa" | "comprehend" | "swf" => "aws",
+            "gcp" => "gcp",
+            "azure" => "azure",
+            "sakura" => "sakura",
+            "rosa" | "vmware" => "partners",
+            _ => panic!("unassigned startup schema object {name}"),
+        },
+    }
 }

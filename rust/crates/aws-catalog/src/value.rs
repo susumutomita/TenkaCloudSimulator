@@ -50,12 +50,17 @@ impl Canonical {
 
 #[derive(Debug)]
 pub struct Failure {
+    pub fields: crate::dispatch::Fields,
     pub fault: Fault,
     pub code: Option<String>,
 }
 impl From<Fault> for Failure {
     fn from(fault: Fault) -> Self {
-        Self { fault, code: None }
+        Self {
+            fault,
+            code: None,
+            fields: Default::default(),
+        }
     }
 }
 type ResultValue = Result<Canonical, Failure>;
@@ -170,6 +175,7 @@ impl Decoder<'_> {
         for name in &shape.required {
             if !out.contains_key(name) {
                 return Err(Failure {
+                    fields: Default::default(),
                     fault: Fault::invalid(format!("Missing required member {at}.{name}.")),
                     code: if depth == 0 {
                         self.required_errors.get(name).cloned()

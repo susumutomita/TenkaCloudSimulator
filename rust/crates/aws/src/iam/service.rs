@@ -2,7 +2,7 @@ service! {
     name: "iam",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_iam_"),
-    capabilities: |_, out| {
+    capabilities: |_, _, out| {
         let mut iam = aws::iam::roles::capabilities();
         if !cfg!(feature = "aws") {
             iam["instanceProfileCloudFormation"] = serde_json::json!(false);
