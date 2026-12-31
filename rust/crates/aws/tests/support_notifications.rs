@@ -327,3 +327,183 @@ fn case_paging_keeps_its_filter_and_skips_later_inserts() -> rusqlite::Result<()
     );
     Ok(())
 }
+
+#[test]
+fn notification_pages_and_details_follow_the_current_destination() -> rusqlite::Result<()> {
+    use notifications::{Destination, Error, describe_rule, list_rules};
+    let mut db = database()?;
+    let region = "us-east-1";
+    let arn = |id: u8| {
+        format!("arn:aws:codestar-notifications:{region}:000000000000:notificationrule/{id:040x}")
+    };
+    db.execute_batch("INSERT INTO aws_catalog_resources VALUES('codecommit','us-east-1','repository','','id','repo','repo-arn','{}','{}',1,1);
+ INSERT INTO aws_sns_topics(region,name,arn,created) VALUES('us-east-1','topic','topic-arn',1)")?;
+    for i in 1..=3 {
+        db.execute("INSERT INTO aws_notification_rules VALUES(?,?,'us-east-1',?,'owner','repo-arn','id',1250,1500,7,1,'codecommit-repository-branches-and-tags-updated',NULL,'fp')",rusqlite::params![i,arn(i),format!("rule{i}")])?;
+    }
+    let rule = arn(3);
+    db.execute(
+        "INSERT INTO aws_notification_targets VALUES(?,'topic-arn',8)",
+        [&rule],
+    )?;
+    let allow = |a: &str, r: &str| a == "codestar-notifications:ListNotificationRules" && r == "*";
+    let first=br#"{"MaxResults":1,"Filters":[{"Name":"CREATED_BY","Value":"owner"},{"Name":"RESOURCE","Value":"none"},{"Name":"RESOURCE","Value":"repo-arn"}]}"#;
+    let page = list_rules(&mut db, "reader", region, first, &[1; 32], allow).unwrap();
+    assert_eq!(page["NotificationRules"][0]["Arn"], rule);
+    let next=json!({"NextToken":page["NextToken"],"Filters":[{"Name":"RESOURCE","Value":"repo-arn"},{"Name":"RESOURCE","Value":"none"},{"Name":"CREATED_BY","Value":"owner"}]}).to_string();
+    assert_eq!(
+        list_rules(&mut db, "peer", region, next.as_bytes(), &[1; 32], allow),
+        Err(Error::InvalidNextTokenException)
+    );
+    let page = list_rules(&mut db, "reader", region, next.as_bytes(), &[1; 32], allow).unwrap();
+    assert_eq!(page["NotificationRules"][0]["Arn"], arn(2));
+    assert_eq!(page["NotificationRules"][1]["Id"], format!("{:040x}", 1));
+    assert!(page.get("NextToken").is_none());
+    let details = |db: &mut Connection, generation| {
+        describe_rule(
+            db,
+            "reader",
+            region,
+            &rule,
+            |a, r| a == "codestar-notifications:DescribeNotificationRule" && r == rule,
+            |_, selected, owner, topic| {
+                assert_eq!(
+                    (selected, owner, topic),
+                    (rule.as_str(), "owner", "topic-arn")
+                );
+                Ok(Destination {
+                    generation,
+                    reachable: true,
+                })
+            },
+        )
+        .unwrap()
+    };
+    let record = details(&mut db, 8);
+    assert_eq!(record["CreatedTimestamp"], 1.25);
+    assert_eq!(
+        record["EventTypes"][0]["EventTypeName"],
+        "Branches and tags: Updated"
+    );
+    assert_eq!(record["Targets"][0]["TargetStatus"], "ACTIVE");
+    assert_eq!(
+        details(&mut db, 9)["Targets"][0]["TargetStatus"],
+        "UNREACHABLE"
+    );
+    db.execute(
+        "INSERT INTO aws_notification_outbox VALUES(1,?,7,'topic-arn',8,'event','{}','[]',5)",
+        [&rule],
+    )?;
+    assert_eq!(
+        details(&mut db, 8)["Targets"][0]["TargetStatus"],
+        "UNREACHABLE"
+    );
+    assert_eq!(
+        describe_rule(
+            &mut db,
+            "reader",
+            region,
+            &rule,
+            |_, _| false,
+            |_, _, _, _| panic!()
+        ),
+        Err(Error::AccessDeniedException)
+    );
+    Ok(())
+}
+
+#[test]
+fn notification_replay_and_atomic_update() -> rusqlite::Result<()> {
+    use notifications::{Error, Owner, Writer};
+    let mut db = database()?;
+    db.execute_batch("PRAGMA foreign_keys=ON;
+ INSERT INTO identity_policies VALUES('owner','{}');
+ INSERT INTO aws_catalog_resources VALUES('codecommit','us-east-1','repository','','id','repo','arn:aws:codecommit:us-east-1:000000000000:repo','{}','{}',1,1);
+ INSERT INTO aws_sns_topics(region,name,arn,created) VALUES('us-east-1','topic','arn:aws:sns:us-east-1:000000000000:topic',1)")?;
+    let region = "us-east-1";
+    let source = "arn:aws:codecommit:us-east-1:000000000000:repo";
+    let topic = "arn:aws:sns:us-east-1:000000000000:topic";
+    let targets = json!([{"TargetType":"SNS","TargetAddress":topic}]);
+    let body=json!({"Name":"example","Resource":source,"Targets":targets,"DetailType":"BASIC","EventTypeIds":["codecommit-repository-branches-and-tags-updated"],"ClientRequestToken":"first"}).to_string();
+    let writer = Writer {
+        owner: Owner::Principal("owner"),
+        region,
+        now_ms: 1000,
+    };
+    let arn = format!(
+        "arn:aws:codestar-notifications:{region}:000000000000:notificationrule/{:040x}",
+        0
+    );
+    let mut allowed = |a: &str, r: &str| {
+        (a == "codecommit:GetRepository" && r == source)
+            || (matches!(
+                a,
+                "codestar-notifications:CreateNotificationRule"
+                    | "codestar-notifications:UpdateNotificationRule"
+            ) && r == arn)
+    };
+    let created = writer
+        .create(
+            &mut db,
+            body.as_bytes(),
+            [0; 20],
+            &mut allowed,
+            &mut |_, t| {
+                assert_eq!(t, topic);
+                Ok(8)
+            },
+        )
+        .unwrap();
+    assert_eq!(created["Arn"], arn);
+    assert_eq!(
+        writer
+            .create(
+                &mut db,
+                body.as_bytes(),
+                [1; 20],
+                &mut allowed,
+                &mut |_, _| panic!()
+            )
+            .unwrap(),
+        created
+    );
+    assert_eq!(
+        writer.create(
+            &mut db,
+            body.replace("example", "second").as_bytes(),
+            [1; 20],
+            &mut allowed,
+            &mut |_, _| panic!()
+        ),
+        Err(Error::ValidationException)
+    );
+    db.execute(
+        "INSERT INTO aws_notification_outbox VALUES(1,?,1,?,8,'event','{}','[]',5)",
+        [&arn, topic],
+    )?;
+    let admin = Writer {
+        owner: Owner::Administrator("admin"),
+        region,
+        now_ms: 2000,
+    };
+    let change =
+        json!({"Arn":arn,"Name":"changed","Targets":targets,"Status":"DISABLED"}).to_string();
+    assert_eq!(
+        admin.update(&mut db, change.as_bytes(), &mut allowed, &mut |_, _| Err(
+            Error::ConfigurationException
+        )),
+        Err(Error::ConfigurationException)
+    );
+    let state = |db: &Connection| {
+        db.query_row("SELECT name,generation,enabled,updated_ms,(SELECT count(*) FROM aws_notification_outbox),(SELECT generation FROM aws_notification_targets) FROM aws_notification_rules",[],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,bool>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,i64>(5)?)))
+    };
+    assert_eq!(state(&db)?, ("example".into(), 1, true, 1000, 1, 8));
+    assert_eq!(
+        admin
+            .update(&mut db, change.as_bytes(), &mut allowed, &mut |_, _| Ok(9))
+            .unwrap(),
+        json!({})
+    );
+    assert_eq!(state(&db)?, ("changed".into(), 2, false, 2000, 0, 9));
+    Ok(())
+}
