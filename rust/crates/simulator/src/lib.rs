@@ -1,6 +1,6 @@
 /// Compiled components. This does not advertise any implemented service operations.
 pub const COMPONENTS: &[&str] = &[
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     tenka_sim_aws::COMPONENT,
     #[cfg(feature = "aws")]
     tenka_sim_cognito::COMPONENT,
@@ -72,6 +72,6 @@ pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 
-#[cfg(feature = "aws")]
+#[cfg(feature = "aws-ssm")]
 mod identity;
 pub mod management;

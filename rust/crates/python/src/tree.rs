@@ -3,9 +3,11 @@
 //! The files that a function sees. None of them can be changed, and none is a file of this machine.
 
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(not(target_family = "wasm"))]
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
+#[cfg(not(target_family = "wasm"))]
 use anyhow::{Context, Result};
 
 /// By the path without its first `/`; a directory has no content.
@@ -23,6 +25,7 @@ impl Tree {
         self.0.insert(path.to_owned(), None);
     }
     /// The archive is always the embedded standard library, never user input.
+    #[cfg(not(target_family = "wasm"))]
     pub fn library(archive: &[u8]) -> Result<Self> {
         let mut tree = Self::default();
         tree.directory("python/lib/python3.12/lib-dynload");
@@ -81,4 +84,24 @@ impl Files {
         }
         names.into_iter().collect()
     }
+}
+
+pub fn package_metadata(name: &str) -> bool {
+    let mut parts = name.rsplit('/');
+    parts.next() == Some("requirements.txt") || parts.any(|part| part.ends_with(".dist-info"))
+}
+
+pub(crate) fn handler_path(handler: &str) -> Option<String> {
+    let (module, _) = handler.rsplit_once('.')?;
+    for part in handler.split('.') {
+        let mut bytes = part.bytes();
+        if !(bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        {
+            return None;
+        }
+    }
+    Some(format!("{}.py", module.replace('.', "/")))
 }

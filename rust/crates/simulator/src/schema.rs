@@ -3,14 +3,7 @@
 use rusqlite::Connection;
 pub use tenka_sim_core::schema::Database;
 use tenka_sim_core::schema::{self, Result};
-/// Immutable exercise configuration, never taken from an HTTP request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Sakura<'a> {
-    pub environment: &'a str,
-    pub project: &'a str,
-    pub zone: &'a str,
-    pub owner: &'a str,
-}
+pub use tenka_sim_rules::startup::standalone::Sakura;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Options<'a> {
@@ -110,6 +103,25 @@ mod tests {
     use super::unbound_file as open;
     use super::*;
     use std::time::Duration;
+
+    #[cfg(all(feature = "aws-ssm", not(feature = "aws")))]
+    #[test]
+    fn ssm_profile_keeps_referenced_keys() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = open(&dir.path().join("state.db"), &Options::default())?;
+        assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        let table = |name| {
+            db.query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?",
+                [name],
+                |r| r.get::<_, i64>(0),
+            )
+        };
+        assert_eq!(table("aws_ssm_parameters")?, 1);
+        assert_eq!(table("aws_iam_role_policies")?, 1);
+        assert_eq!(table("aws_ec2_network_resources")?, 0);
+        Ok(())
+    }
 
     #[test]
     fn independent_writers_reserve_the_database_before_reading() -> Result<()> {

@@ -14,14 +14,14 @@ use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 type Reply = Response<Vec<u8>>;
 enum Provider {
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     Aws,
     External(Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>),
 }
 
 fn providers() -> Registry<Provider> {
     let registry = Registry::new("aws");
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     let registry = {
         let mut registry = registry;
         registry
@@ -39,7 +39,7 @@ pub struct Simulator<H> {
     access: Option<Access>,
     remote: bool,
     persistent: bool,
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     lambda: tenka_sim_aws::lambda::Runtime,
@@ -150,6 +150,31 @@ fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode,
 }
 
 impl<H: Host> Simulator<H> {
+    #[cfg(feature = "aws-ssm")]
+    fn dispatch_ssm(
+        &self,
+        db: &mut schema::Database,
+        actor: &super::Principal,
+        request: &Request<Vec<u8>>,
+    ) -> Reply {
+        let session = request.extensions().get::<tenka_sim_aws::sdk::Session>();
+        use tenka_sim_aws::parameters::Principal;
+        let who = match session {
+            Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
+            None => Principal::Local(&actor.selected),
+        };
+        if request
+            .headers()
+            .get("x-amz-target")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(tenka_sim_aws::documents::owns)
+        {
+            tenka_sim_aws::documents::handle(db, &self.host, who, request)
+        } else {
+            tenka_sim_aws::ssm::handle(db, &self.host, self.ssm_key.as_ref(), who, request)
+        }
+    }
+
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
             providers: providers(),
@@ -159,7 +184,7 @@ impl<H: Host> Simulator<H> {
             access: Some(Access::new(operator)?),
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
-            #[cfg(feature = "aws")]
+            #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             lambda: Default::default(),
@@ -195,7 +220,7 @@ impl<H: Host> Simulator<H> {
             access: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
-            #[cfg(feature = "aws")]
+            #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             lambda: Default::default(),
@@ -205,7 +230,7 @@ impl<H: Host> Simulator<H> {
         })
     }
 
-    #[cfg(feature = "aws")]
+    #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;
         tenka_sim_aws::parameters::check_key(&db, key.as_ref())?;
@@ -356,9 +381,9 @@ impl<H: Host> Simulator<H> {
         let asset = asset || tenka_sim_web::landing::is_public(path);
         if !login && !asset {
             let actor = match &self.access {
-                #[cfg(feature = "aws")]
+                #[cfg(feature = "aws-ssm")]
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
-                #[cfg(not(feature = "aws"))]
+                #[cfg(not(feature = "aws-ssm"))]
                 Some(access) => access.handle(&self.host, &request),
                 None => {
                     let admin = tenka_sim_rules::policy::ADMINISTRATOR;
@@ -395,7 +420,7 @@ impl<H: Host> Simulator<H> {
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
                     }
-                    #[cfg(feature = "aws")]
+                    #[cfg(feature = "aws-ssm")]
                     if super::management::iam_path(request.uri().path()) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(
@@ -460,16 +485,19 @@ impl<H: Host> Simulator<H> {
                             "services": {},
                             "cloudStorage": {}
                         });
-                        #[cfg(feature = "aws")]
+                        #[cfg(feature = "aws-ssm")]
                         {
                             let types = if self.ssm_key.is_some() {
                                 &["String", "StringList", "SecureString"][..]
                             } else {
                                 &["String", "StringList"][..]
                             };
-                            capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["ssm"] =
                                 tenka_sim_aws::documents::ssm_capabilities(types);
+                        }
+                        #[cfg(feature = "aws")]
+                        {
+                            capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
                                 feature = "aws",
                                 feature = "python",
@@ -478,6 +506,8 @@ impl<H: Host> Simulator<H> {
                             {
                                 capabilities["services"]["lambda"] =
                                     tenka_sim_aws::lambda::capabilities();
+                                capabilities["services"]["apigateway"] =
+                                    tenka_sim_aws::apigateway::capabilities();
                                 capabilities["services"]["logs"]["automaticLambdaDelivery"] =
                                     serde_json::json!(true);
                             }
@@ -548,34 +578,9 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
-                    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
-                    {
-                        let visit = request.uri().path().starts_with("/_lambda-url/")
-                            && request
-                                .headers()
-                                .get("x-simulator-service")
-                                .is_none_or(|h| h.is_empty());
-                        if visit || tenka_sim_aws::lambda::matches(&request) {
-                            let context = tenka_sim_aws::lambda::Context {
-                                runtime: &self.lambda,
-                                sequence: &self.sequence,
-                                state: &self._state,
-                                host: &self.host,
-                                principal: &actor.selected,
-                                bound: actor.console_scope.is_some(),
-                                key: self.ssm_key.as_ref(),
-                            };
-                            return Self::service_headers(if visit {
-                                context.visit(&request)
-                            } else {
-                                context.handle(&request)
-                            });
-                        }
-                    }
                     let Ok(mut db) = self._state.lock() else {
                         return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
                     };
-                    let session = request.extensions().get::<tenka_sim_aws::sdk::Session>();
                     if let Some(reply) = tenka_sim_aws::query::sts(
                         &mut db,
                         &self.host,
@@ -583,12 +588,48 @@ impl<H: Host> Simulator<H> {
                         &request,
                         &self.sequence,
                     ) {
-                        reply
-                    } else if actor.console_scope.is_none()
-                        && tenka_sim_aws::logs::matches(&request)
+                        return Self::service_headers(reply);
+                    }
+                    if actor.console_scope.is_none() && tenka_sim_aws::logs::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::logs::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        ));
+                    }
+                    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+                    let context = || tenka_sim_aws::lambda::Context {
+                        runtime: &self.lambda,
+                        sequence: &self.sequence,
+                        state: &self._state,
+                        host: &self.host,
+                        principal: &actor.selected,
+                        bound: actor.console_scope.is_some(),
+                        key: self.ssm_key.as_ref(),
+                    };
+                    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
                     {
-                        tenka_sim_aws::logs::handle(&mut db, &self.host, &actor.selected, &request)
-                    } else if let Some(reply) = actor
+                        let visit = request
+                            .extensions()
+                            .get::<super::registry::DecodedPath>()
+                            .is_some_and(|path| path.0.starts_with(b"/_lambda-url/"))
+                            && request
+                                .headers()
+                                .get("x-simulator-service")
+                                .is_none_or(|h| h.is_empty());
+                        let api = tenka_sim_aws::apigateway::matches(&request);
+                        if api || visit {
+                            drop(db);
+                            let context = context();
+                            return Self::service_headers(if api {
+                                tenka_sim_aws::apigateway::handle(&context, &request)
+                            } else {
+                                context.visit(&request)
+                            });
+                        }
+                    }
+                    if let Some(reply) = actor
                         .console_scope
                         .is_none()
                         .then(|| {
@@ -602,8 +643,14 @@ impl<H: Host> Simulator<H> {
                         })
                         .flatten()
                     {
-                        reply
-                    } else if let Some(reply) = actor
+                        return Self::service_headers(reply);
+                    }
+                    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+                    if tenka_sim_aws::lambda::matches(&request) {
+                        drop(db);
+                        return Self::service_headers(context().handle(&request));
+                    }
+                    if let Some(reply) = actor
                         .console_scope
                         .is_none()
                         .then(|| {
@@ -636,27 +683,7 @@ impl<H: Host> Simulator<H> {
                         .get("x-amz-target")
                         .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
                     {
-                        use tenka_sim_aws::parameters::Principal;
-                        let who = match session {
-                            Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
-                            None => Principal::Local(&actor.selected),
-                        };
-                        if request
-                            .headers()
-                            .get("x-amz-target")
-                            .and_then(|v| v.to_str().ok())
-                            .is_some_and(tenka_sim_aws::documents::owns)
-                        {
-                            tenka_sim_aws::documents::handle(&mut db, &self.host, who, &request)
-                        } else {
-                            tenka_sim_aws::ssm::handle(
-                                &mut db,
-                                &self.host,
-                                self.ssm_key.as_ref(),
-                                who,
-                                &request,
-                            )
-                        }
+                        self.dispatch_ssm(&mut db, actor, &request)
                     } else if actor.console_scope.is_some() {
                         error(
                             StatusCode::FORBIDDEN,
@@ -671,6 +698,31 @@ impl<H: Host> Simulator<H> {
                             &request,
                         )
                         .unwrap_or_else(|| handle_public(&request))
+                    }
+                }
+                #[cfg(all(feature = "aws-ssm", not(feature = "aws")))]
+                Ok((Provider::Aws, request)) => {
+                    let Some(actor) = request
+                        .extensions()
+                        .get::<std::sync::Arc<super::Principal>>()
+                    else {
+                        return error(StatusCode::UNAUTHORIZED, "Unauthorized");
+                    };
+                    if request
+                        .headers()
+                        .get("x-amz-target")
+                        .is_some_and(|v| v.as_bytes().starts_with(b"AmazonSSM."))
+                    {
+                        let Ok(mut db) = self._state.lock() else {
+                            return error(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                            );
+                        };
+                        self.dispatch_ssm(&mut db, actor, &request)
+                    } else {
+                        tenka_sim_wire::json(StatusCode::NOT_IMPLEMENTED,
+                            br#"{"__type":"NotImplemented","message":"This AWS build includes only SSM."}"#)
                     }
                 }
                 Err(missing) => missing.response(),
@@ -712,6 +764,52 @@ impl<H: Host> Simulator<H> {
 mod tests {
     use super::*;
     use crate::NativeHost;
+
+    #[cfg(all(feature = "aws", feature = "python"))]
+    #[test]
+    fn aws_gateway_route_order_and_decoded_provider_leaf() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let call = |path: &str, auth: &str, target: &str, expected: &str| {
+            let reply = sim.handle(
+                Request::post(path)
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::AUTHORIZATION, auth)
+                    .header("x-amz-target", target)
+                    .body(Vec::new())
+                    .unwrap(),
+            );
+            let body = String::from_utf8_lossy(reply.body());
+            assert!(body.contains(expected), "{path}: {body}");
+        };
+        let path = "/_simulator/providers/aws/%5Fexecute-api/invalid";
+        call(
+            path,
+            "Credential=local/date/us-east-1/sts/aws4_request",
+            "Logs_20140328.DescribeLogGroups",
+            "Use root POST with STS Query parameters.",
+        );
+        call(
+            path,
+            "",
+            "Logs_20140328.DescribeLogGroups",
+            "Use JSON 1.1 root POST without query parameters.",
+        );
+        call(path, "", "", "Use a local regional API stage path.");
+        call(
+            "/_lambda-url/invalid",
+            "Credential=local/date/us-east-1/apigateway/aws4_request",
+            "",
+            "Use dummy TCSIM credentials for this service.",
+        );
+        call(
+            "/_lambda-url/invalid",
+            "",
+            "",
+            "Use an HTTP method and /_lambda-url/",
+        );
+    }
 
     #[test]
     fn local_development_has_no_login_and_cannot_be_exposed() {

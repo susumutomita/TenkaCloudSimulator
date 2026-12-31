@@ -4,6 +4,7 @@ pub mod startup;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use tenka_sim_rules::startup::flags;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -114,12 +115,7 @@ impl Options {
     fn push(&mut self, flag: &'static Flag, value: &str) -> Result<(), String> {
         let Flag(name, kind, _, _) = *flag;
         let values = self.flags.entry(name).or_default();
-        if self.command.name == "entra-graph register-application"
-            && !values.is_empty()
-            && (name != "user-permission" || values.iter().any(|v| v == value))
-        {
-            return Err("duplicate option".into());
-        }
+        flags::repetition(self.command.name, name, values, value)?;
         let value = match kind {
             Kind::Bool => match value {
                 "1" | "t" | "T" | "true" | "TRUE" | "True" => "true".into(),
@@ -134,8 +130,16 @@ impl Options {
                 .map_err(|e| format!("invalid value {value:?} for flag -{name}: {e}"))?
                 .to_string(),
             Kind::Value | Kind::String => {
-                validate(name, values, value)
-                    .map_err(|e| format!("invalid value {value:?} for flag -{name}: {e}"))?;
+                match name {
+                    "bedrock-runtime-timeout" if duration_nanos(value).is_none() => {
+                        Err("use a Go duration such as 90s".into())
+                    }
+                    "bedrock-runtime-concurrency" if value.parse::<i64>().is_err() => {
+                        Err("use an integer".into())
+                    }
+                    _ => flags::validate(name, values, value, BUILD_ACTIONS),
+                }
+                .map_err(|e| format!("invalid value {value:?} for flag -{name}: {e}"))?;
                 value.to_owned()
             }
         };
@@ -163,21 +167,6 @@ fn integer(value: &str) -> Result<i64, &'static str> {
         return Err("parse error");
     }
     i64::from_str_radix(&format!("{sign}{digits}"), base).map_err(|_| "value out of range")
-}
-
-fn build_variable(value: &str) -> bool {
-    (1..=128).contains(&value.len())
-        && !value.as_bytes()[0].is_ascii_digit()
-        && value
-            .bytes()
-            .all(|b| b == b'_' || b.is_ascii_alphanumeric())
-        && !["AWS_", "CODEBUILD_", "LD_"]
-            .iter()
-            .any(|p| value.starts_with(p))
-        && !matches!(
-            value,
-            "PATH" | "HOME" | "TMPDIR" | "SHELL" | "ENV" | "BASH_ENV" | "NODE_OPTIONS" | "IFS"
-        )
 }
 
 // Bedrock's timeout uses Go's time.ParseDuration grammar. A component's
@@ -242,65 +231,6 @@ fn duration_nanos(input: &str) -> Option<i64> {
         total = -total;
     }
     total.try_into().ok()
-}
-
-fn local_scopes(value: &str) -> bool {
-    let mut seen = std::collections::BTreeSet::new();
-    let identifier = |s: &str| {
-        (1..=48).contains(&s.len())
-            && s.as_bytes()[0].is_ascii_alphabetic()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-    };
-    for scope in value.split(' ') {
-        if !seen.insert(scope) || seen.len() > 16 {
-            return false;
-        }
-        if !matches!(scope, "openid" | "profile" | "email")
-            && !scope
-                .split_once('/')
-                .is_some_and(|(a, b)| identifier(a) && identifier(b))
-        {
-            return false;
-        }
-    }
-    seen.contains("openid") && seen.contains("email")
-}
-
-fn validate(name: &str, previous: &[String], value: &str) -> Result<(), String> {
-    let duplicate = previous.iter().any(|v| v == value);
-    let repeated = !previous.is_empty();
-    let error = match name {
-        "client-scopes" if !local_scopes(value) => "invalid local SAML client scopes",
-        "bedrock-runtime-timeout" if duration_nanos(value).is_none() => {
-            "use a Go duration such as 90s"
-        }
-        "aws-delegation-policy" if repeated || value.is_empty() => "expected one policy file",
-        "discovery-cloud-map-service" if repeated || value.is_empty() => {
-            "expected one Cloud Map service ID"
-        }
-        "codebuild-history-env" if duplicate || previous.len() >= 16 || !build_variable(value) => {
-            "expected up to 16 distinct non-reserved CodeBuild identifier names"
-        }
-        "codebuild-allow-action" if duplicate => {
-            return Err(format!("duplicate CodeBuild action {value:?}"));
-        }
-        "codebuild-allow-action" if !BUILD_ACTIONS.contains(&value) => {
-            return Err(format!("unsupported CodeBuild action {value:?}"));
-        }
-        "bedrock-runtime-concurrency" if value.parse::<i64>().is_err() => "use an integer",
-        "bedrock-runtime-backend"
-        | "bedrock-ollama-url"
-        | "bedrock-apple-helper"
-        | "bedrock-runtime-timeout"
-        | "bedrock-runtime-concurrency"
-            if repeated =>
-        {
-            "may be given only once"
-        }
-        _ => return Ok(()),
-    };
-    Err(error.into())
 }
 
 #[derive(Debug)]

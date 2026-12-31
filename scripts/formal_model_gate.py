@@ -17616,6 +17616,14 @@ if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
 
 # Rule and provider routing boundaries.
 for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/state.rs')
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.add('rust/crates/rules/src/keys.rs')
+    if 'rust/crates/hybrid/src/lib.rs' in _scope:
+        _scope.add('rust/crates/rules/src/delegation.rs')
+    if 'rust/crates/simulator/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/startup/standalone.rs')
     if 'cmd/simulator/local_sdk.go' in _scope:
         _scope.update({
             'rust/.cargo/config.toml',
@@ -18142,6 +18150,8 @@ for _scope in REQUIRED_SOURCE_SCOPES.values():
     if 'rust/crates/cli/src/startup.rs' in _scope:
         _scope.update({
             'rust/crates/rules/src/startup.rs',
+            'rust/crates/rules/src/startup/flags.rs',
+            'rust/crates/rules/src/startup/standalone.rs',
             'rust/crates/rules/src/scope.rs',
             'rust/crates/cli/src/startup/validation.rs',
         })
@@ -19965,3 +19975,589 @@ if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/cfn/plan.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+# API Gateway REST v1 resources, stage selection, deployed methods and Lambda proxy calls.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTDeploymentSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTDeploymentSnapshot'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/apigateway/path.rs',
+        'rust/crates/rules/src/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTRouteMatching' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTRouteMatching'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/apigateway/path.rs',
+        'rust/crates/rules/src/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTProxyEventBoundary' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTProxyEventBoundary'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/apigateway/path.rs',
+        'rust/crates/rules/src/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'WAFRequestEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'GatewayMethods' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GatewayMethods'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cfn/callback.rs',
+        'rust/crates/aws/src/cfn/callback/exchange.rs',
+        'rust/crates/aws/src/cfn/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/apigateway.rs',
+        'rust/crates/rules/src/apigateway/path.rs',
+        'rust/crates/rules/src/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# REST routing, proxy deadline and callback cancellation
+for _scope in (
+    'AWSServiceRouting',
+    'CFNCallbackLifecycle',
+    'CloudWatchLogsLifecycle',
+    'GatewayMethods',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTProxyEventBoundary',
+    'RESTRouteMatching',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/Cargo.toml',
+            'rust/crates/aws/src/apigateway.rs',
+            'rust/crates/aws/src/apigateway/guest.rs',
+            'rust/crates/aws/src/lambda/invoke.rs',
+            'rust/crates/aws/src/lambda/invoke/tests.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/rules/src/apigateway/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/registry.rs',
+        })
+
+# Stack-owned REST resources, permissions and function URLs.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTDeploymentSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTDeploymentSnapshot'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTRouteMatching' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTRouteMatching'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTProxyEventBoundary' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTProxyEventBoundary'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'WAFRequestEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'GatewayMethods' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GatewayMethods'].update({
+        'rust/crates/aws/src/apigateway.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cfn.rs',
+        'rust/crates/aws/src/cfn/api.rs',
+        'rust/crates/aws/src/cfn/api/compile.rs',
+        'rust/crates/aws/src/cfn/api/fingerprint.rs',
+        'rust/crates/aws/src/cfn/api/native.rs',
+        'rust/crates/aws/src/cfn/api/tests.rs',
+        'rust/crates/aws/src/cfn/compile.rs',
+        'rust/crates/aws/src/cfn/store.rs',
+        'rust/crates/aws/src/lambda.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# Browser CPython host and worker.
+for _browser_python in (
+    'CatalogResourceLifecycle',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+):
+    if _browser_python in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_python].update({
+            'rust/crates/browser/python/README.md',
+            'rust/crates/browser/python/loader.mjs',
+            'rust/crates/browser/python/loader.test.mjs',
+            'rust/crates/browser/python/runner.mjs',
+            'rust/crates/browser/python/runner.test.mjs',
+            'rust/crates/browser/python/tests/browser.py',
+            'rust/crates/browser/python/tests/check.mjs',
+            'rust/crates/browser/python/tests/guest.py',
+            'rust/crates/browser/python/wasi.mjs',
+            'rust/crates/python/Cargo.toml',
+            'rust/crates/python/examples/prepare_browser.rs',
+            'rust/crates/python/src/browser.rs',
+            'rust/crates/python/src/browser/platform.rs',
+            'rust/crates/python/src/exchange.rs',
+            'rust/crates/python/src/execution.rs',
+            'rust/crates/python/src/frame.rs',
+            'rust/crates/python/src/lib.rs',
+            'rust/crates/python/src/native/run.rs',
+            'rust/crates/python/src/package.rs',
+            'rust/crates/python/src/pinned.rs',
+            'rust/crates/python/src/tree.rs',
+            'rust/crates/python/src/wasi.rs',
+        })
+
+# Browser SSM profile and frame transfer.
+for _browser_ssm in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'CloudTrailEventHistory',
+    'ConsoleHandoff',
+    'IAMConditionEvaluation',
+    'ProviderActor',
+    'ProviderPath',
+    'SSMBatchDeletion',
+    'SSMDocumentState',
+    'SSMDocumentVersionPage',
+    'SSMDurableCommands',
+    'SSMInventorySnapshots',
+    'SSMParameterState',
+    'SSMSecureString',
+    'STSSessionLifecycle',
+):
+    if _browser_ssm in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_ssm].update({
+            'rust/crates/browser/Cargo.toml',
+            'rust/crates/browser/check.mjs',
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/simulator/Cargo.toml',
+            'rust/crates/simulator/build.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/simulator/src/schema.rs',
+        })

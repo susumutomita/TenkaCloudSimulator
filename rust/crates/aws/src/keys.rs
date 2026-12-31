@@ -4,6 +4,7 @@ use std::{
     path::Path,
 };
 use tenka_sim_core::{Host, keys::private_file};
+use tenka_sim_rules::keys;
 fn invalid(message: &'static str) -> Error {
     Error::new(ErrorKind::InvalidData, message)
 }
@@ -25,8 +26,8 @@ pub fn ssm_key(path: &Path, token: &Path, state: &Path, host: &dyn Host) -> io::
         Ok(clean)
     }
     let path = absolute(path)?;
-    if path == absolute(token)? || path == absolute(state)? {
-        return Err(invalid("use a dedicated SSM key file"));
+    for other in [token, state] {
+        keys::ssm_path(&path, &absolute(other)?).map_err(invalid)?;
     }
     const PREFIX: &[u8] = b"TCSIM-SSM-KEY-1\0";
     const SIZE: usize = PREFIX.len() + 32;

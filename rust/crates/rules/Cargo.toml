@@ -17,3 +17,4 @@ unicode-case-mapping = "=0.5.0"
 aws = []
 azure = []
 gcp = []
+hybrid = []

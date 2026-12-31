@@ -1,5 +1,6 @@
 //! Generic SQLite file and transaction lifecycle.
 use std::time::Duration;
+use tenka_sim_rules::state;
 
 pub type Database = rusqlite::Connection;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
@@ -18,11 +19,8 @@ pub fn open_file(
 ) -> Result<Connection> {
     use rusqlite::OpenFlags;
 
-    if path.as_os_str().is_empty() || path.as_os_str() == ":memory:" {
+    if let state::Location::Memory = state::location(path.as_os_str().as_encoded_bytes())? {
         return initialize(Connection::open_in_memory()?, setup);
-    }
-    if path.as_os_str().as_encoded_bytes().starts_with(b"file:") {
-        return Err("--state accepts a file path, not a SQLite URI".into());
     }
     let mut file = std::fs::OpenOptions::new();
     file.create(true).read(true).write(true);
@@ -49,33 +47,22 @@ pub fn initialize(
     db.set_transaction_behavior(TransactionBehavior::Immediate);
 
     let tx = db.transaction()?;
-    if let Some(view) = tx
+    let view = tx
         .query_row(
             "SELECT name FROM sqlite_master WHERE type='view' LIMIT 1",
             [],
             |r| r.get::<_, String>(0),
         )
-        .optional()?
-    {
-        return Err(format!(
-            "the state file has the view {view:?}, which is not from the simulator"
-        )
-        .into());
-    }
-    let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    match version {
-        0 => {
-            let tables: i64 = tx.query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-                [], |r| r.get(0),
-            )?;
-            if tables != 0 {
-                return Err("state file is not an empty or versioned simulator database".into());
-            }
-            tx.pragma_update(None, "user_version", 1)?;
-        }
-        1 => {}
-        _ => return Err(format!("unsupported simulator schema version {version}").into()),
+        .optional()?;
+    state::check_view(view.as_deref())?;
+    let version = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if let state::Schema::CheckEmpty = state::schema(version)? {
+        let tables = tx.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            [],
+            |r| r.get(0),
+        )?;
+        tx.pragma_update(None, "user_version", state::initial_version(tables)?)?;
     }
     setup(&tx)?;
     tx.commit()?;

@@ -41,6 +41,9 @@ fn options(body: &[u8]) -> Result<()> {
             *field = text;
         }
     }
+    check(&auth, &mode)
+}
+pub(crate) fn check(auth: &str, mode: &str) -> Result<()> {
     if auth == "AWS_IAM" {
         return Err(Error::unsupported(
             "A local function URL cannot check signatures: only AuthType NONE is supported.",
@@ -51,7 +54,7 @@ fn options(body: &[u8]) -> Result<()> {
             "A local function URL cannot stream: only InvokeMode BUFFERED is supported.",
         ));
     }
-    if auth != "NONE" || !matches!(mode.as_str(), "" | "BUFFERED") {
+    if auth != "NONE" || !matches!(mode, "" | "BUFFERED") {
         return Err(Error::invalid("Use AuthType NONE and InvokeMode BUFFERED."));
     }
     Ok(())
@@ -67,7 +70,7 @@ fn configuration(region: &str, name: &str, id: &str, created: &str) -> Value {
     })
 }
 
-fn create(
+pub(crate) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
     region: &str,

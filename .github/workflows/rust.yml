@@ -55,6 +55,15 @@ jobs:
           artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
           node crates/browser/check.mjs "$artifact"
           gzip -9c "$artifact" | wc -c
+      - name: Exercise the browser Python worker with the pinned interpreter
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host -- -D warnings
+          cargo rustc --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host --lib --crate-type rlib,cdylib
+          cargo test --locked -p tenka-sim-python --example prepare_browser
+          mkdir -p target/browser-python
+          cargo run --locked -p tenka-sim-python --example prepare_browser > target/browser-python/python.wasm.gz
+          cp ../internal/workload/python/assets/stdlib.zip target/browser-python/
+          node --no-addons --test crates/browser/python/*.test.mjs
       - name: Build AWS alone
         run: cargo build --locked -p tenka-simulator --no-default-features --features aws
       - name: Build all providers
@@ -66,6 +75,28 @@ jobs:
             cargo build --locked -p tenka-simulator --no-default-features --features "$provider"
           done
 
+  browser-ssm:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the SSM schema and browser profile independently
+        run: |
+          cargo test --locked -p tenka-simulator --no-default-features --features aws-ssm --lib
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          node crates/browser/check.mjs "$artifact" --aws-ssm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "SSM browser gzip bytes $size"
+          test "$size" -le 2500000
+
   native-startup:
     if: ${{ !github.event.pull_request.draft }}
     strategy:
@@ -73,7 +104,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 15 || 10 }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
