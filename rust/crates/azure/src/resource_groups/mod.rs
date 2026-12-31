@@ -264,7 +264,11 @@ fn serve(
             "Invalid resource group name.".into(),
         ));
     }
-    let key = format!("{parent}/resourcegroups/{}", name.to_lowercase());
+    // Go stores keys with strings.ToLower (one rune at a time, without contextual sigma).
+    let key = format!(
+        "{parent}/resourcegroups/{}",
+        tenka_sim_rules::policy::lower(&name)
+    );
     let raw: Option<String> = tx
         .query_row(
             "SELECT document FROM azure_arm_resources
@@ -322,6 +326,46 @@ pub fn handle(db: Option<&mut Connection>, host: &dyn Host, actor: &str, r: &Inp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn get_and_head_use_go_resource_group_keys() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE azure_arm_scopes(environment, subscription, tenant, owner);
+             CREATE TABLE azure_arm_resources(subscription, parent, type, key, document);",
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO azure_arm_scopes VALUES(?,?,?,?)",
+            [ENV, SUBSCRIPTION, TENANT, OWNER],
+        )
+        .unwrap();
+        let parent = format!("/subscriptions/{SUBSCRIPTION}");
+        for (name, stored) in [("İstanbul", "istanbul"), ("ΟΣ", "οσ")] {
+            let doc = json!({"type":"Microsoft.Resources/resourceGroups","name":name});
+            let key = format!("{parent}/resourcegroups/{stored}");
+            db.execute(
+                "INSERT INTO azure_arm_resources VALUES(?,?,?,?,?)",
+                params![SUBSCRIPTION, parent, KIND, key, doc.to_string()],
+            )
+            .unwrap();
+            let escaped =
+                percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
+            let path = format!("{parent}/resourceGroups/{escaped}?api-version={VERSION}");
+            for (method, status) in [("GET", 200), ("HEAD", 204)] {
+                let req = Request::builder()
+                    .method(method)
+                    .uri(&path)
+                    .body(vec![])
+                    .unwrap();
+                let reply = serve(Some(&mut db), OWNER, &req, &mut None).unwrap();
+                assert_eq!(reply.status(), status);
+                if method == "GET" {
+                    assert_eq!(serde_json::from_slice::<Value>(reply.body()).unwrap(), doc);
+                }
+            }
+        }
+    }
 
     #[test]
     fn pages_follow_stored_sequence_and_preserve_names() {
