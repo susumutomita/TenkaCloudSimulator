@@ -549,6 +549,12 @@ impl<H: Host> Simulator<H> {
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["logs"]["automaticLambdaDelivery"] =
                                 serde_json::json!(true);
+                            #[cfg(feature = "aws-cloudformation")]
+                            {
+                                capabilities["services"]["cloudformation"] = serde_json::json!({"resourceTypes":tenka_sim_aws::cfn::RESOURCE_TYPES});
+                                capabilities["services"]["apigateway"] =
+                                    tenka_sim_aws::apigateway::capabilities();
+                            }
                             #[cfg(not(feature = "aws"))]
                             {
                                 capabilities["services"]["logs"]["cloudFormation"] =
@@ -763,6 +769,16 @@ impl<H: Host> Simulator<H> {
                                     "Internal Server Error",
                                 );
                             };
+                            #[cfg(feature = "aws-cloudformation")]
+                            if let Some(reply) = tenka_sim_aws::cfn::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                !actor.is_operator(),
+                                &request,
+                            ) {
+                                return Self::service_headers(reply);
+                            }
                             if tenka_sim_aws::logs::matches(&request) {
                                 return Self::service_headers(tenka_sim_aws::logs::handle(
                                     &mut db,

@@ -12,6 +12,7 @@ workspace = true
 [features]
 default = ["full"]
 full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
+aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-ssm = ["dep:tenka-sim-aws"]
 aws = ["aws-ssm", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-web?/aws"]

@@ -828,6 +828,8 @@ To choose a browser profile and its deferred assets, read `metadata.tenka.browse
 
 For browser Lambda, build the same package with `--features aws-lambda`. Instantiate [Simulator](rust/crates/browser/worker/README.md) inside a dedicated worker. Python loads on the first invocation. The function uses its saved execution role for each local SSM call. While Python runs synchronously, new worker messages wait until control returns. The runtime checks the invocation deadline internally.
 
+For a local REST stack, build with `--features aws-cloudformation`. This profile includes the Lambda profile and API Gateway. Check `services.cloudformation.resourceTypes` for the supported resource types. Send the template, requests to the deployed stage and the deletion request through the same worker.
+
 With Python enabled, the native Rust build runs Lambda functions from ZIP files up to 256 KiB. Use synchronous invocation or a buffered function URL. Calls to supported S3 and SSM operations use the saved execution role in the function’s region. CloudFormation can create an `AWS::Lambda::Function`.
 
 The native Rust build with Python also supports API Gateway REST APIs. Deploy the API to a stage to invoke its Lambda proxy. Changes to a route take effect after a new deployment.

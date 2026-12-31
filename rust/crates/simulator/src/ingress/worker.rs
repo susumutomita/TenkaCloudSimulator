@@ -38,9 +38,6 @@ impl<H: Host> Simulator<H> {
                 .headers()
                 .get("x-simulator-service")
                 .is_none_or(|v| v.is_empty());
-        if !visit && !lambda::matches(request) {
-            return None;
-        }
         let ctx = lambda::Context {
             runtime: &self.lambda,
             sequence: &self.sequence,
@@ -50,10 +47,14 @@ impl<H: Host> Simulator<H> {
             bound: actor.console_scope.is_some(),
             key: self.ssm_key.as_ref(),
         };
-        let start = if visit {
-            ctx.begin_visit(request)
-        } else {
-            ctx.begin(request)
+        let start = match () {
+            #[cfg(feature = "aws-cloudformation")]
+            _ if actor.console_scope.is_none() && tenka_sim_aws::apigateway::matches(request) => {
+                tenka_sim_aws::apigateway::begin(&ctx, request)
+            }
+            _ if visit => ctx.begin_visit(request),
+            _ if lambda::matches(request) => ctx.begin(request),
+            _ => return None,
         };
         Some(match start {
             Start::Ready(reply) => reply,

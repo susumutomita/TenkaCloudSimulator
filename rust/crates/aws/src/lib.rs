@@ -5,7 +5,10 @@ pub mod schema;
 #[cfg(not(target_family = "wasm"))]
 pub mod keys;
 
-#[cfg(all(not(target_family = "wasm"), feature = "python"))]
+#[cfg(all(
+    feature = "python",
+    any(not(target_family = "wasm"), feature = "browser-stack")
+))]
 pub mod apigateway;
 pub mod buckets;
 pub mod cfn;
