@@ -522,6 +522,7 @@ impl<H: Host> Simulator<H> {
                             capabilities["services"]["dynamodb"] =
                                 tenka_sim_aws::dynamodb::capabilities();
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
                             capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
@@ -709,6 +710,17 @@ impl<H: Host> Simulator<H> {
                     if tenka_sim_aws::lambda::matches(&request) {
                         drop(db);
                         return Self::service_headers(context().handle(&request));
+                    }
+                    // SNS and CloudFormation share the form-encoded Query transport.
+                    // Match the explicit service before the generic Query handler.
+                    if actor.console_scope.is_none() && tenka_sim_aws::sns::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::sns::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                            &self.sequence,
+                        ));
                     }
                     if let Some(reply) = actor
                         .console_scope

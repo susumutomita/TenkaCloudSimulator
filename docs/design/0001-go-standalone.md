@@ -25,6 +25,8 @@ Python を有効にしたネイティブの Rust 版は、スタックの作成�
 - `AWS::ApiGateway::RestApi` は `EndpointConfiguration.Types` に `["REGIONAL"]` を明示します。経路には `AWS::ApiGateway::Resource` と `AWS::ApiGateway::Method` を使います。メソッドは `AuthorizationType: NONE`、API キー不要、Lambda の `AWS_PROXY` 統合に限り、`IntegrationHttpMethod` は `POST` です。メソッドを作成してから `AWS::ApiGateway::Deployment` を作成し、`AWS::ApiGateway::Stage` でその配備を指定します。
 - `AWS::Lambda::Function` には Python 3.12 のソースを直接記述します。API Gateway からの呼び出しには `AWS::Lambda::Permission` でローカルの `SourceArn` を限定して `lambda:InvokeFunction` を許可します。`AWS::Lambda::Url` は修飾子のないローカル関数を対象とし、`AuthType: NONE` とバッファリングした応答だけに対応します。公開するには URL の呼び出し許可と、URL 経由に限定した関数の呼び出し許可が両方必要です。
 
+ネイティブ Rust 版の SNS は Query/XML 2010-03-31 の `POST /` を 1 MiB まで受け付けます。`X-Simulator-Service: sns` またはローカル SDK の署名スコープで SNS を指定します。認証後の機能一覧の `services.sns` にトピック、購読、発行の 11 操作を掲載します。ローカルの Standard SQS キューには、呼び出し元が全宛先の `sqs:SendMessage` 権限を持つときに同一トランザクションで配信します。HTTP と HTTPS の購読は記録のみで、外部へ送信しません。FIFO 発行には対応しません。
+
 AWS を有効にしたネイティブ Rust 版の SQS は Standard キューに対応します。AWS JSON 1.0 の `POST /` で `X-Amz-Target: AmazonSQS.<操作名>` を指定します。認証後の `GET /_simulator/v1/capabilities` の `services.sqs` に次の 10 操作を掲載します。`CreateQueue`, `ListQueues`, `GetQueueUrl`, `DeleteQueue`, `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch`, `ChangeMessageVisibility`, `GetQueueAttributes`。ローカル上限はキュー 1,000 個、リクエスト 320 KiB、メッセージ 256 KiB、一括削除 10 件です。FIFO キューと Query プロトコルには対応しません。
 
 Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭に `Logs_20140328.` を指定します。ロググループとストリームの作成・一覧取得・削除、ログイベントの書き込みと取得、ロググループの保持期間の設定と解除ができます。
