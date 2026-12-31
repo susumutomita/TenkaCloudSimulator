@@ -1,21 +1,23 @@
 //! Decisions for already decoded inventory requests. No storage or wire types.
-#[derive(Debug)]
-pub(super) struct Fault(pub u16, pub &'static str, pub String);
+use alloc::{format, string::String};
 
-pub(super) fn invalid(message: impl Into<String>) -> Fault {
+#[derive(Debug)]
+pub struct Fault(pub u16, pub &'static str, pub String);
+
+pub fn invalid(message: impl Into<String>) -> Fault {
     Fault(400, "INVALID_REQUEST", message.into())
 }
 
-pub(super) fn missing(kind: &str, id: &str) -> Fault {
+pub fn missing(kind: &str, id: &str) -> Fault {
     Fault(404, "NOT_FOUND", format!("There is no {kind} {id}."))
 }
 
-pub(super) fn unsupported(message: &str) -> Fault {
+pub fn unsupported(message: &str) -> Fault {
     Fault(501, "NOT_SUPPORTED", message.into())
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Operation<'a> {
+pub enum Operation<'a> {
     Orgs,
     Org,
     Accounts,
@@ -29,7 +31,7 @@ pub(super) enum Operation<'a> {
     Cancel(&'a str),
 }
 
-pub(super) fn route<'a>(method: &str, path: &[&'a str]) -> Result<Operation<'a>, Fault> {
+pub fn route<'a>(method: &str, path: &[&'a str]) -> Result<Operation<'a>, Fault> {
     use Operation::*;
     Ok(match (method, path) {
         ("GET", []) => Orgs,
@@ -67,7 +69,7 @@ pub(super) fn route<'a>(method: &str, path: &[&'a str]) -> Result<Operation<'a>,
     })
 }
 
-pub(super) fn access(subject: &str, owner: &str, listing: bool) -> Result<bool, Fault> {
+pub fn access(subject: &str, owner: &str, listing: bool) -> Result<bool, Fault> {
     if subject.is_empty() {
         return Err(Fault(
             401,
@@ -84,7 +86,7 @@ pub(super) fn access(subject: &str, owner: &str, listing: bool) -> Result<bool, 
     Err(forbidden())
 }
 
-pub(super) fn forbidden() -> Fault {
+pub fn forbidden() -> Fault {
     Fault(
         403,
         "FORBIDDEN",
@@ -92,7 +94,7 @@ pub(super) fn forbidden() -> Fault {
     )
 }
 
-pub(super) fn text(field: &str, value: &str) -> Result<(), Fault> {
+pub fn text(field: &str, value: &str) -> Result<(), Fault> {
     if value.is_empty()
         || value.chars().count() > 128
         || value.chars().any(|c| c.is_ascii_control())
@@ -105,13 +107,13 @@ pub(super) fn text(field: &str, value: &str) -> Result<(), Fault> {
 }
 
 #[derive(Default)]
-pub(super) struct Options {
+pub struct Options {
     pub include_deleted: bool,
     pub retain: bool,
     pub other_provider: bool,
 }
 
-pub(super) fn options(op: Operation<'_>, query: &[(&str, &str)]) -> Result<Options, Fault> {
+pub fn options(op: Operation<'_>, query: &[(&str, &str)]) -> Result<Options, Fault> {
     use Operation::*;
     let mut opts = Options::default();
     for (index, &(key, value)) in query.iter().enumerate() {
@@ -169,7 +171,7 @@ pub(super) fn options(op: Operation<'_>, query: &[(&str, &str)]) -> Result<Optio
     Ok(opts)
 }
 
-pub(super) fn editable(id: &str, state: &str, retain: bool) -> Result<(), Fault> {
+pub fn editable(id: &str, state: &str, retain: bool) -> Result<(), Fault> {
     if state == "DELETED" {
         return Err(invalid(format!("The SDDC {id} is DELETED.")));
     }

@@ -1,14 +1,13 @@
 //! VMware Cloud inventory over the existing Go tables. The embedding router
 //! supplies the configured owner, authenticated exercise identity, decoded
 //! provider-relative path and query pairs, and Host-derived times and UUIDs.
-mod rules;
 #[cfg(test)]
 mod tests;
 
-use rules::{Fault, Operation, invalid, missing};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tenka_sim_rules::partners::vmware_cloud::{self as rules, Fault, Operation, invalid, missing};
 
 type Result<T> = std::result::Result<T, Fault>;
 
@@ -20,10 +19,8 @@ fn internal() -> Fault {
     )
 }
 
-impl From<rusqlite::Error> for Fault {
-    fn from(_: rusqlite::Error) -> Self {
-        internal()
-    }
+fn database_error(_: rusqlite::Error) -> Fault {
+    internal()
 }
 
 /// Call after the VMware schema is installed, only for an enabled provider.
@@ -140,12 +137,14 @@ fn answer(db: &mut Connection, r: &Request<'_>) -> Result<Value> {
         return Ok(json!([]));
     }
     let op = op?;
-    let tx = db.transaction()?;
-    let (id, account, created): (String, String, String) = tx.query_row(
-        "SELECT id,account,created FROM vmware_cloud_organization WHERE singleton=1",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
+    let tx = db.transaction().map_err(database_error)?;
+    let (id, account, created): (String, String, String) = tx
+        .query_row(
+            "SELECT id,account,created FROM vmware_cloud_organization WHERE singleton=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(database_error)?;
     if org.is_some_and(|s| s != id) {
         return Err(if op == Org {
             missing("organization", "with this identifier")
@@ -223,7 +222,7 @@ fn answer(db: &mut Connection, r: &Request<'_>) -> Result<Value> {
             }
         }
     };
-    tx.commit()?;
+    tx.commit().map_err(database_error)?;
     Ok(value)
 }
 
@@ -232,7 +231,10 @@ fn decode(raw: &str) -> Result<Value> {
 }
 
 fn document(tx: &Transaction<'_>, sql: &str, kind: &str, key: &str) -> Result<Value> {
-    let raw: Option<String> = tx.query_row(sql, [key], |row| row.get(0)).optional()?;
+    let raw: Option<String> = tx
+        .query_row(sql, [key], |row| row.get(0))
+        .optional()
+        .map_err(database_error)?;
     decode(&raw.ok_or_else(|| missing(kind, key))?)
 }
 
@@ -242,11 +244,11 @@ fn documents(
     args: impl rusqlite::Params,
     nested: bool,
 ) -> Result<Value> {
-    let mut stmt = tx.prepare(sql)?;
-    let mut rows = stmt.query(args)?;
+    let mut stmt = tx.prepare(sql).map_err(database_error)?;
+    let mut rows = stmt.query(args).map_err(database_error)?;
     let mut items = Vec::new();
-    while let Some(row) = rows.next()? {
-        let mut item = decode(&row.get::<_, String>(0)?)?;
+    while let Some(row) = rows.next().map_err(database_error)? {
+        let mut item = decode(&row.get::<_, String>(0).map_err(database_error)?)?;
         items.push(if nested {
             item.get_mut("sddc").ok_or_else(internal)?.take()
         } else {
@@ -287,12 +289,13 @@ fn update(
     tx.execute(
         "UPDATE vmware_cloud_sddcs SET document=?,deleted=? WHERE id=?",
         params![record.to_string(), deleted, key],
-    )?;
+    )
+    .map_err(database_error)?;
     if deleted.is_none() {
         return Ok(record["sddc"].take());
     }
     tx.execute("DELETE FROM vmware_cloud_sddcs WHERE deleted IS NOT NULL AND id<>? AND id NOT IN
-        (SELECT id FROM vmware_cloud_sddcs WHERE deleted IS NOT NULL AND id<>? ORDER BY deleted DESC,seq DESC LIMIT 9)",[key,key])?;
+        (SELECT id FROM vmware_cloud_sddcs WHERE deleted IS NOT NULL AND id<>? ORDER BY deleted DESC,seq DESC LIMIT 9)",[key,key]).map_err(database_error)?;
     let mut task = entity(r.task_id, r.now, r.subject);
     task["org_id"] = json!(org);
     task["task_type"] = json!("SDDC-DELETE");
@@ -305,10 +308,12 @@ fn update(
     tx.execute(
         "INSERT INTO vmware_cloud_tasks(document,id) VALUES(?,?)",
         params![task.to_string(), r.task_id],
-    )?;
+    )
+    .map_err(database_error)?;
     tx.execute(
         "DELETE FROM vmware_cloud_tasks WHERE seq<=(SELECT MAX(seq) FROM vmware_cloud_tasks)-500",
         [],
-    )?;
+    )
+    .map_err(database_error)?;
     Ok(task)
 }
