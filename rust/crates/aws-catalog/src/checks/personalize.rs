@@ -1,6 +1,33 @@
 //! Personalize configuration only. Import and training have separate handlers.
 use super::{Check, Fault, Fields};
 use crate::raw::{self, Raw};
+pub(super) const SOLUTION: Check = Check {
+    sites: &["personalize.CreateSolution.check"],
+    code: Some("InvalidInputException"),
+    run: |fields| crate::personalize::check_solution(fields),
+};
+pub(super) const VERSION: Check = Check {
+    sites: &["personalize.CreateSolutionVersion.check"],
+    code: Some("InvalidInputException"),
+    run: |fields| {
+        if let Some(Raw::String(mode)) = fields.get("trainingMode") {
+            match mode.as_str() {
+                "UPDATE" => {
+                    return Err(Fault::invalid(
+                        "trainingMode UPDATE applies only to the User-Personalization recipe.",
+                    ));
+                }
+                "AUTOTRAIN" => {
+                    return Err(Fault::invalid(
+                        "trainingMode AUTOTRAIN is used only by automatic training, which the simulator does not run.",
+                    ));
+                }
+                _ => (),
+            }
+        }
+        Ok(())
+    },
+};
 
 pub(super) const SCHEMA: Check = Check {
     sites: &["personalize.CreateSchema.check"],
@@ -172,6 +199,54 @@ mod tests {
                 "datasetType must be Interactions, Items, Users, Actions or Action_Interactions.",
             );
             check(&DATASET, fields, error);
+        }
+    }
+
+    #[test]
+    fn manual_solution_and_version_checks_preserve_input_and_go_errors() {
+        let input=raw::json_object(br#"{"recipeArn":"arn:aws:personalize:::recipe/aws-popularity-count","performAutoTraining":false}"#).unwrap();
+        check(&SOLUTION, input.clone(), None);
+        for (key, value, message) in [
+            (
+                "performAutoML",
+                Raw::Bool(true),
+                "performAutoML is not supported by the simulator; set recipeArn to arn:aws:personalize:::recipe/aws-popularity-count.",
+            ),
+            (
+                "recipeArn",
+                Raw::String("arn:aws:personalize:::recipe/unsupported".into()),
+                "The simulator trains only the Popularity-Count recipe (arn:aws:personalize:::recipe/aws-popularity-count); recipe \"arn:aws:personalize:::recipe/unsupported\" is not supported.",
+            ),
+            (
+                "performAutoTraining",
+                Raw::Bool(true),
+                "Automatic training is not supported by the simulator; set performAutoTraining to false and call CreateSolutionVersion.",
+            ),
+            (
+                "performHPO",
+                Raw::Bool(true),
+                "performHPO is not supported: Popularity-Count has no exposed hyperparameters.",
+            ),
+        ] {
+            let mut fields = input.clone();
+            fields.insert(key.into(), value);
+            check(&SOLUTION, fields, Some(message));
+        }
+        for (mode, message) in [
+            (
+                "UPDATE",
+                "trainingMode UPDATE applies only to the User-Personalization recipe.",
+            ),
+            (
+                "AUTOTRAIN",
+                "trainingMode AUTOTRAIN is used only by automatic training, which the simulator does not run.",
+            ),
+        ] {
+            check(
+                &VERSION,
+                Fields::from([("trainingMode".into(), Raw::String(mode.into()))]),
+                Some(message),
+            );
         }
     }
 }
