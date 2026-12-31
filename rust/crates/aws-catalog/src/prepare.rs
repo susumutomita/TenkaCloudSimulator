@@ -1,0 +1,159 @@
+//! Produce candidate catalog rows only. Input has passed through canonical
+//! storage conversion. The caller owns authorization, replay and persistence.
+use crate::{
+    dispatch::Fields,
+    generate::Generator,
+    lookup::Lookup,
+    members::{self, text},
+    raw::{Fault, Raw},
+    references::{self, Error, Result},
+    store::{self, Row},
+    tags,
+    value::Failure,
+};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+mod create;
+pub use create::create;
+#[cfg(all(test, feature = "all-services"))]
+mod tests;
+
+fn unavailable(q: &Lookup<'_, '_, '_, '_>) -> Error {
+    Failure::from(Fault {
+        kind: "unimplemented".into(),
+        message: format!(
+            "The simulator does not implement {} {}.",
+            q.call.service.definition().title,
+            q.call.name
+        ),
+    })
+    .into()
+}
+
+fn generation(_: anyhow::Error) -> Error {
+    store::Error::Invalid("catalog generation failed").into()
+}
+
+fn rotate(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, row: &mut Row) -> Result<()> {
+    members::rotate_token(res, &mut row.document, q.env.entropy).map_err(generation)
+}
+
+/// Set runs after Touch. Unlike a missing Generate default, a missing value
+/// from Set writes an explicit JSON null.
+pub fn touch_set(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    row: &mut Row,
+    parent: Option<&Row>,
+) -> Result<()> {
+    let spec = q.call.spec;
+    if let Some(keys) = spec["Touch"].as_array() {
+        let now = q
+            .env
+            .generated(&Value::String("$now".into()), row, parent)
+            .map_err(generation)?
+            .ok_or(store::Error::Invalid("missing catalog time"))?;
+        for key in keys.iter().filter_map(Value::as_str) {
+            row.document.insert(key.into(), now.clone());
+        }
+    }
+    if let Some(assignments) = spec["Set"].as_object() {
+        for (key, value) in assignments {
+            let value = q
+                .env
+                .generated(value, row, parent)
+                .map_err(generation)?
+                .unwrap_or(Raw::Null);
+            row.document.insert(key.clone(), value);
+        }
+    }
+    Ok(())
+}
+
+/// Prepare an already resolved row. In particular, replay detection and
+/// operation-specific dependent actions precede this phase.
+pub fn update(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    res: &Value,
+    mut row: Row,
+    parent: Option<&Row>,
+) -> Result<Row> {
+    let call = q.call;
+    let spec = call.spec;
+    if row.service == "firehose"
+        && call.name == "StartDeliveryStreamEncryption"
+        && matches!(row.document.get("DeliveryStreamStatus"),Some(Raw::String(s)) if s=="ACTIVE")
+    {
+        return Err(Failure {
+            fault: Fault::invalid("Verified local Firehose delivery does not encrypt records."),
+            code: Some("InvalidArgumentException".into()),
+            fields: Fields::new(),
+        }
+        .into());
+    }
+    members::check_token(spec, res, q.input, &row.document).map_err(Failure::from)?;
+    let fields = spec["Fields"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let input = members::flatten(spec, q.input);
+    for (key, value) in &input {
+        if members::passive(call.service, spec, key) {
+            continue;
+        }
+        let target = members::member(res, key);
+        if !members::storable(call.service, res, target)
+            || !fields.iter().any(|v| v == key.as_str())
+        {
+            return Err(Failure::from(members::unsupported(spec, key)).into());
+        }
+        row.document.insert(target.to_owned(), value.clone());
+    }
+    for key in fields.iter().filter_map(Value::as_str) {
+        let clears = spec["Replaces"] == true
+            || spec["Clears"]
+                .as_array()
+                .is_some_and(|keys| keys.iter().any(|k| k == key));
+        if !clears || input.contains_key(key) {
+            continue;
+        }
+        let target = members::member(res, key);
+        if let Some(generator) = res["Generate"].get(target) {
+            let value = q
+                .env
+                .generated(generator, &row, parent)
+                .map_err(generation)?
+                .unwrap_or(Raw::Null);
+            row.document.insert(target.to_owned(), value);
+        } else {
+            row.document.remove(target);
+        }
+    }
+    if !spec["Patch"].is_null() {
+        return Err(unavailable(q));
+    }
+    touch_set(q, &mut row, parent)?;
+    if !spec["Merged"].is_null() {
+        return Err(unavailable(q));
+    }
+    rotate(q, res, &mut row)?;
+    references::check_refs_in(
+        q.db,
+        call.service,
+        &call.region,
+        res,
+        &row.document,
+        || match (call.service.definition().model.as_str(), text(res, "Kind")) {
+            ("pcs", _) | ("serverlessrepo", "policy") => Err(unavailable(q)),
+            _ => Ok(()),
+        },
+        |_| {
+            if res["CheckRef"].is_null() {
+                Ok(())
+            } else {
+                Err(unavailable(q))
+            }
+        },
+    )?;
+    Ok(row)
+}

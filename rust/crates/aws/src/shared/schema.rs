@@ -19,10 +19,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     crate::dynamodb::store::check(tx).map_err(|e| e.1)?;
     crate::sqs::store::check(tx).map_err(|e| e.1)?;
     crate::sns::store::check(tx).map_err(|e| e.1)?;
-    tx.execute(
-        "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,?)",
-        [rules::NEXT_SEQUENCE],
-    )?;
+    bind_sequence(tx)?;
     tx.execute(
         "INSERT OR IGNORE INTO aws_fsx_usage VALUES(1,?,?,?)",
         rules::FSX_START,
@@ -277,5 +274,13 @@ fn repost_omission_preserves_reservations_and_conflict_rolls_back() -> Result<()
         r.get(0)
     })?;
     assert_eq!(count, 3);
+    Ok(())
+}
+
+pub fn bind_sequence(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1,?)",
+        [rules::NEXT_SEQUENCE],
+    )?;
     Ok(())
 }

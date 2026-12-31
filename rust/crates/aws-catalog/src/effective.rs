@@ -2,11 +2,13 @@
 //! binding. The original SDK export remains available to source inventories.
 use crate::model::Model;
 use anyhow::Result;
+mod ec2;
 #[cfg(test)]
 mod tests;
 
 pub fn apply(service: &str, model: &mut Model) -> Result<()> {
     match service {
+        "ec2" => ec2::bind(model)?,
         "managedblockchain" => replace(
             model,
             "ArnString",

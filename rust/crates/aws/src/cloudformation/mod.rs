@@ -90,7 +90,8 @@ fn escape(s: &str) -> String {
 }
 
 #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
-pub const RESOURCE_TYPES: [&str; 7] = [
+pub const RESOURCE_TYPES: [&str; 8] = [
+    "AWS::SSM::Parameter",
     "AWS::IAM::Role",
     "AWS::Lambda::Function",
     "AWS::Lambda::Permission",

@@ -9,20 +9,6 @@ use serde_json::Value;
 
 mod services;
 
-fn owner(name: &str) -> &'static str {
-    match name {
-        "buckets" | "objects" | "identity_policies" => "core",
-        _ => match name.split('_').next().unwrap() {
-            "aws" | "glue" | "mwaa" | "comprehend" | "swf" => "aws",
-            "gcp" => "gcp",
-            "azure" => "azure",
-            "sakura" => "sakura",
-            "rosa" | "vmware" => "partners",
-            _ => panic!("unassigned startup schema object {name}"),
-        },
-    }
-}
-
 // The export emits each object on a new line starting with CREATE.
 // Semicolons inside triggers are part of the definition.
 fn statements(sql: &str) -> Vec<String> {
@@ -40,6 +26,24 @@ fn statements(sql: &str) -> Vec<String> {
 )]
 fn main() {
     let selected = services::selected();
+    println!("cargo::rustc-check-cfg=cfg(has_services)");
+    if selected.iter().any(|s| s.route) {
+        println!("cargo::rustc-cfg=has_services");
+    }
+    println!("cargo::rustc-check-cfg=cfg(has_aws)");
+    if selected.iter().any(|s| s.route && s.provider == "aws") {
+        println!("cargo::rustc-cfg=has_aws");
+    }
+    let catalog = selected
+        .iter()
+        .filter(|s| s.route)
+        .filter_map(|s| s.catalog)
+        .map(|factory| format!("{factory}()"))
+        .collect::<Vec<_>>();
+    println!("cargo::rustc-check-cfg=cfg(has_catalog)");
+    if !catalog.is_empty() {
+        println!("cargo::rustc-cfg=has_catalog");
+    }
     let dir = Path::new("../../generated/schema");
     println!("cargo::rerun-if-changed={}", dir.display());
     let startup: Value =
@@ -66,11 +70,7 @@ fn main() {
             .expect("unknown DDL");
             let rest = &statement[kind.len()..];
             let name = rest.split([' ', '(', '\n']).next().unwrap();
-            let feature = owner(name);
-            if feature == "core"
-                || selected.iter().any(|service| (service.owns)(name))
-                || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
-            {
+            if services::includes(&selected, name) {
                 // SQLite strips IF NOT EXISTS when writing sqlite_master.
                 sql.push_str(kind);
                 sql.push_str("IF NOT EXISTS ");
@@ -96,6 +96,11 @@ fn main() {
         "unexpected exported SQL statement"
     );
     let out = env::var_os("OUT_DIR").unwrap();
+    fs::write(
+        Path::new(&out).join("catalog.rs"),
+        format!("vec![{}]", catalog.join(",")),
+    )
+    .unwrap();
     fs::write(
         Path::new(&out).join("services.rs"),
         services::routes(&selected),

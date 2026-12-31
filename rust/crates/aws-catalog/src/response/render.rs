@@ -34,7 +34,7 @@ fn project(value: &Raw) -> Value {
 }
 
 // The header binding uses fmt.Sprint, including its slice and map spelling.
-pub(super) fn header(value: &Raw) -> String {
+pub(crate) fn header(value: &Raw) -> String {
     match value {
         Raw::Null => "<nil>".into(),
         Raw::String(s) | Raw::Number(s) => s.clone(),
