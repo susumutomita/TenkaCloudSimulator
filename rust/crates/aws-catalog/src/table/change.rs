@@ -1,0 +1,188 @@
+use super::*;
+
+fn intent<'a>(call: &'a Context<'_>, row: &'a Row, input: &'a Input) -> Result<Option<Intent<'a>>> {
+    let model = call.service.model();
+    let key = model.operations[call.name]
+        .input
+        .as_ref()
+        .and_then(|key| model.shapes.get(key))
+        .and_then(|s| replay::member(model.metadata.protocol == "ec2", s))
+        .unwrap_or_default();
+    Ok(Intent::new(row, call.name, input, key, None)?)
+}
+fn refs(db: &Connection, call: &Context<'_>, res: &Value, row: &Row) -> Result<()> {
+    references::check_refs_in(
+        db,
+        call.service,
+        &call.region,
+        res,
+        &row.document,
+        || Ok(()),
+        |_| Ok(()),
+    )
+}
+pub(super) fn create(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    res: &Value,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let (mut row, parent) = prepare::create(q, res, 0)?;
+    q.auth
+        .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+    if !row.tags.is_empty()
+        && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
+    {
+        q.auth.action(
+            &format!("{}:{action}", q.call.service.definition().iam_prefix),
+            &row.arn,
+        )?;
+    }
+    refs(q.db, q.call, res, &row)?;
+    let now = q.env.now.unix_timestamp();
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if let Some(request) = intent(q.call, &row, input)? {
+        match request.create_replay(&tx, now)? {
+            Replay::Current(found) => return Ok(out.output(&found)?),
+            Replay::Miss => {}
+            Replay::CheckBillingConflict(_) => {
+                return Err(store::Error::Invalid("billing hook required").into());
+            }
+        }
+    }
+    refs(&tx, q.call, res, &row)?;
+    if let Some(record) = q
+        .call
+        .spec
+        .get("Record")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        && !q
+            .call
+            .service
+            .hooks
+            .is_some_and(|h| h.record == record && (h.insert)(q.call.request, &mut row))
+    {
+        return Err(store::Error::Invalid("record hook required").into());
+    }
+    admit::insert(&tx, res, &mut row, parent.as_ref())?;
+    if let Some(request) = intent(q.call, &row, input)? {
+        request.record(&tx, now)?;
+    }
+    let fields = out.output(&row)?;
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(fields)
+}
+
+pub(super) fn update(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    res: &Value,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let (row, parent) = q.lookup(res)?;
+    let replay = q.call.spec["Replay"] == true;
+    let now = q.env.now.unix_timestamp();
+    if replay
+        && let Some(request) = intent(q.call, &row, input)?
+        && let Replay::Current(current) = request.update_replay(q.db, now)?
+    {
+        return Ok(out.output(&current)?);
+    }
+    let mut row = prepare::update(q, res, row, parent.as_ref())?;
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    refs(&tx, q.call, res, &row)?;
+    if row.seq == 0 {
+        row.seq = write::next_seq(&tx)?;
+        write::insert_row(&tx, &row)?;
+    } else {
+        admit::rename(&tx, res, q.call.spec, &mut row, q.env, q.input)?;
+        if replay
+            && let Some(request) = intent(q.call, &row, input)?
+            && let Replay::Current(current) = request.update_token(&tx, now)?
+        {
+            return Ok(out.output(&current)?);
+        }
+        write::update_row(&tx, &row)?;
+    }
+    let fields = out.output(&row)?;
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(fields)
+}
+
+/// The reference implementation also has transaction guards and side
+/// effects outside the generated declarations. Never commit a generic
+/// row in place of an absent workflow.
+pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &str) -> bool {
+    match action {
+        "create" => matches!(
+            (model, kind),
+            (
+                "billingconductor"
+                    | "budgets"
+                    | "mwaa"
+                    | "m2"
+                    | "workspaces-thin-client"
+                    | "grafana"
+                    | "mediapackage-vod"
+                    | "appflow",
+                _
+            ) | (
+                "chatbot",
+                "chimeWebhookConfiguration"
+                    | "slackChannelConfiguration"
+                    | "teamsChannelConfiguration"
+            ) | ("route53-recovery-control-config", "cluster")
+                | ("cloud9", "environment")
+                | ("macie2", "classificationJob")
+                | ("deadline", "queue" | "fleet")
+                | ("wellarchitected", "workload")
+                | ("workspaces-web", "networkSettings")
+        ),
+        "update" => {
+            matches!(
+                (model, name),
+                ("resource-explorer-2", "UpdateIndexType")
+                    | ("budgets", "UpdateBudget")
+                    | ("timestream-write", "UpdateTable")
+                    | (
+                        "kinesis",
+                        "IncreaseStreamRetentionPeriod" | "DecreaseStreamRetentionPeriod"
+                    )
+                    | ("kinesisvideo", "UpdateDataRetention")
+                    | ("m2", "UpdateApplication")
+                    | (
+                        "appflow"
+                            | "billingconductor"
+                            | "wellarchitected"
+                            | "grafana"
+                            | "mediapackage-vod",
+                        _
+                    )
+            ) || matches!(
+                (model, kind),
+                ("deadline", "queue" | "fleet")
+                    | ("workspaces-web", "networkSettings" | "userSettings")
+                    | (
+                        "chatbot",
+                        "chimeWebhookConfiguration"
+                            | "slackChannelConfiguration"
+                            | "teamsChannelConfiguration"
+                    )
+                    | ("entityresolution", "schemaMapping" | "matchingWorkflow")
+            )
+        }
+        "delete" => matches!(
+            (model, kind),
+            ("billingconductor" | "elasticbeanstalk" | "sso-admin", _)
+                | ("route53-recovery-control-config", "cluster")
+                | ("workspaces-web", "portal")
+                | ("wellarchitected", "workload")
+                | (
+                    "appconfig",
+                    "environment" | "configurationProfile" | "deploymentStrategy"
+                )
+        ),
+        _ => false,
+    }
+}

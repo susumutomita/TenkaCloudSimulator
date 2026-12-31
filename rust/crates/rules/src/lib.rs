@@ -7,7 +7,7 @@ extern crate alloc;
 
 pub mod access;
 #[cfg(feature = "aws")]
-pub mod apigateway;
+pub use aws::apigateway;
 #[cfg(feature = "aws")]
 pub mod aws;
 #[cfg(feature = "azure")]
@@ -15,7 +15,7 @@ pub mod azure;
 #[cfg(feature = "hybrid")]
 pub mod delegation;
 #[cfg(feature = "dynamodb")]
-pub mod dynamodb;
+pub use aws::dynamodb;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
@@ -30,32 +30,34 @@ pub mod registry;
 pub mod startup;
 
 #[cfg(feature = "aws")]
-pub mod buckets;
+pub use aws::cloudformation as cfn;
 #[cfg(feature = "aws")]
-pub mod cfn;
+pub use aws::iam::identity;
 #[cfg(feature = "aws")]
-pub mod documents;
+pub use aws::iam::identity_api;
 #[cfg(feature = "aws")]
-pub mod identity;
+pub use aws::lambda;
 #[cfg(feature = "aws")]
-pub mod identity_api;
+pub use aws::logs;
 #[cfg(feature = "aws")]
-pub mod inventory;
+pub use aws::s3 as buckets;
 #[cfg(feature = "aws")]
-pub mod lambda;
+pub use aws::ssm::documents;
 #[cfg(feature = "aws")]
-pub mod logs;
+pub use aws::ssm::inventory;
 pub mod management;
 #[cfg(feature = "aws")]
-pub mod parameters;
+pub use aws::iam::roles;
 #[cfg(feature = "aws")]
-pub mod roles;
+pub use aws::shared::sdk;
 #[cfg(feature = "aws")]
-pub mod sdk;
+pub use aws::simpledb;
 #[cfg(feature = "aws")]
-pub mod sns;
+pub use aws::sns;
 #[cfg(feature = "aws")]
-pub mod sqs;
+pub use aws::sqs;
 #[cfg(feature = "aws")]
-pub mod ssm;
+pub use aws::ssm;
+#[cfg(feature = "aws")]
+pub use aws::ssm::parameters;
 pub mod terminal;

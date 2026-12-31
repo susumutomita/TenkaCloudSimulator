@@ -1,2 +1,2 @@
 //! AWS catalog: security.
-pub const SECTOR: &str = "security";
+pub use tenka_sim_aws_catalog::sector::SECURITY as SECTOR;

@@ -1,0 +1,315 @@
+//! Transactional implementation for services whose complete declarations
+//! use the common resource lifecycle. Dedicated service hooks are registered
+//! separately and must never fall through to a generic successful response.
+use crate::{
+    OperationKind, Route, Service, admit,
+    authorize::{Checks, Policy},
+    dispatch::{Context, Executor, Fields},
+    generate::{Entropy, Environment},
+    list,
+    lookup::Lookup,
+    members::{self, text},
+    prepare,
+    project::Projection,
+    raw::Fault,
+    references::{self, Error, Result},
+    remove,
+    store::{
+        self, Row,
+        replay::{self, Intent, Replay},
+        write,
+    },
+    tagging,
+    value::{Canonical, Failure},
+};
+use http::Response;
+use rusqlite::Connection;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use time::OffsetDateTime;
+mod change;
+#[path = "checks/stepfunctions.rs"]
+mod stepfunctions;
+#[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
+mod tests;
+
+type Input = BTreeMap<String, Canonical>;
+type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
+pub struct Tables<'a> {
+    pub db: &'a Connection,
+    pub account: &'a str,
+    pub now: OffsetDateTime,
+    pub entropy: &'a mut dyn Entropy,
+    pub policy: &'a mut dyn Policy,
+    pub audit: &'a mut Audit<'a>,
+}
+
+pub struct Hooks {
+    pub check: &'static str,
+    pub validate: fn(&Fields) -> std::result::Result<(), Failure>,
+    pub record: &'static str,
+    pub insert: fn(&http::Request<Vec<u8>>, &mut Row) -> bool,
+}
+impl Service {
+    pub fn with_hooks(mut self, hooks: &'static Hooks) -> Self {
+        self.hooks = Some(hooks);
+        self
+    }
+}
+
+type Validator = fn(&Fields) -> std::result::Result<(), Failure>;
+
+// Admission and dispatch must resolve the same modeled callback. A validator
+// alone cannot supply an insert hook or satisfy another operation's check.
+fn validator(service: &Service, spec: &Value) -> Option<Validator> {
+    let check = text(spec, "Check");
+    let record = text(spec, "Record");
+    let kind = text(spec, "Kind");
+    if let Some(h) = service.hooks {
+        return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
+    }
+    match (service.definition().model.as_str(), kind, check, record) {
+        ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
+        | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
+            Some(stepfunctions::state_machine_definition)
+        }
+        _ => None,
+    }
+}
+
+/// Resolve the callbacks actually used by this operation. A callback attached
+/// to an unrelated operation must not suppress this one.
+pub fn supported(service: &Service, name: &str) -> bool {
+    let Route::Declared { kind, spec } = service.route(name) else {
+        return false;
+    };
+    let d = service.definition();
+    if kind == OperationKind::Handler
+        || !d.questions.is_empty()
+        || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
+        || d.attributes.contains_key("Preflight")
+        || d.attributes.contains_key("Ports")
+    {
+        return false;
+    }
+    // A dedicated model without its operator configuration is not a
+    // substitute for the registered implementation, even for reads.
+    if d.model == "codeconnections" && service.hooks.is_none() {
+        return false;
+    }
+    if kind == OperationKind::Hooks
+        && (validator(service, spec).is_none()
+            || spec.as_object().is_none_or(|fields| {
+                fields.iter().any(|(key, v)| {
+                    !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
+                })
+            }))
+    {
+        return false;
+    }
+    let action = text(spec, "Kind");
+    let model = d.model.as_str();
+    let resource = text(spec, "Resource");
+    // Go executeKind and the enclosing service workflows also contain
+    // overrides that are not represented as generated callback fields.
+    if matches!(
+        model,
+        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "cur" | "mgh"
+    ) || matches!(
+        (model, resource),
+        ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
+    ) || matches!(
+        (model, name),
+        ("resource-groups", "GetGroupQuery" | "ListGroupResources")
+            | ("kinesisvideo", "CreateStream")
+            | ("sesv2", "TestRenderEmailTemplate")
+            | (
+                "firehose",
+                "DescribeDeliveryStream" | "StartDeliveryStreamEncryption"
+            )
+            | (
+                "billingconductor",
+                "ListPricingPlans" | "ListBillingGroups" | "ListCustomLineItems"
+            )
+            | (
+                "serverlessrepo",
+                "CreateApplication" | "GetApplication" | "UpdateApplication"
+            )
+    ) {
+        return false;
+    }
+    if matches!(action, "tag" | "untag" | "list-tags") {
+        // Tags can identify a row of any resource kind by ARN. Every
+        // candidate must have complete visibility and ownership checks.
+        return !d.resources.is_empty()
+            && !matches!(
+                model,
+                "pcs" | "billingconductor" | "wellarchitected" | "guardduty" | "fis" | "backup"
+            )
+            && d.resources.iter().all(|res| ready(service, res));
+    }
+    if !matches!(action, "read" | "create" | "list" | "update" | "delete")
+        || matches!(model, "acm" | "pcs" | "servicediscovery")
+        || change::requires_workflow(model, action, resource, name)
+        || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
+        || crate::lookup::needs_revision(model, resource)
+        || crate::project::hooks::view(model, resource, "", false).is_some()
+    {
+        return false;
+    }
+    let mut pending = vec![resource];
+    let mut seen = BTreeSet::new();
+    while let Some(kind) = pending.pop() {
+        if !seen.insert(kind) {
+            continue;
+        }
+        let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
+            return false;
+        };
+        if !ready(service, res) || (d.model == "serverlessrepo" && kind == "policy") {
+            return false;
+        }
+        for key in ["Parent", "AlsoParent"] {
+            if let Some(parent) = res[key].as_str().filter(|p| !p.is_empty()) {
+                pending.push(parent);
+            }
+        }
+        pending.extend(references::references(res).into_iter().map(|r| r.kind));
+        if action == "delete" {
+            for other in &d.resources {
+                if other["Parent"] == kind
+                    || other["AlsoParent"] == kind
+                    || references::references(other).iter().any(|r| r.kind == kind)
+                {
+                    pending.push(text(other, "Kind"));
+                }
+            }
+        }
+    }
+    true
+}
+
+fn ready(service: &Service, res: &Value) -> bool {
+    res.get("ParentService").is_none()
+        && res
+            .as_object()
+            .is_some_and(|fields| !fields.values().any(|v| service.is_callback(v)))
+}
+
+fn failure(error: Error) -> Failure {
+    match error {
+        Error::Modeled(f) => f,
+        Error::Store(store::Error::Fault(f)) => f.into(),
+        Error::Store(store::Error::Modeled(fault, code)) => Failure {
+            fault,
+            code: Some(code.into()),
+            fields: Fields::new(),
+        },
+        Error::Store(store::Error::Stale) => Fault {
+            kind: "conflict".into(),
+            message: "The resource changed concurrently; read it again before retrying.".into(),
+        }
+        .into(),
+        Error::Store(_) => Fault {
+            kind: "internal".into(),
+            message: "Simulator catalog state operation failed.".into(),
+        }
+        .into(),
+    }
+}
+impl Executor for Tables<'_> {
+    fn available(&self, service: &Service, name: &str) -> bool {
+        supported(service, name)
+    }
+
+    fn execute(
+        &mut self,
+        call: &Context<'_>,
+        input: Input,
+        decision: &mut Option<String>,
+    ) -> Option<std::result::Result<Fields, Failure>> {
+        if !supported(call.service, call.name) {
+            return None;
+        }
+        let fields = match input
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), v.stored()?)))
+            .collect::<std::result::Result<Fields, Fault>>()
+        {
+            Ok(v) => v,
+            Err(e) => return Some(Err(e.into())),
+        };
+        if let Err(e) = members::check_account(call.service, &fields, self.account) {
+            return Some(Err(e.into()));
+        }
+        if !text(call.spec, "Check").is_empty()
+            && let Err(e) = validator(call.service, call.spec)?(&fields)
+        {
+            return Some(Err(e));
+        }
+        let mut auth = Checks::new(call, &fields, self.account, self.policy);
+        let mut env = Environment {
+            region: &call.region,
+            account: self.account,
+            principal: call.principal,
+            now: self.now,
+            entropy: self.entropy,
+        };
+        let mut q = Lookup {
+            db: self.db,
+            call,
+            input: &fields,
+            env: &mut env,
+            auth: &mut auth,
+            owner: None,
+            ancestor: None,
+        };
+        let result = run(&mut q, &input);
+        *decision = auth.decision;
+        Some(result.map_err(failure))
+    }
+    fn audit(&mut self, call: &Context<'_>, reply: &Response<Vec<u8>>) {
+        (self.audit)(call, reply);
+    }
+}
+
+fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
+    let call = q.call;
+    q.auth.pass_roles()?;
+    let mut out = Projection {
+        call,
+        hooks: &mut (),
+    };
+    let kind = text(call.spec, "Kind");
+    if matches!(kind, "tag" | "untag" | "list-tags") {
+        return tagging::run(q, &mut out);
+    }
+    let res = call
+        .service
+        .definition()
+        .resources
+        .iter()
+        .find(|r| r["Kind"] == call.spec["Resource"])
+        .ok_or(store::Error::Invalid("unbound resource"))?;
+    match kind {
+        "read" => {
+            members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
+                .map_err(Failure::from)?;
+            let (row, _) = q.lookup(res)?;
+            Ok(out.output(&row)?)
+        }
+        "list" => list::run(q, res, input, &mut out),
+        "create" => change::create(q, res, input, &mut out),
+        "update" => change::update(q, res, input, &mut out),
+        "delete" => remove::run(q, res, &mut out),
+        _ => Err(Failure::from(Fault {
+            kind: "unimplemented".into(),
+            message: format!(
+                "The simulator does not implement {} {}.",
+                call.service.definition().title,
+                call.name
+            ),
+        })
+        .into()),
+    }
+}
