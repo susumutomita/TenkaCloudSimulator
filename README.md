@@ -818,6 +818,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
+
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
