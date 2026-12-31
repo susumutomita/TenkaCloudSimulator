@@ -20,7 +20,7 @@ struct Row {
 }
 
 use serde::Deserialize;
-use tenka_sim_rules::sakura::directory::{self as rules, Error, Order, Search};
+use tenka_sim_rules::sakura::directory::{self as rules, Error, Filters, Order, Search};
 
 #[derive(Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
@@ -51,15 +51,47 @@ impl Keys {
 #[derive(Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 struct Filter {
-    #[serde(rename = "Region.ID", deserialize_with = "filter_text")]
+    #[serde(rename = "Region.ID", deserialize_with = "present")]
     region: Option<String>,
-    #[serde(rename = "Name", deserialize_with = "filter_text")]
-    name: Option<String>,
+    #[serde(rename = "Name", deserialize_with = "present")]
+    name: Option<Keys>,
+    #[serde(rename = "ID", deserialize_with = "filter_ids")]
+    ids: Option<Vec<String>>,
 }
 
 // Only absence omits a condition. Explicit null is not a filter value.
-fn filter_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+fn filter_ids<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Id {
+        Text(String),
+        Number(u64),
+    }
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Ids {
+        One(Id),
+        Many(Vec<Id>),
+    }
+    let values = match Ids::deserialize(d)? {
+        Ids::One(value) => vec![value],
+        Ids::Many(values) => values,
+    };
+    Ok(Some(
+        values
+            .into_iter()
+            .map(|v| match v {
+                Id::Text(text) => text,
+                Id::Number(n) => n.to_string(),
+            })
+            .collect(),
+    ))
 }
 
 // Sakura uses path escaping even in the query. A literal plus stays a plus.
@@ -85,7 +117,18 @@ fn unescape(raw: &str) -> Result<String, Error> {
 
 fn literal(mut q: Options) -> Result<Options, Error> {
     q.filter.region = q.filter.region.as_deref().map(unescape).transpose()?;
-    q.filter.name = q.filter.name.as_deref().map(unescape).transpose()?;
+    // Keep the legacy literal adapter limited to its original query forms.
+    if q.filter.ids.is_some()
+        || matches!(q.filter.name, Some(Keys::Many(_)))
+        || q.sort.as_ref().is_some_and(|keys| {
+            keys.list().len() > 1 || keys.list().iter().any(|k| k.ends_with("Region.ID"))
+        })
+    {
+        return Err(Error::UnsupportedQuery);
+    }
+    if let Some(Keys::One(name)) = &mut q.filter.name {
+        *name = unescape(name)?;
+    }
     Ok(q)
 }
 
@@ -124,8 +167,18 @@ pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String,
     let search = rules::options(
         q.from,
         q.count,
-        q.filter.region.as_deref(),
-        q.filter.name.as_deref(),
+        Filters {
+            region_id: q.filter.region.as_deref(),
+            ids: q.filter.ids.as_deref(),
+            name: match &q.filter.name {
+                Some(Keys::One(v)) => Some(v),
+                _ => None,
+            },
+            exact_names: match &q.filter.name {
+                Some(Keys::Many(v)) => Some(v),
+                _ => None,
+            },
+        },
         q.sort.as_ref().map_or(&[], Keys::list),
         q.include.as_ref().map_or(&[], Keys::list),
         q.exclude.as_ref().map_or(&[], Keys::list),
@@ -138,14 +191,22 @@ impl Directory {
         let mut rows: Vec<_> = self
             .rows
             .iter()
-            .filter(|r| search.matches(r.region_id, r.name))
+            .filter(|r| search.matches(r.id, r.region_id, r.name))
             .collect();
-        match search.order {
-            Order::Catalog => {}
-            Order::Name => rows.sort_by_key(|r| r.name),
-            Order::DescendingName => rows.sort_by_key(|r| std::cmp::Reverse(r.name)),
-            Order::Id => rows.sort_by_key(|r| r.id),
-            Order::DescendingId => rows.sort_by_key(|r| std::cmp::Reverse(r.id)),
+        // Stable sorts from the last key preserve ties in catalog order.
+        for key in search.order.iter().rev() {
+            match key {
+                Order::RegionId => {
+                    rows.sort_by_key(|r| r.region_id.and_then(|s| s.parse::<i64>().ok()))
+                }
+                Order::DescendingRegionId => rows.sort_by_key(|r| {
+                    std::cmp::Reverse(r.region_id.and_then(|s| s.parse::<i64>().ok()))
+                }),
+                Order::Name => rows.sort_by_key(|r| r.name),
+                Order::DescendingName => rows.sort_by_key(|r| std::cmp::Reverse(r.name)),
+                Order::Id => rows.sort_by_key(|r| r.id),
+                Order::DescendingId => rows.sort_by_key(|r| std::cmp::Reverse(r.id)),
+            }
         }
         let total = rows.len();
         let start = usize::try_from(search.from).unwrap_or(total).min(total);
@@ -249,6 +310,62 @@ fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<String, E
 mod tests {
     use super::*;
 
+    fn zones(query: serde_json::Value) -> serde_json::Value {
+        let encoded = query
+            .to_string()
+            .bytes()
+            .map(|b| format!("%{b:02X}"))
+            .collect::<String>();
+        let body = response("GET", "zone", Some(&encoded)).unwrap();
+        serde_json::from_str(&body).unwrap()
+    }
+
+    #[test]
+    fn name_choices_are_exact_case_insensitive_and_intersect_ids() {
+        let page = zones(serde_json::json!({
+            "Filter": {"Name": ["TK1A", "is1b", "tk", "is1a"], "ID": ["21001", 21002, 31002]},
+            "Include": "ID"
+        }));
+        assert_eq!(
+            page["Zones"],
+            serde_json::json!([{"ID":"21001"},{"ID":"31002"}])
+        );
+        assert_eq!(
+            zones(serde_json::json!({"Filter":{"ID":"210"}}))["Total"],
+            0
+        );
+        assert_eq!(zones(serde_json::json!({"Filter":{"Name":[]}}))["Total"], 0);
+    }
+
+    #[test]
+    fn sort_keys_break_ties_before_paging_and_projection() {
+        let page = zones(serde_json::json!({
+            "Sort": ["Region.ID", "-Name"], "From": 1, "Count": 3, "Include":"Name"
+        }));
+        assert_eq!(page["Total"], 6);
+        assert_eq!(
+            page["Zones"],
+            serde_json::json!([{"Name":"tk1b"},{"Name":"tk1a"},{"Name":"is1c"}])
+        );
+    }
+
+    #[test]
+    fn choices_and_each_sort_key_count_towards_the_same_limit() {
+        let names = vec!["tk1a".to_owned(); 97];
+        let ids = ["21001".to_owned()];
+        let sort = ["Name".into(), "-ID".into()];
+        let filters = || Filters {
+            ids: Some(&ids),
+            exact_names: Some(&names),
+            ..Filters::default()
+        };
+        assert!(rules::options(0, 0, filters(), &sort, &[], &[]).is_ok());
+        assert!(matches!(
+            rules::options(0, 0, filters(), &sort, &["ID".into()], &[]),
+            Err(Error::InvalidQuery)
+        ));
+    }
+
     #[test]
     fn name_words_share_the_search_budget_with_region_order_and_projection() {
         let include = ["Name".into()];
@@ -256,8 +373,11 @@ mod tests {
             rules::options(
                 0,
                 0,
-                Some("310"),
-                Some(name),
+                Filters {
+                    region_id: Some("310"),
+                    name: Some(name),
+                    ..Filters::default()
+                },
                 &["Name".into()],
                 &include,
                 &[],
@@ -265,8 +385,8 @@ mod tests {
         };
         let words = "IS ".repeat(97);
         let options = search(&words).unwrap();
-        assert!(options.matches(Some("310"), "is1b"));
-        assert!(!options.matches(Some("210"), "is1b"));
+        assert!(options.matches(31002, Some("310"), "is1b"));
+        assert!(!options.matches(31002, Some("210"), "is1b"));
         assert!(matches!(
             search(&"IS ".repeat(98)),
             Err(Error::InvalidQuery)
@@ -292,7 +412,19 @@ mod tests {
     fn selection_budget_counts_names_and_wildcard_runs_across_both_lists() {
         let include = ["Region.**".to_owned(), "ID".to_owned()];
         let exclude = ["*Description".to_owned()];
-        let options = |name| rules::options(0, 0, None, Some(name), &[], &include, &exclude);
+        let options = |name| {
+            rules::options(
+                0,
+                0,
+                Filters {
+                    name: Some(name),
+                    ..Filters::default()
+                },
+                &[],
+                &include,
+                &exclude,
+            )
+        };
         let within = "x ".repeat(95);
         assert!(options(&within).is_ok());
         assert!(matches!(
@@ -300,7 +432,7 @@ mod tests {
             Err(Error::InvalidQuery)
         ));
         assert!(matches!(
-            rules::options(0, 0, None, None, &[], &[], &[String::new()]),
+            rules::options(0, 0, Filters::default(), &[], &[], &[String::new()]),
             Err(Error::InvalidQuery)
         ));
     }
@@ -308,11 +440,8 @@ mod tests {
     #[test]
     fn pages_borrow_catalog_rows_and_bound_work_by_directory_size() {
         for directory in catalog::DIRECTORIES {
-            let mut search = Search {
-                count: i64::MAX,
-                order: Order::DescendingId,
-                ..Search::default()
-            };
+            let mut search =
+                rules::options(0, i64::MAX, Filters::default(), &["-ID".into()], &[], &[]).unwrap();
             let (total, rows) = directory.page(&search).unwrap();
             assert_eq!(total, directory.rows.len());
             assert_eq!(rows.len(), total);

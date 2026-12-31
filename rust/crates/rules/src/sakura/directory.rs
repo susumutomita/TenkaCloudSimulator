@@ -1,12 +1,25 @@
 //! Pure validation for local Sakura IaaS directory reads.
-#[derive(Default, Clone, Copy)]
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+
+#[derive(Clone, Copy)]
 pub enum Order {
-    #[default]
-    Catalog,
+    RegionId,
+    DescendingRegionId,
     Id,
     DescendingId,
     Name,
     DescendingName,
+}
+
+#[derive(Default)]
+pub struct Filters<'a, 'n> {
+    pub region_id: Option<&'a str>,
+    pub ids: Option<&'a [String]>,
+    pub name: Option<&'n str>,
+    pub exact_names: Option<&'n [String]>,
 }
 
 /// Decoded list options. Count zero is unbounded within this fixed directory.
@@ -14,9 +27,11 @@ pub enum Order {
 pub struct Search<'a> {
     pub from: i64,
     pub count: i64,
-    pub name_words: alloc::vec::Vec<alloc::string::String>,
+    name_words: Vec<String>,
+    exact_names: Option<Vec<String>>,
+    ids: Option<&'a [String]>,
     pub region_id: Option<&'a str>,
-    pub order: Order,
+    pub order: Vec<Order>,
     pub include: &'a [alloc::string::String],
     pub exclude: &'a [alloc::string::String],
 }
@@ -39,20 +54,29 @@ pub enum Error {
 pub fn options<'a>(
     from: i64,
     count: i64,
-    region_id: Option<&'a str>,
-    name: Option<&str>,
+    filters: Filters<'a, '_>,
     sort: &[alloc::string::String],
     include: &'a [alloc::string::String],
     exclude: &'a [alloc::string::String],
 ) -> Result<Search<'a>, Error> {
-    let order = match sort {
-        [] => Order::Catalog,
-        [s] if s == "ID" => Order::Id,
-        [s] if s == "-ID" => Order::DescendingId,
-        [s] if s == "Name" => Order::Name,
-        [s] if s == "-Name" => Order::DescendingName,
-        _ => return Err(Error::UnsupportedQuery),
-    };
+    let Filters {
+        region_id,
+        ids,
+        name,
+        exact_names,
+    } = filters;
+    let mut order = Vec::new();
+    for key in sort {
+        order.push(match key.as_str() {
+            "ID" => Order::Id,
+            "-ID" => Order::DescendingId,
+            "Name" => Order::Name,
+            "-Name" => Order::DescendingName,
+            "Region.ID" => Order::RegionId,
+            "-Region.ID" => Order::DescendingRegionId,
+            _ => return Err(Error::UnsupportedQuery),
+        });
+    }
     if region_id.is_some_and(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit())) {
         return Err(Error::UnsupportedQuery);
     }
@@ -65,6 +89,8 @@ pub fn options<'a>(
         .collect();
     let mut terms = name_words.len().max(usize::from(name.is_some()))
         + usize::from(region_id.is_some())
+        + ids.map_or(0, <[String]>::len)
+        + exact_names.map_or(0, <[String]>::len)
         + sort.len()
         + include.len()
         + exclude.len();
@@ -86,6 +112,8 @@ pub fn options<'a>(
     }
     Ok(Search {
         name_words,
+        exact_names: exact_names.map(|names| names.iter().map(|v| v.to_lowercase()).collect()),
+        ids,
         from,
         count,
         region_id,
@@ -117,15 +145,27 @@ pub fn page(path: &str, search: &Search<'_>) -> Result<(), Error> {
     if search.from < 0 || search.count < 0 {
         return Err(Error::InvalidPage);
     }
-    if search.region_id.is_some() && path != "zone" {
+    if path != "zone"
+        && (search.region_id.is_some()
+            || search
+                .order
+                .iter()
+                .any(|key| matches!(key, Order::RegionId | Order::DescendingRegionId)))
+    {
         return Err(Error::InvalidRegionFilter);
     }
     Ok(())
 }
 impl Search<'_> {
-    pub fn matches(&self, region_id: Option<&str>, name: &str) -> bool {
+    pub fn matches(&self, id: i64, region_id: Option<&str>, name: &str) -> bool {
         if self.region_id.is_some() && self.region_id != region_id {
             return false;
+        }
+        if self.ids.is_some_and(|ids| !ids.contains(&id.to_string())) {
+            return false;
+        }
+        if let Some(names) = &self.exact_names {
+            return names.contains(&name.to_lowercase());
         }
         if self.name_words.is_empty() {
             return true;
