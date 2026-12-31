@@ -75,6 +75,9 @@ fn save(tx: &Transaction<'_>, row: &Row) -> Result<()> {
         return Err(Fault::Limit);
     }
     if tx.execute("UPDATE aws_catalog_resources SET document=?,generation=generation+1 WHERE service='cloudhsmv2' AND arn=? AND seq=? AND generation=?",params![text,row.arn,row.seq,row.generation])?!=1{return Err(Fault::Storage)}
+    budget(tx)
+}
+fn budget(tx: &Transaction<'_>) -> Result<()> {
     let total:i64=tx.query_row("SELECT (SELECT coalesce(sum(length(document)+length(tags)),0) FROM aws_catalog_resources)+(SELECT coalesce(sum(length(CAST(description AS BLOB))+200),0) FROM aws_ec2_prefix_list_entries)",[],|r|r.get(0))?;
     if total > 32 << 20 {
         return Err(Fault::Limit);
@@ -214,3 +217,6 @@ pub fn change(
     save(tx, &r)?;
     Ok(json!({"Backup":public(r.doc)?}))
 }
+
+#[path = "cloudhsm_clusters.rs"]
+pub mod clusters;

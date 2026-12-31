@@ -105,3 +105,92 @@ fn failed_write_cannot_report_success() {
     );
     tx.rollback().unwrap();
 }
+
+#[test]
+fn cluster_placement_restore_and_reopen() {
+    use backups::clusters::{self, Scope};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    setup(&db);
+    db.execute_batch("INSERT INTO aws_catalog_sequence VALUES(1,4);
+    UPDATE aws_catalog_resources SET document=json_set(document,'$.Mode','NON_FIPS') WHERE kind='backup';").unwrap();
+    for (id, vpc, zone) in [
+        ("a", "v", "east"),
+        ("b", "v", "west"),
+        ("c", "w", "west"),
+        ("d", "v", "east"),
+    ] {
+        let doc = json!({"ID":id,"Region":REGION,"Kind":"AWS::EC2::Subnet","StackID":"ec2:native","Revision":1,"VPCID":vpc,"AvailabilityZone":zone});
+        db.execute(
+            "INSERT INTO aws_ec2_network_resources VALUES(?,?,'ec2:native','AWS::EC2::Subnet',?,1)",
+            params![REGION, id, doc.to_string()],
+        )
+        .unwrap();
+    }
+    let scope = Scope {
+        account: "000000000000",
+        region: REGION,
+    };
+    let id = "cluster-bbbbbbbbbbb";
+    let mut args = json!({"Mode":"NON_FIPS","HsmType":"hsm2m.medium","SourceBackupId":"backup-aaaaaaaaaaa","TagList":[{"Key":"team","Value":"blue"}]});
+    let tx = db.transaction().unwrap();
+    for subnet in ["c", "d", "missing"] {
+        args["SubnetIds"] = json!(["a", subnet]);
+        assert_eq!(
+            clusters::create(&tx, &scope, &args, id, Duration::ZERO, |_, _| true),
+            Err(Fault::Invalid)
+        );
+    }
+    args["SubnetIds"] = json!(["a", "b"]);
+    assert_eq!(
+        clusters::create(&tx, &scope, &args, id, Duration::ZERO, |action, _| action
+            != "cloudhsm:TagResource"),
+        Err(Fault::Denied)
+    );
+    assert_eq!(
+        clusters::create(&tx, &scope, &args, id, Duration::ZERO, |_, arn| arn != ARN),
+        Err(Fault::Denied)
+    );
+    tx.execute_batch("CREATE TRIGGER ignore_insert BEFORE INSERT ON aws_catalog_resources BEGIN SELECT RAISE(IGNORE); END;").unwrap();
+    assert_eq!(
+        clusters::create(&tx, &scope, &args, id, Duration::ZERO, |_, _| true),
+        Err(Fault::Storage)
+    );
+    tx.rollback().unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(
+        tx.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        4
+    );
+    let made = clusters::create(&tx, &scope, &args, id, Duration::ZERO, |_, _| true).unwrap();
+    assert_eq!(made["Cluster"]["State"], "INITIALIZED");
+    assert_eq!(
+        made["Cluster"]["SubnetMapping"],
+        json!({"east":"a","west":"b"})
+    );
+    assert_eq!(
+        made["Cluster"]["Certificates"]["ClusterCertificate"],
+        "synthetic"
+    );
+    assert_eq!(made["Cluster"]["TagList"], args["TagList"]);
+    let change = json!({"ClusterId":id,"BackupRetentionPolicy":{"Type":"DAYS","Value":"30"}});
+    let updated = clusters::modify(&tx, &scope, &change, |action, target| {
+        action == "cloudhsm:ModifyCluster" && target.ends_with(id)
+    })
+    .unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    let filter = BTreeMap::from([("clusterIds".into(), vec![id.into()])]);
+    assert_eq!(
+        clusters::describe(&tx, &scope, &filter, |_, _| false),
+        Err(Fault::Denied)
+    );
+    assert_eq!(
+        clusters::describe(&tx, &scope, &filter, |_, _| true).unwrap(),
+        vec![updated["Cluster"].clone()]
+    );
+}

@@ -87,3 +87,13 @@ fn retention_is_scoped_by_cluster_and_preserves_source() {
         ]
     );
 }
+
+#[test]
+fn placement_keeps_first_subnet_in_each_zone() {
+    let mut p = Placement::default();
+    assert!(p.add("a", "v", "east"));
+    assert!(!p.add("b", "v", "east"));
+    assert!(!p.add("c", "w", "west"));
+    assert!(p.add("d", "v", "west"));
+    assert_eq!(p.zones["east"], "a");
+}

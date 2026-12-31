@@ -124,3 +124,25 @@ pub fn age<'a>(
     }
     changes
 }
+
+/// One regional subnet per zone, all in the same VPC.
+#[derive(Default)]
+pub struct Placement {
+    pub vpc: String,
+    pub zones: BTreeMap<String, String>,
+}
+impl Placement {
+    pub fn add(&mut self, id: &str, vpc: &str, zone: &str) -> bool {
+        if vpc.is_empty()
+            || zone.is_empty()
+            || self.zones.len() >= 10
+            || (!self.vpc.is_empty() && self.vpc != vpc)
+            || self.zones.contains_key(zone)
+        {
+            return false;
+        }
+        self.vpc = vpc.into();
+        self.zones.insert(zone.into(), id.into());
+        true
+    }
+}
