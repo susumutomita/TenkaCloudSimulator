@@ -122,7 +122,7 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     | "budgets"
                     | "mwaa"
                     | "m2"
-                    | "thinclient"
+                    | "workspaces-thin-client"
                     | "grafana"
                     | "mediapackage-vod"
                     | "appflow",
