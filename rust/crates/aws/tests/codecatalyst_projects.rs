@@ -47,7 +47,9 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
                 },
                 || panic!()
             ),
-            Err(Error::Invalid)
+            Err(Error::Validation(
+                "Provide a project displayName of 3 to 63 characters."
+            ))
         );
     }
     let mut call = |space, op, cursor: &str| {
@@ -84,7 +86,10 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
         limit: None,
         token: Some("one-id"),
     };
-    assert_eq!(call("two", next(), ""), Err(Error::Invalid));
+    assert_eq!(
+        call("two", next(), ""),
+        Err(Error::Validation("nextToken does not belong to this list."))
+    );
     assert_eq!(
         call("one", next(), "").unwrap()["items"][0]["name"],
         "test-two"
@@ -130,7 +135,7 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     .unwrap();
     assert_eq!(
         execute(&mut db, &admin, &headers, "one", next(), || panic!()),
-        Err(Error::Invalid)
+        Err(Error::Validation("nextToken does not belong to this list."))
     );
     db.execute_batch("WITH RECURSIVE nums(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM nums WHERE x<98) INSERT INTO aws_cc_projects SELECT 'one','prj'||x,'Prj'||x,'','cursor'||x FROM nums")?;
     assert_eq!(
@@ -213,6 +218,15 @@ fn rest_lifecycle_is_atomic_and_deletions_survive_import() -> rusqlite::Result<(
         json!({"items":[]})
     );
     seed(&mut db, SEED).unwrap();
+    // Go 1.26.3 json.Marshal(codecatalyst.Fixture) + SHA-256. The project
+    // description is omitted and the space description contains an ampersand.
+    let digest: String = db.query_row("SELECT lower(hex(digest)) FROM aws_cc_import", [], |r| {
+        r.get(0)
+    })?;
+    assert_eq!(
+        digest,
+        "ed9eca101c9b52dba3dd7f847e5df5339633c4dbcb565c70e680fa4f0047cec6"
+    );
     assert_eq!(
         seed(&mut db, &SEED.replace("A & B", "Other")),
         Err(Error::Conflict)

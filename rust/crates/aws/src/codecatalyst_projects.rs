@@ -11,11 +11,11 @@ use tenka_sim_rules::policy::ADMINISTRATOR;
 pub enum Error {
     Denied,
     Invalid,
+    Validation(&'static str),
     Missing,
     Conflict,
     Quota,
     SpaceNotEmpty,
-
     Unsupported,
     Internal,
 }
@@ -75,33 +75,51 @@ fn description_ok(s: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.,;:/+=?&$% ".contains(&b)))
 }
 impl Operation<'_> {
-    fn valid(&self) -> bool {
+    fn validate(&self, space: &str) -> Result<()> {
+        use Error::Validation;
+        if !matches!(self, Self::ListSpaces(_)) && !name(space, false) {
+            return Err(Validation("Provide a valid space name."));
+        }
+        let project = match *self {
+            Self::Get(id)
+            | Self::Delete(id)
+            | Self::Update { project: id, .. }
+            | Self::GetWorkflow { project: id, .. }
+            | Self::ListWorkflows { project: id, .. } => Some(id),
+            _ => None,
+        };
+        if project.is_some_and(|id| !name(id, false)) {
+            return Err(Validation("Provide a valid project name."));
+        }
         match *self {
-            Self::ListSpaces(token) => token != Some(""),
-            Self::GetSpace | Self::DeleteSpace => true,
-            Self::UpdateSpace(description) => description_ok(description),
-            Self::ListWorkflows {
-                project,
-                limit,
-                token,
-            } => {
-                name(project, false)
-                    && (1..=100).contains(&limit.unwrap_or(25))
-                    && token != Some("")
+            Self::GetWorkflow { id, .. } if !fixture::uuid(id) => {
+                Err(Validation("Provide a workflow UUID."))
             }
-            Self::GetWorkflow { project, id } => name(project, false) && fixture::uuid(id),
-            Self::Create {
-                display,
-                description,
-            } => name(display, true) && description_ok(description),
-            Self::Get(project) | Self::Delete(project) => name(project, false),
-            Self::Update {
-                project,
-                description,
-            } => name(project, false) && description_ok(description),
-            Self::List { limit, token } => {
-                (1..=100).contains(&limit.unwrap_or(25)) && token != Some("")
+            Self::Create { display, .. } if !name(display, true) => Err(Validation(
+                "Provide a project displayName of 3 to 63 characters.",
+            )),
+            Self::Create { description, .. }
+            | Self::Update { description, .. }
+            | Self::UpdateSpace(description)
+                if !description_ok(description) =>
+            {
+                Err(Validation(
+                    "Provide a valid description of at most 200 characters.",
+                ))
             }
+            Self::List { limit, .. } | Self::ListWorkflows { limit, .. }
+                if !(1..=100).contains(&limit.unwrap_or(25)) =>
+            {
+                Err(Validation("maxResults must be from 1 to 100."))
+            }
+            Self::List {
+                token: Some(""), ..
+            }
+            | Self::ListWorkflows {
+                token: Some(""), ..
+            }
+            | Self::ListSpaces(Some("")) => Err(Validation("Provide a nonempty nextToken.")),
+            _ => Ok(()),
         }
     }
 }
@@ -129,7 +147,7 @@ fn page(
         last = cursor;
     }
     if token.is_some() {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("nextToken does not belong to this list."));
     }
     Ok(json!({"items":items}))
 }
@@ -177,10 +195,13 @@ fn authorize(actor: &Actor<'_>, headers: &http::HeaderMap) -> Result<()> {
     ]
     .iter()
     .any(|key| headers.get_all(*key).iter().count() > 1)
-        || headers.contains_key("content-encoding")
-        || headers.contains_key("x-amz-target")
     {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Ambiguous request headers."));
+    }
+    if headers.contains_key("content-encoding") || headers.contains_key("x-amz-target") {
+        return Err(Error::Validation(
+            "Use a plain CodeCatalyst REST path and body.",
+        ));
     }
     Ok(())
 }
@@ -193,9 +214,7 @@ pub fn execute(
     fresh_cursor: impl FnOnce() -> Result<String>,
 ) -> Result<Value> {
     authorize(actor, headers)?;
-    if (!matches!(op, Operation::ListSpaces(_)) && !name(space, false)) || !op.valid() {
-        return Err(Error::Invalid);
-    }
+    op.validate(space)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if let Operation::ListSpaces(token) = op {
         let result = page(
@@ -229,60 +248,98 @@ pub fn execute(
         .optional()?
         .ok_or(Error::Missing)?;
     let result = match op {
-        Operation::ListSpaces(_)=>return Err(Error::Internal),
-        Operation::GetSpace=>json!({"name":space,"regionName":region,"displayName":display,"description":description}),
-        Operation::UpdateSpace(text)=>{
-            one(tx.execute("UPDATE aws_cc_spaces SET description=? WHERE name=?",[text,space])?)?;
+        Operation::ListSpaces(_) => return Err(Error::Internal),
+        Operation::GetSpace => json!({
+            "name": space, "regionName": region,
+            "displayName": display, "description": description
+        }),
+        Operation::UpdateSpace(text) => {
+            one(tx.execute(
+                "UPDATE aws_cc_spaces SET description=? WHERE name=?",
+                [text, space],
+            )?)?;
             json!({"name":space,"displayName":display,"description":text})
         }
-        Operation::DeleteSpace=>{
-            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_cc_projects WHERE space=?)",[space],|r|r.get(0))?;
-            if exists{return Err(Error::SpaceNotEmpty)}
-            one(tx.execute("DELETE FROM aws_cc_spaces WHERE name=?",[space])?)?;
+        Operation::DeleteSpace => {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM aws_cc_projects WHERE space=?)",
+                [space],
+                |r| r.get(0),
+            )?;
+            if exists {
+                return Err(Error::SpaceNotEmpty);
+            }
+            one(tx.execute("DELETE FROM aws_cc_spaces WHERE name=?", [space])?)?;
             json!({"name":space,"displayName":display})
         }
-        Operation::ListWorkflows{project,..}|Operation::GetWorkflow{project,..}=>{
-            tx.query_row("SELECT display,description FROM aws_cc_projects WHERE space=? AND name=?",[space,project],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?))).optional()?.ok_or(Error::Missing)?;
-            match op{
-                Operation::ListWorkflows{limit,token,..}=>page(tx.prepare("SELECT cursor,data FROM aws_cc_workflows WHERE space=? AND project=? ORDER BY id")?.query([space,project])?,limit.unwrap_or(25),token,|row|fixture::workflow(&row.get::<_,String>(1)?))?,
-                Operation::GetWorkflow{id,..}=>{
-                    let data:String=tx.query_row("SELECT data FROM aws_cc_workflows WHERE space=? AND project=? AND id=?",params![space,project,id.to_ascii_lowercase()],|r|r.get(0)).optional()?.ok_or(Error::Missing)?;
-                    let mut value=fixture::workflow(&data)?;
-                    value["spaceName"]=json!(space);value["projectName"]=json!(project);
-                    value
-                }
-                _=>return Err(Error::Internal)
-            }
+        Operation::ListWorkflows {
+            project,
+            limit,
+            token,
+        } => {
+            require_project(&tx, space, project)?;
+            let mut stmt = tx.prepare(
+                "SELECT cursor,data FROM aws_cc_workflows WHERE space=? AND project=? ORDER BY id",
+            )?;
+            page(
+                stmt.query([space, project])?,
+                limit.unwrap_or(25),
+                token,
+                |row| fixture::workflow(&row.get::<_, String>(1)?),
+            )?
         }
-        Operation::List { limit, token } => page(tx.prepare("SELECT cursor,name,display,description FROM aws_cc_projects WHERE space=? ORDER BY name")?.query([space])?,limit.unwrap_or(25),token,|row|{
-            Ok(json!({"name":row.get::<_,String>(1)?,"displayName":row.get::<_,String>(2)?,"description":row.get::<_,String>(3)?}))
-        })?,
+        Operation::GetWorkflow { project, id } => {
+            require_project(&tx, space, project)?;
+            let data: String = tx
+                .query_row(
+                    "SELECT data FROM aws_cc_workflows WHERE space=? AND project=? AND id=?",
+                    params![space, project, id.to_ascii_lowercase()],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or(Error::Missing)?;
+            let mut value = fixture::workflow(&data)?;
+            value["spaceName"] = json!(space);
+            value["projectName"] = json!(project);
+            value
+        }
+        Operation::List { limit, token } => {
+            let mut stmt=tx.prepare(
+                "SELECT cursor,name,display,description FROM aws_cc_projects WHERE space=? ORDER BY name"
+            )?;
+            page(stmt.query([space])?, limit.unwrap_or(25), token, |row| {
+                Ok(json!({
+                    "name":row.get::<_,String>(1)?,
+                    "displayName":row.get::<_,String>(2)?,
+                    "description":row.get::<_,String>(3)?
+                }))
+            })?
+        }
         Operation::Create {
             display,
             description,
         } => {
-            let project=project_name(display);
-            let (count,exists):(i64,bool)=tx.query_row("SELECT count(*),count(CASE WHEN name=? THEN 1 END) FROM aws_cc_projects WHERE space=?",[&project,space],|r|Ok((r.get(0)?,r.get(1)?)))?;
+            let project = project_name(display);
+            let (count,exists):(i64,bool)=tx.query_row(
+                "SELECT count(*),count(CASE WHEN name=? THEN 1 END) FROM aws_cc_projects WHERE space=?",
+                [&project,space],|r|Ok((r.get(0)?,r.get(1)?))
+            )?;
             if exists {
                 return Err(Error::Conflict);
             }
             if count >= 100 {
                 return Err(Error::Quota);
             }
-            let project=create_project(&tx,space,display,description,&fresh_cursor()?)?;
-            json!({"spaceName":space,"name":project,"displayName":display,"description":description})
+            let project = create_project(&tx, space, display, description, &fresh_cursor()?)?;
+            json!({
+                "spaceName":space,"name":project,
+                "displayName":display,"description":description
+            })
         }
         Operation::Get(project)
         | Operation::Delete(project)
         | Operation::Update { project, .. } => {
-            let (display, description): (String, String) = tx
-                .query_row(
-                    "SELECT display,description FROM aws_cc_projects WHERE space=? AND name=?",
-                    [space, project],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .optional()?
-                .ok_or(Error::Missing)?;
+            let (display, description) = require_project(&tx, space, project)?;
             let mut output = json!({"spaceName":space,"name":project,"displayName":display});
             if matches!(op, Operation::Delete(_)) {
                 one(tx.execute(
@@ -303,4 +360,13 @@ pub fn execute(
     };
     tx.commit()?;
     Ok(result)
+}
+fn require_project(tx: &Connection, space: &str, project: &str) -> Result<(String, String)> {
+    tx.query_row(
+        "SELECT display,description FROM aws_cc_projects WHERE space=? AND name=?",
+        [space, project],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()?
+    .ok_or(Error::Missing)
 }

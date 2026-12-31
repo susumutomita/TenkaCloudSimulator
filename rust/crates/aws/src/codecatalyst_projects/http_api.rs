@@ -18,7 +18,7 @@ fn no_body(r: &Request<Vec<u8>>) -> Result<()> {
     if r.body().is_empty() {
         Ok(())
     } else {
-        Err(Error::Invalid)
+        Err(Error::Validation("This operation takes no request body."))
     }
 }
 fn body(r: &Request<Vec<u8>>, allowed: &[&str]) -> Result<Fields> {
@@ -26,29 +26,35 @@ fn body(r: &Request<Vec<u8>>, allowed: &[&str]) -> Result<Fields> {
         return Ok(Fields::default());
     }
     if r.body().len() > 16384 {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Request must fit in 16 KiB."));
     }
     let ct = r
         .headers()
         .get("content-type")
         .and_then(|v| v.to_str().ok())
-        .ok_or(Error::Invalid)?;
+        .ok_or(Error::Validation("Use one application/json object."))?;
     let (media, parameters) = ct.split_once(';').unwrap_or((ct, ""));
     if !media.trim().eq_ignore_ascii_case("application/json")
         || !tenka_sim_rules::logs::media_type(&format!("application/x-amz-json-1.1;{parameters}"))
     {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Use one application/json object."));
     }
-    let values: serde_json::Map<String, Value> =
-        serde_json::from_slice(r.body()).map_err(|_| Error::Invalid)?;
-    if values
-        .iter()
-        .any(|(k, v)| !allowed.contains(&k.as_str()) || v.is_null())
-    {
-        return Err(Error::Invalid);
+    let values: serde_json::Map<String, Value> = serde_json::from_slice(r.body())
+        .map_err(|_| Error::Validation("Use one application/json object."))?;
+    if values.iter().any(|(k, _)| !allowed.contains(&k.as_str())) {
+        return Err(Error::Validation("Unsupported request field."));
+    }
+    if values.values().any(Value::is_null) {
+        return Err(Error::Validation("Use one application/json object."));
     }
     // Decode the original bytes again to detect duplicate struct members.
-    serde_json::from_slice(r.body()).map_err(|_| Error::Invalid)
+    serde_json::from_slice(r.body()).map_err(|error| {
+        if error.to_string().starts_with("duplicate field") {
+            Error::Validation("Use one application/json object.")
+        } else {
+            Error::Validation("Invalid field type.")
+        }
+    })
 }
 fn workflow_query(query: Option<&str>) -> Result<(Option<usize>, Option<String>)> {
     let Some(q) = query else {
@@ -64,24 +70,29 @@ fn workflow_query(query: Option<&str>) -> Result<(Option<usize>, Option<String>)
                     .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
         })
     {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Unexpected query."));
     }
     let (mut limit, mut token) = (None, None);
     for (key, value) in form_urlencoded::parse(q.as_bytes()) {
         match key.as_ref() {
             "maxResults" if limit.is_none() => {
-                let n = value.parse::<usize>().map_err(|_| Error::Invalid)?;
+                let n = value
+                    .parse::<usize>()
+                    .map_err(|_| Error::Validation("Invalid maxResults."))?;
                 if value != n.to_string() {
-                    return Err(Error::Invalid);
+                    return Err(Error::Validation("Invalid maxResults."));
                 }
                 limit = Some(n);
             }
             "nextToken" if token.is_none() => token = Some(value.into_owned()),
-            _ => return Err(Error::Invalid),
+            "maxResults" | "nextToken" => {
+                return Err(Error::Validation("Duplicate workflow query parameter."));
+            }
+            _ => return Err(Error::Validation("Unsupported workflow query parameter.")),
         }
     }
     if limit.is_none() && token.is_none() {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Unexpected query."));
     }
     Ok((limit, token))
 }
@@ -95,7 +106,9 @@ fn dispatch(
     authorize(actor, r.headers())?;
     let path = r.uri().path();
     if path.contains('%') || r.uri().query() == Some("") {
-        return Err(Error::Invalid);
+        return Err(Error::Validation(
+            "Use a plain CodeCatalyst REST path and body.",
+        ));
     }
     let parts: Vec<_> = path.split('/').collect();
     let tail = parts
@@ -116,7 +129,12 @@ fn dispatch(
         }
         ("PATCH", [_]) => {
             fields = body(r, &["description"])?;
-            Operation::UpdateSpace(fields.description.as_deref().ok_or(Error::Invalid)?)
+            Operation::UpdateSpace(
+                fields
+                    .description
+                    .as_deref()
+                    .ok_or(Error::Validation("Provide a description to update."))?,
+            )
         }
         ("DELETE", [_]) => {
             no_body(r)?;
@@ -132,7 +150,9 @@ fn dispatch(
         ("PUT", [_, "projects"]) => {
             fields = body(r, &["displayName", "description"])?;
             Operation::Create {
-                display: fields.display_name.as_deref().ok_or(Error::Invalid)?,
+                display: fields.display_name.as_deref().ok_or(Error::Validation(
+                    "Provide a project displayName of 3 to 63 characters.",
+                ))?,
                 description: fields.description.as_deref().unwrap_or_default(),
             }
         }
@@ -144,7 +164,10 @@ fn dispatch(
             fields = body(r, &["description"])?;
             Operation::Update {
                 project,
-                description: fields.description.as_deref().ok_or(Error::Invalid)?,
+                description: fields
+                    .description
+                    .as_deref()
+                    .ok_or(Error::Validation("Provide a description to update."))?,
             }
         }
         ("DELETE", [_, "projects", project]) => {
@@ -171,7 +194,7 @@ fn dispatch(
         _ => return Err(Error::Unsupported),
     };
     if query.is_some() && !matches!(op, Operation::ListWorkflows { .. }) {
-        return Err(Error::Invalid);
+        return Err(Error::Validation("Unexpected query."));
     }
     let status = if matches!(op, Operation::Create { .. }) {
         201
@@ -204,7 +227,8 @@ pub fn serve(
                     "AccessDeniedException",
                     "Select the authenticated local operator without cloud credentials.",
                 ),
-                Error::Invalid => (400, "ValidationException", "Invalid CodeCatalyst request."),
+                Error::Validation(message) => (400, "ValidationException", message),
+                Error::Invalid => (400, "ValidationException", "Invalid CodeCatalyst fixture."),
                 Error::Missing => (
                     404,
                     "ResourceNotFoundException",
