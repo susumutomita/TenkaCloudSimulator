@@ -74,3 +74,39 @@ pub fn media<'a>(
         bytes: &bytes[first as usize..limit as usize],
     })
 }
+
+/// Metadata from the strict string map decoder. Bounds are UTF-8 byte counts.
+pub fn valid_metadata<'a>(fields: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    fields
+        .into_iter()
+        .enumerate()
+        .all(|(index, (name, value))| {
+            index < 16
+                && (1..=64).contains(&name.len())
+                && value.len() <= 256
+                && !name.contains(['\0', '\r', '\n'])
+                && !value.contains(['\0', '\r', '\n'])
+        })
+}
+
+/// The adapter checks both digests and parses the MIME type on the same
+/// snapshot. A rejected stored revision is an internal error, never a 404.
+pub struct StoredRevision<'a> {
+    pub generation: i64,
+    pub metageneration: i64,
+    pub bytes: usize,
+    pub content_type: &'a str,
+}
+
+impl StoredRevision<'_> {
+    pub fn valid(&self, limit: usize, digests_match: bool, mime_valid: bool) -> bool {
+        self.generation > 0
+            && self.metageneration > 0
+            && self.bytes <= limit
+            && digests_match
+            && mime_valid
+            && !self.content_type.is_empty()
+            && self.content_type.len() <= 256
+            && !self.content_type.contains(['\r', '\n'])
+    }
+}

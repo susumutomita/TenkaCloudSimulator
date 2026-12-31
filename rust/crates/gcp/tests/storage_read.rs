@@ -49,3 +49,44 @@ fn media_uses_the_selected_revision() {
     );
     assert_eq!(check_version(Some((7, 2)), Some(7), Some(2)), Ok(()));
 }
+
+#[test]
+fn persisted_revision_bounds_use_bytes_and_both_generation_counters() {
+    use storage::{StoredRevision, valid_metadata};
+    let key = "界".repeat(21);
+    let value = "é".repeat(128);
+    let fields: Vec<_> = (0..16).map(|i| format!("{i:x}{key}")).collect();
+    assert!(valid_metadata(
+        fields.iter().map(|k| (k.as_str(), value.as_str()))
+    ));
+    assert!(!valid_metadata(
+        fields
+            .iter()
+            .map(|k| (k.as_str(), ""))
+            .chain([("extra", "")])
+    ));
+    for (name, text) in [
+        ("", ""),
+        (&format!("{key}aa"), ""),
+        ("a", &format!("{value}x")),
+        ("x\0", ""),
+        ("a", "\r"),
+    ] {
+        assert!(!valid_metadata([(name, text)]));
+    }
+    let mut r = StoredRevision {
+        generation: 1,
+        metageneration: 2,
+        bytes: 10,
+        content_type: "text/plain",
+    };
+    assert!(r.valid(10, true, true));
+    assert!(!r.valid(9, true, true));
+    assert!(!r.valid(10, false, true));
+    assert!(!r.valid(10, true, false));
+    r.metageneration = 0;
+    assert!(!r.valid(10, true, true));
+    r.metageneration = 1;
+    r.generation = 0;
+    assert!(!r.valid(10, true, true));
+}
