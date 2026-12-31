@@ -22,6 +22,22 @@ fn main() {
         let (pattern, translation, owners): (String, String, Vec<String>) =
             serde_json::from_str(line).unwrap();
         let mut cfg = String::from("feature=\"all-services\"");
+        // Go adds service-specific expressions after loading the official
+        // models. The audit records these without a source-model owner.
+        if owners.is_empty() {
+            let service = if pattern.contains(":codeguru-reviewer:") {
+                Some("codeguru-reviewer")
+            } else if pattern.contains(":iam::") && pattern.ends_with(":role/.+$") {
+                Some("forecast")
+            } else if pattern == r"^[\w+=.:@\-\/]+$" {
+                Some("marketplace-catalog")
+            } else {
+                None
+            };
+            if let Some(service) = service {
+                write!(cfg, ",feature=\"service-{service}\"").unwrap();
+            }
+        }
         for service in owners {
             write!(cfg, ",feature=\"service-{service}\"").unwrap();
         }
