@@ -28,19 +28,45 @@ pub(super) fn create(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (mut row, parent) = prepare::create(q, res, 0)?;
-    q.auth
-        .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
-    if !row.tags.is_empty()
-        && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
-    {
-        q.auth.action(
-            &format!("{}:{action}", q.call.service.definition().iam_prefix),
-            &row.arn,
-        )?;
-    }
-    refs(q.db, q.call, res, &row)?;
     let now = q.env.now.unix_timestamp();
-    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let video = row.service == "kinesisvideo" && q.call.name == "CreateStream";
+    let mut attempts = 0;
+    let tx = loop {
+        let ms = if video {
+            Some(crate::kinesisvideo::candidate(q.db, &mut row, q.env.now)?)
+        } else {
+            None
+        };
+        q.auth
+            .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+        if !row.tags.is_empty()
+            && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
+        {
+            q.auth.action(
+                &format!("{}:{action}", q.call.service.definition().iam_prefix),
+                &row.arn,
+            )?;
+        }
+        refs(q.db, q.call, res, &row)?;
+
+        let tx = crate::mutation::begin(q.call.request, q.db)?;
+
+        if let Some(ms) = ms
+            && !crate::kinesisvideo::claim(&tx, ms)?
+        {
+            attempts += 1;
+            if attempts >= 8 {
+                return Err(store::Error::Modeled(
+                    Fault::invalid("Concurrent stream creation is busy."),
+                    "ClientLimitExceededException",
+                )
+                .into());
+            }
+            row.arn = q.env.arn(text(res, "ARN"), &row, parent.as_ref(), q.input);
+            continue;
+        }
+        break tx;
+    };
     if let Some(request) = intent(q.call, &row, input)? {
         match request.create_replay(&tx, now)? {
             Replay::Current(found) => return Ok(out.output(&found)?),
@@ -149,7 +175,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                         "kinesis",
                         "IncreaseStreamRetentionPeriod" | "DecreaseStreamRetentionPeriod"
                     )
-                    | ("kinesisvideo", "UpdateDataRetention")
                     | ("m2", "UpdateApplication")
                     | (
                         "appflow"

@@ -133,7 +133,9 @@ pub fn update(
         return Err(unavailable(q));
     }
     touch_set(q, &mut row, parent)?;
-    if !spec["Merged"].is_null() {
+    if crate::kinesisvideo::retention_spec(&row.service, spec) {
+        crate::kinesisvideo::retention(&mut row.document, q.input)?;
+    } else if !spec["Merged"].is_null() {
         if !crate::mediapackagev2::handles(call.service, call.name, spec) {
             return Err(unavailable(q));
         }

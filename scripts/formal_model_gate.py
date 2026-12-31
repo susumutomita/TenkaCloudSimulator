@@ -6835,6 +6835,7 @@ REQUIRED_MUTANTS['KinesisVideoRetention'] = {
     'SubstitutePayload',
 }
 REQUIRED_SOURCE_SCOPES['KinesisVideoRetention'] = {
+    'rust/crates/aws-catalog/src/kinesisvideo.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/kinesisvideo_fragments.go',
     'internal/aws/catalog/kinesisvideo_http.go',
@@ -19277,6 +19278,9 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/logs/mod.rs',
         'rust/crates/simulator/src/ingress.rs',
     })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/kinesisvideo.rs')
 
 # Native Python invocation and bounded capability exchange.
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:

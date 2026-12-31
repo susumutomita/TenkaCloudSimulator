@@ -118,12 +118,54 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
             Some(mediatailor::source_location)
         }
+        ("kinesisvideo", "create", "kinesisvideo.CreateStream.check", "")
+            if spec["Name"] == "CreateStream" && spec["Resource"] == "stream" =>
+        {
+            Some(crate::kinesisvideo::stream)
+        }
+        ("kinesisvideo", "read", "kinesisvideo.DescribeStream.check", "")
+            if spec["Name"] == "DescribeStream" && spec["Resource"] == "stream" =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "update", "kinesisvideo.UpdateStream.check", "")
+            if spec["Name"] == "UpdateStream"
+                && spec["Resource"] == "stream"
+                && spec["Token"] == "CurrentVersion" =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "update", _, "")
+            if crate::kinesisvideo::retention_spec("kinesisvideo", spec) =>
+        {
+            Some(crate::kinesisvideo::selector)
+        }
+        ("kinesisvideo", "create", "kinesisvideo.CreateSignalingChannel.check", "")
+            if text(spec, "Name") == "CreateSignalingChannel"
+                && text(spec, "Resource") == "channel" =>
+        {
+            Some(signaling_channel)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
         _ => None,
     }
+}
+
+// The catalog supplies SINGLE_MASTER when ChannelType is omitted.
+fn signaling_channel(fields: &Fields) -> std::result::Result<(), Failure> {
+    if let Some(crate::raw::Raw::String(kind)) = fields.get("ChannelType")
+        && kind != "SINGLE_MASTER"
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("SINGLE_MASTER is the only supported channel type."),
+            code: Some("InvalidArgumentException".into()),
+        });
+    }
+    Ok(())
 }
 
 /// Resolve the callbacks actually used by this operation. A callback attached
@@ -152,7 +194,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
-                    !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
+                    !matches!(key.as_str(), "Check" | "Record")
+                        && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
+                        && service.is_callback(v)
                 })
             }))
     {
@@ -161,6 +205,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let action = text(spec, "Kind");
     let model = d.model.as_str();
     let resource = text(spec, "Resource");
+    if model == "kinesisvideo"
+        && matches!(
+            name,
+            "CreateStream" | "DescribeStream" | "UpdateStream" | "UpdateDataRetention"
+        )
+        && validator(service, spec).is_none()
+    {
+        return false;
+    }
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
     if matches!(
@@ -172,7 +225,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     ) || matches!(
         (model, name),
         ("resource-groups", "GetGroupQuery" | "ListGroupResources")
-            | ("kinesisvideo", "CreateStream")
+            // Discovery needs a working media transport, not a projected stream row.
+            | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
             | (
                 "firehose",

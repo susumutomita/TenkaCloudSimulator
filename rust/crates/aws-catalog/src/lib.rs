@@ -35,6 +35,7 @@ pub mod form;
 pub mod generate;
 pub mod history;
 mod ivs_realtime;
+mod kinesisvideo;
 pub mod list;
 pub mod lookup;
 mod mediapackagev2;

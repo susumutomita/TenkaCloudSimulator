@@ -8146,6 +8146,7 @@
         "internal/aws/catalog/models/kendra.json",
         "internal/aws/catalog/models/keyspaces.json",
         "internal/aws/catalog/models/kinesis.json",
+        "rust/crates/aws-catalog/src/kinesisvideo.rs",
         "internal/aws/catalog/models/kinesisvideo.json",
         "internal/aws/catalog/models/lakeformation.json",
         "internal/aws/catalog/models/lexv2-models.json",
@@ -45620,6 +45621,7 @@
       "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event.",
       "source_scope": [
         "internal/aws/catalog/engine.go",
+        "rust/crates/aws-catalog/src/kinesisvideo.rs",
         "internal/aws/catalog/kinesisvideo_fragments.go",
         "internal/aws/catalog/kinesisvideo_http.go",
         "internal/aws/catalog/kinesisvideo_media_store_test.go",
