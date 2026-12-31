@@ -1737,6 +1737,7 @@ dependencies = [
  "base64",
  "form_urlencoded",
  "http",
+ "percent-encoding",
  "rusqlite",
  "serde",
  "serde_json",
