@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn metadata_preserves_revision_and_rolls_back_with_the_operation() {
         let mut db = rusqlite::Connection::open_in_memory().unwrap();
-        let ddl = include_str!("../../../generated/schema/default.sql")
+        let ddl = include_str!("../../../../generated/schema/default.sql")
             .split(';')
             .find(|sql| {
                 sql.trim_start()
