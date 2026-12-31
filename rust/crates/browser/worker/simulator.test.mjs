@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { checkProfile } from './profile-check.mjs';
 import { Simulator } from './simulator.mjs';
 
 const module = await WebAssembly.compile(await readFile(
@@ -37,6 +38,9 @@ async function start(t) {
 test('each instance owns its in-memory state and copied response bytes', async t => {
   const sim = await start(t);
   const other = await start(t);
+  const caps = await sim.handle(frame('GET /_simulator/v1/capabilities'));
+  assert.equal(caps.status, 200);
+  assert.equal(checkProfile('aws-ssm', decode(caps.body).services), undefined);
   const Name = '/worker/test';
   const Value = '東京';
   const put = ssm('PutParameter', { Name, Type: 'String', Value });
