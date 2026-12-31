@@ -113,7 +113,10 @@ pub(super) fn run(
     stamp: &str,
 ) -> Result<Value> {
     let api = op.api;
-    let parent = format!("projects/{PROJECT}");
+    let parent = match op.location {
+        Some(loc) => format!("projects/{PROJECT}/locations/{loc}"),
+        None => format!("projects/{PROJECT}"),
+    };
     let c = op.collection;
     let kind = c["ID"].as_str().ok_or_else(internal)?;
     if op.action == Action::List {
@@ -121,15 +124,18 @@ pub(super) fn run(
     }
     let mut body = input.body;
     let id = if op.action == Action::Create {
-        body["name"]
-            .as_str()
-            .filter(|v| catalog::valid_id(v))
-            .ok_or_else(|| invalid("Invalid resource ID."))?
-            .to_owned()
+        match c["IDParam"].as_str() {
+            Some(param) => input.query.get(param).map(String::as_str),
+            None => body["name"].as_str(),
+        }
+        .filter(|v| catalog::valid_id(api, v))
+        .ok_or_else(|| invalid("Invalid resource ID."))?
+        .to_owned()
     } else {
         op.id.ok_or_else(unsupported)?.to_owned()
     };
     let name = format!("{parent}/{kind}/{id}");
+    let display = if c["ShortName"] == true { &id } else { &name };
     let row:Option<(String,i64)>=tx.query_row("SELECT document,generation FROM gcp_catalog_resources WHERE api=? AND name=? AND collection=? AND parent=? AND id=?",params![api,name,kind,parent,id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
     if op.action == Action::Create {
         if row.is_some() {
@@ -152,6 +158,7 @@ pub(super) fn run(
                 format!("The simulator allows at most {limit} {kind} per parent."),
             ));
         }
+        body["name"] = display.clone().into();
         body["createTime"] = stamp.into();
         body["updateTime"] = stamp.into();
         let data = document(&body)?;
@@ -172,7 +179,7 @@ pub(super) fn run(
         )
     })?;
     let mut saved: Value = serde_json::from_str(&data).map_err(|_| internal())?;
-    if !saved.is_object() || saved["name"] != id {
+    if !saved.is_object() || saved["name"] != display.as_str() {
         return Err(internal());
     }
     match op.action {
