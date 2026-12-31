@@ -1,7 +1,7 @@
 //! KMS HTTP input validation. Resource resolution and grant semantics run
 //! after decoding, as in internal/aws/kms_http.go.
 use super::{Error, Result};
-use crate::{parameters::wire, unique::Unique};
+use crate::{shared::wire, unique::Unique};
 use base64::{
     Engine, alphabet,
     engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig},
@@ -63,49 +63,11 @@ pub fn context(fields: &BTreeMap<String, String>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn fields(op: &str) -> Result<&'static [&'static str]> {
-    Ok(match op {
-        "ScheduleKeyDeletion" => &["KeyId", "PendingWindowInDays"],
-        "CancelKeyDeletion" | "EnableKey" | "DisableKey" => &["KeyId"],
-        "CreateKey" => &[
-            "Description",
-            "KeySpec",
-            "KeyUsage",
-            "Origin",
-            "MultiRegion",
-        ],
-        "CreateGrant" => &["KeyId", "GranteePrincipal", "Operations", "Name"],
-        "ListGrants" => &["KeyId", "Limit", "Marker", "GranteePrincipal", "GrantId"],
-        "RevokeGrant" => &["KeyId", "GrantId"],
-        "DescribeKey" => &["KeyId", "GrantTokens"],
-        "ListKeys" => &["Limit", "Marker"],
-        "GetKeyPolicy" => &["KeyId", "PolicyName"],
-        "Encrypt" => &[
-            "KeyId",
-            "Plaintext",
-            "EncryptionContext",
-            "EncryptionAlgorithm",
-        ],
-        "Decrypt" => &[
-            "KeyId",
-            "CiphertextBlob",
-            "EncryptionContext",
-            "EncryptionAlgorithm",
-        ],
-        "CreateAlias" | "UpdateAlias" => &["AliasName", "TargetKeyId"],
-        "DeleteAlias" => &["AliasName"],
-        "ListAliases" => &["KeyId", "Limit", "Marker"],
-        _ => {
-            return Err(Error(
-                "UnknownOperationException",
-                "This KMS operation is not implemented.",
-            ));
-        }
-    })
-}
-
 pub fn decode(data: &[u8], op: &str) -> Result<Input> {
-    let allowed = fields(op)?;
+    let allowed = tenka_sim_rules::aws::kms::fields(op).ok_or(Error(
+        "UnknownOperationException",
+        "This KMS operation is not implemented.",
+    ))?;
     // Walk the original bytes before materializing a map. Deserializing
     // strings directly rejects invalid UTF-8 and unpaired UTF-16 escapes.
     let mut decoder = serde_json::Deserializer::from_slice(data);

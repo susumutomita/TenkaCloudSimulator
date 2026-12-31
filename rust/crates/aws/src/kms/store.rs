@@ -8,6 +8,7 @@ use super::{Error, Input, Result};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use tenka_sim_core::Host;
+pub(super) use tenka_sim_rules::aws::kms::uuid;
 use tenka_sim_rules::aws::{ACCOUNT, REGIONS};
 mod deletion;
 mod list;
@@ -17,16 +18,6 @@ pub use deletion::{begin, invalid_state, reap, write};
 
 pub const DEFAULT_POLICY: &str = r#"{"Version":"2012-10-17","Id":"key-default-1","Statement":[{"Sid":"Enable IAM User Permissions","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::000000000000:root"},"Action":"kms:*","Resource":"*"}]}"#;
 pub const MAX_ENCRYPTIONS: i64 = 1 << 32;
-
-pub fn uuid(value: &str) -> bool {
-    value.len() == 36
-        && value.bytes().enumerate().all(|(i, b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            14 => b == b'4',
-            19 => matches!(b, b'8' | b'9' | b'a' | b'b'),
-            _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
-        })
-}
 
 pub fn arn(region: &str, id: &str) -> String {
     format!("arn:aws:kms:{region}:{ACCOUNT}:key/{id}")
@@ -139,7 +130,7 @@ fn create(db: &mut Connection, host: &dyn Host, region: &str, description: &str)
     let mut material = vec![0; 32];
     host.random(&mut material).map_err(|_| Error::internal())?;
     let key = Key {
-        id: crate::parameters::audit::uuid(host).map_err(|_| Error::internal())?,
+        id: crate::shared::audit::uuid(host).map_err(|_| Error::internal())?,
         created: host.unix_millis() as f64 / 1000.0,
         description: description.into(),
         state: "Enabled".into(),

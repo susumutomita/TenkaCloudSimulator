@@ -5,21 +5,13 @@ use super::{Error, Input, Result, store};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use tenka_sim_core::Host;
+use tenka_sim_rules::aws::kms::customer;
 mod page;
 #[cfg(test)]
 mod tests;
 
 type Check<'a> = dyn FnMut(&str, &str) -> bool + 'a;
 
-fn customer(name: &str) -> bool {
-    name.len() <= 256
-        && !name.starts_with("alias/aws/")
-        && name.strip_prefix("alias/").is_some_and(|s| {
-            !s.is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-'))
-        })
-}
 fn arn(region: &str, name: &str) -> String {
     format!(
         "arn:aws:kms:{region}:{}:{name}",

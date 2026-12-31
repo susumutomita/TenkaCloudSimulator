@@ -30,7 +30,7 @@ impl Signer {
         Ok(mac)
     }
     pub fn seal(&self, purpose: &str, fields: &impl Serialize) -> Result<String> {
-        let body = URL.encode(crate::parameters::wire::encode(fields));
+        let body = URL.encode(crate::shared::wire::encode(fields));
         let payload = format!("{purpose}.{body}");
         let signature = URL.encode(self.mac(&payload)?.finalize().into_bytes());
         Ok(format!("{payload}.{signature}"))

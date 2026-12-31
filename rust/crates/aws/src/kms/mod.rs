@@ -1,8 +1,8 @@
 //! KMS JSON 1.1. Capture the caller's IAM policy once, before choosing a
 //! target. Only a verified role session may exercise a DescribeKey grant.
 use crate::{
-    parameters::wire,
     sdk::{Session, Verified},
+    shared::wire,
 };
 use http::{Request, Response};
 use rusqlite::Connection;
