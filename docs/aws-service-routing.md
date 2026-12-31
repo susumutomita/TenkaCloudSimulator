@@ -1846,6 +1846,17 @@ Deny prevents additional permissions for the call. The checks for resources
 inside the stack stay separate. Without `iam.policy-conditions` the emulator
 alone checks the call.
 
+An isolated rehearsal with the unmodified official AWS Emulator 1.0.1521
+(e1ff4118) and Go candidate 395b7b48 confirmed the result. A role allowed only
+in the signed request's region could create, update and delete a queue stack,
+and execute its update change set. The same operations in a different region
+were denied. A matching explicit Deny and an undecidable condition remained
+denied. A stack permitted but with its resource creation denied rolled back.
+With just the `iam.policy-conditions` line removed from the default Cedar
+policy, the results matched the unmodified emulator, including its refusal
+of the same-region role. All local synthetic roles and stacks were cleaned;
+no real AWS account was used.
+
 When a role creates, updates or deletes a stack or executes a change set, Tenka
 takes these steps:
 
