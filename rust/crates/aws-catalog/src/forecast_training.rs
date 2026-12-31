@@ -52,7 +52,7 @@ fn schema(dataset: &Value) -> Result<Schema<'_>> {
 fn fields(mut line: &str, width: usize) -> Result<Vec<String>> {
     let mut result = Vec::new();
     loop {
-        if result.len() >= width {
+        if result.len() >= width && width != 0 {
             return Err(Fault::InvalidInput);
         }
         let (value, rest) = if let Some(s) = line.strip_prefix('"') {
@@ -72,7 +72,7 @@ fn fields(mut line: &str, width: usize) -> Result<Vec<String>> {
             }
             (line[..end].to_owned(), &line[end..])
         };
-        if value.chars().any(char::is_control) {
+        if width != 0 && value.chars().any(char::is_control) {
             return Err(Fault::InvalidInput);
         }
         result.push(value);
@@ -81,7 +81,7 @@ fn fields(mut line: &str, width: usize) -> Result<Vec<String>> {
         }
         line = rest.strip_prefix(',').ok_or(Fault::InvalidInput)?;
     }
-    if result.len() != width {
+    if width != 0 && result.len() != width {
         return Err(Fault::InvalidInput);
     }
     Ok(result)
@@ -152,7 +152,28 @@ pub fn import(
     data: &[u8],
 ) -> Result<f64> {
     let doc = document(tx, region, "dataset", dataset)?;
-    let count = parse(data, format, &schema(&doc)?, |_, _, _| {})?;
+    if data.len() > 1 << 20 {
+        return Err(Fault::Limit);
+    }
+    schema(&doc)?;
+    let (count, _) = jobs::statistics(&doc, format, data).map_err(|_| Fault::InvalidInput)?;
+    save_import(tx, &doc, job, format, incremental, data, (dataset, count))?.ok_or(Fault::Limit)
+}
+
+#[path = "forecast_jobs.rs"]
+pub mod jobs;
+#[path = "forecast_statistics.rs"]
+mod statistics;
+
+fn save_import(
+    tx: &Transaction<'_>,
+    doc: &Value,
+    job: &str,
+    format: &str,
+    incremental: bool,
+    data: &[u8],
+    (dataset, count): (&str, i64),
+) -> Result<Option<f64>> {
     let previous: i64 = if incremental {
         tx.query_row(
             "SELECT coalesce((SELECT bytes FROM aws_forecast_data WHERE dataset=?),0)",
@@ -165,19 +186,35 @@ pub fn import(
     let size = previous
         .checked_add(data.len() as i64)
         .ok_or(Fault::Storage)?;
-    if size > 8 << 20 {
-        return Err(Fault::Limit);
+    if doc["DatasetType"] == "TARGET_TIME_SERIES" {
+        if size > 8 << 20 {
+            return Ok(None);
+        }
+        if !incremental {
+            tx.execute(
+                "DELETE FROM aws_forecast_objects WHERE dataset=?",
+                [dataset],
+            )?;
+        }
+        if tx.execute(
+            "INSERT INTO aws_forecast_objects(dataset,job,format,data) VALUES(?,?,?,?)",
+            params![dataset, job, format, data],
+        )? != 1
+        {
+            return Err(Fault::Storage);
+        }
+        budget(tx)?;
     }
-    if !incremental {
-        tx.execute(
-            "DELETE FROM aws_forecast_objects WHERE dataset=?",
-            [dataset],
-        )?;
+    if tx.execute(
+        "INSERT INTO aws_forecast_data(dataset,bytes,rows) VALUES(?,?,?)
+         ON CONFLICT(dataset) DO UPDATE SET bytes=excluded.bytes,
+         rows=CASE WHEN ? THEN aws_forecast_data.rows+excluded.rows ELSE excluded.rows END",
+        params![dataset, size, count, incremental],
+    )? != 1
+    {
+        return Err(Fault::Storage);
     }
-    if tx.execute("INSERT INTO aws_forecast_objects(dataset,job,format,data) VALUES(?,?,?,?)",params![dataset,job,format,data])?!=1 ||
- tx.execute("INSERT INTO aws_forecast_data(dataset,bytes,rows) VALUES(?,?,?) ON CONFLICT(dataset) DO UPDATE SET bytes=excluded.bytes,rows=CASE WHEN ? THEN aws_forecast_data.rows+excluded.rows ELSE excluded.rows END",params![dataset,size,count,incremental])?!=1{return Err(Fault::Storage)}
-    budget(tx)?;
-    Ok(size as f64 / 1e9)
+    Ok(Some(size as f64 / 1e9))
 }
 
 fn unit(f: &str) -> Result<(&str, i64)> {

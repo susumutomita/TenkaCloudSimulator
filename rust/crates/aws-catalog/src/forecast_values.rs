@@ -10,6 +10,7 @@ use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, macros::format_descri
 #[derive(Debug, PartialEq)]
 pub enum Fault {
     InvalidInput,
+    AlreadyExists,
     InvalidNextToken,
     Denied,
     NotFound,

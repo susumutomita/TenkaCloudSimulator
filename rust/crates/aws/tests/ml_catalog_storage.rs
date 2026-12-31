@@ -262,3 +262,114 @@ fn draft_replaces_old_policies_and_preserves_generated_metadata() {
     );
     assert!(draft(&json!({"guardrailVersion":"DRAFT"})).is_ok());
 }
+
+#[test]
+fn failure_jobs_survive_restart_without_replacing_data() {
+    use forecast_values::training::jobs::{Scope, Source, create};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    db.execute("INSERT INTO aws_catalog_sequence VALUES(1,2)", [])
+        .unwrap();
+    let scope = Scope {
+        region: REGION,
+        account: "000000000000",
+        now: "2026-01-01T00:00:00Z",
+    };
+    let dataset = "arn:aws:forecast:us-east-1:000000000000:dataset/demo";
+    owner(
+        &db,
+        "dataset",
+        dataset,
+        json!({"DatasetType":"TARGET_TIME_SERIES","Schema":{"Attributes":[{"AttributeName":"value","AttributeType":"float"},{"AttributeName":"quantity","AttributeType":"integer"}]}}),
+    );
+    let input = |name: &str| json!({"DatasetArn":dataset,"DatasetImportJobName":name,"DataSource":{"S3Config":{"RoleArn":"arn:aws:iam::000000000000:role/demo","Path":"s3://demo/input.csv"}},"Tags":[{"Key":"team","Value":"blue"}]});
+    let tx = db.transaction().unwrap();
+    for deny in [
+        "iam:PassRole",
+        "forecast:TagResource",
+        "forecast:CreateDatasetImportJob",
+    ] {
+        assert_eq!(
+            create(
+                &tx,
+                &scope,
+                &input("blocked"),
+                |a, _| a != deny,
+                |_, _| panic!("unauthorized read")
+            ),
+            Err(Fault::Denied)
+        );
+    }
+    let original = b"1,9007199254740992\n3,9007199254740993\nNaN,\n";
+    for (name, src) in [
+        ("valid", Source::Bytes(original.to_vec())),
+        ("missing", Source::Missing),
+        ("role", Source::Untrusted),
+        ("policy", Source::Denied),
+        ("invalid", Source::Bytes(b"2,1.5".to_vec())),
+        ("empty", Source::Bytes(b"".to_vec())),
+    ] {
+        create(&tx, &scope, &input(name), |_, _| true, |_, _| Ok(src)).unwrap();
+    }
+    assert_eq!(
+        create(&tx, &scope, &input("valid"), |_, _| true, |_, _| panic!()),
+        Err(Fault::AlreadyExists)
+    );
+    tx.commit().unwrap();
+    db.execute_batch("CREATE TRIGGER refuse_job BEFORE INSERT ON aws_catalog_resources BEGIN SELECT RAISE(ABORT,'failed'); END;").unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(
+        create(
+            &tx,
+            &scope,
+            &input("rollback"),
+            |_, _| true,
+            |_, _| Ok(Source::Bytes(b"9,1".to_vec()))
+        ),
+        Err(Fault::Storage)
+    );
+    tx.rollback().unwrap();
+    drop(db);
+    let db = Connection::open(file.path()).unwrap();
+    let docs = db
+        .prepare(
+            "SELECT document FROM aws_catalog_resources WHERE kind='datasetImportJob' ORDER BY seq",
+        )
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(docs.len(), 6);
+    assert_eq!(docs[0]["Status"], "ACTIVE");
+    assert_eq!(
+        docs[0]["FieldStatistics"]["value"],
+        json!({"Count":3,"CountNan":1,"CountNull":0,"CountDistinct":3,"Min":"1","Max":"3","Avg":2,"Stddev":1})
+    );
+    assert_eq!(docs[0]["FieldStatistics"]["quantity"]["Stddev"], 0.5);
+    for (job, message) in docs[1..].iter().zip([
+        "does not exist",
+        "cannot assume",
+        "not allowed",
+        "not an integer",
+        "no rows",
+    ]) {
+        assert_eq!(job["Status"], "CREATE_FAILED");
+        assert!(job["Message"].as_str().unwrap().contains(message));
+        assert!(job.get("FieldStatistics").is_none() && job.get("DataSize").is_none());
+    }
+    assert_eq!(
+        db.query_row("SELECT data FROM aws_forecast_objects", [], |r| r
+            .get::<_, Vec<u8>>(0))
+            .unwrap(),
+        original
+    );
+    assert_eq!(
+        db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        8
+    );
+}
