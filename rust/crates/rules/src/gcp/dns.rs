@@ -44,10 +44,17 @@ pub struct ZoneInput<'a> {
 
 impl ZoneInput<'_> {
     pub fn create(&self, exists: bool, zone_count: usize) -> Result<[Record; 2], Error> {
-        if !self.name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        if !self
+            .name
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_lowercase)
             || self.name.len() > 63
             || self.name.ends_with('-')
-            || !self.name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            || !self
+                .name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             || !domain(self.dns_name)
             || self.description.is_none_or(|s| s.len() > 1024)
         {
@@ -87,7 +94,10 @@ impl ZoneInput<'_> {
 }
 
 pub fn delete_zone(apex: &str, records: &[Record]) -> Result<(), Error> {
-    if records.iter().any(|r| r.name != apex || !matches!(r.rr_type.as_str(), "NS" | "SOA")) {
+    if records
+        .iter()
+        .any(|r| r.name != apex || !matches!(r.rr_type.as_str(), "NS" | "SOA"))
+    {
         return Err(Error::ContainerNotEmpty);
     }
     Ok(())
@@ -113,9 +123,13 @@ fn decimal(s: &str) -> bool {
 fn valid_data(rr_type: &str, value: &str) -> Result<bool, Error> {
     Ok(match rr_type {
         "A" => value.parse::<Ipv4Addr>().is_ok(),
-        "AAAA" => value.parse::<Ipv6Addr>().is_ok_and(|ip| ip.to_ipv4_mapped().is_none()),
+        "AAAA" => value
+            .parse::<Ipv6Addr>()
+            .is_ok_and(|ip| ip.to_ipv4_mapped().is_none()),
         "CNAME" | "NS" | "PTR" => domain(value),
-        "MX" => value.split_once(' ').is_some_and(|(n, target)| decimal(n) && domain(target)),
+        "MX" => value
+            .split_once(' ')
+            .is_some_and(|(n, target)| decimal(n) && domain(target)),
         "SRV" => {
             let mut fields = value.split(' ');
             (0..3).all(|_| fields.next().is_some_and(decimal))
@@ -126,9 +140,9 @@ fn valid_data(rr_type: &str, value: &str) -> Result<bool, Error> {
             (2..=257).contains(&value.len())
                 && value.starts_with('"')
                 && value.ends_with('"')
-                && value[1..value.len() - 1].bytes().all(|b| {
-                    (32..=126).contains(&b) && !matches!(b, b'"' | b'\\')
-                })
+                && value[1..value.len() - 1]
+                    .bytes()
+                    .all(|b| (32..=126).contains(&b) && !matches!(b, b'"' | b'\\'))
         }
         _ => return Err(invalid("Unsupported mutable RRset type.")),
     })
@@ -254,8 +268,13 @@ impl Change {
             return Err(Error::QuotaExceeded);
         }
         for alias in next.iter().filter(|r| r.rr_type == "CNAME") {
-            if next.iter().any(|r| r.name == alias.name && r.rr_type != "CNAME") {
-                return Err(invalid("A CNAME cannot coexist with another RRset at the same name."));
+            if next
+                .iter()
+                .any(|r| r.name == alias.name && r.rr_type != "CNAME")
+            {
+                return Err(invalid(
+                    "A CNAME cannot coexist with another RRset at the same name.",
+                ));
             }
         }
         // Deletion-only changes remain available for cleanup.
@@ -305,7 +324,10 @@ mod tests {
             replace.apply(zone.dns_name, &saved, 128),
             Err(Error::QuotaExceeded)
         );
-        assert_eq!(delete_zone(zone.dns_name, &last), Err(Error::ContainerNotEmpty));
+        assert_eq!(
+            delete_zone(zone.dns_name, &last),
+            Err(Error::ContainerNotEmpty)
+        );
         let cleanup = Change::new("", vec![], vec![second]).unwrap();
         let empty = cleanup.apply(zone.dns_name, &last, 128).unwrap();
         assert_eq!(empty, initial);
