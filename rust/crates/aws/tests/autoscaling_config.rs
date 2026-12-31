@@ -433,3 +433,137 @@ fn go_launch_switch_capacity_and_delete() {
         0
     );
 }
+
+#[test]
+fn scaling_policies_across_reopen() {
+    use group::policy;
+    const ACCOUNT: &str = "000000000000";
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let open = || Connection::open(file.path()).unwrap();
+    let owner = group::AuthorizedGroup {
+        region: REGION,
+        name: "demo",
+        seq: 1,
+        arn: "local-group",
+    };
+    {
+        let db = open();
+        db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+            .unwrap();
+        let mut settings = input();
+        settings["DesiredCapacity"] = 5.into();
+        let doc = group::create(&settings, owner.arn, "2026-11-06T12:00:00.123Z").unwrap();
+        db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'autoScalingGroup','','id','demo',?,?,'{}',1,1)",params![REGION,owner.arn,doc.to_string()]).unwrap();
+    }
+    let put = |v: Value, id: &str, seq: i64| {
+        let mut db = open();
+        let tx = db.transaction().unwrap();
+        let out=policy::check_put(&v).unwrap().apply(&tx,&owner,ACCOUNT,||id.to_owned(),|tx,w|{
+            let rows=if let Some(g)=w.generation{
+                tx.execute("UPDATE aws_catalog_resources SET document=?,generation=generation+1 WHERE arn=? AND generation=?",params![w.document.to_string(),w.arn,g])?
+            }else{
+                tx.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'scalingPolicy',?,?,?,?,?,'{}',?,1)",params![REGION,w.parent,w.id,w.document["PolicyName"].as_str().unwrap(),w.arn,w.document.to_string(),seq])?
+            };
+            assert_eq!(rows,1);
+            Ok(())
+        }).unwrap();
+        tx.commit().unwrap();
+        out["PolicyARN"].clone()
+    };
+    let execute = |v: Value, now: i64| -> Result<(), group::Error> {
+        let mut db = open();
+        let op = policy::authorize_execute(&db, REGION, ACCOUNT, &v, |arn| arn == owner.arn)?;
+        let tx = db.transaction()?;
+        op.apply(&tx,now,|tx,arn,g,doc|{
+            assert_eq!(tx.execute("UPDATE aws_catalog_resources SET document=?,generation=generation+1 WHERE arn=? AND generation=?",params![doc.to_string(),arn,g])?,1);
+            Ok(())
+        })?;
+        tx.commit()?;
+        Ok(())
+    };
+    let snapshot = || {
+        open().query_row("SELECT generation,json_extract(document,'$.DesiredCapacity'),json_extract(document,'$.CooldownUntil') FROM aws_catalog_resources WHERE arn='local-group'",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?))).unwrap()
+    };
+    let simple = json!({"AutoScalingGroupName":"demo","PolicyName":"grow","AdjustmentType":"PercentChangeInCapacity","MinAdjustmentMagnitude":2,"ScalingAdjustment":10,"Cooldown":30});
+    let arn = put(simple.clone(), "p", 2);
+    assert_eq!(
+        arn,
+        "arn:aws:autoscaling:us-east-1:000000000000:scalingPolicy:p:autoScalingGroupName/demo:policyName/grow"
+    );
+    let step = json!({"AutoScalingGroupName":"demo","PolicyName":"steps","PolicyType":"StepScaling","AdjustmentType":"ChangeInCapacity","StepAdjustments":[{"MetricIntervalLowerBound":10,"ScalingAdjustment":4},{"MetricIntervalLowerBound":0,"MetricIntervalUpperBound":10,"ScalingAdjustment":1}]});
+    let mut gap = step.clone();
+    gap["StepAdjustments"][0]["MetricIntervalLowerBound"] = 11.into();
+    assert!(matches!(
+        policy::check_put(&gap),
+        Err(group::Error::Validation(_))
+    ));
+    put(step, "s", 3);
+    let first = policy::describe(&open(), REGION, &json!({"MaxRecords":1}), |a, r| {
+        a == "autoscaling:DescribePolicies" && r == "*"
+    })
+    .unwrap();
+    assert_eq!(first["ScalingPolicies"][0]["PolicyARN"], arn);
+    let page = json!({"NextToken":first["NextToken"]});
+    let second = policy::describe(&open(), REGION, &page, |_, _| true).unwrap();
+    assert_eq!(
+        second["ScalingPolicies"][0]["MetricAggregationType"],
+        "Average"
+    );
+    assert_eq!(
+        policy::describe(&open(), "us-west-1", &page, |_, _| true),
+        Err(group::Error::InvalidNextToken)
+    );
+    execute(json!({"PolicyName":arn}), 1000).unwrap();
+    assert_eq!(snapshot(), (2, 7, 31000));
+    assert!(matches!(
+        execute(json!({"PolicyName":"grow","HonorCooldown":true}), 30999),
+        Err(group::Error::Cooling { .. })
+    ));
+    let run = json!({"PolicyName":"steps","MetricValue":15,"BreachThreshold":5});
+    execute(run.clone(), 2000).unwrap();
+    execute(run, 3000).unwrap();
+    assert_eq!(snapshot(), (3, 10, 302000));
+    let arg = json!({"PolicyName":"grow"});
+    let stale =
+        policy::authorize_delete(&open(), REGION, ACCOUNT, &arg, |a| a == owner.arn).unwrap();
+    assert_eq!(
+        put(
+            json!({"AutoScalingGroupName":"demo","PolicyName":"grow","AdjustmentType":"ExactCapacity","ScalingAdjustment":4,"Enabled":false}),
+            "unused",
+            4
+        ),
+        arn
+    );
+    assert!(matches!(
+        execute(arg.clone(), 4000),
+        Err(group::Error::Validation(_))
+    ));
+    assert_eq!(snapshot(), (3, 10, 302000));
+    let mut db = open();
+    let tx = db.transaction().unwrap();
+    policy::authorize_delete(&tx, REGION, ACCOUNT, &arg, |a| a == owner.arn)
+        .unwrap()
+        .apply(&tx)
+        .unwrap();
+    tx.commit().unwrap();
+    assert!(matches!(
+        policy::authorize_delete(&open(), REGION, ACCOUNT, &arg, |_| false),
+        Err(group::Error::Denied)
+    ));
+    put(simple, "p", 5);
+    let tx = db.transaction().unwrap();
+    assert!(matches!(stale.apply(&tx), Err(group::Error::Validation(_))));
+    tx.rollback().unwrap();
+    assert_eq!(
+        policy::describe(&open(), REGION, &json!({}), |_, _| true).unwrap()["ScalingPolicies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    group::delete_authorized(&mut db, REGION, "demo", 1, owner.arn).unwrap();
+    assert_eq!(
+        policy::describe(&open(), REGION, &json!({}), |_, _| true).unwrap()["ScalingPolicies"],
+        json!([])
+    );
+}

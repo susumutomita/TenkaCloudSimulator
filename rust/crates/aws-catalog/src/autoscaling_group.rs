@@ -3,6 +3,8 @@
 //! launch references inside the transaction, then commit with generation CAS.
 #[path = "autoscaling_list.rs"]
 pub mod list;
+#[path = "autoscaling_policy.rs"]
+pub mod policy;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -11,6 +13,7 @@ use std::{collections::BTreeSet, sync::LazyLock};
 pub enum Error {
     Validation(String),
     LimitExceeded,
+    PolicyLimit(&'static str),
     Cooling { group: String, until_ms: i64 },
     Corrupt,
     Storage,

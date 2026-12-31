@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
-fn scope(region: &str, input: &Value) -> Result<String> {
-    let mut bound = json!({"Operation":"DescribeAutoScalingGroups","Region":region});
+pub(super) fn scope(operation: &str, region: &str, input: &Value) -> Result<String> {
+    let mut bound = json!({"Operation":operation,"Region":region});
     for (key, v) in input.as_object().ok_or(Error::Corrupt)? {
         if !matches!(key.as_str(), "MaxRecords" | "NextToken") {
             bound[format!("Input.{key}")] = v.clone();
@@ -29,7 +29,7 @@ fn scope(region: &str, input: &Value) -> Result<String> {
     Ok(text)
 }
 
-fn position(input: &Value, scope: &str) -> Result<i64> {
+pub(super) fn position(input: &Value, scope: &str) -> Result<i64> {
     let Some(token) = input.get("NextToken") else {
         return Ok(0);
     };
@@ -104,7 +104,7 @@ pub fn groups(
     if !authorize("autoscaling:DescribeAutoScalingGroups", "*") {
         return Err(Error::Denied);
     }
-    let scope = scope(region, input)?;
+    let scope = scope("DescribeAutoScalingGroups", region, input)?;
     let after = position(input, &scope)?;
     let include = input["IncludeInstances"].as_bool().unwrap_or(true);
     let mut query = db.prepare(
