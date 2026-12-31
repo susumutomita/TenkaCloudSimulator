@@ -520,6 +520,7 @@ impl<H: Host> Simulator<H> {
                         #[cfg(feature = "aws")]
                         {
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
                                 feature = "aws",
@@ -727,6 +728,15 @@ impl<H: Host> Simulator<H> {
                                 .store(true, std::sync::atomic::Ordering::Release);
                         }
                         reply
+                    } else if actor.console_scope.is_none() && tenka_sim_aws::sqs::matches(&request)
+                    {
+                        drop(db);
+                        tenka_sim_aws::sqs::handle(
+                            &self._state,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        )
                     } else if request
                         .headers()
                         .get("x-amz-target")
