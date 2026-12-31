@@ -91,30 +91,46 @@ fn go_group_transitions_across_reopen() {
         };
         let (text, before) = read();
         let current: Value = serde_json::from_str(&text).unwrap();
-        let next=match(op.as_str(),index){
-            ("DescribeAutoScalingGroups",_)=>{
-                let listed=group::describe(&current,true).unwrap();
+        let next = match (op.as_str(), index) {
+            ("DescribeAutoScalingGroups", _) => {
+                let listed = group::describe(&current, true).unwrap();
                 assert!(listed.get("CooldownUntil").is_none());
-                assert_eq!(listed["Instances"],json!([]));
+                assert_eq!(listed["Instances"], json!([]));
                 None
             }
-            ("DeleteLaunchConfiguration",_)=>{
+            ("DeleteLaunchConfiguration", _) => {
                 assert_eq!(launch::check_delete(&tx,REGION,"web"),Err(launch::Error::ResourceInUseFault("Cannot delete launch configuration web because it is attached to AutoScalingGroup demo.".into())));
-                launch::check_delete(&tx,"us-west-2","web").unwrap();
+                launch::check_delete(&tx, "us-west-2", "web").unwrap();
                 None
             }
-            ("UpdateAutoScalingGroup",3)=>Some(group::update(&current,&json!({"MinSize":3,"DefaultCooldown":60,"DefaultInstanceWarmup":-1,"PlacementGroup":"","MaxInstanceLifetime":0}),*now).unwrap()),
-            ("UpdateAutoScalingGroup",4)=>{
+            ("UpdateAutoScalingGroup", 3) => {
+                let settings = json!({
+                    "MinSize":3,"DefaultCooldown":60,"DefaultInstanceWarmup":-1,
+                    "PlacementGroup":"","MaxInstanceLifetime":0
+                });
+                Some(group::update(&current, &settings, *now).unwrap())
+            }
+            ("UpdateAutoScalingGroup", 4) => {
                 assert_eq!(group::update(&current,&json!({"DesiredCapacity":25}),*now),Err(group::Error::Validation("DesiredCapacity must be greater than or equal to MinSize and less than or equal to MaxSize.".into())));
                 None
             }
-            ("SetDesiredCapacity",5)=>{
-                assert_eq!(group::set_desired(&current,4,true,*now),Err(group::Error::Cooling{group:"demo".into(),until_ms:now+60000}));
-                assert!(group::set_desired(&current,4,true,now+60000).unwrap().is_some());
+            ("SetDesiredCapacity", 5) => {
+                assert_eq!(
+                    group::set_desired(&current, 4, true, *now),
+                    Err(group::Error::Cooling {
+                        group: "demo".into(),
+                        until_ms: now + 60000
+                    })
+                );
+                assert!(
+                    group::set_desired(&current, 4, true, now + 60000)
+                        .unwrap()
+                        .is_some()
+                );
                 None
             }
-            ("SetDesiredCapacity",6)=>group::set_desired(&current,4,false,*now).unwrap(),
-            _=>panic!("unexpected Go fixture operation"),
+            ("SetDesiredCapacity", 6) => group::set_desired(&current, 4, false, *now).unwrap(),
+            _ => panic!("unexpected Go fixture operation"),
         };
         if let Some(new) = next {
             assert_eq!(tx.execute("UPDATE aws_catalog_resources SET document=?,generation=generation+1 WHERE arn=? AND generation=?",params![new.to_string(),arn,before]).unwrap(),1);
@@ -125,15 +141,30 @@ fn go_group_transitions_across_reopen() {
         tx.commit().unwrap();
     }
     let mut db = Connection::open(file.path()).unwrap();
-    let tx = db.transaction().unwrap();
+    db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'scalingPolicy','id','p','policy','local-policy','{}','{}',2,1)",[REGION]).unwrap();
+    assert!(matches!(
+        group::delete_authorized(&mut db, REGION, "demo", 99, arn),
+        Err(group::Error::Validation(_))
+    ));
+    db.execute_batch(
+        "CREATE TEMP TRIGGER hold_group BEFORE DELETE ON aws_catalog_resources
+        WHEN OLD.kind='autoScalingGroup' BEGIN SELECT RAISE(IGNORE); END;",
+    )
+    .unwrap();
     assert_eq!(
-        tx.execute(
-            "DELETE FROM aws_catalog_resources WHERE arn=? AND generation=3",
-            [arn]
-        )
-        .unwrap(),
-        1
+        group::delete_authorized(&mut db, REGION, "demo", 1, arn),
+        Err(group::Error::Conflict)
     );
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_catalog_resources", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    group::delete_authorized(&mut db, REGION, "demo", 1, arn).unwrap();
+    let tx = db.transaction().unwrap();
     launch::check_delete(&tx, REGION, "web").unwrap();
     tx.commit().unwrap();
     drop(db);

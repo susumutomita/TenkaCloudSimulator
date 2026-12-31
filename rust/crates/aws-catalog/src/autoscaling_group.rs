@@ -11,6 +11,8 @@ pub enum Error {
     LimitExceeded,
     Cooling { group: String, until_ms: i64 },
     Corrupt,
+    Storage,
+    Conflict,
 }
 type Result<T> = std::result::Result<T, Error>;
 fn invalid(s: impl Into<String>) -> Error {
@@ -342,4 +344,66 @@ pub fn describe(current: &Value, instances: bool) -> Result<Value> {
         doc["Instances"] = json!([]);
     }
     Ok(doc)
+}
+
+/// Delete only the incarnation observed by the IAM lookup. The Go operation
+/// re-reads generation inside the transaction, since settings may have changed
+/// after the grant. Child policies belong to this group's immutable ID.
+pub fn delete_authorized(
+    db: &mut rusqlite::Connection,
+    region: &str,
+    name: &str,
+    authorized_seq: i64,
+    authorized_arn: &str,
+) -> Result<()> {
+    use rusqlite::{OptionalExtension, params};
+    let tx = db.transaction().map_err(|_| Error::Storage)?;
+    let row = tx
+        .query_row(
+            "SELECT id,generation,document,tags FROM aws_catalog_resources
+         WHERE service='autoscaling' AND kind='autoScalingGroup' AND parent=''
+           AND region=? AND name=? AND seq=? AND arn=?",
+            params![region, name, authorized_seq, authorized_arn],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|_| Error::Storage)?;
+    let Some((id, generation, text, tags)) = row else {
+        return Err(invalid(format!(
+            "AutoScalingGroup name not found - no Auto Scaling group named {name} exists in this Region."
+        )));
+    };
+    let doc: Value = serde_json::from_str(&text).map_err(|_| Error::Corrupt)?;
+    let tags: Value = serde_json::from_str(&tags).map_err(|_| Error::Corrupt)?;
+    if !doc.is_object()
+        || !tags
+            .as_object()
+            .is_some_and(|v| v.values().all(Value::is_string))
+    {
+        return Err(Error::Corrupt);
+    }
+    tx.execute(
+        "DELETE FROM aws_catalog_resources WHERE service='autoscaling' AND region=?
+          AND kind='scalingPolicy' AND parent=?",
+        params![region, id],
+    )
+    .map_err(|_| Error::Storage)?;
+    let changed = tx
+        .execute(
+            "DELETE FROM aws_catalog_resources WHERE service='autoscaling' AND region=?
+          AND kind='autoScalingGroup' AND parent='' AND arn=? AND seq=? AND generation=?",
+            params![region, authorized_arn, authorized_seq, generation],
+        )
+        .map_err(|_| Error::Storage)?;
+    if changed != 1 {
+        return Err(Error::Conflict);
+    }
+    tx.commit().map_err(|_| Error::Storage)
 }
