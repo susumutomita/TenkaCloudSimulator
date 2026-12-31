@@ -74,6 +74,7 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "aws-cloudformation")
     );
     add!("aws", "aws", "dynamodb", aws);
+    add!("aws", "aws", "ec2", aws);
     add!(
         "aws",
         "aws",
