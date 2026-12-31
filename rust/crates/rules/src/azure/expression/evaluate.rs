@@ -21,6 +21,18 @@ pub enum Data {
 use Data::*;
 
 impl Data {
+    fn integer_arg(&self) -> Result<i64, String> {
+        self.index()
+            .ok_or_else(|| format!("expected an integer, got {}.", self.kind()))
+    }
+
+    fn text_arg(&self) -> Result<&str, String> {
+        match self {
+            Text(s) => Ok(s),
+            v => Err(format!("expected a string, got {}.", v.kind())),
+        }
+    }
+
     fn kind(&self) -> &'static str {
         match self {
             Null => "a null value",
@@ -258,11 +270,14 @@ impl<'a> Budget<'a> {
     fn call(&mut self, name: &str, args: &[Node], dialect: Dialect) -> Result<Data, String> {
         let valid = match name {
             "if" => args.len() == 3,
-            "and" | "or" | "coalesce" | "concat" => !args.is_empty(),
-            "length" | "array" | "not" => args.len() == 1,
+            "and" | "or" | "coalesce" | "concat" | "min" | "max" => !args.is_empty(),
+            "substring" => (2..=3).contains(&args.len()),
+            "length" | "array" | "not" | "empty" | "first" | "last" | "trim" => args.len() == 1,
             "createarray" => true,
+            "true" | "false" | "null" if dialect == Dialect::Template => args.is_empty(),
             "createobject" if dialect == Dialect::Template => true,
-            "equals" | "add" | "sub" | "mul" | "div" | "mod" => args.len() == 2,
+            "less" | "lessorequals" | "greater" | "greaterorequals" | "skip" | "take" | "range"
+            | "equals" | "add" | "sub" | "mul" | "div" | "mod" => args.len() == 2,
             _ => {
                 return Err(format!(
                     "The template function '{}' is not valid or is not supported by the simulator.",
@@ -313,8 +328,174 @@ impl<'a> Budget<'a> {
             .map_err(|e| format!("The template function '{name}' failed: {e}"))
     }
 
+    fn compare(&mut self, a: &Data, b: &Data) -> Result<core::cmp::Ordering, String> {
+        match (a, b) {
+            (Text(x), Text(y)) => {
+                self.step(x.len().min(y.len()) / 256)?;
+                Ok(x.cmp(y))
+            }
+            // Keep adjacent integers above the exact range of f64 distinct.
+            (Integer(x), Integer(y)) => Ok(x.cmp(y)),
+            _ => a
+                .number()
+                .zip(b.number())
+                .and_then(|(x, y)| x.partial_cmp(&y))
+                .ok_or_else(|| format!("{} cannot be compared with {}.", a.kind(), b.kind())),
+        }
+    }
+
+    fn extreme(&mut self, name: &str, mut args: Vec<Data>) -> Result<Data, String> {
+        if args.len() == 1
+            && let Array(items) = &mut args[0]
+        {
+            args = core::mem::take(items);
+        }
+        self.step(args.len())?;
+        let preferred = if name == "max" {
+            core::cmp::Ordering::Greater
+        } else {
+            core::cmp::Ordering::Less
+        };
+        let mut best = None;
+        for arg in args {
+            if arg.number().is_none() {
+                return Err(format!("expected numbers, got {}.", arg.kind()));
+            }
+            if let Some(current) = &best
+                && self.compare(&arg, current)? != preferred
+            {
+                continue;
+            }
+            best = Some(arg);
+        }
+        best.ok_or_else(|| "expected at least one number.".into())
+    }
+
+    fn range(&mut self, args: &[Data]) -> Result<Data, String> {
+        let start = args[0].integer_arg()?;
+        let count = args[1].integer_arg()?;
+        if !(0..=10000).contains(&count)
+            || i32::try_from(start).is_err()
+            || start + count > i64::from(i32::MAX)
+        {
+            return Err(
+                "the count must be 0 to 10000 and the numbers must be 32-bit integers.".into(),
+            );
+        }
+        self.step(count as usize)?;
+        Ok(Array((start..start + count).map(Integer).collect()))
+    }
+
+    fn portion(&mut self, mut value: Data, count: i64, skip: bool) -> Result<Data, String> {
+        // Clamp before converting to usize, including on wasm32.
+        let cut = |len: usize| count.clamp(0, len as i64) as usize;
+        match &mut value {
+            Text(text) => {
+                self.grow(text.len())?;
+                let at = text
+                    .char_indices()
+                    .nth(cut(text.len()))
+                    .map_or(text.len(), |(i, _)| i);
+                if skip {
+                    text.drain(..at);
+                } else {
+                    text.truncate(at);
+                }
+            }
+            Array(items) => {
+                let at = cut(items.len());
+                if skip {
+                    items.drain(..at);
+                } else {
+                    items.truncate(at);
+                }
+            }
+            v => return Err(format!("expected an array or a string, got {}.", v.kind())),
+        }
+        Ok(value)
+    }
+
+    fn substring(&mut self, args: &[Data]) -> Result<Data, String> {
+        let text = args[0].text_arg()?;
+        let start = args[1].integer_arg()?;
+        self.grow(text.len())?;
+        let size = args.get(2).map(Data::integer_arg).transpose()?;
+        let len = text.chars().count() as i64;
+        if !(0..=len).contains(&start) || size.is_some_and(|n| n < 0 || n > len - start) {
+            return Err(
+                "the index and length parameters must refer to a location within the string."
+                    .into(),
+            );
+        }
+        Ok(Text(
+            text.chars()
+                .skip(start as usize)
+                .take(size.unwrap_or(len - start) as usize)
+                .collect(),
+        ))
+    }
+
     fn apply(&mut self, name: &str, mut args: Vec<Data>) -> Result<Data, String> {
         match name {
+            "less" | "lessorequals" | "greater" | "greaterorequals" => {
+                let order = self.compare(&args[0], &args[1])?;
+                Ok(Boolean(match name {
+                    "less" => order.is_lt(),
+                    "lessorequals" => order.is_le(),
+                    "greater" => order.is_gt(),
+                    _ => order.is_ge(),
+                }))
+            }
+            "max" | "min" => self.extreme(name, args),
+            "range" => self.range(&args),
+            "empty" => Ok(Boolean(match &args[0] {
+                Null => true,
+                Text(s) => s.is_empty(),
+                Array(v) => v.is_empty(),
+                Object(v) => v.is_empty(),
+                v => {
+                    return Err(format!(
+                        "expected an array, an object or a string, got {}.",
+                        v.kind()
+                    ));
+                }
+            })),
+            "first" | "last" => {
+                let last = name == "last";
+                match args.swap_remove(0) {
+                    Text(s) => Ok(Text(
+                        if last {
+                            s.chars().next_back()
+                        } else {
+                            s.chars().next()
+                        }
+                        .into_iter()
+                        .collect(),
+                    )),
+                    Array(items) => {
+                        let mut values = items.into_iter();
+                        Ok(if last {
+                            values.next_back()
+                        } else {
+                            values.next()
+                        }
+                        .unwrap_or(Null))
+                    }
+                    v => Err(format!("expected an array or a string, got {}.", v.kind())),
+                }
+            }
+            "skip" | "take" => {
+                let count = args[1].integer_arg()?;
+                self.portion(args.swap_remove(0), count, name == "skip")
+            }
+            "substring" => self.substring(&args),
+            "trim" => {
+                let s = args[0].text_arg()?;
+                self.grow(s.len())?;
+                Ok(Text(s.trim().into()))
+            }
+            "true" | "false" => Ok(Boolean(name == "true")),
+            "null" => Ok(Null),
             "not" => match &args[0] {
                 Boolean(v) => Ok(Boolean(!v)),
                 v => Err(format!("expected a boolean, got {}.", v.kind())),
@@ -472,6 +653,70 @@ mod tests {
             "The language expression property '(computed)' doesn't exist."
         );
         assert!(run("1?.x", Dialect::Workflow).is_err());
+    }
+
+    #[test]
+    fn collections_keep_numeric_precision_and_unicode_boundaries() {
+        let mut check = || Ok(());
+        let mut b = Budget::new(30000, 1024, &mut check);
+        for (src, want) in [
+            ("greater(9007199254740993,9007199254740992)", Boolean(true)),
+            ("lessOrEquals('aa','ab')", Boolean(true)),
+            ("max(skip(range(-4,6),2))", Integer(1)),
+            ("first(createArray())", Null),
+            ("empty(take('abc',-1))", Boolean(true)),
+            ("last(take('京🙂x',2))", Text("🙂".into())),
+            ("substring(trim('　é🙂x '),1,1)", Text("🙂".into())),
+            ("length(range(-2147483648,10000))", Integer(10000)),
+        ] {
+            for d in [Dialect::Template, Dialect::Workflow] {
+                assert_eq!(b.eval(&parse(src, d).unwrap(), d).unwrap(), want, "{src}");
+            }
+        }
+        let d = Dialect::Workflow;
+        assert_eq!(
+            b.eval(&parse("min(2.0,2)", d).unwrap(), d),
+            Ok(Decimal(2.0))
+        );
+        let d = Dialect::Template;
+        assert_eq!(
+            b.eval(&parse("if(true(),empty(null()),false())", d).unwrap(), d),
+            Ok(Boolean(true))
+        );
+        for bad in [
+            "range(0,10001)",
+            "range(2147483647,1)",
+            "range(0,-1)",
+            "min(createArray())",
+            "less(0,'1')",
+            "substring('é',1,1)",
+            "substring('a',-9223372036854775808)",
+        ] {
+            assert!(
+                b.eval(&parse(bad, Dialect::Template).unwrap(), Dialect::Template)
+                    .is_err(),
+                "{bad}"
+            );
+            assert!(b.spent().is_none());
+        }
+    }
+
+    #[test]
+    fn range_charges_elements_and_substring_charges_input_bytes() {
+        for (src, steps, bytes) in [("range(0,10000)", 10003, 0), ("substring('é🙂',0,1)", 4, 6)]
+        {
+            let n = parse(src, Dialect::Template).unwrap();
+            let mut check = || Ok(());
+            let mut exact = Budget::new(steps, bytes, &mut check);
+            assert!(exact.eval(&n, Dialect::Template).is_ok());
+            let mut limited = Budget::new(
+                steps - usize::from(bytes == 0),
+                bytes.saturating_sub(1),
+                &mut check,
+            );
+            assert!(limited.eval(&n, Dialect::Template).is_err());
+            assert!(limited.spent().is_some());
+        }
     }
 
     #[test]
