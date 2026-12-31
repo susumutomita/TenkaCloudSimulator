@@ -110,6 +110,9 @@ pub(super) fn create(
     {
         return Err(store::Error::Invalid("record hook required").into());
     }
+    if row.service == "forecast" && row.kind == "datasetGroup" {
+        crate::forecast::check_group(&tx, &row)?;
+    }
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
     if let Some(request) = intent(q.call, &row, input)? {
         request.record(&tx, now)?;

@@ -32,6 +32,7 @@ mod detail;
 pub mod dispatch;
 mod effective;
 pub mod failure;
+mod forecast;
 pub mod form;
 pub mod generate;
 pub mod history;

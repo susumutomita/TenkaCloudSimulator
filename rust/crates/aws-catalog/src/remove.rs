@@ -118,6 +118,9 @@ pub fn run(
     if crate::table::odb::handles(call.service, spec) && !spec["CheckInUse"].is_null() {
         crate::table::odb::in_use(&tx, &row)?;
     }
+    if crate::forecast::delete_spec(&row.service, spec) {
+        crate::forecast::unused(&tx, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;
