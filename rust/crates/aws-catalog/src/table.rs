@@ -28,6 +28,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod change;
+#[path = "checks/stepfunctions.rs"]
+mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
 
@@ -55,6 +57,26 @@ impl Service {
     }
 }
 
+type Validator = fn(&Fields) -> std::result::Result<(), Failure>;
+
+// Admission and dispatch must resolve the same modeled callback. A validator
+// alone cannot supply an insert hook or satisfy another operation's check.
+fn validator(service: &Service, spec: &Value) -> Option<Validator> {
+    let check = text(spec, "Check");
+    let record = text(spec, "Record");
+    let kind = text(spec, "Kind");
+    if let Some(h) = service.hooks {
+        return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
+    }
+    match (service.definition().model.as_str(), kind, check, record) {
+        ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
+        | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
+            Some(stepfunctions::state_machine_definition)
+        }
+        _ => None,
+    }
+}
+
 /// Resolve the callbacks actually used by this operation. A callback attached
 /// to an unrelated operation must not suppress this one.
 pub fn supported(service: &Service, name: &str) -> bool {
@@ -75,19 +97,16 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
-    if kind == OperationKind::Hooks && !crate::ivs_realtime::handles(service, name, spec) {
-        let Some(h) = service.hooks else { return false };
-        if text(spec, "Kind") != "create"
-            || text(spec, "Check") != h.check
-            || text(spec, "Record") != h.record
+    if kind == OperationKind::Hooks
+        && !crate::ivs_realtime::handles(service, name, spec)
+        && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
                     !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
                 })
-            })
-        {
-            return false;
-        }
+            }))
+    {
+        return false;
     }
     let action = text(spec, "Kind");
     let model = d.model.as_str();
@@ -231,16 +250,10 @@ impl Executor for Tables<'_> {
             {
                 return Some(Err(e.into()));
             }
-        } else if let Some(check) = call
-            .spec
-            .get("Check")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+        } else if !text(call.spec, "Check").is_empty()
+            && let Err(e) = validator(call.service, call.spec)?(&fields)
         {
-            let h = call.service.hooks.filter(|h| h.check == check)?;
-            if let Err(e) = (h.validate)(&fields) {
-                return Some(Err(e));
-            }
+            return Some(Err(e));
         }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
