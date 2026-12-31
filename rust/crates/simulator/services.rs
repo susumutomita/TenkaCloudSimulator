@@ -111,6 +111,12 @@ pub fn selected() -> Vec<Registration> {
     add!(
         "azure-arm",
         "azure",
+        "workspaces",
+        cfg!(feature = "azure-workspaces")
+    );
+    add!(
+        "azure-arm",
+        "azure",
         "resource_groups",
         cfg!(feature = "azure-resource-groups")
     );

@@ -4,6 +4,8 @@ Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperat
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
+ネイティブ Rust 版の標準 CLI では、`/_simulator/providers/azure-arm` 配下で Azure Log Analytics ワークスペースの保存済みメタデータだけを読み取れます。利用できるのは認証済みのローカルサブスクリプション所有者だけで、範囲を限定したコンソールセッションからは利用できません。`GET` に `api-version=2025-07-01` を指定して、1件の取得（`Workspaces_Get`）、リソースグループ別の一覧（`Workspaces_ListByResourceGroup`）、サブスクリプション全体の一覧（`Workspaces_List`）を行います。続きは `nextLink` で取得します。ワークスペースの作成・更新・削除、ログの取り込み・照会には対応しません。
+
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
 標準のネイティブ Rust CLI は `tenka-simulator` の `azure-appconfig` を有効にします。ローカルの Azure Resource Manager（ARM）に既にある構成ストアが対象です。コンソールのセッション外で、選択した主体が設定済みのローカル Azure 所有者の場合に限り、機能一覧の `azureData.services.azure-appconfig` に次の2操作を表示します。ストアの存在を調べる前に所有者とセッションの条件を確認し、条件を満たさない要求には 403 を返します。ストアの公開ネットワーク設定でアクセスが禁止されている場合も 403 を返します。

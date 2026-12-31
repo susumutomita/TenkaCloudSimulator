@@ -8251,6 +8251,8 @@
         "internal/azure/arm/engine.go",
         "rust/crates/azure/src/resource_groups/mod.rs",
         "rust/crates/azure/src/resource_groups/service.rs",
+        "rust/crates/azure/src/workspaces/mod.rs",
+        "rust/crates/azure/src/workspaces/service.rs",
         "internal/azure/arm/model.go",
         "internal/azure/arm/models/Microsoft.AppConfiguration.json",
         "internal/azure/arm/models/Microsoft.ContainerRegistry.json",

@@ -5,7 +5,7 @@ service! {
     visible: |actor: &Principal| actor.console_scope.is_none()
         && actor.selected == tenka_sim_rules::azure::OWNER,
     capabilities: |_, out| {
-        out["azureCatalog"] = tenka_sim_azure::resource_groups::capabilities();
+        tenka_sim_azure::resource_groups::describe(&mut out["azureCatalog"]);
     },
     before: None,
     handle: |sim, actor, request, db| {
