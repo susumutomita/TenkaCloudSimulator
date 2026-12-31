@@ -1,9 +1,9 @@
 //! Auto Scaling group document transitions, applied after catalog shape
 //! checks. Callers supply the authorized identity and simulator clock, check
 //! launch references inside the transaction, then commit with generation CAS.
-#[path = "autoscaling_list.rs"]
+#[path = "list.rs"]
 pub mod list;
-#[path = "autoscaling_policy.rs"]
+#[path = "policy.rs"]
 pub mod policy;
 use regex::Regex;
 use serde_json::{Value, json};

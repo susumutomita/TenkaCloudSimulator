@@ -1,7 +1,9 @@
-#[path = "../../aws-catalog/src/autoscaling_group.rs"]
+#[path = "../../catalog-compute/src/autoscaling/group.rs"]
 mod group;
-#[path = "../../aws-catalog/src/autoscaling_launch.rs"]
+#[path = "../../catalog-compute/src/autoscaling/launch.rs"]
 mod launch;
+#[path = "../../rules/src/aws/autoscaling.rs"]
+mod rules;
 
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};

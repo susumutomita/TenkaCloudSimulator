@@ -1,11 +1,9 @@
 //! Auto Scaling policy adapters. Query shape checks precede these calls.
-#[path = "autoscaling_policy_rules.rs"]
-mod rules;
+use super::super::rules::{self, Adjustment, Step};
 use super::{
     AuthorizedGroup, Error, Result, check_range, invalid, list, number, set_desired, state,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rules::{Adjustment, Step};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
@@ -71,7 +69,7 @@ fn steps(input: &Value, adjustment: Adjustment, stored: bool) -> Result<Vec<Step
             delta: number(item, "ScalingAdjustment")?,
         });
     }
-    rules::validate_steps(&mut steps, adjustment)?;
+    rules::validate_steps(&mut steps, adjustment).map_err(invalid)?;
     Ok(steps)
 }
 
@@ -144,7 +142,7 @@ fn parse(input: &Value, stored: bool) -> Result<Policy> {
             invalid("ScalingAdjustment is required if the policy type is SimpleScaling.")
         })?;
         let cooldown = optional(input, "Cooldown")?;
-        adjustment.validate(delta)?;
+        adjustment.validate(delta).map_err(invalid)?;
         Mode::Simple(delta, cooldown)
     } else {
         if !stored {
