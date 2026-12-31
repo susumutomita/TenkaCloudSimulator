@@ -26,6 +26,15 @@ fn ssm_schema(name: &str) -> bool {
         )
 }
 
+// Lambda reads IAM roles, writes log streams and serves local S3 calls
+// through the role-bound SDK channel. DDL selection does not expose routes.
+fn lambda_schema(name: &str) -> bool {
+    name.starts_with("aws_lambda_")
+        || name.starts_with("aws_iam_")
+        || name.starts_with("aws_logs_")
+        || name.starts_with("aws_s3_")
+}
+
 fn owner(name: &str) -> &'static str {
     match name {
         "buckets" | "objects" | "identity_policies" => "core",
@@ -85,6 +94,7 @@ fn main() {
             let feature = owner(name);
             if feature == "core"
                 || (cfg!(feature = "aws-ssm") && ssm_schema(name))
+                || (cfg!(feature = "aws-lambda") && lambda_schema(name))
                 || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
             {
                 // SQLite strips IF NOT EXISTS when writing sqlite_master.

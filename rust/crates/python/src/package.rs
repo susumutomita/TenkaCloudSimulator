@@ -1,7 +1,10 @@
 //! In-memory Python bundles. Archive paths are guest names only. No member
 //! is extracted to the host or interpreted as a native filesystem path.
+mod browser;
+#[cfg(not(target_family = "wasm"))]
 use crate::tree::Tree;
 use anyhow::{Result, anyhow, ensure};
+pub use browser::{Frame, decode, encode};
 use std::{
     collections::BTreeSet,
     io::{Cursor, Read, Write},
@@ -34,6 +37,7 @@ pub struct Entry {
     pub name: String,
     pub content: Option<Vec<u8>>,
 }
+#[cfg(not(target_family = "wasm"))]
 impl Package {
     pub(crate) fn tree(self) -> Tree {
         let mut tree = Tree::default();
@@ -53,9 +57,9 @@ impl Package {
     }
 }
 
-pub use crate::tree::package_metadata;
+pub use crate::names::package_metadata;
 fn module(handler: &str) -> Result<String> {
-    crate::tree::handler_path(handler).ok_or_else(|| anyhow!(BAD_INPUT))
+    crate::names::handler_path(handler).ok_or_else(|| anyhow!(BAD_INPUT))
 }
 
 fn archive(code: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>> {

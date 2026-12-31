@@ -198,3 +198,87 @@ fn streamed_zip_checks_the_second_crc() {
         "zip: checksum error"
     );
 }
+
+#[test]
+fn browser_frame_preserves_guest_files_and_large_event_numbers() -> anyhow::Result<()> {
+    use std::{collections::BTreeMap, time::Duration};
+    let zip = bundle(&[("other/", b""), ("index.py", b"pass")]);
+    let package = validate_code(&zip, HANDLER)?;
+    let encoded = encode(
+        &package,
+        Frame {
+            handler: HANDLER,
+            event: br#"{"number":18446744073709551617}"#,
+            modules: Some(&BTreeMap::from([("sdk.py".into(), b"local".to_vec())])),
+            context: &BTreeMap::from([("function_name".into(), "hello".into())]),
+            environment: &BTreeMap::from([("MODE".into(), "test".into())]),
+            timeout: Duration::from_secs(10),
+            answer: Duration::from_millis(130),
+        },
+    )?;
+    let task = crate::frame::decode(&encoded)?;
+    let files = Files([Arc::default(), Arc::new(task.tree)]);
+    assert!(matches!(files.find("var/task/index.py"),Some(Node::File(f)) if &*f==b"pass"));
+    assert!(matches!(
+        files.find("var/task/other"),
+        Some(Node::Directory)
+    ));
+    assert!(matches!(files.find("simulator/modules/sdk.py"),Some(Node::File(f)) if &*f==b"local"));
+    assert_eq!(task.timeout, Duration::from_secs(10));
+    assert_eq!(task.answer, Some(Duration::from_millis(130)));
+    assert_eq!(task.environment, ["MODE=test"]);
+    assert!(task.capabilities);
+    let line = std::str::from_utf8(&task.stdin)?;
+    assert!(line.contains("18446744073709551617"));
+    assert!(line.contains(r#""function_name":"hello""#));
+    Ok(())
+}
+
+#[test]
+fn browser_execution_distinguishes_protocol_failures_and_guest_exceptions() -> anyhow::Result<()> {
+    use crate::{Execution, Termination};
+    let frame = crate::frame::encode(Execution {
+        payload: br#"{"errorType":"ValueError"}"#.to_vec(),
+        function_error: true,
+        logs: vec![0xff; 65536],
+        log_end: vec![3; 65536],
+        log_tail: vec![4; 4096],
+        stopped: None,
+    })?;
+    let run = decode(&frame)?;
+    assert!(run.function_error);
+    assert_eq!(run.payload, br#"{"errorType":"ValueError"}"#);
+    assert_eq!(run.logs, vec![0xff; 65536]);
+    assert_eq!(run.log_end, vec![3; 65536]);
+    assert_eq!(run.log_tail, vec![4; 4096]);
+    assert!(run.stopped.is_none());
+    for reason in [
+        Termination::Deadline,
+        Termination::Exit(-2),
+        Termination::Trap("interpreter stopped".into()),
+        Termination::Cancelled,
+        Termination::Protocol,
+    ] {
+        let expected = format!("{reason:?}");
+        let frame = crate::frame::encode(Execution {
+            stopped: Some(reason),
+            ..Default::default()
+        })?;
+        assert_eq!(format!("{:?}", decode(&frame)?.stopped.unwrap()), expected);
+    }
+    for invalid in [
+        Execution::default(),
+        Execution {
+            log_tail: vec![0; 4097],
+            stopped: Some(Termination::Overflow),
+            ..Default::default()
+        },
+        Execution {
+            payload: b"not JSON".to_vec(),
+            ..Default::default()
+        },
+    ] {
+        assert!(decode(&crate::frame::encode(invalid)?).is_err());
+    }
+    Ok(())
+}

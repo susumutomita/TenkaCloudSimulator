@@ -1,16 +1,28 @@
-//! Native Lambda REST API. Each simulator keeps its own interpreter and log
+//! Lambda REST API. Each simulator keeps its own interpreter and log
 //! stream identity. The database lock never spans Python execution.
 mod audit;
 mod bridge;
+#[cfg(any(test, target_family = "wasm"))]
+mod browser;
 mod deploy;
+mod execution;
+#[cfg(not(target_family = "wasm"))]
 mod invoke;
+#[cfg(target_family = "wasm")]
+pub use browser::{Pending, Start};
+use execution::{Mode, Prepared};
 pub mod policy;
 pub(crate) mod source;
 pub(crate) mod store;
 pub(crate) mod url;
 use crate::sdk::Verified;
 use http::{Request, Response};
-pub use invoke::Runtime;
+#[derive(Default)]
+pub struct Runtime {
+    #[cfg(not(target_family = "wasm"))]
+    native: OnceLock<Option<tenka_sim_python::Native>>,
+    process: OnceLock<String>,
+}
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
@@ -116,15 +128,18 @@ impl Context<'_> {
     fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
         self.state.lock().map_err(|_| Error::internal())
     }
-    pub fn visit(&self, r: &Input) -> Output {
-        url::visit::handle(self, r)
-    }
-    pub fn handle(&self, r: &Input) -> Output {
+    fn prepare(&self, r: &Input) -> Prepared {
         let mut header = None;
         let mut audit = None;
-        let mut result = self
-            .dispatch(r, &mut header, &mut audit)
-            .unwrap_or_else(|error| error.reply(r.version()));
+        let mut result = match self.dispatch(r, &mut header, &mut audit) {
+            Ok(Prepared::Ready(reply)) => reply,
+            Ok(Prepared::Run(mut call)) => {
+                // Only synchronous code changes produce an audit record.
+                call.header = header;
+                return Prepared::Run(call);
+            }
+            Err(error) => error.reply(r.version()),
+        };
         if let Some(record) = audit
             && let Ok(mut db) = self.db()
         {
@@ -136,14 +151,14 @@ impl Context<'_> {
                 http::HeaderValue::from_static(decision),
             );
         }
-        result
+        Prepared::Ready(result)
     }
     fn dispatch(
         &self,
         r: &Input,
         header: &mut Option<&'static str>,
         audit: &mut Option<audit::Audit>,
-    ) -> Result<Output> {
+    ) -> Result<Prepared> {
         let region = rules::region(
             field(r, "x-simulator-service"),
             field(r, "x-simulator-region"),
@@ -252,7 +267,7 @@ impl Context<'_> {
                 ));
             }
         };
-        Ok(respond(status, body))
+        Ok(Prepared::Ready(respond(status, body)))
     }
 }
 type Query = BTreeMap<String, String>;

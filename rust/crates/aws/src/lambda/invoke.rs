@@ -40,19 +40,13 @@ struct Background<'a> {
     started: bool,
 }
 
-use crate::logs::lambda::{Destination, Outcome, Run, deliver};
-use base64::{Engine, engine::general_purpose::STANDARD};
+use crate::logs::lambda::Destination;
 use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
 use tenka_sim_python::{Execution, Invocation, Native, Termination};
 
-#[derive(Default)]
-pub struct Runtime {
-    native: OnceLock<Option<Native>>,
-    process: OnceLock<String>,
-}
 impl Runtime {
     /// Seal lazy initialization too, so a queued request cannot start a fresh interpreter.
     pub fn close(&self) {
@@ -186,18 +180,7 @@ fn run(
         handler: f.handler.clone(),
         event,
         environment: f.environment.clone().unwrap_or_default(),
-        context: [
-            ("function_name", f.name.clone()),
-            ("function_version", "$LATEST".into()),
-            ("invoked_function_arn", arn(&f.region, &f.name)),
-            ("memory_limit_in_mb", "128".into()),
-            ("aws_request_id", dest.request_id.clone()),
-            ("log_group_name", dest.group.clone()),
-            ("log_stream_name", dest.stream.clone()),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect(),
+        context: execution::context(f, dest),
         timeout: Duration::from_secs(f.timeout.try_into().map_err(|_| Error::internal())?),
         modules: bridge::modules(),
         begin: Some(Box::new(move || {
@@ -332,85 +315,46 @@ fn run(
         Ok(result)
     })?;
     if let Some((started_ms, start)) = began {
-        let outcome = match &output.stopped {
-            Some(Termination::Deadline) => Outcome::Deadline,
-            Some(Termination::Cancelled) => Outcome::CallerLeft,
-            Some(_) => Outcome::Stopped,
-            None if output.function_error => Outcome::FunctionError(&output.payload),
-            None => Outcome::Success,
-        };
-        let log = Run {
-            started_ms,
-            ended_ms: ctx.host.unix_millis(),
-            elapsed: ctx.host.elapsed().saturating_sub(start),
-            logs: &output.logs,
-            log_tail: &output.log_tail,
-            outcome,
-        };
-        if !ctx
-            .db()
-            .is_ok_and(|mut db| deliver(&mut db, ctx.host, &f.role, dest, log).is_ok())
-        {
-            ctx.host.log("Lambda log delivery failed");
-        }
+        execution::logs(
+            ctx.state,
+            ctx.host,
+            &f.role,
+            dest,
+            (started_ms, start),
+            &output,
+        );
     }
     Ok(output)
 }
 
 impl Context<'_> {
-    pub(super) fn invoke(&self, r: &Input, region: &str, name: &str) -> Result<Output> {
-        let kind = field(r, "x-amz-invocation-type");
-        let log = field(r, "x-amz-log-type");
-        if !matches!(kind, "" | "RequestResponse" | "DryRun")
-            || !matches!(log, "" | "None" | "Tail")
-            || kind == "DryRun" && log == "Tail"
-            || !field(r, "x-amz-client-context").is_empty()
-        {
-            return Err(Error::unsupported(
-                "Only synchronous invocation (optional Tail) or DryRun without Tail is supported; client context is unsupported.",
-            ));
-        }
-        let f = {
-            let db = self.db()?;
-            let f = store::get(&db, region, name)?;
-            store::execution_role(&db, &f.role)?;
-            f
-        };
-        if kind == "DryRun" {
-            return Ok(respond(204, None));
-        }
-        if r.body().len() > 256 << 10 {
-            return Err(Error::oversized("Invocation payload exceeds 256 KiB."));
-        }
-        let event = if r.body().is_empty() {
-            b"{}".to_vec()
-        } else {
-            r.body().clone()
-        };
-        if serde_json::from_slice::<serde::de::IgnoredAny>(&event).is_err() {
-            return Err(Error::invalid("Invocation payload must be JSON."));
-        }
-        self.runner()?;
-        let mut output = self.execute(&f, event).unwrap_or_else(|_| Execution {
-            stopped: Some(Termination::MissingResult),
-            ..Default::default()
-        });
-        if output.stopped.is_some() {
-            output.function_error = true;
-            output.payload=br#"{"errorMessage":"Function execution stopped: time, memory, output, cancellation or sandbox limit.","errorType":"Runtime.SandboxError"}"#.to_vec();
-        }
-        let mut response = Response::builder()
-            .header("content-type", "application/json")
-            .header("x-amz-executed-version", "$LATEST");
-        if output.function_error {
-            response = response.header("x-amz-function-error", "Unhandled");
-        }
-        if log == "Tail" {
-            response = response.header("x-amz-log-result", STANDARD.encode(output.log_tail));
-        }
-        response.body(output.payload).map_err(|_| Error::internal())
+    pub fn visit(&self, r: &Input) -> Output {
+        self.complete(url::visit::handle(self, r), r.version())
     }
-
+    pub fn handle(&self, r: &Input) -> Output {
+        self.complete(self.prepare(r), r.version())
+    }
+    fn complete(&self, prepared: Prepared, version: http::Version) -> Output {
+        match prepared {
+            Prepared::Ready(reply) => reply,
+            Prepared::Run(call) => {
+                if matches!(call.mode, Mode::Direct { .. })
+                    && let Err(err) = self.runner()
+                {
+                    let mut response = err.reply(version);
+                    if let Some(header) = call.header {
+                        response.headers_mut().insert(
+                            "x-simulator-iam-decision",
+                            http::HeaderValue::from_static(header),
+                        );
+                    }
+                    return response;
+                }
+                let result = self.execute(&call.function, call.event);
+                call.mode.render(result, call.header)
+            }
+        }
+    }
     fn runner(&self) -> Result<&Native> {
         self.runtime
             .native
@@ -482,22 +426,8 @@ impl Context<'_> {
             Ok(())
         };
         check()?;
-        let runtime = self.runtime;
         let runner = self.runner()?;
-        if runtime.process.get().is_none() {
-            let _ = runtime
-                .process
-                .set(tenka_sim_core::id::random_text(self.host).map_err(|_| Error::internal())?);
-        }
-        let mut dest = Destination::new(
-            self.host,
-            runtime.process.get().ok_or_else(Error::internal)?,
-            &f.region,
-            &f.name,
-            &f.revision,
-            &f.log_group,
-        )
-        .map_err(|_| Error::internal())?;
+        let mut dest = self.destination(f)?;
         if let Some(b) = &background {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }

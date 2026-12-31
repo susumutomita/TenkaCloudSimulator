@@ -87,13 +87,21 @@ fn setup(
                 tenka_sim_aws::schema::bind_origin(tx, host)?;
             }
             tenka_sim_aws::schema::bind(tx, host)?;
-            tenka_sim_aws::iam::bind(tx, host)?;
         }
+        #[cfg(all(feature = "aws-lambda", not(feature = "aws")))]
+        tenka_sim_aws::schema::bind_logs(tx, host)?;
+        #[cfg(any(feature = "aws", feature = "aws-lambda"))]
+        tenka_sim_aws::iam::bind(tx, host)?;
         #[cfg(feature = "gcp")]
         tenka_sim_gcp::schema::bind(tx, host)?;
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;
-        #[cfg(not(any(feature = "azure", feature = "gcp", feature = "aws")))]
+        #[cfg(not(any(
+            feature = "azure",
+            feature = "gcp",
+            feature = "aws",
+            feature = "aws-lambda"
+        )))]
         let _ = host;
     }
     Ok(())
@@ -120,6 +128,48 @@ mod tests {
         assert_eq!(table("aws_ssm_parameters")?, 1);
         assert_eq!(table("aws_iam_role_policies")?, 1);
         assert_eq!(table("aws_ec2_network_resources")?, 0);
+        Ok(())
+    }
+
+    #[cfg(all(feature = "aws-lambda", not(feature = "aws")))]
+    #[test]
+    fn lambda_profile_keeps_role_policy_and_log_authority_on_reopen() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lambda.db");
+        let host = crate::NativeHost::default();
+        let open_profile = || super::open(&path, &Options::default(), &host);
+        let db = open_profile()?;
+        for table in [
+            "aws_lambda_functions",
+            "aws_lambda_resource_policies",
+            "aws_lambda_urls",
+            "aws_iam_instance_profile_roles",
+            "aws_logs_function_events",
+            "aws_cloudtrail_events",
+            "aws_ssm_parameters",
+            "aws_cfn_ownership",
+            "aws_s3_versions",
+        ] {
+            assert!(db.table_exists(None, table)?, "{table}");
+        }
+        assert!(!db.table_exists(None, "aws_ec2_network_resources")?);
+        assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        let policy_count = "SELECT count(*) FROM aws_iam_managed_policy_versions";
+        let count: i64 = db.query_row(policy_count, [], |row| row.get(0))?;
+        assert!(count > 0);
+        let key = "SELECT secret FROM aws_logs_settings WHERE id=1";
+        let initial: Vec<u8> = db.query_row(key, [], |row| row.get(0))?;
+        assert_eq!(initial.len(), 32);
+        drop(db);
+        let reopened = open_profile()?;
+        assert_eq!(
+            reopened.query_row(key, [], |row| row.get::<_, Vec<u8>>(0))?,
+            initial
+        );
+        assert_eq!(
+            reopened.query_row(policy_count, [], |row| row.get::<_, i64>(0))?,
+            count
+        );
         Ok(())
     }
 

@@ -14,7 +14,7 @@ function copy(from, read, to, write, length) {
   }
 }
 
-export function invoke({ module, stdlib, host, input }, { check, exchange, answer }) {
+export function invoke({ module, stdlib, host, input }, { check, exchange, answer, interrupted }) {
   let memory;
   const { exports: api } = new WebAssembly.Instance(host, {
     tenka: {
@@ -111,6 +111,13 @@ export function invoke({ module, stdlib, host, input }, { check, exchange, answe
     check();
     status = 0;
   } catch (error) {
+    // Finalize the per-invocation host while its bounded log buffers still
+    // exist. Preserve the rejection semantics for standalone callers.
+    if (error instanceof DOMException && interrupted &&
+        (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      const reason = error.name === 'AbortError' ? -3 : -2;
+      if (api.python_finish(reason) === 0) interrupted(output());
+    }
     if (error !== stop && !(error instanceof WebAssembly.RuntimeError)) throw error;
   }
   const finish = exited ? api.python_exit : api.python_finish;

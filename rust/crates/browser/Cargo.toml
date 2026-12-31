@@ -18,3 +18,4 @@ http = "1"
 
 [features]
 aws-ssm = ["tenka-simulator/aws-ssm"]
+aws-lambda = ["aws-ssm", "tenka-simulator/aws-lambda"]

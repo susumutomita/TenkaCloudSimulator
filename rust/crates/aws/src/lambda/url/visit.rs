@@ -1,6 +1,6 @@
 //! Local Lambda function URL traffic. The URL identifies a function, but its
 //! resource policy must grant both invocation actions before code can run.
-use crate::lambda::{Context, Error, Result, policy, respond, store};
+use crate::lambda::{Context, Error, Mode, Prepared, Result, policy, respond, store};
 use http::{Request, Response};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
@@ -72,24 +72,24 @@ fn refuse(status: u16, message: &str) -> Output {
     respond(status, Some(json!({"Message":message})))
 }
 
-fn invoke(context: &Context<'_>, r: &Input, t: &Target<'_>) -> Result<Output> {
+fn invoke(context: &Context<'_>, r: &Input, t: &Target<'_>) -> Result<Prepared> {
     let name = {
         let db = context.db()?;
         lookup(&db, t)?
     };
     if r.body().len() > LIMIT {
-        return Ok(refuse(
+        return Ok(Prepared::Ready(refuse(
             413,
             "A request to a local function URL may have at most 256 KiB.",
-        ));
+        )));
     }
     let event = match event::build(r, t, context.host.unix_millis(), context.sequence) {
         Ok(bytes) => bytes,
         Err(reason) => {
-            return Ok(refuse(
+            return Ok(Prepared::Ready(refuse(
                 400,
                 &format!("The request cannot form a local Lambda event: {reason}."),
-            ));
+            )));
         }
     };
     // Recheck ownership and policy together after event construction. Release
@@ -98,25 +98,31 @@ fn invoke(context: &Context<'_>, r: &Input, t: &Target<'_>) -> Result<Output> {
         let mut db = context.db()?;
         permitted(&mut db, t, &name)?
     };
-    let result = context.execute(&f, event)?;
+    Ok(Prepared::run(f, event, Mode::Url))
+}
+
+pub(in crate::lambda) fn render(result: Result<tenka_sim_python::Execution>) -> Output {
+    let Ok(result) = result else {
+        return refuse(500, "Internal Server Error");
+    };
     if !result.function_error
         && result.stopped.is_none()
         && let Some(reply) = response::parse(&result.payload)
     {
-        return Ok(reply);
+        return reply;
     }
-    Ok(refuse(502, "Internal Server Error"))
+    refuse(502, "Internal Server Error")
 }
 
-pub(crate) fn handle(context: &Context<'_>, r: &Input) -> Output {
+pub(in crate::lambda) fn handle(context: &Context<'_>, r: &Input) -> Prepared {
     let Some(t) = target(r) else {
-        return refuse(
+        return Prepared::Ready(refuse(
             400,
             "Use an HTTP method and /_lambda-url/{region}/{url-id}/{path}.",
-        );
+        ));
     };
-    match invoke(context, r, &t) {
-        Ok(reply) => reply,
+    Prepared::Ready(match invoke(context, r, &t) {
+        Ok(reply) => return reply,
         Err(Error("ResourceNotFoundException", _)) => {
             refuse(404, "This simulator has no such function URL.")
         }
@@ -130,5 +136,5 @@ pub(crate) fn handle(context: &Context<'_>, r: &Input) -> Output {
         }
         Err(Error("ServiceException", _)) => refuse(500, "Internal Server Error"),
         Err(_) => refuse(502, "Internal Server Error"),
-    }
+    })
 }

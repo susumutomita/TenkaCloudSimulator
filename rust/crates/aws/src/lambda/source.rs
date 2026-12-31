@@ -2,10 +2,15 @@
 //! The caller checks the identity, reads the current function, then saves
 //! the edited function with its original revision as a write precondition.
 use super::{Error, Result, store::Function};
+#[cfg(any(test, not(target_family = "wasm")))]
 use serde_json::Value;
+#[cfg(any(test, not(target_family = "wasm")))]
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
-use tenka_sim_python::package::{MAX_CODE_BYTES, MAX_EXPANDED_BYTES, validate_code};
+#[cfg(any(test, not(target_family = "wasm")))]
+use tenka_sim_python::package::MAX_CODE_BYTES;
+use tenka_sim_python::package::{MAX_EXPANDED_BYTES, validate_code};
+#[cfg(any(test, not(target_family = "wasm")))]
 use tenka_sim_rules::roles::{PREFIX, role_name};
 use time::{OffsetDateTime, macros::format_description};
 
@@ -20,6 +25,7 @@ pub(super) const MAX_BODY: usize = 6 * MAX_EXPANDED_BYTES + 1024;
 fn invalid(s: impl Into<String>) -> Error {
     Error("InvalidParameterValueException", s.into())
 }
+#[cfg(any(test, not(target_family = "wasm")))]
 fn validation(s: impl Into<String>) -> Error {
     Error("ValidationError", s.into())
 }
@@ -125,6 +131,7 @@ pub(super) fn edit(host: &dyn Host, f: &mut Function, body: &[u8]) -> Result<Str
     Ok(source)
 }
 
+#[cfg(any(test, not(target_family = "wasm")))]
 fn environment(raw: Option<&Value>) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     let Some(raw) = raw else { return Ok(out) };
@@ -156,6 +163,7 @@ fn environment(raw: Option<&Value>) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
+#[cfg(any(test, not(target_family = "wasm")))]
 fn tags(raw: Option<&Value>) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     let Some(raw) = raw else { return Ok(out) };
@@ -183,6 +191,7 @@ fn tags(raw: Option<&Value>) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
+#[cfg(any(test, not(target_family = "wasm")))]
 pub(crate) fn compile(
     host: &dyn Host,
     region: &str,

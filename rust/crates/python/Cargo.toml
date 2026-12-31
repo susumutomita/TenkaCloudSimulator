@@ -9,6 +9,7 @@ license = "MIT AND Apache-2.0"
 # Only the browser host needs a cdylib. Keeping the native rlib allows Cargo
 # to compile dependents as soon as metadata is available.
 [features]
+browser-package = ["dep:base64", "dep:zip"]
 browser-host = ["dep:base64", "dep:flate2"]
 
 [lints]
@@ -30,6 +31,7 @@ zip.workspace = true
 [target.'cfg(target_family = "wasm")'.dependencies]
 base64 = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 walrus = "=0.27.3"
