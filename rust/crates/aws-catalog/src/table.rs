@@ -75,7 +75,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
-    if kind == OperationKind::Hooks {
+    if kind == OperationKind::Hooks && !crate::mediapackagev2::handles(service, name, spec) {
         let Some(h) = service.hooks else { return false };
         if text(spec, "Kind") != "create"
             || text(spec, "Check") != h.check
@@ -230,8 +230,12 @@ impl Executor for Tables<'_> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
         {
-            let h = call.service.hooks.filter(|h| h.check == check)?;
-            if let Err(e) = (h.validate)(&fields) {
+            let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
+                crate::mediapackagev2::validate
+            } else {
+                call.service.hooks.filter(|h| h.check == check)?.validate
+            };
+            if let Err(e) = validate(&fields) {
                 return Some(Err(e));
             }
         }

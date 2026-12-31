@@ -36,6 +36,7 @@ pub mod generate;
 pub mod history;
 pub mod list;
 pub mod lookup;
+mod mediapackagev2;
 pub mod members;
 pub mod model;
 pub mod mutation;
