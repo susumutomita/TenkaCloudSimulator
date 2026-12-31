@@ -110,3 +110,21 @@ impl StoredRevision<'_> {
             && !self.content_type.contains(['\r', '\n'])
     }
 }
+
+pub fn bucket_name(name: &str) -> bool {
+    let edge = |b: &u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    (3..=222).contains(&name.len())
+        && name.as_bytes().first().is_some_and(edge)
+        && name.as_bytes().last().is_some_and(edge)
+        && !name.starts_with("goog")
+        && !name.contains("google")
+        && name.parse::<core::net::Ipv4Addr>().is_err()
+        && name.split('.').all(|s| {
+            (1..=63).contains(&s.len()) && s.bytes().all(|b| edge(&b) || matches!(b, b'-' | b'_'))
+        })
+}
+pub fn object_name(name: &str) -> bool {
+    (1..=1024).contains(&name.len())
+        && !matches!(name, "." | "..")
+        && !name.contains(['\0', '\r', '\n'])
+}

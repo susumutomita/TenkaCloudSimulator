@@ -90,3 +90,25 @@ fn persisted_revision_bounds_use_bytes_and_both_generation_counters() {
     r.generation = 0;
     assert!(!r.valid(10, true, true));
 }
+
+#[test]
+fn bucket_and_exact_object_names_have_distinct_rules() {
+    use storage::{bucket_name, object_name};
+    assert!(bucket_name("sdk-exact.us"));
+    for bad in [
+        "ab",
+        "a..bc",
+        "127.0.0.1",
+        "google-local",
+        "bad/segment",
+        "-test",
+    ] {
+        assert!(!bucket_name(bad))
+    }
+    for key in ["a/b", "a//b", "a%2Fb", "a/../b", "雪", "/leading", "tail/"] {
+        assert!(object_name(key))
+    }
+    for key in [".", "..", "no\n", "", &"雪".repeat(342)] {
+        assert!(!object_name(key))
+    }
+}
