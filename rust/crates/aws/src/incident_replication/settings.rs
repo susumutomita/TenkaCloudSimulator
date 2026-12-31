@@ -74,7 +74,7 @@ fn nanos(s: &str) -> Result<i128> {
         .map_err(|_| INTERNAL)?
         .unix_timestamp_nanos())
 }
-fn seconds(s: &str) -> Result<Value> {
+pub(super) fn seconds(s: &str) -> Result<Value> {
     Ok(json!(nanos(s)?.div_euclid(1_000_000) as f64 / 1000.0))
 }
 impl Document {

@@ -12,6 +12,9 @@ struct Local {
     full: bool,
 }
 impl Catalog for Local {
+    fn event_time_ms(&self) -> i64 {
+        2
+    }
     fn next_sequence(&self, tx: &Transaction<'_>) -> Result<i64, Error> {
         Ok(tx.query_row(
             "UPDATE aws_catalog_sequence SET next=next+1 WHERE id=1 RETURNING next-1",
@@ -236,6 +239,173 @@ fn rejected_writes_leave_no_changes_to_settings_or_sequence() -> Result<(), Erro
             |r| r.get::<_, i64>(0)
         )?,
         1
+    );
+    Ok(())
+}
+
+const RECORD: &str =
+    "arn:aws:ssm-incidents::000000000000:incident-record/demo/11111111-1111-4111-8111-111111111111";
+const GET: &str = "GetIncidentRecord";
+const UPDATE: &str = "UpdateIncidentRecord";
+const DELETE: &str = "DeleteIncidentRecord";
+
+fn fixture(db: &Connection) -> Result<Request<'static>, Error> {
+    setup(db)?;
+    let doc = json!({"arn":RECORD,"status":"OPEN","title":"demo","impact":3,
+      "creationTime":"1970-01-01T00:00:00Z","lastModifiedTime":"1970-01-01T00:00:00Z",
+      "incidentRecordSource":{"createdBy":"practice","source":"fixture"},"lastModifiedBy":"practice",
+      "dedupeString":"demo","simulatorToken":"fixture","simulatorResponsePlan":"demo"});
+    db.execute(
+        "INSERT INTO aws_catalog_resources VALUES
+      ('ssm-incidents','aws-global','incidentRecord','',?,?,?,?,'{}',1,1)",
+        rusqlite::params![ID, ID, RECORD, doc.to_string()],
+    )?;
+    db.execute("UPDATE aws_catalog_sequence SET next=2", [])?;
+    Ok(Request {
+        allowed: &|action, arn| {
+            arn == RECORD
+                && matches!(
+                    action,
+                    "ssm-incidents:GetIncidentRecord"
+                        | "ssm-incidents:UpdateIncidentRecord"
+                        | "ssm-incidents:DeleteIncidentRecord"
+                )
+        },
+        ..request()
+    })
+}
+
+#[test]
+fn resolution_survives_restart_and_deletion_is_scoped() -> Result<(), Error> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path())?;
+    let q = fixture(&db)?;
+    let key = json!({"arn":RECORD});
+    let change = json!({"arn":RECORD,"title":"local","status":"RESOLVED","impact":2});
+    assert_eq!(run(&mut db, &q, UPDATE, change)?, Value::Null);
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    let resolved = run(&mut db, &q, GET, key.clone())?;
+    let doc = &resolved["incidentRecord"];
+    assert_eq!(doc["status"], "RESOLVED");
+    assert_eq!(doc["resolvedTime"], 0.001);
+    assert_eq!(doc["title"], "local");
+    assert!(doc.get("simulatorToken").is_none() && doc.get("simulatorResponsePlan").is_none());
+    let raw: String = db.query_row(
+        "SELECT document FROM aws_catalog_resources WHERE kind='timelineEvent' AND parent=?",
+        [ID],
+        |r| r.get(0),
+    )?;
+    let event: Value = serde_json::from_str(&raw)?;
+    assert_eq!(event["eventTime"], "1970-01-01T00:00:00.002Z");
+    assert_eq!(
+        event["eventData"],
+        r#"{"impact":2,"status":"RESOLVED","title":"local"}"#
+    );
+    assert_eq!(
+        run(
+            &mut db,
+            &q,
+            UPDATE,
+            json!({"arn":RECORD,"status":"OPEN","title":"ignored"})
+        ),
+        Err(Error::ValidationException)
+    );
+    assert_eq!(run(&mut db, &q, GET, key.clone())?, resolved);
+    db.execute(
+        "INSERT INTO aws_catalog_resources VALUES
+      ('ssm-incidents','aws-global','relatedItem','other','other','other','other','{}','{}',3,1)",
+        [],
+    )?;
+    for _ in 0..2 {
+        assert_eq!(run(&mut db, &q, DELETE, key.clone())?, Value::Null);
+    }
+    assert_eq!(
+        run(&mut db, &q, GET, key),
+        Err(Error::ResourceNotFoundException)
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT group_concat(parent) FROM aws_catalog_resources",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "other"
+    );
+    Ok(())
+}
+
+#[test]
+fn unsupported_delivery_and_failed_writes_preserve_record_and_timeline() -> Result<(), Error> {
+    let mut db = Connection::open_in_memory()?;
+    let q = fixture(&db)?;
+    let initial = run(&mut db, &q, GET, json!({"arn":RECORD}))?;
+    let change = json!({"arn":RECORD,"impact":1});
+    for op in [GET, UPDATE, DELETE] {
+        assert_eq!(
+            run(&mut db, &request(), op, change.clone()),
+            Err(Error::AccessDeniedException)
+        );
+    }
+    assert_eq!(
+        run(
+            &mut db,
+            &q,
+            UPDATE,
+            json!({"arn":RECORD,"notificationTargets":[{"snsTopicArn":"arn:aws:sns:us-east-1:000000000000:fixture"}]})
+        ),
+        Err(Error::UnknownOperationException)
+    );
+    let full = Request {
+        catalog: &Local { full: true },
+        ..q
+    };
+    assert_eq!(
+        run(&mut db, &full, UPDATE, change.clone()),
+        Err(Error::ServiceQuotaExceededException)
+    );
+    assert_eq!(
+        q.run(&mut db, UPDATE, &change, || Ok(ID.into()), || true),
+        Err(Error::Cancelled)
+    );
+    assert_eq!(run(&mut db, &q, GET, json!({"arn":RECORD}))?, initial);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_catalog_resources", [], |r| r
+            .get::<_, i64>(0))?,
+        1
+    );
+    assert_eq!(
+        db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+            .get::<_, i64>(0))?,
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn full_timeline_allows_resolution_without_allocating_another_event() -> Result<(), Error> {
+    let mut db = Connection::open_in_memory()?;
+    let q = fixture(&db)?;
+    db.execute(
+        "WITH RECURSIVE events(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM events WHERE n<1000)
+         INSERT INTO aws_catalog_resources SELECT 'ssm-incidents','aws-global','timelineEvent',
+         ?,n,n,'fixture/'||n,'{}','{}',n+1,1 FROM events",
+        [ID],
+    )?;
+    db.execute("UPDATE aws_catalog_sequence SET next=1002", [])?;
+    q.run(
+        &mut db,
+        UPDATE,
+        &json!({"arn":RECORD,"status":"RESOLVED"}),
+        || panic!("full timeline"),
+        || false,
+    )?;
+    let response = run(&mut db, &q, GET, json!({"arn":RECORD}))?;
+    assert_eq!(response["incidentRecord"]["status"], "RESOLVED");
+    assert_eq!(
+        db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+            .get::<_, i64>(0))?,
+        1002
     );
     Ok(())
 }

@@ -1,6 +1,8 @@
 //! Account-wide Incident Manager replication settings. The catalog validates
 //! the SDK model and supplies the selected identity, clock and team database.
-//! This module has no incident, engagement, notification or cascade-delete path.
+//! Existing incident records can be managed locally without starting incidents.
+#[path = "incident_replication/records.rs"]
+mod records;
 #[path = "incident_replication/settings.rs"]
 mod settings;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -34,9 +36,10 @@ impl From<serde_json::Error> for Error {
     }
 }
 
-/// Both operations belong to the shared catalog. Failure aborts the same
+/// The shared catalog supplies storage checks and the host clock. Failure aborts the same
 /// transaction that allocated the sequence or changed the document.
 pub trait Catalog {
+    fn event_time_ms(&self) -> i64;
     fn next_sequence(&self, tx: &Transaction<'_>) -> Result<i64>;
     fn within_budget(&self, tx: &Transaction<'_>) -> Result<()>;
 }
@@ -160,19 +163,25 @@ impl Request<'_> {
         }
         let target = match op {
             "CreateReplicationSet" | "ListReplicationSets" => "*",
-            "GetReplicationSet" | "UpdateReplicationSet" | "UpdateDeletionProtection" => {
-                input["arn"].as_str().ok_or(INVALID)?
-            }
+            "GetIncidentRecord"
+            | "UpdateIncidentRecord"
+            | "DeleteIncidentRecord"
+            | "GetReplicationSet"
+            | "UpdateReplicationSet"
+            | "UpdateDeletionProtection" => input["arn"].as_str().ok_or(INVALID)?,
             _ => return Err(Error::UnknownOperationException),
         };
         self.authorize(op, target)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing = current(&tx)?;
+
         let result = match op {
-            "CreateReplicationSet" => self.create(&tx, input, existing, fresh_uuid)?,
-            "ListReplicationSets" => list(existing, input)?,
+            "CreateReplicationSet" => self.create(&tx, input, current(&tx)?, fresh_uuid)?,
+            "ListReplicationSets" => list(current(&tx)?, input)?,
+            "GetIncidentRecord" | "UpdateIncidentRecord" | "DeleteIncidentRecord" => {
+                self.record(&tx, op, target, input, fresh_uuid)?
+            }
             _ => {
-                let mut row = existing
+                let mut row = current(&tx)?
                     .filter(|r| r.doc.arn == target)
                     .ok_or(Error::ResourceNotFoundException)?;
                 if op == "GetReplicationSet" {
