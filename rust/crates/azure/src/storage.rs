@@ -111,7 +111,17 @@ impl Service {
                 }
             }
             let tx = db.transaction()?;
-            if !tx.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {scope} WHERE singleton=1 AND account=? AND environment=? AND owner=?)"),[ACCOUNT,ENV,OWNER],|r|r.get::<_,bool>(0))?{return Err(INTERNAL);}
+            let bound: bool = tx.query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {scope}
+                    WHERE singleton=1 AND account=? AND environment=? AND owner=?)"
+                ),
+                [ACCOUNT, ENV, OWNER],
+                |row| row.get(0),
+            )?;
+            if !bound {
+                return Err(INTERNAL);
+            }
             let out = match self {
                 Self::Queue => queue::serve(&tx, host, r, &decode(path)?, q)?,
                 Self::Table => table::serve(&tx, host, r, path, q)?,
@@ -140,5 +150,120 @@ impl Service {
             http::HeaderValue::from_static(self.version()),
         );
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, time::Duration};
+    use tenka_sim_core::Task;
+
+    #[derive(Default)]
+    struct Fixture(Cell<u8>);
+    impl Host for Fixture {
+        fn unix_millis(&self) -> i64 {
+            1_800_000_000_000
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
+            self.0.set(self.0.get() + 1);
+            bytes.fill(self.0.get());
+            Ok(())
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            unreachable!()
+        }
+        fn spawn(&self, _: Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {}
+    }
+    fn fixture(service: Service) -> impl FnMut(&str, &str, &str, Option<&str>, u16) -> Reply {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+            .unwrap();
+        let host = Fixture::default();
+        let tx = db.transaction().unwrap();
+        crate::schema::bind(&tx, &host).unwrap();
+        tx.commit().unwrap();
+        move |method, path, body, etag, want| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(format!("/{ACCOUNT}/{path}"))
+                .header("x-ms-version", service.version())
+                .header("host", "localhost")
+                .header(
+                    "content-type",
+                    match service {
+                        Service::Queue => "application/xml",
+                        Service::Table => "application/json",
+                    },
+                );
+            if let Some(tag) = etag {
+                request = request.header("if-match", tag);
+            }
+            let r = request.body(body.as_bytes().to_vec()).unwrap();
+            assert_eq!(service.handle(&mut db, &host, "other", &r).status(), 403);
+            let reply = service.handle(&mut db, &host, OWNER, &r);
+            assert_eq!(reply.status(), want, "{method} {path}");
+            reply
+        }
+    }
+    #[test]
+    fn message_update_rotates_receipt_without_dequeuing() {
+        let mut send = fixture(Service::Queue);
+        send("PUT", "jobs", "", None, 201);
+        let body = "<QueueMessage><MessageText>one</MessageText></QueueMessage>";
+        send("POST", "jobs/messages", body, None, 201);
+        let read = send("GET", "jobs/messages", "", None, 200);
+        let doc = roxmltree::Document::parse(std::str::from_utf8(read.body()).unwrap()).unwrap();
+        let field = |key: &str| {
+            doc.descendants()
+                .find(|n| n.has_tag_name(key))
+                .unwrap()
+                .text()
+                .unwrap()
+        };
+        let base = format!("jobs/messages/{}?popreceipt=", field("MessageId"));
+        let old = format!("{base}{}", field("PopReceipt"));
+        let updated = send(
+            "PUT",
+            &format!("{old}&visibilitytimeout=0"),
+            &body.replace("one", "two"),
+            None,
+            204,
+        );
+        send("DELETE", &old, "", None, 400);
+        let peek = send("GET", "jobs/messages?peekonly=true", "", None, 200);
+        let xml = std::str::from_utf8(peek.body()).unwrap();
+        assert!(
+            xml.contains("<DequeueCount>1</DequeueCount>")
+                && xml.contains("<MessageText>two</MessageText>")
+        );
+        let receipt = updated.headers()["x-ms-popreceipt"].to_str().unwrap();
+        send("DELETE", &format!("{base}{receipt}"), "", None, 204);
+    }
+    #[test]
+    fn stale_and_invalid_merges_preserve_the_entity_and_tag() {
+        let mut send = fixture(Service::Table);
+        send("POST", "Tables", r#"{"TableName":"Items"}"#, None, 201);
+        let path = "Items(PartitionKey='p',RowKey='1')";
+        send("PUT", path, r#"{"Count":1}"#, None, 204);
+        let first = send("GET", path, "", None, 200);
+        let old = first.headers()["etag"].to_str().unwrap();
+        let update = send("PATCH", path, r#"{"Count":2}"#, Some(old), 204);
+        let tag = update.headers()["etag"].to_str().unwrap();
+        send("DELETE", path, "", Some(old), 412);
+        send("PATCH", path, r#"{"Count":3,"Count":4}"#, Some(tag), 400);
+        let read = send("GET", path, "", None, 200);
+        assert_eq!(read.headers()["etag"], tag);
+        assert_eq!(
+            serde_json::from_slice::<Value>(read.body()).unwrap()["Count"],
+            2
+        );
     }
 }

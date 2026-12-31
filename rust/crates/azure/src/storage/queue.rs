@@ -268,12 +268,12 @@ pub(super) fn serve(
         None
     };
     remove(tx, text.is_none().then_some(name), Some(now))?;
-    if p.len() == 4 {
+    if let [_, "messages", id] = p.as_slice() {
         let token = q
             .get("popreceipt")
             .filter(|s| !s.is_empty())
             .ok_or(REQUIRED)?;
-        let mut m = Message::get(tx, name, p[3])?
+        let mut m = Message::get(tx, name, id)?
             .filter(|m| m.expires > now)
             .ok_or(ABSENT)?;
         if *token != m.receipt {
