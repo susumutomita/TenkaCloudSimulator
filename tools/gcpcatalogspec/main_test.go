@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -38,6 +40,20 @@ func TestPinnedInventoryAndLifecycle(t *testing.T) {
 	steps, err := fixture()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, value := range map[string]any{"bindings": specs, "steps": steps} {
+		path := "../../rust/generated/gcp-catalog/" + name + ".json"
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bytes.Buffer
+		if err := json.NewEncoder(&got).Encode(value); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(want, got.Bytes()) {
+			t.Fatalf("%s differs from the Go catalog, see tools/gcpcatalogspec/README.md", path)
+		}
 	}
 	if len(steps) != 7 {
 		t.Fatalf("got %d steps", len(steps))
