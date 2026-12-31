@@ -367,10 +367,12 @@ fn text_routes_preserve_go_replies_without_a_listener() {
     let models = ["anthropic.demo-v1:0=local:1b".into()];
     let claude = ["claude-demo=local:2b".into()];
     let config = settings(&models, &claude);
+    // Fixed Go a1349057, with the wire-length IDs used by each gateway.
+    let mut lengths = [245, 188, 169, 234, 232, 273, 215, 262].into_iter();
     for line in include_str!("bedrock_runtime/turns.jsonl").lines() {
         let case: Value = serde_json::from_str(line).unwrap();
         let request = match case["operation"].as_str().unwrap() {
-            "InvokeModel" => http::Request::post("/model/anthropic.demo-v1:0/invoke")
+            "InvokeModel" => http::Request::post("/model/anthropic.demo-v1%3A0/invoke")
                 .header("x-simulator-service", "bedrock-runtime"),
             "Converse" => http::Request::post("/model/anthropic.demo-v1:0/converse")
                 .header("x-simulator-service", "bedrock"),
@@ -381,6 +383,11 @@ fn text_routes_preserve_go_replies_without_a_listener() {
         .header("content-type", "application/json")
         .body(serde_json::to_vec(&case["body"]).unwrap())
         .unwrap();
+        let message_id = if request.uri().path() == "/v1/messages" {
+            "msg_01AAAAAAAAAAAAAAAAAAAAAA"
+        } else {
+            "msg_bdrk_000000000000000000000000"
+        };
         let response = bedrock_runtime::handle(&Fixed, &request, true, |op, body| {
             let call = prepare_after_admission(&config, op, body)?;
             assert_eq!(
@@ -391,12 +398,21 @@ fn text_routes_preserve_go_replies_without_a_listener() {
                 200,
                 "application/json",
                 &serde_json::to_vec(&case["reply"]).unwrap(),
-                "msg_sample",
+                message_id,
                 12,
             )
         })
         .unwrap()
         .unwrap();
+        assert_eq!(
+            response.headers()["x-amzn-requestid"],
+            "00000000-0000-0000-0000-000000000000"
+        );
+        assert_eq!(
+            response.headers()["content-length"],
+            response.body().len().to_string()
+        );
+        assert_eq!(response.body().last(), Some(&b'\n'));
         let value: Value = serde_json::from_slice(response.body()).unwrap();
         if request.uri().path() == "/v1/messages" {
             assert_eq!(
@@ -413,7 +429,12 @@ fn text_routes_preserve_go_replies_without_a_listener() {
             assert_eq!(value.get("error").unwrap_or(&value)["message"], problem);
         } else {
             assert_eq!(response.status(), 200);
-            assert_eq!(value, case["answer"]);
+            assert_eq!(Some(response.body().len()), lengths.next());
+            let mut expected = case["answer"].clone();
+            if expected.get("id").is_some() {
+                expected["id"] = message_id.into();
+            }
+            assert_eq!(value, expected);
             for (name, values) in case["headers"].as_object().unwrap() {
                 assert_eq!(
                     response.headers()[name.as_str()],
@@ -422,6 +443,7 @@ fn text_routes_preserve_go_replies_without_a_listener() {
             }
         }
     }
+    assert_eq!(lengths.next(), None);
     let unrelated = http::Request::post("/model/demo/invoke")
         .body(vec![])
         .unwrap();

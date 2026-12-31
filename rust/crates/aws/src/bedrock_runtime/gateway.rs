@@ -87,9 +87,11 @@ pub fn handle(
         else {
             return Ok(None);
         };
+        // Go splits the escaped path first and unescapes only the model label.
+        let model = percent_encoding::percent_decode_str(model).decode_utf8_lossy();
         match op {
-            "invoke" => dispatch(Operation::InvokeModel(model), "")?,
-            "converse" => dispatch(Operation::Converse(model), "")?,
+            "invoke" => dispatch(Operation::InvokeModel(&model), "")?,
+            "converse" => dispatch(Operation::Converse(&model), "")?,
             "invoke-with-response-stream" => Stream::InvokeResponse.refusal(),
             "converse-stream" => Stream::Converse.refusal(),
             "invoke-with-bidirectional-stream" => Stream::InvokeBidirectional.refusal(),
@@ -103,7 +105,7 @@ pub fn handle(
     reply
         .headers_mut()
         .insert("x-amzn-requestid", uuid.parse().unwrap());
-    Ok(Some(reply.map(|value| {
+    let mut reply = reply.map(|value| {
         let mut body = value
             .to_string()
             .replace('\u{2028}', "\\u2028")
@@ -111,5 +113,10 @@ pub fn handle(
             .into_bytes();
         body.push(b'\n');
         body
-    })))
+    });
+    let length = reply.body().len();
+    reply
+        .headers_mut()
+        .insert(http::header::CONTENT_LENGTH, length.into());
+    Ok(Some(reply))
 }
