@@ -1,5 +1,7 @@
 //! App Runner configuration hooks. The catalog owns shape checks, IAM,
 //! identity generation, writes and projection. No service deployment here.
+#[path = "apprunner_service.rs"]
+pub mod service;
 use regex::Regex;
 use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
@@ -10,6 +12,10 @@ use std::{collections::BTreeSet, sync::LazyLock};
 pub enum Error {
     InvalidRequest(&'static str),
     Storage,
+    InvalidSize(String),
+    InvalidState(String),
+    MissingService,
+    Denied,
 }
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {

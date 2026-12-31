@@ -226,3 +226,224 @@ fn stored_default_has_priority_and_switching_back_releases_the_reference() {
     assert_eq!(service, json!({"ServiceName":"demo"}));
     tx.rollback().unwrap();
 }
+
+// The Go HTTP encoder converts RFC3339 metadata into Unix seconds.
+// Bring just these timestamps back to their internal representation.
+fn stored_times(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, v) in map {
+                if matches!(key.as_str(), "CreatedAt" | "UpdatedAt" | "DeletedAt") {
+                    let ts =
+                        time::OffsetDateTime::from_unix_timestamp(v.as_i64().unwrap()).unwrap();
+                    *v = ts
+                        .format(&time::format_description::well_known::Rfc3339)
+                        .unwrap()
+                        .into();
+                } else {
+                    stored_times(v);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(stored_times),
+        _ => {}
+    }
+}
+
+fn seed_services(db: &mut Connection) {
+    use apprunner_config::service::settings;
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let tx = db.transaction().unwrap();
+    let input = json!({"InstanceConfiguration":{"Cpu":"2 vCPU","Memory":"4 GB"},
+        "HealthCheckConfiguration":{"Protocol":"HTTP","Path":"/ready"},"NetworkConfiguration":{}});
+    for (index, line) in include_str!("apprunner_lifecycle.jsonl")
+        .lines()
+        .take(2)
+        .enumerate()
+    {
+        let expected: Value = serde_json::from_str(line).unwrap();
+        let id = expected["ServiceId"].as_str().unwrap();
+        let arn = expected["ServiceArn"].as_str().unwrap();
+        let name = expected["ServiceName"].as_str().unwrap();
+        let base = json!({"ServiceName":name,"ServiceArn":arn,"ServiceId":id,"ServiceUrl":"local.example.invalid","CreatedAt":"2026-11-06T11:58:00Z"});
+        let doc = settings(&tx, REGION, ACCOUNT, &base, &input).unwrap();
+        assert_eq!(doc, expected);
+        tx.execute("INSERT INTO aws_catalog_resources VALUES('apprunner',?,'service','',?,?,?,?, '{}',?,1)",params![REGION,id,name,arn,doc.to_string(),index as i64+1]).unwrap();
+        tx.execute(
+            "INSERT INTO aws_apprunner_operations VALUES(?,1,?,'PAUSE_SERVICE',1793966395000)",
+            [arn, id],
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+}
+
+// Captured using two paused records in the Go catalog. No deployment is
+// started. Pass the operation ID from the Go fixture as the host-generated ID.
+#[test]
+fn paused_services_match_go_before_and_after_delete() {
+    use apprunner_config::service::Services;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    seed_services(&mut Connection::open(file.path()).unwrap());
+    let steps: Vec<_> = include_str!("apprunner_lifecycle.jsonl")
+        .lines()
+        .skip(2)
+        .collect();
+    assert_eq!(steps.len(), 7);
+    for line in steps {
+        let (now, op, input, code, mut expected): (i64, String, Value, u16, Value) =
+            serde_json::from_str(line).unwrap();
+        assert_eq!(code, 200);
+        let mut db = Connection::open(file.path()).unwrap();
+        let mut service = Services {
+            db: &mut db,
+            region: REGION,
+            account: ACCOUNT,
+            now_ms: now,
+        };
+        let arn = input["ServiceArn"].as_str().unwrap_or("*");
+        let check =
+            |action: &str, target: &str| action == format!("apprunner:{op}") && target == arn;
+        let result = match op.as_str() {
+            "ListServices" => service.list(&input, check),
+            "DescribeService" => service.describe(arn, check),
+            "DeleteService" => {
+                service.delete(arn, expected["OperationId"].as_str().unwrap(), check)
+            }
+            _ => panic!("unexpected fixture operation"),
+        };
+        stored_times(&mut expected);
+        assert_eq!(result, Ok(expected), "{op} at {now}");
+    }
+}
+
+#[test]
+fn pending_deployment_and_delete_are_not_completed_early() {
+    use apprunner_config::service::{Services, settings};
+    let mut db = Connection::open_in_memory().unwrap();
+    seed_services(&mut db);
+    let arn =
+        "arn:aws:apprunner:us-east-1:000000000000:service/demo/00000000000000000000000000000001";
+    let tx = db.transaction().unwrap();
+    let original = json!({"ServiceArn":arn});
+    for bad in [
+        json!({"InstanceConfiguration":{"Cpu":"2 vCPU","Memory":"2 GB"}}),
+        json!({"NetworkConfiguration":{"EgressConfiguration":{"EgressType":"VPC"}}}),
+        json!({"ObservabilityConfiguration":{"ObservabilityEnabled":true}}),
+    ] {
+        assert!(settings(&tx, REGION, ACCOUNT, &original, &bad).is_err());
+    }
+    tx.execute(
+        "INSERT INTO aws_apprunner_operations VALUES(?,2,'pending','UPDATE_SERVICE',1793966400000)",
+        [arn],
+    )
+    .unwrap();
+    tx.execute(
+        "INSERT INTO aws_apprunner_deployments(operation_id) VALUES('pending')",
+        [],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let mut service = Services {
+        db: &mut db,
+        region: REGION,
+        account: ACCOUNT,
+        now_ms: 1793966410000,
+    };
+    assert_eq!(service.list(&json!({}), |_, _| false), Err(Error::Denied));
+    assert_eq!(
+        service.delete(arn, "denied", |_, _| false),
+        Err(Error::Denied)
+    );
+    let read = |a: &str, t: &str| a == "apprunner:DescribeService" && t == arn;
+    let remove = |a: &str, t: &str| a == "apprunner:DeleteService" && t == arn;
+    assert_eq!(
+        service.describe(arn, read).unwrap()["Service"]["Status"],
+        "OPERATION_IN_PROGRESS"
+    );
+    assert!(matches!(
+        service.delete(arn, "early", remove),
+        Err(Error::InvalidState(_))
+    ));
+    service.db.execute("UPDATE aws_apprunner_deployments SET ended_ms=1793966409000,failed=1 WHERE operation_id='pending'",[]).unwrap();
+    assert_eq!(
+        service.describe(arn, read).unwrap()["Service"]["Status"],
+        "CREATE_FAILED"
+    );
+    service.delete(arn, "delete", remove).unwrap();
+    service.now_ms += 2999;
+    assert!(matches!(
+        service.delete(arn, "twice", remove),
+        Err(Error::InvalidState(_))
+    ));
+    service.now_ms += 1;
+    assert_eq!(
+        service.describe(arn, read).unwrap()["Service"]["Status"],
+        "DELETED"
+    );
+    assert_eq!(
+        service
+            .db
+            .query_row(
+                "SELECT count(*) FROM aws_apprunner_operations WHERE service_arn=?",
+                [arn],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        3
+    );
+}
+
+#[test]
+fn failed_delete_keeps_history_and_success_retains_latest_hundred() {
+    use apprunner_config::service::Services;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    seed_services(&mut db);
+    let arn =
+        "arn:aws:apprunner:us-east-1:000000000000:service/demo/00000000000000000000000000000001";
+    let tx = db.transaction().unwrap();
+    for seq in 2..=100 {
+        tx.execute(
+            "INSERT INTO aws_apprunner_operations VALUES(?,?,?,'PAUSE_SERVICE',1793966395000)",
+            params![arn, seq, format!("pause-{seq}")],
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let remove = |a: &str, t: &str| a == "apprunner:DeleteService" && t == arn;
+    let range = |db: &Connection| {
+        db.query_row(
+            "SELECT min(seq),max(seq),count(*) FROM aws_apprunner_operations WHERE service_arn=?",
+            [arn],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            },
+        )
+        .unwrap()
+    };
+    db.execute_batch("CREATE TEMP TRIGGER refuse_prune BEFORE DELETE ON aws_apprunner_operations BEGIN SELECT RAISE(ABORT,'fixture'); END;").unwrap();
+    let mut service = Services {
+        db: &mut db,
+        region: REGION,
+        account: ACCOUNT,
+        now_ms: 1793966400000,
+    };
+    assert_eq!(service.delete(arn, "delete", remove), Err(Error::Storage));
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    assert_eq!(range(&db), (1, 100, 100));
+    let mut service = Services {
+        db: &mut db,
+        region: REGION,
+        account: ACCOUNT,
+        now_ms: 1793966400000,
+    };
+    service.delete(arn, "delete", remove).unwrap();
+    assert_eq!(range(&db), (2, 101, 100));
+}
