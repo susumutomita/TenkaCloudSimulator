@@ -148,6 +148,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
+        && !crate::ivs_realtime::handles(service, name, spec)
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
@@ -292,7 +293,14 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if !text(call.spec, "Check").is_empty()
+        if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
+            // The tagging entry point runs the check for TagResource.
+            if call.spec["Kind"] == "create"
+                && let Err(e) = crate::ivs_realtime::create(call.name, &fields)
+            {
+                return Some(Err(e.into()));
+            }
+        } else if !text(call.spec, "Check").is_empty()
             && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
         {
             let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
