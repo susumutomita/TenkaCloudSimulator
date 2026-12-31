@@ -163,6 +163,7 @@ impl Request<'_> {
         }
         let target = match op {
             "CreateReplicationSet" | "ListReplicationSets" => "*",
+            "GetTimelineEvent" => input["incidentRecordArn"].as_str().ok_or(INVALID)?,
             "GetIncidentRecord"
             | "UpdateIncidentRecord"
             | "DeleteIncidentRecord"
@@ -177,6 +178,9 @@ impl Request<'_> {
         let result = match op {
             "CreateReplicationSet" => self.create(&tx, input, current(&tx)?, fresh_uuid)?,
             "ListReplicationSets" => list(current(&tx)?, input)?,
+            "GetTimelineEvent" => {
+                records::get_event(&tx, target, input["eventId"].as_str().ok_or(INVALID)?)?
+            }
             "GetIncidentRecord" | "UpdateIncidentRecord" | "DeleteIncidentRecord" => {
                 self.record(&tx, op, target, input, fresh_uuid)?
             }

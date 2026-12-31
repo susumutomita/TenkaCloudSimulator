@@ -266,7 +266,8 @@ fn fixture(db: &Connection) -> Result<Request<'static>, Error> {
             arn == RECORD
                 && matches!(
                     action,
-                    "ssm-incidents:GetIncidentRecord"
+                    "ssm-incidents:GetTimelineEvent"
+                        | "ssm-incidents:GetIncidentRecord"
                         | "ssm-incidents:UpdateIncidentRecord"
                         | "ssm-incidents:DeleteIncidentRecord"
                 )
@@ -407,5 +408,38 @@ fn full_timeline_allows_resolution_without_allocating_another_event() -> Result<
             .get::<_, i64>(0))?,
         1002
     );
+    Ok(())
+}
+
+#[test]
+fn timeline_read_is_bound_to_the_authorized_parent_after_restart() -> Result<(), Error> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path())?;
+    let q = fixture(&db)?;
+    let op = "GetTimelineEvent";
+    let key = json!({"incidentRecordArn":RECORD,"eventId":ID});
+    let missing = Err(Error::ResourceNotFoundException);
+    assert_eq!(run(&mut db, &q, op, key.clone()), missing);
+    run(&mut db, &q, UPDATE, json!({"arn":RECORD,"impact":1}))?;
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    assert_eq!(
+        run(&mut db, &request(), op, key.clone()),
+        Err(Error::AccessDeniedException)
+    );
+    assert_eq!(
+        run(&mut db, &q, op, key.clone())?,
+        json!({"event":{
+            "eventId":ID,"incidentRecordArn":RECORD,"eventType":"SSM Incident Record Update",
+            "eventTime":0.002,"eventUpdatedTime":0.002,"eventReferences":[],"eventData":r#"{"impact":1}"#
+        }})
+    );
+    db.execute(
+        "UPDATE aws_catalog_resources SET parent='other' WHERE kind='timelineEvent'",
+        [],
+    )?;
+    assert_eq!(run(&mut db, &q, op, key.clone()), missing);
+    run(&mut db, &q, DELETE, json!({"arn":RECORD}))?;
+    assert_eq!(run(&mut db, &q, op, key), missing);
     Ok(())
 }

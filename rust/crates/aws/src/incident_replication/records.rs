@@ -209,3 +209,41 @@ impl Request<'_> {
         Ok(Value::Null)
     }
 }
+
+// The caller authorizes the parent ARN. Event IDs are scoped to that record.
+pub(super) fn get_event(tx: &Transaction<'_>, arn: &str, id: &str) -> Result<Value> {
+    let parent = Record::load(tx, arn)?.ok_or(Error::ResourceNotFoundException)?;
+    let raw: String = tx
+        .query_row(
+            "SELECT document FROM aws_catalog_resources
+         WHERE service='ssm-incidents' AND region='aws-global'
+         AND kind='timelineEvent' AND parent=? AND id=?",
+            params![parent.id, id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or(Error::ResourceNotFoundException)?;
+    let mut event: Fields = serde_json::from_str(&raw)?;
+    if event.get("eventId").and_then(Value::as_str) != Some(id)
+        || event.get("incidentRecordArn").and_then(Value::as_str) != Some(arn)
+    {
+        return Err(INTERNAL);
+    }
+    event.retain(|key, _| {
+        matches!(
+            key.as_str(),
+            "eventId"
+                | "incidentRecordArn"
+                | "eventData"
+                | "eventReferences"
+                | "eventTime"
+                | "eventUpdatedTime"
+                | "eventType"
+        )
+    });
+    for key in ["eventTime", "eventUpdatedTime"] {
+        let value = event.get_mut(key).ok_or(INTERNAL)?;
+        *value = seconds(value.as_str().ok_or(INTERNAL)?)?;
+    }
+    Ok(json!({"event":event}))
+}
