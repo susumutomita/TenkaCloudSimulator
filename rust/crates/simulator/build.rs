@@ -30,6 +30,20 @@ fn main() {
     if selected.iter().any(|s| s.route) {
         println!("cargo::rustc-cfg=has_services");
     }
+    println!("cargo::rustc-check-cfg=cfg(has_aws)");
+    if selected.iter().any(|s| s.route && s.provider == "aws") {
+        println!("cargo::rustc-cfg=has_aws");
+    }
+    let catalog = selected
+        .iter()
+        .filter(|s| s.route)
+        .filter_map(|s| s.catalog)
+        .map(|factory| format!("{factory}()"))
+        .collect::<Vec<_>>();
+    println!("cargo::rustc-check-cfg=cfg(has_catalog)");
+    if !catalog.is_empty() {
+        println!("cargo::rustc-cfg=has_catalog");
+    }
     let dir = Path::new("../../generated/schema");
     println!("cargo::rerun-if-changed={}", dir.display());
     let startup: Value =
@@ -82,6 +96,11 @@ fn main() {
         "unexpected exported SQL statement"
     );
     let out = env::var_os("OUT_DIR").unwrap();
+    fs::write(
+        Path::new(&out).join("catalog.rs"),
+        format!("vec![{}]", catalog.join(",")),
+    )
+    .unwrap();
     fs::write(
         Path::new(&out).join("services.rs"),
         services::routes(&selected),

@@ -24,12 +24,6 @@ enum Provider {
     External(Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>),
 }
 
-fn providers<H: Host>() -> Registry<Provider> {
-    let registry = Registry::new("aws");
-    #[cfg(has_services)]
-    let registry = services::register::<H>(registry);
-    registry
-}
 pub struct Simulator<H> {
     #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
     calls: std::cell::RefCell<worker::Calls>,
@@ -158,11 +152,18 @@ fn validate(request: &Request<Vec<u8>>, remote: bool) -> Result<(), (StatusCode,
 }
 
 impl<H: Host> Simulator<H> {
+    fn providers() -> Registry<Provider> {
+        let registry = Registry::new("aws");
+        #[cfg(has_services)]
+        let registry = services::register::<H>(registry);
+        registry
+    }
+
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
-            providers: providers::<H>(),
+            providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
@@ -207,7 +208,7 @@ impl<H: Host> Simulator<H> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
-            providers: providers::<H>(),
+            providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
             host,
@@ -398,9 +399,9 @@ impl<H: Host> Simulator<H> {
         let asset = asset || tenka_sim_web::landing::is_public(path);
         if !login && !asset {
             let actor = match &self.access {
-                #[cfg(feature = "aws-ssm")]
+                #[cfg(has_aws)]
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
-                #[cfg(not(feature = "aws-ssm"))]
+                #[cfg(not(has_aws))]
                 Some(access) => access.handle(&self.host, &request),
                 None => {
                     let admin = tenka_sim_rules::policy::ADMINISTRATOR;
@@ -440,7 +441,7 @@ impl<H: Host> Simulator<H> {
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
                     }
-                    #[cfg(feature = "aws-ssm")]
+                    #[cfg(has_aws)]
                     if super::management::iam_path(request.uri().path()) {
                         let Ok(mut db) = self._state.lock() else {
                             return error(
@@ -761,6 +762,89 @@ mod tests {
         assert!(body.contains("<Code>QueryTimeout</Code>"));
         assert!(!body.contains("<Item>") && !body.contains("<NextToken>"));
         assert_eq!(sim.handle(select()).status(), 200);
+    }
+
+    #[cfg(feature = "aws-codeconnections")]
+    #[test]
+    fn catalog_create_reopen_and_delete() {
+        use serde_json::{Value, json};
+        let dir = tempfile::tempdir().unwrap();
+        let start = || {
+            let host = NativeHost::default();
+            let db =
+                schema::open(&dir.path().join("catalog.db"), &Default::default(), &host).unwrap();
+            Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap()
+        };
+        let call = |sim: &Simulator<NativeHost>, op: &str, input: Value| {
+            let reply = sim.handle(
+                Request::post("/")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+                    .header("x-amz-target", format!("CodeConnections_20231201.{op}"))
+                    .header("x-simulator-region", "us-east-1")
+                    .body(serde_json::to_vec(&input).unwrap())
+                    .unwrap(),
+            );
+            assert_eq!(
+                reply.status(),
+                200,
+                "{op}: {}",
+                String::from_utf8_lossy(reply.body())
+            );
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        let sim = start();
+        let created = call(
+            &sim,
+            "CreateConnection",
+            json!({"ConnectionName":"sample","ProviderType":"GitHub"}),
+        );
+        let input = json!({"ConnectionArn":created["ConnectionArn"]});
+        assert_eq!(
+            call(&sim, "GetConnection", input.clone())["Connection"]["ConnectionStatus"],
+            "PENDING"
+        );
+        drop(sim);
+        let sim = start()
+            .with_code_connections(["sample".to_owned()].into())
+            .unwrap();
+        assert_eq!(
+            call(&sim, "GetConnection", input.clone())["Connection"]["ConnectionStatus"],
+            "AVAILABLE"
+        );
+        call(&sim, "DeleteConnection", input);
+        assert_eq!(
+            call(&sim, "ListConnections", json!({}))["Connections"],
+            json!([])
+        );
+    }
+
+    #[cfg(feature = "gcp-cloudsql")]
+    #[test]
+    fn cloud_sql_provider_owns_its_methods() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let get = |path: &str| {
+            sim.handle(
+                Request::get(path)
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .body(Vec::new())
+                    .unwrap(),
+            )
+        };
+        let caps = get("/_simulator/v1/capabilities");
+        let value: serde_json::Value = serde_json::from_slice(caps.body()).unwrap();
+        assert_eq!(value["gcpCloudSQL"]["methods"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            get("/_simulator/providers/gcp/sqladmin/v1/projects/tenkacloud-local/instances")
+                .status(),
+            200
+        );
+        let unknown = get("/_simulator/providers/gcp/sqladmin/v1/unknown");
+        assert_eq!(unknown.status(), 501);
+        assert!(String::from_utf8_lossy(unknown.body()).contains("notImplemented"));
+        assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
     }
 
     #[test]

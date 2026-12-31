@@ -468,3 +468,13 @@ pub fn handle(
             .expect("static Cloud SQL response headers"),
     )
 }
+
+pub fn unsupported() -> Response<Vec<u8>> {
+    let message = "The simulator does not serve this Cloud SQL Admin API method.";
+    let value = json!({"error":{"code":501,"message":message,"errors":[{"domain":"global","reason":"notImplemented","message":message}]}});
+    Response::builder()
+        .status(501)
+        .header("content-type", "application/json; charset=utf-8")
+        .body(format!("{value}\n").into_bytes())
+        .expect("static Cloud SQL response headers")
+}

@@ -17,7 +17,7 @@ service! {
                     | "aws_iam_role_boundaries"
             )
     },
-    capabilities: |sim, _, out| {
+    capabilities: |sim, out| {
         let types = if sim.ssm_key.is_some() {
             &["String", "StringList", "SecureString"][..]
         } else {

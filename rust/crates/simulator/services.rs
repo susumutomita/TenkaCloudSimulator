@@ -7,18 +7,20 @@ pub struct Registration {
     requires: &'static [&'static str],
     pub owns: fn(&str) -> bool,
     pub route: bool,
-    provider: &'static str,
+    pub catalog: Option<&'static str>,
+    pub provider: &'static str,
     source: &'static str,
 }
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
             owns: $owns,
             route: true,
+            catalog: [$(stringify!($factory))?].first().copied(),
             provider: "",
             source: "",
         }
@@ -77,7 +79,7 @@ pub fn selected() -> Vec<Registration> {
         "aws",
         "iam",
         aws || worker,
-        cfg!(feature = "aws-lambda")
+        cfg!(feature = "aws-lambda") || cfg!(feature = "aws-codeconnections")
     );
     add!(
         "aws",

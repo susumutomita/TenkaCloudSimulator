@@ -11,7 +11,7 @@ service! {
                 | "aws_wafv2_acls"
         )
     },
-    capabilities: |_, _, _out| {
+    capabilities: |_, _out| {
         #[cfg(all(feature = "aws-cloudformation", target_family = "wasm"))]
         {
             _out["services"]["cloudformation"] =

@@ -2,7 +2,7 @@ service! {
     name: "logs",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_logs_"),
-    capabilities: |_, _, out| {
+    capabilities: |_, out| {
         let mut logs = aws::logs::capabilities();
         if cfg!(any(
             all(

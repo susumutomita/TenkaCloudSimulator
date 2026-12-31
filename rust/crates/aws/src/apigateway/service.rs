@@ -2,7 +2,7 @@ service! {
     name: "apigateway",
     requires: &["lambda"],
     owns: |name: &str| name.starts_with("aws_apigateway_"),
-    capabilities: |_, _, out| out["services"]["apigateway"] = aws::apigateway::capabilities(),
+    capabilities: |_, out| out["services"]["apigateway"] = aws::apigateway::capabilities(),
     before: None,
     handle: {
         #[cfg(target_family = "wasm")]

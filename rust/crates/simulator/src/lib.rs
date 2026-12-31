@@ -1,12 +1,12 @@
 /// Compiled components. This does not advertise any implemented service operations.
 pub const COMPONENTS: &[&str] = &[
-    #[cfg(feature = "aws-ssm")]
+    #[cfg(has_aws)]
     tenka_sim_aws::COMPONENT,
     #[cfg(feature = "aws")]
     tenka_sim_cognito::COMPONENT,
-    #[cfg(feature = "aws")]
+    #[cfg(has_catalog)]
     tenka_sim_aws_catalog::COMPONENT,
-    #[cfg(feature = "gcp")]
+    #[cfg(feature = "gcp-cloudsql")]
     tenka_sim_gcp::COMPONENT,
     #[cfg(feature = "azure")]
     tenka_sim_azure::COMPONENT,
@@ -58,9 +58,9 @@ pub mod keys {
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
-#[cfg(feature = "aws-codeconnections")]
+#[cfg(has_catalog)]
 mod catalog;
-#[cfg(feature = "aws-codeconnections")]
+#[cfg(has_catalog)]
 pub use catalog::owns as catalog_selected;
 mod ingress;
 pub mod schema;
@@ -76,7 +76,7 @@ pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 
-#[cfg(feature = "aws-ssm")]
+#[cfg(has_aws)]
 mod identity;
 pub mod management;
 

@@ -13,7 +13,8 @@ type Handler<H> =
     fn(&Simulator<H>, &Principal, &mut Incoming, &mut Connection<'_>) -> Result<Option<Reply>, ()>;
 
 struct Service<H> {
-    capabilities: fn(&Simulator<H>, &Principal, &mut Value),
+    visible: Option<fn(&Principal) -> bool>,
+    capabilities: fn(&Simulator<H>, &mut Value),
     before: Option<Probe<H>>,
     handle: Handler<H>,
 }
@@ -34,8 +35,9 @@ impl Connection<'_> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
+            visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
             capabilities: $cap,
             before: $early,
             handle: $handler,
@@ -60,7 +62,9 @@ pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Pr
 impl<H: Host> Simulator<H> {
     pub(super) fn describe_services(&self, actor: &Principal, output: &mut Value) {
         for (_, service) in services() {
-            (service.capabilities)(self, actor, output);
+            if service.visible.is_none_or(|visible| visible(actor)) {
+                (service.capabilities)(self, output);
+            }
         }
     }
     pub(super) fn dispatch_services(
@@ -84,6 +88,9 @@ impl<H: Host> Simulator<H> {
             if let Some(response) = (service.handle)(self, actor, request, &mut db)? {
                 return Ok(response);
             }
+        }
+        if provider != "aws" {
+            return Ok(super::super::registry::NotFound.response());
         }
         Ok(tenka_sim_wire::json(StatusCode::NOT_IMPLEMENTED,
             br#"{"__type":"NotImplemented","message":"This AWS service is not available in this build."}"#))

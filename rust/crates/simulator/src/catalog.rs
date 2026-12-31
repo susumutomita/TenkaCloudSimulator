@@ -22,7 +22,7 @@ use time::OffsetDateTime;
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
-        let services = vec![tenka_sim_catalog_integration::codeconnections::service()];
+        let services = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
         Index::new(services).expect("consistent catalog routes")
     })
 }

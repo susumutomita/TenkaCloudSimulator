@@ -2,7 +2,7 @@ service! {
     name: "lambda",
     requires: &["iam", "logs", "ssm", "s3"],
     owns: |name: &str| name.starts_with("aws_lambda_"),
-    capabilities: |_, _, out| out["services"]["lambda"] = aws::lambda::capabilities(),
+    capabilities: |_, out| out["services"]["lambda"] = aws::lambda::capabilities(),
     before: {
         #[cfg(target_family = "wasm")]
         {
