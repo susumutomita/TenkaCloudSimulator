@@ -1,4 +1,13 @@
-//! Metadata operations on the existing Go Secrets Manager schema.
+//! Local practice data on the existing Go Secrets Manager schema.
+#[path = "secrets_manager/list.rs"]
+mod list;
+#[path = "secrets_manager/service.rs"]
+pub mod service;
+#[path = "secrets_manager/versions.rs"]
+mod versions;
+type ResultOf<T> = Result<T, Error>;
+type Policy<'a> = dyn FnMut(&str, &str) -> ResultOf<()> + 'a;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use tenka_sim_rules::aws::REGIONS;
 
@@ -9,6 +18,11 @@ pub enum Error {
     ResourceNotFound,
     AccessDenied,
     Internal,
+    InvalidRequest(&'static str),
+    Exists(&'static str),
+    Limit(&'static str),
+    InvalidNextToken,
+    Credentials,
 }
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
@@ -90,7 +104,7 @@ pub fn update_description(
     {
         return Err(Error::InvalidParameter);
     }
-    let tx = db.transaction()?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let before = resolve(&tx, region, id)?;
     let arn = &before.identity.arn;
     authorize("secretsmanager:UpdateSecret", arn)?;
@@ -136,7 +150,7 @@ pub fn delete_secret(
         return Err(Error::InvalidParameter);
     }
     let name = physical_name(region, arn).ok_or(Error::InvalidParameter)?;
-    let tx = db.transaction()?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let expected = match resolve(&tx, region, arn) {
         Ok(_) => 1,
         Err(Error::ResourceNotFound) => 0,

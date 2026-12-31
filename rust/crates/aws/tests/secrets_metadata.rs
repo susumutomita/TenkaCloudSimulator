@@ -264,3 +264,6 @@ fn wire_fields_are_operation_specific_and_checked_before_storage() -> rusqlite::
     );
     Ok(())
 }
+
+#[path = "secrets_metadata/service.rs"]
+mod service;
