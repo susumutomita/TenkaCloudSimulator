@@ -1,4 +1,6 @@
 //! Preserve document numbers and Query tokens until shape validation.
+mod encode;
+pub use encode::encode;
 use serde_json::value::RawValue;
 use std::{borrow::Cow, collections::BTreeMap};
 pub const MAX_DEPTH: usize = 24;
@@ -110,7 +112,7 @@ pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     }
     result
 }
-fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
+pub(crate) fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
     let s = v.get();
     let err = |_| Fault::serialization();
     if depth > MAX_DEPTH {
