@@ -93,8 +93,29 @@ fn selected(spec: &Value, method_id: &str, binding: &Value, model: &Value) -> Op
     )
 }
 
-pub(super) fn resolve(req: &Request<Vec<u8>>) -> Result<Operation<'_>> {
-    let prefix = req.uri().path().split('/').nth(1).ok_or_else(unsupported)?;
+// Keep route boundaries intact. Decode once, before matching and authorization.
+pub(super) fn decoded_path(raw: &str) -> Result<std::borrow::Cow<'_, str>> {
+    if !raw.contains('%') {
+        return Ok(raw.into());
+    }
+    let mut path = String::with_capacity(raw.len());
+    for (i, segment) in raw.split('/').enumerate() {
+        let decoded = percent_encoding::percent_decode_str(segment)
+            .decode_utf8()
+            .map_err(|_| invalid("Invalid resource name."))?;
+        if decoded.contains('/') || decoded.contains('%') {
+            return Err(invalid("Invalid resource name."));
+        }
+        if i != 0 {
+            path.push('/');
+        }
+        path.push_str(&decoded);
+    }
+    Ok(path.into())
+}
+
+pub(super) fn resolve<'a>(req: &Request<Vec<u8>>, path: &'a str) -> Result<Operation<'a>> {
+    let prefix = path.split('/').nth(1).ok_or_else(unsupported)?;
     let model = models()
         .into_iter()
         .find(|m| m["name"] == prefix)
@@ -105,9 +126,7 @@ pub(super) fn resolve(req: &Request<Vec<u8>>) -> Result<Operation<'_>> {
         .iter()
         .find(|a| a["Key"] == key)
         .ok_or_else(internal)?;
-    let path = req
-        .uri()
-        .path()
+    let path = path
         .strip_prefix(&format!("/{api}/"))
         .ok_or_else(unsupported)?;
     let (_, resource) = path.split_once('/').ok_or_else(unsupported)?;
@@ -192,7 +211,19 @@ impl Operation<'_> {
                 alt = true;
                 continue;
             }
-            if key == "prettyPrint" {
+            // Go accepts these system parameters without binding them to the
+            // method or using them to authenticate the caller.
+            if matches!(
+                key.as_ref(),
+                "prettyPrint"
+                    | "key"
+                    | "quotaUser"
+                    | "access_token"
+                    | "oauth_token"
+                    | "upload_protocol"
+                    | "uploadType"
+                    | "callback"
+            ) {
                 continue;
             }
             if key == "$.xgafv" && matches!(value.as_ref(), "1" | "2") && !xgafv {

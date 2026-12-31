@@ -171,3 +171,26 @@ fn standard_google_parameters_keep_list_response() {
         );
     }
 }
+
+#[test]
+fn encoded_resource_and_system_options_reuse_the_saved_exclusion() {
+    let mut db = setup();
+    let steps = steps();
+    let create = request(&steps[0]);
+    assert_eq!(
+        handle(&mut db, &Clock, OWNER, false, &create)
+            .unwrap()
+            .status(),
+        200
+    );
+    let get = Request::get("/logging/v2/projects/tenkacloud%2Dlocal/exclusions/%73ample?quotaUser=sample&key=placeholder&prettyPrint=false&alt=json&$.xgafv=2")
+        .body(vec![]).unwrap();
+    assert!(handles(&get));
+    let reply = handle(&mut db, &Clock, OWNER, false, &get).unwrap();
+    assert_eq!(reply.status(), 200);
+    assert_eq!(
+        serde_json::from_slice::<Value>(reply.body()).unwrap(),
+        steps[1]["Response"]
+    );
+    assert_eq!(snapshot(&db), steps[1]["Resources"]);
+}

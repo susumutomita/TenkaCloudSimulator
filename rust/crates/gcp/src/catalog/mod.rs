@@ -43,7 +43,12 @@ fn unsupported() -> Failure {
 /// Probe before acquiring the simulator's shared connection. Let other
 /// handlers see unported methods before the standard GCP 501 fallback.
 pub fn handles(req: &Request<Vec<u8>>) -> bool {
-    !matches!(spec::resolve(req), Err(Failure(501, _, _)))
+    let path = req.uri().path();
+    spec::owns(path)
+        && !matches!(
+            spec::decoded_path(path).and_then(|p| spec::resolve(req, &p).map(|_| ())),
+            Err(Failure(501, _, _))
+        )
 }
 
 pub fn handle(
@@ -59,7 +64,8 @@ pub fn handle(
     }
     let mut permission = None;
     let result = (|| {
-        let op = spec::resolve(req)?;
+        let decoded = spec::decoded_path(path)?;
+        let op = spec::resolve(req, &decoded)?;
         if selected.is_empty() {
             return Err(Failure(
                 401,
