@@ -1,0 +1,218 @@
+//! Verify a local archive and hand the retained assets to an injected
+//! constructor. This layer never opens a listener or launches a guest.
+use super::{
+    Clock, RuntimeFile, admission, bounded_regular, read_runtime_file, strict_manifest,
+    validate_platform,
+};
+use crate::{
+    bundle::{self, Bundle, Manifest},
+    qga::Context,
+    vm::prepare::Layout,
+};
+use anyhow::{Result, bail, ensure};
+use sha2::{Digest, Sha256};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::time::Instant;
+
+#[cfg(test)]
+mod tests;
+
+/// Keep a bundle reference for as long as any part of the server uses its
+/// assets, including work that outlives a request.
+pub struct Runtime {
+    pub lifetime: Context,
+    pub bundle: Arc<Bundle>,
+    pub layout: Layout,
+    pub directory: PathBuf,
+    pub image_ids: Vec<String>,
+    pub session_image_sha256: String,
+}
+
+#[must_use = "explicitly close the server after all users have drained"]
+pub struct Loaded<H, C> {
+    state: Option<(H, C)>,
+    lifetime: Context,
+    bundle: Option<Arc<Bundle>>,
+}
+
+impl<H, C> Loaded<H, C>
+where
+    C: FnMut(&mut H) -> Result<()>,
+{
+    pub fn handler(&self) -> Option<&H> {
+        self.state.as_ref().map(|(handler, _)| handler)
+    }
+
+    /// Cancellation requests shutdown. Only a successful state close and
+    /// release of all other asset owners permit filesystem cleanup. Retry a
+    /// failed close on this same receipt.
+    pub fn close(&mut self) -> Result<()> {
+        self.lifetime.cancel();
+        if let Some((handler, close_state)) = &mut self.state {
+            close_state(handler)?;
+            self.state = None;
+        }
+        let Some(shared) = self.bundle.take() else {
+            return Ok(());
+        };
+        let mut bundle = match Arc::try_unwrap(shared) {
+            Ok(bundle) => bundle,
+            Err(shared) => {
+                self.bundle = Some(shared);
+                bail!("Battle bundle still in use");
+            }
+        };
+        if let Err(e) = bundle.close() {
+            self.bundle = Some(Arc::new(bundle));
+            return Err(e);
+        }
+        Ok(())
+    }
+}
+impl<H, C> Drop for Loaded<H, C> {
+    fn drop(&mut self) {
+        // A dropped handler is not evidence of shutdown. In particular, a
+        // failed close_state must not become a recursive delete at scope exit.
+        self.lifetime.cancel();
+    }
+}
+
+/// Capture state, provider options, origin and any selected monotonic clock
+/// in the constructor. The caller supplies its wall observation at entry;
+/// time spent checking local inputs counts against that same deadline.
+pub fn load_battle_server<H, C>(
+    ctx: &Context,
+    path: &Path,
+    now_ms: i64,
+    create: impl FnOnce(Clock, Runtime) -> Result<(H, C)>,
+) -> Result<Loaded<H, C>>
+where
+    C: FnMut(&mut H) -> Result<()>,
+{
+    validate_platform()?;
+    let observed = Instant::now();
+    let cfg = read_runtime_file(path, now_ms)?;
+    let raw = bounded_regular(
+        Path::new(&cfg.bundle_manifest),
+        bundle::MAX_MANIFEST_BYTES,
+        false,
+    )?;
+    ensure!(
+        format!("{:x}", Sha256::digest(&raw)) == cfg.manifest_sha256,
+        "bundle manifest pin mismatch"
+    );
+    let manifest = strict_manifest(&raw)?;
+    let lifetime =
+        ctx.child(observed + Duration::from_millis(cfg.lifetime_until_ms.abs_diff(now_ms)));
+    let mut assets = match extract(&cfg, &manifest, &lifetime) {
+        Ok(assets) => assets,
+        Err(e) => {
+            lifetime.cancel();
+            return Err(e);
+        }
+    };
+    if let Err(e) = validate_roles(&cfg, &assets) {
+        lifetime.cancel();
+        let _ = assets.close();
+        return Err(e);
+    }
+    // The constructor may now retain handles, so even an unwinding
+    // constructor or an abandoned receipt must not trigger TempDir cleanup.
+    assets.require_explicit_close();
+    let shared = Arc::new(assets);
+    let mut loaded = Loaded {
+        state: None,
+        lifetime: lifetime.clone(),
+        bundle: Some(shared.clone()),
+    };
+    let runtime = Runtime {
+        lifetime,
+        bundle: shared,
+        layout: cfg.layout,
+        directory: cfg.runtime_directory.into(),
+        image_ids: cfg.image_ids,
+        session_image_sha256: cfg.session_image_sha256,
+    };
+    match create(cfg.clock, runtime) {
+        Ok(state) => {
+            loaded.state = Some(state);
+            Ok(loaded)
+        }
+        Err(e) => {
+            let _ = loaded.close();
+            Err(e)
+        }
+    }
+}
+
+fn validate_roles(cfg: &RuntimeFile, assets: &Bundle) -> Result<()> {
+    let layout = &cfg.layout;
+    for (name, executable) in [
+        (&layout.emulator, true),
+        (&layout.firmware, false),
+        (&layout.base_disk, false),
+    ] {
+        ensure!(
+            assets
+                .info(name)
+                .is_ok_and(|file| file.executable == executable),
+            "bundle role mismatch"
+        );
+    }
+    if !cfg.session_image_sha256.is_empty() {
+        ensure!(
+            assets.info(&layout.base_disk)?.sha256 == cfg.session_image_sha256,
+            "session image pin does not match verified BaseDisk"
+        );
+    }
+    Ok(())
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "native operator archive requires descriptor identity and explicit close"
+)]
+fn extract(cfg: &RuntimeFile, manifest: &Manifest, lifetime: &Context) -> Result<Bundle> {
+    use rustix::fs::{Mode, OFlags, open};
+    use std::{
+        fs::{self, File},
+        os::unix::fs::MetadataExt,
+    };
+    let path = Path::new(&cfg.bundle_archive);
+    let Ok(info) = fs::symlink_metadata(path) else {
+        bail!("invalid pinned archive")
+    };
+    ensure!(
+        info.is_file()
+            && info.len() <= bundle::MAX_ARCHIVE_BYTES as u64
+            && admission::canonical(cfg.bundle_archive.as_bytes()),
+        "invalid pinned archive"
+    );
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let archive = File::from(open(path, flags, Mode::empty())?);
+    ensure!(
+        archive
+            .metadata()
+            .is_ok_and(|f| f.dev() == info.dev() && f.ino() == info.ino()),
+        "archive changed"
+    );
+    let result = bundle::extract(
+        &|| lifetime.is_cancelled(),
+        Path::new(&cfg.runtime_directory),
+        &archive,
+        manifest,
+    );
+    match (result, nix::unistd::close(archive)) {
+        (result, Ok(())) => result,
+        (Ok(mut assets), Err(close)) => {
+            let _ = assets.close();
+            Err(close.into())
+        }
+        (Err(read), Err(close)) => bail!("{read}\n{close}"),
+    }
+}
