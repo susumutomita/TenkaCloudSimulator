@@ -1,6 +1,7 @@
 //! AWS service rules and shared admission decisions.
 pub mod apigateway;
 pub mod cloudformation;
+pub mod cloudfront;
 pub mod codeconnections;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;

@@ -6208,6 +6208,13 @@ REQUIRED_MUTANTS['CloudFrontLocalCache'] = {
     'InvalidationRetainsCache', 'FailedInvalidationEvicts',
 }
 REQUIRED_SOURCE_SCOPES['CloudFrontLocalCache'] = {
+    'rust/crates/aws/src/cloudfront/distribution.rs',
+    'rust/crates/aws/src/cloudfront/http_api.rs',
+    'rust/crates/aws/src/cloudfront/mod.rs',
+    'rust/crates/aws/src/cloudfront/service.rs',
+    'rust/crates/aws/src/cloudfront/viewer.rs',
+    'rust/crates/aws/tests/cloudfront_invalidation.rs',
+    'rust/crates/rules/src/aws/cloudfront.rs',
     'internal/aws/cloudfront_distribution.go', 'internal/aws/cloudfront_distribution_store.go',
     'internal/aws/cloudfront_distribution_http.go', 'internal/aws/cloudfront_distribution_list.go',
     'internal/aws/cloudfront_vpc_origin.go', 'internal/aws/ssm.go', 'internal/server/server.go',
@@ -22242,6 +22249,7 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudfront/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
