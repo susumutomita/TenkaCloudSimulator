@@ -1243,8 +1243,27 @@ The local forwarding test checks 82, 122, 202 and 500 resources. A separate
 1.0.1519 can exhaust its evaluation budget (50,000 units) on such templates,
 especially on update. If it reports a missing required property that is present,
 check the remaining expressions. That error alone cannot distinguish budget
-exhaustion from an invalid property. The deployment limit for dependent
-expressions has not been measured on the official binary.
+exhaustion from an invalid property.
+
+An isolated rehearsal with the unmodified official 1.0.1521 (e1ff4118)
+and the Go candidate fddeb6ee verified the following. The source templates
+used S3 TemplateURL, a VPC, a subnet and SSM parameters.
+
+| Resources | Create | Update |
+| ---: | --- | --- |
+| 82 | Complete | Complete |
+| 122 | Complete | Complete |
+| 202 | Complete | Complete |
+| 500 | Complete | Complete |
+| 122 (repeated Ref to the VPC) | Complete | Rolled back |
+
+GetTemplate returned the original input, and all prepared parameters were read
+back with their expected values. The 500-resource update change set was also
+created and executed, and all 498 values checked again. With folding disabled,
+the 122-resource update rolled back, just as it did on the official binary
+alone. All tested candidate stacks were deleted afterward. Dependent resource
+expressions still have limits, so these results are not a promise that every
+500-resource template can be deployed. The tests used no actual AWS account.
 
 ## The Fetch API in Node.js functions
 
