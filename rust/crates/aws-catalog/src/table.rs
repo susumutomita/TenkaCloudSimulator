@@ -55,29 +55,127 @@ impl Service {
     }
 }
 
+/// Resolve the callbacks actually used by this operation. A callback attached
+/// to an unrelated operation must not suppress this one.
 pub fn supported(service: &Service, name: &str) -> bool {
-    if let Some(h) = service.hooks {
-        return matches!(
-            service.route(name),
-            Route::Declared {
-                kind: OperationKind::Table | OperationKind::Hooks,
-                ..
-            }
-        ) && service
-            .missing(&BTreeSet::from([h.check.to_owned(), h.record.to_owned()]))
-            .next()
-            .is_none();
+    let Route::Declared { kind, spec } = service.route(name) else {
+        return false;
+    };
+    let d = service.definition();
+    if kind == OperationKind::Handler
+        || !d.questions.is_empty()
+        || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
+        || d.attributes.contains_key("Preflight")
+        || d.attributes.contains_key("Ports")
+    {
+        return false;
     }
-    matches!(
-        service.definition().model.as_str(),
-        "textract" | "proton" | "chime-sdk-voice" | "cleanroomsml" | "emr-containers"
-    ) && matches!(
-        service.route(name),
-        Route::Declared {
-            kind: OperationKind::Table,
-            ..
+    // A dedicated model without its operator configuration is not a
+    // substitute for the registered implementation, even for reads.
+    if d.model == "codeconnections" && service.hooks.is_none() {
+        return false;
+    }
+    if kind == OperationKind::Hooks {
+        let Some(h) = service.hooks else { return false };
+        if text(spec, "Kind") != "create"
+            || text(spec, "Check") != h.check
+            || text(spec, "Record") != h.record
+            || spec.as_object().is_none_or(|fields| {
+                fields.iter().any(|(key, v)| {
+                    !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
+                })
+            })
+        {
+            return false;
         }
-    ) && service.missing(&BTreeSet::new()).next().is_none()
+    }
+    let action = text(spec, "Kind");
+    let model = d.model.as_str();
+    let resource = text(spec, "Resource");
+    // Go executeKind and the enclosing service workflows also contain
+    // overrides that are not represented as generated callback fields.
+    if matches!(
+        model,
+        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "cur" | "mgh"
+    ) || matches!(
+        (model, resource),
+        ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
+    ) || matches!(
+        (model, name),
+        ("resource-groups", "GetGroupQuery" | "ListGroupResources")
+            | ("kinesisvideo", "CreateStream")
+            | ("sesv2", "TestRenderEmailTemplate")
+            | (
+                "firehose",
+                "DescribeDeliveryStream" | "StartDeliveryStreamEncryption"
+            )
+            | (
+                "billingconductor",
+                "ListPricingPlans" | "ListBillingGroups" | "ListCustomLineItems"
+            )
+            | (
+                "serverlessrepo",
+                "CreateApplication" | "GetApplication" | "UpdateApplication"
+            )
+    ) {
+        return false;
+    }
+    if matches!(action, "tag" | "untag" | "list-tags") {
+        // Tags can identify a row of any resource kind by ARN. Every
+        // candidate must have complete visibility and ownership checks.
+        return !d.resources.is_empty()
+            && !matches!(
+                model,
+                "pcs" | "billingconductor" | "wellarchitected" | "guardduty" | "fis" | "backup"
+            )
+            && d.resources.iter().all(|res| ready(service, res));
+    }
+    if !matches!(action, "read" | "create" | "list" | "update" | "delete")
+        || matches!(model, "acm" | "pcs" | "servicediscovery")
+        || change::requires_workflow(model, action, resource, name)
+        || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
+        || crate::lookup::needs_revision(model, resource)
+        || crate::project::hooks::view(model, resource, "", false).is_some()
+    {
+        return false;
+    }
+    let mut pending = vec![resource];
+    let mut seen = BTreeSet::new();
+    while let Some(kind) = pending.pop() {
+        if !seen.insert(kind) {
+            continue;
+        }
+        let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
+            return false;
+        };
+        if !ready(service, res) || (d.model == "serverlessrepo" && kind == "policy") {
+            return false;
+        }
+        for key in ["Parent", "AlsoParent"] {
+            if let Some(parent) = res[key].as_str().filter(|p| !p.is_empty()) {
+                pending.push(parent);
+            }
+        }
+        pending.extend(references::references(res).into_iter().map(|r| r.kind));
+        if action == "delete" {
+            for other in &d.resources {
+                if other["Parent"] == kind
+                    || other["AlsoParent"] == kind
+                    || references::references(other).iter().any(|r| r.kind == kind)
+                {
+                    pending.push(text(other, "Kind"));
+                }
+            }
+        }
+    }
+    true
+}
+
+fn ready(service: &Service, res: &Value) -> bool {
+    res.get("ParentService").is_none()
+        && res
+            .as_object()
+            .is_some_and(|fields| !fields.values().any(|v| service.is_callback(v)))
 }
 
 fn failure(error: Error) -> Failure {
@@ -102,6 +200,10 @@ fn failure(error: Error) -> Failure {
     }
 }
 impl Executor for Tables<'_> {
+    fn available(&self, service: &Service, name: &str) -> bool {
+        supported(service, name)
+    }
+
     fn execute(
         &mut self,
         call: &Context<'_>,
@@ -119,6 +221,9 @@ impl Executor for Tables<'_> {
             Ok(v) => v,
             Err(e) => return Some(Err(e.into())),
         };
+        if let Err(e) = members::check_account(call.service, &fields, self.account) {
+            return Some(Err(e.into()));
+        }
         if let Some(check) = call
             .spec
             .get("Check")

@@ -23,6 +23,18 @@ fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
         let services = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
+        // Cargo's selected declarations are authoritative. Prefer explicit
+        // registrations with their service hooks over the generic executor.
+        #[cfg(feature = "aws")]
+        let services = {
+            let mut selected = services;
+            for name in catalog::names() {
+                if !selected.iter().any(|s| s.definition().model == name) {
+                    selected.push(catalog::load(name).expect("embedded catalog declaration"));
+                }
+            }
+            selected
+        };
         Index::new(services).expect("consistent catalog routes")
     })
 }

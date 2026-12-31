@@ -6,6 +6,10 @@ struct Probe {
     audited: Vec<u16>,
 }
 impl Executor for Probe {
+    fn available(&self, _: &Service, _: &str) -> bool {
+        true
+    }
+
     fn execute(
         &mut self,
         c: &Context<'_>,

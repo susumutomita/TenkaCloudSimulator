@@ -27,3 +27,76 @@ fn enabled_operations_and_official_route_counts() {
         assert_eq!(service["officialOperations"], official);
     }
 }
+
+#[test]
+fn partial_service_lists_only_executable_operations() {
+    let index = Index::new(vec![
+        crate::load("appmesh").unwrap(),
+        crate::load("batch").unwrap(),
+    ])
+    .unwrap();
+    let doc = capabilities(&index);
+    for s in index.services() {
+        let name = &s.definition().model;
+        let ready = doc["enabledOperations"][name].as_array().unwrap();
+        let pending = doc["unavailableOperations"][name].as_array().unwrap();
+        assert_eq!(ready.len() + pending.len(), s.definition().ops.len());
+        for op in &s.definition().ops {
+            let active = crate::table::supported(s, text(op, "Name"));
+            assert_eq!(ready.contains(&op["Name"]), active);
+            assert_eq!(pending.contains(&op["Name"]), !active);
+        }
+    }
+    assert!(
+        doc["enabledOperations"]["appmesh"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("CreateMesh"))
+    );
+    assert!(
+        doc["unavailableOperations"]["appmesh"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("CreateVirtualService"))
+    );
+    assert!(
+        doc["enabledOperations"]["batch"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("ListSchedulingPolicies"))
+    );
+    assert!(
+        doc["unavailableOperations"]["batch"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("CreateSchedulingPolicy"))
+    );
+}
+
+#[test]
+fn implicit_workflows_are_not_generic_table_operations() {
+    for (model, name) in [
+        ("service-quotas", "GetServiceQuota"),
+        ("sesv2", "TestRenderEmailTemplate"),
+        ("scheduler", "GetScheduleGroup"),
+        ("firehose", "DescribeDeliveryStream"),
+        ("appconfig", "DeleteEnvironment"),
+        ("resource-explorer-2", "UpdateIndexType"),
+        ("timestream-write", "UpdateTable"),
+        ("route53-recovery-control-config", "CreateCluster"),
+        ("firehose", "ListDeliveryStreams"),
+        ("ecs", "DescribeTaskDefinition"),
+        ("ecs", "DeregisterTaskDefinition"),
+        ("ecs", "ListTaskDefinitions"),
+        ("medical-imaging", "ListDatastores"),
+        ("mediapackage", "DescribeChannel"),
+        ("codeguruprofiler", "CreateProfilingGroup"),
+    ] {
+        let s = crate::load(model).unwrap();
+        let (enabled, unavailable) = advertised(&s);
+        assert!(
+            !enabled.contains(&name) && unavailable.contains(&name),
+            "{model}.{name}"
+        );
+    }
+}

@@ -29,6 +29,25 @@ pub fn flatten(spec: &Value, input: &Fields) -> Fields {
     }
     output
 }
+/// Validate account selectors before treating them as consumed fields.
+pub(super) fn check_account(service: &Service, input: &Fields, account: &str) -> Result<(), Fault> {
+    let Some(selectors) = service.definition().attributes.get("AccountMembers") else {
+        return Ok(());
+    };
+    let malformed = || Fault::invalid("Invalid account selector declaration.");
+    for selector in selectors.as_array().ok_or_else(malformed)? {
+        let name = selector.as_str().ok_or_else(malformed)?;
+        if let Some(value) = input.get(name)
+            && !matches!(value,Raw::String(s) if s == account)
+        {
+            return Err(Fault::invalid(format!(
+                "{name} must be the simulator account {account}."
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn passive(service: &Service, spec: &Value, key: &str) -> bool {
     ["Lookup", "Parent", "Ancestor", "Names", "Token"]
         .iter()
