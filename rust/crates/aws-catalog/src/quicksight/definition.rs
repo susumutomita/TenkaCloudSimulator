@@ -37,7 +37,7 @@ fn entries<'a>(doc: &'a Fields, k: &str) -> impl Iterator<Item = &'a Fields> {
     })
 }
 
-pub(super) fn validate_asset(input:&Fields)->Result<()>{
+pub(super) fn validate_asset(input: &Fields) -> Result<()> {
     for k in [
         "SourceEntity",
         "Parameters",
@@ -51,10 +51,10 @@ pub(super) fn validate_asset(input:&Fields)->Result<()>{
             )));
         }
     }
-Ok(())
+    Ok(())
 }
 pub(super) fn parse<'a>(input: &'a Fields, name: &str) -> Result<Definition<'a>> {
-validate_asset(input)?;
+    validate_asset(input)?;
     if input.contains_key("Permissions") {
         return Err(invalid(
             "Permissions is not supported by the simulator: the simulator shares dashboards only.",
@@ -63,9 +63,9 @@ validate_asset(input)?;
     if name.chars().any(char::is_control) {
         return Err(invalid("Name must not contain control characters."));
     }
-parse_body(input)
+    parse_body(input)
 }
-pub(super) fn parse_body(input:&Fields)->Result<Definition<'_>>{
+pub(super) fn parse_body(input: &Fields) -> Result<Definition<'_>> {
     let Some(raw @ Raw::Object(doc)) = input.get("Definition") else {
         return Err(invalid(
             "Definition is required: the simulator keeps no templates, so SourceEntity is not supported.",

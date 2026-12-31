@@ -162,7 +162,8 @@ fn group_removal_rolls_back_when_grant_cleanup_fails() {
         };
         let input = fields(json!({
             "AwsAccountId":account,"Namespace":"default","GroupName":"readers"
-        })).unwrap();
+        }))
+        .unwrap();
         let mut policy = Caller { deny_pass: false };
         let mut auth = Checks::new(&ctx, &input, account, &mut policy);
         let mut env = Environment {
@@ -192,15 +193,21 @@ fn group_removal_rolls_back_when_grant_cleanup_fails() {
           VALUES('dash','us-east-1','dash','Sales',1,2,0,0,0,2);
          CREATE TRIGGER reject_cleanup BEFORE DELETE ON aws_qs_dashboard_grants
           BEGIN SELECT RAISE(ABORT,'cleanup failed'); END;",
-    ).unwrap();
+    )
+    .unwrap();
     db.execute(
         "INSERT INTO aws_qs_dashboard_grants(dashboard,principal,actions) VALUES('dash',?,?)",
         params![group, r#"["quicksight:DescribeDashboard"]"#],
-    ).unwrap();
-    let grants = || db.query_row(
-        "SELECT count(*) FROM aws_qs_dashboard_grants WHERE principal=?",
-        [group], |r| r.get::<_, i64>(0),
-    ).unwrap();
+    )
+    .unwrap();
+    let grants = || {
+        db.query_row(
+            "SELECT count(*) FROM aws_qs_dashboard_grants WHERE principal=?",
+            [group],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+    };
     assert!(matches!(call("DeleteGroup"), Err(Error::Store(_))));
     call("DescribeGroup").unwrap();
     assert_eq!(grants(), 1);

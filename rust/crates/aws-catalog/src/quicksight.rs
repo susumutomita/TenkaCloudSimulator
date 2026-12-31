@@ -13,9 +13,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+mod dashboard;
 mod definition;
 mod metadata;
-mod dashboard;
 mod sharing;
 #[cfg(all(test, any(feature = "all-services", feature = "service-quicksight")))]
 mod tests;
@@ -368,9 +368,21 @@ pub fn serve(q: &mut Lookup) -> Result<Fields> {
         q.call.region, q.env.account
     );
     let mut out = match q.call.name {
-        "CreateGroup"|"DescribeGroup"|"ListGroups"|"DeleteGroup" => metadata::group(q,now)?,
-        "CreateDataSource"|"UpdateDataSource"|"DescribeDataSource"|"ListDataSources"|"DeleteDataSource"|"DescribeDataSet"|"ListDataSets"|"DeleteDataSet"|"DescribeIngestion"|"ListIngestions" => metadata::data(q,now)?,
-        "CreateDashboard"|"UpdateDashboard"|"DescribeDashboard"|"DescribeDashboardDefinition"|"DeleteDashboard"|"UpdateDashboardPublishedVersion"|"ListDashboardVersions"|"ListDashboards"|"SearchDashboards"|"UpdateDashboardPermissions"|"DescribeDashboardPermissions" => dashboard::serve(q,now)?,
+        "CreateGroup" | "DescribeGroup" | "ListGroups" | "DeleteGroup" => metadata::group(q, now)?,
+        "CreateDataSource" | "UpdateDataSource" | "DescribeDataSource" | "ListDataSources"
+        | "DeleteDataSource" | "DescribeDataSet" | "ListDataSets" | "DeleteDataSet"
+        | "DescribeIngestion" | "ListIngestions" => metadata::data(q, now)?,
+        "CreateDashboard"
+        | "UpdateDashboard"
+        | "DescribeDashboard"
+        | "DescribeDashboardDefinition"
+        | "DeleteDashboard"
+        | "UpdateDashboardPublishedVersion"
+        | "ListDashboardVersions"
+        | "ListDashboards"
+        | "SearchDashboards"
+        | "UpdateDashboardPermissions"
+        | "DescribeDashboardPermissions" => dashboard::serve(q, now)?,
         "ListAnalyses" => list(q, now)?,
         "DescribeAnalysis" | "DescribeAnalysisDefinition" => describe(q, id, &arn, now)?,
         "CreateAnalysis" | "UpdateAnalysis" => save(q, id, &arn, now)?,
