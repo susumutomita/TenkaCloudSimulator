@@ -38,6 +38,9 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [features]
+default = ["dynamodb"]
+# Only DynamoDB decodes beyond serde_json's default after its own depth check.
+dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
 python = ["dep:tenka-sim-python"]
 

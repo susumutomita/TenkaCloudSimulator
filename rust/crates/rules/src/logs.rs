@@ -45,11 +45,11 @@ fn token(c: u8) -> bool {
 // Validate parameters as well as the media type. Quoted parameters may contain
 // semicolons and escaped quotes. Conflicting repeats are ambiguous.
 pub fn media_type(header: &str) -> bool {
+    matches_media_type(header, "application/x-amz-json-1.1")
+}
+pub fn matches_media_type(header: &str, expected: &str) -> bool {
     let (base, mut rest) = header.split_once(';').unwrap_or((header, ""));
-    if !base
-        .trim()
-        .eq_ignore_ascii_case("application/x-amz-json-1.1")
-    {
+    if !base.trim().eq_ignore_ascii_case(expected) {
         return false;
     }
     let mut seen = BTreeMap::new();

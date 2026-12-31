@@ -4,6 +4,8 @@
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
+AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
+
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 
 ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。
