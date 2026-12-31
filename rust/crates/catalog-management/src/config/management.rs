@@ -1,12 +1,8 @@
 //! Local recorder and channel metadata. No role assumption or bucket delivery.
-use super::{Context, Fault, Result, capture, rules};
+use super::{Context, Fault, Result, capture, policy, rules};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-
-const ALL: &str = "ALL_SUPPORTED_RESOURCE_TYPES";
-const INCLUDE: &str = "INCLUSION_BY_RESOURCE_TYPES";
-const EXCLUDE: &str = "EXCLUSION_BY_RESOURCE_TYPES";
 
 fn types(v: &Value) -> Result<Vec<&str>> {
     let mut seen = BTreeSet::new();
@@ -27,22 +23,16 @@ fn group(g: &Value) -> Result<Value> {
     let global = g["includeGlobalResourceTypes"].as_bool().unwrap_or(false);
     let included = types(&g["resourceTypes"])?;
     let excluded = types(&g["exclusionByResourceTypes"]["resourceTypes"])?;
-    let strategy = match g["recordingStrategy"]["useOnly"].as_str().unwrap_or("") {
-        "" if all => ALL,
-        "" => INCLUDE,
-        s => s,
-    };
-    let valid = match strategy {
-        ALL => all && included.is_empty() && excluded.is_empty(),
-        INCLUDE => !all && !global && !included.is_empty() && excluded.is_empty(),
-        EXCLUDE => !all && !global && included.is_empty() && !excluded.is_empty(),
-        _ => false,
-    };
-    if !valid {
-        return Err(Fault::InvalidRecordingGroup);
-    }
+    let strategy = policy::strategy(
+        g["recordingStrategy"]["useOnly"].as_str().unwrap_or(""),
+        all,
+        global,
+        &included,
+        &excluded,
+    )
+    .ok_or(Fault::InvalidRecordingGroup)?;
     let mut result = json!({"allSupported":all,"includeGlobalResourceTypes":global,"resourceTypes":included,"recordingStrategy":{"useOnly":strategy}});
-    if strategy == EXCLUDE {
+    if strategy == policy::EXCLUDE {
         result["exclusionByResourceTypes"] = json!({"resourceTypes":excluded})
     }
     Ok(result)
@@ -200,12 +190,12 @@ fn channel(
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .ok_or(Fault::NoSuchBucket)?;
-            if recorder(tx, region)?.is_none() {
-                return Err(Fault::NoRecorder);
-            }
-            if stored.is_some_and(|s| s != name) {
-                return Err(Fault::ChannelQuota);
-            }
+            policy::check_channel(recorder(tx, region)?.is_some(), stored, name).map_err(
+                |error| match error {
+                    policy::ChannelError::NoRecorder => Fault::NoRecorder,
+                    policy::ChannelError::Quota => Fault::ChannelQuota,
+                },
+            )?;
             one(tx.execute("INSERT INTO aws_config_delivery_channels(region,name,bucket,prefix) VALUES(?,?,?,?)
  ON CONFLICT(region) DO UPDATE SET bucket=excluded.bucket,prefix=excluded.prefix",params![region,name,bucket,v["s3KeyPrefix"].as_str()])?)?;
         }

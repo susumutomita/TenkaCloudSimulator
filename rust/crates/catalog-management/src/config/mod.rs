@@ -4,11 +4,11 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-#[path = "config_management.rs"]
+#[path = "../../../rules/src/aws/config/mod.rs"]
+mod policy;
+use policy::{ALL, EXCLUDE, INCLUDE, TYPES};
 pub mod management;
-#[path = "config_queries.rs"]
 pub mod queries;
-#[path = "config_rules.rs"]
 pub mod rules;
 
 #[derive(Debug, PartialEq)]
@@ -55,33 +55,13 @@ pub struct Context<'a> {
     pub now_ms: i64,
 }
 
-const TYPES: [(&str, &str, &str); 8] = [
-    ("acm", "certificate", "AWS::ACM::Certificate"),
-    ("athena", "workGroup", "AWS::Athena::WorkGroup"),
-    ("cloudtrail", "trail", "AWS::CloudTrail::Trail"),
-    ("codebuild", "project", "AWS::CodeBuild::Project"),
-    ("events", "eventBus", "AWS::Events::EventBus"),
-    ("rds", "dbSubnetGroup", "AWS::RDS::DBSubnetGroup"),
-    (
-        "redshift",
-        "clusterParameterGroup",
-        "AWS::Redshift::ClusterParameterGroup",
-    ),
-    (
-        "redshift",
-        "clusterSubnetGroup",
-        "AWS::Redshift::ClusterSubnetGroup",
-    ),
-];
 fn scope(recorder: &Value) -> Result<BTreeSet<&'static str>> {
     let group = &recorder["recordingGroup"];
     let mut types: BTreeSet<_> = TYPES.iter().map(|t| t.2).collect();
     let (list, include) = match group["recordingStrategy"]["useOnly"].as_str() {
-        Some("ALL_SUPPORTED_RESOURCE_TYPES") | None => return Ok(types),
-        Some("INCLUSION_BY_RESOURCE_TYPES") => (&group["resourceTypes"], true),
-        Some("EXCLUSION_BY_RESOURCE_TYPES") => {
-            (&group["exclusionByResourceTypes"]["resourceTypes"], false)
-        }
+        Some(ALL) | None => return Ok(types),
+        Some(INCLUDE) => (&group["resourceTypes"], true),
+        Some(EXCLUDE) => (&group["exclusionByResourceTypes"]["resourceTypes"], false),
         _ => return Err(Fault::Storage),
     };
     let entries = list.as_array().ok_or(Fault::Storage)?;

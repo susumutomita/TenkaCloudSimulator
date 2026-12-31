@@ -1,5 +1,5 @@
 //! Direct compilation of the service hooks pending shared registration.
-#[path = "../../aws-catalog/src/config_recording.rs"]
+#[path = "../../catalog-management/src/config/mod.rs"]
 mod config_recording;
 use config_recording::{Context, Fault, Result, queries::execute};
 use rusqlite::{Connection, params};
