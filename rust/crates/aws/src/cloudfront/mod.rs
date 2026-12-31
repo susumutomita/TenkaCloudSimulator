@@ -387,7 +387,7 @@ pub mod viewer;
 use http::{Request, Response};
 use tenka_sim_core::{Host, clock::timestamp, id::random_hex};
 
-const DELIVERY: &str = "/_simulator/cloudfront/distributions/";
+pub const DELIVERY: &str = "/_simulator/cloudfront/distributions/";
 const ROOT: &str = "/2020-05-31/distribution";
 
 pub fn capabilities() -> serde_json::Value {
