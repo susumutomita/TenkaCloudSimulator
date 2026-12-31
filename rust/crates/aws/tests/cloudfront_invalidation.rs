@@ -460,3 +460,36 @@ fn distribution_revisions_control_cached_content_and_cleanup() {
     let remaining:i64=db.query_row("SELECT (SELECT count(*) FROM aws_cloudfront_invalidations) + (SELECT count(*) FROM aws_cloudfront_distributions) + (SELECT count(*) FROM aws_cloudfront_cache)",[],|r|r.get(0)).unwrap();
     assert_eq!(remaining, 0);
 }
+
+#[test]
+fn replay_preserves_a_refilled_cache_after_restart() {
+    use tenka_sim_core::policy::ADMINISTRATOR as ADMIN;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    viewer_db(&db, 60);
+    assert_eq!(read(&mut db, "GET", ADMIN, 100).body(), b"abc");
+    db.execute("UPDATE objects SET data=X'646566',etag='v2'", [])
+        .unwrap();
+    // Replaying a completed invalidation must not evict a later snapshot.
+    let receipt = run(&mut db, D, None, XML.as_bytes(), permit, || {
+        Ok((I.into(), "2026-01-01T00:00:00Z".into()))
+    })
+    .unwrap();
+    let refreshed = read(&mut db, "GET", ADMIN, 101);
+    assert_eq!(refreshed.body(), b"def");
+    assert_eq!(
+        refreshed.headers()["x-cache"],
+        "Miss from local CloudFront simulator"
+    );
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let replay = run(&mut db, D, None, XML.as_bytes(), permit, || panic!()).unwrap();
+    assert_eq!(replay.xml(), receipt.xml());
+    let retained = read(&mut db, "HEAD", ADMIN, 102);
+    assert_eq!(
+        retained.headers()["x-cache"],
+        "Hit from local CloudFront simulator"
+    );
+    assert_eq!(retained.headers()["age"], "1");
+    assert_eq!(retained.headers()["etag"], "v2");
+}
