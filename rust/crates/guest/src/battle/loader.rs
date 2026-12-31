@@ -103,6 +103,34 @@ impl<H, C> Drop for Loaded<H, C> {
     }
 }
 
+/// Pass the verified command window and the launcher's optional monotonic
+/// clock to the server together. Only the launcher can supply the latter.
+/// A single optional value rules out multiple clock selections.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn new_battle_server<H, C>(
+    ctx: &Context,
+    path: &Path,
+    now_ms: i64,
+    monotonic: Option<crate::probeclock::Clock>,
+    create: impl FnOnce(
+        crate::probe::command::CommandClock,
+        Option<crate::probeclock::Clock>,
+        Runtime,
+    ) -> Result<(H, C)>,
+) -> Result<Loaded<H, C>>
+where
+    C: FnMut(&mut H) -> Result<()>,
+{
+    load_battle_server(ctx, path, now_ms, |clock, runtime| {
+        let command = crate::probe::command::CommandClock {
+            domain: clock.domain,
+            valid_from_ms: clock.valid_from_ms,
+            valid_until_ms: clock.valid_until_ms,
+        };
+        create(command, monotonic, runtime)
+    })
+}
+
 /// Capture state, provider options, origin and any selected monotonic clock
 /// in the constructor. The caller supplies its wall observation at entry;
 /// time spent checking local inputs counts against that same deadline.

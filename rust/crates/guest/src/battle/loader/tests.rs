@@ -89,6 +89,42 @@ impl Inputs {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn configured_and_owned_clocks_share_the_same_shutdown() -> Result<()> {
+    let f = Inputs::new()?;
+    // As in the Go fixture, resample if scheduling exceeded the 1 ms window.
+    let owned = (0..50)
+        .find_map(|_| crate::probeclock::new(&[1; 48][..]).ok())
+        .ok_or_else(|| anyhow::anyhow!("owned monotonic clock unavailable"))?;
+    for clock in [None, Some(owned)] {
+        let domain = clock.as_ref().map(|c| c.domain().to_owned());
+        let mut server = new_battle_server(
+            &Context::default(),
+            &f.path,
+            NOW,
+            clock,
+            |command, monotonic, runtime| {
+                assert_eq!(command.domain, "loader-domain");
+                assert_eq!(command.valid_from_ms, NOW);
+                assert_eq!(command.valid_until_ms, NOW + 7_200_000);
+                assert_eq!(monotonic.as_ref().map(|c| c.domain()), domain.as_deref());
+                Ok((runtime, |r: &mut Runtime| {
+                    assert!(r.lifetime.is_cancelled());
+                    assert!(r.bundle.path("disk")?.exists());
+                    Ok(())
+                }))
+            },
+        )?;
+        assert!(server.handler().is_some());
+        assert_eq!(f.extracted()?, 1);
+        server.close()?;
+        assert!(server.handler().is_none());
+        assert_eq!(f.extracted()?, 0);
+    }
+    Ok(())
+}
+
 #[tokio::test(start_paused = true)]
 async fn state_close_precedes_retirement_and_failure_can_be_retried() -> Result<()> {
     let f = Inputs::new()?;
