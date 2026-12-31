@@ -39,6 +39,14 @@ pub struct Bundle {
 }
 
 impl Bundle {
+    /// Transfer cleanup to the runtime before sharing assets with a guest.
+    /// Dropping a handle is not confirmation that the guest has stopped.
+    pub(crate) fn require_explicit_close(&mut self) {
+        if let Some(dir) = &mut self.directory {
+            dir.disable_cleanup(true);
+        }
+    }
+
     fn lookup(&self, name: &str) -> Result<(&Path, &File)> {
         let dir = self.directory.as_ref().context("guest bundle is closed")?;
         let file = self
@@ -58,8 +66,10 @@ impl Bundle {
     }
 
     pub fn close(&mut self) -> Result<()> {
-        if let Some(dir) = &mut self.directory {
+        if let Some(dir) = &self.directory {
             storage::remove(dir)?;
+            // Do not let TempDir attempt another removal after success.
+            self.require_explicit_close();
             self.directory = None;
         }
         Ok(())

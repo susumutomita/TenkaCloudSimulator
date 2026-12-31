@@ -24,13 +24,12 @@ pub(super) fn private(parent: &Path) -> Result<TempDir> {
     })
 }
 
-pub(super) fn remove(dir: &mut TempDir) -> Result<()> {
+pub(super) fn remove(dir: &TempDir) -> Result<()> {
     match fs::remove_dir_all(dir.path()) {
         Ok(()) => (),
         Err(e) if e.kind() == io::ErrorKind::NotFound => (),
         Err(e) => return Err(e.into()),
     }
-    dir.disable_cleanup(true);
     Ok(())
 }
 

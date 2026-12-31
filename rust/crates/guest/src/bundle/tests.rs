@@ -85,12 +85,21 @@ fn only_manifest_paths_become_visible_until_close() -> Result<()> {
     copy.sha256.clear();
     assert_ne!(bundle.info(BIN)?, copy);
     assert!(bundle.path("../outside").is_err() && bundle.info("absent").is_err());
+    bundle.require_explicit_close();
     bundle.close()?;
     bundle.close()?;
     assert!(bundle.path(BIN).is_err() && bundle.info(BIN).is_err());
     assert_eq!(fs::read(other.path(IMAGE)?)?, b"disk");
     drop(other);
     empty(parent.path());
+
+    // An abandoned runtime handle cannot certify that the guest has exited.
+    let mut retained = extract(&|| false, parent.path(), &gz[..], &m)?;
+    retained.require_explicit_close();
+    let image = retained.path(IMAGE)?;
+    drop(retained);
+    assert_eq!(fs::read(image)?, b"disk");
+    parent.close()?;
     Ok(())
 }
 
