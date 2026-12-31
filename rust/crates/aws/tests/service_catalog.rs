@@ -67,6 +67,8 @@ fn request<'a>(
     Request {
         region: REGION,
         account: "000000000000",
+        principal: "practice",
+        busy: &|_, _| false,
         now_ms: 1750000000123,
         random,
         allowed: &|a, r| {
@@ -355,6 +357,208 @@ fn portfolio_delete_respects_existing_principals_and_product_tag_limits() -> Res
             json!({"PortfolioId":PORT})
         )?,
         json!({"ProductViewDetails":[]})
+    );
+    Ok(())
+}
+
+const ADD: &str = "AssociatePrincipalWithPortfolio";
+const REMOVE: &str = "DisassociatePrincipalFromPortfolio";
+const LIST: &str = "ListPrincipalsForPortfolio";
+
+#[test]
+fn product_visibility_tracks_portfolio_grants() -> Result<(), Error> {
+    let mut db = Connection::open_in_memory()?;
+    setup(&db)?;
+    let local = Local {
+        reads: Cell::new(0),
+        valid: true,
+    };
+    let mut random = generator();
+    let mut q = request(&mut random, &local);
+    let product = run(&mut q, &mut db, "CreateProduct", product("Demo"))?;
+    let id = &product["ProductViewDetail"]["ProductViewSummary"]["ProductId"];
+    run(
+        &mut q,
+        &mut db,
+        "AssociateProductWithPortfolio",
+        json!({"PortfolioId":PORT,"ProductId":id}),
+    )?;
+    let key = json!({"Id":id});
+    let describe = "DescribeProduct";
+    let exact = json!({"PortfolioId":PORT,"PrincipalARN":"arn:aws:iam::000000000000:user/other","PrincipalType":"IAM"});
+    let pattern = json!({"PortfolioId":PORT,"PrincipalARN":"arn:aws:iam:::role/prac?t*","PrincipalType":"IAM_PATTERN"});
+    run(&mut q, &mut db, ADD, exact.clone())?;
+    assert_eq!(
+        run(&mut q, &mut db, describe, key.clone()),
+        Err(Error::ResourceNotFoundException)
+    );
+    for _ in 0..2 {
+        run(&mut q, &mut db, ADD, pattern.clone())?;
+    }
+    let page = run(
+        &mut q,
+        &mut db,
+        LIST,
+        json!({"PortfolioId":PORT,"PageSize":1}),
+    )?;
+    let next = run(
+        &mut q,
+        &mut db,
+        LIST,
+        json!({"PortfolioId":PORT,"PageToken":page["NextPageToken"]}),
+    )?;
+    assert_eq!(next["Principals"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        next["Principals"][0]["PrincipalARN"],
+        pattern["PrincipalARN"]
+    );
+    for name in ["practice", "pracXt", "other"] {
+        q.principal = name;
+        let view = run(&mut q, &mut db, describe, key.clone())?;
+        assert_eq!(view["ProductViewSummary"]["HasDefaultPath"], true);
+        assert_eq!(view["ProvisioningArtifacts"][0]["Name"], "v1");
+    }
+    q.principal = "pracXXt";
+    assert_eq!(
+        run(&mut q, &mut db, "ListLaunchPaths", json!({"ProductId":id}))?,
+        json!({"LaunchPathSummaries":[]})
+    );
+    run(&mut q, &mut db, REMOVE, pattern)?;
+    run(
+        &mut q,
+        &mut db,
+        REMOVE,
+        json!({"PortfolioId":PORT,"PrincipalARN":exact["PrincipalARN"]}),
+    )?;
+    q.principal = "other";
+    assert_eq!(
+        run(&mut q, &mut db, describe, key),
+        Err(Error::ResourceNotFoundException)
+    );
+    Ok(())
+}
+
+#[test]
+fn grants_are_authorized_and_bounded() -> Result<(), Error> {
+    let mut db = Connection::open_in_memory()?;
+    setup(&db)?;
+    let local = Local {
+        reads: Cell::new(0),
+        valid: true,
+    };
+    let mut random = generator();
+    let mut q = request(&mut random, &local);
+    let grant = |n, pattern| {
+        if pattern {
+            json!({"PrincipalARN":format!("arn:aws:iam:::role/demo{n}*"),"PrincipalType":"IAM_PATTERN","PortfolioId":PORT})
+        } else {
+            json!({"PrincipalARN":format!("arn:aws:iam::000000000000:user/demo{n}"),"PrincipalType":"IAM","PortfolioId":PORT})
+        }
+    };
+    let mut denied = Request {
+        allowed: &|_, _| false,
+        random: &mut *q.random,
+        ..q
+    };
+    assert_eq!(
+        run(&mut denied, &mut db, ADD, grant(0, true)),
+        Err(Error::AccessDeniedException)
+    );
+    assert_eq!(
+        q.run(&mut db, ADD, &grant(0, true), || true),
+        Err(Error::Cancelled)
+    );
+    assert_eq!(
+        run(&mut q, &mut db, LIST, json!({"PortfolioId":PORT}))?,
+        json!({"Principals":[]})
+    );
+    for i in 0..100 {
+        run(&mut q, &mut db, ADD, grant(i, i < 10))?;
+        if i == 9 {
+            assert_eq!(
+                run(&mut q, &mut db, ADD, grant(10, true)),
+                Err(Error::LimitExceededException)
+            );
+        }
+    }
+    run(&mut q, &mut db, ADD, grant(0, true))?;
+    assert_eq!(
+        run(&mut q, &mut db, ADD, grant(100, false)),
+        Err(Error::LimitExceededException)
+    );
+    assert_eq!(
+        run(&mut q, &mut db, "DeletePortfolio", json!({"Id":PORT})),
+        Err(Error::ResourceInUseException)
+    );
+    Ok(())
+}
+
+#[test]
+fn interrupted_results_are_projected_without_rewriting_history() -> Result<(), Error> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path())?;
+    setup(&db)?;
+    db.execute_batch("INSERT INTO aws_sc_provisioned VALUES(NULL,'us-east-1','pp-01','demo','practice','prod-01','pa-01','lpv3-01','UNDER_CHANGE','','','test','local','[]',1000,'rec-01','rec-01','');
+    INSERT INTO aws_sc_records VALUES(NULL,'us-east-1','rec-01','PROVISION_PRODUCT','IN_PROGRESS','pp-01','demo','prod-01','pa-01','lpv3-01','[]','[]',1000,1200);")?;
+    let local = Local {
+        reads: Cell::new(0),
+        valid: true,
+    };
+    let mut random = generator();
+    let mut q = request(&mut random, &local);
+    let key = json!({"Id":"rec-01"});
+    let mut active = Request {
+        busy: &|region, id| region == REGION && id == "pp-01",
+        random: &mut *q.random,
+        ..q
+    };
+    assert_eq!(
+        run(&mut active, &mut db, "DescribeRecord", key.clone())?["RecordDetail"]["Status"],
+        "IN_PROGRESS"
+    );
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    let result = run(&mut q, &mut db, "DescribeRecord", key)?;
+    assert_eq!(result["RecordDetail"]["Status"], "FAILED");
+    assert_eq!(
+        result["RecordDetail"]["RecordErrors"][0]["Code"],
+        "Interrupted"
+    );
+    assert_eq!(
+        run(
+            &mut q,
+            &mut db,
+            "DescribeProvisionedProduct",
+            json!({"Name":"arn:aws:servicecatalog:us-east-1:000000000000:stack/demo/pp-01"})
+        ),
+        Err(Error::InvalidParametersException)
+    );
+    let product = run(
+        &mut q,
+        &mut db,
+        "DescribeProvisionedProduct",
+        json!({"Name":"demo"}),
+    )?;
+    assert_eq!(product["ProvisionedProductDetail"]["Status"], "ERROR");
+    q.principal = "other";
+    assert_eq!(
+        run(&mut q, &mut db, "ScanProvisionedProducts", json!({}))?,
+        json!({"ProvisionedProducts":[]})
+    );
+    let account = run(
+        &mut q,
+        &mut db,
+        "ScanProvisionedProducts",
+        json!({"AccessLevelFilter":{"Key":"Account","Value":"self"}}),
+    )?;
+    assert_eq!(
+        account["ProvisionedProducts"][0],
+        product["ProvisionedProductDetail"]
+    );
+    assert_eq!(
+        db.query_row("SELECT status FROM aws_sc_records", [], |r| r
+            .get::<_, String>(0))?,
+        "IN_PROGRESS"
     );
     Ok(())
 }

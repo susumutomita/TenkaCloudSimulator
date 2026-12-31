@@ -1,8 +1,12 @@
 //! Native administration of local products, their versions and portfolio links.
 //! The catalog supplies validated model input and trusted per-request context.
 //! Generic portfolio CRUD (except guarded deletion) stays in the catalog.
+#[path = "service_catalog/access.rs"]
+mod access;
 #[path = "service_catalog/artifact.rs"]
 mod artifact;
+#[path = "service_catalog/history.rs"]
+mod history;
 #[path = "service_catalog/portfolio.rs"]
 mod portfolio;
 #[path = "service_catalog/product.rs"]
@@ -53,6 +57,9 @@ pub trait LocalTemplates {
 pub struct Request<'a> {
     pub region: &'a str,
     pub account: &'a str,
+    /// Selected by the host, never taken from an API argument.
+    pub principal: &'a str,
+    pub busy: &'a dyn Fn(&str, &str) -> bool,
     pub now_ms: i64,
     pub random: &'a mut dyn FnMut() -> Result<[u8; 13]>,
     pub allowed: &'a dyn Fn(&str, &str) -> bool,
@@ -148,7 +155,7 @@ impl Request<'_> {
         )
     }
     fn authorize(&self, op: &str, resource: &str) -> Result<()> {
-        if !(self.allowed)(&format!("servicecatalog:{op}"), resource) {
+        if self.principal.is_empty() || !(self.allowed)(&format!("servicecatalog:{op}"), resource) {
             return Err(Error::AccessDeniedException);
         }
         Ok(())
@@ -169,6 +176,13 @@ impl Request<'_> {
         }
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let result = match op {
+            "AssociatePrincipalWithPortfolio"
+            | "DisassociatePrincipalFromPortfolio"
+            | "ListPrincipalsForPortfolio" => self.principals(&tx, op, input)?,
+            "DescribeProduct" | "ListLaunchPaths" => self.visible(&tx, op, input)?,
+            "DescribeProvisionedProduct" | "ScanProvisionedProducts" | "DescribeRecord" => {
+                self.history(&tx, op, input)?
+            }
             "CreateProduct" | "CreateProvisioningArtifact" => self.create(&tx, op, input)?,
             "SearchProductsAsAdmin" => self.search(&tx, op, input)?,
             "DescribeProductAsAdmin" | "UpdateProduct" | "DeleteProduct" => {

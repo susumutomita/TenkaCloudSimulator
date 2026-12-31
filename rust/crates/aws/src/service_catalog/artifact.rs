@@ -57,6 +57,13 @@ pub(super) struct Version {
     created: i64,
 }
 impl Version {
+    pub(super) fn visible(&self) -> Option<Value> {
+        self.active.then(|| {
+            let mut value = self.summary();
+            value["Guidance"] = json!(self.guidance);
+            value
+        })
+    }
     pub fn summary(&self) -> Value {
         let mut v = json!({"Id":self.id,"CreatedTime":timestamp(self.created)});
         if !self.name.is_empty() {
