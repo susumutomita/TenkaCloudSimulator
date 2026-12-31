@@ -20,7 +20,11 @@ pub(super) struct Call {
 
 #[derive(Clone, Copy)]
 pub(super) enum Mode {
-    Direct { tail: bool },
+    Direct {
+        tail: bool,
+    },
+    #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+    Gateway,
     Url,
 }
 
@@ -146,6 +150,10 @@ pub(super) fn logs(
 
 impl Mode {
     pub(super) fn render(self, output: Result<Execution>, header: Option<&'static str>) -> Output {
+        #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+        if matches!(self, Self::Gateway) {
+            return crate::apigateway::finish(output.ok());
+        }
         if matches!(self, Self::Url) {
             return url::visit::render(output);
         }

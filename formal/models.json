@@ -800,7 +800,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1028,6 +1029,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -1042,7 +1044,8 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1112,7 +1115,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1178,6 +1182,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -1357,7 +1362,27 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -1502,7 +1527,27 @@
       ],
       "limits": "Finite physical-payload budget abstraction, not Go/SQLite refinement, SQL transaction/crash proof, Unicode/UTF8/string-byte counting, JSON attribute serialization, actual64MiB/10000row arithmetic, file size/SQLite overhead, clock/retention, receipt/IAM authorization or random-ID collision resistance. Row weights abstract persisted body+serialized-attribute bytes; all foreign rows, including expired ones, consume budget. Scopes/parent queues are assumed already valid and trusted; SQSLifecycle/native tests separately handle authority, parent lifetime and receipts. Maintenance enabledness assumes these preconditions, not unauthorized access or liveness/fairness. Charged counters describe successful admission accounting, not a claim that an actual storage-error path computed counters. FailedSendPreservesRows still applies to every rejected/storage-error send. Legacy overcap rows are retained: only new accepted sends must fit both caps, own expired cleanup is explicit/scoped and rollback preserves every row on send failure.",
       "source_scope": [
-        "internal/aws/sqs_store.go"
+        "internal/aws/sqs_store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -1646,6 +1691,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -1657,7 +1703,8 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -1766,6 +1813,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -2415,6 +2463,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -2706,7 +2755,16 @@
       "limits": "Finite view acceptance/custody abstraction only, not React/AbortController/DOM/thread execution, token authentication, IAM, native receipt validity/freshness, Go/SQL, cryptography or AWS visual parity. Native requests may finish after cancellation; only current replies enter the view. Accepted history captures its original mounted/context/epoch, so later changes cannot relabel an old acceptance. Unmount epoch advance is redundant with the alive guard and the combined mutant deliberately removes both. Receipt values abstract one response identity per context/epoch; native freshness and release require actual browser/SDK tests. main.jsx source scope is only added SQS keyed-remount/navigation seam, not all other services or authentication.",
       "source_scope": [
         "tools/console/src/sqs.jsx",
-        "tools/console/src/main.jsx"
+        "tools/console/src/main.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -2854,6 +2912,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -3230,7 +3289,21 @@
       "source_scope": [
         "internal/aws/dynamodb.go",
         "internal/aws/dynamodb_store.go",
-        "internal/aws/dynamodb_generation.go"
+        "internal/aws/dynamodb_generation.go",
+        "rust/crates/aws/src/dynamodb.rs",
+        "rust/crates/aws/src/dynamodb/capabilities.json",
+        "rust/crates/aws/src/dynamodb/input.rs",
+        "rust/crates/aws/src/dynamodb/store.rs",
+        "rust/crates/aws/src/dynamodb/store/items.rs",
+        "rust/crates/aws/src/dynamodb/store/tests.rs",
+        "rust/crates/aws/src/dynamodb/value.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/logs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -3376,7 +3449,21 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/dynamodb.rs",
+        "rust/crates/aws/src/dynamodb/capabilities.json",
+        "rust/crates/aws/src/dynamodb/input.rs",
+        "rust/crates/aws/src/dynamodb/store.rs",
+        "rust/crates/aws/src/dynamodb/store/items.rs",
+        "rust/crates/aws/src/dynamodb/store/tests.rs",
+        "rust/crates/aws/src/dynamodb/value.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/logs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -4101,7 +4188,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -4239,7 +4327,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -5433,7 +5522,21 @@
       "source_scope": [
         "tools/console/src/dynamodb.jsx",
         "tools/console/src/main.jsx",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws/src/dynamodb.rs",
+        "rust/crates/aws/src/dynamodb/capabilities.json",
+        "rust/crates/aws/src/dynamodb/input.rs",
+        "rust/crates/aws/src/dynamodb/store.rs",
+        "rust/crates/aws/src/dynamodb/store/items.rs",
+        "rust/crates/aws/src/dynamodb/store/tests.rs",
+        "rust/crates/aws/src/dynamodb/value.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/logs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -6849,7 +6952,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -8317,6 +8421,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/src/names.rs",
@@ -8787,7 +8892,24 @@
         "internal/aws/sns_storage_regression_test.go",
         "internal/aws/sns_test.go",
         "internal/server/sns_test.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -8937,7 +9059,25 @@
         "rust/crates/rules/src/buckets.rs",
         "rust/crates/aws/src/buckets/objects.rs",
         "rust/crates/rules/src/buckets/objects.rs",
-        "rust/crates/aws/src/buckets/xml.rs"
+        "rust/crates/aws/src/buckets/xml.rs",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/unique.rs"
       ],
       "mutants": [
         {
@@ -10191,6 +10331,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -11203,6 +11344,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/src/names.rs",
@@ -12844,7 +12986,33 @@
         "internal/aws/sns_store.go",
         "internal/aws/sqs_store.go",
         "internal/server/sns_test.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs"
       ],
       "mutants": [
         {
@@ -13273,7 +13441,21 @@
       "source_scope": [
         "internal/aws/sqs.go",
         "internal/aws/sqs_batch_delete.go",
-        "internal/aws/sqs_store.go"
+        "internal/aws/sqs_store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/aws/src/sqs/store.rs",
+        "rust/crates/aws/src/sqs/store/batch.rs",
+        "rust/crates/aws/src/sqs/store/messages.rs",
+        "rust/crates/aws/src/sqs/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -19931,6 +20113,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -19942,7 +20125,26 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/aws/src/dynamodb.rs",
+        "rust/crates/aws/src/dynamodb/capabilities.json",
+        "rust/crates/aws/src/dynamodb/input.rs",
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/rules/src/simpledb.rs"
       ],
       "mutants": [
         {
@@ -22882,6 +23084,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/src/names.rs",
@@ -22889,7 +23092,8 @@
         "rust/crates/simulator/Cargo.toml",
         "rust/crates/simulator/build.rs",
         "rust/crates/simulator/src/ingress/worker.rs",
-        "rust/crates/simulator/src/schema.rs"
+        "rust/crates/simulator/src/schema.rs",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {
@@ -23019,6 +23223,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/src/names.rs",
@@ -23937,7 +24142,19 @@
       "source_scope": [
         "internal/aws/simpledb/store.go",
         "internal/aws/simpledb/domain.go",
-        "internal/aws/simpledb/item.go"
+        "internal/aws/simpledb/item.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -23978,7 +24195,19 @@
       "limits": "Current rows only; no snapshot, token syntax/crypto, cancellation, errors not represented, SQL, SDK or Go refinement.",
       "source_scope": [
         "internal/aws/simpledb/pagination.go",
-        "internal/aws/simpledb/store.go"
+        "internal/aws/simpledb/store.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24022,7 +24251,19 @@
       "source_scope": [
         "internal/aws/simpledb/validation.go",
         "internal/aws/simpledb/http.go",
-        "internal/aws/simpledb_gateway.go"
+        "internal/aws/simpledb_gateway.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24062,7 +24303,19 @@
       "limits": "One already-selected immutable local snapshot, symbolic byte weights and typed admission; no SQL snapshot isolation, cancellation, wall clock, raw Query/XML, IAM policy evaluation, SDK or Go refinement.",
       "source_scope": [
         "internal/aws/simpledb/metadata.go",
-        "internal/aws/simpledb/http.go"
+        "internal/aws/simpledb/http.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24673,7 +24926,24 @@
         "internal/aws/sns_store.go",
         "internal/aws/sns_sqs_fanout.go",
         "internal/aws/sns_subscription_attributes_test.go",
-        "test/e2e/sns_subscription_readback.py"
+        "test/e2e/sns_subscription_readback.py",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -24875,7 +25145,24 @@
         "tools/console/src/console-navigation.mjs",
         "tools/console/src/sns.jsx",
         "tools/console/src/sns-client.mjs",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -25180,7 +25467,19 @@
         "tools/console/src/console-navigation.mjs",
         "tools/console/src/main.jsx",
         "tools/console/src/simpledb-client.mjs",
-        "tools/console/src/simpledb.jsx"
+        "tools/console/src/simpledb.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -25319,7 +25618,19 @@
       "source_scope": [
         "internal/aws/simpledb/delete.go",
         "internal/aws/simpledb/http.go",
-        "internal/aws/simpledb/item.go"
+        "internal/aws/simpledb/item.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -26382,7 +26693,19 @@
         "internal/aws/simpledb/pagination.go",
         "internal/aws/simpledb/select.go",
         "internal/aws/simpledb/select_grammar.go",
-        "internal/server/server.go"
+        "internal/server/server.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -26841,7 +27164,19 @@
         "internal/server/web/app.js",
         "tools/console/src/main.jsx",
         "tools/console/src/simpledb-client.mjs",
-        "tools/console/src/simpledb.jsx"
+        "tools/console/src/simpledb.jsx",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/aws/src/simpledb/store.rs",
+        "rust/crates/aws/src/simpledb/store/page.rs",
+        "rust/crates/aws/src/simpledb/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/simpledb.rs",
+        "rust/crates/rules/src/simpledb/select.rs",
+        "rust/crates/simulator/src/ingress.rs"
       ],
       "mutants": [
         {
@@ -39256,7 +39591,25 @@
         "internal/aws/sns.go",
         "internal/aws/sns_store.go",
         "internal/aws/sns_topic_policy.go",
-        "internal/aws/sns_topic_policy_test.go"
+        "internal/aws/sns_topic_policy_test.go",
+        "rust/crates/aws/src/lib.rs",
+        "rust/crates/aws/src/schema.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/aws/src/sns/store/publication.rs",
+        "rust/crates/aws/src/sns/store/subscriptions.rs",
+        "rust/crates/aws/src/sns/store/tests.rs",
+        "rust/crates/cli/src/server.rs",
+        "rust/crates/rules/src/lib.rs",
+        "rust/crates/rules/src/policy.rs",
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/unique.rs"
       ],
       "mutants": [
         {
@@ -64165,6 +64518,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -64176,7 +64530,27 @@
         "rust/crates/python/src/package/browser.rs",
         "rust/crates/python/src/package/tests.rs",
         "rust/crates/python/src/tree.rs",
-        "rust/crates/simulator/src/ingress/worker.rs"
+        "rust/crates/simulator/src/ingress/worker.rs",
+        "rust/crates/browser/worker/stack.test.mjs",
+        "rust/crates/aws/src/sqs.rs",
+        "rust/crates/aws/src/sqs/capabilities.json",
+        "rust/crates/aws/src/sqs/input.rs",
+        "rust/crates/aws/src/sqs/output.rs",
+        "rust/crates/rules/src/sqs.rs",
+        "rust/crates/aws/src/dynamodb.rs",
+        "rust/crates/aws/src/dynamodb/capabilities.json",
+        "rust/crates/aws/src/dynamodb/input.rs",
+        "rust/crates/rules/src/dynamodb.rs",
+        "rust/crates/aws/src/sns.rs",
+        "rust/crates/aws/src/sns/capabilities.json",
+        "rust/crates/aws/src/sns/input.rs",
+        "rust/crates/aws/src/sns/policy.rs",
+        "rust/crates/aws/src/sns/store/fanout.rs",
+        "rust/crates/rules/src/sns.rs",
+        "rust/crates/aws/src/simpledb.rs",
+        "rust/crates/aws/src/simpledb/capabilities.json",
+        "rust/crates/aws/src/simpledb/input.rs",
+        "rust/crates/rules/src/simpledb.rs"
       ],
       "mutants": [
         {
@@ -65197,6 +65571,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -67659,6 +68034,7 @@
         "rust/crates/browser/src/lambda.rs",
         "rust/crates/browser/worker/README.md",
         "rust/crates/browser/worker/lambda.test.mjs",
+        "rust/crates/browser/worker/profile-check.mjs",
         "rust/crates/browser/worker/simulator.mjs",
         "rust/crates/browser/worker/simulator.test.mjs",
         "rust/crates/python/Cargo.toml",
@@ -85109,7 +85485,8 @@
         "rust/crates/aws/src/lambda.rs",
         "rust/crates/aws/src/lambda/policy.rs",
         "rust/crates/aws/src/lambda/url.rs",
-        "rust/crates/aws/src/apigateway/capabilities.json"
+        "rust/crates/aws/src/apigateway/capabilities.json",
+        "rust/crates/browser/worker/stack.test.mjs"
       ],
       "mutants": [
         {

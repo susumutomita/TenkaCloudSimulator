@@ -14,6 +14,8 @@ pub mod aws;
 pub mod azure;
 #[cfg(feature = "hybrid")]
 pub mod delegation;
+#[cfg(feature = "dynamodb")]
+pub mod dynamodb;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;
@@ -50,6 +52,12 @@ pub mod parameters;
 pub mod roles;
 #[cfg(feature = "aws")]
 pub mod sdk;
+#[cfg(feature = "aws")]
+pub mod simpledb;
+#[cfg(feature = "aws")]
+pub mod sns;
+#[cfg(feature = "aws")]
+pub mod sqs;
 #[cfg(feature = "aws")]
 pub mod ssm;
 pub mod terminal;
