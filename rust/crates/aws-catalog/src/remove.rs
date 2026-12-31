@@ -112,7 +112,13 @@ pub fn run(
     if crate::mediapackage_vod::group_delete(&row.service, spec) {
         crate::mediapackage_vod::unused(&tx, &row)?;
     }
+    if crate::table::athena::delete_hook(&call.service.definition().model, spec) {
+        crate::table::athena::check_history(&tx, q, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
+    if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
+        crate::table::rtb::unlink(&tx, &row)?;
+    }
     write::delete_row(&tx, &row)?;
 
     // Generation and projection can fail in Rust. Build the reply from the

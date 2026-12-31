@@ -18,6 +18,14 @@ Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起�
 
 Rust の AWS カタログでは IVS RealTime の設定16操作を扱う。CreateEncoderConfiguration、CreateStorageConfiguration、CreateStage、TagResource は予約済みタグと制御文字を検査し、CreateStage は参加者トークンの要求を拒否する。共通処理は各設定の取得・一覧・削除と UpdateStage、UntagResource、ListTagsForResource を担う。リージョンごとに各種類を最大20件保存する。S3 へのアクセス、トークン発行、メディア用エンドポイントの提供、配信、録画は行わない。取り込み設定、公開鍵、参加者とその複製、セッション、合成処理は未対応。
 
+AWS を有効にした Rust CLI は Amazon MSK の公開 56 操作のうち 12 操作に対応します。プロビジョンドクラスターとカスタム設定の作成・取得・一覧・削除、設定リビジョン 1 の取得、クラスターのタグの追加・削除・一覧です。同じアカウントとリージョンで Kafka バージョンが適合する設定を作成時に関連付けられます。参照中の設定は削除できません。クラスターは `CREATING` のままで、ブローカー起動、ネットワークインターフェイス作成、メッセージ送受信は行いません。Serverless、V2、更新操作は未対応です。
+
+AWS を有効にした Rust CLI は、RTB Fabric の公開 27 操作のうち、両ゲートウェイの管理 10 操作、リンクの管理 7 操作、タグの管理 3 操作に対応します。リンクの両側を同じトランザクションで作成・承認・拒否・削除し、タグ、属性、ログ設定は各側で別々に保持します。未回答の要求は 7 日経過後の参照時に `FAILED` となります。ゲートウェイはリンクを削除してから削除します。入札リクエストの転送、ネットワークインターフェイスの作成、外部リンク、モジュールフローには対応しません。
+
+Rust CLI の Timestream Write はデータベースとテーブルの作成・詳細取得・一覧・更新・削除、TagResource、UntagResource、ListTagsForResource の管理13操作と WriteRecords の計14操作を扱う。ListTables は DatabaseName が必須。WriteRecords は単一測定値のレコードをローカルに保存する。上限は1回100件、テーブル128件、チーム1024件。同じ型でより大きいバージョンを指定すると上書きする。WriteRecords と UpdateTable は期限切れを除去し、UpdateTable は同じトランザクションで残ったレコードの期限を再計算する。保持期間の既定値はメモリ6時間、磁気ストア73000日。KMS と磁気ストア書き込みの設定はローカル保存のみで、KMS 呼び出し、外部配信、DescribeEndpoints、クエリ、バッチロードは未対応。署名付き SDK は未検証。
+
+Rust CLI の Athena はワークグループとデータカタログの作成・取得・一覧・更新・削除、TagResource、UntagResource、ListTagsForResource の計13操作を扱う。ワークグループの更新は状態と説明に限る。過去45日以内の実行履歴が残るワークグループの削除には RecursiveDeleteOption が必要。カタログのパラメータと出力先はローカル設定として保存する。フェデレーテッドカタログ、外部リソースの作成、クエリ実行・結果取得・実行履歴一覧、外部ストレージへの接続は未対応。署名付き SDK は未検証。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。

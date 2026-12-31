@@ -3,6 +3,35 @@
 use super::*;
 
 impl Checks<'_> {
+    pub(crate) fn msk_create(&mut self, row: &Row) -> Result<(), Failure> {
+        let mut targets = vec![("kafka:CreateCluster", row.arn.as_str())];
+        let Some(Raw::Object(info)) = row.document.get("CurrentBrokerSoftwareInfo") else {
+            return Err(internal());
+        };
+        if let Some(value) = info.get("ConfigurationArn") {
+            let Raw::String(arn) = value else {
+                return Err(internal());
+            };
+            targets.push(("kafka:CreateCluster", arn));
+        }
+        if !row.tags.is_empty() {
+            targets.push(("kafka:TagResource", &row.arn));
+        }
+        if targets.len() == 1 {
+            return self.authorize(&row.arn);
+        }
+        let decisions = self
+            .policy
+            .snapshot_actions(self.call.principal, &targets)?;
+        if targets.len() != decisions.len() {
+            return Err(internal());
+        }
+        for decision in decisions {
+            self.check(decision)?;
+        }
+        Ok(())
+    }
+
     fn pair(&mut self, action: &str, targets: [&str; 2]) -> Result<[String; 2], Failure> {
         self.policy
             .snapshot(self.call.principal, action, &targets)?

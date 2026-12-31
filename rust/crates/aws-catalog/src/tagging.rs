@@ -166,12 +166,16 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
         && !crate::mediapackage_vod::tag_check(model, call.spec)
         && !(model == "deadline" && crate::deadline::check(call.spec).is_some())
     {
-        if call.name != "TagResource" {
-            return Err(unavailable(q));
-        }
-        if crate::table::ivschat::handles(call.service, call.name, call.spec) {
+        if model == "kafka" {
+            let validate = crate::table::msk::validator(call.spec).ok_or_else(|| unavailable(q))?;
+            validate(q.input)?;
+        } else if call.name == "TagResource"
+            && crate::table::ivschat::handles(call.service, call.name, call.spec)
+        {
             crate::table::ivschat::validate(q.input)?;
-        } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
+        } else if call.name == "TagResource"
+            && crate::ivs_realtime::handles(call.service, call.name, call.spec)
+        {
             crate::ivs_realtime::tags(q.input).map_err(Failure::from)?;
         } else {
             return Err(unavailable(q));
