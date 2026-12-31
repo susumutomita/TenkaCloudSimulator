@@ -8,6 +8,8 @@ on:
   # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  schedule:
+    - cron: '37 16 * * *' # 01:37 JST, triggered from the default branch
   workflow_dispatch:
 
 permissions:
@@ -19,9 +21,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  develop:
+    name: Resolve develop for all scheduled shares
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      revision: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        with:
+          ref: refs/heads/develop
+          persist-credentials: false
+
   go-tests:
     name: Go tests (${{ matrix.share }})
-    if: ${{ !github.event.pull_request.draft }}
+    needs: develop
+    # PRs and manual runs skip the resolver. On failure still try develop directly.
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -54,9 +72,10 @@ jobs:
           - share: rest
             exclude: ./internal/server ./internal/aws ./internal/aws/catalog
     steps:
-      # The change merged into its base, as in `ci`.
+      # Keep the default checkout for PRs and manual runs.
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event_name == 'schedule' && (needs.develop.outputs.revision || 'refs/heads/develop') || '' }}
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
