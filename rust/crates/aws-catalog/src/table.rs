@@ -103,6 +103,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         (model, name),
         ("resource-groups", "GetGroupQuery" | "ListGroupResources")
             | ("kinesisvideo", "CreateStream")
+            | ("sesv2", "TestRenderEmailTemplate")
+            | ("firehose", "StartDeliveryStreamEncryption")
             | (
                 "billingconductor",
                 "ListPricingPlans" | "ListBillingGroups" | "ListCustomLineItems"
@@ -214,6 +216,9 @@ impl Executor for Tables<'_> {
             Ok(v) => v,
             Err(e) => return Some(Err(e.into())),
         };
+        if let Err(e) = members::check_account(call.service, &fields, self.account) {
+            return Some(Err(e.into()));
+        }
         if let Some(check) = call
             .spec
             .get("Check")

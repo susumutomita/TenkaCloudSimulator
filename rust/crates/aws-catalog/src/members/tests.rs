@@ -80,3 +80,18 @@ fn exported_alias_pairs_select_the_stored_member() {
         assert_eq!(count, 65);
     }
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn optional_account_selector_must_match_when_present() {
+    let service = crate::load("appmesh").unwrap();
+    let mut fields = Fields::new();
+    let account = "000000000000";
+    check_account(&service, &fields, account).unwrap();
+    fields.insert("meshOwner".into(), Raw::String(account.into()));
+    check_account(&service, &fields, account).unwrap();
+    assert_eq!(
+        check_account(&service, &fields, "111111111111").unwrap_err(),
+        Fault::invalid("meshOwner must be the simulator account 111111111111.")
+    );
+}
