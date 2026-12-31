@@ -34,6 +34,7 @@ pub mod failure;
 pub mod form;
 pub mod generate;
 pub mod history;
+mod ivs_realtime;
 pub mod list;
 pub mod lookup;
 pub mod members;

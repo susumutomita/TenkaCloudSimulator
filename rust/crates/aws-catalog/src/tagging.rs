@@ -157,8 +157,17 @@ fn apply(q: &Lookup<'_, '_, '_, '_>, row: &mut Row, add: bool) -> Result<()> {
 }
 
 pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) -> Result<Fields> {
-    if !q.call.spec["Handle"].is_null() || !q.call.spec["Check"].is_null() {
+    let call = q.call;
+    if !call.spec["Handle"].is_null() {
         return Err(unavailable(q));
+    }
+    if !call.spec["Check"].is_null() {
+        if call.name != "TagResource"
+            || !crate::ivs_realtime::handles(call.service, call.name, call.spec)
+        {
+            return Err(unavailable(q));
+        }
+        crate::ivs_realtime::tags(q.input).map_err(Failure::from)?;
     }
     let add = match text(q.call.spec, "Kind") {
         "tag" => true,

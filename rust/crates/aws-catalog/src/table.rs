@@ -75,7 +75,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
-    if kind == OperationKind::Hooks {
+    if kind == OperationKind::Hooks && !crate::ivs_realtime::handles(service, name, spec) {
         let Some(h) = service.hooks else { return false };
         if text(spec, "Kind") != "create"
             || text(spec, "Check") != h.check
@@ -224,7 +224,14 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if let Some(check) = call
+        if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
+            // The tagging entry point runs the check for TagResource.
+            if call.spec["Kind"] == "create"
+                && let Err(e) = crate::ivs_realtime::create(call.name, &fields)
+            {
+                return Some(Err(e.into()));
+            }
+        } else if let Some(check) = call
             .spec
             .get("Check")
             .and_then(Value::as_str)
