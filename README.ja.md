@@ -36,6 +36,7 @@ operator tokenは、この環境を管理するための資格情報です。参
 [セッション](docs/console-sessions.md)を参照してください。
 このREADMEは、このソースツリーの機能を説明しています。mainと配布済みバイナリでは、Lambda Tailなどの対応が異なる場合があります。
 [バイナリのソース・バージョン](docs/releases.md)を確認してください。
+[リリース手順](docs/releases.md#asset-contract)では Rust 版を `tenkacloud-simulator-rust_<os>_<arch>` として別に梱包します。利用前にそのファイルの SHA-256 を確認してください。
 
 ### オプション：ローカルの Cognito と Entra のサインインを試す
 
