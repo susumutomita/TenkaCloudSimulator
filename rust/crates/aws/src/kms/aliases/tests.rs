@@ -28,7 +28,10 @@ impl Host for Clock {
     fn log(&self, _: &str) {}
 }
 fn database() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
+    seed(Connection::open_in_memory().unwrap())
+}
+
+fn seed(db: Connection) -> Connection {
     db.execute_batch(include_str!("../../../../../generated/schema/default.sql"))
         .unwrap();
     for id in [A, B] {
@@ -314,4 +317,70 @@ fn per_key_limit_allows_a_same_target_update() {
         "LimitExceededException"
     );
     assert_eq!(revision(&db), 52);
+}
+
+#[test]
+fn reopening_preserves_alias_pages_until_scheduled_deletion() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("kms.sqlite");
+    let mut db = seed(Connection::open(&file).unwrap());
+    add(&mut db, "alias/a");
+    add(&mut db, "alias/b");
+    execute(&mut db, "UpdateAlias", &request("alias/b", B)).unwrap();
+    let key = Input {
+        key_id: B.into(),
+        pending_window_in_days: 7,
+        ..Default::default()
+    };
+    const START: i64 = 12345;
+    const DUE: i64 = START + 7 * 86_400_000;
+    store::run(&mut db, &Clock(START), REGION, "ScheduleKeyDeletion", &key).unwrap();
+    let mut page = Input {
+        limit: 1,
+        ..Default::default()
+    };
+    let first = execute(&mut db, "ListAliases", &page).unwrap();
+    assert_eq!(first["Aliases"][0]["TargetKeyId"], A);
+    page.marker = first["NextMarker"].as_str().unwrap().into();
+    drop(db);
+
+    let mut db = Connection::open(&file).unwrap();
+    let list = |db: &mut Connection, now, input: &Input| {
+        run(
+            db,
+            &Clock(now),
+            REGION,
+            "ListAliases",
+            input,
+            &mut |_, _| true,
+        )
+    };
+    let before = Clock(DUE - 1);
+    let metadata = store::run(&mut db, &before, REGION, "DescribeKey", &key).unwrap();
+    assert_eq!(metadata["KeyMetadata"]["KeyState"], "PendingDeletion");
+    assert_eq!(
+        store::run(&mut db, &before, REGION, "EnableKey", &key)
+            .unwrap_err()
+            .0,
+        "KMSInvalidStateException"
+    );
+    let second = list(&mut db, DUE - 1, &page).unwrap();
+    assert_eq!(second["Aliases"][0]["TargetKeyId"], B);
+    assert_eq!(second["Truncated"], false);
+    // The deadline commits even though the triggering page request is stale.
+    assert_eq!(
+        list(&mut db, DUE, &page).unwrap_err().0,
+        "InvalidMarkerException"
+    );
+    drop(db);
+
+    let mut db = Connection::open(&file).unwrap();
+    // Read directly so that another operation cannot mask a rolled-back deletion.
+    assert_eq!(
+        store::read(&db, REGION, B).err().unwrap().0,
+        "NotFoundException"
+    );
+    let remaining = list(&mut db, DUE, &request("", "")).unwrap();
+    assert_eq!(remaining["Aliases"], first["Aliases"]);
+    assert_eq!(remaining["Truncated"], false);
 }
