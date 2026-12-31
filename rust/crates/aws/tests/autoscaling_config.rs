@@ -569,3 +569,99 @@ fn scaling_policies_across_reopen() {
         json!([])
     );
 }
+
+#[test]
+fn group_quota_and_tagged_listing_after_reopen() {
+    use group::{Error, create_authorized, list::groups};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let tx = db.transaction().unwrap();
+    let other = "ap-northeast-1";
+    for region in [REGION, other] {
+        tx.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'launchConfiguration','','web','web',?,'{}','{}',1,1)",params![region,format!("launch-{region}")]).unwrap();
+    }
+    let insert = |tx: &rusqlite::Transaction<'_>,
+                  region: &str,
+                  name: &str,
+                  seq: i64,
+                  launch: &str| {
+        let mut v = input();
+        v["AutoScalingGroupName"] = name.into();
+        v["LaunchConfigurationName"] = launch.into();
+        v["Tags"] =
+            json!([{"Key":"color","Value":"green","PropagateAtLaunch":true},{"Key":"stage"}]);
+        let arn = format!("group-{region}-{name}");
+        create_authorized(
+            tx,
+            region,
+            &v,
+            &arn,
+            "2026-11-06T12:00:00.123Z",
+            |tx, doc, tags| {
+                assert_eq!(tags, json!({"color":"green","stage":""}));
+                tx.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'autoScalingGroup','',?,?,?,?,?,?,1)",
+                       params![region,name,name,arn,doc.to_string(),tags.to_string(),seq])?;
+                Ok(())
+            },
+        )
+    };
+    for i in 0..500 {
+        insert(&tx, REGION, &format!("g{i:03}"), i + 2, "web").unwrap();
+    }
+    assert!(matches!(
+        insert(&tx, REGION, "g001", 502, "missing"),
+        Err(Error::Validation(_))
+    ));
+    assert!(matches!(
+        insert(&tx, REGION, "g001", 502, "web"),
+        Err(Error::AlreadyExists(_))
+    ));
+    assert!(matches!(
+        insert(&tx, REGION, "over", 502, "web"),
+        Err(Error::GroupLimit(_))
+    ));
+    insert(&tx, other, "over", 502, "web").unwrap();
+    tx.commit().unwrap();
+    group::delete_authorized(&mut db, REGION, "g000", 2, "group-us-east-1-g000").unwrap();
+    let tx = db.transaction().unwrap();
+    insert(&tx, REGION, "over", 503, "web").unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let db = Connection::open(file.path()).unwrap();
+    let mut request = json!({"Filters":[{"Name":"tag:color","Values":["green"]}]});
+    let first = groups(&db, REGION, &request, allow_list).unwrap();
+    assert_eq!(first["AutoScalingGroups"].as_array().unwrap().len(), 50);
+    assert!(first["NextToken"].is_string());
+    assert_eq!(
+        first["AutoScalingGroups"][0]["Tags"][0]["PropagateAtLaunch"],
+        true
+    );
+    request["MaxRecords"] = 100.into();
+    for page in 0..5 {
+        let out = groups(&db, REGION, &request, allow_list).unwrap();
+        let rows = out["AutoScalingGroups"].as_array().unwrap();
+        assert_eq!(rows.len(), 100);
+        for (i, row) in rows.iter().enumerate() {
+            let n = page * 100 + i + 1;
+            let expected = if n == 500 {
+                "over".to_owned()
+            } else {
+                format!("g{n:03}")
+            };
+            assert_eq!(row["AutoScalingGroupName"], expected);
+        }
+        if page == 4 {
+            assert!(out.get("NextToken").is_none());
+        } else {
+            request["NextToken"] = out["NextToken"].clone();
+        }
+    }
+    let local = groups(&db, other, &json!({}), allow_list).unwrap();
+    assert_eq!(local["AutoScalingGroups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        local["AutoScalingGroups"][0]["AutoScalingGroupName"],
+        "over"
+    );
+}

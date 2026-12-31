@@ -13,6 +13,8 @@ use std::{collections::BTreeSet, sync::LazyLock};
 pub enum Error {
     Validation(String),
     LimitExceeded,
+    AlreadyExists(String),
+    GroupLimit(&'static str),
     PolicyLimit(&'static str),
     Cooling { group: String, until_ms: i64 },
     Corrupt,
@@ -544,4 +546,45 @@ pub fn require_launch(tx: &rusqlite::Transaction<'_>, region: &str, name: &str) 
         return Err(Error::Corrupt);
     }
     Ok(())
+}
+
+/// Call after Query validation and the group and tag grants. The catalog
+/// writer assigns the sequence and enforces its budget in this transaction.
+pub fn create_authorized(
+    tx: &rusqlite::Transaction<'_>,
+    region: &str,
+    input: &Value,
+    arn: &str,
+    created: &str,
+    persist: impl FnOnce(&rusqlite::Transaction<'_>, Value, Value) -> Result<()>,
+) -> Result<()> {
+    let doc = create(input, arn, created)?;
+    let name = doc["AutoScalingGroupName"].as_str().ok_or(Error::Corrupt)?;
+    let launch = doc["LaunchConfigurationName"]
+        .as_str()
+        .ok_or(Error::Corrupt)?;
+    require_launch(tx, region, launch)?;
+    let (count, taken): (i64, bool) = tx.query_row(
+        "SELECT count(*), count(*) FILTER (WHERE name=?1) > 0
+         FROM aws_catalog_resources WHERE service='autoscaling'
+         AND region=?2 AND kind='autoScalingGroup' AND parent=''",
+        (name, region),
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if taken {
+        return Err(Error::AlreadyExists(format!(
+            "AutoScalingGroup by this name already exists - A group with the name {name} already exists."
+        )));
+    }
+    if count >= 500 {
+        return Err(Error::GroupLimit(
+            "The quota of 500 Auto Scaling groups per Region is reached.",
+        ));
+    }
+    // Describe filters use the plain tag map, while Query returns the full list.
+    let mut plain = json!({});
+    for tag in doc["Tags"].as_array().ok_or(Error::Corrupt)? {
+        plain[tag["Key"].as_str().ok_or(Error::Corrupt)?] = tag["Value"].clone();
+    }
+    persist(tx, doc, plain)
 }
