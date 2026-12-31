@@ -1,4 +1,5 @@
 //! Startup decisions for the standalone synthetic GCP project.
+pub mod catalog;
 pub mod cloudsql;
 pub mod telcoautomation;
 pub const ENVIRONMENT: &str = "local";

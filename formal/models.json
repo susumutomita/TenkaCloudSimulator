@@ -8249,6 +8249,8 @@
         "internal/aws/ssm.go",
         "internal/azure/arm/describe.go",
         "internal/azure/arm/engine.go",
+        "rust/crates/azure/src/resource_groups/mod.rs",
+        "rust/crates/azure/src/resource_groups/service.rs",
         "internal/azure/arm/model.go",
         "internal/azure/arm/models/Microsoft.AppConfiguration.json",
         "internal/azure/arm/models/Microsoft.ContainerRegistry.json",
@@ -71807,6 +71809,7 @@
         "rust/crates/aws-catalog/src/mutation.rs",
         "rust/crates/simulator/src/catalog.rs",
         "rust/crates/catalog-integration/src/codeconnections/service.rs",
+        "rust/crates/gcp/src/catalog/service.rs",
         "rust/crates/gcp/src/telcoautomation/service.rs",
         "rust/crates/gcp/src/cloudsql/service.rs"
       ],
@@ -93065,6 +93068,13 @@
         "rust/crates/simulator/services.rs",
         "rust/crates/simulator/src/ingress.rs",
         "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/gcp/src/catalog/mod.rs",
+        "rust/crates/gcp/src/catalog/spec.rs",
+        "rust/crates/gcp/src/catalog/store.rs",
+        "rust/crates/gcp/src/catalog/tests.rs",
+        "rust/crates/simulator/tests/gcp_catalog.rs",
+        "rust/crates/gcp/src/catalog/service.rs",
+        "rust/crates/rules/src/gcp/catalog/mod.rs",
         "rust/crates/gcp/src/cloudsql/patch.rs"
       ],
       "mutants": [
