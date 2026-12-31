@@ -1,7 +1,11 @@
 //! Ordinary single-account budgets after official shape validation and
 //! timestamp conversion. The caller supplies one immutable policy snapshot,
-//! an owner sequence captured before UpdateBudget and a transaction which
-//! must roll back on every error. Runtime rules require the full evaluator.
+//! the owner sequence observed before policy lookup, and a transaction which
+//! must roll back on every error. Local notices never send email.
+#[path = "budget_notifications.rs"]
+mod notifications;
+#[path = "budget_pages.rs"]
+mod pages;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -10,6 +14,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 #[derive(Debug, PartialEq)]
 pub enum Fault {
     Invalid,
+    InvalidToken,
     Denied,
     Missing,
     Duplicate,
@@ -154,6 +159,19 @@ pub struct Context<'a> {
     pub selected: Option<i64>,
 }
 
+/// The provider resolves trusted local IAM generations in this same transaction.
+/// A proposal never installs a policy or assumes any role.
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct Identity {
+    #[serde(rename = "ExecutionRoleID")]
+    pub execution: String,
+    #[serde(rename = "TargetRoleID")]
+    pub target: String,
+    #[serde(rename = "PolicyID")]
+    pub policy: String,
+}
+pub type Resolver<'a> = dyn Fn(&Transaction<'_>, &str, &str, &str) -> Result<Identity> + 'a;
+
 pub fn execute(
     tx: &Transaction<'_>,
     ctx: &Context<'_>,
@@ -161,6 +179,22 @@ pub fn execute(
     input: &Value,
     allow: &Policy<'_>,
 ) -> Result<Value> {
+    execute_with_targets(tx, ctx, op, input, allow, &|_, _, _, _| {
+        Err(Fault::Unavailable)
+    })
+}
+
+pub fn execute_with_targets(
+    tx: &Transaction<'_>,
+    ctx: &Context<'_>,
+    op: &str,
+    input: &Value,
+    allow: &Policy<'_>,
+    resolve: &Resolver<'_>,
+) -> Result<Value> {
+    if matches!(op, "TagResource" | "UntagResource" | "ListTagsForResource") {
+        return pages::tag(tx, ctx, op, input, allow);
+    }
     if input["AccountId"] != ctx.account {
         return Err(Fault::Invalid);
     }
@@ -172,18 +206,10 @@ pub fn execute(
         "DescribeBudget" | "DeleteBudget" => input,
         "DescribeBudgets" => {
             require(allow, "budgets:ViewBudget", &format!("{prefix}*"))?;
-            if input.get("NextToken").is_some() || input.get("MaxResults").is_some() {
-                return Err(Fault::Unsupported);
-            }
-            let mut stmt = tx.prepare(
-                "SELECT document FROM aws_catalog_resources WHERE service='budgets'
-           AND region='aws-global' AND kind='budget' AND parent='' ORDER BY seq",
-            )?;
-            let mut budgets = Vec::new();
-            for doc in stmt.query_map([], |r| r.get::<_, String>(0))? {
-                budgets.push(serde_json::from_str::<Value>(&doc?)?)
-            }
-            return Ok(json!({"Budgets":budgets}));
+            return pages::budgets(tx, input);
+        }
+        _ if notifications::handles(op) => {
+            return notifications::execute(tx, ctx, op, input, allow, resolve);
         }
         _ => return Err(Fault::Unsupported),
     };
@@ -204,9 +230,7 @@ pub fn execute(
         },
         &arn,
     )?;
-    if input.get("NotificationsWithSubscribers").is_some() {
-        return Err(Fault::Unsupported);
-    }
+
     let mut tags = BTreeMap::new();
     if let Some(items) = input.get("ResourceTags") {
         for item in items.as_array().ok_or(Fault::Invalid)? {
@@ -270,26 +294,6 @@ pub fn execute(
         if ctx.selected != Some(seq) {
             return Err(Fault::Missing);
         }
-        if let Some((owner, raw)) = tx
-            .query_row(
-                "SELECT budget_seq,document FROM aws_budget_runtime WHERE budget_arn=?",
-                [&arn],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()?
-        {
-            let state: Value = serde_json::from_str(&raw)?;
-            if seq != owner || !state.is_object() {
-                return Err(Fault::Storage);
-            }
-            if ["Actions", "Notifications", "Notices"]
-                .iter()
-                .any(|k| !state[k].is_null())
-                || state["NextEvent"] != 0
-            {
-                return Err(Fault::Unsupported);
-            }
-        }
         let fields = doc.as_object_mut().ok_or(Fault::Storage)?;
         if supplied.get("BudgetLimit").is_some() {
             fields.remove("PlannedBudgetLimits");
@@ -302,7 +306,9 @@ pub fn execute(
     };
     doc["LastUpdatedTime"] = json!(ctx.now);
     let bytes = evaluate(tx, &mut doc, ctx.now, allow)?;
-    let text = serde_json::to_string(&doc)?;
+    let mut state = notifications::Runtime::load(tx, &arn, seq)?;
+    state.measure(&doc, bytes, input, ctx.now, &|a, b, c| resolve(tx, a, b, c))?;
+    let text = encode(&doc)?;
     if text.len() > 65536 {
         return Err(Fault::Limit);
     }
@@ -314,7 +320,7 @@ pub fn execute(
             params![next,seq],
         )? != 1 || tx.execute(
             "INSERT INTO aws_catalog_resources VALUES('budgets','aws-global','budget','',?,?,?,?,?,?,?)",
-            params![name,name,arn,text,serde_json::to_string(&tags)?,seq,generation],
+            params![name,name,arn,text,encode(&tags)?,seq,generation],
         )? != 1 {return Err(Fault::Storage)}
     } else if tx.execute(
         "UPDATE aws_catalog_resources SET document=?,generation=generation+1
@@ -324,21 +330,21 @@ pub fn execute(
     {
         return Err(Fault::Storage);
     }
-    if let Some(n) = bytes {
-        let period = ctx.now.get(..7).ok_or(Fault::Storage)?;
-        let state = format!(
-            r#"{{"Notifications":null,"Actions":null,"Notices":null,"NextEvent":0,"Period":"{period}","Bytes":{n}}}"#
-        );
-        if tx.execute(
-            "INSERT INTO aws_budget_runtime VALUES(?,?,?)
-             ON CONFLICT(budget_arn) DO UPDATE SET document=excluded.document
-             WHERE budget_seq=excluded.budget_seq",
-            params![arn, seq, state],
-        )? != 1
-        {
-            return Err(Fault::Storage);
-        }
+    if bytes.is_some() {
+        state.save(tx, &arn, seq)?
     }
+    budget_size(tx)?;
+    Ok(json!({}))
+}
+fn encode(v: &impl serde::Serialize) -> Result<String> {
+    Ok(serde_json::to_string(v)?
+        .replace('&', r"\u0026")
+        .replace('<', r"\u003c")
+        .replace('>', r"\u003e")
+        .replace('\u{2028}', r"\u2028")
+        .replace('\u{2029}', r"\u2029"))
+}
+fn budget_size(tx: &Transaction<'_>) -> Result<()> {
     let size:i64=tx.query_row(
         "SELECT (SELECT coalesce(sum(length(document)+length(tags)),0) FROM aws_catalog_resources)
          + (SELECT coalesce(sum(length(CAST(description AS BLOB))+200),0) FROM aws_ec2_prefix_list_entries)",
@@ -347,5 +353,5 @@ pub fn execute(
     if size > 32 << 20 {
         return Err(Fault::Limit);
     }
-    Ok(json!({}))
+    Ok(())
 }
