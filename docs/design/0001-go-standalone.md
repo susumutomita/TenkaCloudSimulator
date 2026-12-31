@@ -1052,6 +1052,8 @@ Amazon FSx のファイルシステム、ボリューム、バックアップは
 
 AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られる。メディアを運ぶ実装はないため、保存する状態は STANDBY と ERROR だけで、ACTIVE にはしない。StartFlow は、公式の例のとおり開始時点の状態 STARTING を応答し、フローを ERROR にする。DescribeFlow は ERROR のフローの Messages.Errors に理由を返す。StopFlow は STOPPING を応答して STANDBY に戻す。DeleteFlow は、公式の説明のとおり STANDBY のフローだけを削除する。受信アドレス、送信アドレス、リスナーアドレス、接続相手のアドレスは割り当てず、ソースの健全性を示すメトリクスやイベントも出さない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
 
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で MediaConnect ゲートウェイの設定を保存・取得・一覧表示できます。送信先とネットワークの範囲は IPv4 CIDR 形式で指定します。保存済みの `ACTIVE` は設定上の状態です。実機の登録、ブリッジの接続、メディアの送受信は行いません。
+
 ### MediaConvert の音声ジョブ
 
 AWS Elemental MediaConvert のジョブは、AWS カタログの共有テーブルの行として保存する。終わっていないジョブは `aws_mediaconvert_work` にも行を持つ。この行は、作成時に検査した設定から作った計画（入力、出力の場所、形式、ロール）を持つので、後からプリセットやテンプレートを変えてもジョブは変わらない。常駐ループは、PAUSED でないキューのジョブを優先度と投入順で 1 件ずつ実行する。入力の読み取り、変換、出力の書き込みを分け、変換中はトランザクションを持たない。出力オブジェクト、ジョブの終了、作業行の削除はひとつのトランザクションで確定する。そのため、停止で中断したジョブは何も書かずに再起動後にやり直し（3 回まで）、実行中に取り消したジョブも何も書かない。S3 の読み書きはジョブの Role の権限だけで行い、実行のたびに判定する。変換は Go の標準ライブラリだけで行う PCM WAV から WAV への変換に限る。ビット深度の削減とモノラル化は 1 回だけ最近接の偶数に丸め、ディザは加えない。それ以外のコーデック、コンテナ、設定は CreateJob が名前を挙げて拒否し、入力に原因がある失敗は公式の ErrorCode を付けて ERROR で終える。詳細は [AWS Elemental MediaConvert](../aws-mediaconvert.md) を参照。
