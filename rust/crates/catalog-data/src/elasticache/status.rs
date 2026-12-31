@@ -1,13 +1,18 @@
 //! Evaluate stored lifecycle metadata without changing the record.
-use super::{SINCE, TRANSITION, fault};
-use crate::{
-    authorize::internal,
-    dispatch::Fields,
-    raw::Raw,
-    value::{Failure, scalar::date::iso},
+use super::{Failure, Fault, Fields, Raw, fault, rules, text};
+use tenka_sim_aws_catalog::{
+    model::Model,
+    value::{Canonical, decode},
 };
-use time::{Duration, OffsetDateTime};
-pub(super) const STEP: Duration = Duration::milliseconds(3000);
+const TRANSITION: &str = "SimulatorTransition";
+const SINCE: &str = "SimulatorTransitionSince";
+fn internal() -> Failure {
+    Fault {
+        kind: "internal".into(),
+        message: "Simulator catalog state operation failed.".into(),
+    }
+    .into()
+}
 
 pub fn busy(kind: &str) -> &'static str {
     match kind {
@@ -24,15 +29,9 @@ pub fn missing(kind: &str) -> &'static str {
         _ => "",
     }
 }
-pub(super) fn text<'a>(document: &'a Fields, key: &str) -> &'a str {
-    match document.get(key) {
-        Some(Raw::String(s)) => s,
-        _ => "",
-    }
-}
-
-pub(super) fn timestamp(document: &Fields, key: &str) -> Result<OffsetDateTime, Failure> {
-    let s = text(document, key);
+fn timestamp(model: &Model, document: &Fields, key: &str) -> Result<i128, Failure> {
+    let raw = document.get(key).ok_or_else(internal)?;
+    let s = text(Some(raw));
     // The wire decoder also supports compact offsets. A stored timestamp
     // must use RFC3339Nano, with a colon between zone hours and minutes.
     if !s.ends_with('Z')
@@ -43,17 +42,25 @@ pub(super) fn timestamp(document: &Fields, key: &str) -> Result<OffsetDateTime, 
     {
         return Err(internal());
     }
-    iso(s).ok_or_else(internal)
+    match decode(model, "TStamp", raw, key, &Default::default()) {
+        Ok(Canonical::Timestamp(t)) => Ok(t.unix_timestamp_nanos()),
+        _ => Err(internal()),
+    }
 }
 
-pub fn state(kind: &str, document: &Fields, now: OffsetDateTime) -> Result<&'static str, Failure> {
+pub fn state(
+    model: &Model,
+    kind: &str,
+    document: &Fields,
+    now_ns: i128,
+) -> Result<&'static str, Failure> {
     let created = match kind {
         "cacheCluster" => Some("CacheClusterCreateTime"),
         "replicationGroup" => Some("ReplicationGroupCreateTime"),
         _ => None,
     };
     if let Some(member) = created
-        && now - timestamp(document, member)? < STEP
+        && rules::in_transition(now_ns, timestamp(model, document, member)?)
     {
         return Ok("creating");
     }
@@ -64,14 +71,14 @@ pub fn state(kind: &str, document: &Fields, now: OffsetDateTime) -> Result<&'sta
             Ok("available")
         };
     }
-    let since = timestamp(document, SINCE)?;
-    let transition = match text(document, TRANSITION) {
+    let since = timestamp(model, document, SINCE)?;
+    let transition = match text(document.get(TRANSITION)) {
         "creating" => "creating",
         "modifying" => "modifying",
         "snapshotting" => "snapshotting",
         _ => return Err(internal()),
     };
-    Ok(if now - since < STEP {
+    Ok(if rules::in_transition(now_ns, since) {
         transition
     } else {
         "available"
@@ -79,11 +86,12 @@ pub fn state(kind: &str, document: &Fields, now: OffsetDateTime) -> Result<&'sta
 }
 
 pub fn require_available(
+    model: &Model,
     kind: &str,
     document: &Fields,
-    now: OffsetDateTime,
+    now_ns: i128,
 ) -> Result<(), Failure> {
-    let status = state(kind, document, now)?;
+    let status = state(model, kind, document, now_ns)?;
     if status != "available" {
         return Err(fault(
             "conflict",
@@ -117,7 +125,12 @@ fn transition_uses_the_stored_instant_even_after_a_restart() {
             Raw::String("1970-01-01T01:00:03.000000001+01:00".into()),
         ),
     ]);
-    let now = OffsetDateTime::UNIX_EPOCH + Duration::seconds(6);
-    assert_eq!(state("cacheCluster", &doc, now).unwrap(), "modifying");
-    require_available("cacheCluster", &doc, now + Duration::nanoseconds(1)).unwrap();
+    let service = tenka_sim_aws_catalog::load("elasticache").unwrap();
+    let model = service.model();
+    let now = 6_000_000_000;
+    assert_eq!(
+        state(model, "cacheCluster", &doc, now).unwrap(),
+        "modifying"
+    );
+    require_available(model, "cacheCluster", &doc, now + 1).unwrap();
 }

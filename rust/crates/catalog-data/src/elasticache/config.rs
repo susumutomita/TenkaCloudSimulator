@@ -1,9 +1,31 @@
 //! Cache settings after the operation-specific refusal checks.
 //! The caller retains ownership of unsupported inputs and tag validation.
-use super::super::{
-    BAD_SECURITY, BAD_SUBNET, CLUSTER, Checked, Fields, GROUP, LazyLock, Raw, Regex, SUBNET,
-    identifier, invalid, lower, network_id, string, text,
-};
+use super::{Failure, Fields, Raw, fault, rules, string, text};
+type Checked = Result<(), Failure>;
+const BAD_SECURITY: &str = "Security group IDs look like sg-0123456789abcdef0.";
+const BAD_SUBNET: &str = "Subnet IDs look like subnet-0123456789abcdef0.";
+fn invalid(message: impl Into<String>) -> Failure {
+    fault("validation", "InvalidParameterValueException", message)
+}
+fn lower(input: &mut Fields, key: &str) {
+    if let Some(Raw::String(s)) = input.get_mut(key) {
+        *s = s
+            .chars()
+            .map(|c| c.to_lowercase().next().unwrap_or(c))
+            .collect();
+    }
+}
+fn identifier(v: &mut Fields, member: &str, max: usize, create: bool) -> Checked {
+    if create || v.contains_key(member) {
+        if !rules::identifier(text(v.get(member)), max) {
+            return Err(invalid(format!(
+                "{member} must be 1 to {max} letters, digits or hyphens, start with a letter and neither end with a hyphen nor contain two consecutive hyphens."
+            )));
+        }
+        lower(v, member);
+    }
+    Ok(())
+}
 
 const ENGINES: &[&str] = &["memcached", "redis", "valkey"];
 
@@ -19,32 +41,21 @@ fn engine(v: &Fields, allowed: &[&str]) -> Checked {
     Ok(())
 }
 
-pub(in crate::elasticache::checks) fn nodes(v: &Fields) -> Checked {
+pub fn nodes(v: &Fields) -> Checked {
     if let Some(Raw::Number(value)) = v.get("NumCacheNodes")
         && let Ok(n) = value.parse::<f64>()
+        && !rules::valid_nodes(text(v.get("Engine")), n)
     {
-        let max = if matches!(text(v.get("Engine")), "redis" | "valkey") {
-            1.0
-        } else {
-            40.0
-        };
-        if !(1.0..=max).contains(&n) || n.fract() != 0.0 {
-            return Err(invalid(
-                "NumCacheNodes must be 1 for redis and valkey and from 1 to 40 for memcached.",
-            ));
-        }
+        return Err(invalid(
+            "NumCacheNodes must be 1 for redis and valkey and from 1 to 40 for memcached.",
+        ));
     }
     Ok(())
 }
 
 fn references(v: &mut Fields) -> Checked {
-    static REFERENCE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9.:-]{0,254}$").unwrap());
-    static TOPIC: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$").unwrap()
-    });
     if let Some(Raw::String(name)) = v.get("CacheParameterGroupName") {
-        if !REFERENCE.is_match(name) {
+        if !rules::parameter_group(name) {
             return Err(invalid(
                 "CacheParameterGroupName is not a valid group name.",
             ));
@@ -60,9 +71,9 @@ fn references(v: &mut Fields) -> Checked {
         v.remove("CacheParameterGroupName");
         v.insert("CacheParameterGroup".into(), Raw::Object(group));
     }
-    lower(v, SUBNET);
+    lower(v, "CacheSubnetGroupName");
     if let Some(Raw::String(topic)) = v.get("NotificationTopicArn") {
-        if !TOPIC.is_match(topic) {
+        if !rules::topic_arn(topic) {
             return Err(invalid(
                 "NotificationTopicArn must be the ARN of an SNS topic.",
             ));
@@ -77,7 +88,7 @@ fn references(v: &mut Fields) -> Checked {
     if let Some(Raw::Array(ids)) = v.get("SecurityGroupIds") {
         let mut groups = Vec::with_capacity(ids.len());
         for value in ids {
-            if !network_id(text(Some(value)), "sg-") {
+            if !rules::network_id(text(Some(value)), "sg-") {
                 return Err(invalid(BAD_SECURITY));
             }
             groups.push(Raw::Object(Fields::from([
@@ -91,14 +102,14 @@ fn references(v: &mut Fields) -> Checked {
     Ok(())
 }
 
-pub(super) fn cluster(v: &mut Fields, create: bool) -> Checked {
-    identifier(v, CLUSTER, 50, create)?;
+pub fn cluster(v: &mut Fields, create: bool) -> Checked {
+    identifier(v, "CacheClusterId", 50, create)?;
     engine(v, ENGINES)?;
     nodes(v)?;
     references(v)
 }
-pub(super) fn group(v: &mut Fields, create: bool) -> Checked {
-    identifier(v, GROUP, 40, create)?;
+pub fn group(v: &mut Fields, create: bool) -> Checked {
+    identifier(v, "ReplicationGroupId", 40, create)?;
     engine(v, &["redis", "valkey"])?;
     for (request, stored) in [
         ("AutomaticFailoverEnabled", "AutomaticFailover"),
@@ -113,21 +124,26 @@ pub(super) fn group(v: &mut Fields, create: bool) -> Checked {
     }
     Ok(())
 }
-pub(super) fn serverless(v: &mut Fields) -> Checked {
-    static TIME: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$").unwrap());
+pub fn serverless(v: &mut Fields, create: bool) -> Checked {
+    if create {
+        identifier(v, "ServerlessCacheName", 40, true)?;
+    } else {
+        lower(v, "ServerlessCacheName");
+    }
     for (member, prefix, error) in [
         ("SubnetIds", "subnet-", BAD_SUBNET),
         ("SecurityGroupIds", "sg-", BAD_SECURITY),
     ] {
         if let Some(Raw::Array(ids)) = v.get(member)
-            && ids.iter().any(|id| !network_id(text(Some(id)), prefix))
+            && ids
+                .iter()
+                .any(|id| !rules::network_id(text(Some(id)), prefix))
         {
             return Err(invalid(error));
         }
     }
     if let Some(Raw::String(time)) = v.get("DailySnapshotTime")
-        && !TIME.is_match(time)
+        && !rules::snapshot_time(time)
     {
         return Err(invalid(
             "DailySnapshotTime must be a time of day such as 05:00.",
