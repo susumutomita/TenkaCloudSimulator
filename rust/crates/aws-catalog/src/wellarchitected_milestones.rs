@@ -56,7 +56,7 @@ struct Answer {
     applicable: bool,
     reason: String,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Review {
     #[serde(rename = "ARN")]
@@ -66,7 +66,7 @@ struct Review {
     lens: Lens,
     answers: std::collections::BTreeMap<String, Answer>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Snapshot {
     workload: Value,
@@ -277,4 +277,77 @@ fn budget(tx: &Transaction<'_>) -> Result<()> {
         return Err(Fault::Limit);
     }
     Ok(())
+}
+
+impl Review {
+    fn answer(&self, id: &str) -> Result<Value> {
+        let (pillar, question) = self
+            .lens
+            .pillars
+            .iter()
+            .find_map(|p| p.questions.iter().find(|q| q.id == id).map(|q| (p, q)))
+            .ok_or(Fault::Missing)?;
+        let state = self.answers.get(id);
+        let risk = lenses::risk(question, state)?;
+        let choices: Vec<_> = question
+            .choices
+            .iter()
+            .map(|choice| {
+                let mut item = json!({"ChoiceId":choice.id,"Title":choice.title});
+                if let Some(plan) = &choice.improvement_plan {
+                    item["ImprovementPlan"] = json!({"DisplayText":plan.display_text});
+                }
+                item
+            })
+            .collect();
+        let selected = state
+            .and_then(|a| a.selected.as_deref())
+            .unwrap_or_default();
+        let mut answer = json!({
+            "QuestionId":id,"PillarId":pillar.id,"QuestionTitle":question.title,
+            "QuestionDescription":question.description,"Choices":choices,
+            "SelectedChoices":selected,"IsApplicable":state.is_none_or(|a|a.applicable),"Risk":risk
+        });
+        if let Some(a) = state {
+            if !a.notes.is_empty() {
+                answer["Notes"] = json!(a.notes)
+            }
+            if !a.reason.is_empty() {
+                answer["Reason"] = json!(a.reason)
+            }
+        }
+        Ok(answer)
+    }
+}
+
+// A historical read must use the saved lens definition as well as the
+// saved selections, even after the live review or lens has been removed.
+pub(super) fn answer(tx: &Transaction<'_>, w: &Workload, id: &str, input: &Value) -> Result<Value> {
+    let alias = input["LensAlias"].as_str().ok_or(Fault::Invalid)?;
+    let question = input["QuestionId"].as_str().ok_or(Fault::Invalid)?;
+    let mut out = json!({"WorkloadId":id,"LensAlias":alias,"LensArn":alias});
+    let candidates = if let Some(number) = input.get("MilestoneNumber") {
+        let n = number
+            .as_i64()
+            .filter(|n| (1..=100).contains(n))
+            .ok_or(Fault::Invalid)?;
+        let raw: String = tx
+            .query_row(
+                "SELECT snapshot FROM aws_wa_milestones WHERE workload=? AND number=?",
+                params![w.arn, n],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(Fault::Missing)?;
+        out["MilestoneNumber"] = json!(n);
+        serde_json::from_str::<Snapshot>(&raw)?.reviews
+    } else {
+        reviews(tx, w)?
+    };
+    let review = candidates
+        .iter()
+        .find(|r| r.arn == alias)
+        .ok_or(Fault::Missing)?;
+    out["Answer"] = review.answer(question)?;
+    Ok(out)
 }

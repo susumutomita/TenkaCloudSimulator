@@ -39,6 +39,7 @@ pub struct Context<'a> {
 const CREATE: &str = "CreateMilestone";
 const LIST: &str = "ListMilestones";
 const GET: &str = "GetMilestone";
+const ANSWER: &str = "GetAnswer";
 const READ: &str = "GetWorkload";
 const ATTACH: &str = "AssociateLenses";
 const DETACH: &str = "DisassociateLenses";
@@ -172,7 +173,10 @@ pub fn execute(
     input: &Value,
     allow: impl FnOnce(&str, &str) -> bool,
 ) -> Result<Value> {
-    if !matches!(op, READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH) {
+    if !matches!(
+        op,
+        READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH | ANSWER
+    ) {
         return Err(Fault::Unsupported);
     }
     let id = input["WorkloadId"]
@@ -196,6 +200,7 @@ pub fn execute(
     let mut workload = Workload::load(tx, ctx.region, id, arn)?;
     match op {
         ATTACH | DETACH => milestones::lenses::change(tx, ctx, &mut workload, input, op == DETACH),
+        ANSWER => milestones::answer(tx, &workload, id, input),
         GET => milestones::get(tx, &workload.arn, id, input),
         LIST => milestones::list(tx, ctx, &workload.arn, id, input),
         _ => {

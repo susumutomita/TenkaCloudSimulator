@@ -132,3 +132,62 @@ fn public_aliases_count_toward_limit_and_prevent_partial_totals() {
     call(&mut db, DETACH, aliases()).unwrap();
     assert_eq!(current(&mut db)["Lenses"], json!(["wellarchitected"]));
 }
+
+#[test]
+fn answer_uses_the_selected_review_even_after_lens_deletion() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db);
+    call(&mut db, ATTACH, aliases()).unwrap();
+    let op = "GetAnswer";
+    let live = json!({"LensAlias":LENS,"QuestionId":"question"});
+    let past = json!({"LensAlias":LENS,"QuestionId":"question","MilestoneNumber":1});
+    let unanswered = call(&mut db, op, live.clone()).unwrap();
+    assert_eq!(unanswered["Answer"]["Risk"], "UNANSWERED");
+    assert_eq!(unanswered["Answer"]["SelectedChoices"], json!([]));
+    assert_eq!(unanswered["Answer"]["IsApplicable"], true);
+    assert!(unanswered["Answer"].get("Notes").is_none());
+    assert!(unanswered.get("MilestoneNumber").is_none());
+    let answers =
+        json!({"question":{"Selected":["weekly"],"Applicable":true,"Notes":"before","Reason":""}});
+    db.execute("UPDATE aws_wa_reviews SET answers=?", [answers.to_string()])
+        .unwrap();
+    call(&mut db, CREATE, milestone("first")).unwrap();
+    let changed = json!({"question":{"Selected":[],"Applicable":false,"Notes":"after","Reason":"OUT_OF_SCOPE"}});
+    db.execute("UPDATE aws_wa_reviews SET answers=?", [changed.to_string()])
+        .unwrap();
+    let latest = call(&mut db, op, live.clone()).unwrap();
+    assert_eq!(latest["Answer"]["Risk"], "NOT_APPLICABLE");
+    assert_eq!(latest["Answer"]["Reason"], "OUT_OF_SCOPE");
+    let baseline = call(&mut db, op, past.clone()).unwrap();
+    assert_eq!(baseline["MilestoneNumber"], 1);
+    assert_eq!(baseline["Answer"]["Notes"], "before");
+    assert_eq!(baseline["Answer"]["Risk"], "MEDIUM");
+    assert_eq!(baseline["Answer"]["SelectedChoices"], json!(["weekly"]));
+    assert!(baseline["Answer"].get("Reason").is_none());
+    assert_eq!(
+        run(&mut db, op, past.clone(), "denied", 100),
+        Err(Fault::Denied)
+    );
+    assert_eq!(
+        call(
+            &mut db,
+            op,
+            json!({"LensAlias":LENS,"QuestionId":"question","MilestoneNumber":0})
+        ),
+        Err(Fault::Invalid)
+    );
+    assert_eq!(
+        call(
+            &mut db,
+            op,
+            json!({"LensAlias":LENS,"QuestionId":"missing"})
+        ),
+        Err(Fault::Missing)
+    );
+    call(&mut db, DETACH, aliases()).unwrap();
+    db.execute("DELETE FROM aws_wa_lenses WHERE arn=?", [LENS])
+        .unwrap();
+    assert_eq!(call(&mut db, op, live), Err(Fault::Missing));
+    assert_eq!(call(&mut db, op, past).unwrap(), baseline);
+    assert_eq!(counts(&db), (3, 1, 1));
+}

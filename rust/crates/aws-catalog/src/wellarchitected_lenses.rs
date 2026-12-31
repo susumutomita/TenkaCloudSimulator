@@ -156,7 +156,7 @@ pub(in super::super) fn change(
     Ok(json!({}))
 }
 
-fn risk(q: &Question, answer: Option<&Answer>) -> Result<&'static str> {
+pub(super) fn risk(q: &Question, answer: Option<&Answer>) -> Result<&'static str> {
     if answer.is_some_and(|a| !a.applicable) {
         return Ok("NOT_APPLICABLE");
     }
