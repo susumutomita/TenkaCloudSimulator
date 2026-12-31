@@ -1,5 +1,6 @@
 """Exercise the workflow classifier on a real, local synthetic PR merge."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +19,7 @@ class GoTestScope(unittest.TestCase):
         self.git("init", "-q", "-b", "base")
         self.write(SOURCE)
         self.write("models/input.json")
+        self.registry(["pkg/main.go"])
         self.commit()
         self.base = self.git("rev-parse", "HEAD")
         self.git("switch", "-qc", "pr")
@@ -32,6 +34,12 @@ class GoTestScope(unittest.TestCase):
         target = self.repo / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("example")
+
+    def registry(self, scope, version=1):
+        self.write("formal/models.json")
+        (self.repo / "formal/models.json").write_text(json.dumps({
+            "version": version, "models": [{"id": "example", "source_scope": scope}],
+        }))
 
     def commit(self):
         self.git("add", ".")
@@ -63,9 +71,46 @@ class GoTestScope(unittest.TestCase):
         (self.repo / ".git").rename(self.repo / "unavailable")
         self.assertFalse(self.skip_go(2))
 
+    def test_rust_build_and_generated_schema(self):
+        self.init_repo()
+        paths = (
+            "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/aws/Cargo.toml",
+            "rust/crates/simulator/build.rs", "rust/crates/simulator/services.rs",
+            "rust/generated/schema/default.sql", "rust/generated/schema/startup.json",
+            "rust/generated/schema/source-only.json",
+        )
+        for path in paths:
+            self.write(path)
+        self.merge()
+        self.assertTrue(self.skip_go(len(paths)))
+
+    def test_only_additive_mappings_for_changed_rust_files(self):
+        for scope, version, allow in (
+            (["pkg/main.go", SOURCE], 1, True),
+            (["pkg/main.go", SOURCE], 2, False),
+            ([SOURCE], 1, False),
+            (["pkg/main.go", "pkg/test.go"], 1, False),
+            (["pkg/main.go", "rust/crates/aws/src/other.rs"], 1, False),
+        ):
+            with self.subTest(scope=scope, version=version):
+                self.init_repo()
+                (self.repo / SOURCE).write_text("updated")
+                self.registry(scope, version)
+                self.merge()
+                self.assertEqual(self.skip_go(2), allow)
+
+    def test_mapping_alone(self):
+        self.init_repo()
+        self.registry(["pkg/main.go", SOURCE])
+        self.merge()
+        self.assertFalse(self.skip_go(1))
+
     def test_other_inputs(self):
         for path in (
-            "pkg/main.go", "go.mod", "rust/Cargo.lock", "rust/generated/catalog/schema.json",
+            "pkg/main.go", "go.mod", "go.sum", "rust/generated/catalog/schema.json",
+            "rust/crates/parity/Cargo.toml", "rust/parity/inventory.json",
+            "rust/generated/catalog-patterns.jsonl", "rust/generated/schema/unknown.json",
+            "formal/models.json", "scripts/formal_model_gate.py", "rust/.cargo/config.toml",
             "rust/crates/parity/src/main.rs", "rust/crates/aws/src/fixtures/input.rs",
             "tools/awsmodels/versions.json", "test/fixtures/catalog-query/serializer.json",
             ".github/workflows/go-tests.yml", "test/ci/go_test_scope.py", "unknown",

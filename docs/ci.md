@@ -66,22 +66,30 @@ a Go test with the race detector or a coverage floor, it means a full run.
 ## Go tests of a pull request
 
 On a ready pull request and each subsequent push, `go-tests.yml` compares the
-merge commit to its first parent. Only a complete diff of regular, non-executable
-`.rs` additions and edits under `rust/crates/<crate>/{src,tests,examples}/` can
-skip the eight optional jobs. The classifier from the base commit excludes
-the parity crate and data directories. Deletions, renames, manifests, generated
-schemas, models, fixtures, scripts, workflows, unknown paths and failures to
-verify both parents or the change count all select the entire Go suite.
-Keep Go inputs outside the allowlist. Narrow it first if Go starts reading Rust
-source. Required checks, Rust checks and Go reference comparisons still apply.
-Run `python3 test/ci/test_go_test_scope.py` to check the selection on local synthetic merges.
+merge commit to its first parent. The base branch's classifier checks both
+parents, the file count and every path. Only additions and edits of regular,
+non-executable files on this list can skip the eight optional Go jobs.
 
-The daily schedule (16:37 UTC, 01:37 JST) selects the entire suite on develop.
-The scope job resolves develop once for all eight jobs. If resolution fails,
-the workflow reports that failure and each job still tries develop directly.
-[GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
-require this workflow on the default branch. While main is the default, merging
-into develop alone does not activate the timer.
+- Rust crate sources under `src`, `tests` and `examples`, crate build scripts and
+  `rust/crates/simulator/services.rs`. Parity and data directories are excluded.
+- Rust workspace and non-parity crate Cargo manifests and the Rust lockfile.
+- Rust schema exports under `rust/generated/schema` (SQL, `startup.json` and
+  `source-only.json`). The Rust parity exporter writes these from the observed
+  Go database. The Rust simulator consumes them.
+- Only additions to existing `source_scope` lists in `formal/models.json` for
+  eligible Rust files changed in the same PR. Mapping-only PRs run Go tests.
+
+The Go test suite does not run the standalone `tools/catalogspec` generators.
+Keep their catalog files, parity inputs, models, fixtures, scripts, workflow
+changes, unknown paths, deletions and renames on the full Go path. Incomplete
+diffs and classifier failures also run the suite. Narrow the list before adding
+a Go dependency on a listed file. Required checks, Rust checks, formal checks
+and Go reference comparisons still apply.
+
+Run `python3 test/ci/test_go_test_scope.py` for local synthetic merge tests.
+For the daily run, select `go-tests.yml` with `workflow_dispatch` on `develop`.
+This always runs all eight shares on the dispatched SHA. The workflow has no
+timer. Check the run history for the day before dispatching.
 
 The eight jobs named `Go tests (…)` run without the race detector and measure
 no coverage, because a full run does both.
