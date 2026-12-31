@@ -2,6 +2,8 @@
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+AWS を有効にしたネイティブ Rust 版は、MediaTailor のソースロケーションを保存します。`CreateSourceLocation` と `UpdateSourceLocation` はセグメント配信設定名の重複を拒否します。ソースと既定の配信先の URL は `http://` または `https://` で始めます。個別のセグメント配信先には `/` で始まるパスも使えます。作成時は `aws:` で始まるタグキーを拒否します。設定は `DescribeSourceLocation` と `ListSourceLocations` で確認できます。指定 URL への接続や再生セッションの提供は行いません。
+
 AWS を有効にした Rust CLI は、Network Manager の既存のグローバルネットワークで `CreateDevice`、`UpdateDevice`、`GetDevices` によるデバイス情報の作成・更新・一覧取得に対応する。`SiteId` を指定したサイトへの配置は拒否し、実機への接続は行わない。
 
 AWS を有効にしたネイティブ Rust 版は、IVS Chat のルーム、ログ設定、タグを管理します。`CreateRoom` と `CreateLoggingConfiguration` でタグを付けるには `ivschat:TagResource` の許可も必要です。作成時または `UpdateLoggingConfiguration` で出力先を指定する場合は、S3、CloudWatch Logs、Firehose から1つだけ選びます。タグキーの先頭に `aws:` は使えず、キーと値に制御文字は使えません。チャット接続、トークン発行、ログ転送には対応しません。

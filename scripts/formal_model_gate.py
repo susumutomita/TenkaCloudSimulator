@@ -10575,6 +10575,7 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediatailor_playback.go',
     'internal/aws/catalog/mediatailor_session.go',
@@ -15842,6 +15843,7 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
     'CreateChannelInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',

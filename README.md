@@ -825,6 +825,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
+With AWS enabled, the native Rust CLI stores MediaTailor source locations. `CreateSourceLocation` and `UpdateSourceLocation` reject duplicate segment delivery names. Source and default delivery URLs must start with `http://` or `https://`. Individual segment delivery URLs may also start with `/`. Creation rejects tag keys beginning with `aws:`. Use `DescribeSourceLocation` or `ListSourceLocations` to read the settings. The CLI does not contact these URLs or serve playback sessions.
+
 With AWS enabled, the native Rust CLI stores Network Manager device metadata in an existing global network. Use `CreateDevice`, `UpdateDevice` and `GetDevices` to create, update and list devices. Omit `SiteId`. The simulator rejects site placement and does not connect to devices.
 
 With AWS enabled, the native Rust CLI manages IVS Chat rooms, logging configurations and tags. `CreateRoom` and `CreateLoggingConfiguration` also require `ivschat:TagResource` when tags are supplied. A destination supplied on creation or in `UpdateLoggingConfiguration` must select exactly one of S3, CloudWatch Logs or Firehose. Tag keys cannot start with `aws:`, and tags cannot contain control characters. Chat connections, token issuance and log delivery are unavailable.

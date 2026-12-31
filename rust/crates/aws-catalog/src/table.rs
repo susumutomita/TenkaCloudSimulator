@@ -38,6 +38,8 @@ mod lattice;
 mod mediaconnect;
 #[path = "checks/medialive.rs"]
 mod medialive;
+#[path = "checks/mediatailor.rs"]
+mod mediatailor;
 mod networkmanager;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
@@ -109,6 +111,12 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
         {
             Some(iotsitewise::gateway_platform)
+        }
+        ("mediatailor", "create", "mediatailor.CreateSourceLocation.check", "") => {
+            Some(mediatailor::create)
+        }
+        ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
+            Some(mediatailor::source_location)
         }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
