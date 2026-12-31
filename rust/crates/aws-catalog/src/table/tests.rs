@@ -110,3 +110,77 @@ fn adapter_lifecycle_through_dispatch() {
             .is_empty()
     );
 }
+
+#[cfg(any(feature = "all-services", feature = "service-timestream-write"))]
+#[test]
+fn timestream_settings_through_dispatch() {
+    let index = Index::new(vec![crate::load("timestream-write").unwrap()]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |op: &str, body: Value| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("Timestream_20181101.{op}"))
+            .header("content-type", "application/x-amz-json-1.0")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            200,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    let database = json!({"DatabaseName":"fixture_db"});
+    send("CreateDatabase", database.clone());
+    let mut table = json!({"DatabaseName":"fixture_db","TableName":"metrics"});
+    let retention = "MemoryStoreRetentionPeriodInHours";
+    assert_eq!(
+        send("CreateTable", table.clone())["Table"]["RetentionProperties"][retention],
+        6
+    );
+    let mut write = table.clone();
+    write["Records"] =
+        json!([{"Time":"0","MeasureName":"cpu","MeasureValue":"5","MeasureValueType":"BIGINT"}]);
+    assert_eq!(
+        send("WriteRecords", write.clone())["RecordsIngested"]["Total"],
+        1
+    );
+    write["Records"][0]["Version"] = json!(2);
+    write["Records"][0]["MeasureValue"] = json!("8");
+    assert_eq!(
+        send("WriteRecords", write)["RecordsIngested"]["MemoryStore"],
+        1
+    );
+    table["RetentionProperties"] =
+        json!({"MemoryStoreRetentionPeriodInHours":12,"MagneticStoreRetentionPeriodInDays":30});
+    send("UpdateTable", table);
+    let listed = send("ListTables", database);
+    assert_eq!(listed["Tables"][0]["TableName"], "metrics");
+    assert_eq!(listed["Tables"][0]["RetentionProperties"][retention], 12);
+    let saved: (String, i64, i64) = db
+        .query_row(
+            "SELECT value,version,expires FROM aws_timestream_records",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(saved, ("8".into(), 2, 43_200_000_000_000));
+}

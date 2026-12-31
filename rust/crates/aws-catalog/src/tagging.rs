@@ -162,12 +162,16 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
         return Err(unavailable(q));
     }
     if !call.spec["Check"].is_null() {
-        if call.name != "TagResource"
-            || !crate::table::ivschat::handles(call.service, call.name, call.spec)
+        if call.name == "TagResource"
+            && crate::table::ivschat::handles(call.service, call.name, call.spec)
         {
+            crate::table::ivschat::validate(q.input)?;
+        } else if call.service.definition().model == "kafka" {
+            let validate = crate::table::msk::validator(call.spec).ok_or_else(|| unavailable(q))?;
+            validate(q.input)?;
+        } else {
             return Err(unavailable(q));
         }
-        crate::table::ivschat::validate(q.input)?;
     }
     let add = match text(q.call.spec, "Kind") {
         "tag" => true,

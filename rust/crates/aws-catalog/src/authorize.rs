@@ -27,6 +27,15 @@ pub trait Policy {
     ) -> Result<String, Failure> {
         self.decide(principal, action, resource)
     }
+    /// Evaluate different action/resource pairs on a single policy revision.
+    /// Independent calls to decide cannot provide this guarantee.
+    fn snapshot_actions(
+        &mut self,
+        _principal: &str,
+        _checks: &[(&str, &str)],
+    ) -> Result<Vec<String>, Failure> {
+        Err(internal())
+    }
     /// All resources must be evaluated against the same policy snapshot.
     /// An implementation without that guarantee cannot perform this check.
     fn snapshot(
@@ -196,6 +205,11 @@ impl<'a> Checks<'a> {
         );
         if template {
             self.fis_actions()?;
+        }
+        if matches!(op, ("rtbfabric", "CreateLink" | "ListLinks"))
+            && crate::table::rtb::handles(self.call.service, self.call.spec)
+        {
+            return self.action(&self.operation(), "*");
         }
         // Operation-specific target resolvers must run before checking the action.
         // Never substitute the storage identity for the missing callback.

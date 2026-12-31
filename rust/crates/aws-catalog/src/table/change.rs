@@ -10,7 +10,7 @@ fn intent<'a>(call: &'a Context<'_>, row: &'a Row, input: &'a Input) -> Result<O
         .unwrap_or_default();
     Ok(Intent::new(row, call.name, input, key, None)?)
 }
-fn refs(db: &Connection, call: &Context<'_>, res: &Value, row: &Row) -> Result<()> {
+fn refs(db: &Connection, account: &str, call: &Context<'_>, res: &Value, row: &Row) -> Result<()> {
     references::check_refs_in(
         db,
         call.service,
@@ -18,7 +18,12 @@ fn refs(db: &Connection, call: &Context<'_>, res: &Value, row: &Row) -> Result<(
         res,
         &row.document,
         || Ok(()),
-        |_| Ok(()),
+        |target| {
+            if row.service == "kafka" && msk::resource_hook(res, "CheckRef") {
+                msk::check_configuration(account, row, target)?;
+            }
+            Ok(())
+        },
     )
 }
 pub(super) fn create(
@@ -28,8 +33,12 @@ pub(super) fn create(
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let (mut row, parent) = prepare::create(q, res, 0)?;
-    q.auth
-        .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+    if row.service == "kafka" && q.call.name == "CreateCluster" {
+        q.auth.msk_create(&row)?;
+    } else {
+        q.auth
+            .target(&row.arn, parent.as_ref(), q.ancestor.as_ref())?;
+    }
     if !row.tags.is_empty()
         && let Some(action) = res["TagOnCreate"].as_str().filter(|s| !s.is_empty())
     {
@@ -38,7 +47,7 @@ pub(super) fn create(
             &row.arn,
         )?;
     }
-    refs(q.db, q.call, res, &row)?;
+    refs(q.db, q.env.account, q.call, res, &row)?;
     let now = q.env.now.unix_timestamp();
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     if let Some(request) = intent(q.call, &row, input)? {
@@ -50,8 +59,10 @@ pub(super) fn create(
             }
         }
     }
-    refs(&tx, q.call, res, &row)?;
-    if let Some(record) = q
+    refs(&tx, q.env.account, q.call, res, &row)?;
+    if rtb::handles(q.call.service, q.call.spec) && q.call.name == "CreateLink" {
+        rtb::request(&tx, q, res, &row)?;
+    } else if let Some(record) = q
         .call
         .spec
         .get("Record")
@@ -89,9 +100,17 @@ pub(super) fn update(
     {
         return Ok(out.output(&current)?);
     }
+    let answering = rtb::handles(q.call.service, q.call.spec)
+        && matches!(q.call.name, "AcceptLink" | "RejectLink");
+    if answering {
+        rtb::answerable(&row)?;
+    }
     let mut row = prepare::update(q, res, row, parent.as_ref())?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
-    refs(&tx, q.call, res, &row)?;
+    refs(&tx, q.env.account, q.call, res, &row)?;
+    if timestream::table_update(&q.call.service.definition().model, q.call.spec) {
+        timestream::update_retention(&tx, &row, q.env.now)?;
+    }
     if row.seq == 0 {
         row.seq = write::next_seq(&tx)?;
         write::insert_row(&tx, &row)?;
@@ -102,6 +121,9 @@ pub(super) fn update(
             && let Replay::Current(current) = request.update_token(&tx, now)?
         {
             return Ok(out.output(&current)?);
+        }
+        if answering {
+            rtb::answer(&tx, &row)?;
         }
         write::update_row(&tx, &row)?;
     }

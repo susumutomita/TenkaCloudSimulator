@@ -28,6 +28,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod appmesh;
+pub(crate) mod athena;
 mod change;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
@@ -40,11 +41,15 @@ mod mediaconnect;
 mod medialive;
 #[path = "checks/mediatailor.rs"]
 mod mediatailor;
+#[path = "checks/msk.rs"]
+pub(crate) mod msk;
 mod networkmanager;
+pub(crate) mod rtb;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
+mod timestream;
 
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
@@ -118,6 +123,35 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("mediatailor", "update", "mediatailor.UpdateSourceLocation.check", "") => {
             Some(mediatailor::source_location)
         }
+        ("kafka", _, _, "") => msk::validator(spec),
+        ("rtbfabric", _, _, "rtbfabric.CreateLink.record" | "rtbfabric.AcceptLink.record")
+            if rtb::handles(service, spec)
+                && matches!(text(spec, "Name"), "CreateLink" | "AcceptLink") =>
+        {
+            Some(rtb::no_masking)
+        }
+        ("timestream-write", "list", "timestream-write.ListTables.check", "")
+            if spec["Name"] == "ListTables"
+                && spec["Resource"] == "table"
+                && spec["Parent"] == "DatabaseName" =>
+        {
+            Some(timestream::list_tables)
+        }
+        ("athena", "create", "athena.CreateWorkGroup.check", "")
+            if spec["Name"] == "CreateWorkGroup" && spec["Resource"] == "workGroup" =>
+        {
+            Some(athena::workgroup)
+        }
+        ("athena", "create", "athena.CreateDataCatalog.check", "")
+            if spec["Name"] == "CreateDataCatalog" && spec["Resource"] == "dataCatalog" =>
+        {
+            Some(athena::catalog)
+        }
+        ("athena", "update", "athena.UpdateDataCatalog.check", "")
+            if spec["Name"] == "UpdateDataCatalog" && spec["Resource"] == "dataCatalog" =>
+        {
+            Some(athena::catalog)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -133,25 +167,35 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if kind == OperationKind::Handler
-        || !d.questions.is_empty()
+    let rtb_operation = rtb::handles(service, spec);
+    if !d.questions.is_empty()
         || d.resources.iter().any(|res| res.get("BuiltIn").is_some())
         || d.attributes.contains_key("Preflight")
         || d.attributes.contains_key("Ports")
     {
         return false;
     }
+    if kind == OperationKind::Handler && !rtb_operation {
+        return timestream::writer(&d.model, spec);
+    }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
+    let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
-        && (validator(service, spec).is_none()
+        && !rtb_operation
+        && ((!history_check && validator(service, spec).is_none())
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
-                    !matches!(key.as_str(), "Check" | "Record") && service.is_callback(v)
+                    let handled = if history_check {
+                        key == "CheckInUse"
+                    } else {
+                        matches!(key.as_str(), "Check" | "Record")
+                    };
+                    !handled && service.is_callback(v)
                 })
             }))
     {
@@ -200,7 +244,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     }
     if !matches!(action, "read" | "create" | "list" | "update" | "delete")
         || matches!(model, "acm" | "pcs" | "servicediscovery")
-        || change::requires_workflow(model, action, resource, name)
+        || (change::requires_workflow(model, action, resource, name)
+            && !timestream::table_update(model, spec))
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || crate::project::hooks::view(model, resource, "", false).is_some()
@@ -241,9 +286,13 @@ pub fn supported(service: &Service, name: &str) -> bool {
 
 fn ready(service: &Service, res: &Value) -> bool {
     res.get("ParentService").is_none()
-        && res
-            .as_object()
-            .is_some_and(|fields| !fields.values().any(|v| service.is_callback(v)))
+        && res.as_object().is_some_and(|fields| {
+            fields.iter().all(|(key, v)| {
+                !service.is_callback(v)
+                    || (service.definition().model == "kafka" && msk::resource_hook(res, key))
+                    || (key == "At" && rtb::link_clock(&service.definition().model, res))
+            })
+        })
 }
 
 fn failure(error: Error) -> Failure {
@@ -292,7 +341,11 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if !text(call.spec, "Check").is_empty()
+        // MSK tag operations validate the ARN at the tagging entry point.
+        let tag_check = call.service.definition().model == "kafka"
+            && matches!(text(call.spec, "Kind"), "tag" | "untag" | "list-tags");
+        if !tag_check
+            && !text(call.spec, "Check").is_empty()
             && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
         {
             let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
@@ -341,6 +394,9 @@ impl Executor for Tables<'_> {
 fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     let call = q.call;
     q.auth.pass_roles()?;
+    if timestream::writer(&call.service.definition().model, call.spec) {
+        return timestream::write(q);
+    }
     let mut out = Projection {
         call,
         hooks: &mut (),
@@ -361,7 +417,11 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             members::reject_unconsumed(call.service, call.spec, q.input, &BTreeSet::new())
                 .map_err(Failure::from)?;
             let (row, _) = q.lookup(res)?;
-            Ok(out.output(&row)?)
+            let mut output = out.output(&row)?;
+            if rtb::handles(call.service, call.spec) {
+                rtb::counts(q.db, &row, &mut output)?;
+            }
+            Ok(output)
         }
         "list" => list::run(q, res, input, &mut out),
         "create" => change::create(q, res, input, &mut out),
