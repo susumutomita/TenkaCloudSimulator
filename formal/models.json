@@ -53260,6 +53260,7 @@
       "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients.",
       "source_scope": [
         "internal/aws/catalog/standalone_account.go",
+        "rust/crates/aws-catalog/src/table/account.rs",
         "internal/aws/catalog/services_ops.go",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/engine.go",

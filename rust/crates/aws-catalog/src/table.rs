@@ -27,6 +27,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod account;
 mod amplify;
 mod appmesh;
 pub(crate) mod athena;
@@ -103,6 +104,9 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
     let kind = text(spec, "Kind");
     if let Some(h) = service.hooks {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
+    }
+    if account::handles(service, spec) {
+        return Some(account::standalone);
     }
     if schemas::handles(service, spec) {
         return match text(spec, "Name") {
@@ -347,6 +351,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
+    if d.model == "account" && spec["Resource"] == "account" {
+        return account::handles(service, spec);
+    }
     if crate::forecast::state::route(&d.model, name, spec).is_some() {
         return true;
     }
@@ -461,7 +468,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
             });
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
-        || crate::frauddetector::put_spec(model, spec))
+        || crate::frauddetector::put_spec(model, spec)
+        || (name == "PutAlternateContact" && account::handles(service, spec)))
         || matches!(model, "acm" | "pcs" | "servicediscovery")
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec))
@@ -653,6 +661,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         mediaconvert::provide_default(q)?;
     }
     q.auth.pass_roles()?;
+    if call.spec["Resource"] == "account" && account::handles(call.service, call.spec) {
+        return account::profile(q);
+    }
     if crate::deadline::jobs::handles(&call.service.definition().model, call.name, call.spec) {
         return crate::deadline::jobs::run(q, input);
     }
@@ -728,6 +739,7 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             Ok(output)
         }
         "list" => list::run(q, res, input, &mut out),
+        "put" if account::handles(call.service, call.spec) => account::put_alternate(q, res),
         "put" if crate::frauddetector::put_spec(&call.service.definition().model, call.spec) => {
             crate::frauddetector::put(q, res)
         }

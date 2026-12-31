@@ -8573,6 +8573,7 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'internal/aws/catalog/standalone_account.go',
+    'rust/crates/aws-catalog/src/table/account.rs',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/engine.go',
