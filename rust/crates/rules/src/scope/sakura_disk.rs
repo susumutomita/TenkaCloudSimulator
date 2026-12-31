@@ -50,3 +50,12 @@ impl StoredDisk<'_> {
         Ok(())
     }
 }
+
+/// A missing or zero wire count means the remaining rows. The store's
+/// explicit page size remains bounded by the active disk quota.
+pub fn collection_count(from: i64, count: i64) -> Option<i64> {
+    if from < 0 || count < 0 {
+        return None;
+    }
+    Some(if count == 0 { 100 } else { count.min(100) })
+}

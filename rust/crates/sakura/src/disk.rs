@@ -1,5 +1,7 @@
 //! Read the metadata owned by the disk store. Labels and attachments
 //! belong to the separate HTTP view, not to ListFromCount.
+pub mod list;
+
 use rusqlite::Transaction;
 use tenka_sim_core::schema::Result;
 use tenka_sim_rules::scope::sakura_disk::{self, StoredDisk};
@@ -34,7 +36,7 @@ pub fn list_from_count(
     count: i64,
 ) -> Result<Page> {
     sakura_disk::page(configured[3], exercise_identity, from, count)?;
-    if crate::schema::check(tx, configured)?[0] {
+    if crate::schema::check(tx, configured)? != [false, false] {
         return Err("unbound disk store".into());
     }
     let next: i64 = tx.query_row(

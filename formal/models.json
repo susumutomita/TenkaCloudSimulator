@@ -4973,6 +4973,7 @@
       "source_scope": [
         "rust/crates/rules/src/scope/sakura_disk.rs",
         "rust/crates/sakura/src/disk.rs",
+        "rust/crates/sakura/src/disk/list.rs",
         "internal/sakura/iaas/disk_store.go",
         "rust/crates/rules/src/state.rs",
         "rust/crates/core/src/schema.rs",
