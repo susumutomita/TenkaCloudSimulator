@@ -56,22 +56,44 @@ where
             close_state(handler)?;
             self.state = None;
         }
-        let Some(shared) = self.bundle.take() else {
-            return Ok(());
-        };
-        let mut bundle = match Arc::try_unwrap(shared) {
-            Ok(bundle) => bundle,
-            Err(shared) => {
-                self.bundle = Some(shared);
-                bail!("Battle bundle still in use");
-            }
-        };
-        if let Err(e) = bundle.close() {
-            self.bundle = Some(Arc::new(bundle));
-            return Err(e);
-        }
-        Ok(())
+        retire(&mut self.bundle)
     }
+}
+
+/// Attached to a constructor error if its last asset owner has not drained.
+/// The caller can downcast the error and retry without constructing again.
+#[derive(Debug)]
+pub struct PendingCleanup {
+    bundle: Option<Arc<Bundle>>,
+    failure: anyhow::Error,
+}
+impl std::fmt::Display for PendingCleanup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Battle cleanup pending: {}", self.failure)
+    }
+}
+impl PendingCleanup {
+    pub fn retry(&mut self) -> Result<()> {
+        retire(&mut self.bundle)
+    }
+}
+
+fn retire(bundle_slot: &mut Option<Arc<Bundle>>) -> Result<()> {
+    let Some(shared) = bundle_slot.take() else {
+        return Ok(());
+    };
+    let mut bundle = match Arc::try_unwrap(shared) {
+        Ok(bundle) => bundle,
+        Err(shared) => {
+            *bundle_slot = Some(shared);
+            bail!("Battle bundle still in use");
+        }
+    };
+    if let Err(e) = bundle.close() {
+        *bundle_slot = Some(Arc::new(bundle));
+        return Err(e);
+    }
+    Ok(())
 }
 impl<H, C> Drop for Loaded<H, C> {
     fn drop(&mut self) {
@@ -142,10 +164,13 @@ where
             loaded.state = Some(state);
             Ok(loaded)
         }
-        Err(e) => {
-            let _ = loaded.close();
-            Err(e)
-        }
+        Err(e) => match loaded.close() {
+            Ok(()) => Err(e),
+            Err(failure) => Err(e.context(PendingCleanup {
+                bundle: loaded.bundle.take(),
+                failure,
+            })),
+        },
     }
 }
 

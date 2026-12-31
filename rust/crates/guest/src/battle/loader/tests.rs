@@ -250,3 +250,30 @@ fn reject_before_construction_and_remove_unverified_assets() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn failed_constructor_retains_a_retryable_receipt_while_assets_are_busy() -> Result<()> {
+    let f = Inputs::new()?;
+    let mut held = None;
+    let mut error = load_battle_server(
+        &Context::default(),
+        &f.path,
+        NOW,
+        |_, r| -> Result<MockState> {
+            held = Some(r.bundle);
+            bail!("constructor refused")
+        },
+    )
+    .err()
+    .unwrap();
+    assert!(error.to_string().contains("still in use"));
+    assert_eq!(error.root_cause().to_string(), "constructor refused");
+    let receipt = error.downcast_mut::<PendingCleanup>().unwrap();
+    assert!(receipt.retry().is_err());
+    assert!(held.as_ref().unwrap().path("disk")?.exists());
+    drop(held);
+    receipt.retry()?;
+    receipt.retry()?;
+    assert_eq!(f.extracted()?, 0);
+    Ok(())
+}
