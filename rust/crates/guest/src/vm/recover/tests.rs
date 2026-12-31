@@ -53,6 +53,7 @@ fn accepts_only_authoritative_receipt_with_mutable_disk() {
     let (dir, record) = fixture();
     let inspect = |expected: &Record| inspect_prepared(&Context::default(), dir.path(), expected);
     let recovered = inspect(&record).unwrap();
+    assert!(valid_receipt(&record));
     assert_eq!(recovered.record(), &record);
     assert_eq!(recovered.directory(), dir.path());
     assert_eq!(recovered.qmp_socket(), dir.path().join("qmp.sock"));
@@ -83,6 +84,7 @@ fn accepts_only_authoritative_receipt_with_mutable_disk() {
     for change in cases {
         let mut wrong = record.clone();
         change(&mut wrong);
+        assert!(!valid_receipt(&wrong));
         write(
             dir.path(),
             "prepared.json",

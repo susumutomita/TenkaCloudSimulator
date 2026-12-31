@@ -77,7 +77,8 @@ fn valid_uuid(uuid: &str) -> bool {
         && matches!(uuid.as_bytes()[19], b'8' | b'9' | b'a' | b'b')
 }
 
-fn valid_receipt(r: &Record) -> bool {
+/// Validate the persisted identity without touching the host. This alone never proves exit.
+pub(crate) fn valid_receipt(r: &Record) -> bool {
     (r.session_image_sha256.is_empty() || r.session_image_sha256 == r.base_sha256)
         && r.version == 1
         && valid_hash(&r.intent.fence)
