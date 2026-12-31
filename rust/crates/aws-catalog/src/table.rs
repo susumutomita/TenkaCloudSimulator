@@ -27,6 +27,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
+mod appmesh;
 mod change;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
@@ -40,6 +41,21 @@ pub struct Tables<'a> {
     pub entropy: &'a mut dyn Entropy,
     pub policy: &'a mut dyn Policy,
     pub audit: &'a mut Audit<'a>,
+}
+
+type Validate = fn(&Fields) -> std::result::Result<(), Failure>;
+pub(crate) type ResolveCheck = fn(&str, &Value) -> Option<Validate>;
+
+fn input_check(service: &Service, name: &str, spec: &Value) -> Option<Validate> {
+    let resolve = service.input_check?;
+    if spec
+        .as_object()?
+        .iter()
+        .any(|(key, v)| key != "Check" && service.is_callback(v))
+    {
+        return None;
+    }
+    resolve(name, spec)
 }
 
 pub struct Hooks {
@@ -75,7 +91,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
-    if kind == OperationKind::Hooks {
+    if kind == OperationKind::Hooks && input_check(service, name, spec).is_none() {
         let Some(h) = service.hooks else { return false };
         if text(spec, "Kind") != "create"
             || text(spec, "Check") != h.check
@@ -230,8 +246,13 @@ impl Executor for Tables<'_> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
         {
-            let h = call.service.hooks.filter(|h| h.check == check)?;
-            if let Err(e) = (h.validate)(&fields) {
+            let validate = input_check(call.service, call.name, call.spec).or_else(|| {
+                call.service
+                    .hooks
+                    .filter(|h| h.check == check)
+                    .map(|h| h.validate)
+            })?;
+            if let Err(e) = validate(&fields) {
                 return Some(Err(e));
             }
         }
