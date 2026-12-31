@@ -16,7 +16,7 @@ fn expiry(tx: &Transaction<'_>, id: &str, now: i64) -> Result<i64> {
             |r| r.get(0),
         )
         .optional()?;
-    rules::expiry(until, now)
+    rules::expiry(until, now).map_err(Into::into)
 }
 fn reserve(tx: &Transaction<'_>, files: &[(String, Vec<u8>)]) -> Result<()> {
     let used = tx.query_row(
@@ -26,6 +26,7 @@ fn reserve(tx: &Transaction<'_>, files: &[(String, Vec<u8>)]) -> Result<()> {
         |r| r.get(0),
     )?;
     rules::file_capacity(used, files.iter().map(|(_, data)| data.len() as i64).sum())
+        .map_err(Into::into)
 }
 
 pub(super) fn stage(

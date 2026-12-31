@@ -1,10 +1,43 @@
 #[path = "../src/codestar_notifications.rs"]
 mod notifications;
-#[path = "../src/support_cases.rs"]
+#[path = "../../rules/src/aws/support/mod.rs"]
+mod rules;
+#[path = "../src/support/store.rs"]
 mod support;
 use rusqlite::Connection;
 use serde_json::json;
 use time::macros::datetime;
+impl support::Store<'_> {
+    fn run(
+        &mut self,
+        db: &mut Connection,
+        operation: &str,
+        body: &[u8],
+        allowed: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<serde_json::Value, support::Error> {
+        self.run_checked(db, operation, body, |_, a, r| Ok(allowed(a, r)))
+    }
+}
+fn resolve_case(
+    db: &mut Connection,
+    author: &str,
+    id: &str,
+    now: time::OffsetDateTime,
+    allowed: impl FnOnce(&str, &str) -> bool,
+) -> Result<serde_json::Value, support::Error> {
+    support::Store {
+        author,
+        now,
+        paging_key: &[7; 32],
+        random: &mut || panic!(),
+    }
+    .run(
+        db,
+        "ResolveCase",
+        json!({"caseId":id}).to_string().as_bytes(),
+        allowed,
+    )
+}
 fn database() -> rusqlite::Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
@@ -12,7 +45,7 @@ fn database() -> rusqlite::Result<Connection> {
 }
 #[test]
 fn case_resolution_sweeps_only_on_commit() -> rusqlite::Result<()> {
-    use support::{Error, resolve_case};
+    use support::Error;
     let mut db = database()?;
     let now = datetime!(2024-02-29 00:00 UTC);
     let boundary = datetime!(2023-03-01 00:00 UTC).unix_timestamp() * 1000000;
@@ -109,7 +142,9 @@ fn case_history_is_scoped_and_submitted_files_survive_restart_and_expiry() -> ru
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("cases.db");
     let mut db = Connection::open(&file)?;
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    let tx = db.transaction()?;
+    tx.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    tx.commit()?;
     let mut issued = 0;
     let mut random = || {
         issued += 1;

@@ -1,17 +1,43 @@
 //! AWS Support after the shared ingress has authenticated the local author.
 //! Supply the same private, per-process and per-team paging key on every call,
 //! and generate identifiers with the host's random_text function.
-#[path = "support_cases/files.rs"]
+#[path = "files.rs"]
 mod files;
-#[path = "support_cases/read.rs"]
+#[path = "read.rs"]
 mod read;
+use super::rules;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Date, Duration, OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
-#[path = "support_cases/rules.rs"]
-mod rules;
-pub use rules::Error;
+#[derive(Debug, PartialEq)]
+pub enum Error {
+    AccessDeniedException,
+    Invalid,
+    CaseIdNotFound,
+    Internal,
+    UnknownOperationException,
+    CaseCreationLimitExceeded,
+    AttachmentSetIdNotFound,
+    AttachmentSetExpired,
+    AttachmentSetSizeLimitExceeded,
+    AttachmentLimitExceeded,
+    AttachmentIdNotFound,
+}
+
+impl From<rules::Error> for Error {
+    fn from(err: rules::Error) -> Self {
+        match err {
+            rules::Error::Invalid => Self::Invalid,
+            rules::Error::CaseCreationLimitExceeded => Self::CaseCreationLimitExceeded,
+            rules::Error::AttachmentSetIdNotFound => Self::AttachmentSetIdNotFound,
+            rules::Error::AttachmentSetExpired => Self::AttachmentSetExpired,
+            rules::Error::AttachmentSetSizeLimitExceeded => Self::AttachmentSetSizeLimitExceeded,
+            rules::Error::AttachmentLimitExceeded => Self::AttachmentLimitExceeded,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         Self::Internal
@@ -65,21 +91,8 @@ fn status(tx: &Transaction<'_>, id: &str, cutoff: i64) -> Result<String> {
     .ok_or(Error::CaseIdNotFound)
 }
 
-pub fn resolve_case(
-    db: &mut Connection,
-    author: &str,
-    id: &str,
-    now: OffsetDateTime,
-    allowed: impl FnOnce(&str, &str) -> bool,
-) -> Result<Value> {
-    if author.is_empty() || !allowed("support:ResolveCase", "*") {
-        return Err(Error::AccessDeniedException);
-    }
-    resolve(db, id, now)
-}
-fn resolve(db: &mut Connection, id: &str, now: OffsetDateTime) -> Result<Value> {
+fn resolve(tx: Transaction<'_>, id: &str, now: OffsetDateTime) -> Result<Value> {
     let now = now.to_offset(UtcOffset::UTC);
-    let tx = db.transaction()?;
     prune(&tx, now)?;
     if id.is_empty() {
         return Err(Error::Invalid);
@@ -155,12 +168,12 @@ pub struct Store<'a> {
     pub random: Random<'a>,
 }
 impl Store<'_> {
-    pub fn run(
+    pub fn run_checked(
         &mut self,
         db: &mut Connection,
         operation: &str,
         body: &[u8],
-        allowed: impl FnOnce(&str, &str) -> bool,
+        allowed: impl FnOnce(&Connection, &str, &str) -> Result<bool>,
     ) -> Result<Value> {
         if self.author.is_empty() {
             return Err(Error::AccessDeniedException);
@@ -195,15 +208,15 @@ impl Store<'_> {
             "ResolveCase" => &["caseId"],
             _ => return Err(Error::UnknownOperationException),
         };
-        if !allowed(&format!("support:{operation}"), "*") {
+        let tx = db.transaction()?;
+        if !allowed(&tx, &format!("support:{operation}"), "*")? {
             return Err(Error::AccessDeniedException);
         }
         let mut input = parse(body, fields)?;
         let now = self.now.to_offset(UtcOffset::UTC);
         if operation == "ResolveCase" {
-            return resolve(db, &input.case_id, now);
+            return resolve(tx, &input.case_id, now);
         }
-        let tx = db.transaction()?;
         let answer = match operation {
             "DescribeAttachment" => files::describe(&tx, &input.attachment_id, oldest(now)?)?,
             "DescribeCases" | "DescribeCommunications" => {

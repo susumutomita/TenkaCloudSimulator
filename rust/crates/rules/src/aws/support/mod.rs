@@ -1,17 +1,12 @@
 //! Decisions over validated request values and counts read by the transaction.
 #[derive(Debug, PartialEq)]
 pub enum Error {
-    AccessDeniedException,
     Invalid,
-    CaseIdNotFound,
-    Internal,
-    UnknownOperationException,
     CaseCreationLimitExceeded,
     AttachmentSetIdNotFound,
     AttachmentSetExpired,
     AttachmentSetSizeLimitExceeded,
     AttachmentLimitExceeded,
-    AttachmentIdNotFound,
 }
 
 pub fn case_fields<'a>(
