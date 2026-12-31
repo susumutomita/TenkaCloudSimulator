@@ -121,6 +121,9 @@ pub fn run(
     if crate::forecast::delete_spec(&row.service, spec) {
         crate::forecast::unused(&tx, &row)?;
     }
+    if let Some((kind, member)) = crate::frauddetector::dependency(&row.service, spec) {
+        crate::frauddetector::unused(&tx, &row, kind, member)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

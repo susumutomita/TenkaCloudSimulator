@@ -34,6 +34,7 @@ mod effective;
 pub mod failure;
 mod forecast;
 pub mod form;
+mod frauddetector;
 pub mod generate;
 pub mod history;
 mod ivs_realtime;

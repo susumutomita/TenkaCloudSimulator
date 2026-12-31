@@ -12049,6 +12049,8 @@ REQUIRED_MUTANTS['FraudDetectorVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['FraudDetectorVersions'] = {
     'internal/aws/catalog/fraud_detector.go',
+    'rust/crates/aws-catalog/src/frauddetector.rs',
+    'rust/crates/aws-catalog/src/frauddetector/event.rs',
     'internal/aws/catalog/fraud_expression.go',
     'internal/aws/catalog/fraud_detector_test.go',
     'internal/aws/catalog/fraud_expression_test.go',

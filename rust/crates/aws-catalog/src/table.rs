@@ -235,6 +235,26 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("forecast", "untag", _, "") if crate::forecast::tag_spec("forecast", spec) => {
             Some(crate::forecast::untag)
         }
+        (m, "native", _, "") if crate::frauddetector::event::handles(m, spec) => {
+            Some(crate::frauddetector::event::validate)
+        }
+        (m, "put", _, "") if crate::frauddetector::put_spec(m, spec) => {
+            Some(crate::frauddetector::check_tags)
+        }
+        (m, "tag", _, "") if crate::frauddetector::tag_spec(m, spec) => {
+            Some(crate::frauddetector::check_tags)
+        }
+        (m, "create" | "update", _, "") if crate::frauddetector::list_spec(m, spec) => {
+            Some(crate::frauddetector::list)
+        }
+        ("frauddetector", "create", "frauddetector.CreateVariable.check", "")
+            if spec["Resource"] == "variable" && spec["Name"] == "CreateVariable" =>
+        {
+            Some(crate::frauddetector::variable)
+        }
+        (m, "update", _, "") if crate::frauddetector::variable_update(m, spec) => {
+            Some(crate::frauddetector::variable)
+        }
         _ => None,
     }
 }
@@ -277,6 +297,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
             || crate::forecast::update_spec(&d.model, name, spec)
+            || (name == "PutEventType" && crate::frauddetector::event::handles(&d.model, spec))
             || timestream::writer(&d.model, spec)
             || (odb_hook && !spec["Handle"].is_null());
     }
@@ -289,6 +310,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
         && !crate::forecast::delete_spec(&d.model, spec)
+        && crate::frauddetector::dependency(&d.model, spec).is_none()
         && !crate::ivs_realtime::handles(service, name, spec)
         && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && !schema_hook
@@ -305,6 +327,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                     !handled
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
                         && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
+                        && !(key == "Merged"
+                            && crate::frauddetector::variable_update(&d.model, spec))
                         && service.is_callback(v)
                 })
             }))
@@ -366,7 +390,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                         && crate::forecast::tag_resource(service, res))
             });
     }
-    if !matches!(action, "read" | "create" | "list" | "update" | "delete")
+    if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
+        || crate::frauddetector::put_spec(model, spec))
         || matches!(model, "acm" | "pcs" | "servicediscovery")
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec))
@@ -495,6 +520,10 @@ impl Executor for Tables<'_> {
                 return Some(Err(e));
             }
         }
+        if crate::frauddetector::list_spec(&call.service.definition().model, call.spec) {
+            fields.remove("elements");
+            fields.remove("updateMode");
+        }
         let mut auth = Checks::new(call, &fields, self.account, self.policy);
         let mut env = Environment {
             region: &call.region,
@@ -556,6 +585,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if crate::forecast::update_spec(&call.service.definition().model, call.name, call.spec) {
         return crate::forecast::update(q);
     }
+    if crate::frauddetector::event::handles(&call.service.definition().model, call.spec) {
+        return crate::frauddetector::event::put(q);
+    }
     let mut out = Projection {
         call,
         hooks: &mut (),
@@ -592,6 +624,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             Ok(output)
         }
         "list" => list::run(q, res, input, &mut out),
+        "put" if crate::frauddetector::put_spec(&call.service.definition().model, call.spec) => {
+            crate::frauddetector::put(q, res)
+        }
         "create" => change::create(q, res, input, &mut out),
         "update" => change::update(q, res, input, &mut out),
         "delete" => remove::run(q, res, &mut out),

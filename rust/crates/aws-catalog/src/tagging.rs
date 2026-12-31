@@ -167,6 +167,7 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
         && !crate::forecast::tag_spec(model, call.spec)
         && !crate::mediapackage_vod::tag_check(model, call.spec)
         && !(model == "deadline" && crate::deadline::check(call.spec).is_some())
+        && !crate::frauddetector::tag_spec(model, call.spec)
     {
         if model == "kafka" {
             let validate = crate::table::msk::validator(call.spec).ok_or_else(|| unavailable(q))?;
