@@ -1,7 +1,8 @@
 //! Workload review operations. The catalog projects summaries to the official output shapes.
 use super::super::{ANSWERS, REVIEW, REVIEWS, REVISE};
 use super::{
-    Answer, Context, Fault, Result, Review, Snapshot, Workload, encode, lenses, one, paginate, reviews,
+    Answer, Context, Fault, Result, Review, Snapshot, Workload, encode, lenses, one, paginate,
+    reviews,
 };
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Deserialize;

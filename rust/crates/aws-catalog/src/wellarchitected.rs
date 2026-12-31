@@ -179,8 +179,17 @@ pub fn execute(
 ) -> Result<Value> {
     if !matches!(
         op,
-        READ | UPDATE | CREATE | GET | LIST | ATTACH | DETACH | ANSWER | REVISE | ANSWERS
-            | REVIEW | REVIEWS
+        READ | UPDATE
+            | CREATE
+            | GET
+            | LIST
+            | ATTACH
+            | DETACH
+            | ANSWER
+            | REVISE
+            | ANSWERS
+            | REVIEW
+            | REVIEWS
     ) {
         return Err(Fault::Unsupported);
     }
