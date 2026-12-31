@@ -289,7 +289,10 @@ impl<P: Provider> Backend<P> {
         );
         let acquired = || -> Result<_> {
             let r = self.0.resources.lock().unwrap();
-            ensure!(!r.running && r.state == State::Acquired, PENDING);
+            ensure!(
+                !r.running && !r.consumed && r.state == State::Acquired,
+                PENDING
+            );
             let prepared = r.prepared.clone().context(LEASE)?;
             ensure!(
                 r.intent.as_ref() == Some(&prepared.record().intent)

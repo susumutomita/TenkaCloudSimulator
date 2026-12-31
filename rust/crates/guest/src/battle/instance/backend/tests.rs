@@ -188,7 +188,7 @@ async fn seal_between_acquisition_and_handoff_revokes_access() {
 
 #[tokio::test]
 async fn held_before_nic_requires_the_same_owner_and_successful_process_join() {
-    for fault in ["close", ""] {
+    for fault in ["close", "handoff", ""] {
         let mut p = fixture(fault);
         let record = &mut Arc::get_mut(&mut Arc::get_mut(&mut p).unwrap().file)
             .unwrap()
@@ -207,6 +207,20 @@ async fn held_before_nic_requires_the_same_owner_and_successful_process_join() {
                 .await
                 .is_err()
         );
+        if fault == "handoff" {
+            let mut held = p.file.record.intent.clone();
+            held.lease = p.file.record.lease.clone();
+            b.take_acquired(&"owner", &held, &p.file).unwrap();
+            b.seal_nic();
+            p.device.stopped.cancelled().await;
+            assert!(
+                b.record_pre_nic_exit(&ctx, &"owner", |_, _| panic!())
+                    .await
+                    .is_err()
+            );
+            assert_eq!(p.device.joins.load(SeqCst), 0);
+            continue;
+        }
         b.seal_nic();
         p.device.stopped.cancelled().await;
         assert!(
