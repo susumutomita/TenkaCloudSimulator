@@ -8246,6 +8246,8 @@
         "internal/azure/arm/providers_core.go",
         "internal/azure/arm/providers_network.go",
         "internal/azure/arm/providers_platform.go",
+        "rust/crates/azure/src/workspaces/mod.rs",
+        "rust/crates/azure/src/workspaces/service.rs",
         "internal/azure/arm/selection.json",
         "internal/azure/arm/semantics.go",
         "internal/azure/arm/spec.go",

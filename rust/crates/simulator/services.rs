@@ -90,6 +90,12 @@ pub fn selected() -> Vec<Registration> {
     );
     add!("aws", "aws", "sns", aws);
     add!(
+        "azure-arm",
+        "azure",
+        "workspaces",
+        cfg!(feature = "azure-workspaces")
+    );
+    add!(
         "aws",
         "aws",
         "cloudformation",
