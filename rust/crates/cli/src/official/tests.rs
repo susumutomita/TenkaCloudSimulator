@@ -33,12 +33,13 @@ signal.pause()
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
     let wait = Duration::from_secs(3);
     assert_eq!(discover(root.path().as_os_str(), &binary)?, binary);
-    let owner = Official::start(&binary, wait, async |p| Ok(p.is_dir())).await?;
+    let mut owner = Official::start(&binary, wait, async |p| Ok(p.is_dir())).await?;
     let path = owner.directory().to_owned();
     let other = Official::start(&binary, wait, async |p| Ok(p.is_dir())).await?;
     assert_ne!(other.directory(), path);
     other.stop(wait).await?;
     assert!(stopped.exists() && path.exists());
+    owner.check()?;
     owner.stop(wait).await?;
     assert!(!path.exists());
     let err = Official::start(&binary, wait, async |p| {
@@ -114,7 +115,19 @@ async fn restart() -> Result<()> {
         region: "us-west-2".into(),
         input: json!({"Name":"/test","Type":"String","Value":"x".repeat(1 << 20)}),
     };
-    assert!(store.save(&oversized).is_err());
+    let mut retry = Replay::begin(Store::open(root.path())?, |s| s == "ssm")?;
+    assert!(!retry.attempt(async |_| Reply::Retry).await);
+    let error = retry.changed(&oversized, false).unwrap_err();
+    assert_eq!(error.to_string(), "setting exceeds 1 MiB");
+    assert!(store.load()?.iter().any(|s| matches!(
+        s, Setting::Parameter { region, input }
+            if region == "us-west-2" && input["Name"] == "/test" && input["Value"] == "sample"
+    )));
+    assert!(
+        retry
+            .attempt(async |_| panic!("superseded parameter replayed"))
+            .await
+    );
     drop(store);
     let key = root.path().join("settings.key");
     let backup = root.path().join("backup");

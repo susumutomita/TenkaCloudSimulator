@@ -258,15 +258,19 @@ impl Replay {
     /// An accepted change during a late retry supersedes the startup snapshot.
     pub fn changed(&mut self, setting: &Setting, deleted: bool) -> Result<()> {
         let id = setting.identity()?;
-        if deleted {
-            self.store.remove(setting)?
+        let persisted = if deleted {
+            self.store.remove(setting)
         } else {
-            self.store.save(setting)?
+            self.store.save(setting)
+        };
+        // An accepted SSM write supersedes the old value even if its local
+        // copy cannot be saved. Failed deletions still need the old record.
+        if persisted.is_ok() || (!deleted && matches!(setting, Setting::Parameter { .. })) {
+            for records in [&mut self.pending, &mut self.refused] {
+                records.retain(|s| s.identity().ok() != Some(id));
+            }
         }
-        for records in [&mut self.pending, &mut self.refused] {
-            records.retain(|s| s.identity().ok() != Some(id));
-        }
-        Ok(())
+        persisted
     }
 
     /// Call once per retry interval, under the same serialization as updates.
