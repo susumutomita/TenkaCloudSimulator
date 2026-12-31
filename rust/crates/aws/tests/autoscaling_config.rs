@@ -1,0 +1,177 @@
+#[path = "../../aws-catalog/src/autoscaling_group.rs"]
+mod group;
+#[path = "../../aws-catalog/src/autoscaling_launch.rs"]
+mod launch;
+
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+
+const REGION: &str = "us-east-1";
+fn input() -> Value {
+    json!({"AutoScalingGroupName":"demo","LaunchConfigurationName":"web","MinSize":1,"MaxSize":10,"PlacementGroup":"pg","DefaultInstanceWarmup":30,"MaxInstanceLifetime":86400})
+}
+
+#[test]
+fn launch_validation_and_list_bounds() {
+    let launch = json!({"LaunchConfigurationName":"web","ImageId":"ami-0123456789abcdef0","InstanceType":"t3.micro"});
+    launch::check_create(&launch).unwrap();
+    for (key, value) in [
+        ("InstanceId", json!("instance")),
+        ("PlacementTenancy", json!("host")),
+        ("SpotPrice", json!("1e3")),
+        ("UserData", json!("invalid")),
+        ("BlockDeviceMappings", json!([{"VirtualName":"disk"}])),
+    ] {
+        let mut v = launch.clone();
+        v[key] = value;
+        assert!(matches!(
+            launch::check_create(&v),
+            Err(launch::Error::InvalidParameterValue(_))
+        ));
+    }
+    let mut price = launch.clone();
+    price["SpotPrice"] = json!("0.0001");
+    assert_eq!(
+        launch::check_create(&price),
+        Err(launch::Error::InvalidParameterValue(
+            "SpotPrice must be a number of at least 0.001.".into()
+        ))
+    );
+    for (kind, size, iops, ok) in [
+        ("gp3", 1, 3000, true),
+        ("gp3", 16384, 16001, false),
+        ("io1", 4, 100, true),
+        ("io1", 3, 100, false),
+        ("gp2", 1, 100, false),
+    ] {
+        let mut v = launch.clone();
+        v["BlockDeviceMappings"] =
+            json!([{"DeviceName":"disk","Ebs":{"VolumeType":kind,"VolumeSize":size,"Iops":iops}}]);
+        assert_eq!(launch::check_create(&v).is_ok(), ok);
+    }
+    let mut request = json!({});
+    launch::check_describe(&mut request).unwrap();
+    assert_eq!(request["MaxRecords"], 50);
+    for mut invalid in [
+        json!({"MaxRecords":101}),
+        json!({"LaunchConfigurationNames":vec!["a";51]}),
+    ] {
+        assert!(launch::check_describe(&mut invalid).is_err());
+    }
+}
+
+// Query harness snapshot after each Go operation, main f3f4e8cb.
+// UUID and CreatedTime come from Go. Compare every persisted document member.
+#[test]
+fn go_group_transitions_across_reopen() {
+    let cases: Vec<(String, i64, Value, i64)> = include_str!("autoscaling_config.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(cases.len(), 7);
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    let arn = cases[0].2["AutoScalingGroupARN"].as_str().unwrap();
+    let doc = group::create(&input(), arn, "2026-11-06T12:00:00.123Z").unwrap();
+    assert_eq!(doc, cases[0].2);
+    db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'autoScalingGroup','','id','demo',?,?,'{}',1,1)",params![REGION,arn,doc.to_string()]).unwrap();
+    drop(db);
+    for (index, (op, now, expected, generation)) in cases.iter().enumerate().skip(1) {
+        let mut db = Connection::open(file.path()).unwrap();
+        let tx = db.transaction().unwrap();
+        let read = || {
+            tx.query_row(
+                "SELECT document,generation FROM aws_catalog_resources WHERE arn=?",
+                [arn],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .unwrap()
+        };
+        let (text, before) = read();
+        let current: Value = serde_json::from_str(&text).unwrap();
+        let next=match(op.as_str(),index){
+            ("DescribeAutoScalingGroups",_)=>{
+                let listed=group::describe(&current,true).unwrap();
+                assert!(listed.get("CooldownUntil").is_none());
+                assert_eq!(listed["Instances"],json!([]));
+                None
+            }
+            ("DeleteLaunchConfiguration",_)=>{
+                assert_eq!(launch::check_delete(&tx,REGION,"web"),Err(launch::Error::ResourceInUseFault("Cannot delete launch configuration web because it is attached to AutoScalingGroup demo.".into())));
+                launch::check_delete(&tx,"us-west-2","web").unwrap();
+                None
+            }
+            ("UpdateAutoScalingGroup",3)=>Some(group::update(&current,&json!({"MinSize":3,"DefaultCooldown":60,"DefaultInstanceWarmup":-1,"PlacementGroup":"","MaxInstanceLifetime":0}),*now).unwrap()),
+            ("UpdateAutoScalingGroup",4)=>{
+                assert_eq!(group::update(&current,&json!({"DesiredCapacity":25}),*now),Err(group::Error::Validation("DesiredCapacity must be greater than or equal to MinSize and less than or equal to MaxSize.".into())));
+                None
+            }
+            ("SetDesiredCapacity",5)=>{
+                assert_eq!(group::set_desired(&current,4,true,*now),Err(group::Error::Cooling{group:"demo".into(),until_ms:now+60000}));
+                assert!(group::set_desired(&current,4,true,now+60000).unwrap().is_some());
+                None
+            }
+            ("SetDesiredCapacity",6)=>group::set_desired(&current,4,false,*now).unwrap(),
+            _=>panic!("unexpected Go fixture operation"),
+        };
+        if let Some(new) = next {
+            assert_eq!(tx.execute("UPDATE aws_catalog_resources SET document=?,generation=generation+1 WHERE arn=? AND generation=?",params![new.to_string(),arn,before]).unwrap(),1);
+        }
+        let (text, after) = read();
+        assert_eq!(after, *generation);
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), *expected);
+        tx.commit().unwrap();
+    }
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(
+        tx.execute(
+            "DELETE FROM aws_catalog_resources WHERE arn=? AND generation=3",
+            [arn]
+        )
+        .unwrap(),
+        1
+    );
+    launch::check_delete(&tx, REGION, "web").unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let db = Connection::open(file.path()).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_catalog_resources", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn tags_noop_and_invalid_settings() {
+    let mut v = input();
+    v["Tags"] = json!([{"Key":"stage","Value":"test"}]);
+    let group = group::create(&v, "arn", "time").unwrap();
+    assert_eq!(
+        group["Tags"][0],
+        json!({"ResourceId":"demo","ResourceType":"auto-scaling-group","Key":"stage","Value":"test"})
+    );
+    assert_eq!(group::set_desired(&group, 1, false, 10), Ok(None));
+    assert_eq!(
+        group::update(&group, &json!({"MinSize":5}), 0).unwrap()["DesiredCapacity"],
+        5
+    );
+    for change in [
+        json!({"LaunchTemplate":{}}),
+        json!({"MaxSize":0}),
+        json!({"DefaultCooldown":-1}),
+        json!({"TerminationPolicies":["Other"]}),
+        json!({"MaxInstanceLifetime":123}),
+    ] {
+        assert!(group::update(&group, &change, 0).is_err());
+    }
+    v["Tags"] = json!([{"Key":"AWS:demo"}]);
+    assert!(group::create(&v, "arn", "time").is_err());
+    let mut broken = group;
+    broken["DesiredCapacity"] = json!(20);
+    assert_eq!(group::describe(&broken, false), Err(group::Error::Corrupt));
+}
