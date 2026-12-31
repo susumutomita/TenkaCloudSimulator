@@ -40,7 +40,7 @@ func stackConditionalLinks(value any, resources map[string]any, refs map[string]
 			if kind == stackTaskDefinition && field == "TaskDefinitionArn" || kind == stackManagedPolicy && field == "PolicyArn" || kind == stackLambdaURL && (field == "FunctionUrl" || field == "FunctionArn") {
 				valid = true
 			}
-			if stackNetworkAttribute(kind, field) || stackELBAttribute(kind, field) || stackRDSAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {
+			if stackNetworkAttribute(kind, field) || stackELBAttribute(kind, field) || stackRDSAttribute(kind, field) || stackRepositoryAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {
 				valid = true
 			}
 			// The function names the attributes of a custom resource in its answer.

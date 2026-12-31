@@ -1291,6 +1291,7 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/aws/ssm.go',
  'internal/aws/sts.go',
  'internal/aws/sts_credentials.go',
+ 'internal/aws/sts_registry.go',
  'internal/aws/sts_roles.go',
  'internal/aws/sts_signature.go',
  'internal/server/access.go',

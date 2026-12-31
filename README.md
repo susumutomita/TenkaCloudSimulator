@@ -412,6 +412,12 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [as long as the session that issued the code](docs/console-sessions.md).
 - **CloudShell:** a [shell in the browser](docs/cloudshell.md) with an AWS CLI that is signed in
   with the participant's role. It runs in a virtual machine and needs the Battle runtime.
+- **Amazon ECR** stores images in the simulator. Create an `AWS::ECR::Repository` and use
+  its `RepositoryUri` inside a Battle VM with Docker and the [updated guest bundle](test/battle/README.md).
+  [Sign in, push, inspect and pull an image](docs/design/0001-go-standalone.md#amazon-ecr)
+  using the instance role. The password lasts 12 hours in the issuing Region.
+  All repositories share 4 GiB with a state file or 512 MiB in memory.
+  To delete a stack while its repository still contains images, set `EmptyOnDelete` to `true`.
 - **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console, or with
   `aws ssm start-session` and the plugin of AWS. One session at a time per machine; `StartSession` ends
   an earlier session whose page is gone, and is refused with `TargetNotConnected` while its page is open.
@@ -826,6 +832,9 @@ With Python enabled, the native Rust build also supports these CloudFormation re
 - Use `AWS::Lambda::Function` with inline Python 3.12 source. For API Gateway, grant `lambda:InvokeFunction` with `AWS::Lambda::Permission` and a scoped local `SourceArn`. An `AWS::Lambda::Url` targets an unqualified local function and supports only `AuthType: NONE` and buffered responses. Public access requires both a URL invocation grant and a function invocation grant restricted to that URL.
 
 The Rust CloudWatch Logs endpoint accepts AWS JSON 1.1 requests with the `Logs_20140328.` target prefix. You can create, describe and delete log groups and streams, put and get log events, and set or remove group retention policies.
+
+Report bugs and request features in Issues. Pull requests from outside the project are
+not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 - [Working contract](AGENTS.md), [architecture](docs/design/0001-go-standalone.md),
   [parallel development](docs/contributing/parallel-development.md), [status](docs/development-status.md).
