@@ -5,10 +5,10 @@ use http::{Request, Response};
 use tenka_sim_core::policy::{Decision, Identities};
 
 const ROOT: &str = "/2020-05-31/distribution/";
-const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+pub(super) const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const ROUTE: &str = "Unsupported CloudFront distribution route, method or parameters.";
 
-fn fault(error: Error, invalid: &str) -> (u16, String) {
+pub(super) fn fault(error: Error, invalid: &str) -> (u16, String) {
     let (status, code, message) = match error {
         Error::InvalidArgument => (400, "InvalidArgument", invalid),
         Error::AccessDenied => (
@@ -36,6 +36,7 @@ fn fault(error: Error, invalid: &str) -> (u16, String) {
             "TooManyInvalidationsInProgress",
             "The local retained invalidation limit is 1000.",
         ),
+        Error::Distribution(status, code, message) => (status, code, message),
         Error::Internal => (
             500,
             "InternalError",

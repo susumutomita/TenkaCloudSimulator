@@ -14,6 +14,7 @@ pub enum Error {
     NoSuchInvalidation,
     InvalidationBatchAlreadyExists,
     TooManyInvalidationsInProgress,
+    Distribution(u16, &'static str, &'static str),
     Internal,
 }
 impl From<rusqlite::Error> for Error {
@@ -154,6 +155,7 @@ struct Distribution {
     region: String,
     revision: String,
     config: serde_json::Value,
+    document: String,
 }
 
 fn distribution(tx: &Transaction<'_>, id: &str, arn: &str) -> Result<Distribution> {
@@ -188,6 +190,7 @@ fn distribution(tx: &Transaction<'_>, id: &str, arn: &str) -> Result<Distributio
         created,
         region,
         revision,
+        document,
         config: value["DistributionConfig"].clone(),
     })
 }
@@ -203,6 +206,15 @@ fn evict(tx: &Transaction<'_>, id: &str, path: &str) -> Result<()> {
         return Err(Error::Internal);
     }
     Ok(())
+}
+fn document(value: &impl Serialize) -> Result<String> {
+    Ok(serde_json::to_string(value)
+        .map_err(|_| Error::Internal)?
+        .replace('&', "\\u0026")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029"))
 }
 fn create(
     tx: &Transaction<'_>,
@@ -250,13 +262,7 @@ fn create(
         create_time,
         invalidation_batch: batch,
     };
-    let doc = serde_json::to_string(&result)
-        .map_err(|_| Error::Internal)?
-        .replace('&', "\\u0026")
-        .replace('<', "\\u003c")
-        .replace('>', "\\u003e")
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
+    let doc = document(&result)?;
     let before = tx.total_changes();
     if tx.execute(
         "INSERT INTO aws_cloudfront_invalidations VALUES(?,?,?,?)",
@@ -334,18 +340,19 @@ pub fn run(
     Ok(response)
 }
 
+fn escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&#34;")
+        .replace('\'', "&#39;")
+        .replace('\r', "&#xD;")
+        .replace('\n', "&#xA;")
+        .replace('\t', "&#x9;")
+}
+
 impl Invalidation {
     pub fn xml(&self) -> String {
-        fn escaped(text: &str) -> String {
-            text.replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('"', "&#34;")
-                .replace('\'', "&#39;")
-                .replace('\r', "&#xD;")
-                .replace('\n', "&#xA;")
-                .replace('\t', "&#x9;")
-        }
         let batch = &self.invalidation_batch;
         let paths = batch
             .paths
@@ -378,3 +385,6 @@ pub mod http_api;
 mod rules;
 #[path = "cloudfront_invalidation/viewer.rs"]
 pub mod viewer;
+
+#[path = "cloudfront_invalidation/distribution.rs"]
+pub mod distributions;

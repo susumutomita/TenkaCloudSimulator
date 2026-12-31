@@ -306,3 +306,140 @@ fn viewer_bounds_and_failed_eviction_leave_no_partial_state() {
     assert_eq!(read(&mut db, "GET", ADMIN, 11).status(), 200);
     assert_eq!(count(&db), 1);
 }
+
+#[test]
+fn distribution_revisions_control_cached_content_and_cleanup() {
+    use cf::distributions::{Fresh, serve};
+    use tenka_sim_core::policy::ADMINISTRATOR;
+    const ROOT: &str = "/2020-05-31/distribution";
+    const CONFIG: &str = concat!(
+        r#"<DistributionConfig xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/"><CallerReference>one</CallerReference>"#,
+        "<Origins><Quantity>1</Quantity><Items><Origin><Id>local</Id><DomainName>bucket.s3.amazonaws.com</DomainName>",
+        "<S3OriginConfig><OriginAccessIdentity/></S3OriginConfig></Origin></Items></Origins>",
+        "<DefaultCacheBehavior><TargetOriginId>local</TargetOriginId><ViewerProtocolPolicy>allow-all</ViewerProtocolPolicy>",
+        "<AllowedMethods><Quantity>2</Quantity><Items><Method>GET</Method><Method>HEAD</Method></Items>",
+        "<CachedMethods><Quantity>2</Quantity><Items><Method>HEAD</Method><Method>GET</Method></Items></CachedMethods></AllowedMethods>",
+        "<ForwardedValues><QueryString>false</QueryString><Cookies><Forward>none</Forward></Cookies></ForwardedValues>",
+        "<MinTTL>0</MinTTL><DefaultTTL>60</DefaultTTL><MaxTTL>60</MaxTTL></DefaultCacheBehavior>",
+        "<Comment>test &amp; verify</Comment><Enabled>true</Enabled></DistributionConfig>"
+    );
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        .unwrap();
+    db.execute_batch(
+        "INSERT INTO buckets VALUES('bucket','us-east-1','t');
+ INSERT INTO objects VALUES('bucket','a.txt','text/plain','v1','t',X'616263');",
+    )
+    .unwrap();
+    let call =
+        |db: &mut Connection, method: &str, path: &str, body: &str, etag: &str, code: u16| {
+            let request = http::Request::builder()
+                .method(method)
+                .uri(path)
+                .header("if-match", etag)
+                .body(body.as_bytes().to_vec())
+                .unwrap();
+            let reply = serve(db, &request, ADMINISTRATOR, || {
+                Ok(Fresh {
+                    id: if body.contains(">two<") {
+                        "D111111111111111111111111".into()
+                    } else {
+                        D.into()
+                    },
+                    revision: if method == "POST" {
+                        "first".into()
+                    } else {
+                        "second".into()
+                    },
+                    modified: "2026-01-01T00:00:00Z".into(),
+                })
+            });
+            assert_eq!(
+                reply.status(),
+                code,
+                "{method} {path} {}",
+                String::from_utf8_lossy(reply.body())
+            );
+            reply
+        };
+    let path = format!("{ROOT}/{D}");
+    let config = format!("{path}/config");
+    call(
+        &mut db,
+        "POST",
+        ROOT,
+        &CONFIG.replace("60</MaxTTL>", "59</MaxTTL>"),
+        "",
+        400,
+    );
+    call(
+        &mut db,
+        "POST",
+        ROOT,
+        &CONFIG.replace("<Comment>", "<Extra/><Comment>"),
+        "",
+        400,
+    );
+    call(
+        &mut db,
+        "POST",
+        ROOT,
+        &CONFIG.replace("bucket.s3", "missing.s3"),
+        "",
+        404,
+    );
+    let created = call(&mut db, "POST", ROOT, CONFIG, "", 201);
+    assert_eq!(created.headers()["location"], path);
+    assert_eq!(created.headers()["etag"], "first");
+    call(&mut db, "POST", ROOT, CONFIG, "", 409);
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    assert_eq!(
+        call(&mut db, "GET", &path, "", "", 200).body(),
+        created.body()
+    );
+    let fetched = call(&mut db, "GET", &config, "", "", 200);
+    let xml = std::str::from_utf8(fetched.body()).unwrap();
+    assert!(xml.contains("test &amp; verify"));
+    call(
+        &mut db,
+        "POST",
+        ROOT,
+        &CONFIG.replace(">one<", ">two<"),
+        "",
+        201,
+    );
+    let page = call(&mut db, "GET", &format!("{ROOT}?MaxItems=1"), "", "", 200);
+    assert!(
+        String::from_utf8_lossy(page.body()).contains(&format!("<NextMarker>{D}</NextMarker>"))
+    );
+    let page = call(&mut db, "GET", &format!("{ROOT}?Marker={D}"), "", "", 200);
+    assert!(
+        String::from_utf8_lossy(page.body())
+            .contains("<IsTruncated>false</IsTruncated><Quantity>1</Quantity>")
+    );
+    call(&mut db, "DELETE", &path, "", "first", 409);
+    assert_eq!(read(&mut db, "GET", ADMINISTRATOR, 100).body(), b"abc");
+    db.execute("UPDATE objects SET data=X'646566',etag='v2'", [])
+        .unwrap();
+    call(&mut db, "PUT", &config, xml, "wrong", 412);
+    call(&mut db, "PUT", &config, xml, "", 400);
+    assert_eq!(read(&mut db, "GET", ADMINISTRATOR, 101).body(), b"abc");
+    let disabled = xml.replace("<Enabled>true", "<Enabled>false");
+    db.execute_batch("CREATE TRIGGER ignore_save BEFORE UPDATE ON aws_cloudfront_distributions BEGIN SELECT RAISE(IGNORE); END;").unwrap();
+    call(&mut db, "PUT", &config, &disabled, "first", 500);
+    assert_eq!(read(&mut db, "GET", ADMINISTRATOR, 102).body(), b"abc");
+    db.execute_batch("DROP TRIGGER ignore_save").unwrap();
+    let updated = call(&mut db, "PUT", &config, &disabled, "first", 200);
+    assert_eq!(updated.headers()["etag"], "second");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_cloudfront_cache", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    call(&mut db, "DELETE", &path, "", "first", 412);
+    call(&mut db, "DELETE", &path, "", "second", 204);
+    call(&mut db, "GET", &path, "", "", 404);
+}
