@@ -351,14 +351,21 @@ fn change_deletion(q: &mut Lookup, id: &str, arn: &str, now: i64) -> Result<Fiel
     fields(out)
 }
 
+pub(super) fn supports(spec: &Value, name: &str) -> bool {
+    spec["Kind"] == "native"
+        && spec["Handle"].as_str().is_some_and(|id| {
+            HANDLERS.contains(&id)
+                && id
+                    .strip_prefix("quicksight.")
+                    .and_then(|s| s.strip_suffix(".handle"))
+                    == Some(name)
+        })
+}
+
 /// Called after the catalog account and request-shape checks. Only declared
 /// QuickSight handlers are accepted, even if a different operation has similar fields.
 pub fn serve(q: &mut Lookup) -> Result<Fields> {
-    if q.call.service.definition().model != "quicksight"
-        || !q.call.spec["Handle"]
-            .as_str()
-            .is_some_and(|id| HANDLERS.contains(&id))
-    {
+    if q.call.service.definition().model != "quicksight" || !supports(q.call.spec, q.call.name) {
         return Err(internal().into());
     }
     let now = q.env.now.unix_timestamp_nanos().div_euclid(1_000_000) as i64;

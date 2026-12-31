@@ -54,7 +54,7 @@ fn setup(
         .transpose()?;
     // Legacy catalogs have no trustworthy creation date. Record the
     // origin of a new one in the same transaction as the catalog DDL.
-    #[cfg(feature = "aws")]
+    #[cfg(has_catalog)]
     let new_catalog = tenka_sim_aws::schema::is_fresh(tx)?;
     for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
         if enabled {
@@ -81,16 +81,19 @@ fn setup(
         tenka_sim_aws::schema::bind_repost_members(tx, options.repostspace)?;
     }
     if let Some(host) = host {
-        #[cfg(feature = "aws")]
+        #[cfg(has_catalog)]
         {
             if new_catalog {
                 tenka_sim_aws::schema::bind_origin(tx, host)?;
             }
+            #[cfg(not(feature = "aws"))]
+            tenka_sim_aws::schema::bind_sequence(tx)?;
+            #[cfg(feature = "aws")]
             tenka_sim_aws::schema::bind(tx, host)?;
         }
         #[cfg(all(feature = "aws-lambda", not(feature = "aws")))]
         tenka_sim_aws::schema::bind_logs(tx, host)?;
-        #[cfg(any(feature = "aws", feature = "aws-lambda"))]
+        #[cfg(any(has_catalog, feature = "aws-lambda"))]
         tenka_sim_aws::iam::bind(tx, host)?;
         #[cfg(feature = "gcp")]
         tenka_sim_gcp::schema::bind(tx, host)?;

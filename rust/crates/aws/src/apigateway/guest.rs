@@ -6,7 +6,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use tenka_sim_rules::aws::REGIONS;
 fn failure(code: &str, message: &str) -> Vec<u8> {
-    crate::parameters::wire::encode(&json!({"error":{"code":code,"message":message}})).into_bytes()
+    crate::shared::wire::encode(&json!({"error":{"code":code,"message":message}})).into_bytes()
 }
 fn refused(msg: &str) -> Vec<u8> {
     failure("Refused", msg)

@@ -1,2 +1,2 @@
 //! AWS catalog: data.
-pub const SECTOR: &str = "data";
+pub use tenka_sim_aws_catalog::sector::DATA as SECTOR;

@@ -2,7 +2,7 @@
 //! and all expanded header lines. Validate even the fields we omit from
 //! browser downloads. An in-process guest receives application headers.
 use super::{Error, Result, rules};
-use crate::parameters::wire::{Fields, normalize};
+use crate::shared::wire::{Fields, normalize};
 use http::{HeaderName, HeaderValue, Response};
 use serde_json::value::RawValue;
 use std::collections::BTreeMap;
