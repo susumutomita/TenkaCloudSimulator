@@ -41,6 +41,8 @@ var layerVersionARN = regexp.MustCompile(`^arn:aws:lambda:[a-z0-9-]{1,32}:[0-9]{
 // types that the operator assigned to Tenka. The emulator keeps ownership of
 // the stack: order, rollback, update and deletion.
 type stackProvisioner struct {
+	disableFolding bool
+
 	types    []string
 	emulator *localEmulator
 	layers   map[string]string  // layer version ARN to archive path
@@ -561,7 +563,9 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
-	if !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0 {
+	folded := !s.disableFolding && len(source) > inlineTemplateLimit && template.FoldStrings()
+	unchanged := !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0
+	if unchanged && !folded {
 		if present == nil || !deep {
 			return nil, nil
 		}
@@ -577,6 +581,11 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		topic = "arn:aws:sns:" + region + ":" + account + ":" + provisionName
 	}
 	rendered, err := template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	// An optional optimization must not push an otherwise valid S3
+	// template over the size limit when we attach the original.
+	if unchanged && folded && err != nil && len(rendered) > 1<<20 {
+		rendered, err = nil, nil
+	}
 	if err != nil || present == nil || !deep {
 		return rendered, err
 	}
@@ -1127,4 +1136,11 @@ func templateBody(response []byte) (text []byte, start, stop int) {
 		return nil, 0, 0
 	}
 	return []byte(body.Text), start + len(open), stop
+}
+
+// DisableStackFolding leaves large template expressions for the emulator.
+func (routes *ServiceRoutes) DisableStackFolding() {
+	if routes != nil && routes.provisioner != nil {
+		routes.provisioner.disableFolding = true
+	}
 }

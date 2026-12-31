@@ -92,6 +92,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy, or from the default policy without one, and exit")
 	printServices := flags.Bool("print-aws-catalog-services", false, "Print docs/aws-catalog-services.md, the table of the AWS catalog services and their implemented operations, and exit")
+	disableFolding := flags.Bool("disable-stack-folding", false, "Leave constant expressions in large CloudFormation templates for AWS Emulator")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory; without --aws-route and --aws-delegation-policy a default policy names the owners")
 	supportDir := flags.String("aws-support-dir", "", "Private directory, kept from start to start, in which the simulator prepares what the AWS Emulator needs: public Lambda layers and container images from public packages, and the Systems Manager parameters and the Shield Advanced subscription that the operator sets (requires --aws-emulator-dir)")
 	entraDir := flags.String("entra-directory", "", "Directory of a local Entra (entra-graph serve --directory): functions and container builds reach it as graph.microsoft.com and login.microsoftonline.com; it may appear after the start")
@@ -347,6 +348,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
 		return err
+	}
+	if *disableFolding {
+		routes.DisableStackFolding()
 	}
 	if err := routes.UseHostedZones(hostedZones); err != nil {
 		return err

@@ -2914,3 +2914,71 @@ func TestConfigureProvisioningRefusals(t *testing.T) {
 		t.Errorf("an unrelated type changed the pool owner: %v", err)
 	}
 }
+
+func TestLargeStackStrings(t *testing.T) {
+	var parts, want []string
+	for j := range 20 {
+		parts = append(parts, fmt.Sprintf(`{"Fn::Sub": "${AWS::Region}-%d"}`, j))
+		want = append(want, fmt.Sprintf("us-east-1-%d", j))
+	}
+	for _, n := range []int{80, 120, 200, 498} {
+		for _, action := range []string{"CreateStack", "UpdateStack", "CreateChangeSet", "disabled"} {
+			f := newFakeEmulator(t)
+			routes := provisioningRoutes(t, f)
+			resources := []string{`"Vpc":{"Type":"AWS::EC2::VPC","Properties":{"CidrBlock":"10.0.0.0/16"}}`, `"Subnet":{"Type":"AWS::EC2::Subnet","Properties":{"VpcId":{"Ref":"Vpc"},"CidrBlock":"10.0.0.0/24"}}`}
+			value := "first"
+			if action == "UpdateStack" {
+				value = "second"
+				f.template = testTemplate(resources...)
+				f.state = "CREATE_COMPLETE"
+			}
+			for i := range n {
+				resources = append(resources, fmt.Sprintf(`"Parameter%d":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":{"Fn::Join":[",",[%s,"%s"]]}}}`, i, strings.Join(parts, ", "), value))
+			}
+			source := testTemplate(resources...)
+			f.objects["/templates/t.json"] = source
+			form := url.Values{"Action": {action}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+			if action == "disabled" {
+				routes.DisableStackFolding()
+				form.Set("Action", "CreateStack")
+			}
+			if action == "CreateChangeSet" {
+				form.Set("ChangeSetName", "plan")
+				form.Set("ChangeSetType", "CREATE")
+			}
+			if w := operatorCall(t, routes, form); w.Code != 200 {
+				t.Fatalf("%s: %d %.200s", action, w.Code, w.Body.String())
+			}
+			prepared := f.objects[strings.TrimPrefix(f.stack.Get("TemplateURL"), "https://s3.us-east-1.amazonaws.com")]
+			t.Logf("%s %d resources %d -> %d bytes", action, n+2, len(source), len(prepared))
+			if action == "disabled" {
+				if prepared != source {
+					t.Fatal("disabled folding changed source")
+				}
+				continue
+			}
+			if strings.Count(prepared, `"Value":"`+strings.Join(want, ",")+","+value+`"`) != n || !strings.Contains(prepared, `"VpcId":{"Ref":"Vpc"}`) {
+				t.Fatalf("%s: wrong properties", action)
+			}
+			f.template = prepared
+			if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}, "TemplateStage": {"Original"}}); w.Code != 200 || !strings.Contains(w.Body.String(), xmlText(source)) {
+				t.Fatalf("%s: original lost", action)
+			}
+		}
+	}
+}
+
+func TestLargeStackDependencies(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	resources := []string{`"Vpc":{"Type":"AWS::EC2::VPC","Properties":{"CidrBlock":"10.0.0.0/16"}}`}
+	for i := range 499 {
+		resources = append(resources, fmt.Sprintf(`"P%d":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":{"Fn::Join":[",",[{"Ref":"Vpc"},{"Fn::GetAtt":["Vpc","CidrBlock"]},{"Ref":"Input"}]]},"Description":{"Fn::Sub":"{{resolve:ssm:example:1}}"}}}`, i))
+	}
+	source := strings.Replace(testTemplate(resources...), `{"Resources"`, `{"Parameters":{"Input":{"Type":"String","NoEcho":true}},"Resources"`, 1)
+	f.objects["/templates/t.json"] = source
+	form := url.Values{"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}, "Parameters.member.1.ParameterKey": {"Input"}, "Parameters.member.1.ParameterValue": {"synthetic-input"}}
+	if w := operatorCall(t, routes, form); w.Code != 200 || f.stack.Get("TemplateURL") != form.Get("TemplateURL") || len(f.objects) != 1 || f.objects["/templates/t.json"] != source {
+		t.Fatal("dependent properties must pass through unchanged")
+	}
+}

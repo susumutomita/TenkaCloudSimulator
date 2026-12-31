@@ -229,3 +229,78 @@ func (v Values) fixed(value any) any {
 	}
 	return value
 }
+
+// FoldStrings reduces the emulator's evaluation work. Only visit property
+// values. In particular, never copy request parameters into the stored
+// template: UsePreviousTemplate can give them different values later.
+func (t *Template) FoldStrings() bool {
+	if _, transform := t.document["Transform"]; transform || t.region == "" {
+		return false
+	}
+	changed := false
+	var visit func(any) any
+	visit = func(value any) any {
+		switch v := value.(type) {
+		case []any:
+			for i, item := range v {
+				v[i] = visit(item)
+			}
+		case map[string]any:
+			for key := range v {
+				if key == "Ref" || strings.HasPrefix(key, "Fn::") {
+					if text, ok := t.fixedString(v); ok && !strings.Contains(text, "{{resolve:") {
+						changed = true
+						return text
+					}
+					return value
+				}
+			}
+			for key, item := range v {
+				v[key] = visit(item)
+			}
+		}
+		return value
+	}
+	for _, resource := range t.resources {
+		properties := fields(fields(resource)["Properties"])
+		for key, item := range properties {
+			properties[key] = visit(item)
+		}
+	}
+	return changed
+}
+
+// Keep an entire expression intact if any part depends on a resource,
+// a parameter, a dynamic reference or an unsupported form.
+func (t *Template) fixedString(call map[string]any) (string, bool) {
+	if len(call) != 1 {
+		return "", false
+	}
+	if pattern, ok := call["Fn::Sub"].(string); ok {
+		if strings.Contains(pattern, "{{resolve:") || strings.Contains(strings.ReplaceAll(pattern, "${AWS::Region}", ""), "${") {
+			return "", false
+		}
+		return t.constant(call)
+	}
+	args, _ := call["Fn::Join"].([]any)
+	if len(args) != 2 {
+		return "", false
+	}
+	sep, ok := args[0].(string)
+	parts, _ := args[1].([]any)
+	if !ok || len(parts) == 0 || strings.Contains(sep, "{{resolve:") {
+		return "", false
+	}
+	texts := make([]string, len(parts))
+	for i, part := range parts {
+		text, ok := part.(string)
+		if !ok {
+			text, ok = t.fixedString(fields(part))
+		}
+		if !ok || strings.Contains(text, "{{resolve:") {
+			return "", false
+		}
+		texts[i] = text
+	}
+	return joined(texts, sep)
+}

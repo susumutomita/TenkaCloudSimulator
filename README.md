@@ -219,6 +219,9 @@ it controls the container engine.** The simulator prints what it chose, and
 option that you give wins, for example `--build-privileged=false`. See
 [the list of choices](docs/aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
 
+For large CloudFormation templates, Tenka [precomputes constant strings](docs/aws-service-routing.md#large-stack-templates).
+Use `--disable-stack-folding` to leave that work to AWS Emulator.
+
 A template can name a Route 53 hosted zone that your AWS account already has. Give the
 simulator that zone with `--hosted-zone <hosted zone ID>=<domain name>`. See
 [hosted zones that exist already](docs/aws-service-routing.md#hosted-zones-that-exist-already).

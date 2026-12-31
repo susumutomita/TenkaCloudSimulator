@@ -1229,6 +1229,23 @@ the stack could then get a template that Tenka has not checked.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
 
+### Large stack templates
+
+With stack provisioning enabled, Tenka prepares templates larger than 51,200
+bytes on CreateStack, UpdateStack and CreateChangeSet. It replaces a property
+expression only when the entire Join or Sub uses strings and the request
+region. It skips transforms, parameter references (including NoEcho), dynamic
+references and resource dependencies. GetTemplate uses the sealed original.
+Use `--disable-stack-folding` to turn off this step.
+
+The local forwarding test checks 82, 122, 202 and 500 resources. A separate
+500-resource case with Ref and GetAtt passes through unchanged. AWS Emulator
+1.0.1519 can exhaust its evaluation budget (50,000 units) on such templates,
+especially on update. If it reports a missing required property that is present,
+check the remaining expressions. That error alone cannot distinguish budget
+exhaustion from an invalid property. The deployment limit for dependent
+expressions has not been measured on the official binary.
+
 ## The Fetch API in Node.js functions
 
 In the Lambda runtime of the AWS Emulator, `Response` has no `body`. Code such as
