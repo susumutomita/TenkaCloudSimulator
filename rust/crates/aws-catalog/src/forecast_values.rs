@@ -242,7 +242,10 @@ pub fn query(
     Ok(json!({"Forecast":{"Predictions":predictions}}))
 }
 
-#[path = "forecast_datasets.rs"]
+// The existing storage test includes these modules before catalog registration.
+#[path = "../../rules/src/aws/forecast.rs"]
+mod dataset_rules;
+#[path = "../../catalog-ml/src/forecast/datasets.rs"]
 pub mod datasets;
 
 #[path = "forecast_training.rs"]

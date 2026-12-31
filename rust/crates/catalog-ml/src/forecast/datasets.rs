@@ -1,37 +1,21 @@
 //! Forecast dataset hooks after official request shape validation.
 //! Use the same transaction for these checks and the catalog write.
-use super::{Fault, Result, document};
+use super::{Fault, Result, dataset_rules, document};
 use rusqlite::Transaction;
 use serde_json::Value;
 
-fn frequency(value: &str) -> Result<()> {
-    let split = value.bytes().take_while(u8::is_ascii_digit).count();
-    let (digits, unit) = value.split_at(split);
-    let max = match unit {
-        "min" if !digits.is_empty() => 59,
-        "H" => 23,
-        "D" => 6,
-        "W" => 4,
-        "M" => 11,
-        "Y" => 1,
-        _ => return Err(Fault::InvalidInput),
-    };
-    if digits.starts_with('0') || split > 2 || digits.parse::<u8>().unwrap_or(1) > max {
-        return Err(Fault::InvalidInput);
-    }
-    Ok(())
-}
-
 /// CreateDataset runs these checks before the common tag check.
 pub fn check_dataset(input: &Value) -> Result<()> {
-    let freq = input.get("DataFrequency");
-    if (input["DatasetType"] == "RELATED_TIME_SERIES" && freq.is_none())
-        || input.get("EncryptionConfig").is_some()
-    {
+    let interval = input
+        .get("DataFrequency")
+        .map(|v| v.as_str().ok_or(Fault::InvalidInput))
+        .transpose()?;
+    if !dataset_rules::valid_dataset(
+        input["DatasetType"].as_str().unwrap_or_default(),
+        interval,
+        input.get("EncryptionConfig").is_some(),
+    ) {
         return Err(Fault::InvalidInput);
-    }
-    if let Some(value) = freq {
-        frequency(value.as_str().ok_or(Fault::InvalidInput)?)?;
     }
     check_tags(input)
 }
@@ -46,7 +30,7 @@ pub fn check_tags(input: &Value) -> Result<()> {
         .chain(input["TagKeys"].as_array().into_iter().flatten())
     {
         let key = key.as_str().ok_or(Fault::InvalidInput)?;
-        if key.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("aws:")) {
+        if !dataset_rules::valid_tag_key(key) {
             return Err(Fault::InvalidInput);
         }
     }
@@ -59,7 +43,7 @@ pub fn check_group(tx: &Transaction<'_>, region: &str, group: &Value) -> Result<
         return Ok(());
     };
     let members = members.as_array().ok_or(Fault::InvalidInput)?;
-    if members.len() > 3 {
+    if members.len() > dataset_rules::GROUP_LIMIT {
         return Err(Fault::InvalidInput);
     }
     let mut types = Vec::<String>::new();
@@ -67,7 +51,12 @@ pub fn check_group(tx: &Transaction<'_>, region: &str, group: &Value) -> Result<
         let arn = member.as_str().ok_or(Fault::InvalidInput)?;
         let dataset = document(tx, region, "dataset", arn)?;
         let kind = dataset["DatasetType"].as_str().ok_or(Fault::Storage)?;
-        if dataset["Domain"] != group["Domain"] || types.iter().any(|t| t == kind) {
+        if !dataset_rules::accepts_member(
+            group["Domain"].as_str().ok_or(Fault::InvalidInput)?,
+            dataset["Domain"].as_str().ok_or(Fault::Storage)?,
+            kind,
+            types.iter().map(String::as_str),
+        ) {
             return Err(Fault::InvalidInput);
         }
         types.push(kind.to_owned());
@@ -124,7 +113,7 @@ mod tests {
     #[test]
     fn group_replacement_checks_every_member_before_returning_a_write() {
         let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
             .unwrap();
         let tx = db.transaction().unwrap();
         let group = json!({"Domain":"RETAIL","DatasetArns":[],"Status":"ACTIVE"});
