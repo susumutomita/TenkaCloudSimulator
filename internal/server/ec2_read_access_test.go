@@ -52,7 +52,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		{"participant admin forgery", participant.AccessToken, "simulator-admin", "", 403},
 		{"unknown selected identity", operator, "missing-ec2-identity", "", 403},
 		{"participant missing policy", participant.AccessToken, "", "", 403},
-		{"session token unsupported", operator, "", "synthetic-session-token", 400},
+		{"unknown session token", operator, "", "synthetic-session-token", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := request("POST", "/", "Action=DescribeVpcs&Version=2016-11-15", tc.token, map[string]string{
@@ -64,7 +64,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 			if tc.status == 200 && !strings.Contains(w.Body.String(), "DescribeVpcsResponse") {
 				t.Fatal("missing native response", w.Body.String())
 			}
-			if tc.session != "" && !strings.Contains(w.Body.String(), "UnsupportedOperation") {
+			if tc.session != "" && !strings.Contains(w.Body.String(), "<Code>AuthFailure</Code>") {
 				t.Fatal("missing explicit session refusal", w.Body.String())
 			}
 		})

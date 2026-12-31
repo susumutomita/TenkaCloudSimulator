@@ -56,7 +56,7 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 	if err != nil {
 		return none, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return deny("The policy of workflow role %s cannot be evaluated.", name)
 	}

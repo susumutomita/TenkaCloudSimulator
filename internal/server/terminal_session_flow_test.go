@@ -27,6 +27,7 @@ const flowGuestUUID = "0123abcd-4567-89ab-cdef-0123456789ab"
 // acknowledge Resize, Exit on Close. It never runs a process.
 type flowBackend struct {
 	opened atomic.Int32
+	prompt string // what the shell prints first
 	closed chan struct{}
 }
 
@@ -50,6 +51,9 @@ func (b *flowBackend) OpenSessionChannel(ctx context.Context, _ aws.SSMSessionTa
 			switch f.Kind {
 			case guestsession.Start:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Ready, Session: f.Session})
+				if err == nil && b.prompt != "" {
+					err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: []byte(b.prompt)})
+				}
 			case guestsession.Input:
 				err = codec.Write(guestsession.Frame{Kind: guestsession.Output, Session: f.Session, Payload: append([]byte("echo:"), f.Payload...)})
 			case guestsession.Resize:
@@ -138,6 +142,11 @@ type wsConn struct {
 
 func (f *terminalFlow) dial(id string, header map[string]string) (*wsConn, string) {
 	f.t.Helper()
+	return f.dialPath("/_simulator/v1/terminal-channel/"+id, header)
+}
+
+func (f *terminalFlow) dialPath(path string, header map[string]string) (*wsConn, string) {
+	f.t.Helper()
 	conn, err := net.Dial("tcp", strings.TrimPrefix(f.server.URL, "http://"))
 	if err != nil {
 		f.t.Fatal(err)
@@ -154,7 +163,7 @@ func (f *terminalFlow) dial(id string, header map[string]string) (*wsConn, strin
 			h[k] = v
 		}
 	}
-	req := "GET /_simulator/v1/terminal-channel/" + id + " HTTP/1.1\r\n"
+	req := "GET " + path + " HTTP/1.1\r\n"
 	for k, v := range h {
 		req += k + ": " + v + "\r\n"
 	}
@@ -247,9 +256,6 @@ func startFlowSession(t *testing.T, f *terminalFlow) aws.SSMSessionResponse {
 func TestTerminalParticipantSessionRoundTrip(t *testing.T) {
 	f := newTerminalFlow(t)
 	started := startFlowSession(t, f)
-	if code, _ := f.control("StartSession", `{"Target":"i-12345678"}`); code != 409 {
-		t.Fatal("second session on a busy target accepted", code)
-	}
 	ws, status := f.dial(started.SessionID, nil)
 	if !strings.Contains(status, "101") {
 		t.Fatal("upgrade refused:", status)
@@ -268,6 +274,9 @@ func TestTerminalParticipantSessionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.expectOutput(t, "resized")
+	if code, _ := f.control("StartSession", `{"Target":"i-12345678"}`); code != http.StatusLocked {
+		t.Fatal("second session beside a terminal in use", code)
+	}
 	// A one-use token cannot open a second channel.
 	ws2, _ := f.dial(started.SessionID, nil)
 	_ = ws2.sendJSON(map[string]string{"type": "open", "token": started.TokenValue})

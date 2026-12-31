@@ -122,7 +122,7 @@ func baseInlineProperties() map[string]any {
 func TestLambdaStackCompileValidationAndGeneratedNames(t *testing.T) {
 	changes := []map[string]any{
 		{"FunctionName": true}, {"FunctionName": "bad name"}, {"Runtime": "nodejs22.x"}, {"Handler": "app.handler"}, {"Role": "arn:aws:iam::123456789012:role/exec"}, {"Code": nil}, {"Code": map[string]any{"S3Bucket": "external"}}, {"Code": map[string]any{"ZipFile": ""}},
-		{"Timeout": "0"}, {"Timeout": "31"}, {"Timeout": true}, {"MemorySize": "256"}, {"PackageType": "Image"}, {"Description": true}, {"Description": strings.Repeat("x", 257)}, {"Unknown": "x"},
+		{"Timeout": "0"}, {"Timeout": "61"}, {"Timeout": true}, {"MemorySize": "256"}, {"PackageType": "Image"}, {"Description": true}, {"Description": strings.Repeat("x", 257)}, {"Unknown": "x"},
 		{"Environment": nil}, {"Environment": map[string]any{"Variables": nil}}, {"Environment": map[string]any{"Variables": map[string]any{"X": "bad"}}}, {"Environment": map[string]any{"Variables": map[string]any{"XX": true}}}, {"Environment": map[string]any{"Variables": map[string]any{"XX": "a\x00"}}}, {"Environment": map[string]any{"Variables": map[string]any{"XX": strings.Repeat("x", 4096)}}},
 		{"Tags": true}, {"Tags": []any{nil}}, {"Tags": []any{map[string]any{"Key": "x", "Value": true}}}, {"Tags": []any{map[string]any{"Key": "x", "Value": "y"}, map[string]any{"Key": "x", "Value": "z"}}},
 	}

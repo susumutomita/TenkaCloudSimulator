@@ -57,7 +57,7 @@ type provisionChannel struct {
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
-	patience time.Duration // how long a new pool may stay unlisted
+	patience time.Duration // for an answer that the emulator can still change
 	deadline time.Duration // for the work of one request
 	pause    time.Duration // between a request and its answer, see answerPause
 	hidden   time.Duration // see channelHidden
@@ -729,7 +729,8 @@ func (c *provisionChannel) check(request customRequest) error {
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType,
-		provision.FunctionURLType, provision.MethodType, provision.WebACLLoggingType, provision.WebACLSettingsType, provision.DomainType, provision.WAFIDType, provision.PipelineType, provision.NotificationRuleType}, request.ResourceType):
+		provision.FunctionURLType, provision.MethodType, provision.WebACLLoggingType, provision.WebACLSettingsType, provision.DomainType, provision.WAFIDType, provision.PipelineType, provision.NotificationRuleType,
+		provision.TableIndexesType}, request.ResourceType):
 		return provision.NewFault(answers, "ResourceType", "unknown resource type")
 	}
 	return nil
@@ -821,6 +822,8 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return c.notificationRule(ctx, region, request)
 	case request.ResourceType == provision.WebACLSettingsType:
 		return request.PhysicalResourceId, nil, c.webACLSettings(ctx, region, request)
+	case request.ResourceType == provision.TableIndexesType:
+		return request.PhysicalResourceId, nil, c.tableIndexes(ctx, region, request)
 	case request.ResourceType == provision.DomainType:
 		return c.distributionDomain(ctx, request)
 	case request.ResourceType == provision.WAFIDType:
@@ -846,7 +849,7 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if _, _, err := c.asks(ctx, region, request); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
-	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
+	if err := c.owns(ctx, region, request, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration, func() error {
@@ -949,19 +952,29 @@ func about(operation, field provision.Word, err error) error {
 	return err
 }
 
-// owns waits for a stack to have a resource with this type and physical ID. The
-// emulator starts a custom resource shortly before it lists the others.
-func (c *provisionChannel) owns(ctx context.Context, region, stack, logical, kind, physical string) error {
+// owns waits for the stack of a request to have a resource with this type and physical
+// ID. The emulator starts a custom resource first. It lists the other resources only
+// after it has created all that need no answer of a custom resource, one table after
+// another. So another answer is final only if the operation is over.
+func (c *provisionChannel) owns(ctx context.Context, region string, request customRequest, logical, kind, physical string) error {
 	if physical == "" {
 		return errForeign
 	}
-	return c.poll(ctx, func(ctx context.Context) error {
-		resource, err := c.listed(ctx, region, stack, logical)
-		if err == nil && (resource.Type != kind || resource.Physical != physical || strings.HasPrefix(resource.Status, "DELETE_")) {
-			err = errForeign
+	for {
+		err := c.poll(ctx, func(ctx context.Context) error {
+			resource, err := c.listed(ctx, region, request.StackId, logical)
+			if err == nil && (resource.Type != kind || resource.Physical != physical || strings.HasPrefix(resource.Status, "DELETE_")) {
+				err = errForeign
+			}
+			return err
+		})
+		if !errors.Is(err, errForeign) {
+			return err
 		}
-		return err
-	})
+		if _, _, over := c.asks(ctx, region, request); over != nil {
+			return err
+		}
+	}
 }
 
 // listed reads one resource of a stack. It returns none if the stack has none. A

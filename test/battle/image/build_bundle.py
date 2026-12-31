@@ -2,6 +2,7 @@
 """Build the pinned Battle guest bundle on this machine (Linux or macOS, amd64 or arm64).
 
 Usage: build_bundle.py --out NEW_DIR [--work NEW_DIR] [--qemu PATH] [--keep-work]
+                       [--exercise SCRIPT [--host NAME ...]]
        build_bundle.py --overlay-only --out NEW_DIR [--work NEW_DIR] [--keep-work]
 
 This automates the procedure in ../README.md, with nothing left to fill in by hand:
@@ -11,8 +12,14 @@ This automates the procedure in ../README.md, with nothing left to fill in by ha
    The overlay digest must equal the one pinned in builder-user-data.sh.
 2. Download the pinned official Amazon Linux 2023 KVM image and verify the RSA
    signature over SHA256SUMS with the published key, then the image checksum.
+   Download the pinned Session Manager plugin of AWS for the image.
 3. Boot ONE copy of the image with QEMU user networking and a NoCloud seed whose
    user-data is the unchanged builder-user-data.sh, through repo_relay.py.
+   With --exercise, an earlier boot of a copy that is thrown away runs SCRIPT, the
+   start script of one exercise, with the network of this machine. What asks its
+   proxy, so not a container, reaches only WEB_HOSTS and each --host. The prepared
+   image then holds its packages, web answers and Docker images, so the same
+   script runs without the Internet.
 4. Pack the emulator found on this machine, its firmware and modules, and the
    prepared disk with pack_bundle.py.
 
@@ -46,13 +53,26 @@ IMAGE_NAME = f'al2023-kvm-{IMAGE_RELEASE}-kernel-6.1-x86_64.xfs.gpt.qcow2'
 IMAGE_SHA256 = 'ef0fe2cdda2f6a8931dad1e1c66cb21d9f6b49c85e6025b185371e90028ea7e9'
 IMAGE_BASE = f'https://cdn.amazonlinux.com/al2023/os-images/{IMAGE_RELEASE}/kvm/'
 SIGNING_KEY = 'https://cdn.amazonlinux.com/al2023/_assets/AL2023_RSASSA_PKCS1_V1_5_SHA_256.pem'
+# What `aws ssm start-session` starts. It is not in the repository of the image.
+PLUGIN = 'session-manager-plugin.rpm'
+PLUGIN_URL = 'https://s3.amazonaws.com/session-manager-downloads/plugin/1.2.936.0/linux_64bit/' + PLUGIN
+PLUGIN_SHA256 = 'fc19705659ba96c8f007c9f421f6787abeb834c249f5c5cb0b1f595408249a12'
 FIRMWARE = ('bios-256k.bin', 'efi-virtio.rom', 'kvmvapic.bin')
 RELAY_MODULE = 'test/battle/image/session-relay.mod'
 RELAY_SUM = 'test/battle/image/session-relay.sum'
 RELAY_UNIT = 'guest/ssm-relay/tenkacloud-session-relay.service'
 OVERLAY_TOOL = 'scripts/guest-image/session-overlay.py'
 RELAY_PORT = 8099
+HOST, HOST_RULE = '[a-z0-9.-]+', 'only a name in lower case on the usual port works'
+# Where the start script of an exercise may fetch from through its proxy; --host adds one.
+WEB_HOSTS = ('api.github.com', 'auth.docker.io', 'cdn.amazonlinux.com', 'codeload.github.com',
+             'docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com', 'files.pythonhosted.org', 'ghcr.io', 'github.com',
+             'nodejs.org', 'objects.githubusercontent.com', 'pkg-containers.githubusercontent.com', 'production.cloudflare.docker.com',
+             'production.cloudfront.docker.com', 'public.ecr.aws', 'pypi.org', 'raw.githubusercontent.com', 'registry-1.docker.io',
+             'registry.npmjs.org', 'release-assets.githubusercontent.com')
 BUILD_TIMEOUT = 3600
+RECORD_TIMEOUT = 3 * 3600
+CARGO_BYTES = 24 << 30  # sparse
 
 
 def log(message):
@@ -125,14 +145,59 @@ def seed_command(seed_dir, iso):
     return [tool, '-quiet', '-output', str(iso), '-volid', 'cidata', '-joliet', '-rock', str(seed_dir / 'user-data'), str(seed_dir / 'meta-data')]
 
 
-def builder_command(emulator, disk, iso, serial, cpus):
-    """The one-time image builder boot: user networking reaches the relay at 10.0.2.2."""
+def builder_command(emulator, disk, iso, serial, cpus, cargo=None, throwaway=False):
+    """The one-time image builder boot: user networking reaches the relay at 10.0.2.2.
+
+    The cargo disk of an exercise comes third, as /dev/vdc. A throwaway boot
+    writes to it and to a temporary copy of the disk."""
+    extra = ['-drive', f'file={cargo},if=virtio,format=raw,readonly={"off" if throwaway else "on"}'] if cargo else []
     return [str(emulator), '-machine', 'q35', '-accel', 'tcg', '-cpu', 'max', '-smp', str(cpus), '-m', '3072',
             '-display', 'none', '-no-reboot', '-monitor', 'none',
-            '-drive', f'file={disk},if=virtio,format=qcow2',
-            '-drive', f'file={iso},if=virtio,format=raw,readonly=on',
+            '-drive', f'file={disk},if=virtio,format=qcow2,snapshot={"on" if throwaway else "off"}',
+            '-drive', f'file={iso},if=virtio,format=raw,readonly=on', *extra,
             '-netdev', 'user,id=n0', '-device', 'virtio-net-pci,netdev=n0',
             '-serial', f'file:{serial}']
+
+
+def authority_command(directory):
+    """A CA for offline_web.py that only this one image will trust."""
+    return ['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '3650',
+            '-subj', '/CN=TenkaCloud offline web of one guest image', '-addext', 'keyUsage=critical,keyCertSign',
+            '-keyout', str(directory / 'ca.key'), '-out', str(directory / 'ca.pem')]
+
+
+def boot(command, console, done, relay, timeout, **kwargs):
+    """One boot with repo_relay.py beside it; the script inside must report that it finished."""
+    earlier = refused_hosts(relay[1])
+    relay_process = subprocess.Popen([sys.executable, '-I', str(HERE / 'repo_relay.py'), *relay])
+    try:
+        time.sleep(1)
+        if relay_process.poll() is not None:
+            raise SystemExit(f'repo_relay.py exited; is port {RELAY_PORT} free?')
+        started = time.time()
+        run(command, timeout=timeout, **kwargs)
+        log(f'boot finished in {time.time() - started:.0f}s')
+        finished = done in console.read_text(errors='replace')
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        log(f'the emulator did not end by itself: {error}')
+        finished = False
+    finally:
+        relay_process.terminate()
+        relay_process.wait(timeout=30)
+    if refused := refused_hosts(relay[1]) - earlier:
+        log('the script asked for hosts that are not allowed; add them if it needs them: '
+            + ' '.join(f'--host {host}' if re.fullmatch(HOST, host) else f'({host} cannot be allowed: {HOST_RULE})' for host in sorted(refused)))
+    if not finished:
+        if console.exists():
+            print('\n'.join(console.read_text(errors='replace').splitlines()[-150:]), flush=True)
+        raise SystemExit(f'the script in the guest did not finish; see {console}')
+
+
+def refused_hosts(provenance):
+    """The hosts that repo_relay.py refused, from its log."""
+    path = pathlib.Path(provenance)
+    entries = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return {entry['refused'] for entry in entries if 'refused' in entry}
 
 
 def qcow2_header_length(path):
@@ -227,12 +292,22 @@ def main():
                         help='build only the pinned relay and tar offline from cached Go inputs; never run QEMU')
     parser.add_argument('--work', help='new scratch directory (default: a temporary directory)')
     parser.add_argument('--qemu', help='qemu-system-x86_64 to bundle (default: the one on PATH)')
+    parser.add_argument('--exercise', metavar='SCRIPT',
+                        help='start script of one exercise (its rendered UserData) that must later run without the Internet')
+    parser.add_argument('--host', action='append', default=[], metavar='NAME',
+                        help='one more host, such as tools.example.com, that the script of --exercise may fetch from')
     parser.add_argument('--cpus', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--keep-work', action='store_true')
     args = parser.parse_args()
 
-    if args.overlay_only and args.qemu:
-        parser.error('--qemu is not used with --overlay-only')
+    if args.host and not args.exercise:
+        parser.error('--host is for the script of --exercise')
+    for host in args.host:
+        if not re.fullmatch(HOST, host):
+            parser.error(f'--host {host}: {HOST_RULE}')
+    if args.overlay_only and (args.qemu or args.exercise):
+        parser.error('--qemu and --exercise are not used with --overlay-only')
+    exercise = pathlib.Path(args.exercise).read_bytes() if args.exercise else None
     if not args.overlay_only:
         if sys.platform not in ('linux', 'darwin') or os.uname().machine not in ('x86_64', 'aarch64', 'arm64'):
             raise SystemExit('the Battle runtime is qualified on Linux and macOS (amd64 or arm64) only; use WSL2 on Windows')
@@ -281,6 +356,9 @@ def main():
         actual = sha256(download / IMAGE_NAME)
         if listed.get(IMAGE_NAME) != actual or actual != IMAGE_SHA256:
             raise SystemExit(f'image checksum mismatch: {actual}')
+        fetch(PLUGIN_URL, local / PLUGIN)
+        if sha256(local / PLUGIN) != PLUGIN_SHA256:
+            raise SystemExit(f'checksum mismatch: {PLUGIN_URL}')
 
         # 3. One builder boot of a copy, through the loopback relay.
         disk = work / 'al2023-battle.qcow2'
@@ -292,21 +370,21 @@ def main():
         (seed / 'meta-data').write_text('instance-id: tenkacloud-builder-1\nlocal-hostname: builder\n')
         iso = work / 'seed.iso'
         run(seed_command(seed, iso))
+        shutil.copyfile(HERE / 'stack_database.py', local / 'stack_database.py')
+        relay = [str(local), str(work / 'provenance.jsonl'), str(RELAY_PORT)]
+        cargo = None
+        if exercise is not None:
+            cargo = work / 'exercise.raw'
+            with open(cargo, 'wb') as empty:
+                empty.truncate(CARGO_BYTES)
+            (local / 'exercise.sh').write_bytes(exercise)
+            shutil.copyfile(HERE / 'offline_web.py', local / 'offline_web.py')
+            run(authority_command(local), capture_output=True)
+            serial = work / 'recorder-serial.log'
+            boot(builder_command(emulator, disk, iso, serial, args.cpus, cargo, throwaway=True), serial, 'RECORDER-DONE',
+                 [*relay, *WEB_HOSTS, *args.host], RECORD_TIMEOUT, env=dict(os.environ, TMPDIR=str(work)))
         serial = work / 'builder-serial.log'
-        relay_process = subprocess.Popen([sys.executable, '-I', str(HERE / 'repo_relay.py'), str(local), str(work / 'provenance.jsonl'), str(RELAY_PORT)])
-        try:
-            time.sleep(1)
-            if relay_process.poll() is not None:
-                raise SystemExit('repo_relay.py exited; is port 8099 free?')
-            started = time.time()
-            run(builder_command(emulator, disk, iso, serial, args.cpus), timeout=BUILD_TIMEOUT)
-            log(f'builder boot finished in {time.time() - started:.0f}s')
-        finally:
-            relay_process.terminate()
-            relay_process.wait(timeout=30)
-        console = serial.read_text(errors='replace')
-        if 'BUILDER-DONE' not in console:
-            raise SystemExit(f'image builder did not finish; see {serial}')
+        boot(builder_command(emulator, disk, iso, serial, args.cpus, cargo), serial, 'BUILDER-DONE', relay, BUILD_TIMEOUT)
         if qcow2_header_length(disk) != (3, 104):
             raise SystemExit('prepared disk header is not the shipped version 3 / 104-byte header')
 
@@ -329,6 +407,8 @@ def main():
         summary.update(emulator=str(emulator), emulatorVersion=version, imageRelease=IMAGE_RELEASE,
                        baseDiskSha256=sha256(tree / 'images/al2023-battle.qcow2'), overlaySha256=receipt['overlaySHA256'],
                        platform=f'{sys.platform}/{os.uname().machine}')
+        if exercise is not None:
+            summary.update(exerciseSha256=hashlib.sha256(exercise).hexdigest())
         (out / 'build-summary.json').write_text(json.dumps(summary, indent=1, sort_keys=True) + '\n')
         print(json.dumps(summary, sort_keys=True))
     finally:

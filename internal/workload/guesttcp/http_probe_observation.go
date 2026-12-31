@@ -35,6 +35,7 @@ type ProbeHTTPObservation struct {
 // observation. A blocked call retains observation capacity until it returns.
 // This package supplies no production implementation, scorer or provider store.
 type ProbeHTTPObservationCommitter interface {
+	ExchangeAdmitter
 	CommitProbeHTTPObservation(context.Context, ProbeHTTPObservation) error
 }
 
@@ -223,6 +224,8 @@ func (o *ProbeHTTPObserver) observe(ctx context.Context, started time.Time) (obs
 	if o.onRoute != nil {
 		o.onRoute(p.session.Route())
 	}
+	closed := func() {}
+	defer func() { closed() }() // After the last frame and the commit of the observation.
 	drained := false
 	defer func() {
 		if !drained {
@@ -235,6 +238,11 @@ func (o *ProbeHTTPObserver) observe(ctx context.Context, started time.Time) (obs
 			observation = ProbeHTTPObservation{}
 		}
 	}()
+	end, err := o.owner.AdmitExchange(ctx, p.session.Route().LocalPort, o.port)
+	if err != nil {
+		return ProbeHTTPObservation{}, err
+	}
+	closed = end
 	conn, err := p.Dial(ctx)
 	if err != nil {
 		return ProbeHTTPObservation{}, err

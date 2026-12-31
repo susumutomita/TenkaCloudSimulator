@@ -37,7 +37,8 @@ test('current successful sign-out navigates and current action failures remain v
 });
 test('component handlers capture the connection and disable retired-client actions',()=>{
  assert.match(source,/onClick=\{\(\)=>act\(signOut\)\}/);
- assert.match(source,/connection\.input\(input\+'\\n'\);if\(client\.current===connection\)setInput\(''\)/);
- for(const operation of ['start','resume','terminate','resize'])assert.ok(source.includes(`act(connection=>connection.${operation}(`));
+ assert.match(source,/if\(connection\.phase==='open'\)connection\.input\(text\)/);
+ assert.match(source,/if\(connection\.phase==='open'\)connection\.resize\(rows,cols\)/);
+ for(const operation of ['start','resume','terminate'])assert.ok(source.includes(`act(connection=>connection.${operation}(`));
  assert.equal((source.match(/disabled=\{client\.current\?\.disposed\|\|/g)||[]).length,3);
 });

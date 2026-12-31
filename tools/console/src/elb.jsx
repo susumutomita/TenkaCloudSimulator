@@ -135,7 +135,7 @@ export default function ElasticLoadBalancing({region, request, onSaving}) {
     {groupScreen && data && <>
       <Button disabled={locked} onClick={()=>load({kind:'lb',arn:screen.lb})}>{t('Back to load balancer details','ロードバランサーの詳細に戻る')}</Button>
       <Container header={<Header variant="h2">{data.name}</Header>}>{facts([['ARN',data.arn],[t('Health checks','ヘルスチェック'),data.enabled?t('Enabled','有効'):t('Disabled','無効')]])}</Container>
-      {rows(targets,data.health,[col('id',t('Target ARN','ターゲット ARN'),h=>h.id),col('state',current,h=>h.state),col('reason',t('Reason','理由'),h=>h.reason || '—')],'id',t('No registered targets.','登録済みターゲットはありません。'))}
+      {rows(targets,data.health,[col('id',t('Target','ターゲット'),h=>h.id),col('state',current,h=>h.state),col('reason',t('Reason','理由'),h=>h.reason || '—')],'id',t('No registered targets.','登録済みターゲットはありません。'))}
       <Container header={<Header variant="h2">{t('Health check settings','ヘルスチェック設定')}</Header>}>
         <form onSubmit={event=>{event.preventDefault();save();}}><SpaceBetween size="s">
           <FormField label={t('Health check path','ヘルスチェックパス')} errorText={validHealthPath(path)?null:t('Enter a path beginning with /, up to 1,024 printable ASCII characters without spaces.','/ で始まる空白を含まない ASCII パスを 1,024 文字以内で入力してください。')}>

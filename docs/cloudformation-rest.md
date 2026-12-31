@@ -95,19 +95,25 @@ remain supported. This slice adds exactly:
 | AWS::ApiGateway::Method | NONE, supported HTTP method, optional greedy-proxy binding, POST AWS_PROXY local Lambda integration; no API keys |
 | AWS::ApiGateway::Deployment | RestApiId/Description; explicit DependsOn on methods; immutable snapshot |
 | AWS::ApiGateway::Stage | RestApiId/DeploymentId/StageName/Variables; Ref gives stage name |
-| AWS::Lambda::Permission | Local function name/ARN, lambda:InvokeFunction, apigateway.amazonaws.com, bounded same-region/account execute-api SourceArn |
+| AWS::Lambda::Permission | Local function name/ARN and the same grants as [AddPermission](apigateway.md#resource-permissions-and-safe-responses): a local service with its bounded SourceArn, or everyone for a function URL |
+| AWS::Lambda::Url | TargetFunctionArn, AuthType NONE, InvokeMode BUFFERED; Ref and GetAtt FunctionArn give the function ARN, GetAtt FunctionUrl the [URL](lambda.md#関数url) |
 
 Native API/CFN use the same transaction-aware primitives and SQLite rows. Create
 is atomic; cleanup runs in reverse dependency order. API children must belong to
 an API created in the same stack. Deployment ordering must be explicit where a
 reference alone cannot express dependency on methods. A template that declares
 unsupported fields fails rather than producing a partially represented resource.
+The section [`Metadata`](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/metadata-section-structure.html)
+of a template is an object that nothing reads; `GetTemplate` returns it as written.
+A stack can also have [log groups](cloudwatch-logs.md#log-groups-of-a-cloudformation-stack),
+and a function names one with `LoggingConfig`.
 
 Per-row fingerprints protect native drift: changed/new/unowned API rows block
 DeleteStack; already removed unchanged owned rows do not strand cleanup. A
 missing stack grant may be cleaned up without deleting another statement added
-to the same function policy. An altered replacement grant is preserved and blocks
-cleanup. Store/SQL read failures are not interpreted as missing resources.
+to the same function policy. An altered replacement grant, or another function URL in
+place of the one of the stack, is preserved and blocks cleanup. Store/SQL read
+failures are not interpreted as missing resources.
 
 The caller still needs cloudformation actions and underlying API Gateway
 POST/PUT/DELETE, Lambda AddPermission/RemovePermission, Lambda Create/Delete,
@@ -120,12 +126,13 @@ instance profile; persisted legacy records are never migrated. The bounded
 new zero-inline service-trust roles and AWS::IAM::InstanceProfile with Ref/Arn.
 Native compositions share IAM GetRole/ListRoles/GetInstanceProfile state;
 legacy identities remain absent from those native views. Native compositions can
-attach the exact pinned AmazonSSMManagedInstanceCore v2 builtin; legacy references
+attach one of the [pinned builtins](iam-ssm-managed-policy.md); legacy references
 remain metadata-only. No general AWS-managed policy catalog is provided.
 API Gateway, Lambda and SSM resources continue to
 share their actual native SQLite state and existing console views.
 
-[Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST stage.
+[Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST
+stage or an Application Load Balancer.
 
 [Custom resources](cloudformation-callbacks.md) run a local Lambda function for a
 stack. A stack that has one is created and deleted in the background.
@@ -271,8 +278,8 @@ separate authorized, sanitized per-team projection.
 
 ## Bounded value intrinsics
 
-`Select`, synthetic local `GetAZs`, `Base64` and scalar `Sub` literal escapes are
-available in properties and outputs. See the [operand limits, local-zone contract
+`Select`, `Join`, `Split`, synthetic local `GetAZs`, `Base64` and scalar `Sub` literal
+escapes are available in properties and outputs. See the [operand limits, local-zone contract
 and original Battle acceptance boundary](cloudformation-intrinsics.md). This adds
 no full Battle support on its own.
 
@@ -281,7 +288,9 @@ no full Battle support on its own.
 
 The bounded network subset is IPv4 VPC/Subnet, InternetGateway and attachment,
 RouteTable, an explicit `0.0.0.0/0` gateway route and subnet association, and TCP
-CIDR ingress SecurityGroup rules. These are actual owned SQLite resources, not
+ingress SecurityGroup rules from a CIDR block or from another group of the stack
+(`SourceSecurityGroupId`). `SecurityGroupEgress` can only be the default rule, all
+traffic to `0.0.0.0/0`, because nothing filters outbound traffic. These are actual owned SQLite resources, not
 host network or AWS provisioning. Network-only stacks remain atomic. Unsupported
 resource properties, IPv6, other route targets and non-TCP rules are rejected.
 
@@ -289,21 +298,51 @@ An `AWS::EC2::Instance` requires an operator-installed, qualified local runtime.
 Without one, creation is rejected before stack/network changes. It supports one
 instance per stack, a native same-stack instance profile, a pinned local image
 alias and unchanged bounded UserData. It does not download AMIs or launch AWS.
+`SubnetId` and `SecurityGroupIds` place it, or one entry of `NetworkInterfaces`
+with `DeviceIndex` 0, `SubnetId`, `GroupSet` and `AssociatePublicIpAddress`. The
+subnet decides about the public address, so `AssociatePublicIpAddress` has to agree
+with its `MapPublicIpOnLaunch`; the stack is refused otherwise. `DeleteOnTermination`
+can only be `true`: the interface goes with the instance.
 IAM admission checks the concrete image, instance, subnet, security groups and
 implicit local NIC/root-disk resource identities, plus the profile's actual role
 via `iam:PassRole`; tags require `ec2:CreateTags`. Implicit NIC/disk identities do
 not expose independent EC2 management APIs.
 
+A stack can put an [Application Load Balancer](elb.md#cloudformation) in front of
+its instance, and [prepare it with custom resources](cloudformation-callbacks.md#an-instance-in-the-same-stack)
+and give it a [PostgreSQL database](aws-rds.md#a-database-in-a-cloudformation-stack).
+
 Creation first commits `CREATE_IN_PROGRESS`, then obtains actual backend readiness
 outside SQL. Only the same still-live stack incarnation may become
 `CREATE_COMPLETE`. Launch failure records `CREATE_FAILED`; a restart does not
-replay or adopt an unfinished launch. Cleanup requires retained runtime ownership.
+replay or adopt an unfinished launch.
+
+[DeleteStack](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeleteStack.html)
+stops the retained instance and waits for process exit. Normal shutdown also
+records that wait against the VM UUID. After a restart, deletion checks the
+stack generation, instance claim, runtime plan, held lease, preparation and
+network records. A completed launch without an exit receipt (including
+v0.2.0–v0.3.7) requires a check for the exact QEMU `-uuid` on the original
+machine. Run the simulator as the same user, in the same PID namespace with
+full process visibility. Do not move the database or use an isolated process
+view for recovery. The original supervisor requests termination on owner loss.
+If the VM remains, verify the UUID in the error on that host, stop the
+corresponding QEMU process and retry. The simulator never signals a PID found
+by scanning. Incomplete visibility or inconsistent launch evidence blocks
+cleanup. Neither `seal_pending` nor `locally_drained` proves exit.
+
+Deletion removes the matching runtime, lease, backend, NIC and attachment
+records with the native resources in one transaction. Normal deleted stack
+event history and IAM generation tombstones remain. This does not sweep
+orphan rows or delete disk images from a guessed directory.
+
 A `.simulator.invalid` hostname is a reserved local alias resolved only against an
 actual retained Host receipt, never public DNS or an external HTTP fallback.
 
-The current physical backend cannot refresh policy without replacing its guest
-channel. Therefore live SG/route mutations are rejected **before** changing state
-or sealing that backend. Stack deletion intentionally seals/joins the owner.
+The physical backend gets its ports and routes when the guest starts. Therefore live
+SG/route mutations are rejected **before** changing state or sealing that backend. The
+exception is `RevokeSecurityGroupIngress`, which [the running guest
+follows](ec2-vpc-security-group-rules.md#groups-of-a-cloudformation-stack). Stack deletion intentionally seals/joins the owner.
 Low-level policy/lease tests do not demonstrate live networking or guest recovery.
 The unchanged full Battle template remains a separate acceptance target: its
 participant policy conditions, Host registration, real nginx stop/recovery and

@@ -4,7 +4,7 @@ The account menu provides **Sign out** for operator and participant browser sess
 
 `POST /_simulator/login` still accepts the host-issued operator or participant credential. It now mints a separate random 256-bit browser credential in an HttpOnly, SameSite=Strict cookie (Secure on HTTPS). Only hashes are retained in memory. Ordinary browser lifetime is 15 minutes, capped at the participant parent's remaining lifetime. Every browser request also checks that the participant parent still exists, is unexpired and retains its identity. Re-sign-in rotates that browser's previous session. Restart loses browser sessions; the persisted operator token remains usable for a fresh sign-in. Pre-upgrade cookies containing SDK credentials require a fresh sign-in and are never silently adopted as browser sessions.
 
-`POST /_simulator/logout` revokes only the supplied browser session and expires its cookie. It is idempotent: a missing, expired or already revoked browser cookie still produces 204. Old-cookie replay cannot authenticate afterward. It does not revoke the host's operator credential, participant SDK credentials or another browser's session. Requests already authorized before logout can finish; logout does not cancel running work. SDK header authentication keeps its existing semantics. A raw SDK credential placed in a browser cookie, or a browser credential placed in the SDK header, is rejected.
+`POST /_simulator/logout` revokes only the supplied browser session and expires its cookie. It is idempotent: a missing, expired or already revoked browser cookie still produces 204. Old-cookie replay cannot authenticate afterward. It does not revoke the host's operator credential, participant SDK credentials or another browser's session. Requests already authorized before logout can finish; logout does not cancel running work, except for the terminals and requests of a console opened for one instance. SDK header authentication keeps its existing semantics. A raw SDK credential placed in a browser cookie, or a browser credential placed in the SDK header, is rejected.
 
 The login/logout routes retain the host/origin and cross-site guards. Origin must match the actual HTTP/HTTPS scheme and full host/port; opaque, malformed or cross-origin requests are rejected. Browser sessions are capped at 1000 active entries per Access instance, independently of the existing participant-credential quota. Expired entries are pruned. Team hosts still allocate one process, SQLite database and Access authority per team; browser identity selection does not provide tenant isolation.
 
@@ -23,7 +23,7 @@ Merge this one path into the API reference alongside Issue305; do not replace it
       "tags": ["Local access"],
       "operationId": "signOutBrowserSession",
       "summary": "Sign out the current local browser session",
-      "description": "Revoke only the browser session supplied by its same-origin HttpOnly cookie and expire that cookie. Idempotent without a valid browser session. Operator and participant SDK tokens and other browser sessions remain valid. Browser sessions last up to 15 minutes and never outlive their participant parent. Requires the Access wrapper; unsafe-no-auth does not provide browser-session revocation. Same-origin scheme/host/port and cross-site checks apply. No real AWS session is created or revoked.",
+      "description": "Revoke only the browser session supplied by its same-origin HttpOnly cookie and expire that cookie. Idempotent without a valid browser session. Operator and participant SDK tokens and other browser sessions remain valid. Browser sessions of a token last up to 15 minutes, those of a console handoff as long as the session that issued it; none outlives its participant parent. Requires the Access wrapper; unsafe-no-auth does not provide browser-session revocation. Same-origin scheme/host/port and cross-site checks apply. No real AWS session is created or revoked.",
       "responses": {
         "204": {"description": "Browser session revoked or already absent; cookie expired"},
         "403": {"description": "Unrecognized host, cross-origin or cross-site request"},
@@ -82,8 +82,9 @@ Cloudscape Parameter Store console without exposing its operator token. Sign
 credentials, service `sts`, and `Content-Type: application/json`. The exact body
 is `{"ParameterName":"/practice/own","Region":"us-east-1"}`, or
 `{"InstanceId":"i-0123456789abcdef0","Region":"us-east-1"}` for an EC2 instance
-(see below). Exactly one of `ParameterName` and `InstanceId` is required, together
-with `Region`; giving both, neither, or an unknown field fails with 400. The response is `{"Code":"…","ExpiresAt":"…"}`.
+(see below), or `{"CloudShell":true,"Region":"us-east-1"}` for
+[CloudShell](cloudshell.md) alone. Exactly one of them is required, together
+with `Region`; giving two, none, or an unknown field fails with 400. The response is `{"Code":"…","ExpiresAt":"…"}`.
 The code is a 256-bit random, single-use reference, valid for at most 60 seconds
 and never beyond the original STS expiry. Issuance is capped at 1000 outstanding
 codes per process. No operator, legacy participant token, or unsigned request
@@ -100,14 +101,19 @@ other cross-site requests remain rejected. Hosts should use an isolated new tab
 with `noopener,noreferrer` and must not put codes in query strings, logs or
 persistent storage.
 
-The resulting HttpOnly, SameSite=Strict cookie lasts at most 15 minutes and
-never outlives the original STS session. Every authenticated request revalidates
+The resulting HttpOnly, SameSite=Strict cookie lasts as long as the original STS
+session and never outlives it, as the console sign-in of an AWS federation does. Every authenticated request revalidates
 that session's existence and expiry, role generation and current effective
 policy snapshot. Role deletion/recreation, permission changes, process restart,
 expiry and browser logout retain their original effects. A browser does not
 receive native STS issuing authority or become a legacy access-token session.
 Concurrent work already authorized may finish after revocation, as for the
-existing browser path.
+existing browser path. An open terminal of the [instance entry](ssm-terminal.md)
+is checked at every message and ends with the sign-out.
+
+Each of these sign-ins may also open [CloudShell](cloudshell.md) in its region, if the
+role has the actions of `cloudshell`. The shell has the permissions of the role, not
+the narrower ones of the page.
 
 This first handoff surface permits only `GetParameter` and `PutParameter` on
 the exact bound parameter name and region, plus its account/parameter ARN,
@@ -121,8 +127,9 @@ one-process/database/token-authority-per-team hosting contract.
 
 Capabilities advertise `consoleHandoff: {version: 1, services:
 ["ssm-parameter", "ec2-instance"]}`. A host treats `"ec2-instance"` as the signal
-that the instance entry below exists. Bound browser discovery also includes its own
-`consoleScope` (parameterName or instanceId, and region), allowing a one-parameter list and
+that the instance entry below exists, and `"cloudshell"`, which needs a virtual machine,
+as the signal that [CloudShell](cloudshell.md) does. Bound browser discovery also includes its own
+`consoleScope` (parameterName, instanceId or cloudShell, and region), allowing a one-parameter list and
 detail/refresh through GetParameter without DescribeParameters. Older binaries
 must show an explicit upgrade requirement in the host rather than falling back
 to operator login. Embeddings without Access do not provide handoff authority.

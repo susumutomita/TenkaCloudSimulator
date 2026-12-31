@@ -27,9 +27,9 @@ import (
 const elbEventBytes = apirouting.MaxProxyEventBytes
 
 // Runtime initialization is bounded to two minutes by LambdaStore.runner;
-// execution (including slot admission) is bounded to at most thirty seconds.
+// execution (including slot admission) is bounded by pythonruntime.MaxTimeout.
 // Keep the HTTP response writable for a short grace after that overall budget.
-const elbInvocationBudget = 2*time.Minute + 30*time.Second
+const elbInvocationBudget = 2*time.Minute + pythonruntime.MaxTimeout
 const elbResponseGrace = 10 * time.Second
 
 var (
@@ -315,7 +315,7 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 	}
 	run := g.savedInvocation(saved, event, timeout)
 	run.Answer, run.Background = bounds.answer, bounds.background
-	result, err := runner.Run(guest, run)
+	result, err := g.runFunction(guest, runner, saved, run)
 	if errors.Is(err, pythonruntime.ErrAnswer) || err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return none, errELBTargetTimeout // The caller's limit, not the function's own timeout.
 	}
@@ -343,7 +343,10 @@ func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (
 
 // savedInvocation runs a saved function under its own execution role.
 func (g *Gateway) savedInvocation(saved LambdaFunction, event []byte, timeout time.Duration) pythonruntime.Invocation {
-	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name)}, Timeout: timeout}
+	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Timeout: timeout, Context: map[string]string{
+		"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name), "memory_limit_in_mb": "128",
+		"aws_request_id": functionRequestID(), "log_group_name": functionLogGroup(saved), "log_stream_name": functionLogStream(saved, time.Now()),
+	}}
 }
 
 func elbPlainError(w http.ResponseWriter, status int, reason string) {
@@ -356,7 +359,8 @@ func elbPlainError(w http.ResponseWriter, status int, reason string) {
 type elbRoute struct {
 	listener ELBListener
 	target   string
-	port     int // of the listener
+	port     int               // of the listener
+	source   *EC2PrivateSource // of the connection to an instance target
 }
 
 // resolveELBRoute reads one consistent snapshot of the route: load balancer,
@@ -384,6 +388,11 @@ func (s *ELBStore) resolveELBRoute(ctx context.Context, region, name string, por
 		err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", route.listener.Action.TargetGroupARN).Scan(&route.target)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return elbRoute{}, err
+		}
+		if instance, _, ok := elbInstanceTarget(route.target); ok {
+			if route.source, err = elbNode(ctx, tx, region, route.listener.LoadBalancerARN, instance); err != nil {
+				return elbRoute{}, err
+			}
 		}
 	}
 	return route, tx.Commit()
@@ -442,7 +451,19 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, elbEventBytes))
 	if err != nil {
-		return 413, "Request body exceeds the local 256 KiB Lambda event limit."
+		return 413, "Request body exceeds the local limit of 256 KiB."
+	}
+	// Only an Application Load Balancer has a web ACL. The route ends at a Network
+	// Load Balancer when that one has no target to pass the request to.
+	if g.WAF != nil && elbLBARNPattern.MatchString(route.listener.LoadBalancerARN) {
+		client, _ := elbClient(r)
+		decision, err := g.WAF.Evaluate(r.Context(), region, route.listener.LoadBalancerARN, WAFTraffic{Path: path, Body: body, Client: client.Addr()})
+		if err != nil {
+			return 500, "The web ACL of the load balancer could not be evaluated."
+		}
+		if decision.Action == "BLOCK" {
+			return 403, "The web ACL of the load balancer blocks the request."
+		}
 	}
 	action := route.listener.Action
 	if action.Type == "fixed-response" {
@@ -454,6 +475,9 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	if route.target == "" {
 		return 503, "The target group has no registered targets."
 	}
+	if elbInstancePattern.MatchString(route.target) {
+		return g.serveInstanceTarget(w, r, region, route, path, body, answer)
+	}
 	event, err := elbBuildEvent(r, action.TargetGroupARN, path, route.port, body)
 	if err != nil {
 		return 400, "Request headers, query or body cannot form a bounded Lambda event."
@@ -461,16 +485,27 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	return g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event, answer)
 }
 
+// lambdaAnswerDeadline bounds one function that an HTTP request waits for, and keeps the
+// connection writable until its answer or its refusal is out. The limit of the
+// server is shorter than the start of the interpreter and one invocation.
+func lambdaAnswerDeadline(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, error) {
+	deadline := time.Now().Add(elbInvocationBudget)
+	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	return ctx, cancel, nil
+}
+
 // serveLambdaTarget runs the function registered with a target group under one
 // response deadline and writes its answer. When it wrote nothing it returns
 // the status and the reason of the refusal, which the calling service words. A
 // positive answer bounds the function, not the start of its interpreter.
 func (g *Gateway) serveLambdaTarget(w http.ResponseWriter, r *http.Request, region, principal, targetGroup, function string, event []byte, answer time.Duration) (int, string) {
-	deadline := time.Now().Add(elbInvocationBudget)
-	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+	ctx, cancel, err := lambdaAnswerDeadline(w, r)
+	if err != nil {
 		return 500, "The response deadline could not be configured."
 	}
-	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	payload, err := g.invokeLambdaTarget(ctx, region, principal, targetGroup, function, event, 0, answer)
 	if errors.Is(err, errELBInternal) {
@@ -529,10 +564,13 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 		started := now()
 		var status int
 		var payload []byte
-		network := elbLBARNPattern.MatchString(check.function)
-		if network {
+		plain := true // The target answers with a status, not with the JSON of a function.
+		if elbInstancePattern.MatchString(check.function) {
+			status, err = g.checkInstanceTarget(ctx, region, check)
+		} else if elbLBARNPattern.MatchString(check.function) {
 			status, err = g.checkLoadBalancerTarget(ctx, region, check)
 		} else {
+			plain = false
 			payload, err = g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
 		}
 		reason, description := "", ""
@@ -545,7 +583,7 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 			reason, description = "Target.FailedHealthChecks", "Health checks failed"
 		default:
 			var parseErr error
-			if !network {
+			if !plain {
 				status, _, _, parseErr = elbParseResponse(payload)
 			}
 			if parseErr != nil {
@@ -593,7 +631,8 @@ func (s *ELBStore) dueChecks(ctx context.Context, now time.Time, limit int) ([]e
 }
 
 // recordCheck applies one result to the consecutive success/failure counters
-// with the configured thresholds, guarded by the snapshot epoch.
+// with the configured thresholds, guarded by the snapshot epoch. As in AWS, one
+// passed check is enough for a target that was just registered.
 func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Time, reason, description string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -612,7 +651,7 @@ func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Tim
 	// Below a threshold the previous state and its reason are retained.
 	if reason == "" {
 		successes, failures = successes+1, 0
-		if state == "healthy" || successes >= check.health.Healthy {
+		if state != "unhealthy" || successes >= check.health.Healthy {
 			state, currentReason, currentDescription = "healthy", "", ""
 		}
 	} else {

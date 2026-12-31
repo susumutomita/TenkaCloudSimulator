@@ -371,6 +371,25 @@ func TestStackValuesOfDeferredOutputs(t *testing.T) {
 	}
 }
 
+// A part of a NoEcho value stays hidden, and does not fail the stack.
+func TestStackOutputTakesAPartOfAnAnswer(t *testing.T) {
+	body := customStackTemplate + "  Part: {Value: !Select [1, !Split [a, !GetAtt Seed.Word]]}\n"
+	for noEcho, want := range map[bool]string{false: "in", true: "*****"} {
+		record, err := compileStack("us-east-1", "part", body, map[string]string{"Mode": "x"}, "CAPABILITY_IAM")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range record.Resources {
+			if custom := record.Resources[i].Custom; custom != nil {
+				custom.State, custom.NoEcho, custom.Attributes = customComplete, noEcho, map[string]string{"Word": "plain"}
+			}
+		}
+		if err = record.finishOutputs(); err != nil || record.Outputs["Part"] != want {
+			t.Error(noEcho, record.Outputs["Part"], err)
+		}
+	}
+}
+
 // A refusal must come before the instance of the stack stops.
 func TestRetainResourcesRefusedBeforeInstanceStops(t *testing.T) {
 	_, _, stack, record, attempt := inventoryCFNSeed(t)
@@ -485,6 +504,7 @@ func TestCustomResourceStackAdmission(t *testing.T) {
 		"cannot come from another":    replace("ServiceToken: !GetAtt Function.Arn\n", "ServiceToken: !GetAtt Seed.Arn\n"),
 		"Unsupported resource type":   replace("Custom::Seed", "Custom::Se.ed"),
 		"only Retain or Delete":       replace("Type: Custom::Seed", "Type: Custom::Seed\n    DeletionPolicy: Snapshot"),
+		"must resolve to strings":     replace("!Sub '${Seed} ${Seed.Word}'", "!Split [a, !GetAtt Seed.Word]"),
 		"cyclic resource dependency:": replace("Mode: !Ref Mode, On", "Mode: !Ref After, On"),
 	} {
 		if _, err := compileStack("us-east-1", "refused", body, map[string]string{"Mode": "x"}, "CAPABILITY_IAM"); err == nil || !strings.Contains(err.Error(), name) {

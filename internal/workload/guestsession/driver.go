@@ -11,7 +11,9 @@ import (
 )
 
 var ErrClosed = errors.New("guest session closed")
-var ErrOverflow = errors.New("guest session output queue exceeded")
+
+// MaxLifetime is the longest session of an IAM role.
+const MaxLifetime = 12 * time.Hour
 
 // Driver owns one already-retained, separately bound guest channel. New neither
 // dials nor creates a VM. The caller must provide the actual VM's private stream.
@@ -30,6 +32,8 @@ type Driver struct {
 	err       error
 	ready     chan struct{}
 	done      chan struct{}
+	ending    chan struct{}
+	endOnce   sync.Once
 	output    chan []byte
 	closeOnce sync.Once
 	closeDone chan struct{}
@@ -46,10 +50,10 @@ func New(ctx context.Context, conn net.Conn, expectedUUID string) (*Driver, erro
 		return nil, ErrProtocol
 	}
 	deadline, ok := ctx.Deadline()
-	if !ok || !deadline.After(time.Now()) || time.Until(deadline) > 15*time.Minute {
+	if !ok || !deadline.After(time.Now()) || time.Until(deadline) > MaxLifetime {
 		return nil, fmt.Errorf("bounded guest session lifetime required")
 	}
-	d := &Driver{conn: conn, codec: NewCodec(conn), ctx: ctx, ready: make(chan struct{}), done: make(chan struct{}), output: make(chan []byte, 32), closeDone: make(chan struct{}), readDone: make(chan struct{}), bound: deadline}
+	d := &Driver{conn: conn, codec: NewCodec(conn), ctx: ctx, ready: make(chan struct{}), done: make(chan struct{}), ending: make(chan struct{}), output: make(chan []byte, 32), closeDone: make(chan struct{}), readDone: make(chan struct{}), bound: deadline}
 	d.stop = context.AfterFunc(ctx, func() { d.fail(ctx.Err()) })
 	d.expiry = time.AfterFunc(time.Until(deadline), func() { d.fail(context.DeadlineExceeded) })
 	success := false
@@ -208,7 +212,6 @@ func (d *Driver) failure() error {
 }
 func (d *Driver) readLoop() {
 	ready := false
-	total := 0
 	for {
 		f, err := d.codec.Read()
 		if err != nil {
@@ -230,15 +233,13 @@ func (d *Driver) readLoop() {
 		}
 		switch f.Kind {
 		case Output:
-			total += len(f.Payload)
-			if total > 4<<20 {
-				d.fail(ErrOverflow)
-				return
-			}
+			// Without a consumer the queue fills and the guest waits, as a program
+			// does in front of a terminal that is not read. After Terminate the rest
+			// of the output has no consumer, and Exit follows it.
 			select {
 			case d.output <- f.Payload:
-			default:
-				d.fail(ErrOverflow)
+			case <-d.ending:
+			case <-d.done:
 				return
 			}
 		case Exit:
@@ -324,6 +325,7 @@ func (d *Driver) Terminate(ctx context.Context) error {
 	if d.ExitAcknowledged() {
 		return nil
 	}
+	d.endOnce.Do(func() { close(d.ending) })
 	if err := d.write(Frame{Close, d.id, nil}); err != nil {
 		return err
 	}

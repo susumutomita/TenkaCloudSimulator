@@ -66,10 +66,10 @@ def lambda_handler(event, context):
 
 ログ取得は**既定で無効**です。APIでは同期Invokeに`X-Amz-Log-Type: Tail`を指定すると、
 `X-Amz-Log-Result`に末尾の最大**4 KiB**をbase64で返します。ログには機密値が含まれる可能性があります。
-CloudWatchへの配送や履歴保存はありません。標準出力の後に標準エラーを連結するため、時系列順には並びません。
+どの実行の出力も[CloudWatch Logs](docs/cloudwatch-logs.md#lambda-functions)に残ります。標準出力の後に標準エラーを連結するため、時系列順には並びません。
 権限は既存の`lambda:InvokeFunction`を使います。
 
-Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で、任意のネットワーク接続はできません。
+Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で、任意のネットワーク接続はできません。
 この例は権限なしのロールで動きます。S3/SSMを呼ぶ場合はロールへの明示的な許可が必要です。
 詳しくは[LambdaのAPI・ZIP制限・関数内SDK](docs/lambda.md)を参照してください。
 
@@ -77,27 +77,40 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 
 対応する操作と制限は各ガイドにまとめています。APIがあっても、画面・CloudFormation・Challengeのすべてに対応するとは限りません。
 
-- **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)）、
+- **ストレージ・データ：** [S3](docs/s3.md)（[multipart](docs/s3-multipart.md)、日数で削除する[ライフサイクルルール](docs/s3.md#ライフサイクルルール)）、
   [DynamoDB](docs/dynamodb.md)、[Parameter Store](docs/ssm-parameters.md)、
-  [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)。
-- **関数・メッセージ：** [Lambda](docs/lambda.md)、[API Gateway](docs/apigateway.md)、
-  [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)。
-- **認可・シークレット：** [IAM](docs/iam.md)、[native SDK / STS](docs/sts-native.md)、
+  [Amazon RDS の設定・削除保護・イベント・スナップショット（SQL エンジンは動かない）](docs/aws-rds.md)、
+  [仮想マシンを持つスタックで使える PostgreSQL](docs/aws-rds.md#a-database-in-a-cloudformation-stack)。
+- **関数・メッセージ：** [Lambda](docs/lambda.md)（API Gatewayを使わずに呼べる[関数URL](docs/lambda.md#関数url)を含む）、[API Gateway](docs/apigateway.md)、
+  [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)（保存期間と、[Lambda関数の出力](docs/cloudwatch-logs.md#lambda-functions)を含む）。
+- **認可・シークレット：** [IAM](docs/iam.md)（参加者にロールを作らせる問題で使う[アクセス許可の境界](docs/iam.md#アクセス許可の境界)を含む）、[native SDK / STS](docs/sts-native.md)、
   [Secrets Manager](docs/secrets-manager.md)、[KMS](docs/kms.md)。
+  参加者がコードで入るコンソールへのサインインは、[コードを発行したセッションが終わるまで](docs/console-sessions.md)続きます。
+- **CloudShell：** [ブラウザーで使うシェル](docs/cloudshell.md)。AWS CLI が、参加者のロールでサインイン済みです。
+  仮想マシンの中で動くので、Battle ランタイムが必要です。
+- **Amazon ECR** はコンテナイメージを Simulator に保存します。`AWS::ECR::Repository` を作り、
+  [作り直した Battle バンドル](test/battle/README.md)で起動した仮想マシンの Docker から `RepositoryUri` を使います。
+  [サインイン、送信、一覧表示、取得](docs/design/0001-go-standalone.md#amazon-ecr)にはインスタンスロールの権限が必要です。
+  パスワードは発行したリージョンで 12 時間有効です。保存上限は全リポジトリ合計で、状態ファイルを使うと 4 GiB、メモリーだけなら 512 MiB です。
+  イメージが残っていてもスタックと一緒に削除するには、`EmptyOnDelete` を `true` にします。
+- **Session Manager：** コンソールか、`aws ssm start-session` と AWS のプラグインで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
+  `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
+  [仮想マシンの公開Webポートへの接続](docs/start.md#the-instance-and-its-public-ports)、
   [選択した VPC のリソースマップ（参照のみ）](docs/ec2-vpc-console.md#read-only-resource-map)、
   [VPC の DNS 設定](docs/ec2-vpc-dns-attributes.md)、
   [VPC への IPv4 ブロックの追加と、VPC・サブネットの IPv6 ブロック（SDK）](docs/ec2-vpc-addresses.md)、
   [マネージドプレフィックスリスト・DHCP オプションセット・サブネットの CIDR 予約の設定の保存（SDK）](docs/ec2-vpc-configuration.md)、
   [Elastic IP アドレスとネットワークインターフェイスの設定の保存（通信はしません）](docs/ec2-vpc-interfaces.md)、
-  [セキュリティグループのルール（IPv4・IPv6・プレフィックスリスト・ほかのグループ。保存だけで通信は制限しません）](docs/ec2-vpc-security-group-rules.md)、
+  [セキュリティグループのルール（IPv4・IPv6・プレフィックスリスト・ほかのグループ。保存だけで通信は制限しません。CloudFormation のスタックの受信ルールは通信を制限し、仮想マシンの動作中にも削除できます）](docs/ec2-vpc-security-group-rules.md)、
   [EC2 管理 VPC の名前とタグの設定 API](docs/ec2-read-discovery.md#native-vpc-tag-editing)、
   [保存済みの EC2 管理サブネットの名前とタグの設定 API](docs/ec2-native-subnet.md#native-subnet-tag-editing)、
   [ネットワーク ACL のルール（IPv4・IPv6・ICMP）とネイティブサブネットの関連付け](docs/ec2-detached-network-acls.md)、
-  [Elastic Load Balancing](docs/elb.md)（コンソールでの配置・リスナー・Lambda ターゲット状態の確認とヘルスチェックパスの編集）、
+  [Elastic Load Balancing](docs/elb.md)（Lambda 関数と仮想マシンへの転送、CloudFormation、コンソールでの配置・リスナー・ターゲットの状態の確認とヘルスチェックパスの編集）、
   [Route 53](docs/route53.md)。
 - **スケーリング：** [コンソールでスケーリングプランを作成し、DynamoDB テーブルの容量を確認する](docs/autoscaling-plans.md)。
-- **構成の作成：** [CloudFormation](docs/cloudformation-rest.md)、
+- **構成の作成：** [CloudFormation](docs/cloudformation-rest.md)
+  （`Fn::Select`、`Fn::Join`、`Fn::Split` などの[組み込み関数](docs/cloudformation-intrinsics.md)を使えます。新しいスタックの ID は AWS と同じく UUID で終わり、前に作ったスタックの ID は変わりません）、
   [SSM値パラメータ](docs/cloudformation-ssm-parameters.md)、
   [native IAM profile](docs/cloudformation-iam-profiles.md)、
   [固定SSM policy](docs/iam-ssm-managed-policy.md)。
@@ -141,6 +154,9 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 参加者向けに運用する前に、[セキュリティ境界](SECURITY.md)を確認してください。
 
 ## 開発する
+
+不具合の報告と要望はIssueで受け付けます。外部からのプルリクエストは受け付けていません。
+詳しくは[参加のしかた](docs/CONTRIBUTING.md#日本語)を見てください。
 
 - [ブラウザーから教材を始めるための要件案（Web 常設・教材リンク・学習記録）](docs/design/browser-learning-access.md)。
 

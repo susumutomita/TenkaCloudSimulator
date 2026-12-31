@@ -5,6 +5,10 @@ GET /cdn/<path>   -> streams https://cdn.amazonlinux.com/<path> fetched through
                      the host's configured HTTPS proxy with TLS verification on.
 GET /local/<name> -> serves one of the regular files that were in the local
                      directory when the relay started.
+<method> https://… -> for the boot that records an exercise: passes the request
+                     to one of the hosts named after the port, by the same proxy
+                     with the same verification, and returns the answer, a
+                     redirect included. Any other host gets a 403.
 
 Every upstream fetch is appended to a provenance log with its SHA-256. RPM
 signatures are still verified inside the guest (gpgcheck=1) with the key that
@@ -14,8 +18,10 @@ import hashlib
 import http.server
 import json
 import os
+import shutil
 import ssl
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -29,6 +35,15 @@ for entry in os.scandir(local_dir):
     if entry.is_file(follow_symlinks=False):
         with open(entry.path, 'rb') as source:
             LOCAL_FILES[entry.name] = source.read()
+WEB = {origin: origin for host in sys.argv[4:] for origin in (f'https://{host}', f'http://{host}')}
+
+
+class KeepRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+exact = urllib.request.build_opener(urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context), KeepRedirect())
 opener = urllib.request.build_opener(urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context))
 
 
@@ -43,7 +58,66 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(log_path, 'a') as log:
             log.write(json.dumps(entry, sort_keys=True) + '\n')
 
+    def pass_on(self):
+        if '://' not in self.path:
+            self.send_error(404)
+            return
+        # As with the local files, the request only selects one of the origins named at startup.
+        scheme, _, rest = self.path.partition('://')
+        host, _, path = rest.partition('/')
+        origin = WEB.get(f'{scheme}://{host}')
+        if origin is None:
+            self.record({'url': self.path, 'refused': host})
+            self.send_error(403, 'the builder does not allow this host')
+            return
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        request = urllib.request.Request(f'{origin}/{path}', body or None, method=self.command)
+        for name, value in self.headers.items():
+            if name.lower() not in ('host', 'connection', 'content-length'):
+                request.add_unredirected_header(name, value)
+        try:
+            response = exact.open(request, timeout=600)
+        except urllib.error.HTTPError as error:
+            response = error  # An answer like any other: a redirect or a refusal.
+        except Exception as error:  # transport failure is reported, never masked
+            self.record({'url': self.path, 'error': type(error).__name__})
+            self.send_error(502)
+            return
+        digest, size, source, length = hashlib.sha256(), 0, response, response.headers.get('Content-Length')
+        with response, tempfile.TemporaryFile() as whole:
+            if length is None and self.command != 'HEAD':
+                # This answer goes out without chunks, so only its length tells the
+                # client that it is complete. Read it to its end first.
+                try:
+                    shutil.copyfileobj(response, whole, 1 << 20)
+                except Exception as error:
+                    self.record({'url': self.path, 'error': type(error).__name__})
+                    self.send_error(502)
+                    return
+                source, length = whole, whole.tell()
+                whole.seek(0)
+            self.send_response_only(response.status)
+            for name, value in response.headers.items():
+                if name.lower() not in ('connection', 'transfer-encoding', 'content-length'):
+                    self.send_header(name, value)
+            if length is not None:
+                self.send_header('Content-Length', str(length))
+            self.end_headers()
+            while chunk := source.read(1 << 20):
+                self.wfile.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        entry = {'method': self.command, 'url': self.path, 'status': response.status, 'sha256': digest.hexdigest(), 'bytes': size}
+        if self.command != 'HEAD' and response.status not in (204, 304) and size != int(length):
+            entry['error'] = 'short'
+        self.record(entry)
+
+    do_HEAD = do_POST = do_PUT = do_DELETE = pass_on
+
     def do_GET(self):
+        if self.path.startswith(('https://', 'http://')):
+            self.pass_on()
+            return
         path = self.path.split('?', 1)[0]
         if '..' in path or '\\' in path:
             self.send_error(400)

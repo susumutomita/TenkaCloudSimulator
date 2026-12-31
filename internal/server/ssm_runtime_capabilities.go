@@ -24,8 +24,8 @@ func nativeSessionCapabilities(enabled bool) map[string]any {
 	}
 	return map[string]any{
 		"enabled": enabled, "operations": operations,
-		"transport":         "bounded local terminal WebSocket; not AWS session-manager-plugin compatible",
-		"authentication":    "verified temporary role and target-bound one-use terminal handoff",
+		"transport":         "signed ssmmessages data channel for the AWS session-manager-plugin; bounded local WebSocket for the console",
+		"authentication":    "verified temporary role, or target-bound one-use terminal handoff",
 		"physicalReadiness": "configured image pin does not establish a live guest relay",
 	}
 }

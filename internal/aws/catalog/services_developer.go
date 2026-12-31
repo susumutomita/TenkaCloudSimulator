@@ -129,13 +129,18 @@ var ecr = &Service{
 		{Name: "DescribeRepositories", Kind: List, Resource: "repository", Names: "repositoryNames"},
 		{Name: "PutImageTagMutability", Kind: Update, Resource: "repository", Lookup: "repositoryName", Fields: []string{"imageTagMutability", "imageTagMutabilityExclusionFilters"}},
 		{Name: "PutImageScanningConfiguration", Kind: Update, Resource: "repository", Edit: true, Lookup: "repositoryName", Fields: []string{"imageScanningConfiguration"}},
-		{Name: "DeleteRepository", Kind: Delete, Resource: "repository", Lookup: "repositoryName", Accept: []string{"force"}},
+		{Name: "DeleteRepository", Kind: Delete, Resource: "repository", Lookup: "repositoryName", Accept: []string{"force"}, Record: ecrDeleteRepository},
+		{Name: "GetAuthorizationToken", Kind: Native, Handle: ecrAuthorizationToken},
+		{Name: "ListImages", Kind: Native, Handle: ecrListImages},
+		{Name: "DescribeImages", Kind: Native, Handle: ecrDescribeImages},
+		{Name: "BatchGetImage", Kind: Native, Handle: ecrBatchGetImage},
+		{Name: "BatchDeleteImage", Kind: Native, Handle: ecrBatchDeleteImage},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Repositories hold no images: image push/pull, layers, registry authorization tokens and scanning are not implemented; force therefore has no further effect.",
+		"Images are pushed and pulled with the registry API, as docker does, up to 4 GiB in all (512 MiB without a state file). The layer operations and PutImage of the SDK, scanning, repository and lifecycle policies and replication are not implemented.",
 	},
 }
 

@@ -11,13 +11,29 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-func cfnS3Settings(properties map[string]any) (string, *publicAccessBlock, []S3Tag, error) {
-	invalid := func(message string) (string, *publicAccessBlock, []S3Tag, error) {
-		return "", nil, nil, ssmFailure{"ValidationError", message}
+// stackS3Settings are the properties of a bucket that a stack writes.
+type stackS3Settings struct {
+	status    string
+	access    *publicAccessBlock
+	tags      []S3Tag
+	lifecycle []s3LifecycleRule
+}
+
+func cfnS3Settings(properties map[string]any) (settings stackS3Settings, err error) {
+	invalid := func(message string) (stackS3Settings, error) {
+		return stackS3Settings{}, ssmFailure{"ValidationError", message}
 	}
 	for k := range properties {
 		switch k {
 		case "BucketName", "VersioningConfiguration", "PublicAccessBlockConfiguration", "Tags":
+		case "BucketEncryption":
+			if !stackS3DefaultEncryption(properties[k]) {
+				return invalid("BucketEncryption supports one rule with the SSEAlgorithm AES256, the encryption that every bucket has.")
+			}
+		case "LifecycleConfiguration":
+			if settings.lifecycle, err = stackS3Lifecycle(properties[k]); err != nil {
+				return invalid(err.Error())
+			}
 		default:
 			return invalid("Unsupported S3 bucket property: " + k)
 		}
@@ -72,10 +88,25 @@ func cfnS3Settings(properties map[string]any) (string, *publicAccessBlock, []S3T
 			return invalid(err.Error())
 		}
 	}
-	return status, access, tags, nil
+	settings.status, settings.access, settings.tags = status, access, tags
+	return settings, nil
+}
+
+// stackS3DefaultEncryption tells whether BucketEncryption asks for what every
+// bucket has: encryption with keys that Amazon S3 manages.
+func stackS3DefaultEncryption(raw any) bool {
+	conf := object(raw)
+	rules, _ := conf["ServerSideEncryptionConfiguration"].([]any)
+	if len(conf) != 1 || len(rules) != 1 {
+		return false
+	}
+	rule := object(rules[0])
+	standard := object(rule["ServerSideEncryptionByDefault"])
+	key, exists := rule["BucketKeyEnabled"]
+	return len(standard) == 1 && standard["SSEAlgorithm"] == "AES256" && (len(rule) == 1 || len(rule) == 2 && exists && key == false)
 }
 func compileS3Bucket(stack, stackID, logical string, properties map[string]any) (string, error) {
-	if _, _, _, err := cfnS3Settings(properties); err != nil {
+	if _, err := cfnS3Settings(properties); err != nil {
 		return "", err
 	}
 	name := ""
@@ -100,7 +131,7 @@ func compileS3Bucket(stack, stackID, logical string, properties map[string]any) 
 	return name, nil
 }
 func createStackBucket(tx *sql.Tx, region string, r StackResource) error {
-	status, access, tags, err := cfnS3Settings(r.Properties)
+	settings, err := cfnS3Settings(r.Properties)
 	if err != nil {
 		return err
 	}
@@ -114,18 +145,23 @@ func createStackBucket(tx *sql.Tx, region string, r StackResource) error {
 			return err
 		}
 	}
-	if status != "" {
-		if _, err = tx.Exec("UPDATE aws_s3_config SET status=? WHERE bucket=?", status, r.PhysicalID); err != nil {
+	if settings.status != "" {
+		if _, err = tx.Exec("UPDATE aws_s3_config SET status=? WHERE bucket=?", settings.status, r.PhysicalID); err != nil {
 			return err
 		}
 	}
-	if access != nil {
-		raw, _ := json.Marshal(access)
+	if settings.access != nil {
+		raw, _ := json.Marshal(settings.access)
 		if _, err = tx.Exec("UPDATE aws_s3_config SET public_access=? WHERE bucket=?", string(raw), r.PhysicalID); err != nil {
 			return err
 		}
 	}
-	return s3WriteTags(tx, r.PhysicalID, tags)
+	if settings.lifecycle != nil {
+		if err = s3WriteLifecycle(tx, r.PhysicalID, settings.lifecycle); err != nil {
+			return err
+		}
+	}
+	return s3WriteTags(tx, r.PhysicalID, settings.tags)
 }
 func stackResourceNamespace(region, kind string) string {
 	if kind == stackWebACL || kind == stackWebACLAssociation {
@@ -134,11 +170,23 @@ func stackResourceNamespace(region, kind string) string {
 	if kind == stackVpcOrigin {
 		return "cloudfront-vpc-origin"
 	}
+	if stackELBKind(kind) {
+		return "elasticloadbalancing:" + region
+	}
+	if stackRDSKind(kind) {
+		return "rds:" + region
+	}
+	if kind == stackRepository {
+		return "ecr:" + region
+	}
 	if kind == "AWS::EC2::Instance" {
 		return "ec2-instance:" + region
 	}
 	if stackNetworkKind(kind) {
 		return "ec2-network:" + region
+	}
+	if kind == stackLogGroup {
+		return "logs:" + region
 	}
 	if kind == "AWS::Lambda::Function" {
 		return "lambda:" + region
@@ -146,6 +194,9 @@ func stackResourceNamespace(region, kind string) string {
 
 	if kind == "AWS::IAM::InstanceProfile" {
 		return "iam-instance-profile"
+	}
+	if kind == stackManagedPolicy {
+		return "iam-managed-policy"
 	}
 	if kind == "AWS::IAM::Role" || kind == "AWS::S3::Bucket" {
 		return ""
@@ -176,6 +227,24 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			}
 			continue
 		}
+		if stackRDSKind(r.Type) {
+			if err := stackRDSPermissions(record, r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
+		}
+		if r.Type == stackRepository {
+			if err := stackRepositoryPermissions(record, r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
+		}
+		if stackELBKind(r.Type) {
+			if err := stackELBPermissions(r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
+		}
 		actions := []string{}
 		resource := ""
 		switch r.Type {
@@ -199,8 +268,15 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			} else {
 				actions = []string{"lambda:AddPermission"}
 			}
+		case stackLambdaURL:
+			resource = r.PhysicalID
+			if deleting {
+				actions = []string{"lambda:DeleteFunctionUrlConfig"}
+			} else {
+				actions = []string{"lambda:CreateFunctionUrlConfig"}
+			}
 		case stackWebACL, stackWebACLAssociation:
-			if err := stackWAFPermissions(r, deleting, authorize); err != nil {
+			if err := stackWAFPermissions(record.Region, r, deleting, authorize); err != nil {
 				return err
 			}
 			continue
@@ -224,6 +300,15 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			} else {
 				actions = []string{"ssm:PutParameter"}
 			}
+		case stackLogGroup:
+			resource = logsGroupARN(record.Region, r.PhysicalID)
+			actions = []string{"logs:CreateLogGroup"}
+			if _, ok := r.Properties["RetentionInDays"]; ok {
+				actions = append(actions, "logs:PutRetentionPolicy")
+			}
+			if deleting {
+				actions = []string{"logs:DeleteLogGroup"}
+			}
 		case "AWS::IAM::InstanceProfile":
 			if r.NativeIAM == nil {
 				return fmt.Errorf("native instance profile marker missing")
@@ -243,6 +328,11 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 						return err
 					}
 				}
+			}
+		case stackManagedPolicy:
+			resource, actions = r.PhysicalID, []string{"iam:CreatePolicy"}
+			if deleting {
+				actions = []string{"iam:DeletePolicy"}
 			}
 		case "AWS::IAM::Role":
 			resource = "arn:aws:iam::000000000000:role/" + r.PhysicalID
@@ -311,7 +401,7 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 				actions = []string{"s3:DeleteBucket"}
 			} else {
 				actions = []string{"s3:CreateBucket"}
-				for _, pair := range [][2]string{{"VersioningConfiguration", "s3:PutBucketVersioning"}, {"PublicAccessBlockConfiguration", "s3:PutBucketPublicAccessBlock"}, {"Tags", "s3:PutBucketTagging"}} {
+				for _, pair := range [][2]string{{"VersioningConfiguration", "s3:PutBucketVersioning"}, {"PublicAccessBlockConfiguration", "s3:PutBucketPublicAccessBlock"}, {"Tags", "s3:PutBucketTagging"}, {"BucketEncryption", "s3:PutEncryptionConfiguration"}, {"LifecycleConfiguration", "s3:PutLifecycleConfiguration"}} {
 					if _, ok := r.Properties[pair[0]]; ok {
 						actions = append(actions, pair[1])
 					}

@@ -19,6 +19,7 @@ export const SERVICE_PRESENTATION = Object.freeze({
   ssm: {category:'management', color:'pink', icon:'settings', en:'Parameter Store and available Systems Manager tools', ja:'パラメータストアと利用可能な Systems Manager ツール'},
   'ssm-inventory': {category:'management', color:'pink', icon:'settings', en:'View the assigned managed inventory', ja:'割り当てられた管理対象のインベントリを確認'},
   'ssm-session': {category:'management', color:'pink', icon:'settings', en:'Connect to the instance with a shell session', ja:'シェルセッションでインスタンスに接続'},
+  cloudshell: {category:'management', color:'pink', icon:'settings', en:'Use the AWS CLI in the browser', ja:'ブラウザーで AWS CLI を使用'},
   lambda: {category:'compute', color:'orange', icon:'compute', en:'Run functions', ja:'関数を実行'},
   iam: {category:'security', color:'red', icon:'key', en:'Manage identities and access', ja:'IDとアクセスを管理'},
   cloudtrail: {category:'management', color:'pink', icon:'logs', en:'Look up recorded management events', ja:'記録された管理イベントを調べる'},

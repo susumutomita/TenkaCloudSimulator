@@ -65,8 +65,10 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	region := r.Header.Get("X-Simulator-Region")
-	if r.Header.Get("X-Amz-Security-Token") != "" {
-		fail("UnsupportedOperation", "Session credentials are unsupported by local EC2.", 400)
+	// A signed role session carries the policy snapshot it was validated with.
+	policy, session := SDKPolicyFromContext(r.Context())
+	if r.Header.Get("X-Amz-Security-Token") != "" && !session {
+		fail("AuthFailure", "The session token belongs to no role session of this simulator.", http.StatusForbidden)
 		return
 	}
 	if auth := r.Header.Get("Authorization"); auth != "" {
@@ -125,16 +127,17 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 	var routeAssociationAuthority ec2NativeRouteAssociationAuthority
 	var aclAssociationAuthority ec2NetworkACLAssociationAuthority
 	if instanceScoped {
-		policy, ok := SDKPolicyFromContext(r.Context())
-		if action != "DescribeInstances" || region != boundary.region || !ok || core.Evaluate(policy, "ec2:DescribeInstances", "*") != "allowed" {
+		if action != "DescribeInstances" || region != boundary.region || !session || core.Evaluate(policy, "ec2:DescribeInstances", "*") != "allowed" {
 			fail("UnauthorizedOperation", "This console session is limited to its own instance.", 403)
 			return
 		}
 	} else if principal != core.Administrator {
-		policy, found, e := g.Identities.PolicyContext(r.Context(), principal)
-		if e != nil {
-			fail("InternalError", "Identity state unavailable.", 500)
-			return
+		found := session
+		if !session {
+			if policy, found, err = g.Identities.PolicyContext(r.Context(), principal); err != nil {
+				fail("InternalError", "Identity state unavailable.", 500)
+				return
+			}
 		}
 		if request.routeAssociation != nil {
 			if !found {
@@ -546,6 +549,9 @@ func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadR
 		}
 		if resource == nil {
 			return out, fmt.Errorf("missing resource")
+		}
+		if instanceWaits(record, *resource) {
+			continue // Its stack has not started it yet.
 		}
 		if kind == ec2SecurityGroupKind {
 			group, err := ec2OwnedSecurityGroup(ctx, tx, record, *resource)

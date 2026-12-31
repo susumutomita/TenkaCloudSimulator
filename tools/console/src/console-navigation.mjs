@@ -55,6 +55,7 @@ export const SERVICES = Object.freeze([
   {id: 'ssm-inventory', provider: 'aws', label: 'Systems Manager Inventory', capability: 'ssm', route: '/ssm-inventory', product: 'ssm', keywords: 'custom inventory managed node カスタムインベントリ'},
   {id: 'ssm-documents', provider: 'aws', label: 'SSM Documents', capability: 'ssm', route: '/ssm-documents', product: 'ssm', keywords: 'systems manager documents versions compare ドキュメント バージョン'},
   {id: 'ssm-session', provider: 'aws', label: 'Session Manager', capability: 'ssm', route: '/session-manager', product: 'ssm', keywords: 'systems manager session shell terminal connect セッションマネージャー セッション ターミナル 接続 システムマネージャー'},
+  {id: 'cloudshell', provider: 'aws', label: 'CloudShell', capability: 'cloudshell', route: '/cloudshell', keywords: 'shell terminal aws cli command line シェル ターミナル コマンド クラウドシェル'},
   {id: 'lambda', provider: 'aws', label: 'Lambda', capability: 'lambda', route: '/lambda', keywords: 'function 関数 ラムダ'},
   {id: 'iam', provider: 'aws', label: 'IAM', capability: 'iam', route: '/iam', keywords: 'role identity ロール 権限 アイアム アクセス管理'},
   {id: 'wafv2', provider: 'aws', label: 'AWS WAF', capability: 'wafv2', route: '/wafv2', keywords: 'web acl firewall rules ウェブACL ファイアウォール ルール'},
@@ -187,6 +188,9 @@ export function serviceAvailable(id, capabilities) {
   // managed inventory target. This presentation restriction never
   // replaces the server's exact-resource authorization.
   const handoff = capabilities.consoleScope;
+  // Every sign-in of a participant has CloudShell beside its target. An operator has no role for it.
+  if (id === 'cloudshell') return !!handoff && capabilities.services?.cloudshell?.console === true;
+  if (handoff?.cloudShell === true) return false;
   if (handoff?.inventoryInstanceId !== undefined) {
     const inventory = capabilities.services?.ssm?.customInventory;
     return id === 'ssm-inventory' && handoff.instanceId === undefined && handoff.parameterName === undefined

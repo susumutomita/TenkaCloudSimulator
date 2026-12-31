@@ -233,7 +233,7 @@ func TestEC2DescribeSecurityGroupsContract(t *testing.T) {
 	}
 	// The established trusted owner API can revise stored ingress independently
 	// of the template. Describe must see that revision, not replay creation.
-	if err := network.ChangeIngress(context.Background(), east, a.record.ID, a.app, []EC2IngressRule{{"tcp", 9443, 9443, "198.51.100.2/24"}},
+	if err := network.ChangeIngress(context.Background(), east, a.record.ID, a.app, []EC2IngressRule{{Protocol: "tcp", FromPort: 9443, ToPort: 9443, CIDR: "198.51.100.2/24"}},
 		func(action, resource string) error {
 			if resource != networkARN(east, "security-group", a.app) ||
 				(action != "ec2:AuthorizeSecurityGroupIngress" && action != "ec2:RevokeSecurityGroupIngress") {

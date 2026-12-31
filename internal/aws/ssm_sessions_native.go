@@ -66,6 +66,7 @@ func (s *SSMSessionStore) ServeNative(w http.ResponseWriter, r *http.Request) {
 			ssmError(w, err)
 			return
 		}
+		response.StreamURL = dataChannelURL(r, response.SessionID)
 		ssmJSON(w, 200, response)
 		return
 	}
@@ -80,6 +81,7 @@ func (s *SSMSessionStore) ServeNative(w http.ResponseWriter, r *http.Request) {
 			ssmError(w, err)
 			return
 		}
+		response.StreamURL = dataChannelURL(r, id)
 		ssmJSON(w, 200, response)
 		return
 	}

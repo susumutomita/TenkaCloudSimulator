@@ -68,6 +68,7 @@ func testCompletedBattleGuestRequiresOwnedStackAndReadyGeneration(t *testing.T, 
 		}
 		raw = bytes.Replace(raw, public, []byte("MapPublicIpOnLaunch: false"), 1)
 	}
+	raw = bytes.Replace(raw, []byte("      SecurityGroupIngress:\n"), []byte("      SecurityGroupIngress:\n        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0}\n"), 1)
 	stack, err := compileStackWithParameters("us-east-1", "completed-rds-prerequisite", string(raw),
 		map[string]string{"NamePrefix": "tc-hello-team", "TenkaCloudAccountId": "000000000000",
 			"ExternalId": "inert-fixture-id"}, "CAPABILITY_NAMED_IAM", func(_ string, keys map[string]string) (map[string]string, error) {

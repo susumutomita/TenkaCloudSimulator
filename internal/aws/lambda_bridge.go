@@ -7,7 +7,6 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/xml"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -27,17 +26,27 @@ func bridgeFailure(code, message string, status int) json.RawMessage {
 	body, _ := json.Marshal(map[string]any{"error": map[string]any{"code": code, "message": message, "status": status}})
 	return body
 }
+
+// bridgeResult is one line. It keeps <, > and & as they are: six bytes for each
+// would count against the bound of an exchange.
 func bridgeResult(result any) json.RawMessage {
-	body, _ := json.Marshal(map[string]any{"result": result})
-	return body
+	var body bytes.Buffer
+	encoder := json.NewEncoder(&body)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(map[string]any{"result": result})
+	return bytes.TrimSuffix(body.Bytes(), []byte{'\n'})
 }
+
+// capabilityBytes bounds an answer for a function. With its envelope it has to
+// stay below the 64 KiB of one exchange.
+const capabilityBytes = 48 << 10
 
 type capabilityResponse struct {
 	header   http.Header
 	code     int
 	body     bytes.Buffer
 	exceeded bool
-	limit    int // of the body in bytes, 48 KiB by default
+	limit    int // of the body in bytes, capabilityBytes by default
 }
 
 func (w *capabilityResponse) Header() http.Header { return w.header }
@@ -50,7 +59,7 @@ func (w *capabilityResponse) Write(p []byte) (int, error) {
 	if w.code == 0 {
 		w.code = 200
 	}
-	if len(p) > cmp.Or(w.limit, 48<<10)-w.body.Len() {
+	if len(p) > cmp.Or(w.limit, capabilityBytes)-w.body.Len() {
 		w.exceeded = true
 		return 0, http.ErrContentLength
 	}
@@ -80,7 +89,7 @@ func stackS3Request(ctx context.Context) (cfncallback.Request, bool) {
 
 func lambdaSDKContext(ctx context.Context, service, operation string, stack *cfncallback.Request) context.Context {
 	role := executionRoleContext{ctx}
-	if stack != nil && service == "s3" && (operation == "PutObject" || operation == "DeleteObject") {
+	if stack != nil && service == "s3" && (operation == "PutObject" || operation == "DeleteObject" || operation == "DeleteObjects") {
 		return context.WithValue(role, stackS3RequestKey{}, *stack)
 	}
 	return role
@@ -127,6 +136,14 @@ func (g *Gateway) lambdaSDKWithStack(f LambdaFunction, region string, stack *cfn
 		}
 		method, path, data := "POST", "/", []byte(request.Parameters)
 		headers := http.Header{"X-Simulator-Principal": {principal}, "X-Simulator-Region": {region}}
+		if request.Service == "s3" && (request.Operation == "ListObjectsV2" || request.Operation == "DeleteObjects") {
+			for _, value := range parameters {
+				if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+					return bridgeFailure("InvalidRequest", "null is not a value of a parameter.", 400), nil
+				}
+			}
+			return g.lambdaS3Bucket(lambdaSDKContext(ctx, "s3", request.Operation, stack), headers, request.Operation, request.Parameters), nil
+		}
 		if request.Service == "ssm" && (request.Operation == "GetParameter" || request.Operation == "GetParameters") {
 			headers.Set("Content-Type", "application/x-amz-json-1.1")
 			headers.Set("X-Amz-Target", "AmazonSSM."+request.Operation)
@@ -183,20 +200,16 @@ func (g *Gateway) lambdaSDKWithStack(f LambdaFunction, region string, stack *cfn
 			return bridgeFailure("EntityTooLarge", "Local SDK native responses support at most 48 KiB before capability encoding.", 400), nil
 		}
 		if w.code >= 300 {
+			if request.Service == "s3" {
+				return s3BridgeFailure(w), nil
+			}
 			code, message := "ServiceException", "Local service operation failed."
-			if request.Service == "ssm" {
-				var e struct {
-					Type    string `json:"__type"`
-					Message string `json:"message"`
-				}
-				if json.Unmarshal(w.body.Bytes(), &e) == nil && e.Type != "" {
-					code, message = e.Type, e.Message
-				}
-			} else {
-				var e struct{ Code, Message string }
-				if xml.Unmarshal(w.body.Bytes(), &e) == nil && e.Code != "" {
-					code, message = e.Code, e.Message
-				}
+			var e struct {
+				Type    string `json:"__type"`
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(w.body.Bytes(), &e) == nil && e.Type != "" {
+				code, message = e.Type, e.Message
 			}
 			return bridgeFailure(code, message, w.code), nil
 		}

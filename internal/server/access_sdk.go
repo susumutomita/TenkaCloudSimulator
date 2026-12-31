@@ -57,6 +57,50 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 	return request, identity.Principal, true
 }
 
+// ServeInstances opens the AWS API to the virtual machines of this simulator.
+func (a *Access) ServeInstances(api *aws.InstanceAPI) {
+	api.Admit(a.sdk, http.HandlerFunc(a.serveInstance))
+}
+
+// serveInstance answers a request from inside a virtual machine. Such a request
+// names an AWS endpoint as its host, so it does not pass ServeHTTP: it has no
+// page, access token, cookie or operator key, only the signature of a role session,
+// or the registry password that such a session asked for.
+func (a *Access) serveInstance(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if region, ok := catalog.RegistryRegion(r.Host); ok {
+		request, identity, err := a.sdk.AuthenticateRegistry(r, region)
+		if err == nil {
+			request, ok = withPrincipal(request, identity.Principal)
+		}
+		if err != nil || !ok || !strings.HasPrefix(r.Host, "000000000000.") {
+			catalog.RefuseRegistry(w, r)
+			return
+		}
+		a.next.ServeHTTP(w, request)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/_simulator/") || !strings.Contains(r.Header.Get("Authorization"), " Credential=TCSIMASIA") {
+		sdkAuthenticationError(w, r, aws.ErrInstanceCaller)
+		return
+	}
+	request, identity, err := a.sdk.AuthenticateRouted(r, nil)
+	if refusal := (aws.Refusal{}); errors.As(err, &refusal) {
+		refusal.Write(w, r)
+		return
+	}
+	if err != nil {
+		sdkAuthenticationError(w, r, err)
+		return
+	}
+	request, ok := withPrincipal(request, identity.Principal)
+	if !ok {
+		sdkAuthenticationError(w, r, aws.ErrInstanceCaller)
+		return
+	}
+	a.next.ServeHTTP(w, a.sdk.WithCloud9SessionLookup(request))
+}
+
 func sdkAuthenticationError(w http.ResponseWriter, r *http.Request, err error) {
 	if aws.RefuseSignedS3(w, r, err) {
 		return
@@ -74,7 +118,7 @@ func sdkAuthenticationError(w http.ResponseWriter, r *http.Request, err error) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "UnrecognizedClientException", "message": message})
 		return
 	}
-	if r.URL.Path == "/2015-03-31/functions" || strings.HasPrefix(r.URL.Path, "/2015-03-31/functions/") {
+	if r.URL.Path == "/2015-03-31/functions" || strings.HasPrefix(r.URL.Path, "/2015-03-31/functions/") || strings.HasPrefix(r.URL.Path, "/2021-10-31/functions/") {
 		// Lambda REST-JSON clients read the error type from this header.
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Amzn-ErrorType", "UnrecognizedClientException")

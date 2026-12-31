@@ -594,6 +594,8 @@
       "limits": "Exclusive reservation and cleanup abstraction only; not authentication, SQL crash recovery, custom callbacks or full CFN behavior.",
       "source_scope": [
         "internal/aws/cloudformation.go",
+        "internal/aws/catalog/ecr_stack.go",
+        "internal/aws/ecr_cloudformation.go",
         "internal/aws/s3_cloudformation.go",
         "internal/aws/apigateway_cloudformation.go"
       ],
@@ -629,6 +631,7 @@
         "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
+        "internal/aws/s3_lifecycle.go",
         "internal/aws/s3_cloudformation.go"
       ],
       "mutants": [
@@ -2138,7 +2141,11 @@
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go",
-        "internal/aws/cloudwatch_logs_delete_stream.go"
+        "internal/aws/cloudwatch_logs_delete_stream.go",
+        "internal/aws/cloudwatch_logs_retention.go",
+        "internal/aws/cloudwatch_logs_cloudformation.go",
+        "internal/aws/lambda_cloudformation.go",
+        "internal/aws/lambda_logs.go"
       ],
       "mutants": [
         {
@@ -3139,6 +3146,7 @@
       ],
       "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate.",
       "source_scope": [
+        "internal/aws/iam_boundary.go",
         "internal/aws/iam_managed.go",
         "internal/aws/iam_roles.go",
         "internal/aws/iam_managed_query.go",
@@ -6392,6 +6400,8 @@
         "internal/aws/catalog/directoryservice.go",
         "internal/aws/catalog/directoryservice_data.go",
         "internal/aws/catalog/directoryservice_test.go",
+        "internal/aws/catalog/ecr_images.go",
+        "internal/aws/catalog/ecr_registry.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",
         "internal/aws/catalog/groundstation_contacts_test.go",
@@ -7816,6 +7826,7 @@
         "internal/aws/sts.go",
         "internal/aws/sts_roles.go",
         "internal/aws/sts_credentials.go",
+        "internal/aws/sts_registry.go",
         "internal/aws/sts_signature.go",
         "internal/aws/iam_roles.go",
         "internal/aws/ssm.go",
@@ -7825,7 +7836,8 @@
         "internal/server/access.go",
         "internal/server/access_sdk.go",
         "internal/aws/s3.go",
-        "internal/aws/s3_native_signature.go"
+        "internal/aws/s3_native_signature.go",
+        "internal/aws/ec2_instance_api.go"
       ],
       "mutants": [
         {
@@ -8899,7 +8911,7 @@
       "id": "WAFRequestEvaluation",
       "model": "formal/WAFRequestEvaluation.tla",
       "config": "formal/WAFRequestEvaluation.cfg",
-      "bounds": "Three rules with unique priorities, Count/Allow/Block actions, arbitrary matches and two default actions; one ACL and one API stage.",
+      "bounds": "Three rules with unique priorities, Count/Allow/Block actions, arbitrary matches and two default actions; one ACL, one API stage and one load balancer.",
       "properties": [
         "TypeOK",
         "NoAssociationOrphans",
@@ -8907,7 +8919,7 @@
         "FirstTerminatingRuleWins",
         "UnassociatedAllows"
       ],
-      "limits": "Abstract ordered evaluation and atomic association guards only; not SQLi detection, byte transforms, IAM parsing, SQL concurrency, browser behavior or implementation refinement.",
+      "limits": "Abstract ordered evaluation and atomic association guards only; not SQLi detection, byte transforms, rate counting (see WAFRateLimit), IAM parsing, SQL concurrency, browser behavior or implementation refinement.",
       "source_scope": [
         "internal/aws/wafv2_types.go",
         "internal/aws/wafv2_store.go",
@@ -8923,7 +8935,8 @@
         "go.mod",
         "go.sum",
         "formal/WAFRequestEvaluation.md",
-        "internal/aws/apigateway_dispatch.go"
+        "internal/aws/apigateway_dispatch.go",
+        "internal/aws/elb_target.go"
       ],
       "mutants": [
         {
@@ -8985,6 +8998,28 @@
             }
           ],
           "expect_invariant": "NoAssociationOrphans"
+        },
+        {
+          "id": "DeleteACLOfBalancer",
+          "edits": [
+            {
+              "old": "/\\ ~associated /\\ ~balancerAssociated",
+              "new": "/\\ ~associated",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssociationOrphans"
+        },
+        {
+          "id": "KeepAssociationOfDeletedBalancer",
+          "edits": [
+            {
+              "old": "/\\ balancerExists' = FALSE\n                  /\\ balancerAssociated' = FALSE",
+              "new": "/\\ balancerExists' = FALSE\n                  /\\ UNCHANGED balancerAssociated",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssociationOrphans"
         }
       ]
     },
@@ -8992,7 +9027,7 @@
       "id": "WAFAssociationAuthorization",
       "model": "formal/WAFAssociationAuthorization.tla",
       "config": "formal/WAFAssociationAuthorization.cfg",
-      "bounds": "One stage, two ACLs (readable public and denied private), one get/delete request, a competing association writer, and Boolean stage permission.",
+      "bounds": "One protected resource (an API stage or a load balancer), two ACLs (readable public and denied private), one get/delete request, a competing association writer, and Boolean permission for the resource.",
       "properties": [
         "TypeOK",
         "CheckedAssociationStable",
@@ -9061,6 +9096,239 @@
             }
           ],
           "expect_invariant": "NoUnauthorizedDelete"
+        }
+      ]
+    },
+    {
+      "id": "WAFRateLimit",
+      "model": "formal/WAFRateLimit.tla",
+      "config": "formal/WAFRateLimit.cfg",
+      "bounds": "One rate-based rule with limit 1 and a window of 2 slots, which is also the longest window; two client addresses, 5 slots, at most 2 requests of an address in a slot, one request of each address between its read and its count, and one change of the rule.",
+      "properties": [
+        "TypeOK",
+        "DecisionFollowsWindow",
+        "CountsAreRequests",
+        "OldCountsGo"
+      ],
+      "limits": "Counting, the window and the reset only. One request is one atomic step, which abstracts one SQLite write transaction. Does not model the rest of the web ACL, a scope-down statement, the CONSTANT key, the limit of 10000 addresses in a slot, the answer to a request that read a rule before its change, clocks that go back, a window shorter than the longest, WCU, or the unspecified timing of AWS WAF, and proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/wafv2_rate.go",
+        "internal/aws/wafv2_match.go",
+        "internal/aws/wafv2_store.go",
+        "internal/aws/wafv2_types.go"
+      ],
+      "mutants": [
+        {
+          "id": "CountPresentSlot",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window, now) > Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "RefuseAtLimit",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window, now - 1) >= Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "ShortWindow",
+          "edits": [
+            {
+              "old": "Limited(a) == Sum(rows[a], now - Window, now - 1) > Limit",
+              "new": "Limited(a) == Sum(rows[a], now - Window + 1, now - 1) > Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsWindow"
+        },
+        {
+          "id": "ForgetRefused",
+          "edits": [
+            {
+              "old": "Counted(a) == [rows EXCEPT ![a][now] = @ + 1]",
+              "new": "Counted(a) == IF Limited(a) THEN rows ELSE [rows EXCEPT ![a][now] = @ + 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "ShareCounts",
+          "edits": [
+            {
+              "old": "Counted(a) == [rows EXCEPT ![a][now] = @ + 1]",
+              "new": "Counted(a) == [b \\in Addresses |-> [rows[b] EXCEPT ![now] = @ + 1]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "KeepCountsOfOldRule",
+          "edits": [
+            {
+              "old": "/\\ rows' = Empty /\\ history' = Empty",
+              "new": "/\\ rows' = rows /\\ history' = Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "CountForNewRule",
+          "edits": [
+            {
+              "old": "/\\ reading[a] = \"stale\" /\\ UNCHANGED rows",
+              "new": "/\\ reading[a] = \"stale\" /\\ rows[a][now] < MaxPerSlot /\\ rows' = Counted(a)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "PurgeInsideWindow",
+          "edits": [
+            {
+              "old": "IF s < now - Longest THEN 0",
+              "new": "IF s <= now - Longest THEN 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsAreRequests"
+        },
+        {
+          "id": "NeverPurge",
+          "edits": [
+            {
+              "old": "THEN Purged(Counted(a)) ELSE Counted(a)",
+              "new": "THEN Counted(a) ELSE Counted(a)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OldCountsGo"
+        }
+      ]
+    },
+    {
+      "id": "RDSStackDatabase",
+      "model": "formal/RDSStackDatabase.tla",
+      "config": "formal/RDSStackDatabase.cfg",
+      "bounds": "One stack with one DB instance and one virtual machine, one other machine, and two changes of the RDS API. The machine can end at any point, and the stack can fail or be deleted. Every finite interleaving; no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "AvailableIsReported",
+        "SettingsStayPrivate",
+        "CompleteHasDatabase",
+        "StackOwnsDatabase",
+        "NothingOutlivesStack"
+      ],
+      "limits": "Order and ownership only. The machine is trusted to report its own engine: a participant with root rights exists only after the report. Does not model PostgreSQL, its data, TLS or sign-in, the metadata token (InstanceMetadataTokens), the security groups that decide whether the machine can connect, the length of the time limit, custom resources before the machine (CFNCustomResourceStack), a restart of the simulator, or an engine that ends after its report. The model assumes that a request of the RDS API is refused for the DB instance of a stack; the Go tests check that guard. It proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/catalog/rds_stack.go",
+        "internal/aws/catalog/rds_instances.go",
+        "internal/aws/rds_cloudformation.go",
+        "internal/aws/rds_stack_engine.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_metadata_service_unix.go"
+      ],
+      "mutants": [
+        {
+          "id": "SettingsForOtherMachine",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ given",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\"\n    /\\ given",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsStayPrivate"
+        },
+        {
+          "id": "SettingsAfterReport",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ given",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ m = \"own\"\n    /\\ given",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsStayPrivate"
+        },
+        {
+          "id": "ReportOfOtherMachine",
+          "edits": [
+            {
+              "old": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\" /\\ m = \"own\"\n    /\\ (m",
+              "new": "/\\ machine \\in {\"booting\", \"ready\"} /\\ db = \"creating\"\n    /\\ (m",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableIsReported"
+        },
+        {
+          "id": "ReportBeforeEngine",
+          "edits": [
+            {
+              "old": "    /\\ (m = \"own\" => engine)\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableIsReported"
+        },
+        {
+          "id": "CompleteWithoutEngine",
+          "edits": [
+            {
+              "old": "machine = \"ready\" /\\ db = \"available\"",
+              "new": "machine = \"ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteHasDatabase"
+        },
+        {
+          "id": "RequestChangesStackDatabase",
+          "edits": [
+            {
+              "old": "/\\ db # \"none\" /\\ stack = \"none\"",
+              "new": "/\\ db # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StackOwnsDatabase"
+        },
+        {
+          "id": "RemoveBeforeMachine",
+          "edits": [
+            {
+              "old": "stack = \"removing\" /\\ machine = \"off\"",
+              "new": "stack = \"removing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingOutlivesStack"
+        },
+        {
+          "id": "KeepDatabase",
+          "edits": [
+            {
+              "old": "/\\ stack' = \"gone\" /\\ db' = \"none\"",
+              "new": "/\\ stack' = \"gone\" /\\ db' = db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingOutlivesStack"
         }
       ]
     },
@@ -9623,6 +9891,7 @@
       ],
       "limits": "Requested-state transaction specification, not a Go refinement proof. Abstract canonical names/trust/action admission, set-valued policy semantics, SQL transaction isolation and one fault at a time; no parser/ARN proof, arbitrary interleavings, crashes, EC2/SSM/Battle execution or full legacy CFN semantics. See docs/formal-cfn-native-iam-transaction.md.",
       "source_scope": [
+        "internal/aws/iam_policy_cloudformation.go",
         "internal/aws/iam_cloudformation.go",
         "internal/aws/cloudformation.go",
         "internal/aws/iam_roles.go",
@@ -14937,6 +15206,7 @@
       "config": "formal/ListenerLifecycle.cfg",
       "properties": [
         "AttemptRetention",
+        "SessionBound",
         "OwnerRetention",
         "OnePendingAccept",
         "BudgetAccounting",
@@ -14955,14 +15225,14 @@
         "go.mod",
         "go.sum"
       ],
-      "bounds": "One constructed listener, one fixed external worker reservation, two lifetime Accept calls, one retained connection/port capacity, two source ports/sequences, two frames/three byte units, absolute deadline1; finite unseeded lifecycle.",
-      "limits": "Abstract local callback/packet contracts, not gVisor TCP/byte parser/physical authority proof. Runtime capacities8/32/4096/1MiB not arithmetic-refined. Construction failures/global cross-instance reservation races and ReadFrame context cancellation internals excluded; no invented reader join. Accepted raw close return may be error and does not prove physical cleanup.",
+      "bounds": "One constructed listener, one fixed external worker reservation, two Accept calls that own at most one connection each, one session at a time, two source ports with a first and one other sequence number, two frames/three byte units per budget window with any number of windows, absolute deadline1; finite unseeded lifecycle.",
+      "limits": "Abstract local callback/packet contracts, not gVisor TCP/byte parser/physical authority proof. Runtime capacities8sessions/256ports/8stacks/32workers/24576frames/24MiB per minute not arithmetic-refined. When TCP lets a port go is an arbitrary event, not derived from its timers. Construction failures/global cross-instance reservation races and ReadFrame context cancellation internals excluded; no invented reader join. Accepted raw close return may be error and does not prove physical cleanup. Safety only: that a dropped SYN is repeated and later admitted is not proved.",
       "mutants": [
         {
           "id": "ParallelAccept",
           "edits": [
             {
-              "old": "/\\ Active /\\ Pending = {} /\\ calls[j] = \"unused\"",
+              "old": "/\\ Active /\\ Accepting = {} /\\ calls[j] = \"unused\"",
               "new": "/\\ Active /\\ calls[j] = \"unused\"",
               "count": 1
             }
@@ -14973,8 +15243,8 @@
           "id": "LateAcceptStart",
           "edits": [
             {
-              "old": "/\\ Active /\\ Pending = {} /\\ calls[j] = \"unused\"",
-              "new": "/\\ phase = \"ready\" /\\ Pending = {} /\\ calls[j] = \"unused\"",
+              "old": "/\\ Active /\\ Accepting = {} /\\ calls[j] = \"unused\"",
+              "new": "/\\ phase = \"ready\" /\\ Accepting = {} /\\ calls[j] = \"unused\"",
               "count": 1
             }
           ],
@@ -14984,8 +15254,8 @@
           "id": "LateAcceptPublish",
           "edits": [
             {
-              "old": "ok == Active /\\ rawOK",
-              "new": "ok == rawOK",
+              "old": "ends == ~Active \\/ ~rawOK",
+              "new": "ends == ~rawOK",
               "count": 1
             }
           ],
@@ -14995,18 +15265,40 @@
           "id": "AcceptUnrecordedPort",
           "edits": [
             {
-              "old": "ok == Active /\\ rawOK /\\ p \\in attempts",
-              "new": "ok == Active /\\ rawOK",
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\notin open \\cup closed /\\ Cardinality(Owned) < 1",
               "count": 1
             }
           ],
           "expect_invariant": "AttemptRetention"
         },
         {
+          "id": "AcceptReleasedPort",
+          "edits": [
+            {
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Cardinality(Owned) < 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "AcceptSecondConnection",
+          "edits": [
+            {
+              "old": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p) /\\ Cardinality(Owned) < 1",
+              "new": "ok == ~ends /\\ p \\in attempts /\\ p \\notin open \\cup closed /\\ Held(p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerRetention"
+        },
+        {
           "id": "ForgetAttempt",
           "edits": [
             {
-              "old": "attempts' = IF ok THEN attempts \\cup {p} ELSE attempts",
+              "old": "attempts' = IF new THEN attempts \\cup {p} ELSE attempts",
               "new": "attempts' = attempts",
               "count": 1
             }
@@ -15047,11 +15339,22 @@
           "expect_invariant": "BudgetAccounting"
         },
         {
+          "id": "IgnoreFrameBudget",
+          "edits": [
+            {
+              "old": "fits == ~oversized /\\ frames < 2 /\\ bytes+size <= 3",
+              "new": "fits == ~oversized /\\ bytes+size <= 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BudgetAccounting"
+        },
+        {
           "id": "AcceptBadSYNFlags",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-payload\",\"bad-tuple\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15061,8 +15364,8 @@
           "id": "AcceptSYNPayload",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-flags\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15072,8 +15375,8 @@
           "id": "AcceptBadTuple",
           "edits": [
             {
-              "old": "k \\notin {\"bad-tuple\",\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
-              "new": "k \\notin {\"bad-parse\",\"syn-payload\",\"syn-flags\"}",
+              "old": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-tuple\",\"bad-parse\"}",
+              "new": "malformed == k \\in {\"syn-payload\",\"syn-flags\",\"bad-parse\"}",
               "count": 1
             }
           ],
@@ -15083,8 +15386,8 @@
           "id": "AllowChangedSYN",
           "edits": [
             {
-              "old": "THEN p \\notin sealed /\\ sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
-              "new": "THEN p \\notin sealed",
+              "old": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed /\\ sequences[p] = Sequence(k)",
+              "new": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed",
               "count": 1
             }
           ],
@@ -15094,30 +15397,63 @@
           "id": "AllowSealedSYN",
           "edits": [
             {
-              "old": "THEN p \\notin sealed /\\ sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
-              "new": "THEN sequences[p] = (IF k = \"syn\" THEN 1 ELSE 2)",
+              "old": "repeated == k # \"data\" /\\ p \\in attempts /\\ p \\notin sealed /\\ sequences[p] = Sequence(k)",
+              "new": "repeated == k # \"data\" /\\ p \\in attempts /\\ sequences[p] = Sequence(k)",
               "count": 1
             }
           ],
           "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "ReuseHeldPort",
+          "edits": [
+            {
+              "old": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p) /\\ Cardinality(Sessions \\ {p}) < 1",
+              "new": "fresh == k # \"data\" /\\ ~repeated /\\ Cardinality(Sessions \\ {p}) < 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLateAdmission"
+        },
+        {
+          "id": "IgnoreOpenConnection",
+          "edits": [
+            {
+              "old": "Held(p) == p \\in tcp \\cup open",
+              "new": "Held(p) == p \\in tcp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttemptRetention"
+        },
+        {
+          "id": "IgnoreSessionBound",
+          "edits": [
+            {
+              "old": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p) /\\ Cardinality(Sessions \\ {p}) < 1",
+              "new": "fresh == k # \"data\" /\\ ~repeated /\\ ~Held(p)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SessionBound"
         },
         {
           "id": "UnrecordedData",
           "edits": [
             {
-              "old": "IF k = \"data\" THEN p \\in attempts",
-              "new": "IF k = \"data\" THEN TRUE",
+              "old": "(k = \"data\" /\\ p \\in attempts))",
+              "new": "k = \"data\")",
               "count": 1
             }
           ],
-          "expect_invariant": "NoLateAdmission"
+          "expect_invariant": "AttemptRetention"
         },
         {
           "id": "DestroyWithAcceptDebt",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Owned = {} /\\ ~destroyed",
               "count": 1
             }
           ],
@@ -15127,7 +15463,7 @@
           "id": "DestroyWithConnectionDebt",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
               "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ ~destroyed",
               "count": 1
             }
@@ -15138,8 +15474,41 @@
           "id": "DestroyBeforeShutdown",
           "edits": [
             {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "IgnoreRegisteredAcceptJoin",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Debts: calls[j] # \"registered\"} = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "IgnoreUnownedCloseJoin",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Debts: calls[j] # \"again\"} = {} /\\ Owned = {} /\\ ~destroyed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JoinBeforeDestroy"
+        },
+        {
+          "id": "ClosedFlagIsNotReturn",
+          "edits": [
+            {
+              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = {} /\\ ~destroyed",
+              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ (\\A j \\in Owned: conns[j] # \"open\") /\\ ~destroyed",
               "count": 1
             }
           ],
@@ -15182,8 +15551,8 @@
           "id": "SkipConnectionTimer",
           "edits": [
             {
-              "old": "/\\ conns[j] = \"reset-attempted\"\n /\\ conns'",
-              "new": "/\\ conns[j] = \"closed-flag\"\n /\\ conns'",
+              "old": " /\\ conns[j] = \"reset-attempted\"\n /\\ conns'",
+              "new": " /\\ conns[j] = \"closed-flag\"\n /\\ conns'",
               "count": 1
             }
           ],
@@ -15201,11 +15570,22 @@
           "expect_invariant": "BoundedDeadline"
         },
         {
-          "id": "ForgetWrapperOnCloseError",
+          "id": "KeepWrapperOnCloseError",
           "edits": [
             {
-              "old": "IF error THEN \"returned-error\" ELSE \"returned-ok\"",
-              "new": "IF error THEN \"absent\" ELSE \"returned-ok\"",
+              "old": "![j] = \"returned\"]\n /\\ open'",
+              "new": "![j] = IF error THEN \"reset-attempted\" ELSE \"returned\"]\n /\\ open'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerRetention"
+        },
+        {
+          "id": "ForgetWrapperBeforeClose",
+          "edits": [
+            {
+              "old": "![j] = \"closed-flag\"] /\\ closed'",
+              "new": "![j] = \"returned\"] /\\ closed'",
               "count": 1
             }
           ],
@@ -15215,8 +15595,8 @@
           "id": "ForgetPortOnConnectionClose",
           "edits": [
             {
-              "old": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"]\n /\\ UNCHANGED <<phase,cancelled,now,attempts,sequences,firstSequences,sealed,everPorts,frames,bytes,\n                chargedFrames,chargedBytes,calls,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
-              "new": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ attempts' = {}\n /\\ UNCHANGED <<phase,cancelled,now,sequences,firstSequences,sealed,everPorts,frames,bytes,\n                chargedFrames,chargedBytes,calls,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "old": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ closed' = closed \\cup {port[j]}\n /\\ UNCHANGED <<phase,cancelled,now,attempts,sequences,firstSequences,sealed,tcp,open,frames,bytes,\n                chargedFrames,chargedBytes,calls,port,everConns,returnedConns,resetCalls,resetConns,\n                deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "new": "ConnectionClose(j) ==\n /\\ conns[j] = \"open\" /\\ conns' = [conns EXCEPT ![j] = \"closed-flag\"] /\\ closed' = closed \\cup {port[j]} /\\ attempts' = {}\n /\\ UNCHANGED <<phase,cancelled,now,sequences,firstSequences,sealed,tcp,open,frames,bytes,\n                chargedFrames,chargedBytes,calls,port,everConns,returnedConns,resetCalls,resetConns,\n                deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
               "count": 1
             }
           ],
@@ -15226,41 +15606,19 @@
           "id": "ResetBudgetOnClose",
           "edits": [
             {
-              "old": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,everPorts,frames,bytes,chargedFrames,\n                chargedBytes,calls,conns,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
-              "new": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE /\\ frames' = 0 /\\ bytes' = 0\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,everPorts,chargedFrames,\n                chargedBytes,calls,conns,everConns,resetCalls,resetConns,deadlines,shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "old": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,tcp,open,closed,frames,bytes,chargedFrames,\n                chargedBytes,calls,conns,port,everConns,returnedConns,resetCalls,resetConns,deadlines,\n                shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
+              "new": "CloseStart ==\n /\\ phase = \"ready\" /\\ phase' = \"closing\" /\\ cancelled' = TRUE /\\ frames' = 0 /\\ bytes' = 0\n /\\ UNCHANGED <<now,attempts,sequences,firstSequences,sealed,tcp,open,closed,chargedFrames,\n                chargedBytes,calls,conns,port,everConns,returnedConns,resetCalls,resetConns,deadlines,\n                shutdown,destroyed,reserved,workers,admissionViolation,pendingViolation>>\n",
               "count": 1
             }
           ],
           "expect_invariant": "BudgetAccounting"
         },
         {
-          "id": "IgnoreRegisteredAcceptJoin",
-          "edits": [
-            {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ {j \\in Jobs: calls[j] \\in {\"pending\",\"cleanup\",\"reset-attempted\"}} = {} /\\ Owned = Returned /\\ ~destroyed",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "JoinBeforeDestroy"
-        },
-        {
-          "id": "ClosedFlagIsNotReturn",
-          "edits": [
-            {
-              "old": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ Owned = Returned /\\ ~destroyed",
-              "new": "/\\ phase = \"closing\" /\\ shutdown /\\ Debts = {} /\\ (\\A j \\in Owned: conns[j] # \"open\") /\\ ~destroyed",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "JoinBeforeDestroy"
-        },
-        {
           "id": "RewriteFirstSequence",
           "edits": [
             {
-              "old": "sequences' = IF ok /\\ p \\notin attempts THEN [sequences EXCEPT ![p] = IF k = \"syn\" THEN 1 ELSE 2] ELSE sequences",
-              "new": "sequences' = IF ok THEN [sequences EXCEPT ![p] = 2] ELSE sequences",
+              "old": "sequences' = IF new THEN [sequences EXCEPT ![p] = 1] ELSE sequences\n",
+              "new": "sequences' = IF new THEN [sequences EXCEPT ![p] = 1] ELSE IF ok THEN [sequences EXCEPT ![p] = 2] ELSE sequences\n",
               "count": 1
             }
           ],
@@ -16878,10 +17236,16 @@
         "internal/workload/guestvm/nic_unix.go",
         "internal/workload/guestvm/prepare.go",
         "internal/workload/guestvm/recover.go",
+        "internal/workload/guestvm/exit_linux.go",
+        "internal/workload/guestvm/exit_darwin.go",
+        "internal/workload/guestvm/exit_other.go",
         "internal/workload/qmp/client.go",
         "internal/workload/qmp/protocol.go",
         "internal/aws/cloudformation_instance.go",
+        "internal/aws/cloudformation_instance_cleanup.go",
         "internal/aws/ec2_instance_cloudformation.go",
+        "tools/stack-user-data/main.go",
+        "internal/aws/ec2_web.go",
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_network_actor.go",
         "internal/aws/ec2_network_cloudformation.go",
@@ -16932,7 +17296,7 @@
         "NoRebinding",
         "SavedOperationAuthority"
       ],
-      "limits": "Companion to unchanged EC2GuestAttachmentLifecycle, not a replacement. Checks ordering of pinned planning, durable readback, captured paused QMP ownership, attachment/activation, private QGA readiness, generation publication, teardown, network ownership and child admission. Equality/validity predicates abstract byte validation and SQL/OS APIs; no proof of parser correctness, actual networking, cryptography, PID/FD identity, resource quota cardinality, packet routing, real image execution, liveness or Go refinement. Separate modes do not prove arbitrary cross-mode interference. Restart cannot recover physical authority. Successful checking is not physical Battle acceptance.",
+      "limits": "Companion to unchanged EC2GuestAttachmentLifecycle, not a replacement. Checks ordering of pinned planning, durable readback, captured paused QMP ownership, attachment/activation, private QGA readiness, generation publication, teardown, network ownership and child admission. Equality/validity predicates abstract byte validation and SQL/OS APIs; no proof of parser correctness, actual networking, cryptography, PID/FD identity, resource quota cardinality, packet routing, real image execution, liveness or Go refinement. Separate modes do not prove arbitrary cross-mode interference. Restart cannot recover physical authority. Successful checking is not physical Battle acceptance. The network mode has every mutation of a held network except the revocation of ingress rules, which StackIngressRevocation checks.",
       "mutants": [
         {
           "id": "UnpinnedPlan",
@@ -17446,19 +17810,21 @@
       "id": "InstanceMetadataTokens",
       "model": "formal/InstanceMetadataTokens.tla",
       "config": "formal/InstanceMetadataTokens.cfg",
-      "bounds": "One instance-owned token slot (abstracts capacity eight), one request, one foreign token, time 0..2, lifetime2, TTL1or2. Every finite interleaving; no depth cutoff. Issue/read checks linearize at request admission, not response emission.",
+      "bounds": "One instance-owned token slot (abstracts capacity 4096), one request, one foreign token, a role that is absent, untrusted or trusted, time 0..2, lifetime2, TTL1or2. Every finite interleaving; no depth cutoff. Issue/read checks linearize at request admission, not response emission.",
       "source_scope": [
         "internal/aws/ec2_metadata_service_unix.go",
-        "internal/aws/ec2_instance_alias.go"
+        "internal/aws/ec2_instance_alias.go",
+        "internal/aws/ec2_instance_api.go"
       ],
       "properties": [
         "TypeOK",
         "TokenAdmission",
         "InstanceBoundRead",
         "NoCredentials",
+        "NoSignedDocument",
         "BoundedExpiry"
       ],
-      "limits": "Token identity is symbolic and belongs to exactly one private service map; random-byte uniqueness, TCP isolation, HTTP parsing and actual context-clock semantics are assumptions. local alias is data only, not routing authority. Four metadata fields only; credentials/signatures unsupported. Already admitted in-flight response may race Close; model does not falsely claim synchronous cancellation retracts it. Slot1 abstracts bounded quota, not full eight-entry eviction. Not a Go refinement or physical network proof.",
+      "limits": "Token identity is symbolic and belongs to exactly one private service map; random-byte uniqueness, TCP isolation, HTTP parsing and actual context-clock semantics are assumptions. local alias is data only, not routing authority. Four metadata fields, and credentials whose content and issuer are STSSessionLifecycle; signed documents unsupported. Already admitted in-flight response may race Close; model does not falsely claim synchronous cancellation retracts it. Slot1 abstracts the bounded quota; which token of a full map goes is not modeled. Not a Go refinement or physical network proof.",
       "mutants": [
         {
           "id": "ForeignToken",
@@ -17487,8 +17853,30 @@
           "expect_invariant": "InstanceBoundRead",
           "edits": [
             {
-              "old": "path \\in {\"instance\",\"alias\",\"ip\",\"region\"}",
-              "new": "path \\in {\"instance\",\"alias\",\"ip\",\"region\",\"credentials\"}",
+              "old": " /\\ path \\in Paths(role)\n",
+              "new": " /\\ path \\in Paths(role) \\cup {\"credentials\"}\n",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "UntrustedRole",
+          "expect_invariant": "NoCredentials",
+          "edits": [
+            {
+              "old": "IF role=\"trusted\" THEN",
+              "new": "IF role#\"none\" THEN",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "SignedDocument",
+          "expect_invariant": "NoSignedDocument",
+          "edits": [
+            {
+              "old": "Paths(role) == {\"instance\",\"alias\",\"ip\",\"region\"}",
+              "new": "Paths(role) == {\"instance\",\"alias\",\"ip\",\"region\",\"signature\"}",
               "count": 1
             }
           ]
@@ -17564,8 +17952,8 @@
           "expect_invariant": "InstanceBoundRead",
           "edits": [
             {
-              "old": "Read(token,methodOK,path) == /\\ ~s.closed",
-              "new": "Read(token,methodOK,path) == /\\ TRUE",
+              "old": "Read(token,methodOK,path,role) == /\\ ~s.closed",
+              "new": "Read(token,methodOK,path,role) == /\\ TRUE",
               "count": 1
             }
           ]
@@ -17951,7 +18339,7 @@
       "id": "ParticipantSessionLifecycle",
       "model": "formal/ParticipantSessionLifecycle.tla",
       "config": "formal/ParticipantSessionLifecycle.cfg",
-      "bounds": "One session with two driver generations, one Resume per generation, two-valued identity/role/target/origin witnesses, one-use expiring tokens, three independently draining guest tasks, Boolean reviewed image pin/private channel/explicit opt-in and independent exclusive overlay packaging verdicts. No pruning constraints or fairness.",
+      "bounds": "One session with two driver generations, one Resume per generation, two-valued identity/role/target/origin witnesses, one-use expiring tokens, three independently draining guest tasks, one old relay process that may outlive an unconfirmed end, Boolean reviewed image pin/private channel/explicit opt-in and independent exclusive overlay packaging verdicts. No pruning constraints or fairness.",
       "properties": [
         "TypeOK",
         "PreparedEvidence",
@@ -17970,6 +18358,8 @@
         "GuestDrainEvidence",
         "TerminalEvidence",
         "FreshEvidence",
+        "OneShell",
+        "UseKeepsInstance",
         "RevokeIsNotExit"
       ],
       "limits": "Bounded authority/lifecycle composition only; assumes trusted immutable auth/policy decisions, atomic DB CAS/one-use claims, authentic correlated protocol evidence, reliable owned runtime witnesses, bundle hash validation and exclusive packaging filesystem inputs. Does not prove Go/SQL/JSON/WebSocket/cryptography/OS/PTY/systemd refinement or real process cleanup, full ConsoleHandoff/BrowserSessions subcontracts, numeric timeout/quotas or liveness.",
@@ -17978,12 +18368,15 @@
         "guest/ssm-relay/main_linux.go",
         "guest/ssm-relay/tenkacloud-session-relay.service",
         "internal/aws/ec2_session_backend_unix.go",
+        "internal/aws/ssm_data_channel.go",
         "internal/aws/ssm_session_auth.go",
         "internal/aws/ssm_sessions.go",
+        "internal/aws/ssm_sessions_end.go",
         "internal/aws/ssm_sessions_native.go",
         "internal/aws/ssm_sessions_shutdown.go",
         "internal/aws/ssm_sessions_state.go",
         "internal/aws/sts_terminal_binding.go",
+        "internal/server/ssm_data_channel.go",
         "internal/server/terminal_channel.go",
         "internal/websocket/websocket.go",
         "internal/server/terminal_handoff.go",
@@ -18280,12 +18673,34 @@
           "id": "FreshBeforeJoin",
           "edits": [
             {
-              "old": "FreshGuard == d.phase = \"terminated\" /\\ d.exit /\\ d.joins /\\ d.clean /\\ ~d.closed",
-              "new": "FreshGuard == d.phase = \"closing\" /\\ d.exit /\\ d.clean /\\ ~d.closed",
+              "old": "FreshGuard == d.phase \\in {\"terminated\",\"ended\"} /\\ d.joins /\\ ~d.closed",
+              "new": "FreshGuard == d.phase = \"closing\" /\\ ~d.closed",
               "count": 1
             }
           ],
           "expect_invariant": "FreshEvidence"
+        },
+        {
+          "id": "GreetingOfOldRelay",
+          "edits": [
+            {
+              "old": "GreetingGuard == ~d.oldRelay",
+              "new": "GreetingGuard == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneShell"
+        },
+        {
+          "id": "TakeInstanceInUse",
+          "edits": [
+            {
+              "old": "GiveWayGuard == d.phase = \"active\" /\\ ~(d.channel /\\ d.live)",
+              "new": "GiveWayGuard == d.phase = \"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseKeepsInstance"
         }
       ]
     },
@@ -18606,6 +19021,8 @@
         "tools/console/src/ssm-terminal-client.mjs",
         "tools/console/src/ssm-terminal.jsx",
         "tools/console/src/session-manager.jsx",
+        "tools/console/src/terminal-frames.mjs",
+        "tools/console/src/terminal-screen.jsx",
         "tools/console/src/main.jsx",
         "internal/server/web/app.js"
       ],
@@ -18896,7 +19313,7 @@
       "id": "ELBTargetLifecycle",
       "model": "formal/ELBTargetLifecycle.tla",
       "config": "formal/ELBTargetLifecycle.cfg",
-      "bounds": "Two team databases, one load balancer, Lambda target group, forward listener and registration each, health epochs 0..3, one in-flight check per team.",
+      "bounds": "Two team databases, one load balancer, target group, forward listener and registration each, health epochs 0..3, one in-flight check per team.",
       "properties": [
         "TypeOK",
         "ListenerReferencesExist",
@@ -18906,16 +19323,21 @@
         "OnlyAuthorizedChanges",
         "OtherTeamUnchanged"
       ],
-      "limits": "Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently.",
+      "limits": "Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, the connection to an instance, tags, the ownership of a stack over its load balancers, SQL/Go refinement, crashes and liveness are not modeled. A stack creates and deletes through the same transaction functions as the API. lambda_url.go is in scope as another caller that the resource policy of a function admits; its row, event and answer are not modeled. Native, server and SDK tests cover them independently.",
       "source_scope": [
         "internal/aws/elb_store.go",
         "internal/aws/elb_dispatch.go",
         "internal/aws/elb_firewall.go",
         "internal/aws/elb_query.go",
         "internal/aws/elb_target.go",
+        "internal/aws/elb_instance.go",
+        "internal/aws/elb_tags.go",
+        "internal/aws/elb_cloudformation.go",
         "internal/aws/elb_network.go",
         "internal/aws/apirouting/alb_headers.go",
         "internal/aws/lambda_permissions.go",
+        "internal/aws/lambda_permissions_api.go",
+        "internal/aws/lambda_url.go",
         "internal/aws/s3.go",
         "internal/aws/ssm.go",
         "internal/server/server.go"
@@ -20309,6 +20731,8 @@
       "limits": "Decision-source abstraction of the execution-role SDK bridge only: the decision depends on the saved role and never on the caller's session policy, identity or console/terminal boundary, and a canceled invocation dispatches nothing. Does not model IAM policy parsing or evaluation, SSM/S3 handlers, Go context implementation, WASI containment, timing, payload limits or a Go refinement. Native tests (lambda_bridge_test.go, lambda_bridge_cancel_test.go and the signed-session server test) establish the implementation properties.",
       "source_scope": [
         "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go",
+        "internal/aws/bridge/boto3.py",
         "internal/aws/lambda_bridge_test.go",
         "internal/aws/lambda_bridge_cancel_test.go",
         "internal/aws/lambda_http.go",
@@ -35426,7 +35850,7 @@
         "CompleteReferences",
         "ReferencesExist"
       ],
-      "limits": "Checks normalized placement admission, exact stored VPC/zone projection, complete per-ALB ownership, canceled staging, legacy replay, peer-owner retention during deletion, removal of unbound resources and reopen. The model serializes transaction boundaries and abstracts immutable resource metadata. It does not establish SQL or Go refinement, locking, HTTP or SDK behavior, process durability, concrete IAM, CloudFormation behavior, IP/ENI allocation, DNS or network reachability. Team/region are normalized ownership tags, not independent simulated processes.",
+      "limits": "Checks normalized placement admission, exact stored VPC/zone projection, complete per-ALB ownership, canceled staging, legacy replay, peer-owner retention during deletion, removal of unbound resources and reopen. The model serializes transaction boundaries and abstracts immutable resource metadata. A load balancer of a stack is admitted by the same rule with its own stack as the only owner of its network; that owner is not a separate case here. It does not establish SQL or Go refinement, locking, HTTP or SDK behavior, process durability, concrete IAM, CloudFormation behavior, IP/ENI allocation, DNS or network reachability. Team/region are normalized ownership tags, not independent simulated processes.",
       "source_scope": [
         "internal/aws/elb_placement.go",
         "internal/aws/elb_store.go",
@@ -44417,16 +44841,22 @@
         "RestartDropsCursor"
       ],
       "bounds": "Two directory families, one known or missing name, one paired location, one issued cursor and two host epochs.",
-      "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately.",
+      "limits": "For Interconnect and Cloud Location Finder, the model checks owner, project, query and published data, known names on get and cursor scope on list. Paired lookups apply only to Interconnect. Exact names, provenance, filter evaluation, page contents, per-process MACs, HTTP wire, live UI and SQLite nonmutation are outside the model.",
       "source_scope": [
         "internal/gcp/catalog/interconnect_locations.go",
+        "internal/gcp/catalog/cloud_locations.go",
+        "internal/gcp/catalog/cloud_locations_test.go",
+        "internal/gcp/catalog/apis.go",
         "internal/gcp/catalog/apis_compute.go",
         "internal/gcp/catalog/engine.go",
         "internal/gcp/catalog/semantics.go",
         "internal/gcp/catalog/spec.go",
         "internal/gcp/catalog/openapi.go",
         "internal/gcp/catalog/selection.json",
+        "internal/gcp/catalog/models/cloudlocationfinder.v1.json",
         "internal/gcp/catalog/models/compute.v1.json",
+        "test/e2e/gcp_catalog_fixtures/cloudlocationfinder.v1.json",
+        "test/e2e/gcp_catalog_console.py",
         "tools/console/src/gcp-catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-inputs.json",
@@ -60594,6 +61024,8 @@
         "internal/aws/progress_test.go",
         "internal/aws/function_egress.go",
         "internal/aws/function_egress_test.go",
+        "internal/aws/hosted_zones.go",
+        "internal/aws/hosted_zones_test.go",
         "internal/aws/local_server.go",
         "internal/aws/provision_stacks.go",
         "internal/aws/registry.go",
@@ -61499,7 +61931,7 @@
         "NoFallback",
         "IssuerDecides"
       ],
-      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
+      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Requests to the DNS service that name a stated hosted zone are signed again in the same way, after the same check. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
       "source_scope": [
         "internal/aws/routed_role.go",
         "internal/aws/service_routes.go",
@@ -61511,6 +61943,8 @@
         "internal/aws/routed_principal_test.go",
         "internal/aws/routed_relay.go",
         "internal/aws/routed_relay_test.go",
+        "internal/aws/hosted_zones.go",
+        "internal/aws/hosted_zones_test.go",
         "internal/aws/policy_conditions.go",
         "internal/aws/policy_conditions_test.go",
         "internal/aws/repeated_request.go",
@@ -77422,6 +77856,8 @@
         "internal/aws/function_runtime_test.go",
         "internal/aws/function_source.go",
         "internal/aws/function_source_test.go",
+        "internal/aws/hosted_zones.go",
+        "internal/aws/hosted_zones_test.go",
         "internal/aws/policy_conditions.go",
         "internal/aws/policy_conditions_test.go",
         "internal/aws/provision/api_resource.go",
@@ -77450,6 +77886,10 @@
         "internal/aws/provision/python_pkgutil.py",
         "internal/aws/provision/python_runtime.py",
         "internal/aws/provision/python_test.go",
+        "internal/aws/provision/table_index.go",
+        "internal/aws/provision/table_index_test.go",
+        "internal/aws/provision/record_name.go",
+        "internal/aws/provision/record_name_test.go",
         "internal/aws/provision/senders.go",
         "internal/aws/provision/state_machine.go",
         "internal/aws/provision/state_machine_test.go",
@@ -77472,6 +77912,8 @@
         "internal/aws/provision_starter_test.go",
         "internal/aws/provision_url.go",
         "internal/aws/provision_url_test.go",
+        "internal/aws/provision_table_index.go",
+        "internal/aws/provision_table_index_test.go",
         "internal/aws/provision_web_acl.go",
         "internal/aws/provision_web_acl_test.go",
         "internal/aws/provision_web_acl_update_test.go",
@@ -78252,7 +78694,7 @@
       "id": "CFNCustomResourceStack",
       "model": "formal/CFNCustomResourceStack.tla",
       "config": "formal/CFNCustomResourceStack.cfg",
-      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history.",
+      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state. One stack bucket, one key per logical owner, a Delete marker per request and a flag for unrelated history. The stack has no instance or one, whose start and stop can fail, and the process that holds it can end at any time.",
       "properties": [
         "TypeOK",
         "CreateRunsOnce",
@@ -78264,13 +78706,20 @@
         "AcceptedAnswerIsUsed",
         "OnlyConfirmedHistory",
         "RemovalIsAtomic",
-        "NoHistoryLeft"
+        "NoHistoryLeft",
+        "InstanceStartsLast",
+        "NativeOutlivesInstance",
+        "InstanceStopsFirst"
       ],
-      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. CFNCallbackLifecycle models callback identity and deadlines.",
+      "limits": "The model groups a key's versions and markers by logical owner. It includes retaining a custom resource with history, successful Delete with or without a marker, and repair of unrelated history after a failure. It abstracts SQL, bucket generations, version IDs, multiple writes per invocation, permissions, properties, quotas, NoEcho and function execution. Other native removal failures are nondeterministic. An unversioned bucket, where a function may delete every object, has no hidden history and is outside the model. Native resources that use the instance exist before it starts, which the model does not show. CFNCallbackLifecycle models callback identity and deadlines.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
         "internal/aws/cloudformation_custom_run.go",
+        "internal/aws/cloudformation_custom_instance.go",
+        "internal/aws/cloudformation_custom_instance_test.go",
+        "internal/aws/cloudformation_instance.go",
+        "internal/aws/cloudformation_instance_cleanup.go",
         "internal/aws/cloudformation_custom_s3.go",
         "internal/aws/cloudformation_custom_s3_test.go",
         "internal/aws/cloudformation_custom_test.go",
@@ -78281,7 +78730,8 @@
         "internal/aws/servicecatalog_stacks.go",
         "internal/server/server.go",
         "internal/aws/s3_versions.go",
-        "internal/aws/lambda_bridge.go"
+        "internal/aws/lambda_bridge.go",
+        "internal/aws/lambda_bridge_s3.go"
       ],
       "mutants": [
         {
@@ -78420,6 +78870,77 @@
             }
           ],
           "expect_invariant": "NoHistoryLeft"
+        },
+        {
+          "id": "StartBeforeCustomResources",
+          "edits": [
+            {
+              "old": "    /\\ \\A r \\in Resources : res[r] = \"COMPLETE\"\n    /\\ vm' = IF known",
+              "new": "    /\\ vm' = IF known",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStartsLast"
+        },
+        {
+          "id": "CompleteWithoutInstance",
+          "edits": [
+            {
+              "old": "    /\\ vm \\in {\"NONE\", \"LIVE\"}\n",
+              "new": "    /\\ vm \\in {\"NONE\", \"WAITING\", \"LIVE\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "FailedStartGoesOn",
+          "edits": [
+            {
+              "old": "IF ~ready /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "new": "IF ~ready /\\ ~known /\\ status = \"CREATE_IN_PROGRESS\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "RemoveUnderInstance",
+          "edits": [
+            {
+              "old": "    /\\ status \\in Removing /\\ Idle /\\ Off\n    /\\ \\A r \\in Resources",
+              "new": "    /\\ status \\in Removing /\\ Idle\n    /\\ \\A r \\in Resources",
+              "count": 1
+            },
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ (Off \\/ retain) /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeOutlivesInstance"
+        },
+        {
+          "id": "CleanUpUnderInstance",
+          "edits": [
+            {
+              "old": "Idle /\\ Off /\\ res[r]",
+              "new": "Idle /\\ res[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
+        },
+        {
+          "id": "AssumeStoppedAfterRestart",
+          "edits": [
+            {
+              "old": "vm = \"LIVE\" /\\ (gone => known)",
+              "new": "vm = \"LIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceStopsFirst"
         }
       ]
     },
@@ -82530,6 +83051,279 @@
             }
           ],
           "expect_invariant": "Readback"
+        }
+      ]
+    },
+    {
+      "id": "StackIngressRevocation",
+      "model": "formal/StackIngressRevocation.tla",
+      "config": "formal/StackIngressRevocation.cfg",
+      "bounds": "One security group of a stack with one ingress rule of one port, one running machine with one lease, two connections with at most one frame each at a time, and one request that revokes the rule. All finite schedules, no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "ConnectionNeedsRule",
+        "RevokedRuleIsGone",
+        "FailedChangesNothing",
+        "ChangeIsAlone",
+        "NetworkSurvives"
+      ],
+      "limits": "The order of a revocation, the frames and the opening of connections only. A frame, a decision and a transaction are atomic steps. Assumes that every connection, also a probe of the simulator, is decided before its first frame, which the Go interfaces require. Does not model the match of rules, several rules, groups or leases, addresses and client ports, the removal of an admission after the last frame, authorization, the group of a stack database, a stack that is deleted meanwhile, time limits, liveness, or that AWS ends some connections at once, and proves no refinement of the Go code or SQL.",
+      "source_scope": [
+        "internal/aws/catalog/vpc_security_group_rules.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_endpoint_network.go",
+        "internal/aws/ec2_guest_attachment.go",
+        "internal/aws/ec2_network.go",
+        "internal/aws/ec2_network_actor.go",
+        "internal/aws/ec2_vm_nic_unix.go",
+        "internal/workload/guesttcp/http_probe_observation.go",
+        "internal/workload/guesttcp/owned_probe_attachment.go",
+        "internal/workload/guesttcp/owned_probe_session.go"
+      ],
+      "mutants": [
+        {
+          "id": "DecideOnEachFrame",
+          "edits": [
+            {
+              "old": "Passes(c) == lease = stored",
+              "new": "Passes(c) == Admits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkSurvives"
+        },
+        {
+          "id": "LeaseKeepsRule",
+          "edits": [
+            {
+              "old": "/\\ lease' = stored\n          /\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored,",
+              "new": "/\\ lease' = lease\n          /\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedRuleIsGone"
+        },
+        {
+          "id": "OpenFromStaleLease",
+          "edits": [
+            {
+              "old": "Admits == lease = stored /\\ lease",
+              "new": "Admits == lease",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConnectionNeedsRule"
+        },
+        {
+          "id": "OpenWithoutRule",
+          "edits": [
+            {
+              "old": "Admits == lease = stored /\\ lease",
+              "new": "Admits == lease = stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConnectionNeedsRule"
+        },
+        {
+          "id": "ChangeDuringFrame",
+          "edits": [
+            {
+              "old": "/\\ change = \"waiting\" /\\ frames = {} /\\ change' = \"alone\"",
+              "new": "/\\ change = \"waiting\" /\\ change' = \"alone\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangeIsAlone"
+        },
+        {
+          "id": "DryRunChanges",
+          "edits": [
+            {
+              "old": "Refuse == /\\ change = \"alone\" /\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ UNCHANGED <<stored, lease,",
+              "new": "Refuse == /\\ change = \"alone\" /\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ stored' = FALSE /\\ lease' = FALSE /\\ UNCHANGED <<",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedChangesNothing"
+        },
+        {
+          "id": "AnswerWithoutChange",
+          "edits": [
+            {
+              "old": "/\\ change' = \"done\" /\\ answer' = \"failed\"\n          /\\ UNCHANGED <<stored, lease, frames, connection, network, unruled>>\nEnter",
+              "new": "/\\ change' = \"done\" /\\ answer' = \"revoked\"\n          /\\ UNCHANGED <<stored, lease, frames, connection, network, unruled>>\nEnter",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedRuleIsGone"
+        },
+        {
+          "id": "FrameBeforeLeaseFollows",
+          "edits": [
+            {
+              "old": "Shared == change \\notin {\"waiting\", \"alone\", \"committed\"}",
+              "new": "Shared == change \\notin {\"waiting\", \"alone\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkSurvives"
+        }
+      ]
+    },
+    {
+      "id": "CloudShellEnvironment",
+      "model": "formal/CloudShellEnvironment.tla",
+      "config": "formal/CloudShellEnvironment.cfg",
+      "bounds": "Two people with different roles, three machines one after another, one sign-in and one permission for each person, one set of credentials for each person. All finite schedules, no depth cutoff.",
+      "properties": [
+        "TypeOK",
+        "OneMachine",
+        "OnlyTheOpener",
+        "CredentialsEnd",
+        "UseKeepsMachine",
+        "NothingLeft"
+      ],
+      "limits": "The order of starts, stops, sign-ins, pages and credentials only. A request, a check of the policy and a cleanup are atomic steps. Assumes that a stop is reported only when the process, the network and the directory of the machine are gone, which the Go implementation takes from the runtime. Output that a page already has, times (idle, return after a reload, 12 hours), the scrollback, several pages of one person and the content of the machine are not modelled. No liveness, no refinement of Go.",
+      "source_scope": [
+        "internal/aws/cloudshell.go",
+        "internal/aws/cloudshell_machine_unix.go",
+        "internal/aws/cloudshell_setup.sh",
+        "internal/aws/cloudshell_terminal.go",
+        "internal/aws/ec2_cloudformation_runtime_unix.go",
+        "internal/aws/ec2_instance_api.go",
+        "internal/aws/ec2_metadata_service_unix.go",
+        "internal/aws/ec2_network_actor.go",
+        "internal/aws/sts_credentials.go",
+        "internal/aws/sts_terminal_binding.go",
+        "internal/server/cloudshell.go",
+        "internal/server/console_handoff.go",
+        "internal/server/terminal_channel.go",
+        "internal/workload/guestvm/prepare.go",
+        "tools/console/src/cloudshell-client.mjs",
+        "tools/console/src/cloudshell.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "StartWhileAlive",
+          "edits": [
+            {
+              "old": "state = \"none\" /\\ started < Starts",
+              "new": "state \\in {\"none\", \"stopping\"} /\\ started < Starts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneMachine"
+        },
+        {
+          "id": "CleanLeavesFiles",
+          "edits": [
+            {
+              "old": "/\\ alive' = {} /\\ traces' = {} /\\ pages' = {}",
+              "new": "/\\ alive' = {} /\\ traces' = traces /\\ pages' = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeft"
+        },
+        {
+          "id": "AttachToAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ state = \"running\" /\\ owner = p\n             /\\ pages",
+              "new": "May(p) /\\ state = \"running\"\n             /\\ pages",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "UseWithoutCheck",
+          "edits": [
+            {
+              "old": "p \\in pages /\\ state = \"running\" /\\ May(p)",
+              "new": "p \\in pages /\\ state = \"running\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "JoinAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ Up /\\ owner = p\n           /\\ granted",
+              "new": "May(p) /\\ Up\n           /\\ granted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "StopAnother",
+          "edits": [
+            {
+              "old": "May(p) /\\ Up /\\ owner = p\n              /\\ Halt",
+              "new": "May(p) /\\ Up\n              /\\ Halt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyTheOpener"
+        },
+        {
+          "id": "TakeWhileInUse",
+          "edits": [
+            {
+              "old": "owner # p /\\ ~InUse",
+              "new": "owner # p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseKeepsMachine"
+        },
+        {
+          "id": "CredentialsOutliveSignIn",
+          "edits": [
+            {
+              "old": "issued' = issued \\ {p} /\\ Quiet",
+              "new": "issued' = issued /\\ Quiet",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "CredentialsOutliveMachine",
+          "edits": [
+            {
+              "old": "granted' = {} /\\ issued' = {}",
+              "new": "granted' = {} /\\ issued' = issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "IssueWithoutPermission",
+          "edits": [
+            {
+              "old": "p \\in granted /\\ May(p)",
+              "new": "p \\in granted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
+        },
+        {
+          "id": "CallWithoutPermission",
+          "edits": [
+            {
+              "old": "p \\in issued /\\ May(p)",
+              "new": "p \\in issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsEnd"
         }
       ]
     }

@@ -28,6 +28,8 @@ Amazon Fraud Detector は、変数、イベントタイプ、ディテクター�
 
 AWS CloudTrail は、カタログエンジンが実行した各リクエストを管理イベントとしてチームごとの SQLite に 1 件ずつ保存し、LookupEvents がリージョン単位で過去 90 日分を返す。リクエストとレスポンスの本文は保存しない。証跡は設定とログ記録状態だけを保存し、ログファイルは配信しない。カタログエンジン外のサービスでは、AWS Lambda の UpdateFunctionCode、IAM の UpdateAccessKey、S3 バケットのパブリックアクセスブロックの変更、Systems Manager の PutParameter だけを、実際のハンドラーの成功と拒否から記録し、値は決めた一覧だけを残す。それ以外のリクエストと S3 のオブジェクト操作は記録しない。調査の演習が始まる前の出来事は、チームの運営者だけが、合成と明示したイベントとして追加できる。イベントを編集または削除する操作はない。追加できる件数の上限は記録したイベントの上限と別なので、互いを押し出さない。GuardDuty、Detective、Audit Manager、Security Lake は、追加されたイベントを読まない。認証を有効にした場合も、運営者または引き受けたロールのローカル SigV4 で LookupEvents だけを受け付けるため、公式の AWS CLI で同じ履歴を読める。ロールのセッションは、署名の検証時に読んだポリシーで判定する。[イベント履歴と制限](../aws-cloudtrail.md)
 
+IAM ロールのアクセス許可の境界は、管理ポリシーへの参照としてチームごとの SQLite に保存する。境界の既定版の文は、ロールのポリシーをまとめた保存済み文書に別の項目として書き、評価はその文書だけを読む。境界、既定版、ロールのポリシーのどれを変えても、同じ transaction で文書を更新する。利用者の文書にこの項目があれば拒否する。条件付きの文は一つずつ評価し、シミュレーターが値を知らない条件キーで決まる許可は与えず、拒否は明示の拒否として扱う。詳しくは [IAM](../iam.md) と[条件](../iam-policy-conditions.md)。
+
 AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
 
 AWS AppConfig は、ホスト型の設定バージョンと展開をチームごとの SQLite に保存する。展開の状態、進捗率、イベントログは保存せず、開始時刻と開始時にコピーした戦略をエンジンの時計で評価して読み出しごとに導出する。バックグラウンド処理はなく、再起動しても結果は変わらない。環境ごとに進行中の展開は 1 件で、環境の State は最新の展開から導く。検証は draft-4 の部分集合のみで、LAMBDA 検証、外部の LocationUri、EXPONENTIAL 戦略、拡張機能、データプレーン（GetLatestConfiguration）は実装せず明示的に拒否する。[仕様と制限](../aws-appconfig.md)
@@ -269,7 +271,7 @@ Amazon EBS は、ボリュームとスナップショットを EC2 Query API の
 
 [Elastic IP アドレスとネットワークインターフェイス](../ec2-vpc-interfaces.md) も EC2 のカタログ宣言として持つ設定の記録である。アドレスは文書用の `198.51.100.0/24` から割り当て、全リージョンで重ならない。関連付けはアドレスの行だけに保存し、インターフェイスの側は読み取り時に合わせる。サブネットで使用中のアドレスは、インターフェイスの行と EFS のマウントターゲットの行から同じ関数で求める。シミュレーターのインスタンスは CloudFormation が所有するネットワークで動くので、インターフェイスのアタッチは拒否する。
 
-[セキュリティグループのルール](../ec2-vpc-security-group-rules.md) は、ID とタグを持つカタログの行（`internal/aws/catalog/vpc_security_group_rules.go`）に1つの送信元または宛先ごとに保存する。グループの行は従来どおり native の EC2 が持ち、`DescribeSecurityGroups` はこの行を読み取り時に合わせる。ほかのグループを参照するルールは、ロードバランサーなどと同じ `aws_ec2_endpoint_refs` で参照先の削除を止める。ID のない以前の表のルールは、起動時に1回、1つのトランザクションで行に移し、表を消す。
+[セキュリティグループのルール](../ec2-vpc-security-group-rules.md) は、ID とタグを持つカタログの行（`internal/aws/catalog/vpc_security_group_rules.go`）に1つの送信元または宛先ごとに保存する。グループの行は従来どおり native の EC2 が持ち、`DescribeSecurityGroups` はこの行を読み取り時に合わせる。ほかのグループを参照するルールは、ロードバランサーなどと同じ `aws_ec2_endpoint_refs` で参照先の削除を止める。ID のない以前の表のルールは、起動時に1回、1つのトランザクションで行に移し、表を消す。CloudFormation のスタックのグループでは、`RevokeSecurityGroupIngress` だけがルールを消せる。動いている仮想マシンのネットワークは、変更と通信を1つのロックで順番に行い、止めずに新しいルールに従う。接続を許可するかどうかは、最初のパケットの前に1回だけ決める。
 
 [AWS Site-to-Site VPN](../aws-vpn.md) は、カスタマーゲートウェイ、仮想プライベートゲートウェイ、VPN 接続を EC2 のカタログ宣言（`internal/aws/catalog/vpn.go`）として持つ。接続は設定の記録として `available` になるが、トンネルは交渉しないため、`VgwTelemetry` の2本は理由付きで常に `DOWN` である。事前共有鍵は生成も受け取りも保存もせず、`CustomerGatewayConfiguration` は返さない。VPC のルートテーブルからゲートウェイへのルートは、既存のルートの行の形を変えずに `aws_ec2_gateway_routes` に保存し、`DescribeRouteTables` が読み取り時に合わせる。ゲートウェイが VPC から外れたルートは `blackhole` と表示する。
 
@@ -345,6 +347,8 @@ S3 を AWS Emulator に委譲している場合、`--codebuild-allow-action s3:G
 
 運営者は `--code-connection <接続名>=<URL>[,<トークンのファイル>]` で、AWS CodeConnections の GitHub 接続を利用可能にできる。CodePipeline とそのビルドは `git` コマンドでこの URL の下のリポジトリを読む。指定しない限り接続は PENDING のままで、リポジトリへの通信はない。詳細は [CodePipeline](../aws-codepipeline.md#sources-with-a-connection) を参照。
 
+運営者は `--hosted-zone <ホストゾーンのID>=<ドメイン名>` で、アカウントに既にある Route 53 のホストゾーンを ID ごと用意できる。Tenka は AWS Emulator に同じ名前のゾーンを作り、テンプレートと Route 53 のリクエストの ID を置き換える。指定しない限りゾーンは作らず、テンプレートも変えない。詳細は [既にあるホストゾーン](../aws-service-routing.md#hosted-zones-that-exist-already) を参照。
+
 運営者は `--build-engine` と `--build-image` で、すべてのビルドをローカルのコンテナで実行できる。指定しない限り Go バイナリはコンテナを起動せず、これまでの動作も変わらない。特権コンテナは `--build-privileged` を付けた場合だけ使う。例外は[エミュレーターだけを知る起動スクリプト](../aws-service-routing.md#a-start-script-that-knows-only-the-emulator)で、`docker` が応答すればコンテナと特権モードのプロジェクトの特権コンテナを使い、そのことを起動時に表示する。特権コンテナはエンジンを操作できるので、使わない場合は `--build-privileged=false` を指定する。カタログがビルドの受付、フェーズの順序、履歴を管理し、AWS プロバイダーがコンテナとサービスロールのセッションを管理する。プロバイダーはセッションの取得と更新のたびに、AWS Emulator からロールの信頼ポリシーを読み、`codebuild.amazonaws.com` を許可していなければビルドを拒否する。セッションは AWS Emulator の STS が発行する。コンテナの要求はロールで署名され、対象のサービスを所有する側が認可する。コンテナはホストのポート、ボリューム、エンジンのソケットを持たず、シミュレーターとはエンジンのコマンドの標準入出力だけで通信する。シミュレーターが強制終了しても標準入力が閉じるので、コンテナは終了して削除される。実行中だったビルドは、次の起動時に `FAULT` になる。イメージは起動時に ID で固定し、取得はしない。コマンドと成果物の名前は利用者のビルド定義が持つ。ローカルイメージとの対応は、運営者が起動時に指定するか、`--aws-support-dir` を付けて Tenka に任せる。キャッシュを設定したプロジェクトとビルド仕様も実行する。ただしキャッシュは復元も保存もせず、毎回キャッシュのない状態で始まることをビルドのログに書く。CodePipeline の CodeBuild アクションも、このコンテナのビルドとして実行する。入力アーティファクトをソースとして渡し、ビルドが終わるまでアクションを実行中に保ち、出力アーティファクトとエクスポートした変数を後のアクションへ渡す。AWS Emulator と併用する場合、パイプラインのロールの許可は AWS Emulator が判定し、オブジェクトも AWS Emulator に置く。既定のポリシーは、AWS Emulator にない CodePipeline を Tenka に割り当てる。
 
 AWS IoT Device Management は、iot モデルのモノと静的モノグループのメンバーシップ、SNAPSHOT ジョブ、ターゲットごとに 1 つのジョブ実行をチームごとの SQLite の専用テーブルにリージョン別に保存し、デバイス側は AWS IoT Jobs データプレーン（iot-jobs-data）の GetPendingJobExecutions、StartNextPendingJobExecution、DescribeJobExecution、UpdateJobExecution で実行を進める。メンバーシップと実行はモノとグループの行 ID に結び付け、同名で作り直したモノやグループには引き継がない。ジョブはキャンセルされない限り IN_PROGRESS で、保留中の実行がなくなると読み取り時に COMPLETED と評価する。デバイスが設定できる状態遷移は公式の状態表に従い（QUEUED から IN_PROGRESS、IN_PROGRESS から IN_PROGRESS、SUCCEEDED、FAILED、REJECTED）、終端状態の実行は変更しない。CancelJob と CancelJobExecution は IN_PROGRESS の実行を force 指定時だけキャンセルし、DeleteJob は即座に削除するため DELETION_IN_PROGRESS は報告しない。ターゲット 100 件とモノあたり 10 グループは公式クォータ、リージョンあたり 10000 実行と 32 MiB はシミュレーターの選択である。CONTINUOUS ジョブ、S3 のジョブドキュメント、タイマー、ロールアウト、中止、再試行、スケジュール、名前空間、テンプレート、動的グループは拒否または HTTP 501 とし、MQTT 通知は送らない。認可はサービス認可リファレンスが挙げるリソース（ジョブ、モノ、モノグループ）ごとに読み取りより前に評価する。[仕様](../aws-iot-device-management.md)
@@ -419,6 +423,8 @@ Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned S
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。AWS、Google Cloud、Azureの各カタログのOpenAPI文書は生成ファイルとして持たず、動作中のエンジンから最初の読み取り時に作る。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
 API Gateway REST の外部入口と Lambda 内の HTTP 呼び出しは、同じデプロイ済みルートを選ぶ。末尾の `/` は選択時のセグメント数に含めず、`{proxy+}` のように残りのパスを受け取る変数にだけ、元の個数のまま渡す。`/files/{id}` に対する `/files/42/` の `id` は `42`、`/files/{rest+}` に対する `/files/a/b/` の `rest` は `a/b/` になる。[REST イベントの仕様](../apigateway.md#rest-proxy-paths)。
+
+[Lambda の関数 URL](../lambda.md#関数url)は、関数の行を外部キーで参照する SQLite の1行である。関数を消すと URL も消える。AWS と同じ形の URL を返すが、応答するのはシミュレーター自身のポートの `/_lambda-url/{region}/{id}/` だけで、通常のローカル認証も要る。URL、resource policy、関数、実行ロールを確かめてから、他のローカルのサービスと同じ処理で関数を実行する。resource policy の `Principal: "*"` は、関数 URL に限った2つの許可だけを受け付ける。署名を検証しない `AWS_IAM` は、認可を装わないように作成時に拒否する。
 
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 
@@ -627,11 +633,19 @@ EC2 管理のセキュリティグループも、[`CreateTags` / `DeleteTags`](.
 
 CloudFormation の「スタックを作成」はテンプレート、詳細、オプション、確認の 4 ステップで進む。YAML / JSON の入力またはファイル選択後、同じリージョンと演習 ID で ValidateTemplate を呼ぶ。本文を変更すると、検証結果、パラメーター、IAM の承認を破棄する。空欄は省略し、明示的に承認した場合のみ要求された capability を CreateStack に送る。返却されたスタック ID を確認して履歴を開く。VPC とサブネットの例は標準起動で利用できる。更新と変更セットは未対応。API の `GetTemplate` は、作成時に受け取った本文をそのまま返す。参加者には返さない。`DeleteStack` は `ClientRequestToken` を受け付け、同じトークンの再送で後から作った同名のスタックを消さない。詳細は [CloudFormation の説明](../cloudformation-rest.md#read-the-template-back-and-repeat-a-deletion)。
 
+スタックの ID は、AWS と同じく UUID で終わる。テンプレートは、この ID を `Fn::Split` と `Fn::Select` で分けて、短い名前を作ることがある。前の版が作ったスタックは、32 文字の 16 進数の ID のまま読めて、消せる。コンソールは、自分が作った直後のスタックの ID だけ、UUID の形かを確かめる。[組み込み関数](../cloudformation-intrinsics.md)の `Fn::Join` と `Fn::Split` は、区切りにテンプレートの文字列だけを受け取り、`Conditions` の中では断る。使えない書き方は、リソースを作る前とカスタムリソースの関数を呼ぶ前に断る。`Name` の無い `AWS::SSM::Parameter` の名前は、スタックの ID と論理 ID から決めるので、同じスタックの中では変わらない。
+
 EC2 の「インスタンスを起動」は名前、AMI、固定のインスタンスタイプとネットワーク設定、概要を同じページに表示する。EC2 から同一リージョンの VPC 作成画面に移動できる。インスタンス作成が可能な管理者のみに、起動設定の先頭の AMI ID を instanceStackImageId として返し、フォームの初期値にする。実行時に VM プロバイダーが設定済み ID と照合する。
 
 [EC2 コンソールのテンプレートプレビュー](../ec2-read-discovery.md#instance-launch-preview-is-not-a-launch)は、現在の演習 ID とリージョンで既存の `ValidateTemplate` のみに接続する。パラメータ名と IAM の確認項目を返すが、既定値の内容やリソースは表示・保存しない。AMI の有無、起動権限、ゲストの実行可否は検証せず、インスタンスは起動しない。
 
 EC2 インスタンス一覧の作成は、テンプレートプレビューと別の操作。認証済みループバックの管理者が管理者 ID を選択し、明示的な Battle VM 実行環境が作成を受け付ける場合だけ利用できる。同一スタックに受信ルールのないネットワークと IAM ロール／プロファイルを含む固定構成を生成し、設定済み AMI エイリアスで既存の `CreateStack` に送る。権限評価や実行経路は変えない。応答した Stack ID の `CREATE_COMPLETE` と対応するリージョンの EC2 保存行を照合し、未確認時に作成を再送しない。保存済みの状態はゲストの現在の稼働確認ではない。
+
+Session Manager の[ターミナル](../ssm-terminal.md)は、仮想マシンの中のリレーが持つ 1 本の通信路を使うので、セッションは仮想マシンごとに 1 つに限る。通信の形は 2 つある。コンソールは、シミュレーターだけの JSON を使う。署名した `StartSession` には AWS と同じパスの `StreamUrl` を返し、AWS の `session-manager-plugin` が公開されたソースの形のまま使える。セッションの記録、権限の確認、上限は、どちらも同じものを使う。`StartSession` は、画面が閉じたか接続が切れた前のセッションを終わらせてから始める。同じ STS セッションからならすぐに、別の STS セッションからなら切断の 10 秒後に置き換える。前の画面が開いている間は `TargetNotConnected` で断る。セッションと、参加者の[コンソールへのサインイン](../console-sessions.md)は、サインインのコードを発行した STS セッションの期限まで続き、それより長くは続かない。同じブラウザーで新しいコードを使ってコンソールへサインインすると、前のサインインで開いたターミナルは残り、新しいサインインの終わり（サインアウトまたは期限）で一緒に閉じる。
+
+[AWS CloudShell](../cloudshell.md) は、スタックの仮想マシンと同じ起動処理で、スタックにも VPC にも属さない仮想マシンを 1 台だけ動かす。1 つのシミュレーターは 1 チームのものなので、同時に使えるのは 1 つのロールセッションに限り、同じロールセッションの人は 1 つのシェルを共有する。開く、使う、止める操作のたびに、参加者のロールの `cloudshell` の権限を確かめる。AWS CLI は、メタデータのアドレスから、サインインした本人のロールセッションの資格情報を受け取る。この資格情報は、コンソールのサインインが終わるか、仮想マシンが止まると、すぐに使えなくなる。20 分入力がないか、12 時間たつと止まり、ディスクと記録を消す。AWS は CloudShell の API を公開していないので、`/_simulator/v1/cloudshell` はこのシミュレーターだけの契約である。コンソールは、参加者のサインインにだけ、上のバーに CloudShell のボタンを出す。使える環境では、機能一覧の `consoleHandoff.services` に `cloudshell` が入る。
+
+仮想マシンの公開ポートには、`/_ec2/{region}/{instance-id}/{port}/{path}` で接続する。同じスタックの [Application Load Balancer](../elb.md#instance-targets) からも同じ通信路で届くが、セキュリティグループは接続元をロードバランサーのネットワークインターフェイスとして判定する。[Lambda の関数 URL](../lambda.md#関数url)と同じく、応答するのはシミュレーター自身のポートだけで、通常のローカル認証も要る。セキュリティグループを確かめてから、既存のプローブと同じ通信路（メタデータの分を除いて同時 7 接続、4 分に 1,024 接続、1 分 64 MiB）で HTTP を 1 往復だけ通す。要求の取り消し、時間切れ、1 接続の上限（1 MiB、4,096 フレーム）の超過は、その接続だけを閉じ、仮想マシンの通信は切らない。受信の待ち行列があふれたフレームは、実際のネットワークと同じく捨て、TCP の再送に任せる。メモリーはインスタンスタイプどおりに割り当て、`MetadataOptions` は応答の TTL として実際に効かせる。
 
 Telecom Network Automation は `--enable-telco-automation` を指定した起動時だけ、設定済みプロジェクトの所有者に v1 のブループリント操作を公開する。チームの SQLite にプロジェクト番号と所有者を固定し、リージョンと名前で下書きと承認済みの版を区別する。承認時の版の追加と状態変更は同じトランザクションで行う。削除時は外部キーで全履歴を削除する。演習用の `lab` でファイルを編集し、GKE の作成やファイルの実行は行わない。[範囲と制約](../gcp-telco-automation.md)。
 
@@ -646,6 +660,8 @@ Google Cloud Profiler v2 は構成済みプロジェクトの owner を確認し
 Google Cloud Batch は構成済みプロジェクトの owner を確認し、ジョブと全タスクを受理時のトランザクションで SQLite に保存する。ワーカーは Lambda と同じ隔離インタープリターの 2 枠のうち最大 1 枠で、Python スクリプトを 1 タスクずつ実行する。実行中はトランザクションを開かない。状態、時刻、終了コードは実際の実行だけから記録し、停止で中断した実行は失敗として記録して再試行の規則に従う。コンテナー、シェル、VM、ログ保存は名前を示して拒否する。[対応 API と制限](../gcp-batch.md)
 
 Google Cloud SQL は構成済みプロジェクトの owner を確認し、MySQL と PostgreSQL のインスタンス設定、要求されたデータベース、ユーザー、バックアップを SQLite に保存する。データベースサーバーを持たないため、インスタンスは PENDING_CREATE のまま、サーバーが必要なオペレーションは PENDING のままとし、RUNNABLE を返さない。状態の列は持たない。設定の変更と削除は実際に行い、削除した対象を待つオペレーションはエラーで終了する。パスワードはデコード時に検査して破棄し、保存も返却もしない。[対応 API と制限](../gcp-cloudsql.md)
+
+[Cloud Location Finder v1](../gcp-catalog.md#cloud-location-finder) は、設定済みのプロジェクトの所有者に、Compute Engine と共通の 5 リージョンと 16 ゾーンを返す。管理画面と公式 SDK は同じ読み取り専用の一覧・詳細 API を使う。国、種別、プロバイダー、親リージョンで絞り込める。実測値を必要とする遅延検索は 501 を返す。
 
 [Google Cloud API Gateway v1](../gcp-catalog.md#api-gateway) は、グローバルな API とその子である API 構成をカタログに保存する。リージョンごとのゲートウェイは同じプロジェクトの構成を参照する。参照先の確認と変更は書き込みと同じトランザクションで行い、利用中の構成や子が残る API の削除を拒否する。構成に保存した Swagger 2.0 の JSON は、取得時に `view=FULL` を指定した場合だけ返す。一覧と操作履歴には含めない。操作の完了は設定の保存を示す。ホスト名の割り当て、公開、通信の転送は行わない。
 
@@ -712,6 +728,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 
+CloudFormation の DeleteStack は VM の終了を確認してから、スタックと同じトランザクションで該当する実行記録を削除する。通常停止時はプロセスの終了待ちが成功した UUID を保存する。終了記録がない旧版や強制終了後は、取得済みのリースと起動記録を照合し、元のホストで該当する UUID のプロセスが残っていないかを確認する。確認できない場合は削除を拒否する。[復旧手順](../cloudformation-rest.md)
+
 CloudFormation の EC2 インスタンスは、同じスタックで宣言・所有する一つの VPC のサブネットとセキュリティグループにだけ配置できる。作成トランザクションの確定前に宣言、保存行、所有権を照合し、不整合はスタックもイベントも残さず拒否する。実際の VM の起動・準備完了の確認は従来どおりコミット後に行う。
 
 任意の Battle VM 実行環境で、既存の capability resolve はチームの正規 DB に保存された `CREATE_COMPLETE` の Stack ID と EC2 所有権を、起動時の保持済みレシート・ready 記録・lease と照合する。起動コールバックは CloudFormation の確定を待たない。先に到達した resolve は 409 になり、後から再試行できる。seal と既存の NIC 認可は変わらない。この照合は新しい通信経路や RDS の動作を保証しない。
@@ -720,7 +738,9 @@ CloudFormation の EC2 インスタンスは、同じスタックで宣言・所
 
 RDS エンジンの DB インスタンスが返すパラメータグループ名とオプショングループ名は、保存済みの設定を示す。`CreateDBInstance`、`DescribeDBInstances`、`ModifyDBInstance`、`DeleteDBInstance` の応答では、実際に適用されたと誤認させないよう、任意項目の [`ParameterApplyStatus`](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBParameterGroupStatus.html) と [オプショングループの `Status`](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_OptionGroupMembership.html) を返さない。旧 SQLite 行でも参照時は状態だけを省略し、保存行を書き換えない。認可済みの変更が確定する際は古い適用状態を取り除くが、指定していない設定やタグは保持する。DB インスタンスが `available` にならないこと（削除応答は `deleting`）、エンドポイントなし、セキュリティグループの状態、および共有する Aurora・Neptune・DocumentDB の応答は従来どおり。
 
-[Amazon RDS](../aws-rds.md) の DB インスタンスは、SQL エンジンが動かないので `available` にしない。`StopDBInstance` は、止めるものが無いのですぐに `stopped` にし、`StartDBInstance` または 7 日後の自動起動の後は `starting` のままにする。`RebootDBInstance` は `available` が前提なので、ライフサイクルを持つ Aurora・DocumentDB・Neptune のインスタンスだけが 3 秒間 `rebooting` になる。クラスターに属するインスタンスの停止・開始・DB スナップショットは拒否する。手動 DB スナップショットは設定だけを保持し、停止時と削除時のスナップショットは、その停止・削除と同じトランザクションで保存する。復元で作るインスタンスは `creating` のままで、内部の PostgreSQL は起動しない。内部の PostgreSQL が動いているインスタンスは、データを保存できないためスナップショットを拒否する。
+RDS API で作る [Amazon RDS](../aws-rds.md) の DB インスタンスは、SQL エンジンが動かないので `available` にしない。`StopDBInstance` は、止めるものが無いのですぐに `stopped` にし、`StartDBInstance` または 7 日後の自動起動の後は `starting` のままにする。`RebootDBInstance` は `available` が前提なので、ライフサイクルを持つ Aurora・DocumentDB・Neptune のインスタンスだけが 3 秒間 `rebooting` になる。クラスターに属するインスタンスの停止・開始・DB スナップショットは拒否する。手動 DB スナップショットは設定だけを保持し、停止時と削除時のスナップショットは、その停止・削除と同じトランザクションで保存する。復元で作るインスタンスは `creating` のままで、内部の PostgreSQL は起動しない。内部の PostgreSQL が動いているインスタンスは、データを保存できないためスナップショットを拒否する。
+
+CloudFormation のスタックは、`AWS::EC2::Instance` と同じスタックに限り、PostgreSQL の `AWS::RDS::DBInstance` を1つ持てる。エンジンは、そのスタックの仮想マシンの中で動く本物の PostgreSQL 15 にする。仮想マシンのネットワークには他のホストが無く、シミュレーターのプロセスはエンジンを持たないので、同じ仮想マシンの別のサービスとして、DB サブネットグループのアドレスで待ち受ける。仮想マシンは IMDSv2 のトークンを使ってリンクローカルアドレスの `/_simulator/database` から設定を1回だけ受け取り、接続を受け付けた PostgreSQL の版を報告する。報告を受けた時に、DB インスタンスを `available` にし、以後は設定を返さない。スタックは、この報告が無ければ `CREATE_COMPLETE` にならない。RDS API による停止・開始・再起動・変更・削除・スナップショットは拒否し、DB インスタンスはスタックだけが変更する。この順序と所有は `formal/RDSStackDatabase.tla` で確認する。
 
 `DeletionProtection` は、行を消す唯一の関数 `deleteRow` で調べる。どの経路の削除も同じ所を通るので、最終スナップショットの保存や競合する変更とは同じトランザクションで決まる。CloudFormation は RDS のリソースを作らないので、スタックが持つ RDS のリソースは無い。インスタンスの名前の変更は、識別子・ARN・応答の ARN を1つの更新で書き換える。作成順の番号は変えないので、クラスターでの役割は残る。スナップショットは取得元の名前を保ち、作成時に決めて変わらない `DbiResourceId` で元のインスタンスとつながる。DB パラメーターグループは、利用者が変えた値だけを保存して返す。エンジンごとの既定値の一覧は持たないので、`Source` の `system` と `engine-default` は拒否し、値はどのデータベースにも適用しない。イベントは、操作と同じトランザクションで専用の表に書く。文言とカテゴリーは公式の一覧にあるものだけを使い、無い操作は記録しない。遷移の終わりのイベントは、その時刻を付けて保存し、時計が届くまで見せない。1つの Region に 1,000 件・14 日まで残す。
 
@@ -734,7 +754,9 @@ IAMはglobal namespaceなので、自動Role名はStack固有IDとlogical IDか�
 
 S3 version history/public-access-blockはAWS layerのaws_s3_versions/aws_s3_configに保存する。current-object viewは既存coreのobjectsと共有し、history/current/null置換・marker除去を単一transactionで更新する。GET時の旧状態importもtransaction内。config XMLの読込/検証は共有DB transactionより前で行い、遅い本文送信で他操作の接続を塞がない。bucket削除はcurrentだけでなく全history/markersを確認。provider-neutral coreへS3 versioningの分岐を持ち込まない。[保存・IAM・quota詳細](../s3.md)。
 
-S3のストレージクラスはAWS layerが版ごと・uploadごとに保存し、bucketのデフォルトは`aws_s3_config.default_storage_class`に置く（`STANDARD`か`INTELLIGENT_TIERING`、SQLiteのCHECK制約付き）。`PutObject`と`CreateMultipartUpload`は既存のIAM判定後、単一の`x-amz-storage-class`があればそれを、なければ同じwrite transaction内で読んだbucketのデフォルトを保存する。multipartは開始時に決めたクラスを結合まで保持する。デフォルトの変更は以後の省略時の書き込みだけに効き、既存の版とuploadは変えない。ListObjectsV2は現在のobjectとそのクラスを1つのtransactionで読む。既存DBには起動時に3列を`STANDARD`既定で追加する。provider中立coreにはクラスを持ち込まない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。クラスはラベルであり、lifecycleやアクセス階層は再現しない。
+S3のストレージクラスはAWS layerが版ごと・uploadごとに保存し、bucketのデフォルトは`aws_s3_config.default_storage_class`に置く（`STANDARD`か`INTELLIGENT_TIERING`、SQLiteのCHECK制約付き）。`PutObject`と`CreateMultipartUpload`は既存のIAM判定後、単一の`x-amz-storage-class`があればそれを、なければ同じwrite transaction内で読んだbucketのデフォルトを保存する。multipartは開始時に決めたクラスを結合まで保持する。デフォルトの変更は以後の省略時の書き込みだけに効き、既存の版とuploadは変えない。ListObjectsV2は現在のobjectとそのクラスを1つのtransactionで読む。既存DBには起動時に3列を`STANDARD`既定で追加する。provider中立coreにはクラスを持ち込まない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。クラスはラベルであり、別クラスへの移行やアクセス階層は再現しない。
+
+バケットのライフサイクルルールは`aws_s3_config.lifecycle`にJSONで置き、AWS layerが起動時と1分ごとに、バケット単位のtransactionで期限切れのオブジェクトを`DeleteObject`と同じ関数で消す。読めない設定は記録に残し、ほかのバケットの処理を止めない。API、CloudFormation、期限の処理は同じ列を使う。
 
 S3のチェックサム、ユーザーメタデータ、システムメタデータは、AWS layerが版ごと・uploadごとに1つのJSON列`attributes`へ、partのチェックサムは`aws_s3_parts.checksum`へ保存する。クライアントが送って照合できた値だけを保存し、以前のリリースの版や他サービスが書いた版には補わない。既存DBには起動時に空の既定値で列を追加し、provider中立coreには持ち込まない。`CopyObject`は読み込みと書き込みを、`DeleteObjects`は許可された全keyの削除を、それぞれ1つのwrite transactionで行う。権限はどちらもbucketやobjectの有無を読む前に判定し、`DeleteObjects`はkeyごとに判定する。[操作・制限の詳細](../s3.md#チェックサムとメタデータ)。
 
@@ -746,7 +768,7 @@ EC2管理の既存IPv4サブネットは、正確なサブネットARNの `ec2:M
 
 CFNのDependsOn文字列/配列をimplicit Ref/GetAtt/Subと統合して事前検証し、依存順で作成・逆順で削除する。inline Pythonはindex.pyのZIPへ変換し、native saveLambdaFunctionを同じtransactionで呼び出す。新しいresource typeのclaim namespaceは未対応旧readerのIAM fallbackに一致させず、未知kindはdefault処理で削除しない。旧binaryとのDB共有/downgradeはサポートしない。
 
-Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md) STS のロールで署名した S3 は GetObject と Get/PutPublicAccessBlock の 3 操作だけを受け、そのロールの IAM ポリシーで判定し、AWS Emulator には委譲しない。無いキーを読むと、一覧の許可があれば 404、無ければ 403 を返す。[署名した S3](native-s3-signed-role.md)
+Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md) STS のロールで署名した S3 は、オブジェクトの読み書き・コピー・一覧・削除とバケットの一部の設定を受け、操作ごとにそのロールの IAM ポリシーで判定し、AWS Emulator には委譲しない。仮想マシンはメタデータからインスタンスのロールの一時認証情報を受け取り、同じ入口で AWS の API を呼ぶ。[インスタンスのロール](../ec2-instance-role.md)無いキーを読むと、一覧の許可があれば 404、無ければ 403 を返す。[署名した S3](native-s3-signed-role.md)
 
 SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtimeにはAWS service/action、DB、tokenや問題IDを渡さない。guest stdoutのbounded JSON交換は権限の根拠ではなく、各native handlerでIAMを再評価する。S3は直接S3 handlerへdispatchし、bucket/keyがLambda protocol pathに似ていても別serviceへ解釈しない。
 
@@ -760,6 +782,33 @@ CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetPa
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
 
+
+### Amazon ECR
+
+CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
+
+[Battle バンドル](../../test/battle/README.md)を新しい `offline_web.py` で作り直し、AWS CLI と Docker が使える仮想マシンを起動する。次の例では東京リージョンに `team/app` を作っておき、仮想マシン内にある `app:v1` を送る。`uri` はスタックから取得した `RepositoryUri` に合わせる。
+
+```sh
+uri=000000000000.dkr.ecr.ap-northeast-1.amazonaws.com/team/app
+aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "${uri%%/*}"
+docker tag app:v1 "$uri:v1"
+docker push "$uri:v1"
+aws ecr describe-images --region ap-northeast-1 --repository-name team/app
+docker pull "$uri:v1"
+```
+
+インスタンスロールには `ecr:GetAuthorizationToken` を `*` に対して許可する。レジストリは操作ごとに対象リポジトリの ARN と、発行元ロールの現在の権限を照合する。
+
+| 操作 | リポジトリに対して許可するアクション |
+|---|---|
+| 送信 | `ecr:BatchCheckLayerAvailability`、`ecr:InitiateLayerUpload`、`ecr:UploadLayerPart`、`ecr:CompleteLayerUpload`、`ecr:PutImage`、既存のマニフェストを調べる場合は `ecr:BatchGetImage` |
+| 取得 | `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer` |
+| 一覧・詳細・削除 | 呼び出す API に応じて `ecr:ListImages`、`ecr:DescribeImages`、`ecr:BatchDeleteImage` |
+
+仮想マシンのプロキシは `<アカウント>.dkr.ecr.<リージョン>.amazonaws.com` への要求を `169.254.169.254` の Simulator に流す。起動の録画中は AWS への呼び出しを記録して 403 を返す。パスワードは発行したリージョンで 12 時間有効で、ロールの削除や Simulator の再起動で使えなくなる。仮想マシンから管理者のパスワードは使えない。
+
+Docker と OCI のレイヤーは分割して SQLite に書き、受信した全体の SHA-256 が指定されたダイジェストと一致したらリポジトリに紐付ける。マニフェストも受信したバイト列からダイジェストを計算する。同じレイヤーや同じマニフェストはリポジトリをまたいで共有する。転送中のデータを含む合計が Simulator ごとに 4 GiB（状態ファイルがなければ 512 MiB）を超える書き込みは拒否する。レイヤーの転送とマニフェストの登録には Docker のレジストリ API を使う。SDK のレイヤー操作と `PutImage`、イメージのスキャンや実行には対応しない。
 
 ### AWS 署名サービス別の接続先
 
@@ -820,7 +869,11 @@ subnets and security groups in the team database. The selected subnets must
 share one VPC and use distinct local zones. One SQLite transaction stores the
 ALB and its references. EC2 enforces those dependencies until ALB deletion.
 Older ALBs retain their original ID-only representation. The placement describes
-configuration for the local HTTP/Lambda exercise. [ELB guide](../elb.md)
+configuration for the local HTTP exercise. A stack can declare the same load balancer
+with its own subnets and groups, and register its virtual machine as the target.
+Requests and health checks then use the channel of the public ports of the machine,
+but the security groups decide by the interface of the load balancer: its address in
+the subnet and its groups. [ELB guide](../elb.md#instance-targets)
 
 The embedded Scalar reference submits ELBv2 Query forms to the regional AWS
 endpoint. The signed-in team and its existing IAM policy govern each request.
@@ -833,6 +886,8 @@ CloudWatch metric alarms store one standard-resolution metric configuration and 
 
 
 The CloudWatch alarm console reads the configured series and evaluation minute through the native monitoring Query endpoint. The authenticated API reference uses the same endpoint for its five metric and alarm examples. CloudWatch Logs events remain independently sourced.
+
+Lambda関数の出力は、5つの起動経路（Invoke、API Gateway、Elastic Load Balancing、EventBridge Schedulerなどの内部実行、CloudFormationのカスタムリソース）が共有する`runFunction`が、実行の終了後に1つのtransactionでCloudWatch Logsへ書く。権限は保存済みのexecution roleだけで評価し、呼び出し元の識別情報を使わない。書き込みの失敗は関数の応答を変えない。関数が使える量には上限を設け、古い出力から消す。保存期間は`aws_logs_retention`に置き、起動時と1分ごとに期限切れのイベントを消す。ロググループを削除すると外部キーで保存期間も消える。
 
 ### Local Amplify applications
 
@@ -850,7 +905,9 @@ The Kinesis 2013-12-02 JSON endpoint accepts six shard and record operations in 
 
 The AWS provider stores finite AVC/Matroska fragments in the same SQLite database as their stream. Each receipt binds the stream incarnation, fragment number, cursor, times and media bytes. The data endpoint comes from the accepted numeric-loopback socket. The standalone binary validates the container and emits original encoded frames with Kinesis metadata. Decoding and the producer SDK run in the client. [Media scope](../kinesis-video-media.md)
 
-CloudFormation はリージョン内の Web ACL と REST ステージの関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は、名前と ID が同じ ACL であることと関連付けの所有権を検証し、今の LockToken で消すので、作成後に規則を変えた ACL も消える。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
+Web ACL は REST ステージと Application Load Balancer を守る。関連付けは種類ごとの表に置き、ステージは関連付けがある間は消せず、ロードバランサーは関連付けと一緒に消える。レートベースのルールは、10 秒ごとの枠と接続元アドレスごとに要求数を SQLite に数え、終わった枠だけで次の 10 秒の扱いを決める。ルールを変えると数え直し、最長の期間を過ぎた枠は消す。[数え方と権限](../wafv2.md#rate-based-rules)
+
+CloudFormation はリージョン内の Web ACL と、REST ステージまたは Application Load Balancer への関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は、名前と ID が同じ ACL であることと関連付けの所有権を検証し、今の LockToken で消すので、作成後に規則を変えた ACL も消える。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
 
 Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
 

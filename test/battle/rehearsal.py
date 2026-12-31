@@ -1246,8 +1246,7 @@ try:
     participant = sdk_credentials(viewer)
     identity = client('sts', participant).get_caller_identity()
     check(p, 'participant-assumed-original-viewer-role', identity['Account'] == '000000000000', arn=identity['Arn'])
-    # A session started before the guest's relay answers fails and, by design, keeps the target
-    # busy. Open it only after the guest serves the original UserData's api (owned probe),
+    # A session started before the guest's relay answers fails. Open it only after the guest serves the original UserData's api (owned probe),
     # as a participant who first registers endpoints and waits for scoring does.
     waited = time.monotonic()
     api = wait_for_guest_api(receipt, args.userdata_timeout, p)

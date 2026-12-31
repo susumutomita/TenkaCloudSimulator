@@ -1,3 +1,5 @@
+import {isStackID} from './ec2-instance-stack-launch.mjs';
+
 // A fixed two-resource template submitted as the authenticated CloudFormation caller.
 // Do not pass a role or adopt an existing EC2-owned VPC.
 const ns = 'http://cloudformation.amazonaws.com/doc/2010-05-15/';
@@ -100,8 +102,7 @@ export async function createVpcWithSubnet(request, region, form, {
   };
   const receipt = result(await submit(vpcSubnetParameters(form)), 'CreateStack');
   const stackId = value(receipt, 'StackId');
-  const prefix = 'arn:aws:cloudformation:' + region + ':000000000000:stack/' + form.stackName + '/';
-  if (!stackId.startsWith(prefix) || !/^[0-9a-f]{32}$/.test(stackId.slice(prefix.length))) throw Error(unavailable);
+  if (!isStackID(stackId, region, form.stackName)) throw Error(unavailable);
   // Creation is not presented as verified until the selected stack's saved outputs
   // agree with the exact receipt. Never repeat a potentially committed POST.
   return parseVpcSubnetStack(await submit(new URLSearchParams({

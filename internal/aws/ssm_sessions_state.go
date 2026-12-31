@@ -17,11 +17,17 @@ func (s *SSMSessionStore) reserve(ctx context.Context, e *ssmLiveSession) error 
 	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_ssm_sessions").Scan(&count); err != nil {
 		return err
 	}
-	if count >= 100 {
-		return fmt.Errorf("persisted session quota reached")
+	if count >= ssmSessionQuota {
+		result, err := tx.ExecContext(ctx, `DELETE FROM aws_ssm_sessions WHERE id IN (SELECT id FROM aws_ssm_sessions WHERE state IN ('terminated','failed') ORDER BY expires LIMIT ?)`, count-ssmSessionQuota+1)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || int(n) <= count-ssmSessionQuota {
+			return fmt.Errorf("persisted session quota reached")
+		}
 	}
 	var occupied int
-	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_ssm_sessions WHERE region=? AND stack_id=? AND instance_id=? AND state<>'terminated'`, e.region, e.target.StackID, e.target.InstanceID).Scan(&occupied); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_ssm_sessions WHERE region=? AND stack_id=? AND instance_id=? AND state NOT IN ('terminated','failed')`, e.region, e.target.StackID, e.target.InstanceID).Scan(&occupied); err != nil {
 		return err
 	}
 	if occupied != 0 {

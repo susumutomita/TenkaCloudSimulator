@@ -49,7 +49,7 @@ func TestLogsGatewayDispatchPreservesServiceRegionAndIAMAuthority(t *testing.T) 
 	if w.Code != 400 {
 		t.Fatal("conflicting service accepted", w.Code, w.Body.String())
 	}
-	for _, target := range []string{"Logs_20140328.PutRetentionPolicy", "", "AmazonSSM.DescribeParameters"} {
+	for _, target := range []string{"Logs_20140328.PutMetricFilter", "", "AmazonSSM.DescribeParameters"} {
 		w = call(target, "logs", "", "", `{}`)
 		if w.Code != 501 || strings.Contains(w.Body.String(), "<Error>") {
 			t.Fatal("unsupported Logs escaped to another protocol", target, w.Code, w.Body.String())

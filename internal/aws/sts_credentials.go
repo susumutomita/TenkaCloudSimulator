@@ -50,11 +50,17 @@ type STSAuthority struct {
 	mu       sync.Mutex
 	operator string
 	sessions map[string]sdkSession
+	registry map[[32]byte]registryGrant
 	now      func() time.Time
 }
 
 func NewSTSAuthority(operatorToken string) *STSAuthority {
-	return &STSAuthority{operator: operatorToken, sessions: map[string]sdkSession{}, now: time.Now}
+	return NewSTSAuthorityWithClock(operatorToken, time.Now)
+}
+
+// NewSTSAuthorityWithClock uses the same clock for SDK sessions and registry passwords.
+func NewSTSAuthorityWithClock(operatorToken string, now func() time.Time) *STSAuthority {
+	return &STSAuthority{operator: operatorToken, sessions: map[string]sdkSession{}, now: now}
 }
 
 type stsAuthorityContextKey struct{}
@@ -71,11 +77,29 @@ func SDKPolicyFromContext(ctx context.Context) (core.Policy, bool) {
 	return p, ok
 }
 
+// boundConsole reports whether a browser session is bound to one SSM parameter,
+// one instance or CloudShell. It may reach no other service.
+func boundConsole(ctx context.Context) bool {
+	_, parameter := ctx.Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary)
+	_, instance := ctx.Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary)
+	shell, _ := ctx.Value(consoleShellBoundaryKey{}).(bool)
+	return parameter || instance || shell
+}
+
 // sdkDecision consumes the policy from the same snapshot as role-generation validation.
 func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource string) (string, error) {
+	return g.sdkDecisionKnown(r, principal, action, resource, nil)
+}
+
+// sdkDecisionKnown is for a handler that knows condition keys of the request, or
+// that the request does not have them. See core.EvaluateKnown.
+func (g *Gateway) sdkDecisionKnown(r *http.Request, principal, action, resource string, values core.PolicyContext, absent ...string) (string, error) {
 	// An instance console session reaches EC2 discovery and the terminal store
 	// through their own checks; it never obtains a generic native decision.
 	if _, ok := r.Context().Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary); ok {
+		return "implicitDeny", nil
+	}
+	if shell, _ := r.Context().Value(consoleShellBoundaryKey{}).(bool); shell {
 		return "implicitDeny", nil
 	}
 	if resourceLimit, ok := r.Context().Value(consoleParameterBoundaryKey{}).(consoleParameterBoundary); ok {
@@ -83,10 +107,11 @@ func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource strin
 			return "implicitDeny", nil
 		}
 	}
+	values = withCaller(r.Context(), values)
 	if p, ok := SDKPolicyFromContext(r.Context()); ok {
-		return core.Evaluate(p, action, resource), nil
+		return core.EvaluateKnown(p, action, resource, values, absent...), nil
 	}
-	return g.Identities.DecisionContext(r.Context(), principal, action, resource)
+	return g.Identities.DecisionKnown(r.Context(), principal, action, resource, values, absent...)
 }
 
 // SessionDecision decides for handlers that know only a principal name, such as
@@ -101,6 +126,25 @@ func SessionDecision(identities *core.Identities) func(ctx context.Context, prin
 			}
 		}
 		return identities.DecisionContext(ctx, principal, action, resource)
+	}
+}
+
+// TaggedDecision is SessionDecision for a resource whose tags are known.
+func TaggedDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string, tags map[string]string) (string, error) {
+	return func(ctx context.Context, principal, action, resource string, tags map[string]string) (string, error) {
+		service, _, _ := strings.Cut(action, ":")
+		values := core.PolicyContext{}
+		for key, value := range tags {
+			values["aws:ResourceTag/"+key] = value
+			values[service+":ResourceTag/"+key] = value
+		}
+		absent := []string{"aws:ResourceTag/", service + ":ResourceTag/"}
+		if caller, ok := SDKIdentityFromContext(ctx); ok && caller.Principal == principal {
+			if policy, ok := SDKPolicyFromContext(ctx); ok {
+				return core.EvaluateKnown(policy, action, resource, withCaller(ctx, values), absent...), nil
+			}
+		}
+		return identities.DecisionKnown(ctx, principal, action, resource, values, absent...)
 	}
 }
 
@@ -134,21 +178,13 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	if err := input.Validate(ctx); err != nil {
 		return STSCredentials{}, err
 	}
-	key := randomCredential(16)
-	secret := randomCredential(32)
-	token := randomCredential(32)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	for key, session := range a.sessions {
-		if !now.Before(session.credentials.Expiration) {
-			delete(a.sessions, key)
-		}
+	if err := a.room(now); err != nil {
+		return STSCredentials{}, err
 	}
-	if len(a.sessions) >= 1000 {
-		return STSCredentials{}, fmt.Errorf("local STS session limit reached")
-	}
-	credentials := STSCredentials{"TCSIMASIA" + key, secret, token, now.Add(input.Duration)}
+	credentials := newSTSCredentials(now.Add(input.Duration))
 	identity := SDKIdentity{Principal: input.Principal, ARN: "arn:aws:sts::000000000000:assumed-role/" + input.Principal + "/" + input.SessionName, Account: "000000000000", UserID: input.RoleID + ":" + input.SessionName, Expires: credentials.Expiration}
 	// This check under the lock is the issuance decision. Later cancellation does not revoke an issued session.
 	if err := ctx.Err(); err != nil {
@@ -156,6 +192,24 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	}
 	a.sessions[credentials.AccessKeyID] = sdkSession{credentials, identity, input.Validate, input.Snapshot}
 	return credentials, nil
+}
+
+func newSTSCredentials(expires time.Time) STSCredentials {
+	return STSCredentials{"TCSIMASIA" + randomCredential(16), randomCredential(32), randomCredential(32), expires}
+}
+
+// room forgets the sessions that expired and refuses one more than the limit. The
+// caller holds a.mu.
+func (a *STSAuthority) room(now time.Time) error {
+	for key, session := range a.sessions {
+		if !now.Before(session.credentials.Expiration) {
+			delete(a.sessions, key)
+		}
+	}
+	if len(a.sessions) >= 1000 {
+		return fmt.Errorf("local STS session limit reached")
+	}
+	return nil
 }
 
 // lookup returns the live session of a local access key, or the operator's own
@@ -276,7 +330,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	if !identity.Expires.IsZero() && !finished.Before(identity.Expires) {
 		return nil, SDKIdentity{}, fmt.Errorf("%w: local session expired", errLocalKey)
 	}
-	clone := r.Clone(ctx)
+	clone := s3PathStyle(r.Clone(ctx))
 	clone.Header.Del("X-Amz-Security-Token")
 	return clone, identity, nil
 }

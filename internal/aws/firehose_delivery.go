@@ -50,7 +50,7 @@ func LocalFirehoseS3(ctx context.Context, tx *sql.Tx, dest catalog.FirehoseDesti
 	if err != nil {
 		return dest, failure
 	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := core.ParseRolePolicy([]byte(document))
 	if err != nil {
 		return dest, err
 	}

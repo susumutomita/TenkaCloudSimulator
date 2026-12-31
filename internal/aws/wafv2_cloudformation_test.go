@@ -80,11 +80,11 @@ func TestCFNWAFNativeLifecycle(t *testing.T) {
 	if err != nil || !slices.Equal(tags, []WAFTag{{Key: "class", Value: "lab"}}) {
 		t.Fatal(tags, err)
 	}
-	resources, err := waf.Resources(ctx, record.Region, arn)
+	resources, err := waf.Resources(ctx, record.Region, arn, wafAPIStage)
 	if err != nil || !slices.Equal(resources, []string{stage}) {
 		t.Fatal(resources, err)
 	}
-	decision, err := waf.Evaluate(ctx, record.Region, stage, "/config", nil)
+	decision, err := waf.Evaluate(ctx, record.Region, stage, WAFTraffic{Path: "/config"})
 	if err != nil || decision.Action != "ALLOW" || !slices.Equal(decision.CountedRules, []string{"Observe"}) {
 		t.Fatal(decision, err)
 	}
@@ -200,7 +200,7 @@ func TestCFNWAFDriftAndAtomicCleanup(t *testing.T) {
 		t.Fatal("deleted an ACL that protects a stage of another stack")
 	}
 	for _, arn := range []string{stage, other} {
-		if decision, err := waf.Evaluate(ctx, r.Region, arn, "/config", nil); err != nil || decision.Action != "BLOCK" {
+		if decision, err := waf.Evaluate(ctx, r.Region, arn, WAFTraffic{Path: "/config"}); err != nil || decision.Action != "BLOCK" {
 			t.Fatal("association removal did not roll back", arn, decision, err)
 		}
 	}
@@ -213,6 +213,39 @@ func TestCFNWAFDriftAndAtomicCleanup(t *testing.T) {
 	}
 	if left, err := waf.List(ctx, r.Region, "", 100); err != nil || len(left) != 0 {
 		t.Fatal("stack ACL left behind", left, err)
+	}
+
+	// A stack may declare the association of its ACL with a stage of another stack.
+	filter, _, _ := strings.Cut(wafStackResources, "  Binding:\n")
+	guard, err := compileStack(wafTestRegion, "guard", "Resources:\n"+filter+"  Binding: {Type: AWS::WAFv2::WebACLAssociation, Properties: {ResourceArn: '"+other+"', WebACLArn: !GetAtt Filter.Arn}}\n", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = stacks.Create(guard); err != nil {
+		t.Fatal(err)
+	}
+	if err = stacks.Delete(guard.Region, guard.ID); err != nil {
+		t.Fatal("the declared association blocked its own stack", err)
+	}
+	// Somebody else can associate the ACL with the stage of the same stack.
+	own, err := compileStack(wafTestRegion, "own", strings.Replace(apiStackTemplate, "Outputs:\n", filter+"Outputs:\n  FilterArn: {Value: !GetAtt Filter.Arn}\n  StageArn: {Value: !Sub 'arn:aws:apigateway:${AWS::Region}::/restapis/${Api}/stages/${Stage}'}\n", 1), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = stacks.Create(own); err != nil {
+		t.Fatal(err)
+	}
+	if err = waf.Associate(ctx, own.Region, own.Outputs["StageArn"], own.Outputs["FilterArn"]); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkStackFree(ctx, db.Database(), own); err == nil || !strings.Contains(err.Error(), "is in use by "+own.Outputs["StageArn"]) {
+		t.Fatal(err)
+	}
+	if err = waf.Disassociate(ctx, own.Region, own.Outputs["StageArn"]); err != nil {
+		t.Fatal(err)
+	}
+	if err = stacks.Delete(own.Region, own.ID); err != nil {
+		t.Fatal(err)
 	}
 }
 

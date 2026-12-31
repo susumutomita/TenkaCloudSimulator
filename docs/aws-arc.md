@@ -45,7 +45,7 @@ These were not verified against AWS and are the simulator's reading.
 
 ## Zonal shift
 
-A zonal shift records that a load balancer should leave one Availability Zone for a limited time. **It moves no traffic here.** The simulator's Application Load Balancer answers on one loopback route and forwards to one Lambda target with the zone `all` ([docs/elb.md](elb.md)), so there is no traffic per zone to move. `appliedStatus: APPLIED` and an `appliedWeights` value of 0 say that ARC holds an active shift away from the zone. They do not say that requests avoid it.
+A zonal shift records that a load balancer should leave one Availability Zone for a limited time. **It moves no traffic here.** The simulator's Application Load Balancer answers on one loopback route and forwards to one target, a Lambda function with the zone `all` or an instance ([docs/elb.md](elb.md)), so there is no traffic per zone to move. `appliedStatus: APPLIED` and an `appliedWeights` value of 0 say that ARC holds an active shift away from the zone. They do not say that requests avoid it.
 
 | Operation | What it does | IAM |
 | --- | --- | --- |

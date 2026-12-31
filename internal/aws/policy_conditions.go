@@ -365,6 +365,7 @@ type serviceViews struct {
 	known map[string]int
 	// described are the actions whose requests are all in views.
 	described map[string][]requestKind
+	paths     []string // of the resources that a stack gets, as Subject has them
 }
 
 // describes reports whether views has each request for an action. A pattern can
@@ -550,6 +551,9 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			continue
 		}
 		s, base := service(name), about(name)
+		if before, _ := find(present, subject.ID); subject.Path != "" && before.Path != subject.Path {
+			s.paths = append(s.paths, subject.Path)
+		}
 		request := base.withTags(requestTag, subject.Tags)
 		kind := strings.Split(subject.Type, "::")[2]
 		if other := sameCreation[subject.Type]; other != "" {
@@ -646,8 +650,11 @@ func settledStatements(statements []roleStatement, services map[string]*serviceV
 		if err != nil {
 			return "", err
 		}
-		if name == "cognito-idp" && !blocked {
-			namePoolParts(statements, granted, region, account)
+		if blocked {
+			continue
+		}
+		for _, other := range service.otherNames(name, region, account) {
+			other.repeat(statements, granted)
 		}
 	}
 	return grantedPolicy(granted)
@@ -758,41 +765,66 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 	return blocked, nil
 }
 
-// namePoolParts repeats what a role may do in every user pool for the names
-// that the emulator gives to the parts of a pool. It asks for a permission on
-// user-pool-client/<name>, where Amazon Cognito asks for one on the pool. The
-// name of a part does not tell its pool, so a refusal for some pools then
-// applies to the parts of all pools.
-func namePoolParts(statements []roleStatement, granted map[grant]bool, region, account string) {
-	const service = "cognito-idp"
-	pools := "arn:aws:cognito-idp:" + region + ":" + account + ":userpool/"
-	named := "arn:aws:cognito:" + region + ":" + account + ":user-pool-"
-	parts, _ := json.Marshal(named + "*")
-	var partial []grant // the refusals for some pools
+// otherName is a name that the emulator gives to a resource while it creates it,
+// because only the service knows the ARN in AWS.
+type otherName struct {
+	service string
+	start   string // of the ARN in AWS
+	named   string // the emulator's name, or its start
+	pattern string // for all of these names
+}
+
+// webNames are the parts of the emulator's name for those of an ARN of WAF.
+var webNames = map[string]string{"webacl": "web-acl", "ipset": "ip-set", "regexpatternset": "regex-pattern-set", "rulegroup": "rule-group"}
+
+// otherNames returns the names of the resources of a service that the emulator asks
+// for a permission on. The parts of a user pool are user-pool-client/<name>, where
+// Amazon Cognito asks for a permission on the pool. The name of a part does not tell
+// its pool, so a refusal for some pools then applies to the parts of all pools. A
+// web ACL is web-acl/<name>, where the ARN has the scope and the ID, too.
+func (s *serviceViews) otherNames(service, region, account string) (names []otherName) {
+	end := ":" + region + ":" + account + ":"
+	if service == "cognito-idp" {
+		parts := "arn:aws:cognito" + end + "user-pool-"
+		names = []otherName{{service, "arn:aws:cognito-idp" + end + "userpool/", parts, parts + "*"}}
+	}
+	for _, path := range s.paths {
+		parts := strings.Split(path, "/")
+		named := "arn:aws:" + service + end + webNames[parts[1]] + "/" + parts[2]
+		names = append(names, otherName{service, "arn:aws:" + service + end + path, named, named})
+	}
+	return names
+}
+
+// repeat states for the other name what a role may do with every resource whose ARN
+// has this start.
+func (o otherName) repeat(statements []roleStatement, granted map[grant]bool) {
+	name, _ := json.Marshal(o.pattern)
+	var partial []grant // the refusals for some of the resources
 	allowed := false
 	add := func(key grant) {
 		var resources core.StringList
 		if json.Unmarshal([]byte(key.resources), &resources) != nil {
 			return
 		}
-		every := coversAll("(?s)", resources, pools)
-		key.resources = string(parts)
+		every := coversAll("(?s)", resources, o.start)
+		key.resources = string(name)
 		switch {
 		case key.field != "Resource":
 			if !key.allow && !every {
 				key.field = "Resource"
 				partial = append(partial, key)
 			}
-		case coversAll("(?s)", resources, named): // The statement itself covers the parts.
+		case coversAll("(?s)", resources, o.named): // The statement itself covers the name.
 		case every:
 			granted[key] = true
 			allowed = allowed || key.allow
-		case !key.allow && slices.ContainsFunc(resources, func(pattern string) bool { return overlap(anyVariable.ReplaceAllString(pattern, "*"), pools+"*") }):
+		case !key.allow && slices.ContainsFunc(resources, func(pattern string) bool { return overlap(anyVariable.ReplaceAllString(pattern, "*"), o.start+"*") }):
 			partial = append(partial, key)
 		}
 	}
 	for key := range maps.Clone(granted) {
-		if strings.HasPrefix(key.pattern, service+":") {
+		if strings.HasPrefix(key.pattern, o.service+":") {
 			add(key)
 		}
 	}
@@ -800,11 +832,11 @@ func namePoolParts(statements []roleStatement, granted map[grant]bool, region, a
 		if statement.condition != nil || statement.allow && statement.literal {
 			continue
 		}
-		if len(statement.actions) == 0 && !statement.allow && !statement.leavesOut(service) {
-			add(grant{false, statement.field, statement.resources, service + ":*"})
+		if len(statement.actions) == 0 && !statement.allow && !statement.leavesOut(o.service) {
+			add(grant{false, statement.field, statement.resources, o.service + ":*"})
 		}
 		for _, action := range statement.actions {
-			if prefix, _, _ := strings.Cut(action, ":"); action == "*" || overlap(strings.ToLower(prefix), service) {
+			if prefix, _, _ := strings.Cut(action, ":"); action == "*" || overlap(strings.ToLower(prefix), o.service) {
 				add(grant{statement.allow, statement.field, statement.resources, action})
 			}
 		}

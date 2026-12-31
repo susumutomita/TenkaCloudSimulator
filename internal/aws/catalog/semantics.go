@@ -748,6 +748,18 @@ func (q *request) authorizeAction(action, resource string) error {
 	return q.checkDecision(decision)
 }
 
+// authorizeTagged is authorizeAction for a resource with these tags.
+func (q *request) authorizeTagged(action, resource string, tags map[string]string) error {
+	if q.e.cfg.AuthorizeTagged == nil {
+		return q.authorizeAction(action, resource)
+	}
+	decision, err := q.e.cfg.AuthorizeTagged(q.ctx, q.principal, action, resource, tags)
+	if err != nil {
+		return err
+	}
+	return q.checkDecision(decision)
+}
+
 func (q *request) checkDecision(decision string) error {
 	q.w.Header().Set("X-Simulator-IAM-Decision", decision)
 	if decision != "allowed" {

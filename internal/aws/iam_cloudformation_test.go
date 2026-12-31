@@ -150,7 +150,7 @@ func TestCFNNativeIAMCompilerFailClosed(t *testing.T) {
 			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCoreUnknown"}
 		},
 		func(p map[string]any) {
-			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"}
+			p["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"}
 		},
 		func(p map[string]any) { p["Tags"] = []any{map[string]any{"Key": "x", "Value": "y"}} },
 		func(p map[string]any) { p["Path"] = "/unsupported/" }, func(p map[string]any) { p["RoleName"] = "SIMULATOR-ADMIN" },
@@ -318,6 +318,41 @@ func TestCFNNativeIAMQueryPermissionsAndSharedNativeViews(t *testing.T) {
 	}
 }
 
+// The console and SDKs send every capability, and an empty list as an empty field.
+func TestCreateStackReadsListsAsSDKsSendThem(t *testing.T) {
+	p := newManagedQueryProbe(t)
+	stacks, err := NewStackStore(p.gateway.Store.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.gateway.Stacks = stacks
+	for i, tc := range []struct {
+		list string
+		want int
+	}{
+		{"CAPABILITY_IAM,CAPABILITY_NAMED_IAM", 200},
+		{"CAPABILITY_AUTO_EXPAND,CAPABILITY_NAMED_IAM", 200},
+		{"CAPABILITY_AUTO_EXPAND,CAPABILITY_IAM", 400}, // the template names its role
+		{"CAPABILITY_NAMED_IAM,CAPABILITY_ALL", 400},
+	} {
+		form := url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"lists"}, "TemplateBody": {cfnProfileTemplate}, "Parameters": {""}, "Tags": {""}}
+		for n, name := range strings.Split(tc.list, ",") {
+			form.Set(fmt.Sprintf("Capabilities.member.%d", n+1), name)
+		}
+		request := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		if p.gateway.ServeHTTP(w, request); w.Code != tc.want {
+			t.Fatal(i, w.Code, w.Body.String())
+		}
+		if w.Code == 200 {
+			if w = cfnIAMQuery(p.gateway, "DeleteStack", "lists", "", ""); w.Code != 200 {
+				t.Fatal(i, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
 func TestCFNNativeIAMCompatibilitySelection(t *testing.T) {
 	// The immutable fixture is exactly the current original hello-world template,
 	// not the Battle and not a projected role-only substitute.
@@ -380,6 +415,12 @@ func TestCFNNativeIAMCompatibilitySelection(t *testing.T) {
 	}
 	active := strings.Replace(disabled, "Condition: Off", "Condition: On", 1)
 	active = strings.Replace(active, "Off: {Fn::Equals: [a, b]}", "On: {Fn::Equals: [a, a]}", 1)
+	for _, r := range cfnIAMCompile(t, active).Resources {
+		if r.NativeIAM == nil {
+			t.Fatal("active composition with a pinned policy not native")
+		}
+	}
+	active = strings.Replace(active, "service-role/AWSLambdaBasicExecutionRole", "SignInLocalDevelopmentAccess", 1)
 	if _, err = compileStack("us-east-1", "native", active, nil, "CAPABILITY_NAMED_IAM"); err == nil {
 		t.Fatal("profile silently accepted unsupported managed policy")
 	}

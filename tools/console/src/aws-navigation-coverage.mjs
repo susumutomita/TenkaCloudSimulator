@@ -123,6 +123,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('timestream-liveanalytics', 'Amazon Timestream for LiveAnalytics', 'database', model('timestream-write', 'ListDatabases', 'named-catalog-landing'),
     model('timestream-query', 'Query', 'catalog-bridge')),
 
+  product('cloudshell', 'AWS CloudShell', 'developer-tools', route('cloudshell')),
   product('codebuild', 'AWS CodeBuild', 'developer-tools', model('codebuild', 'ListProjects')),
   // https://docs.aws.amazon.com/codecatalyst/latest/userguide/projects.html
   product('codecatalyst', 'Amazon CodeCatalyst', 'developer-tools', route('codecatalyst')),

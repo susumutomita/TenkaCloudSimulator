@@ -34,18 +34,20 @@ func (g *Gateway) serveLambdaPolicy(w http.ResponseWriter, r *http.Request, regi
 			return
 		}
 		var input struct {
-			StatementID string `json:"StatementId"`
-			Principal   string
-			Action      string
-			SourceARN   string `json:"SourceArn"`
-			RevisionID  string `json:"RevisionId"`
+			StatementID           string `json:"StatementId"`
+			Principal             string
+			Action                string
+			SourceARN             string `json:"SourceArn"`
+			RevisionID            string `json:"RevisionId"`
+			FunctionURLAuthType   string `json:"FunctionUrlAuthType"`
+			InvokedViaFunctionURL bool   `json:"InvokedViaFunctionUrl"`
 		}
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<10))
-		if err != nil || !iamTrustFields(data, "StatementId", "Principal", "Action", "SourceArn", "RevisionId") || iamStrictJSON(data, &input) != nil {
+		if err != nil || !iamTrustFields(data, "StatementId", "Principal", "Action", "SourceArn", "RevisionId", "FunctionUrlAuthType", "InvokedViaFunctionUrl") || iamStrictJSON(data, &input) != nil {
 			lambdaError(w, apiFailure("InvalidParameterValueException", "Use the documented bounded service permission fields."))
 			return
 		}
-		statement, err := g.LambdaPermissions.Add(r.Context(), region, name, input.StatementID, input.Principal, input.Action, input.SourceARN, input.RevisionID)
+		statement, err := g.LambdaPermissions.add(r.Context(), region, name, input.StatementID, lambdaGrant{input.Principal, input.Action, input.SourceARN, input.FunctionURLAuthType, input.InvokedViaFunctionURL}, input.RevisionID)
 		if err != nil {
 			lambdaError(w, err)
 			return

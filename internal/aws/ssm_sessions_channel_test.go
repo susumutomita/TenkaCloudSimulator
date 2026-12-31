@@ -89,4 +89,13 @@ func TestSessionChannelRechecksRevocationAfterBlockedOutput(t *testing.T) {
 	if err = <-peerDone; err != nil {
 		t.Fatal(err)
 	}
+	// The next connection gets the output that this one was refused.
+	session.snapshot = snapshot
+	a.mu.Lock()
+	a.sessions[key] = session
+	a.mu.Unlock()
+	next := &SSMSessionChannel{entry: entry, ctx: ctx}
+	if data, err := next.Next(); err != nil || string(data) != "must not leak" {
+		t.Fatalf("the output of the shell is lost: %q %v", data, err)
+	}
 }

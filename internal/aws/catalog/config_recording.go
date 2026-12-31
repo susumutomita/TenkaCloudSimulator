@@ -104,6 +104,10 @@ func configCapture(tx *sql.Tx, region string, inScope func(string) bool, now int
 				rows.Close()
 				return errors.New("catalog resource " + l.arn + " is corrupt; preserved for explicit repair")
 			}
+			if l.document, err = withoutStackMember(l.document); err != nil {
+				rows.Close()
+				return err
+			}
 			sum := sha256.Sum256([]byte(l.document + "\x00" + l.tags))
 			l.digest = hex.EncodeToString(sum[:])
 			key := configKey{t.resourceType, l.name}

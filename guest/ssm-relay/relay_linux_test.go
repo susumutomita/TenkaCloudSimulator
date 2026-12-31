@@ -179,12 +179,13 @@ func TestRelayRunsOneShellSessionOverTheCharacterDevice(t *testing.T) {
 	if err = host.Write(guestsession.Frame{Kind: guestsession.Resize, Session: testSession, Payload: resize}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := "stty size; echo relay-$((40+2)); pwd; exit 7\n"
+	// Problem authors install their commands in /usr/local/bin.
+	cmd := "stty size; echo relay-$((40+2)); pwd; [[ :$PATH: == *:/usr/local/bin:* ]] && echo local-$((1+1)); exit 7\n"
 	if err = host.Write(guestsession.Frame{Kind: guestsession.Input, Session: testSession, Payload: []byte(cmd)}); err != nil {
 		t.Fatal(err)
 	}
 	text, status := readUntilExit(t, host)
-	if status != 7 || !strings.Contains(text, "relay-42") || !strings.Contains(text, "40 120") || !strings.Contains(text, guestHome) {
+	if status != 7 || !strings.Contains(text, "relay-42") || !strings.Contains(text, "40 120") || !strings.Contains(text, "local-2") || !strings.Contains(text, guestHome) {
 		t.Fatalf("status %d output %q", status, text)
 	}
 	select {
@@ -195,6 +196,77 @@ func TestRelayRunsOneShellSessionOverTheCharacterDevice(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("relay did not finish after shell exit")
 	}
+}
+
+// A program that does not read its input neither loses a paste nor hides that
+// the host has gone.
+func TestRelayInputBeyondTheTerminalBuffer(t *testing.T) {
+	if _, err := os.Stat("/bin/bash"); err != nil {
+		t.Skip("bash unavailable")
+	}
+	master, dev := openRawPTY(t)
+	setGuest(t, 0, "tenkacloud-guest-session-v1\n", testUUID, dev)
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	fd := int(master.Fd())
+	if err := unix.SetNonblock(fd, true); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	host := guestsession.NewCodec(pipeStream{boundedFD{ctx: ctx, fd: fd}, stallWriter(fd)})
+	input := func(b []byte) error {
+		return host.Write(guestsession.Frame{Kind: guestsession.Input, Session: testSession, Payload: b})
+	}
+	until := func(want string) {
+		t.Helper()
+		var text strings.Builder
+		for !strings.Contains(text.String(), want) {
+			f, err := host.Read()
+			if err != nil {
+				t.Fatalf("%v after %q", err, text.String())
+			}
+			text.Write(f.Payload)
+		}
+	}
+	until(testUUID)
+	if err := host.Write(startFrame(t, 24, 80)); err != nil {
+		t.Fatal(err)
+	}
+	if err := input([]byte("stty raw -echo; echo go-$((40+2)); sleep 0.5; head -c 24576 | wc -c; echo end-$((40+3)); sleep 60\n")); err != nil {
+		t.Fatal(err)
+	}
+	until("go-42")
+	for range 3 {
+		if err := input(bytes.Repeat([]byte("x"), guestsession.MaxPayload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	until("24576")
+	until("end-43")
+	for err := error(nil); !errors.Is(err, context.DeadlineExceeded); {
+		if err = input(bytes.Repeat([]byte("x"), guestsession.MaxPayload)); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+	}
+	master.Close()
+	select {
+	case err := <-done:
+		if relayExitCode(err) != 1 {
+			t.Fatal("the relay does not start again", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the relay did not notice that the host has gone")
+	}
+}
+
+// stallWriter fails when the relay takes nothing for a second.
+type stallWriter int
+
+func (fd stallWriter) Write(p []byte) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return boundedFD{ctx: ctx, fd: int(fd)}.Write(p)
 }
 
 func TestRelayRejectsNonStartFrameAfterHello(t *testing.T) {
@@ -417,5 +489,26 @@ func TestBoundedFDHonorsCancellationAndDeadlines(t *testing.T) {
 	// A descriptor that is not open is reported, never waited on.
 	if _, err := (boundedFD{ctx: context.Background(), fd: -1}).Read(buf); err == nil {
 		t.Fatal("read from invalid fd succeeded")
+	}
+}
+
+// A virtio port whose host side is not open yet answers poll with a hangup and a
+// write with EAGAIN. The read end of a closed pipe answers poll the same way.
+func TestBoundedFDPausesWhileTheHostSideIsNotOpen(t *testing.T) {
+	var p [2]int
+	if err := unix.Pipe2(p[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(p[0]) })
+	unix.Close(p[1])
+	port := boundedFD{ctx: context.Background(), fd: p[0]}
+	started := time.Now()
+	if err := port.wait(unix.POLLOUT); err != nil || time.Since(started) < 50*time.Millisecond {
+		t.Fatalf("wait to write returned after %v: %v", time.Since(started), err)
+	}
+	// A reader must see the hangup without the pause: it is the end of the session.
+	started = time.Now()
+	if err := port.wait(unix.POLLIN); err != nil || time.Since(started) >= 50*time.Millisecond {
+		t.Fatalf("wait to read returned after %v: %v", time.Since(started), err)
 	}
 }

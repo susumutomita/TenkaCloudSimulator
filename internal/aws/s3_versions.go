@@ -40,7 +40,7 @@ func s3SavedStorageClass(class string) bool {
 }
 
 func NewS3Store(db *sql.DB) (*S3Store, error) {
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT,default_storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(default_storage_class IN ('STANDARD','INTELLIGENT_TIERING')));
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT,default_storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(default_storage_class IN ('STANDARD','INTELLIGENT_TIERING')),lifecycle TEXT);
  CREATE TABLE IF NOT EXISTS aws_s3_versions(seq INTEGER PRIMARY KEY AUTOINCREMENT,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,version TEXT NOT NULL,marker INTEGER NOT NULL CHECK(marker IN (0,1)),content_type TEXT NOT NULL,etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')),attributes TEXT NOT NULL DEFAULT '{}',UNIQUE(bucket,key,version));
  CREATE TABLE IF NOT EXISTS aws_s3_bucket_generations(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,generation TEXT NOT NULL UNIQUE CHECK(length(generation)=32));
  CREATE TABLE IF NOT EXISTS aws_s3_tags(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,document TEXT NOT NULL);
@@ -71,6 +71,7 @@ func s3AddColumns(db *sql.DB) error {
 		{"aws_s3_versions", "attributes", attributes},
 		{"aws_s3_uploads", "attributes", attributes},
 		{"aws_s3_parts", "checksum", "TEXT NOT NULL DEFAULT ''"},
+		{"aws_s3_config", "lifecycle", "TEXT"},
 	} {
 		var present bool
 		if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)`, change.table, change.column).Scan(&present); err != nil {
@@ -391,18 +392,25 @@ func (s *S3Store) DeleteContext(ctx context.Context, bucket, key, id string) (S3
 	if err != nil {
 		return S3Version{}, err
 	}
-	writer, err := stackS3Writer(tx, bucket, key, id, true)
-	if err != nil {
-		return S3Version{}, err
-	}
-	v, err := s3DeleteTx(tx, bucket, state, key, id, &s3Rows{})
-	if err == nil && id == "" && v.Marker {
-		err = claimStackS3Version(tx, writer, bucket, key, v)
-	}
+	v, err := s3DeleteRequestTx(tx, bucket, state, key, id, &s3Rows{})
 	if err != nil {
 		return v, err
 	}
 	return v, tx.Commit()
+}
+
+// s3DeleteRequestTx deletes for one request, and records the delete marker of a
+// custom resource as its own.
+func s3DeleteRequestTx(tx *s3RequestTx, bucket, state, key, id string, rows *s3Rows) (S3Version, error) {
+	writer, err := stackS3Writer(tx, bucket, key, id, true)
+	if err != nil {
+		return S3Version{}, err
+	}
+	v, err := s3DeleteTx(tx, bucket, state, key, id, rows)
+	if err == nil && id == "" && v.Marker {
+		err = claimStackS3Version(tx, writer, bucket, key, v)
+	}
+	return v, err
 }
 
 // s3Rows is the number of saved versions, counted when a transaction adds its

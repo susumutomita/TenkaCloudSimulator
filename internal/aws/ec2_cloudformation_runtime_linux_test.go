@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestvm"
+	"slices"
 	"testing"
 )
 
@@ -65,7 +67,13 @@ func TestCanonicalInstanceRuntimeMemoryLaunchAndSealPublication(t *testing.T) {
 				t.Fatal(e)
 			}
 			runtime.operations = b.ops // Private test-only OS boundary: no process/socket/QGA.
-			resource := StackResource{LogicalID: "Instance", Type: "AWS::EC2::Instance", Properties: map[string]any{"ImageId": "ami-pinned", "InstanceType": "t3.micro", "IamInstanceProfile": profile.InstanceProfileName, "SubnetId": "subnet-test", "SecurityGroupIds": []any{"sg-test"}, "UserData": base64.StdEncoding.EncodeToString([]byte("#!/bin/bash\nunchanged\n"))}}
+			runtime.operations.launch = func(ctx context.Context, p *guestvm.Prepared, mac [6]byte) (vmNICProcess, error) {
+				if args := p.Invocation().Args; args[slices.Index(args, "-m")+1] != "2048" {
+					t.Error("a t3.small has 2 GiB of memory", args)
+				}
+				return b.ops.launch(ctx, p, mac)
+			}
+			resource := StackResource{LogicalID: "Instance", Type: "AWS::EC2::Instance", Properties: map[string]any{"ImageId": "ami-pinned", "InstanceType": "t3.small", "MetadataOptions": map[string]any{"HttpPutResponseHopLimit": 1}, "IamInstanceProfile": profile.InstanceProfileName, "SubnetId": "subnet-test", "SecurityGroupIds": []any{"sg-test"}, "UserData": base64.StdEncoding.EncodeToString([]byte("#!/bin/bash\nunchanged\n"))}}
 			plan, e := runtime.Prepare(ctx, StackRecord{ID: b.owner.Deployment, Region: b.owner.Region}, resource)
 			if e != nil {
 				t.Fatal(e)
@@ -79,6 +87,22 @@ func TestCanonicalInstanceRuntimeMemoryLaunchAndSealPublication(t *testing.T) {
 			}
 			if !sealAtReady && e != nil {
 				t.Fatal(e)
+			}
+			for port, want := range map[uint16]error{443: ErrInstancePortClosed, 80: context.Canceled} {
+				if sealAtReady {
+					want = ErrInstanceMissing
+				}
+				call, stop := context.WithCancel(ctx)
+				if port == 80 {
+					stop()
+				}
+				if _, err := runtime.DialInstance(call, plan.Region, plan.InstanceID, port, nil); !errors.Is(err, want) {
+					t.Error("dial", port, err)
+				}
+				stop()
+			}
+			if _, err := runtime.DialInstance(ctx, "eu-west-1", plan.InstanceID, 80, nil); !errors.Is(err, ErrInstanceMissing) {
+				t.Error("dial from another region", err)
 			}
 			var state string
 			if err := b.db.QueryRow(`SELECT state FROM aws_ec2_instance_runtime`).Scan(&state); err != nil {

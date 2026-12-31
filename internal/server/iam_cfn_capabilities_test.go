@@ -19,10 +19,10 @@ func TestCFNNativeIAMCapabilitiesStayBounded(t *testing.T) {
 	if string(iam["instanceProfileCloudFormation"]) != "true" || string(iam["instanceProfileCredentials"]) != "false" || string(iam["instanceProfileConsole"]) != "false" || string(iam["awsManagedPolicies"]) != "true" || string(iam["awsManagedPolicyCatalog"]) != "false" {
 		t.Fatal("profile capability exceeds implemented boundary", iam)
 	}
-	if string(iam["awsManagedPolicyBuiltins"]) != `[{"arn":"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore","defaultVersionId":"v2","readOnly":true}]` {
+	if string(iam["awsManagedPolicyBuiltins"]) != `[{"arn":"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore","defaultVersionId":"v2","readOnly":true},{"arn":"arn:aws:iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy","defaultVersionId":"v1","readOnly":true},{"arn":"arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole","defaultVersionId":"v1","readOnly":true}]` {
 		t.Fatal("builtin allowlist or version drift", iam)
 	}
-	if !strings.Contains(string(iam["managedPolicyScope"]), "excludes the builtin") {
+	if !strings.Contains(string(iam["managedPolicyScope"]), "excludes the builtins") {
 		t.Fatal("ListPolicies scope overclaims builtin catalog", iam)
 	}
 	var types []string

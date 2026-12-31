@@ -4,7 +4,11 @@ package aws
 
 import (
 	"context"
+	"net/netip"
+	"slices"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // Reuse the real StackStore lifecycle and the inert VM fixture. None of these
@@ -51,6 +55,16 @@ func testCompletedGuestNetworkMembership(t *testing.T, ctx context.Context, stac
 		require(t, false)
 	})
 	require(t, true)
+	t.Run("revoked port of a running machine", func(t *testing.T) {
+		rule := catalog.EC2SecurityGroupRule{Protocol: "tcp", From: 22, To: 22, Source: "0.0.0.0/0"}
+		if _, err := runtime.network.RevokeIngress(ctx, owner.Region, lease.snapshot.SecurityGroupIDs[0], []catalog.EC2SecurityGroupRule{rule}, false); err != nil {
+			t.Fatal(err)
+		}
+		if ports := entry.receipt.resource.descriptor.Config.NIC.ServicePorts; !slices.Contains(ports, 22) || lease.snapshot.allows(netip.MustParseAddr("10.0.0.4"), 22, nil) {
+			t.Fatal("the rule did not open the port of the NIC, or stayed", ports)
+		}
+		require(t, true)
+	})
 	t.Run("same IPv4 topology with stale generation", func(t *testing.T) {
 		// Controlled storage fault to verify fail-closed behavior even when no
 		// NIC seal callback reported it. No address or route is changed.

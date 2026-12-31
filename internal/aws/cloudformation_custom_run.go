@@ -152,22 +152,30 @@ func (g *Gateway) driveStack(ctx context.Context, id string) {
 		if call == nil {
 			return
 		}
-		last = g.callStackFunction(ctx, *call)
+		if call.instance != nil {
+			last = g.Stacks.callStackInstance(ctx, *call.instance)
+		} else {
+			last = g.callStackFunction(ctx, *call)
+		}
 	}
 }
 
-// stackRun tells a step how the request in flight ended if it has no answer.
+// stackRun tells a step how the request in flight ended if it has no answer, or
+// how the start or the stop of the instance ended.
 type stackRun struct {
 	reason      string
-	started     bool // the function got the request
-	interrupted bool // by a stop of the simulator: nobody knows whether it started
+	started     bool   // the function got the request, or the instance is ready
+	interrupted bool   // by a stop of the simulator: nobody knows whether it started
+	instance    string // what the call made of the instance; "" after a function
 }
 
 // stackStartLimit bounds the wait of a request for the runtime and a sandbox.
 const stackStartLimit = time.Hour
 
-// customCall is one request to the function of a custom resource.
-type customCall struct {
+// stackWork is the work between two steps: one request to the function of a
+// custom resource, or the start or the stop of the instance.
+type stackWork struct {
+	instance *stackInstanceCall
 	function LambdaFunction
 	limit    time.Duration // from the start of the function to its answer
 	event    []byte
@@ -177,7 +185,7 @@ type customCall struct {
 
 // callStackFunction runs the function once under its own execution role. Its
 // answer is already saved when it returns. The result says why there is none.
-func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackRun {
+func (g *Gateway) callStackFunction(ctx context.Context, call stackWork) stackRun {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	g.Stacks.driver.running(call.request.Ref, cancel)
@@ -191,9 +199,6 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 	run := g.savedInvocation(call.function, call.event, time.Duration(call.function.Timeout)*time.Second)
 	run.Exchange = call.sink.Exchange(g.stackFunctionExchange(call.function, call.request))
 	run.Context["aws_request_id"] = call.request.InvocationID
-	// Handlers put this name in their answer. No such log stream exists here.
-	run.Context["log_group_name"] = "/aws/lambda/" + call.function.Name
-	run.Context["log_stream_name"] = "simulator/" + call.request.InvocationID
 	run.Background = true
 	// ServiceTimeout starts here, so a queue costs the function no time. Start
 	// refuses a request that DeleteStack cancelled in the meantime.
@@ -204,7 +209,7 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 		}
 		return err
 	}
-	result, err := runner.Run(ctx, run)
+	result, err := g.runFunction(ctx, runner, call.function, run)
 	switch {
 	case !end.started:
 	case errors.Is(err, context.DeadlineExceeded):
@@ -224,7 +229,7 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 
 // advance makes one step of a stack. It returns the request to run next, or nil
 // when the stack has reached a state that only its owner can change.
-func (s *StackStore) advance(ctx context.Context, id string, last stackRun) (*customCall, error) {
+func (s *StackStore) advance(ctx context.Context, id string, last stackRun) (*stackWork, error) {
 	call, err := s.step(ctx, id, last, false)
 	if errors.Is(err, errStackDocument) {
 		// Nothing was saved, and the same step cannot succeed later.
@@ -234,12 +239,15 @@ func (s *StackStore) advance(ctx context.Context, id string, last stackRun) (*cu
 }
 
 // step makes the step once. abandon gives the creation up first.
-func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon bool) (*customCall, error) {
+func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon bool) (*stackWork, error) {
 	before, err := stackByID(ctx, s.db, id)
 	if err != nil || before == nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(before.Resources, func(r StackResource) bool { return stackNetworkKind(r.Type) }) {
+	// This cuts the connections of a live instance. No step removes the network
+	// before the instance has stopped, so a step in between leaves them alone.
+	live := before.instance().holdsNetwork() && last.instance != instanceStopped
+	if !live && slices.ContainsFunc(before.Resources, func(r StackResource) bool { return stackNetworkKind(r.Type) }) {
 		// As in DeleteStack: no transaction may wait for live packet callbacks.
 		release := (&EC2NetworkStore{db: s.db}).BeginMutation(before.Region, id)
 		defer release()
@@ -261,6 +269,9 @@ func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon
 			}
 		}
 	}
+	if err = step.settleInstance(last); err != nil {
+		return nil, err
+	}
 	if abandon {
 		if err = step.abandon(); err != nil {
 			return nil, err
@@ -275,7 +286,10 @@ func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon
 			return nil, err
 		}
 	}
-	return call, tx.Commit()
+	if err = tx.Commit(); err == nil && len(step.record.Resources) == 0 {
+		s.forgetStackInstance(id)
+	}
+	return call, err
 }
 
 type stackRowQuery interface {
@@ -424,6 +438,10 @@ func (step *stackStep) createFailed(r *StackResource, reason string, called bool
 			r.PhysicalID = step.record.Name + "-" + r.LogicalID + "-" + hex.EncodeToString(sum[:6])
 		}
 	}
+	return step.creationFailed(r, reason)
+}
+
+func (step *stackStep) creationFailed(r *StackResource, reason string) error {
 	if err := step.event(r, "CREATE_FAILED", reason); err != nil || step.record.Status != "CREATE_IN_PROGRESS" {
 		return err
 	}
@@ -445,8 +463,9 @@ func (step *stackStep) removalFailed(r *StackResource, reason string) error {
 	return step.become(status, reason)
 }
 
-// next chooses the next request, or finishes the stack.
-func (step *stackStep) next() (*customCall, error) {
+// next chooses the next call, or finishes the stack: the custom resources in
+// their order, then the instance, and the reverse for a removal.
+func (step *stackStep) next() (*stackWork, error) {
 	record := step.record
 	for i := range record.Resources {
 		r := &record.Resources[i]
@@ -461,6 +480,12 @@ func (step *stackStep) next() (*customCall, error) {
 			return nil, err
 		}
 	}
+	instance := record.instance()
+	if instance != nil && instance.Launch == "" && record.Status == "CREATE_IN_PROGRESS" {
+		if call, err := step.startInstance(instance); call != nil || err != nil {
+			return call, err
+		}
+	}
 	if record.Status == "CREATE_IN_PROGRESS" {
 		if err := record.finishOutputs(); err != nil {
 			record.Outputs = map[string]string{}
@@ -470,6 +495,9 @@ func (step *stackStep) next() (*customCall, error) {
 		} else {
 			return nil, step.become("CREATE_COMPLETE", "")
 		}
+	}
+	if instance.holdsNetwork() && unfinished(*record) {
+		return &stackWork{instance: &stackInstanceCall{record: *record}}, nil
 	}
 	for i := len(record.Resources) - 1; i >= 0 && unfinished(*record); i-- {
 		r := &record.Resources[i]
@@ -521,7 +549,7 @@ func (step *stackStep) remove() error {
 	case failure != nil:
 		return failure
 	case step.record.Status == "DELETE_IN_PROGRESS":
-		step.removed = true
+		step.removed, step.record.Resources = true, nil
 		return nil
 	}
 	reason := step.record.StatusReason
@@ -542,7 +570,7 @@ func (step *stackStep) removeNative() error {
 
 // request saves one request before its function runs. refused says why the
 // function cannot run at all.
-func (step *stackStep) request(r *StackResource, kind string) (call *customCall, refused string, err error) {
+func (step *stackStep) request(r *StackResource, kind string) (call *stackWork, refused string, err error) {
 	custom := r.Custom
 	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[kind]
 	if err = step.event(r, status, ""); err != nil {
@@ -603,7 +631,7 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 		return nil, "", err
 	}
 	custom.Request = &request.Ref
-	return &customCall{function: function, limit: time.Duration(custom.Timeout) * time.Second, event: event, sink: sink, request: request}, "", nil
+	return &stackWork{function: function, limit: time.Duration(custom.Timeout) * time.Second, event: event, sink: sink, request: request}, "", nil
 }
 
 // retainStackCustom marks the resources whose Delete request DeleteStack should
@@ -653,6 +681,7 @@ func (s *StackStore) beginStackDelete(ctx context.Context, tx *sql.Tx, record St
 	if creating != nil {
 		s.driver.stop(*creating)
 	}
+	s.revokeStackInstance(record)
 	s.driver.notify()
 	return nil
 }

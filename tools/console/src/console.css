@@ -164,3 +164,8 @@
 .cloud-service-panel .aws-service-favorite[aria-checked="true"] { color: #80c9ff; }
 .cloud-favorites-notice { background: #f1faff; color: #17212e; padding: 8px 16px; }
 .vpc-delete-list { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+
+/* The page asks xterm.js for the size of the inner element. */
+.terminal-screen { position: relative; box-sizing: border-box; padding: 8px; border-radius: 8px; background: #0f1b2a; }
+.terminal-screen-place { height: 100%; }
+.terminal-screen > p { position: absolute; inset: 8px; margin: 0; color: #e9ebed; font: 14px/20px "Open Sans", sans-serif; }

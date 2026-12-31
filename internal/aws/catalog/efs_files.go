@@ -319,7 +319,7 @@ func (v *efsVolume) decide(action string) (string, error) {
 		if err != nil {
 			return "", errors.New("stored Amazon EFS file system policy is invalid")
 		}
-		policy = latticeDecide(statements, v.q.e.cfg.Account, v.q.principal, action, v.fs.FileSystemArn, map[string]string{
+		policy = latticeDecide(beyondBoundary(identity, statements), v.q.e.cfg.Account, v.q.principal, action, v.fs.FileSystemArn, map[string]string{
 			"aws:securetransport":                           strconv.FormatBool(v.in.tls),
 			"elasticfilesystem:accesspointarn":              v.q.efsARN("access-point", v.in.point),
 			"elasticfilesystem:accessedviamounttarget":      "true",

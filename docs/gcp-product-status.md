@@ -7,7 +7,8 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803);
-  the rows of #323, #352, #370, #392 and API Gateway include subsequent changes.
+  the rows for #323, #352, #370, #392, API Gateway and Cloud Location Finder
+  include subsequent changes.
 - Product names come from the issues linked from #317 and from the Google Cloud
   section of the
   [Google Cloud services summary](https://cloud.google.com/terms/services), last
@@ -53,8 +54,8 @@ involve. It is not a plan.
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
 | Implemented in part | 18 | 9 | 27 |
-| Configuration records only | 60 | 1 | 61 |
-| Not started | 3 | 71 | 74 |
+| Configuration records only | 60 | 2 | 62 |
+| Not started | 3 | 70 | 73 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -160,8 +161,8 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves the products marked "Implemented in part" and none of the
-others.
+The simulator serves the operations listed for products marked "Implemented in
+part" or "Configuration records only".
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
@@ -279,7 +280,7 @@ others.
 | Serverless | Eventarc | Implemented in part | Triggers deliver object events of the local Cloud Storage to workflows and functions. [Operations and limits](gcp-eventarc.md) | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Workflows | Implemented in part | Runs definitions with their steps, expressions, retries, parallel branches, waits and history. No HTTP calls, connectors or callbacks. [Operations and limits](gcp-workflows.md) | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Shell | Not started | The terminal needs its own runtime | [cloudshell v1](https://cloudshell.googleapis.com/$discovery/rest?version=v1) |
-| Management | Cloud Location Finder | Not started | Locations are data that Google owns | [cloudlocationfinder v1](https://cloudlocationfinder.googleapis.com/$discovery/rest?version=v1) |
+| Management | Cloud Location Finder | Configuration records only | [Read and filter five regions and 16 zones](gcp-catalog.md#cloud-location-finder). No latency search | [cloudlocationfinder v1](https://cloudlocationfinder.googleapis.com/$discovery/rest?version=v1) |
 | Management | Infrastructure Manager | Not started | Runs Terraform | [config v1](https://config.googleapis.com/$discovery/rest?version=v1) |
 | Management | Recommender | Not started | Recommendations are data that Google owns | [recommender v1](https://recommender.googleapis.com/$discovery/rest?version=v1) |
 | Management | Service Infrastructure | Part of another product | Umbrella name for the four APIs below | — |

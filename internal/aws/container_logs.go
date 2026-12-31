@@ -149,7 +149,7 @@ func (s *CloudWatchLogsStore) writeContainerLog(ctx context.Context, tx *sql.Tx,
 	for i, message := range to.Messages {
 		events[i] = LogsInputEvent{Timestamp: now, Message: message}
 	}
-	plan, err := planLogsIngest(events, now)
+	plan, err := planLogsIngest(events, now, 0)
 	if err != nil {
 		return err
 	}

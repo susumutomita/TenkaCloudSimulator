@@ -11,7 +11,8 @@ Instance profiles accept `InstanceProfileName`, `Path: /` and required `Roles`
 with zero or one native role name. Ref returns the profile name; GetAtt Arn
 returns its local-account root-path ARN. An omitted name is stack-unique and
 at most 128 characters. Explicit role/profile names need
-`CAPABILITY_NAMED_IAM`; otherwise `CAPABILITY_IAM` suffices.
+`CAPABILITY_NAMED_IAM`; otherwise `CAPABILITY_IAM` suffices. A request can name
+both, and `CAPABILITY_AUTO_EXPAND`, which has no effect here.
 
 A role takes the new native path when either:
 
@@ -26,7 +27,7 @@ trust, root Path, RoleName, Description, MaxSessionDuration (3600–43200), and
 zero to ten distinct named inline policies using the existing bounded policy
 grammar. Empty roles have no aggregate policy row and grant nothing. Native CFN
 roles reject AWS-principal/mixed trust, every trust Condition, nonempty
-ManagedPolicyArns except the [pinned SSM core policy](iam-ssm-managed-policy.md), tags, unsupported paths and unsupported policy Conditions.
+ManagedPolicyArns except the [pinned policies](iam-ssm-managed-policy.md), tags, unsupported paths and unsupported policy Conditions.
 
 An external role must already be native. Its canonical name and generation are
 captured in the same write transaction as permission preflight and creation.
@@ -34,6 +35,18 @@ A profile does not own or delete that external role. In-template role names must
 match exactly; a case variant cannot turn an existing legacy identity into native
 IAM. Native lookups of external role names remain case-insensitive, with the
 canonical ARN used for authorization.
+
+## Managed policies
+
+`AWS::IAM::ManagedPolicy` accepts `ManagedPolicyName`, `Description`, `Path: /` and
+`PolicyDocument`. Ref and GetAtt `PolicyArn` return its ARN. An omitted name is
+stack-unique; an explicit one needs `CAPABILITY_NAMED_IAM`. `Roles`, `Users` and
+`Groups` are refused, so a role of the same template cannot attach it yet. Roles
+made with the IAM API can attach it or use it as their
+[permissions boundary](iam.md#アクセス許可の境界).
+
+The caller needs `iam:CreatePolicy` and `iam:DeletePolicy` on the ARN. A stack
+refuses to delete a policy that another version or another role still uses.
 
 ## Compatibility is explicit
 

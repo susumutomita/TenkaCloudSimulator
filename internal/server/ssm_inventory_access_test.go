@@ -14,7 +14,7 @@ func TestInventoryHandoffCapabilityRequiresRuntimeAndAccess(t *testing.T) {
 			if authenticated {
 				w.Header().Set("X-Simulator-Authentication", "required")
 			}
-			got := addConsoleHandoffCapabilities(w, httptest.NewRequest("GET", "/", nil), enabled, map[string]any{})
+			got := addConsoleHandoffCapabilities(w, httptest.NewRequest("GET", "/", nil), enabled, false, map[string]any{})
 			handoff, ok := got["consoleHandoff"].(map[string]any)
 			if ok != authenticated {
 				t.Fatal("incorrect handoff advertisement", authenticated, enabled)

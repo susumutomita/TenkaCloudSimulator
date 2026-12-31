@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // latticePolicyBytes is the documented quota "Auth policy size": 10 kilobytes.
@@ -193,15 +195,34 @@ func accountPolicyStatements(text, resource, account string, keys map[string]str
 
 // combinedDecision joins what the identity policy of a caller and a resource
 // policy of the same account decide: an explicit deny in either wins, and an
-// allow in either is enough.
+// allow in either is enough. See beyondBoundary for a caller with a boundary.
 func combinedDecision(identity, policy string) string {
-	switch {
-	case identity != "allowed" && identity != "implicitDeny":
-		return identity
-	case policy == "explicitDeny" || identity != "allowed":
+	if identity == "allowed" && policy == "explicitDeny" || identityOpen(identity) && policy != "implicitDeny" {
 		return policy
 	}
 	return identity
+}
+
+// identityOpen reports whether a resource policy can still allow what the
+// identity policy of the caller did not.
+func identityOpen(identity string) bool {
+	return identity == "implicitDeny" || identity == core.BoundaryDeny
+}
+
+// beyondBoundary returns the statements that count for a caller. A permissions
+// boundary that does not allow the action limits what a statement gives to the
+// ARN of the role, but not what it gives to everyone.
+func beyondBoundary(identity string, statements []latticeStatement) []latticeStatement {
+	if identity != core.BoundaryDeny {
+		return statements
+	}
+	counted := slices.Clone(statements)
+	for i, statement := range counted {
+		if !statement.deny {
+			counted[i].principals = slices.DeleteFunc(slices.Clone(statement.principals), func(principal string) bool { return principal != "*" })
+		}
+	}
+	return counted
 }
 
 // resourcePolicyConditions reads a Condition element: every key must be one

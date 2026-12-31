@@ -20,6 +20,10 @@ type EC2Network struct {
 	// Refer replaces the load balancers, subnets and security groups that a
 	// catalog resource uses. None of them can be deleted while it uses them.
 	Refer func(ctx context.Context, tx *sql.Tx, owner, region string, balancers, resources []string) error
+	// RevokeIngress removes ingress rules from a security group that a CloudFormation
+	// stack owns, also while its virtual machine runs, and returns them as they were.
+	// It has a transaction of its own; dry makes every check and changes nothing.
+	RevokeIngress func(ctx context.Context, region, group string, rules []EC2SecurityGroupRule, dry bool) ([]EC2SecurityGroupRule, error)
 	// Tags lists the tagged resources that the native network and instance stores
 	// keep in a Region.
 	Tags func(ctx context.Context, tx *sql.Tx, region string) ([]EC2Tagged, error)

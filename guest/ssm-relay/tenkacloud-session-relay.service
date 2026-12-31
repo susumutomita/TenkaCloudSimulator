@@ -3,6 +3,8 @@ Description=TenkaCloud guest-only interactive session relay
 After=systemd-udev-settle.service
 ConditionPathExists=/dev/virtio-ports/org.tenkacloud.session.0
 ConditionPathExists=/etc/tenkacloud/session-relay-image
+# Every session ends with a restart, and people open terminals in quick succession.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

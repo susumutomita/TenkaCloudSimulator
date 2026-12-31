@@ -178,7 +178,7 @@ variables, enforces a timeout, captures JSON test events, and requires the exact
 expected test and package completion. Empty output, skip, exit failure and timeout
 fail closed. Missing Go/modules are blocked, not skipped. Logs bind to HEAD,
 source checksums and test identities. `make test` runs the gate. Hosted CI runs it
-in the `checks` job of a full run (a release tag or a manual run), where a failure
+in the `checks` job of a full run (a release or another manual run), where a failure
 fails that job; a pull request or a main push does not run it. **No branch protection
 or GitHub required-check configuration has been changed**: this does not prevent
 a privileged user bypassing CI. Likewise local receipts and reviewer names are

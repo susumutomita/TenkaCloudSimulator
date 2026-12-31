@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -93,4 +94,5 @@ type restTarget struct {
 	// the stage runs beside the one that waits, without HTTP of its own.
 	guest  bool
 	answer time.Duration
+	client netip.Addr // for the web ACL of the stage
 }

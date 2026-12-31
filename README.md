@@ -219,6 +219,10 @@ it controls the container engine.** The simulator prints what it chose, and
 option that you give wins, for example `--build-privileged=false`. See
 [the list of choices](docs/aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
 
+A template can name a Route 53 hosted zone that your AWS account already has. Give the
+simulator that zone with `--hosted-zone <hosted zone ID>=<domain name>`. See
+[hosted zones that exist already](docs/aws-service-routing.md#hosted-zones-that-exist-already).
+
 The AWS Emulator ignores most policy statements that have a condition, so it can
 refuse a role that AWS allows to create a stack. Tenka can
 [evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies).
@@ -337,11 +341,11 @@ def lambda_handler(event, context):
 
 Tail is **off by default**. For the API, explicitly send `X-Amz-Log-Type: Tail`
 with synchronous Invoke; `X-Amz-Log-Result` contains base64-encoded output,
-up to the last **4 KiB**. Logs can contain sensitive values. There is no
-CloudWatch delivery or persistent history; stdout then stderr is not chronological
-interleaving. Tail uses the existing `lambda:InvokeFunction` permission.
+up to the last **4 KiB**. Logs can contain sensitive values. Every run also writes
+its output to [CloudWatch Logs](docs/cloudwatch-logs.md#lambda-functions); stdout then
+stderr is not chronological interleaving. Tail uses the existing `lambda:InvokeFunction` permission.
 
-Python 3.12 only, 128 MiB guest memory, 1–30 second timeout, and no arbitrary
+Python 3.12 only, 128 MiB guest memory, 1–60 second timeout, and no arbitrary
 network access. The empty role is enough for this example; S3/SSM calls need
 explicit role permissions. See [Lambda APIs, ZIP limits and SDK bridge](docs/lambda.md).
 
@@ -362,8 +366,10 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   S3 saves a bucket default storage class (`STANDARD` or `INTELLIGENT_TIERING`)
   that later `PutObject` and `CreateMultipartUpload` writes without
   `x-amz-storage-class` inherit; an explicit class of either kind wins. The class
-  is a saved label: lifecycle, access tiers and pricing are not simulated, and
-  archive classes and restore remain unsupported.
+  is a saved label: access tiers and pricing are not simulated, and archive
+  classes and restore remain unsupported. A
+  [lifecycle rule](docs/s3.md#ライフサイクルルール) removes objects under a prefix
+  after a number of days.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
   An AWS SDK works with its default checksum settings: the checksum, user metadata
@@ -373,11 +379,14 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
   In the local console, Details reads saved metadata without loading the definition.
   Content lists versions and compares selected definitions. Neither tab executes them.
+- [CloudFormation stack deletion](docs/cloudformation-rest.md) works after restarting the Simulator on the original host. An unresolved VM process keeps the stack and its resources in place.
+- With a trusted guest image, `AWS::EC2::Instance` boots a real virtual machine with the memory of its instance type, and its [open web ports](docs/start.md#the-instance-and-its-public-ports) answer HTTP requests to any path on the simulator's own port.
 - An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md)
   ([view the saved deployment for a REST stage](docs/apigateway.md#console-and-evidence)),
   [SQS](docs/sqs.md), [SNS](docs/sns.md) ([Standard topic creation in the console](docs/sns.md#standard-topics-in-the-console), local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
-  [CloudWatch Logs](docs/cloudwatch-logs.md), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
+  [CloudWatch Logs](docs/cloudwatch-logs.md) with retention and the [output of Lambda functions](docs/cloudwatch-logs.md#lambda-functions), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
+  A Lambda function can have a public [function URL](docs/lambda.md#関数url) without API Gateway: create it with the SDK or `AWS::Lambda::Url`, grant everyone its two actions, and call it on the simulator's own port.
   When a REST stage passes `/feed/` to a Lambda proxy through `/{proxy+}`, the function receives `feed/` in `pathParameters.proxy`. This also applies to [calls from another Lambda](docs/lambda.md#関数内http).
 - [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
 - [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database. A case can carry the AMS Advanced incident service code.
@@ -390,12 +399,28 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
   [IAM access-key metadata](docs/iam.md#ユーザーとアクセスキーのメタデータ) supports listing
   keys and changing their saved status. It does not issue usable credentials.
+  A role can have a [permissions boundary](docs/iam.md#アクセス許可の境界), so an
+  exercise can let participants create roles within a limit.
   A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.
-  Role sessions can sign S3 GetObject and Get/PutPublicAccessBlock
+  Role sessions can sign S3 requests, as `aws s3 cp` does
   ([native signed S3](docs/design/native-s3-signed-role.md)), except when S3 is left to
-  the AWS Emulator.
+  the AWS Emulator. A virtual machine gets the
+  [credentials of its instance role](docs/ec2-instance-role.md).
+  A participant's console sign-in from a handoff code lasts
+  [as long as the session that issued the code](docs/console-sessions.md).
+- **CloudShell:** a [shell in the browser](docs/cloudshell.md) with an AWS CLI that is signed in
+  with the participant's role. It runs in a virtual machine and needs the Battle runtime.
+- **Amazon ECR** stores images in the simulator. Create an `AWS::ECR::Repository` and use
+  its `RepositoryUri` inside a Battle VM with Docker and the [updated guest bundle](test/battle/README.md).
+  [Sign in, push, inspect and pull an image](docs/design/0001-go-standalone.md#amazon-ecr)
+  using the instance role. The password lasts 12 hours in the issuing Region.
+  All repositories share 4 GiB with a state file or 512 MiB in memory.
+  To delete a stack while its repository still contains images, set `EmptyOnDelete` to `true`.
+- **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console, or with
+  `aws ssm start-session` and the plugin of AWS. One session at a time per machine; `StartSession` ends
+  an earlier session whose page is gone, and is refused with `TargetNotConnected` while its page is open.
 - **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
   [EC2/VPC discovery and VPC create/delete](docs/ec2-read-discovery.md),
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
@@ -410,21 +435,23 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [native IPv4 routes and atomic target replacement in the console and SDK](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached groups](docs/ec2-read-discovery.md#security-group-readback),
-  [security group rules for IPv4, IPv6, prefix lists and other groups, saved without filtering](docs/ec2-vpc-security-group-rules.md),
+  [security group rules for IPv4, IPv6, prefix lists and other groups, saved without filtering; the ingress rules of a CloudFormation stack filter, and can be revoked while its virtual machine runs](docs/ec2-vpc-security-group-rules.md),
   [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
   [network ACL rules for IPv4, IPv6 and ICMP, and saved native subnet associations](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
   [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),
-  [Elastic Load Balancing](docs/elb.md) (Console placement, listener and Lambda target health views, editable health check paths, and 13 Query presets),
+  [Elastic Load Balancing](docs/elb.md) (Lambda functions and virtual machines as targets, CloudFormation, Console placement, listener and target health views, editable health check paths, and 16 Query presets),
   [CloudFront VPC origins](docs/cloudfront-vpc-origin.md),
   [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
-- **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
+- **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md) with
+  [intrinsic functions](docs/cloudformation-intrinsics.md) such as `Fn::Select`, `Fn::Join` and `Fn::Split`;
+  the ID of a new stack ends with a UUID, as in AWS, and stacks from before keep their ID,
   [custom resources](docs/cloudformation-callbacks.md) and [cleanup of their S3 versions after a successful delete callback](docs/cloudformation-callbacks.md#s3-versions-written-by-a-custom-resource),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
-  [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
+  [regional Web ACLs for REST stages and load balancers](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),
   [native IAM profiles](docs/cloudformation-iam-profiles.md),
   [pinned SSM policy](docs/iam-ssm-managed-policy.md).
@@ -445,6 +472,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Cloud Profiler v2 profiles posted by a REST client in the agent protocol or offline, with checked pprof data](docs/gcp-profiler.md),
   [Batch jobs that run a Python script per task in the contained interpreter](docs/gcp-batch.md),
   [Cloud SQL instance, database and user configuration without a database server](docs/gcp-cloudsql.md),
+  [Cloud Location Finder regions, zones and filters](docs/gcp-catalog.md#cloud-location-finder),
   [Google Cloud API Gateway configuration, OpenAPI documents and regional gateway links](docs/gcp-catalog.md#api-gateway),
   [Managed Lustre instance configuration without a file system](docs/gcp-catalog.md#managed-lustre),
   [Cloud Network Insights provider configuration without probes or measurements](docs/gcp-catalog.md#cloud-network-insights),
@@ -714,6 +742,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   renamed, and an instance or a DB cluster can be protected from deletion. A DB
   parameter group returns only the values its user changed, and DescribeEvents
   lists what the RDS operations here did, for up to 14 days.
+  A CloudFormation stack with a virtual machine can also declare one PostgreSQL
+  instance; that one becomes `available`, and the machine can use its endpoint.
   [States, settings, events and DB snapshots](docs/aws-rds.md)
   These do not run workloads, provide data planes or provision real cloud resources.
   AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
@@ -786,6 +816,9 @@ Use an explicit local endpoint and the guide's local authentication, never real 
 Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
+
+Report bugs and request features in Issues. Pull requests from outside the project are
+not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 - [Working contract](AGENTS.md), [architecture](docs/design/0001-go-standalone.md),
   [parallel development](docs/contributing/parallel-development.md), [status](docs/development-status.md).

@@ -33,7 +33,7 @@ func (*nativeCommandRouteBackend) Observe(context.Context, guestcommand.DurableI
 func TestRunCommandNativeGatewayUsesVerifiedRole(t *testing.T) {
 	a, _, valid := terminalFixture(t)
 	c, err := a.sdk.Issue(aws.STSSessionRequest{Principal: "operator", RoleARN: "arn:aws:iam::000000000000:role/operator", RoleID: "AROAABCDEFGHIJKLMNOP", SessionName: "disruption", Duration: 15 * time.Minute, Validate: func(context.Context) error {
-		if !*valid {
+		if !valid.Load() {
 			return errors.New("revoked")
 		}
 		return nil
@@ -68,11 +68,11 @@ func TestRunCommandNativeGatewayUsesVerifiedRole(t *testing.T) {
 	if w.Code != 500 || backend.resolves != 1 || backend.dispatches != 0 {
 		t.Fatalf("signed role route: status=%d resolves=%d dispatch=%d body=%s", w.Code, backend.resolves, backend.dispatches, w.Body.String())
 	}
-	*valid = false
+	valid.Store(false)
 	if w = request(signedNativeSession(c, "AmazonSSM.SendCommand", body)); w.Code != 403 || backend.resolves != 1 {
 		t.Fatal("revoked role reached provider")
 	}
-	*valid = true
+	valid.Store(true)
 	r := signedNativeSession(c, "AmazonSSM.SendCommand", body)
 	r.Header.Set("X-Amz-Target", "AmazonSSM.ListCommands")
 	if w = request(r); w.Code != 403 || backend.resolves != 1 {

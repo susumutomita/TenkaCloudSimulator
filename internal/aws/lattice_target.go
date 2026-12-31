@@ -53,7 +53,7 @@ func latticePermit(ctx context.Context, tx *sql.Tx, region, function, group stri
 		return catalog.ErrLatticePermission
 	}
 	if err == nil {
-		_, err = addTx(ctx, tx, region, name, "vpc-lattice-"+group[strings.LastIndex(group, "/")+1:], lambdaLatticePrincipal, "lambda:InvokeFunction", group, "")
+		_, err = addTx(ctx, tx, region, name, "vpc-lattice-"+group[strings.LastIndex(group, "/")+1:], lambdaGrant{Principal: lambdaLatticePrincipal, Action: "lambda:InvokeFunction", SourceARN: group}, "")
 	}
 	if errors.As(err, &refused) {
 		return &catalog.LatticeTargetProblem{Message: "The Lambda function cannot be registered: " + refused.message}
@@ -61,9 +61,9 @@ func latticePermit(ctx context.Context, tx *sql.Tx, region, function, group stri
 	return err
 }
 
-// latticePlainBody reports the content types whose body VPC Lattice sends to
-// a function as is; it Base64 encodes every other one.
-func latticePlainBody(contentType string) bool {
+// plainLambdaBody reports the content types whose body VPC Lattice and a
+// function URL send to a function as is; they Base64 encode every other one.
+func plainLambdaBody(contentType string) bool {
 	kind, _, _ := strings.Cut(contentType, ";")
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	return strings.HasPrefix(kind, "text/") || slices.Contains([]string{"application/json", "application/xml", "application/javascript"}, kind)
@@ -85,7 +85,7 @@ func latticeEvent(r *http.Request, f catalog.LatticeForward, body []byte) ([]byt
 	if r.URL.RawQuery != "" {
 		path += "?" + r.URL.RawQuery
 	}
-	encoded := len(body) > 0 && (!latticePlainBody(r.Header.Get("Content-Type")) || !utf8.Valid(body))
+	encoded := len(body) > 0 && (!plainLambdaBody(r.Header.Get("Content-Type")) || !utf8.Valid(body))
 	if encoded {
 		text = base64.StdEncoding.EncodeToString(body)
 	}

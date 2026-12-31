@@ -481,9 +481,7 @@ func (t *Transport) account(n int) error {
 	frames, bytes := maxFrames, maxBytes
 	if t.persistent != nil {
 		frames, bytes = maxPersistentFrames, maxPersistentBytes
-		if now := t.persistent.clock(); !now.Before(t.budgetWindow.Add(persistentBudgetWindow)) {
-			t.budgetWindow, t.packets, t.bytes = now, 0, 0
-		}
+		t.turnWindowLocked()
 	}
 	if n < guestnet.MinFrameBytes || n > guestnet.MaxFrameBytes || t.packets >= frames || t.bytes > bytes-n {
 		return ErrCapacity
@@ -491,6 +489,20 @@ func (t *Transport) account(n int) error {
 	t.packets++
 	t.bytes += n
 	return nil
+}
+
+// hasRoom reports whether the current window still holds everything that the
+// registry can pass on for a number of exchanges, dropped frames included.
+func (t *Transport) hasRoom(exchanges int) bool {
+	t.budgetMu.Lock()
+	defer t.budgetMu.Unlock()
+	t.turnWindowLocked()
+	return t.packets+exchanges*guestnet.MaxSessionFrames <= maxPersistentFrames && t.bytes+exchanges*guestnet.MaxSessionBytes <= maxPersistentBytes
+}
+func (t *Transport) turnWindowLocked() {
+	if now := t.persistent.clock(); !now.Before(t.budgetWindow.Add(persistentBudgetWindow)) {
+		t.budgetWindow, t.packets, t.bytes = now, 0, 0
+	}
 }
 
 func (t *Transport) receive() error {

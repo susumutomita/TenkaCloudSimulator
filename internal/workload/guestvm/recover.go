@@ -148,3 +148,25 @@ func checkPrivateDirectory(path string) error {
 	}
 	return nil
 }
+
+var errVisibility = errors.New("cannot inspect the original machine's processes")
+
+// CheckExited checks the original host after a single, completed acquisition.
+// The caller must first verify the persisted lease and exclude any future
+// launch. A prepared receipt on its own cannot exclude a pending exec.
+func (r Record) CheckExited(ctx context.Context) error {
+	if !validReceipt(r) {
+		return errVisibility
+	}
+	live, err := processWithUUID(ctx, r.UUID)
+	if err != nil {
+		return err
+	}
+	if live {
+		return errors.New("the guest process is still present")
+	}
+	return nil
+}
+
+// Valid reports whether the preparation receipt has the expected shape.
+func (r Record) Valid() bool { return validReceipt(r) }

@@ -152,7 +152,8 @@ func (t *PersistentTransport) WaitContext(ctx context.Context) error {
 // closing it normally retires only that exchange. The selected service port must
 // have appeared in the constructor's trusted allowlist, not guest/request data.
 // Construction and unresolved teardown count against eight live reservations,
-// in addition to the shared Engine/Listener stack and worker limits.
+// in addition to the shared Engine/Listener stack and worker limits. ErrCapacity
+// also says that the traffic budget of this minute has no room for one more.
 func (t *PersistentTransport) OpenProbe(ctx context.Context, port uint16) (*ProbeExchange, error) {
 	if t == nil || t.nic == nil || nilInterface(ctx) {
 		return nil, ErrConfig
@@ -166,15 +167,21 @@ func (t *PersistentTransport) OpenProbe(ctx context.Context, port uint16) (*Prob
 	if err := n.base.admissionError(); err != nil {
 		return nil, err
 	}
-	if len(n.probes) >= guestnet.MaxActiveProbeSessions {
+	if len(n.probes) >= guestnet.MaxActiveProbeSessions || !n.base.hasRoom(len(n.probes)+1) {
 		return nil, ErrCapacity
 	}
-	session, err := n.registry.Open(ctx, port)
+	// A tuple stays in quarantine once it is taken, so take it last.
+	workers, err := reserveEngine()
 	if err != nil {
 		return nil, err
 	}
+	session, err := n.registry.Open(ctx, port)
+	if err != nil {
+		releaseEngine(workers)
+		return nil, err
+	}
 	c := Config{LocalIP: n.config.LocalIP, PeerIP: n.config.PeerIP, LocalMAC: n.config.LocalMAC, PeerMAC: n.config.PeerMAC, Port: port, SourcePort: session.Route().LocalPort}
-	engine, err := New(c)
+	engine, err := newReserved(c, workers)
 	if err != nil {
 		session.Revoke()
 		_ = session.Wait(context.Background())
@@ -212,11 +219,15 @@ type ProbeExchange struct {
 	cancel  context.CancelFunc
 	mu      sync.Mutex
 	closing bool
-	drainBy time.Time
-	pumps   sync.WaitGroup
-	calls   sync.WaitGroup
-	done    chan struct{}
-	err     error
+	// The budget of this exchange, in both directions. It ends before the Engine's,
+	// so a peer that sends too much meets an orderly Close of its own exchange.
+	frames, bytes int
+	exhausted     bool
+	drainBy       time.Time
+	pumps         sync.WaitGroup
+	calls         sync.WaitGroup
+	done          chan struct{}
+	err           error
 }
 
 func (p *ProbeExchange) Lifetime() context.Context {
@@ -256,7 +267,38 @@ type probeConnection struct {
 }
 
 func (c *probeConnection) Close() error { return c.probe.Close() }
-func (p *ProbeExchange) Close() error   { return p.CloseContext(context.Background()) }
+
+// Read never passes the end of the exchange off as the end of the peer's data.
+func (c *probeConnection) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if err != nil {
+		c.probe.mu.Lock()
+		defer c.probe.mu.Unlock()
+		if c.probe.exhausted {
+			return n, ErrExchangeBudget
+		}
+		if c.probe.closing && err == io.EOF {
+			return n, ErrClosed
+		}
+	}
+	return n, err
+}
+
+// spend charges one frame. When it fails, the caller must end its pump without an
+// error: the other pump may be in the middle of a frame, which has to settle.
+func (p *ProbeExchange) spend(n int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// The Engine has charged at most one more frame than this exchange.
+	if p.frames >= maxFrames-2 || p.bytes+n > maxBytes-2*guestnet.MaxFrameBytes {
+		p.exhausted = true
+		return false
+	}
+	p.frames++
+	p.bytes += n
+	return true
+}
+func (p *ProbeExchange) Close() error { return p.CloseContext(context.Background()) }
 func (p *ProbeExchange) CloseContext(ctx context.Context) error {
 	if p == nil || nilInterface(ctx) {
 		return ErrConfig
@@ -325,9 +367,17 @@ func (p *ProbeExchange) abort(err error, force bool) {
 		p.cancel()
 	}
 	p.mu.Unlock()
-	if revoke {
+	if revoke && (force || !p.refused()) {
 		p.session.Revoke()
 	}
+}
+
+// refused reports that the peer refused the connection. That is an ordinary end:
+// a repeated SYN may still be on its way out and a repeated refusal on its way in.
+// Neither has a purpose any more, so both are dropped and the tuple is retired
+// once they have settled.
+func (p *ProbeExchange) refused() bool {
+	return context.Cause(p.engine.ctx) == errProbePeerRefused
 }
 
 func (p *ProbeExchange) admission() error {
@@ -377,6 +427,9 @@ func (p *ProbeExchange) send() error {
 		if err != nil {
 			return err
 		}
+		if !p.spend(len(frame)) {
+			return nil
+		}
 		if err = p.nic.base.account(len(frame)); err != nil {
 			p.nic.base.beginClose()
 			return err
@@ -392,7 +445,15 @@ func (p *ProbeExchange) receive() error {
 		if err != nil {
 			return err
 		}
-		if err = p.nic.base.commitLocalInjection(p.ctx, frame, func() error { return p.engine.Inject(frame) }); err != nil {
+		if !p.spend(len(frame)) {
+			return nil
+		}
+		if err = p.nic.base.commitLocalInjection(p.ctx, frame, func() error {
+			if err := p.engine.Inject(frame); !p.refused() {
+				return err
+			}
+			return nil
+		}); err != nil {
 			if p.ctx.Err() == nil {
 				p.nic.base.beginClose()
 			}
@@ -406,10 +467,16 @@ func (p *ProbeExchange) receive() error {
 // Normal Close leaves the Engine live until selected writes have settled.
 func (p *ProbeExchange) writeFrame(ctx context.Context, owned []byte) error {
 	return p.nic.base.commitContext(ctx, ToGuest, owned, func() error {
+		if p.refused() {
+			return nil
+		}
 		if err := observationContextError(p.engine.ctx); err != nil {
 			return err
 		}
 		err := p.nic.base.encoder.WriteFrame(owned)
+		if p.refused() {
+			return err
+		}
 		return errors.Join(err, observationContextError(p.engine.ctx))
 	})
 }

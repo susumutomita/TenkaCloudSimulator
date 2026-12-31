@@ -52,18 +52,16 @@ func (g *Gateway) filterELBRequest(w http.ResponseWriter, r *http.Request, regio
 	if err != nil || lb.Scheme != "internet-facing" || lb.VPCID == "" {
 		return r, 0, ""
 	}
-	client, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil || client.Addr().Unmap().Is6() {
-		// The load balancer has only IPv4 addresses, so a client on this host
-		// uses its own.
-		client = netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), max(client.Port(), 1))
+	client, ok := elbClient(r)
+	if !ok {
+		client = elbLocalClient(1)
 	}
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host = r.Host
 	}
 	verdict, err := engine.FilterRequest(r.Context(), catalog.FirewallRequest{Region: region, VPC: lb.VPCID, Zones: lb.SubnetZones,
-		Client: netip.AddrPortFrom(client.Addr().Unmap(), client.Port()), Port: port, Host: host})
+		Client: client, Port: port, Host: host})
 	if err != nil {
 		return r, http.StatusInternalServerError, "The route tables or the firewall on the way to the load balancer could not be read."
 	}
@@ -74,6 +72,23 @@ func (g *Gateway) filterELBRequest(w http.ResponseWriter, r *http.Request, regio
 		w.Header().Set(elbFirewallHeader+"-Log", "The alert was not logged: "+verdict.Unlogged)
 	}
 	return r, verdict.Status, verdict.Reason
+}
+
+func elbLocalClient(port uint16) netip.AddrPort {
+	return netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), port)
+}
+
+// elbClient is the client of a request to a load balancer. Load balancers have
+// only IPv4 addresses, so a client on this host uses its own.
+func elbClient(r *http.Request) (netip.AddrPort, bool) {
+	client, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.AddrPort{}, false
+	}
+	if client.Addr().Unmap().Is6() {
+		return elbLocalClient(max(client.Port(), 1)), true
+	}
+	return netip.AddrPortFrom(client.Addr().Unmap(), client.Port()), true
 }
 
 func (s *ELBStore) balancerNamed(ctx context.Context, region, name string) (ELBLoadBalancer, error) {
@@ -113,7 +128,7 @@ func (s *CloudWatchLogsStore) putFirewallLog(ctx context.Context, tx *sql.Tx, re
 	for i, message := range messages {
 		events[i] = LogsInputEvent{Timestamp: now, Message: message}
 	}
-	plan, err := planLogsIngest(events, now)
+	plan, err := planLogsIngest(events, now, 0)
 	if err == nil {
 		err = s.ingestTx(ctx, tx, region, group, stream, plan, now)
 	}

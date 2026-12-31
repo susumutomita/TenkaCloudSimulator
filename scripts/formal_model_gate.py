@@ -879,7 +879,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                           'WrongDetailProjection',
                           'WrongProviderDefault'},
  'LoginInputIntent': {'FileCompletionIgnoresRevision', 'NonemptyDOMUsesControlledState', 'UnmountedFileCompletionPublishes', 'LocaleClearsIntent', 'LocaleInvalidatesCurrentFile', 'SubmitIgnoresBusy', 'CurrentFileErrorDiscarded', 'FlushDoesNotAdoptNativeValue', 'NativeAdoptionSkipsNewIntent', 'EmptyDOMReusesOldCredential', 'OldPasteSurvivesNewIntent', 'SubmitIgnoresFileGate', 'FocusSkipsNativeAdoption', 'KeyDownSkipsNativeAdoption'}}
-REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/internal.go', 'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
+REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/elb_instance.go', 'internal/aws/elb_tags.go', 'internal/aws/elb_cloudformation.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/lambda_permissions_api.go', 'internal/aws/lambda_url.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/internal.go', 'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
                            'internal/aws/cloudformation_conditions.go',
                            'internal/aws/cloudformation_conditions_link.go',
                            'internal/aws/cloudformation_intrinsics.go'},
@@ -1287,12 +1287,14 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/aws/ssm.go',
  'internal/aws/sts.go',
  'internal/aws/sts_credentials.go',
+ 'internal/aws/sts_registry.go',
  'internal/aws/sts_roles.go',
  'internal/aws/sts_signature.go',
  'internal/server/access.go',
  'internal/server/access_sdk.go',
  'internal/aws/s3.go',
- 'internal/aws/s3_native_signature.go'}
+ 'internal/aws/s3_native_signature.go',
+ 'internal/aws/ec2_instance_api.go'}
 
 
 # Synchronous local CloudFormation event/history requirements.
@@ -1346,9 +1348,11 @@ BASE_INVARIANTS['WAFRequestEvaluation'] = {'CountContinues',
  'TypeOK',
  'UnassociatedAllows'}
 REQUIRED_MUTANTS['WAFRequestEvaluation'] = {'CountTerminates',
+ 'DeleteACLOfBalancer',
  'DeleteAssociatedACL',
  'DeleteAssociatedStage',
  'EarlyDefault',
+ 'KeepAssociationOfDeletedBalancer',
  'ReversedOrder'}
 REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.md',
  'go.mod',
@@ -1357,6 +1361,7 @@ REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.m
  'internal/aws/apigateway_dispatch.go',
  'internal/aws/apigateway_invoke.go',
  'internal/aws/apigateway_store.go',
+ 'internal/aws/elb_target.go',
  'internal/aws/s3.go',
  'internal/aws/ssm.go',
  'internal/aws/wafv2_dispatch.go',
@@ -1378,6 +1383,100 @@ REQUIRED_MUTANTS['WAFAssociationAuthorization'] = {'AllowPrivateACL',
  'SkipStagePermission',
  'WriterIgnoresTransaction'}
 REQUIRED_SOURCE_SCOPES['WAFAssociationAuthorization'] = {'internal/aws/wafv2_http.go', 'internal/aws/wafv2_store.go'}
+# A rate-based rule decides by the requests of the window before its last check.
+BASE_MODELS.add('WAFRateLimit')
+BASE_INVARIANTS['WAFRateLimit'] = {'CountsAreRequests', 'DecisionFollowsWindow', 'OldCountsGo', 'TypeOK'}
+REQUIRED_MUTANTS['WAFRateLimit'] = {'CountForNewRule',
+ 'CountPresentSlot',
+ 'ForgetRefused',
+ 'KeepCountsOfOldRule',
+ 'NeverPurge',
+ 'PurgeInsideWindow',
+ 'RefuseAtLimit',
+ 'ShareCounts',
+ 'ShortWindow'}
+REQUIRED_SOURCE_SCOPES['WAFRateLimit'] = {'internal/aws/wafv2_match.go',
+ 'internal/aws/wafv2_rate.go',
+ 'internal/aws/wafv2_store.go',
+ 'internal/aws/wafv2_types.go'}
+
+# AWS CloudShell has one machine, for the person who opened it.
+BASE_MODELS.add('CloudShellEnvironment')
+BASE_INVARIANTS['CloudShellEnvironment'] = {'CredentialsEnd',
+ 'NothingLeft',
+ 'OneMachine',
+ 'OnlyTheOpener',
+ 'TypeOK',
+ 'UseKeepsMachine'}
+REQUIRED_MUTANTS['CloudShellEnvironment'] = {'AttachToAnother',
+ 'CallWithoutPermission',
+ 'CleanLeavesFiles',
+ 'CredentialsOutliveMachine',
+ 'CredentialsOutliveSignIn',
+ 'IssueWithoutPermission',
+ 'JoinAnother',
+ 'StartWhileAlive',
+ 'StopAnother',
+ 'TakeWhileInUse',
+ 'UseWithoutCheck'}
+REQUIRED_SOURCE_SCOPES['CloudShellEnvironment'] = {'internal/aws/cloudshell.go',
+ 'internal/aws/cloudshell_machine_unix.go',
+ 'internal/aws/cloudshell_setup.sh',
+ 'internal/aws/cloudshell_terminal.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_instance_api.go',
+ 'internal/aws/ec2_metadata_service_unix.go',
+ 'internal/aws/ec2_network_actor.go',
+ 'internal/aws/sts_credentials.go',
+ 'internal/aws/sts_terminal_binding.go',
+ 'internal/server/cloudshell.go',
+ 'internal/server/console_handoff.go',
+ 'internal/server/terminal_channel.go',
+ 'internal/workload/guestvm/prepare.go',
+ 'tools/console/src/cloudshell-client.mjs',
+ 'tools/console/src/cloudshell.jsx'}
+
+# EC2 revokes an ingress rule of a stack while its virtual machine runs.
+BASE_MODELS.add('StackIngressRevocation')
+BASE_INVARIANTS['StackIngressRevocation'] = {'ChangeIsAlone', 'ConnectionNeedsRule', 'FailedChangesNothing',
+ 'NetworkSurvives', 'RevokedRuleIsGone', 'TypeOK'}
+REQUIRED_MUTANTS['StackIngressRevocation'] = {'AnswerWithoutChange',
+ 'ChangeDuringFrame',
+ 'DecideOnEachFrame',
+ 'DryRunChanges',
+ 'FrameBeforeLeaseFollows',
+ 'LeaseKeepsRule',
+ 'OpenFromStaleLease',
+ 'OpenWithoutRule'}
+REQUIRED_SOURCE_SCOPES['StackIngressRevocation'] = {'internal/aws/catalog/vpc_security_group_rules.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_endpoint_network.go',
+ 'internal/aws/ec2_guest_attachment.go',
+ 'internal/aws/ec2_network.go',
+ 'internal/aws/ec2_network_actor.go',
+ 'internal/aws/ec2_vm_nic_unix.go',
+ 'internal/workload/guesttcp/http_probe_observation.go',
+ 'internal/workload/guesttcp/owned_probe_attachment.go',
+ 'internal/workload/guesttcp/owned_probe_session.go'}
+
+# The DB instance of a stack is available when its virtual machine reports the engine.
+BASE_MODELS.add('RDSStackDatabase')
+BASE_INVARIANTS['RDSStackDatabase'] = {'AvailableIsReported', 'CompleteHasDatabase', 'NothingOutlivesStack',
+ 'SettingsStayPrivate', 'StackOwnsDatabase', 'TypeOK'}
+REQUIRED_MUTANTS['RDSStackDatabase'] = {'CompleteWithoutEngine',
+ 'KeepDatabase',
+ 'RemoveBeforeMachine',
+ 'ReportBeforeEngine',
+ 'ReportOfOtherMachine',
+ 'RequestChangesStackDatabase',
+ 'SettingsAfterReport',
+ 'SettingsForOtherMachine'}
+REQUIRED_SOURCE_SCOPES['RDSStackDatabase'] = {'internal/aws/catalog/rds_instances.go',
+ 'internal/aws/catalog/rds_stack.go',
+ 'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/aws/ec2_metadata_service_unix.go',
+ 'internal/aws/rds_cloudformation.go',
+ 'internal/aws/rds_stack_engine.go'}
 
 # Preserve the WAF association-incarnation frame, including same-ACL replacement.
 BASE_MODELS.add('CFNWAFBinding')
@@ -1504,7 +1603,7 @@ REQUIRED_SOURCE_SCOPES['GuestCommandLifecycle'] = {'internal/workload/qga/protoc
 BASE_MODELS.add('CFNNativeIAMTransaction')
 BASE_INVARIANTS['CFNNativeIAMTransaction'] = {'FailureAtomic', 'SingleRole', 'PendingFrame', 'PeerFrame', 'FinalCleanupACK', 'TypeOK', 'ZeroPolicyImplicitDeny', 'RequestedStateACK', 'AdmissionSound'}
 REQUIRED_MUTANTS['CFNNativeIAMTransaction'] = {'BypassSupported', 'PublishPendingWrite', 'CommitPeerMutation', 'BypassRoleGeneration', 'BypassActionAllowed', 'SkipCapturedIdentity', 'BypassCanonicalOwner', 'SkipRequestedMetadata', 'SkipRequestedPolicies', 'SkipFinalPhysicalACK', 'TrustObservedFingerprint', 'BypassPassAllowed', 'BypassNoExternalDependency', 'CommitRefusal', 'SkipRequestedMembership', 'BypassProfileGeneration', 'BypassNative'}
-REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'] = {'internal/aws/cloudformation_conditions_link.go', 'internal/aws/s3_cloudformation.go', 'internal/aws/iam_instance_profiles.go', 'internal/aws/iam_roles.go', 'internal/aws/cloudformation.go', 'internal/aws/iam_cloudformation.go'}
+REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'] = {'internal/aws/iam_policy_cloudformation.go', 'internal/aws/cloudformation_conditions_link.go', 'internal/aws/s3_cloudformation.go', 'internal/aws/iam_instance_profiles.go', 'internal/aws/iam_roles.go', 'internal/aws/cloudformation.go', 'internal/aws/iam_cloudformation.go'}
 
 BASE_MODELS.add('IAMBuiltinPinTransaction')
 BASE_INVARIANTS['IAMBuiltinPinTransaction'] = {'NormalRequestCompletes', 'AdmissionSound', 'RetiredRoleFinalACK', 'PinPreserved', 'CustomerFrame', 'PendingFrame', 'AggregateExact', 'RequestedStateACK', 'FailureAtomic', 'TypeOK', 'RequestedAttachmentACK'}
@@ -1640,8 +1739,8 @@ REQUIRED_SOURCE_SCOPES['HTTPObservationLifecycle'] = {'internal/workload/guesttc
 
 # Bounded source-correspondence model; explicit limits remain in registry.
 BASE_MODELS.add('ListenerLifecycle')
-BASE_INVARIANTS['ListenerLifecycle'] = {'JoinBeforeDestroy', 'SharedCapacity', 'OnePendingAccept', 'OwnerRetention', 'NoEarlyRelease', 'BudgetAccounting', 'TimerResetAttempted', 'SequenceRetention', 'OneAcceptAdmission', 'CapacityAfterJoin', 'NoLateAdmission', 'BoundedDeadline', 'AttemptRetention'}
-REQUIRED_MUTANTS['ListenerLifecycle'] = {'ForgetAttempt', 'AllowChangedSYN', 'SkipConnectionTimer', 'ClosedFlagIsNotReturn', 'UnrecordedData', 'ReleaseBeforeDestroy', 'SkipAggregateByteCharge', 'RewriteFirstSequence', 'ForgetPortOnConnectionClose', 'AcceptBadTuple', 'ForgetOwnedWrapper', 'DestroyBeforeShutdown', 'ForgetWrapperOnCloseError', 'DestroyWithAcceptDebt', 'AcceptSYNPayload', 'AcceptUnrecordedPort', 'AcceptBadSYNFlags', 'SkipCleanupTimer', 'UnclampedDeadline', 'SkipAggregateFrameCharge', 'IgnoreRegisteredAcceptJoin', 'ParallelAccept', 'ResetBudgetOnClose', 'EraseExternalWorkers', 'DestroyWithConnectionDebt', 'LateAcceptPublish', 'LateAcceptStart', 'AllowSealedSYN'}
+BASE_INVARIANTS['ListenerLifecycle'] = {'AttemptRetention', 'SessionBound', 'OwnerRetention', 'OnePendingAccept', 'BudgetAccounting', 'NoLateAdmission', 'OneAcceptAdmission', 'JoinBeforeDestroy', 'CapacityAfterJoin', 'SharedCapacity', 'NoEarlyRelease', 'BoundedDeadline', 'TimerResetAttempted', 'SequenceRetention'}
+REQUIRED_MUTANTS['ListenerLifecycle'] = {'ParallelAccept', 'LateAcceptStart', 'LateAcceptPublish', 'AcceptUnrecordedPort', 'AcceptReleasedPort', 'AcceptSecondConnection', 'ForgetAttempt', 'ForgetOwnedWrapper', 'SkipAggregateFrameCharge', 'SkipAggregateByteCharge', 'IgnoreFrameBudget', 'AcceptBadSYNFlags', 'AcceptSYNPayload', 'AcceptBadTuple', 'AllowChangedSYN', 'AllowSealedSYN', 'ReuseHeldPort', 'IgnoreOpenConnection', 'IgnoreSessionBound', 'UnrecordedData', 'DestroyWithAcceptDebt', 'DestroyWithConnectionDebt', 'DestroyBeforeShutdown', 'IgnoreRegisteredAcceptJoin', 'IgnoreUnownedCloseJoin', 'ClosedFlagIsNotReturn', 'ReleaseBeforeDestroy', 'EraseExternalWorkers', 'SkipCleanupTimer', 'SkipConnectionTimer', 'UnclampedDeadline', 'KeepWrapperOnCloseError', 'ForgetWrapperBeforeClose', 'ForgetPortOnConnectionClose', 'ResetBudgetOnClose', 'RewriteFirstSequence'}
 REQUIRED_SOURCE_SCOPES['ListenerLifecycle'] = {'internal/workload/guesttcp/listener.go', 'go.mod', 'go.sum'}
 
 
@@ -2059,7 +2158,7 @@ REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'] = {'internal/aws/lambda_source.go'}
 BASE_MODELS.add('LambdaExecutionRoleBridge')
 BASE_INVARIANTS['LambdaExecutionRoleBridge'] = {'TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched'}
 REQUIRED_MUTANTS['LambdaExecutionRoleBridge'] = {'InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel'}
-REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
+REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_s3.go', 'internal/aws/bridge/boto3.py', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
 
 class GateError(ValueError):
     pass
@@ -2301,10 +2400,16 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'internal/workload/guestvm/nic_unix.go',
                                              'internal/workload/guestvm/prepare.go',
                                              'internal/workload/guestvm/recover.go',
+                                             'internal/workload/guestvm/exit_linux.go',
+                                             'internal/workload/guestvm/exit_darwin.go',
+                                             'internal/workload/guestvm/exit_other.go',
                                              'internal/workload/qmp/client.go',
                                              'internal/workload/qmp/protocol.go',
                                              'internal/aws/cloudformation_instance.go',
+                                             'internal/aws/cloudformation_instance_cleanup.go',
                                              'internal/aws/ec2_instance_cloudformation.go',
+                                             'tools/stack-user-data/main.go',
+                                             'internal/aws/ec2_web.go',
                                              'internal/aws/ec2_network.go',
                                              'internal/aws/ec2_network_actor.go',
                                              'internal/aws/ec2_network_cloudformation.go',
@@ -2357,14 +2462,17 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                            'AllowedWitness'],
                             'source_scope': ['internal/core/policy_conditions.go',
                                              'internal/core/policy.go']},
- 'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity eight), '
-                                      'one request, one foreign token, time 0..2, lifetime2, '
+ 'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
+                                      'one request, one foreign token, a role that is absent, untrusted or '
+                                      'trusted, time 0..2, lifetime2, '
                                       'TTL1or2. Every finite interleaving; no depth cutoff. '
                                       'Issue/read checks linearize at request admission, not '
                                       'response emission.',
                             'mutants': ['ForeignToken',
                                         'ExpiredToken',
                                         'CredentialEndpoint',
+                                        'UntrustedRole',
+                                        'SignedDocument',
                                         'WrongReadMethod',
                                         'WrongTokenMethod',
                                         'InvalidTTL',
@@ -2377,9 +2485,11 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                            'TokenAdmission',
                                            'InstanceBoundRead',
                                            'NoCredentials',
+                                           'NoSignedDocument',
                                            'BoundedExpiry'],
                             'source_scope': ['internal/aws/ec2_metadata_service_unix.go',
-                                             'internal/aws/ec2_instance_alias.go']},
+                                             'internal/aws/ec2_instance_alias.go',
+                                             'internal/aws/ec2_instance_api.go']},
  'NativeCommandIssuer': {'bounds': 'Three disjoint finite scenarios: one parent '
                                    'intent/token/worker with two delivery opportunities and a '
                                    'single crash/restart, two lease incarnations and three reply '
@@ -2470,8 +2580,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
  'ParticipantSessionLifecycle': {'bounds': 'One session with two driver generations, one Resume '
                                            'per generation, two-valued identity/role/target/origin '
                                            'witnesses, one-use expiring tokens, three '
-                                           'independently draining guest tasks, Boolean reviewed '
-                                           'image pin/private channel/explicit opt-in and '
+                                           'independently draining guest tasks, one old relay '
+                                           'process that may outlive an unconfirmed end, Boolean '
+                                           'reviewed image pin/private channel/explicit opt-in and '
                                            'independent exclusive overlay packaging verdicts. No '
                                            'pruning constraints or fairness.',
                                  'mutants': ['MissingImagePin',
@@ -2499,7 +2610,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'ExitOnUncertainClose',
                                              'TerminalBeforeJoin',
                                              'FabricatedExit',
-                                             'FreshBeforeJoin'],
+                                             'FreshBeforeJoin',
+                                             'GreetingOfOldRelay',
+                                             'TakeInstanceInUse'],
                                  'properties': ['TypeOK',
                                                 'PreparedEvidence',
                                                 'PreparationOptIn',
@@ -2517,17 +2630,22 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                                 'GuestDrainEvidence',
                                                 'TerminalEvidence',
                                                 'FreshEvidence',
+                                                'OneShell',
+                                                'UseKeepsInstance',
                                                 'RevokeIsNotExit'],
                                  'source_scope': ['guest/ssm-relay/io_linux.go',
                                                   'guest/ssm-relay/main_linux.go',
                                                   'guest/ssm-relay/tenkacloud-session-relay.service',
                                                   'internal/aws/ec2_session_backend_unix.go',
+                                                  'internal/aws/ssm_data_channel.go',
                                                   'internal/aws/ssm_session_auth.go',
                                                   'internal/aws/ssm_sessions.go',
+                                                  'internal/aws/ssm_sessions_end.go',
                                                   'internal/aws/ssm_sessions_native.go',
                                                   'internal/aws/ssm_sessions_shutdown.go',
                                                   'internal/aws/ssm_sessions_state.go',
                                                   'internal/aws/sts_terminal_binding.go',
+                                                  'internal/server/ssm_data_channel.go',
                                                   'internal/server/terminal_channel.go',
                                                   'internal/websocket/websocket.go',
                                                   'internal/server/terminal_handoff.go',
@@ -2568,6 +2686,8 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                          'source_scope': ['tools/console/src/ssm-terminal-client.mjs',
                                           'tools/console/src/ssm-terminal.jsx',
                                           'tools/console/src/session-manager.jsx',
+                                          'tools/console/src/terminal-frames.mjs',
+                                          'tools/console/src/terminal-screen.jsx',
                                           'tools/console/src/main.jsx',
                                           'internal/server/web/app.js']}}
 BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'
@@ -2594,7 +2714,7 @@ BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'
                            'INVARIANT AllowedWitness\n',
  'InstanceMetadataTokens': 'SPECIFICATION Spec\n'
                            'CHECK_DEADLOCK FALSE\n'
-                           'INVARIANTS TypeOK TokenAdmission InstanceBoundRead NoCredentials '
+                           'INVARIANTS TypeOK TokenAdmission InstanceBoundRead NoCredentials NoSignedDocument '
                            'BoundedExpiry\n',
  'NativeCommandIssuer': 'SPECIFICATION Spec\n'
                         'CHECK_DEADLOCK FALSE\n'
@@ -2644,6 +2764,8 @@ BATTLE_INTEGRATION_CONFIGS = {'CanonicalVMComposition': 'SPECIFICATION Spec\n'
                                 'INVARIANT GuestDrainEvidence\n'
                                 'INVARIANT TerminalEvidence\n'
                                 'INVARIANT FreshEvidence\n'
+                                'INVARIANT OneShell\n'
+                                'INVARIANT UseKeepsInstance\n'
                                 'INVARIANT RevokeIsNotExit\n',
  'TerminalClientEpoch': 'INIT Init\n'
                         'NEXT Next\n'
@@ -2976,11 +3098,22 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'ExpiredToken'},
                             {'edits': [{'count': 1,
-                                        'new': 'path \\in '
-                                               '{"instance","alias","ip","region","credentials"}',
-                                        'old': 'path \\in {"instance","alias","ip","region"}'}],
+                                        'new': ' /\\ path \\in Paths(role) \\cup {"credentials"}\n',
+                                        'old': ' /\\ path \\in Paths(role)\n'}],
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'CredentialEndpoint'},
+                            {'edits': [{'count': 1,
+                                        'new': 'IF role#"none" THEN',
+                                        'old': 'IF role="trusted" THEN'}],
+                             'expect_invariant': 'NoCredentials',
+                             'id': 'UntrustedRole'},
+                            {'edits': [{'count': 1,
+                                        'new': 'Paths(role) == '
+                                               '{"instance","alias","ip","region","signature"}',
+                                        'old': 'Paths(role) == '
+                                               '{"instance","alias","ip","region"}'}],
+                             'expect_invariant': 'NoSignedDocument',
+                             'id': 'SignedDocument'},
                             {'edits': [{'count': 1,
                                         'new': 's.now<s.expires',
                                         'old': 's.now<s.expires /\\ methodOK'}],
@@ -3022,8 +3155,8 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                              'expect_invariant': 'TokenAdmission',
                              'id': 'IssueAfterClose'},
                             {'edits': [{'count': 1,
-                                        'new': 'Read(token,methodOK,path) == /\\ TRUE',
-                                        'old': 'Read(token,methodOK,path) == /\\ ~s.closed'}],
+                                        'new': 'Read(token,methodOK,path,role) == /\\ TRUE',
+                                        'old': 'Read(token,methodOK,path,role) == /\\ ~s.closed'}],
                              'expect_invariant': 'InstanceBoundRead',
                              'id': 'ReadAfterClose'},
                             {'edits': [{'count': 1,
@@ -3412,13 +3545,24 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                                   'expect_invariant': 'TerminalEvidence',
                                   'id': 'FabricatedExit'},
                                  {'edits': [{'count': 1,
-                                             'new': 'FreshGuard == d.phase = "closing" /\\ d.exit '
-                                                    '/\\ d.clean /\\ ~d.closed',
-                                             'old': 'FreshGuard == d.phase = "terminated" /\\ '
-                                                    'd.exit /\\ d.joins /\\ d.clean /\\ '
+                                             'new': 'FreshGuard == d.phase = "closing" /\\ '
+                                                    '~d.closed',
+                                             'old': 'FreshGuard == d.phase \\in '
+                                                    '{"terminated","ended"} /\\ d.joins /\\ '
                                                     '~d.closed'}],
                                   'expect_invariant': 'FreshEvidence',
-                                  'id': 'FreshBeforeJoin'}],
+                                  'id': 'FreshBeforeJoin'},
+                                 {'edits': [{'count': 1,
+                                             'new': 'GreetingGuard == TRUE',
+                                             'old': 'GreetingGuard == ~d.oldRelay'}],
+                                  'expect_invariant': 'OneShell',
+                                  'id': 'GreetingOfOldRelay'},
+                                 {'edits': [{'count': 1,
+                                             'new': 'GiveWayGuard == d.phase = "active"',
+                                             'old': 'GiveWayGuard == d.phase = "active" /\\ '
+                                                    '~(d.channel /\\ d.live)'}],
+                                  'expect_invariant': 'UseKeepsInstance',
+                                  'id': 'TakeInstanceInUse'}],
  'TerminalClientEpoch': [{'edits': [{'count': 1,
                                      'new': 'd.pending="receipt" /\\ TRUE',
                                      'old': 'd.pending="receipt" /\\ ReceiptCurrent'}],
@@ -6971,13 +7115,19 @@ REQUIRED_MUTANTS['GCPInterconnectLocationDirectory'] = {
 }
 REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'] = {
     'internal/gcp/catalog/interconnect_locations.go',
+    'internal/gcp/catalog/cloud_locations.go',
+    'internal/gcp/catalog/cloud_locations_test.go',
+    'internal/gcp/catalog/apis.go',
     'internal/gcp/catalog/apis_compute.go',
     'internal/gcp/catalog/engine.go',
     'internal/gcp/catalog/semantics.go',
     'internal/gcp/catalog/spec.go',
     'internal/gcp/catalog/openapi.go',
     'internal/gcp/catalog/selection.json',
+    'internal/gcp/catalog/models/cloudlocationfinder.v1.json',
     'internal/gcp/catalog/models/compute.v1.json',
+    'test/e2e/gcp_catalog_fixtures/cloudlocationfinder.v1.json',
+    'test/e2e/gcp_catalog_console.py',
     'tools/console/src/gcp-catalog.jsx',
     'internal/server/web/app.js',
     'tools/console/bundle-inputs.json',
@@ -12630,6 +12780,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/entra_directory.go',
     'internal/aws/function_egress.go',
     'internal/aws/function_egress_test.go',
+    'internal/aws/hosted_zones.go',
+    'internal/aws/hosted_zones_test.go',
     'internal/aws/local_server.go',
     'internal/aws/provision_stacks.go',
     'internal/aws/registry.go',
@@ -12967,6 +13119,8 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/routed_principal_test.go',
     'internal/aws/routed_relay.go',
     'internal/aws/routed_relay_test.go',
+    'internal/aws/hosted_zones.go',
+    'internal/aws/hosted_zones_test.go',
     'internal/aws/policy_conditions.go',
     'internal/aws/policy_conditions_test.go',
     'internal/aws/repeated_request.go',
@@ -13141,6 +13295,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/function_runtime_test.go',
     'internal/aws/function_source.go',
     'internal/aws/function_source_test.go',
+    'internal/aws/hosted_zones.go',
+    'internal/aws/hosted_zones_test.go',
     'internal/aws/policy_conditions.go',
     'internal/aws/policy_conditions_test.go',
     'internal/aws/provision/api_resource.go',
@@ -13169,6 +13325,10 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/python_pkgutil.py',
     'internal/aws/provision/python_runtime.py',
     'internal/aws/provision/python_test.go',
+    'internal/aws/provision/table_index.go',
+    'internal/aws/provision/table_index_test.go',
+    'internal/aws/provision/record_name.go',
+    'internal/aws/provision/record_name_test.go',
     'internal/aws/provision/senders.go',
     'internal/aws/provision/state_machine.go',
     'internal/aws/provision/state_machine_test.go',
@@ -13191,6 +13351,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision_starter_test.go',
     'internal/aws/provision_url.go',
     'internal/aws/provision_url_test.go',
+    'internal/aws/provision_table_index.go',
+    'internal/aws/provision_table_index_test.go',
     'internal/aws/provision_web_acl.go',
     'internal/aws/provision_web_acl_test.go',
     'internal/aws/provision_web_acl_update_test.go',
@@ -16509,6 +16671,7 @@ BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
     'AcceptedAnswerIsUsed',
     'OnlyConfirmedHistory', 'RemovalIsAtomic', 'NoHistoryLeft',
+    'InstanceStartsLast', 'NativeOutlivesInstance', 'InstanceStopsFirst',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
@@ -16516,11 +16679,17 @@ REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
     'UnstartedCreateGoesOn',
     'LetOneMarkerCoverBothOwners', 'ClearHistoryBeforeCommit', 'IgnoreForeignHistory',
+    'StartBeforeCustomResources', 'CompleteWithoutInstance', 'FailedStartGoesOn',
+    'RemoveUnderInstance', 'CleanUpUnderInstance', 'AssumeStoppedAfterRestart',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',
     'internal/aws/cloudformation_custom.go',
     'internal/aws/cloudformation_custom_run.go',
+    'internal/aws/cloudformation_custom_instance.go',
+    'internal/aws/cloudformation_custom_instance_test.go',
+    'internal/aws/cloudformation_instance.go',
+    'internal/aws/cloudformation_instance_cleanup.go',
     'internal/aws/cloudformation_custom_test.go',
     'internal/aws/cloudformation_events.go',
     'internal/aws/cloudformation_validate.go',
@@ -16532,6 +16701,7 @@ REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation_custom_s3_test.go',
     'internal/aws/s3_versions.go',
     'internal/aws/lambda_bridge.go',
+    'internal/aws/lambda_bridge_s3.go',
 }
 BASE_MODELS.add('NetworkSecurityManager')
 BASE_INVARIANTS['NetworkSecurityManager'] = {

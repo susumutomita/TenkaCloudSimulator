@@ -2,14 +2,17 @@
 
 A draft pull request runs nothing. When it is marked ready for review, and on
 every push after that, it runs one job, `ci`, with one command,
-`make structure`; so does a push to main. The budget is two minutes. Tests, browsers, SDK scripts,
-coverage floors and the full set of finite models run for a release tag or a
-manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
+`make structure`; so does a push to main. The budget is two minutes. Beside it, and
+without holding the merge, `go-tests.yml` runs [the Go tests](#go-tests-of-a-pull-request).
+Browsers, SDK scripts, coverage floors and the full set of finite models run for a
+release or another manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
 
-The release candidate (`release.yml`: five builds and native starts) runs for a tag
-or by hand, and the Battle rehearsal on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50
-minutes) by hand only. The Sakura SDK acceptance runs for changes to that provider.
+The release candidate (`release.yml`: five builds and native starts) and the Battle rehearsal
+on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50 minutes) run by hand only.
+[Publishing a candidate needs the approval of the owner](releases.md#the-approval). With its input
+`exercise` the rehearsal records and starts one exercise that needs the Internet instead (see
+`test/battle/README.md`). The Sakura SDK acceptance runs for changes to that provider.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
@@ -51,18 +54,32 @@ shared handler instead of copies, a check of the specification at start, or a
 build that refuses the wrong shape. Such a rule costs no CI time and also holds
 for the next service. Write a test only for behavior that structure cannot hold,
 and keep it to one compact test per operation group. Do not add a suite, a
-coverage floor or another required job to the checks of a pull request, and do
+coverage floor or another job to the required checks of a pull request, and do
 not raise the time limit of the step.
 
 What this does not find: a change that compiles, starts and is wrong in behavior.
 The author runs the changed operations once against the built simulator and says
 so in the pull request; a release still needs a full run. Where another document
-says that CI or main CI runs a Go test, a catalog fixture, a browser check or an
-SDK script, it means a full run.
+says that CI or main CI runs a catalog fixture, a browser check or an SDK script, or
+a Go test with the race detector or a coverage floor, it means a full run.
+
+## Go tests of a pull request
+
+`go-tests.yml` runs every Go test once for each pull request that is ready for
+review, and again for every push after that, in eight jobs named `Go tests (…)`. They
+run without the race detector and measure no coverage, because a full run does both.
+`internal/server`, `internal/aws` and `internal/aws/catalog` are split by test name,
+and `rest` is every package that no other job names, so a new package needs no
+registration. When you name a package in a job, add it to `exclude` of `rest` as well.
+The jobs run at the same time, and the slowest one takes about 12 minutes.
+
+These jobs are not required checks: GitHub lets you merge while they run or after one
+failed. Read a failure before you merge. If the test also fails on main, say so in the
+pull request; otherwise fix the change or the expectation of the test.
 
 ## Full runs
 
-A full run is a release tag or a manual run (`workflow_dispatch`). The release
+A full run is a release or another manual run (`workflow_dispatch`). The release
 workflow calls this workflow, so a release still requires one. Do not start one
 for an ordinary change: its 36 jobs hold every hosted runner of the repository for
 up to 45 minutes and keep the checks of all pull requests waiting. Its required
@@ -98,14 +115,14 @@ up to 45 minutes and keep the checks of all pull requests waiting. Its required
    coverage must be at least 90%.
 
 The real-binary/SDK/console/Scalar regression (`make e2e`) runs in the `e2e` job only
-for release tags and manual runs, with the rest of a full run. Run `make e2e` locally
+for releases and other manual runs, with the rest of a full run. Run `make e2e` locally
 for the changes AGENTS.md names. The current source registers 80 Conformance cases
 and 64 finite TLC baselines/547 named sensitivity counterexamples; only completed
 exact-head runs count as verified. Official Google/Azure storage SDK acceptance runs
 against local CLIs with pinned development dependencies and documented transport
 limits; native HTTP and browser proof must not be labelled official SDK compatibility.
 
-The `service-scripts` job of a manual run (not of a release tag) starts every other
+The `service-scripts` job of a manual run, and so of a release, starts every other
 end-to-end script: `test/e2e/service_scripts.py` runs each Python file of `test/e2e`
 against one build, three at a time, each for at most 300 seconds. It leaves out the
 modules that other scripts import, the scripts that a workflow, `make e2e`,
@@ -243,7 +260,7 @@ verification; it is not part of the runtime. SSM/CloudFormation/auth transaction
 and isolation tests belong to the full-module race/coverage gates. StackOwnership
 adds drift-reservation invariants and a required negative control to TLC.
 
-The real-platform catalog runner and participant browser run only in a full run (a release tag or a manual run), in its `platform-audit` job: see test/platform/README.md. That job fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails the full run. A pull request or a main push starts neither the runner nor the browser, so it cannot fail on them.
+The real-platform catalog runner and participant browser run only in a full run (a release or another manual run), in its `platform-audit` job: see test/platform/README.md. That job fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails the full run. A pull request or a main push starts neither the runner nor the browser, so it cannot fail on them.
 Remote checks remain authoritative only for their exact tested commit. Historical
 reports below predate this increment and do not certify the changed working tree.
 
@@ -269,7 +286,7 @@ The standalone `Formal validation` job provides the stable required check;
 its inventory/applicability contract is documented in
 [formal-validation.md](formal-validation.md). On pull requests and main pushes
 it only places the changed files against the registered models, so model changes
-must be checked locally with `TLA_JAR=... make formal` as AGENTS.md requires. Release tags and
+must be checked locally with `TLA_JAR=... make formal` as AGENTS.md requires. Releases and other
 manual runs run all registered models and require the intended invariant
 counterexamples: ten `Formal TLC shard` jobs each run every tenth registered case serially, in registry
 order and with the unchanged 60-second per-case deadline. The `Formal validation`
@@ -290,7 +307,7 @@ from verified merge enforcement.
 
 ## Pinned TLC download transport
 
-TLC runs only in Formal validation, for release tags and manual runs, where it
+TLC runs only in Formal validation, for releases and other manual runs, where it
 runs every registered model under `--merge-gate`; the `ci` job no longer
 repeats the same registry without it.
 The Formal validation invocation keeps the official `tlaplus/tlaplus` 1.7.4 release URL
@@ -323,4 +340,4 @@ acceptance. Browser test deadlines, dependency inputs, Action pins, permissions,
 coverage floors and formal gates are unchanged. No package or browser cache,
 alternate download source, or host-validation bypass is introduced.
 
-The WAF increment registers ordered three-rule evaluation and five required sensitivity controls in `formal/models.json`. Count continues, first Allow/Block terminates, and live associations prevent ACL/stage deletion. See [the scope and limits](../formal/WAFRequestEvaluation.md); concrete SQLi matching and Go refinement are not proved.
+The WAF increment registers ordered three-rule evaluation and seven required sensitivity controls in `formal/models.json`. Count continues, first Allow/Block terminates, live associations prevent ACL/stage deletion, and a load balancer takes its association with it. `WAFRateLimit` checks how a rate-based rule counts and forgets requests. See [the scope and limits](../formal/WAFRequestEvaluation.md); concrete SQLi matching and Go refinement are not proved.

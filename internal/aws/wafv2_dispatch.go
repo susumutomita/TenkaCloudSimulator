@@ -68,8 +68,9 @@ func (g *Gateway) serveWAFv2(w http.ResponseWriter, r *http.Request) {
 	if principal == "" {
 		principal = core.Administrator
 	}
-	var policy core.Policy
-	if principal != core.Administrator {
+	// A signed role session carries the policy snapshot it was validated with.
+	policy, session := SDKPolicyFromContext(r.Context())
+	if !session && principal != core.Administrator {
 		if g.Identities == nil {
 			wafHTTPError(w, ssmFailure{"AccessDeniedException", "No identity authority configured."})
 			return
@@ -80,9 +81,12 @@ func (g *Gateway) serveWAFv2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	bound := boundConsole(r.Context())
 	g.WAF.ServeHTTP(w, r, region, func(action, resource string) bool {
 		decision := "allowed"
-		if principal != core.Administrator {
+		if bound {
+			decision = "implicitDeny"
+		} else if session || principal != core.Administrator {
 			decision = core.Evaluate(policy, action, resource)
 		}
 		w.Header().Set("X-Simulator-IAM-Decision", decision)

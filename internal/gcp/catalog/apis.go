@@ -3,7 +3,7 @@ package catalog
 // APIs returns every reviewed bounded Google API specification.
 func APIs() []*API {
 	return []*API{
-		alloyDB, apiGateway,
+		alloyDB, apiGateway, cloudLocationFinder,
 		// Developer tools and compute configuration.
 		artifactRegistry, cloudBuild, cloudDeploy, workstations, developerConnect, secureSourceManager, appHosting, blockchainNodeEngine, clusterDirector, vmwareEngine, osConfig, workloadManager,
 		// Storage, cache, backup and databases.

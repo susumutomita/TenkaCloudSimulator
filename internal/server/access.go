@@ -127,11 +127,16 @@ func (a *Access) browserCookie(r *http.Request, token string, expires time.Time)
 	return &http.Cookie{Name: a.cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, Expires: expires}
 }
 
-// revokeBrowser requires a.mu to be held.
+// revokeBrowser signs the browser of r out and ends its open terminals. It
+// requires a.mu to be held.
 func (a *Access) revokeBrowser(r *http.Request) {
 	if cookie, err := r.Cookie(a.cookie); err == nil {
-		delete(a.browsers, sha256.Sum256([]byte(cookie.Value)))
-		delete(a.boundBrowsers, sha256.Sum256([]byte(cookie.Value)))
+		key := sha256.Sum256([]byte(cookie.Value))
+		delete(a.browsers, key)
+		if session, ok := a.boundBrowsers[key]; ok {
+			session.cancel()
+		}
+		delete(a.boundBrowsers, key)
 	}
 }
 
@@ -143,6 +148,32 @@ func (a *Access) revokeBrowser(r *http.Request) {
 func isArtifactDocumentURL(r *http.Request) bool {
 	seal, ok := strings.CutPrefix(r.URL.Path, catalog.ArtifactDocumentPath)
 	return ok && !strings.Contains(seal, "/") && r.URL.RawPath == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+}
+
+// withPrincipal binds the verified identity to the request. It reports false if a
+// participant's request selects another identity.
+func withPrincipal(r *http.Request, principal string) (*http.Request, bool) {
+	r.Header.Set("X-Simulator-Access-Role", "operator")
+	if principal != "simulator-admin" {
+		r.Header.Set("X-Simulator-Access-Role", "participant")
+		if selected := r.Header.Get("X-Simulator-Principal"); selected != "" && selected != principal && r.URL.Path != "/_simulator/v1/capabilities" {
+			return r, false
+		}
+		r.Header.Set("X-Simulator-Principal", principal)
+	}
+	// Preserve the authenticated credential identity independently of an operator's
+	// exercise selection. New providers consume this trusted context, not headers.
+	exerciseIdentity := r.Header.Get("X-Simulator-Principal")
+	if exerciseIdentity == "" {
+		exerciseIdentity = principal
+	}
+	credentialRole := provider.CredentialOperator
+	if principal != "simulator-admin" {
+		credentialRole = provider.CredentialParticipant
+	}
+	return r.WithContext(provider.WithActor(r.Context(), provider.Actor{
+		CredentialIdentity: principal, ExerciseIdentity: exerciseIdentity, CredentialRole: credentialRole,
+	})), true
 }
 
 func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -376,28 +407,10 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	r.Header.Set("X-Simulator-Access-Role", "operator")
-	if principal != "simulator-admin" {
-		r.Header.Set("X-Simulator-Access-Role", "participant")
-		if selected := r.Header.Get("X-Simulator-Principal"); selected != "" && selected != principal && r.URL.Path != "/_simulator/v1/capabilities" {
-			http.Error(w, "Cannot select another identity with this access token", 403)
-			return
-		}
-		r.Header.Set("X-Simulator-Principal", principal)
+	if r, ok = withPrincipal(r, principal); !ok {
+		http.Error(w, "Cannot select another identity with this access token", 403)
+		return
 	}
-	// Preserve the authenticated credential identity independently of an operator's
-	// exercise selection. New providers consume this trusted context, not headers.
-	exerciseIdentity := r.Header.Get("X-Simulator-Principal")
-	if exerciseIdentity == "" {
-		exerciseIdentity = principal
-	}
-	credentialRole := provider.CredentialOperator
-	if principal != "simulator-admin" {
-		credentialRole = provider.CredentialParticipant
-	}
-	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{
-		CredentialIdentity: principal, ExerciseIdentity: exerciseIdentity, CredentialRole: credentialRole,
-	}))
 	if r.URL.Path == "/_simulator/v1/access" {
 		if principal != "simulator-admin" {
 			http.Error(w, "Only the host may issue participant access", 403)

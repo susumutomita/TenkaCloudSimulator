@@ -79,5 +79,18 @@ func (a *ec2StackAttempt) WaitCleanup(ctx context.Context) error {
 		return ctx.Err()
 	case <-a.done:
 	}
+	if !a.runtime.reserved(a.plan.InstanceID) {
+		return nil // The only launch of this plan ended before it could start anything.
+	}
 	return a.runtime.WaitCleanup(ctx, a.plan.Region, a.plan.StackID, a.plan.InstanceID)
+}
+
+// Shutdown must not try to seal a deleted attachment a second time.
+func (a *ec2StackAttempt) forgetStackInstance() {
+	r := a.runtime
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.retained[a.plan.InstanceID]; e != nil && e.sealed && e.plan.StackID == a.plan.StackID {
+		delete(r.retained, a.plan.InstanceID)
+	}
 }

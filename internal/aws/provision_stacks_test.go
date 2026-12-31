@@ -2645,7 +2645,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	f := newFakeEmulator(t)
 	routes := provisioningRoutes(t, f)
 	channel := routes.provisioner.channel
-	channel.patience = time.Second
+	channel.patience, channel.deadline = 100*time.Millisecond, time.Second
 	const asking = "<ResourceType>Custom::TenkaUserPoolMfa</ResourceType><ResourceStatus>CREATE_IN_PROGRESS</ResourceStatus>"
 	f.resources = map[string]string{"Pool": listed("AWS::Cognito::UserPool", "CREATE_COMPLETE", "us-east-1_Abc123"), "PoolTenkaMfa": asking,
 		"Far": listed("AWS::Cognito::UserPool", "CREATE_COMPLETE", "eu-west-1_Abc123"), "FarTenkaMfa": asking}
@@ -2692,7 +2692,8 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		"malformed":             {set("ResourceProperties", "x"), "FAILED", "PoolTenkaMfa"},
 		"no seal":               {set("ResourceProperties", map[string]any{"UserPoolId": "us-east-1_Abc123", "MfaConfiguration": "OFF", "TenkaSeal": ""}), "FAILED", "PoolTenkaMfa"},
 	} {
-		f.answers, f.unlisted = nil, 1
+		// The list can take longer than one wait, as with many tables.
+		f.answers, f.unlisted = nil, 3
 		if err := answer(request(test.change)); err != nil || len(f.answers) != 1 {
 			t.Fatalf("%s: %v %v", name, err, f.answers)
 		}
@@ -2700,12 +2701,13 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
+	idle := customRequest{StackId: testStack}
 	f.resources["New"] = "<ResourceType>AWS::Cognito::UserPool</ResourceType>"
-	if channel.owns(t.Context(), "us-east-1", testStack, "New", "AWS::Cognito::UserPool", "") != errForeign {
+	if channel.owns(t.Context(), "us-east-1", idle, "New", "AWS::Cognito::UserPool", "") != errForeign {
 		t.Error("a stack owns a user pool without an ID")
 	}
 	f.resources["Old"] = "<PhysicalResourceId>us-east-1_Old123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><ResourceStatus>DELETE_COMPLETE</ResourceStatus>"
-	if channel.owns(t.Context(), "us-east-1", testStack, "Old", "AWS::Cognito::UserPool", "us-east-1_Old123") != errForeign {
+	if channel.owns(t.Context(), "us-east-1", idle, "Old", "AWS::Cognito::UserPool", "us-east-1_Old123") != errForeign {
 		t.Error("a stack owns a user pool that it has deleted")
 	}
 	before := f.called("SetUserPoolMfaConfig")

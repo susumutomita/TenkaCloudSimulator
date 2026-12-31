@@ -49,7 +49,7 @@ func TestDriverConstructionRequiresBoundedIdentifiedChannel(t *testing.T) {
 	defer host.Close()
 	defer guest.Close()
 	ok := bounded(t, time.Second)
-	long, cancel := context.WithTimeout(context.Background(), 16*time.Minute)
+	long, cancel := context.WithTimeout(context.Background(), MaxLifetime+time.Minute)
 	defer cancel()
 	expired, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer stop()
@@ -138,14 +138,6 @@ func TestDriverFailsClosedOnGuestProtocolViolations(t *testing.T) {
 			_ = c.Write(Frame{Kind: Ready, Session: s.Session})
 			_ = c.Write(Frame{Kind: Ready, Session: s.Session})
 		}, false, ErrProtocol},
-		"unread output overflow": {func(c *Codec, s Frame) {
-			_ = c.Write(Frame{Kind: Ready, Session: s.Session})
-			for i := 0; i < 40; i++ {
-				if c.Write(Frame{Kind: Output, Session: s.Session, Payload: []byte("x")}) != nil {
-					return
-				}
-			}
-		}, false, ErrOverflow},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := bounded(t, 2*time.Second)
@@ -158,12 +150,6 @@ func TestDriverFailsClosedOnGuestProtocolViolations(t *testing.T) {
 					t.Fatalf("open: %v", err)
 				}
 				return
-			}
-			if c.want == ErrOverflow {
-				deadline := time.Now().Add(time.Second)
-				for d.Active() && time.Now().Before(deadline) {
-					time.Sleep(5 * time.Millisecond)
-				}
 			}
 			for {
 				_, err = d.Next(ctx)
@@ -178,6 +164,46 @@ func TestDriverFailsClosedOnGuestProtocolViolations(t *testing.T) {
 				t.Fatal("violating guest left active or acknowledged")
 			}
 		})
+	}
+}
+
+// A guest that prints faster than the consumer reads has to wait. Nothing is
+// lost, and the session can end while nobody reads.
+func TestDriverUnreadOutputMakesTheGuestWait(t *testing.T) {
+	const frames = 100
+	flood := func(c *Codec, s Frame) {
+		_ = c.Write(Frame{Kind: Ready, Session: s.Session})
+		go func() {
+			for {
+				if f, err := c.Read(); err != nil || f.Kind == Close {
+					break
+				}
+			}
+			_ = c.Write(Frame{Kind: Exit, Session: s.Session, Payload: make([]byte, 4)})
+		}()
+		for i := range frames {
+			if c.Write(Frame{Kind: Output, Session: s.Session, Payload: []byte{byte(i)}}) != nil {
+				return
+			}
+		}
+	}
+	ctx := bounded(t, 2*time.Second)
+	read := scriptedDriver(t, ctx, flood)
+	if err := read.Open(ctx, scriptedID, 24, 80); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	for i := range frames {
+		if out, err := read.Next(ctx); err != nil || len(out) != 1 || out[0] != byte(i) {
+			t.Fatalf("frame %d: %v %v", i, out, err)
+		}
+	}
+	unread := scriptedDriver(t, ctx, flood)
+	if err := unread.Open(ctx, scriptedID, 24, 80); err != nil {
+		t.Fatal(err)
+	}
+	if err := unread.Terminate(ctx); err != nil || !unread.ExitAcknowledged() {
+		t.Fatal("unread output kept the session open", err)
 	}
 }
 

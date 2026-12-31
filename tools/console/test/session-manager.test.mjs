@@ -32,7 +32,7 @@ test('readiness for another instance or region is ignored',()=>{
  assert.equal(validReadiness({Connectable:true,Target:'i-12345678',Region:'us-west-2'},scope),false);
  assert.equal(validReadiness({Connectable:1},scope),false);
 });
-test('the page uses the existing terminal client and keeps output inert and reconnect explicit',()=>{
+test('the page uses the existing terminal client and keeps reconnect explicit',()=>{
  const source=readFileSync(new URL('../src/session-manager.jsx',import.meta.url),'utf8');
  assert.match(source,/ssm-terminal-client\.mjs/);assert.match(source,/connection\.resume\(\)/);
  assert.doesNotMatch(source,/dangerouslySetInnerHTML|innerHTML/);

@@ -1,0 +1,27 @@
+{
+ "api": "cloudlocationfinder.v1",
+ "steps": [
+  {"call": "projects.locations.cloudLocations.get", "args": {"name": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1-a"}, "save": {"zone": "name", "region": "containingCloudLocation"}, "expect": {"name": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1-a", "displayName": "us-central1-a", "cloudProvider": "CLOUD_PROVIDER_GCP", "cloudLocationType": "CLOUD_LOCATION_TYPE_ZONE", "territoryCode": "US", "containingCloudLocation": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1"}},
+  {"call": "projects.locations.cloudLocations.get", "args": {"name": "${region}"}, "expect": {"name": "${region}", "displayName": "us-central1", "cloudLocationType": "CLOUD_LOCATION_TYPE_REGION", "territoryCode": "US"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "pageSize": 21}, "expect": {"cloudLocations#count": 21, "cloudLocations[0].displayName": "asia-northeast1", "cloudLocations[20].displayName": "us-west1-c"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_REGION", "pageSize": 2}, "save": {"next": "nextPageToken"}, "expect": {"cloudLocations#count": 2, "cloudLocations[0].territoryCode": "JP", "cloudLocations[1].displayName": "europe-west1", "cloudLocations[1].territoryCode": "BE"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_ZONE", "pageSize": 2, "pageToken": "${next}"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_REGION", "pageSize": 2, "pageToken": "${next}"}, "save": {"last": "nextPageToken"}, "expect": {"cloudLocations#count": 2, "cloudLocations[0].name": "${region}", "cloudLocations[1].displayName": "us-east1"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_REGION", "pageSize": 2, "pageToken": "${last}"}, "expect": {"cloudLocations#count": 1, "cloudLocations[0].displayName": "us-west1"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_ZONE territory_code=\"JP\""}, "expect": {"cloudLocations#count": 3, "cloudLocations[0].displayName": "asia-northeast1-a", "cloudLocations[2].displayName": "asia-northeast1-c"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "containing_cloud_location=\"${region}\" AND cloud_provider=CLOUD_PROVIDER_GCP"}, "expect": {"cloudLocations#count": 4, "cloudLocations[0].name": "${zone}", "cloudLocations[3].displayName": "us-central1-f"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "territory_code=\"US\" OR territory_code=\"JP\""}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "unknown=\"JP\""}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.cloudLocations.get", "args": {"name": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1-z"}, "error": "NOT_FOUND", "status": 404},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/other-project/locations/global"}, "error": "PERMISSION_DENIED", "status": 403}
+ ],
+ "isolation": [
+  {"call": "projects.locations.cloudLocations.get", "args": {"name": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1-a"}, "expect": {"displayName": "us-central1-a", "containingCloudLocation": "projects/tenkacloud-local/locations/global/cloudLocations/gcp-us-central1"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "pageSize": 21}, "expect": {"cloudLocations#count": 21}}
+ ],
+ "after_restart": [
+  {"call": "projects.locations.cloudLocations.get", "args": {"name": "${zone}"}, "expect": {"name": "${zone}", "containingCloudLocation": "${region}"}},
+  {"call": "projects.locations.cloudLocations.list", "args": {"parent": "projects/tenkacloud-local/locations/global", "filter": "cloud_location_type=CLOUD_LOCATION_TYPE_ZONE", "pageSize": 21}, "expect": {"cloudLocations#count": 16, "cloudLocations[0].displayName": "asia-northeast1-a", "cloudLocations[15].displayName": "us-west1-c"}}
+ ]
+}

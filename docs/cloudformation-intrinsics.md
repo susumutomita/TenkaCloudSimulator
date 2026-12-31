@@ -1,7 +1,7 @@
 # Bounded CloudFormation value intrinsics
 
-The local CloudFormation compiler supports `Fn::Select`, `Fn::GetAZs` and
-`Fn::Base64` in resource properties and outputs, with YAML shorthand. Scalar
+The local CloudFormation compiler supports `Fn::Select`, `Fn::GetAZs`, `Fn::Base64`,
+`Fn::Join` and `Fn::Split` in resource properties and outputs, with YAML shorthand. Scalar
 `Fn::Sub` supports literal escapes: `${!aws:userid}` becomes `${aws:userid}`.
 An escaped placeholder is never resolved, treated as a dependency or expanded
 again. A substituted parameter value is also not recursively expanded. This
@@ -9,8 +9,9 @@ adds no `Fn::Sub` variable-map form, new resource type or executable UserData.
 
 ## Local availability contract
 
-`Fn::GetAZs` returns exactly one **synthetic local zone** for each supported AWS
-provider region: the region string followed by `a`. The source is the existing
+`Fn::GetAZs` returns three **synthetic local zones** for each supported AWS
+provider region: the region string followed by `a`, `b` and `c`, the zones that a
+local subnet can have. The source is the existing
 provider `Regions` list, currently `us-east-1`, `us-west-2`, `ap-northeast-1` and
 `eu-west-1`. An empty region uses the current stack's `AWS::Region`; a region
 string or `Ref` is accepted. Unknown or unresolved regions fail.
@@ -30,10 +31,15 @@ account, subnet, IAM and ordering behavior.
   signs, leading zeroes, fractional/exponent notation, float coercion and
   indexes at or above 10,000 are rejected. The actual index must be in range.
 - Lists cannot contain null entries, including entries not selected. A literal
-  list or the supported list carriers `GetAZs`, `Ref`, `GetAtt`, `If` is allowed;
+  list or the supported list carriers `GetAZs`, `Split`, `Ref`, `GetAtt`, `If` is allowed;
   `Ref`/`GetAtt` must actually produce a list (current resource attributes and
   String/Number parameter refs do not). All list expressions and symbols are
   checked; this is not lazy evaluation of otherwise invalid list members.
+- `Fn::Join` and `Fn::Split` take a delimiter and one value. The delimiter is a
+  text of the template, not a function, and `Split` needs at least one character.
+  `Join` takes a list of strings, or `GetAZs`, `Split` or `If`. `Split` takes a
+  string or a function that returns one, and gives at most 10,000 parts. Two
+  delimiters next to each other give an empty part.
 - `Fn::Base64` requires a string or a supported string-producing intrinsic. It
   uses standard padded Base64 on the exact UTF-8 bytes, including newlines.
   Decoding does not execute the result. Resolved strings are capped at 51,200
@@ -57,6 +63,25 @@ an arm. Existing conditions, permissions, event history, ownership checks and
 transactional create/delete behavior remain unchanged. Parsing a literal IAM
 policy variable does not implement IAM condition/variable evaluation or grant
 new permissions.
+
+## A short name for one stack
+
+The ID of a stack ends in a UUID, as in AWS. A template can take the first part of
+it for names that must be short and differ between two stacks:
+
+```yaml
+Shop:
+  Type: AWS::SSM::Parameter
+  Properties:
+    Type: String
+    Value: !Join
+      - "-"
+      - - shop
+        - !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
+```
+
+`Shop` has no `Name`, so the simulator names the parameter `CFN-Shop-` and 12 more
+characters. `!Ref Shop` is that name and `${Shop.Value}` the short name.
 
 ## Original Battle fixture and acceptance boundary
 
@@ -84,6 +109,8 @@ Checked against AWS CloudFormation Template Reference:
 - [Fn::Select](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-select.html)
 - [Fn::GetAZs](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-getavailabilityzones.html)
 - [Fn::Base64](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-base64.html)
+- [Fn::Join](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-join.html)
+- [Fn::Split](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-split.html)
 - [Fn::Sub](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-sub.html)
 
 The restrictions above deliberately describe a bounded subset; they are not a

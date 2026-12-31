@@ -126,7 +126,7 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 		invalid("Use IAM Version2010-05-08.")
 		return
 	}
-	fields := map[string][]string{"CreateRole": {"RoleName", "AssumeRolePolicyDocument", "Description", "Path", "MaxSessionDuration"}, "GetRole": {"RoleName"}, "ListRoles": {"PathPrefix", "Marker", "MaxItems"}, "DeleteRole": {"RoleName"}, "PutRolePolicy": {"RoleName", "PolicyName", "PolicyDocument"}, "GetRolePolicy": {"RoleName", "PolicyName"}, "DeleteRolePolicy": {"RoleName", "PolicyName"}, "ListRolePolicies": {"RoleName", "Marker", "MaxItems"}, "UpdateAssumeRolePolicy": {"RoleName", "PolicyDocument"}}
+	fields := map[string][]string{"CreateRole": {"RoleName", "AssumeRolePolicyDocument", "Description", "Path", "MaxSessionDuration", "PermissionsBoundary"}, "PutRolePermissionsBoundary": {"RoleName", "PermissionsBoundary"}, "DeleteRolePermissionsBoundary": {"RoleName"}, "GetRole": {"RoleName"}, "ListRoles": {"PathPrefix", "Marker", "MaxItems"}, "DeleteRole": {"RoleName"}, "PutRolePolicy": {"RoleName", "PolicyName", "PolicyDocument"}, "GetRolePolicy": {"RoleName", "PolicyName"}, "DeleteRolePolicy": {"RoleName", "PolicyName"}, "ListRolePolicies": {"RoleName", "Marker", "MaxItems"}, "UpdateAssumeRolePolicy": {"RoleName", "PolicyDocument"}}
 	for operation, operationFields := range iamManagedQueryFields {
 		fields[operation] = operationFields
 	}
@@ -188,7 +188,13 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 	if principal == "" {
 		principal = core.Administrator
 	}
-	decision, err := g.sdkDecision(r, principal, "iam:"+action, resource)
+	boundary := input.Get("PermissionsBoundary")
+	if _, given := input["PermissionsBoundary"]; (given || action == "PutRolePermissionsBoundary") && !iamManagedQueryARN(boundary) {
+		iamError(w, ssmFailure{"InvalidInput", "PermissionsBoundary must be the ARN of a local customer policy or of a supported AWS-managed policy."})
+		return
+	}
+	values, absent := iamConditions(action, boundary, "", role)
+	decision, err := g.sdkDecisionKnown(r, principal, "iam:"+action, resource, values, absent...)
 	if err != nil {
 		iamError(w, err)
 		return
@@ -237,7 +243,7 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		role, err = g.Roles.Create(r.Context(), name, input.Get("AssumeRolePolicyDocument"), input.Get("Description"), duration)
+		role, err = g.Roles.CreateBounded(r.Context(), name, input.Get("AssumeRolePolicyDocument"), input.Get("Description"), duration, boundary)
 		if err == nil {
 			iamResponse(w, action, struct{ Role IAMRole }{iamWireRole(role)})
 		}
@@ -258,6 +264,7 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 				marker = base64.RawURLEncoding.EncodeToString([]byte(roles[len(roles)-1].RoleName))
 			}
 			for i := range roles {
+				roles[i].PermissionsBoundary = "" // AWS leaves it to GetRole.
 				roles[i] = iamWireRole(roles[i])
 			}
 			iamResponse(w, action, struct {
@@ -307,6 +314,11 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 				IsTruncated bool
 				Marker      string `xml:"Marker,omitempty"`
 			}{filtered, truncated, marker})
+		}
+	case "PutRolePermissionsBoundary", "DeleteRolePermissionsBoundary":
+		err = g.Roles.SetBoundary(r.Context(), role.RoleName, boundary, role.RoleID)
+		if err == nil {
+			iamResponse(w, action, nil)
 		}
 	case "UpdateAssumeRolePolicy":
 		err = g.Roles.UpdateTrust(r.Context(), role.RoleName, input.Get("PolicyDocument"), role.RoleID)

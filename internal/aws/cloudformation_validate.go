@@ -36,7 +36,7 @@ func parseStackTemplate(body string) (map[string]any, error) {
 	template := object(value)
 	for _, key := range slices.Sorted(maps.Keys(template)) {
 		switch key {
-		case "AWSTemplateFormatVersion", "Description", "Parameters", "Rules", "Conditions", "Resources", "Outputs":
+		case "AWSTemplateFormatVersion", "Description", "Metadata", "Parameters", "Rules", "Conditions", "Resources", "Outputs":
 		default:
 			return nil, fmt.Errorf("Unsupported template section: %s", key)
 		}
@@ -46,7 +46,7 @@ func parseStackTemplate(body string) (map[string]any, error) {
 			return nil, fmt.Errorf("Description must be a string of at most 1024 bytes.")
 		}
 	}
-	for _, section := range []string{"Parameters", "Rules", "Conditions", "Outputs"} {
+	for _, section := range []string{"Metadata", "Parameters", "Rules", "Conditions", "Outputs"} {
 		if value, has := template[section]; has && object(value) == nil {
 			return nil, fmt.Errorf("%s must be an object.", section)
 		}
@@ -74,6 +74,12 @@ func parseStackTemplate(body string) (map[string]any, error) {
 				}
 				continue
 			}
+			if stackRDSKind(kind) && (key == "DeletionPolicy" || key == "UpdateReplacePolicy") {
+				if r[key] != "Delete" {
+					return nil, fmt.Errorf("%s of %s supports only Delete: the simulator takes no snapshot of a database.", key, logicalID)
+				}
+				continue
+			}
 			if key == "Version" && stackCustomKind(kind) {
 				if r[key] != "1.0" {
 					return nil, fmt.Errorf("Custom resources support only Version 1.0.")
@@ -83,6 +89,9 @@ func parseStackTemplate(body string) (map[string]any, error) {
 			if key != "Type" && key != "Properties" && key != "DependsOn" && key != "Condition" {
 				return nil, fmt.Errorf("Unsupported resource attribute: %s", key)
 			}
+		}
+		if _, chosen := r["DeletionPolicy"]; kind == stackDBInstance && !chosen {
+			return nil, fmt.Errorf("%s needs DeletionPolicy: Delete. Without it AWS takes a snapshot of the database, which the simulator cannot.", logicalID)
 		}
 		if properties, has := r["Properties"]; has && object(properties) == nil {
 			return nil, fmt.Errorf("Resource Properties must be an object.")
@@ -120,10 +129,10 @@ func (s *StackStore) stackTemplateSource(ctx context.Context, form url.Values) (
 
 func supportedStackResourceType(kind string) bool {
 	switch kind {
-	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
+	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", stackManagedPolicy, stackLogGroup, stackRepository, "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
 		return true
 	default:
-		return stackAPIKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
+		return stackAPIKind(kind) || stackELBKind(kind) || stackRDSKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
 	}
 }
 
@@ -168,6 +177,8 @@ func validateStackTemplate(body string) (string, error) {
 			nameKey = "RoleName"
 		case "AWS::IAM::InstanceProfile":
 			nameKey = "InstanceProfileName"
+		case stackManagedPolicy:
+			nameKey = "ManagedPolicyName"
 		default:
 			continue
 		}

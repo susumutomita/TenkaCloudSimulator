@@ -45,6 +45,9 @@ func LocalTrustedAdvisorFacts(ctx context.Context, tx *sql.Tx) (catalog.TrustedA
 				return facts, err
 			}
 			for _, rule := range owned.Ingress {
+				if rule.CIDR == "" {
+					continue // open to a security group only
+				}
 				group.Ingress = append(group.Ingress, catalog.TrustedAdvisorIngress{Protocol: rule.Protocol, FromPort: rule.FromPort, ToPort: rule.ToPort, CIDR: rule.CIDR})
 			}
 		}
