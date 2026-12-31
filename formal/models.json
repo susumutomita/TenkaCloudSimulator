@@ -71809,6 +71809,7 @@
         "rust/crates/aws-catalog/src/mutation.rs",
         "rust/crates/simulator/src/catalog.rs",
         "rust/crates/catalog-integration/src/codeconnections/service.rs",
+        "rust/crates/gcp/src/cloudscheduler/service.rs",
         "rust/crates/gcp/src/cloudsql/service.rs"
       ],
       "mutants": [
@@ -93057,6 +93058,10 @@
         "rust/crates/web/src/reference/gcp.rs",
         "rust/crates/web/src/reference/gcp/descriptors.rs",
         "rust/crates/rules/src/gcp.rs",
+        "rust/crates/gcp/src/cloudscheduler/locations.rs",
+        "rust/crates/gcp/src/cloudscheduler/service.rs",
+        "rust/crates/rules/src/gcp/cloudscheduler/locations.rs",
+        "rust/crates/simulator/tests/gcp_cloudscheduler.rs",
         "rust/crates/gcp/src/cloudsql/mod.rs",
         "rust/crates/gcp/src/cloudsql/operations.rs",
         "rust/crates/gcp/src/cloudsql/service.rs",
