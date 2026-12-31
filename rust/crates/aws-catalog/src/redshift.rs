@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod cluster;
+pub(crate) mod data;
 #[cfg(test)]
 mod tests;
 
