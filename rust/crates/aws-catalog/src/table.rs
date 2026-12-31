@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod appmesh;
 mod change;
+pub(crate) mod ivschat;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -72,6 +73,9 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
     }
     match (service.definition().model.as_str(), kind, check, record) {
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
+        ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
+            Some(ivschat::validate)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
@@ -246,7 +250,9 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if !text(call.spec, "Check").is_empty() {
+        if !text(call.spec, "Check").is_empty()
+            && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
+        {
             let validate = if crate::mediapackagev2::handles(call.service, call.name, call.spec) {
                 crate::mediapackagev2::validate
             } else {

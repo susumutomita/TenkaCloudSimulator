@@ -7952,6 +7952,7 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/ivschat.rs",
         "rust/crates/aws-catalog/src/table/appmesh.rs",
         "rust/crates/aws-catalog/src/mediapackagev2.rs",
         "rust/crates/aws/src/ec2/input.rs",
@@ -88079,6 +88080,7 @@
       ],
       "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that a flow that was not started, or was stopped, is in STANDBY, that no flow is ever ACTIVE because no media transport exists, that only a stopped flow is deleted, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/ivschat.rs",
         "internal/aws/catalog/mediaconnect_flows.go",
         "internal/aws/catalog/mediaconnect_flows_test.go",
         "internal/aws/catalog/services_media2.go",
@@ -88808,6 +88810,7 @@
       ],
       "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/ivschat.rs",
         "internal/aws/catalog/ivs_channels.go",
         "internal/aws/catalog/ivs_channels_test.go",
         "internal/aws/catalog/ivs_channels_faults_test.go",
@@ -88950,6 +88953,7 @@
       ],
       "limits": "The finite model checks authorization before mutation, atomic refusals, one channel per input, attachments of the request Region only, STANDARD channels with STANDARD inputs, follow chains deleted whole, input switch targets kept attached, schedules and attachments removed with their channel, the action limit and that a request never changes another Region's input. It abstracts the HTTP wire, SQLite, the action settings, tags, pagination and the console, which are exercised by the Go tests, the SDK fixture and script and the console unit test; a running channel is outside the model, and the model is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/ivschat.rs",
         "internal/aws/catalog/medialive_inputs.go",
         "internal/aws/catalog/medialive_schedule.go",
         "internal/aws/catalog/medialive_audio.go",

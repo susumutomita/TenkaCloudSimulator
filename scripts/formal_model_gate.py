@@ -15784,6 +15784,7 @@ REQUIRED_MUTANTS['MediaConnectFlows'] = {
     'AddOutputToPeerFlow',
 }
 REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/mediaconnect_flows.go',
     'internal/aws/catalog/mediaconnect_flows_test.go',
     'internal/aws/catalog/services_media2.go',
@@ -15919,6 +15920,7 @@ REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
     'ReportLiveStream',
 }
 REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/ivs_channels.go',
     'internal/aws/catalog/ivs_channels_test.go',
     'internal/aws/catalog/ivs_channels_faults_test.go',
@@ -15974,6 +15976,7 @@ REQUIRED_MUTANTS['MediaLiveSchedule'] = {
     'UndocumentedChannelState',
 }
 REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
     'internal/aws/catalog/medialive_inputs.go',
     'internal/aws/catalog/medialive_schedule.go',
     'internal/aws/catalog/medialive_audio.go',
