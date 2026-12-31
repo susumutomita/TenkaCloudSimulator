@@ -258,6 +258,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn('  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]\n', workflow, path.name)
             self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
             jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
+            if path.name == 'go-tests.yml':
+                self.assertCountEqual(jobs[1::2], ['scope', 'go-tests'])
             for name, body in zip(jobs[1::2], jobs[2::2]):
                 if path.name == 'go-tests.yml':
                     # Check both the selector and the folded matrix guard in full.
