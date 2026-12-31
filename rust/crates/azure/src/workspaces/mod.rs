@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tenka_sim_core::Host;
 use tenka_sim_rules::{
-    azure::{self, ENV, OWNER, SUBSCRIPTION, TENANT},
+    azure::{self, ENV, OWNER, SUBSCRIPTION},
     policy::lower,
 };
 
@@ -51,24 +51,12 @@ fn invalid() -> Error {
 }
 
 pub fn describe(catalog: &mut Value) {
-    catalog["subscription"] = json!(SUBSCRIPTION);
-    catalog["tenant"] = json!(TENANT);
-    catalog["availability"] = json!("partial");
     let provider = json!({
         "namespace":"Microsoft.OperationalInsights", "title":"Log Analytics",
         "apiVersion":VERSION, "operations":3,
         "types":[{"type":"Microsoft.OperationalInsights/workspaces","title":"Log Analytics workspaces"}]
     });
-    for (key, items) in [
-        ("operations", vec![json!(GET), json!(GROUP), json!(ALL)]),
-        ("providers", vec![provider]),
-    ] {
-        if let Some(values) = catalog[key].as_array_mut() {
-            values.extend(items)
-        } else {
-            catalog[key] = Value::Array(items);
-        }
-    }
+    crate::append_provider(catalog, provider, &[GET, GROUP, ALL]);
 }
 
 pub struct Route<'a> {
@@ -417,5 +405,42 @@ mod tests {
         };
         assert_eq!(names(None), ["First", "Second", "Third"]);
         assert_eq!(names(Some("west")), ["Second", "Third"]);
+    }
+}
+
+#[cfg(all(test, feature = "resource-groups"))]
+#[test]
+fn catalog_keeps_both_providers_in_either_order() {
+    for groups_first in [true, false] {
+        let mut catalog = Value::Null;
+        if groups_first {
+            crate::resource_groups::describe(&mut catalog);
+            describe(&mut catalog);
+        } else {
+            describe(&mut catalog);
+            crate::resource_groups::describe(&mut catalog);
+        }
+        assert_eq!(catalog["endpoint"], "/_simulator/providers/azure-arm");
+        let providers = catalog["providers"].as_array().unwrap();
+        assert_eq!(providers.len(), 2);
+        for ns in ["Microsoft.Resources", "Microsoft.OperationalInsights"] {
+            assert!(
+                providers
+                    .iter()
+                    .any(|p| p["namespace"] == ns && p["operations"] == 3)
+            );
+        }
+        let ops = catalog["operations"].as_array().unwrap();
+        assert_eq!(ops.len(), 6);
+        for op in [
+            GET,
+            GROUP,
+            ALL,
+            "Microsoft.Resources/ResourceGroups_Get",
+            "Microsoft.Resources/ResourceGroups_CheckExistence",
+            "Microsoft.Resources/ResourceGroups_List",
+        ] {
+            assert!(ops.contains(&json!(op)));
+        }
     }
 }
