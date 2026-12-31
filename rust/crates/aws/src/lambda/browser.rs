@@ -113,6 +113,15 @@ impl Pending {
         &self.revision
     }
 
+    #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+    pub fn remaining_ms(&self, host: &dyn Host) -> u32 {
+        if matches!(self.mode, Mode::Gateway) {
+            let elapsed = host.elapsed().saturating_sub(self.started.1);
+            return self.timeout.saturating_sub(elapsed).as_millis() as u32;
+        }
+        self.timeout_ms()
+    }
+
     fn expired(&self, host: &dyn Host) -> bool {
         host.elapsed().saturating_sub(self.started.1) >= self.timeout
     }

@@ -769,16 +769,6 @@ impl<H: Host> Simulator<H> {
                                     "Internal Server Error",
                                 );
                             };
-                            #[cfg(feature = "aws-cloudformation")]
-                            if let Some(reply) = tenka_sim_aws::cfn::handle(
-                                &mut db,
-                                &self.host,
-                                &actor.selected,
-                                !actor.is_operator(),
-                                &request,
-                            ) {
-                                return Self::service_headers(reply);
-                            }
                             if tenka_sim_aws::logs::matches(&request) {
                                 return Self::service_headers(tenka_sim_aws::logs::handle(
                                     &mut db,
@@ -793,6 +783,16 @@ impl<H: Host> Simulator<H> {
                                 &actor.selected,
                                 &request,
                                 &self.sequence,
+                            ) {
+                                return Self::service_headers(reply);
+                            }
+                            #[cfg(feature = "aws-cloudformation")]
+                            if let Some(reply) = tenka_sim_aws::cfn::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                !actor.is_operator(),
+                                &request,
                             ) {
                                 return Self::service_headers(reply);
                             }

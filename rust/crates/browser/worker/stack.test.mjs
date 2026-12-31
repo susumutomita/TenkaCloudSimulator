@@ -80,10 +80,10 @@ test('deploy, invoke and remove a local REST stack in one worker', async t => {
     },
   }});
   t.after(() => sim.close());
-  async function call(request, expected, body = '') {
+  async function call(request, expected, body = '', service = 'cloudformation') {
     const fields = [request, 'host:127.0.0.1', 'x-simulator-token:' + operator];
     if (body) fields.push('content-type:application/x-www-form-urlencoded',
-      'x-simulator-service:cloudformation', 'x-simulator-region:us-east-1');
+      'x-simulator-service:' + service, 'x-simulator-region:us-east-1');
     const result = await sim.handle(new TextEncoder().encode([...fields, '', body].join('\n')));
     assert.equal(result.status, expected, decode(result.body).slice(0, 180));
     return decode(result.body);
@@ -100,6 +100,7 @@ test('deploy, invoke and remove a local REST stack in one worker', async t => {
   await call('GET /_simulator/providers/aws/_execute-api/us-east-1/' + deniedId + '/demo/', 502);
   await stack('DeleteStack', 200);
   await stack('CreateStack', 200, create(template));
+  assert.match(await call('POST /', 200, 'Action=ListRoles&Version=2010-05-08', 'iam'), /<ListRolesResponse/);
   const status = await stack('DescribeStacks', 200);
   assert.match(status, /<StackStatus>CREATE_COMPLETE/);
   const id = status.match(/<OutputValue>([a-z0-9]+)</)?.[1];

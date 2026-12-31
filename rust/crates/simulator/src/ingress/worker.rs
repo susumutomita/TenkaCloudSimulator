@@ -86,11 +86,16 @@ impl<H: Host> Simulator<H> {
     }
 
     pub fn worker_timeout(&self, id: u32) -> u32 {
-        self.calls
-            .borrow()
-            .active
-            .get(&id)
-            .map_or(0, |call| call.timeout_ms())
+        self.calls.borrow().active.get(&id).map_or(0, |call| {
+            #[cfg(feature = "aws-cloudformation")]
+            {
+                call.remaining_ms(&self.host)
+            }
+            #[cfg(not(feature = "aws-cloudformation"))]
+            {
+                call.timeout_ms()
+            }
+        })
     }
 
     pub fn worker_exchange(&self, id: u32, body: &[u8]) -> Option<Vec<u8>> {
