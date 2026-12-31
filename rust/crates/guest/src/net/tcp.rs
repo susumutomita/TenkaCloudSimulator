@@ -45,6 +45,7 @@ struct Live {
     routes: TcpRoutes,
     start: Duration,
     last: Duration,
+    expires: Duration,
     frames: usize,
     bytes: usize,
     _slot: Slot,
@@ -134,18 +135,27 @@ impl Engine {
                 routes,
                 start: now,
                 last: now,
+                expires: now.saturating_add(LIFETIME),
                 frames: 4096,
                 bytes: 1 << 20,
                 _slot: slot,
             }),
         })
     }
+    /// Bind an earlier owner deadline. Repeated calls can only shorten it.
+    /// Expired owners immediately lose the stack and its reservation.
+    pub fn limit_until(&mut self, now: Duration, deadline: Duration) -> Result<(), Error> {
+        let live = self.at(now)?;
+        live.expires = live.expires.min(deadline);
+        self.at(now).map(|_| ())
+    }
+
     pub fn close(&mut self) {
         self.live = None;
     }
     fn at(&mut self, now: Duration) -> Result<&mut Live, Error> {
         let live = self.live.as_ref().ok_or(Error::Closed)?;
-        if now < live.last || now - live.start >= LIFETIME {
+        if now < live.last || now >= live.expires {
             self.close();
             return Err(Error::Closed);
         }
