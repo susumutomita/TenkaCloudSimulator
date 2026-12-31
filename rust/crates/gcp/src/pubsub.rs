@@ -16,6 +16,7 @@ use tenka_sim_rules::gcp::{
 };
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 mod messages;
+mod snapshots;
 
 #[derive(Debug, Clone, Copy)]
 struct Error(u16, &'static str);
@@ -39,6 +40,20 @@ pub const PREFIX: &str = "/pubsub/v1/";
 const CONTROL: usize = 64 << 10;
 fn api() -> Api<'static> {
     let methods = [
+        ("PUT snapshots/*", "pubsub.snapshots.create", CONTROL),
+        ("GET snapshots/*", "pubsub.snapshots.get", 0),
+        ("GET snapshots", "pubsub.snapshots.list", 0),
+        ("DELETE snapshots/*", "pubsub.snapshots.delete", 0),
+        (
+            "POST subscriptions/*:seek",
+            "pubsub.subscriptions.consume",
+            CONTROL,
+        ),
+        (
+            "POST subscriptions/*:modifyAckDeadline",
+            "pubsub.subscriptions.consume",
+            512 << 10,
+        ),
         ("PUT topics/*", "pubsub.topics.create", CONTROL),
         ("GET topics/*", "pubsub.topics.get", 0),
         ("GET topics", "pubsub.topics.list", 0),
@@ -177,13 +192,42 @@ fn topic(tx: &Transaction<'_>, id: &str) -> Result<i64> {
     }
     Ok(seq)
 }
-fn defaults(seconds: i64) -> Value {
-    json!({"ackDeadlineSeconds":seconds,"expirationPolicy":{"ttl":"2678400s"},"messageRetentionDuration":"604800s"})
+fn spec(seconds: i64, retention: i64, retain: bool) -> Value {
+    let mut doc = json!({"ackDeadlineSeconds":seconds,"expirationPolicy":{"ttl":"2678400s"},"messageRetentionDuration":format!("{}s",retention/1000)});
+    if retain {
+        doc["retainAckedMessages"] = json!(true)
+    }
+    doc
+}
+// Only canonical whole-second retention periods are currently served.
+fn duration(value: &Value) -> Result<i64> {
+    let text = value
+        .as_str()
+        .and_then(|s| s.strip_suffix('s'))
+        .ok_or(INVALID)?;
+    if !text.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(INVALID);
+    }
+    let seconds = text.parse::<i64>().map_err(|_| INVALID)?;
+    if !(600..=EXPIRY_MS / 1000).contains(&seconds) {
+        return Err(INVALID);
+    }
+    Ok(seconds * 1000)
+}
+fn active(tx: &Transaction<'_>, id: &str, now: i64) -> Result<Subscription> {
+    let s = subscription(tx, id)?;
+    tx.execute(
+        "UPDATE gcp_pubsub_subscriptions SET expires=?1 WHERE seq=?2 AND ?1-expires>=60000",
+        params![now + EXPIRY_MS, s.seq],
+    )?;
+    Ok(s)
 }
 struct Subscription {
     seq: i64,
     topic: i64,
     deadline: i64,
+    retention: i64,
+    retain: bool,
 }
 fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
     let (seq, topic, raw, detached): (i64, i64, String, bool) = tx
@@ -194,43 +238,48 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
         )
         .optional()?
         .ok_or(MISSING)?;
-    let spec: Value = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
-    let seconds = spec["ackDeadlineSeconds"].as_i64().ok_or(INTERNAL)?;
-    if detached || deadline(seconds) != Some(seconds) || spec != defaults(seconds) {
+    let saved: Value = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
+    let seconds = saved["ackDeadlineSeconds"].as_i64().ok_or(INTERNAL)?;
+    let retention = duration(&saved["messageRetentionDuration"]).map_err(|_| UNSERVED)?;
+    let retain = saved["retainAckedMessages"] == true;
+    if detached || deadline(seconds) != Some(seconds) || saved != spec(seconds, retention, retain) {
         return Err(UNSERVED);
     }
     Ok(Subscription {
         seq,
         topic,
         deadline: seconds,
+        retention,
+        retain,
     })
 }
 
-// Do not interpret a stored policy as a default subscription. Snapshot,
-// retention and filtered deliveries require a different collection policy.
+// Fail closed on stored policies for which expiry or delivery rules differ.
 fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
     if tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE project=?1)
-          OR EXISTS(SELECT 1 FROM gcp_pubsub_topics WHERE project=?1 AND spec<>'{}')",
+        "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_topics WHERE project=?1 AND spec<>'{}')",
         [PROJECT],
         |r| r.get::<_, bool>(0),
     )? {
         return Err(UNSERVED);
     }
-    let mut stmt = tx.prepare("SELECT id FROM gcp_pubsub_subscriptions WHERE project=?")?;
-    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
-        subscription(tx, &id?)?;
-    }
+    tx.execute(
+        "DELETE FROM gcp_pubsub_snapshots WHERE project=? AND expires<=?",
+        params![PROJECT, now],
+    )?;
     tx.execute(
         "DELETE FROM gcp_pubsub_subscriptions WHERE project=? AND expires>0 AND expires<=?",
         params![PROJECT, now],
     )?;
-    tx.execute(
-        "DELETE FROM gcp_pubsub_deliveries WHERE subscription IN
-        (SELECT seq FROM gcp_pubsub_subscriptions WHERE project=?1) AND message IN
-        (SELECT seq FROM gcp_pubsub_messages WHERE project=?1 AND published<?2)",
-        params![PROJECT, now - RETENTION_MS],
-    )?;
+    let mut stmt = tx.prepare("SELECT id FROM gcp_pubsub_subscriptions WHERE project=?")?;
+    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
+        let s = subscription(tx, &id?)?;
+        tx.execute(
+            "DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message IN
+            (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND published<?)",
+            params![s.seq, s.topic, now - s.retention],
+        )?;
+    }
     tx.execute(
         "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1
         WHERE state='leased' AND due<=? AND subscription IN
@@ -242,10 +291,15 @@ fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
 fn collect(tx: &Transaction<'_>) -> Result<()> {
     tx.execute("DELETE FROM gcp_pubsub_messages WHERE project=? AND NOT EXISTS
          (SELECT 1 FROM gcp_pubsub_deliveries WHERE message=gcp_pubsub_messages.seq)
-         AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages WHERE message=gcp_pubsub_messages.seq)",[PROJECT])?;
+         AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages WHERE message=gcp_pubsub_messages.seq)
+         AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots s WHERE s.topic=gcp_pubsub_messages.topic
+             AND s.after<gcp_pubsub_messages.seq)",[PROJECT])?;
     Ok(())
 }
 fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
+    if collection == "snapshots" {
+        return snapshots::describe(tx, id);
+    }
     let name = resource(collection, id);
     if collection == "topics" {
         topic(tx, id)?;
@@ -259,7 +313,7 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
             |r| r.get::<_, String>(0),
         )
         .optional()?;
-    let mut doc = defaults(s.deadline);
+    let mut doc = spec(s.deadline, s.retention, s.retain);
     doc["topic"] = json!(
         parent
             .map(|id| resource("topics", &id))
@@ -320,14 +374,18 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Re
         | "GET topics/*"
         | "DELETE topics/*"
         | "POST topics/*:publish" => "topics",
+        "GET snapshots" | "GET snapshots/*" | "DELETE snapshots/*" | "PUT snapshots/*" => {
+            "snapshots"
+        }
         _ => "subscriptions",
     };
     let Some(id) = q.ids.first() else {
         return list(tx, q, collection);
     };
     match q.key() {
-        "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
-        "DELETE topics/*" | "DELETE subscriptions/*" => {
+        "PUT snapshots/*" => snapshots::create(tx, q, id, now),
+        "GET snapshots/*" | "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
+        "DELETE snapshots/*" | "DELETE topics/*" | "DELETE subscriptions/*" => {
             if tx.execute(
                 &format!("DELETE FROM gcp_pubsub_{collection} WHERE project=? AND id=?"),
                 [PROJECT, id],
@@ -346,6 +404,8 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Re
                     ("name", Text),
                     ("topic", Text),
                     ("ackDeadlineSeconds", Integer),
+                    ("retainAckedMessages", Boolean),
+                    ("messageRetentionDuration", Text),
                     ("pushConfig", Object(&[])),
                 ]
             };
@@ -391,22 +451,25 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, q: &Checked<'_>, now: i64) -> Re
                 )? {
                     return Err(FULL);
                 }
-                one(tx.execute("INSERT INTO gcp_pubsub_subscriptions(project,id,topic,expires,spec) VALUES(?,?,?,?,?)",params![PROJECT,id,seq,now+EXPIRY_MS,defaults(seconds).to_string()])?)?;
+                let retention = if body["messageRetentionDuration"].is_null() {
+                    RETENTION_MS
+                } else {
+                    duration(&body["messageRetentionDuration"])?
+                };
+                let settings = spec(seconds, retention, body["retainAckedMessages"] == true);
+                one(tx.execute(
+                    "INSERT INTO gcp_pubsub_subscriptions(project,id,topic,expires,spec)
+                    VALUES(?,?,?,?,?)",
+                    params![PROJECT, id, seq, now + EXPIRY_MS, settings.to_string()],
+                )?)?;
             }
             describe(tx, collection, id)
         }
         "POST topics/*:publish" => messages::publish(tx, q, topic(tx, id)?, now),
-        "POST subscriptions/*:pull" | "POST subscriptions/*:acknowledge" => {
-            let s = subscription(tx, id)?;
-            tx.execute(
-                "UPDATE gcp_pubsub_subscriptions SET expires=?1 WHERE seq=?2 AND ?1-expires>=60000",
-                params![now + EXPIRY_MS, s.seq],
-            )?;
-            if q.key().ends_with(":pull") {
-                messages::pull(tx, host, q, &s, now)
-            } else {
-                messages::ack(tx, q, s.seq)
-            }
+        "POST subscriptions/*:pull" => messages::pull(tx, host, q, &active(tx, id, now)?, now),
+        "POST subscriptions/*:seek" => snapshots::seek(tx, q, &active(tx, id, now)?, now),
+        "POST subscriptions/*:acknowledge" | "POST subscriptions/*:modifyAckDeadline" => {
+            messages::answer(tx, q, &active(tx, id, now)?, now)
         }
         _ => Err(UNSERVED),
     }

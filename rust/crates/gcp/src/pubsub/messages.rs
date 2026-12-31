@@ -91,8 +91,14 @@ pub(super) fn publish(
         params![PROJECT, topic],
         |r| r.get(0),
     )?;
+    let keep = attached
+        || tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE topic=?)",
+            [topic],
+            |r| r.get::<_, bool>(0),
+        )?;
     let n = messages.len() as i64;
-    if attached {
+    if keep {
         let size = messages.iter().map(Message::bytes).sum::<usize>() as i64;
         let full: bool = tx.query_row(
             "SELECT count(*)+?3>10000 OR coalesce(sum(bytes),0)+?4>67108864
@@ -119,20 +125,20 @@ pub(super) fn publish(
     for (i, m) in messages.into_iter().enumerate() {
         let seq = last - n + 1 + i as i64;
         ids.push(seq.to_string());
-        if !attached {
+        if !keep {
             continue;
         }
         one(tx.execute("INSERT INTO gcp_pubsub_messages(seq,project,topic,published,bytes,ordering,attributes,data)
             VALUES(?,?,?,?,?,?,?,?)",params![seq,PROJECT,topic,now,m.bytes() as i64,m.ordering,m.attributes,m.data])?)?;
         let changed=tx.execute("INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
             SELECT seq,?,'ready',0 FROM gcp_pubsub_subscriptions WHERE project=? AND topic=? AND detached=0",params![seq,PROJECT,topic])?;
-        if changed == 0 {
+        if attached && changed == 0 {
             return Err(INTERNAL);
         }
     }
     Ok(json!({"messageIds":ids}))
 }
-fn stamp(ms: i64) -> Result<String> {
+pub(super) fn stamp(ms: i64) -> Result<String> {
     let instant = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
         .map_err(|_| INTERNAL)?;
     let mut text = instant.format(&Rfc3339).map_err(|_| INTERNAL)?;
@@ -218,8 +224,24 @@ pub(super) fn pull(
     }
     Ok(json!({"receivedMessages":received}))
 }
-pub(super) fn ack(tx: &Transaction<'_>, q: &Checked<'_>, subscription: i64) -> Result<Value> {
-    let doc = object(q, &[("ackIds", Shape::List(&Shape::Text))])?;
+pub(super) fn answer(
+    tx: &Transaction<'_>,
+    q: &Checked<'_>,
+    s: &Subscription,
+    now: i64,
+) -> Result<Value> {
+    let subscription = s.seq;
+    let ids_field = ("ackIds", Shape::List(&Shape::Text));
+    let (doc, update) = if q.key().ends_with(":modifyAckDeadline") {
+        let doc = object(q, &[ids_field, ("ackDeadlineSeconds", Shape::Integer)])?;
+        let seconds = doc["ackDeadlineSeconds"].as_i64().unwrap_or(0);
+        if !(0..=600).contains(&seconds) {
+            return Err(INVALID);
+        }
+        (doc, Some(seconds))
+    } else {
+        (object(q, &[ids_field])?, None)
+    };
     let ids = doc["ackIds"]
         .as_array()
         .filter(|a| !a.is_empty())
@@ -232,7 +254,25 @@ pub(super) fn ack(tx: &Transaction<'_>, q: &Checked<'_>, subscription: i64) -> R
         }
         let seq = i64::from_be_bytes(raw[8..16].try_into().map_err(|_| INVALID)?);
         let lease = std::str::from_utf8(&raw[16..]).map_err(|_| INVALID)?;
-        tx.execute("DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message=? AND lease=? AND state='leased'",params![subscription,seq,lease])?;
+        let action = match update {
+            Some(0) => {
+                "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1,due=?4"
+            }
+            Some(_) => "UPDATE gcp_pubsub_deliveries SET due=?4",
+            None if s.retain => "UPDATE gcp_pubsub_deliveries SET state='acked',lease=''",
+            None => "DELETE FROM gcp_pubsub_deliveries",
+        };
+        let sql = format!(
+            "{action} WHERE subscription=?1 AND message=?2 AND lease=?3 AND state='leased'"
+        );
+        if let Some(seconds) = update {
+            tx.execute(
+                &sql,
+                params![subscription, seq, lease, now + seconds * 1000],
+            )?;
+        } else {
+            tx.execute(&sql, params![subscription, seq, lease])?;
+        }
     }
     collect(tx)?;
     Ok(json!({}))
