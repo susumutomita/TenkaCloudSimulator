@@ -1,5 +1,5 @@
 use super::{Input, LIMIT, Target};
-use crate::parameters::wire::encode;
+use crate::shared::wire::encode;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
 use std::{

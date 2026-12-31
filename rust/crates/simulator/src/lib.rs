@@ -1,12 +1,12 @@
 /// Compiled components. This does not advertise any implemented service operations.
 pub const COMPONENTS: &[&str] = &[
-    #[cfg(feature = "aws-ssm")]
+    #[cfg(has_aws)]
     tenka_sim_aws::COMPONENT,
     #[cfg(feature = "aws")]
     tenka_sim_cognito::COMPONENT,
-    #[cfg(feature = "aws")]
+    #[cfg(has_catalog)]
     tenka_sim_aws_catalog::COMPONENT,
-    #[cfg(feature = "gcp")]
+    #[cfg(feature = "gcp-cloudsql")]
     tenka_sim_gcp::COMPONENT,
     #[cfg(feature = "azure")]
     tenka_sim_azure::COMPONENT,
@@ -58,6 +58,10 @@ pub mod keys {
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
+#[cfg(has_catalog)]
+mod catalog;
+#[cfg(has_catalog)]
+pub use catalog::owns as catalog_selected;
 mod ingress;
 pub mod schema;
 pub use ingress::Simulator;
@@ -72,6 +76,21 @@ pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 
-#[cfg(feature = "aws-ssm")]
+#[cfg(has_aws)]
 mod identity;
 pub mod management;
+
+/// Catalog sectors linked by the umbrella build. Linking a sector does not
+/// itself advertise any operation or install an HTTP handler.
+#[cfg(feature = "aws")]
+pub const CATALOG_SECTORS: &[&str] = &[
+    tenka_sim_catalog_business::SECTOR,
+    tenka_sim_catalog_compute::SECTOR,
+    tenka_sim_catalog_data::SECTOR,
+    tenka_sim_catalog_integration::SECTOR,
+    tenka_sim_catalog_management::SECTOR,
+    tenka_sim_catalog_media::SECTOR,
+    tenka_sim_catalog_ml::SECTOR,
+    tenka_sim_catalog_network::SECTOR,
+    tenka_sim_catalog_security::SECTOR,
+];

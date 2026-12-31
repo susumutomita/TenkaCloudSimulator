@@ -9,6 +9,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = {workspace=true, features=["fs"]}
+
 [dependencies]
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }

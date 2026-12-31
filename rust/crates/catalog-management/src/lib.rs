@@ -1,2 +1,2 @@
 //! AWS catalog: management.
-pub const SECTOR: &str = "management";
+pub use tenka_sim_aws_catalog::sector::MANAGEMENT as SECTOR;

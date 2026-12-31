@@ -1606,15 +1606,17 @@ dependencies = [
 name = "tenka-sim-aws-catalog"
 version = "0.1.0"
 dependencies = [
- "tenka-sim-catalog-business",
- "tenka-sim-catalog-compute",
- "tenka-sim-catalog-data",
- "tenka-sim-catalog-integration",
- "tenka-sim-catalog-management",
- "tenka-sim-catalog-media",
- "tenka-sim-catalog-ml",
- "tenka-sim-catalog-network",
- "tenka-sim-catalog-security",
+ "anyhow",
+ "base64",
+ "form_urlencoded",
+ "http",
+ "percent-encoding",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "time",
 ]
 
 [[package]]
@@ -1637,38 +1639,67 @@ dependencies = [
 [[package]]
 name = "tenka-sim-catalog-business"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-compute"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-data"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-integration"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
+]
 
 [[package]]
 name = "tenka-sim-catalog-management"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-media"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-ml"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-catalog-security"
 version = "0.1.0"
+dependencies = [
+ "tenka-sim-aws-catalog",
+]
 
 [[package]]
 name = "tenka-sim-cognito"
@@ -1696,9 +1727,15 @@ version = "0.1.0"
 name = "tenka-sim-gcp"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "form_urlencoded",
+ "http",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]
@@ -1801,6 +1838,15 @@ dependencies = [
  "tenka-sim-aws",
  "tenka-sim-aws-catalog",
  "tenka-sim-azure",
+ "tenka-sim-catalog-business",
+ "tenka-sim-catalog-compute",
+ "tenka-sim-catalog-data",
+ "tenka-sim-catalog-integration",
+ "tenka-sim-catalog-management",
+ "tenka-sim-catalog-media",
+ "tenka-sim-catalog-ml",
+ "tenka-sim-catalog-network",
+ "tenka-sim-catalog-security",
  "tenka-sim-cognito",
  "tenka-sim-core",
  "tenka-sim-entra",
@@ -1827,6 +1873,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "openssl",
+ "rustix",
  "tempfile",
  "tenka-sim-rules",
  "tenka-simulator",

@@ -1,0 +1,32 @@
+{
+  "defaultVisibilityTimeoutSeconds": 30,
+  "deleteMessageBatchEntries": 10,
+  "deleteMessageBatchFailureMode": "per-entry receipt failures; atomic rollback on infrastructure failure",
+  "deleteMessageBatchIAMAction": "sqs:DeleteMessage",
+  "messageBytes": 262144,
+  "operations": [
+    "CreateQueue",
+    "ListQueues",
+    "GetQueueUrl",
+    "DeleteQueue",
+    "SendMessage",
+    "ReceiveMessage",
+    "DeleteMessage",
+    "DeleteMessageBatch",
+    "ChangeMessageVisibility",
+    "GetQueueAttributes"
+  ],
+  "protocol": "JSON 1.0 (X-Amz-Target AmazonSQS.*)",
+  "queueLimit": 1000,
+  "queueTypes": [
+    "Standard"
+  ],
+  "unsupported": [
+    "FIFO queues",
+    "Query protocol",
+    "RedriveAllowPolicy and message move tasks",
+    "SSE/KMS settings",
+    "SendMessageBatch",
+    "ChangeMessageVisibilityBatch"
+  ]
+}
