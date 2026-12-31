@@ -65,13 +65,30 @@ func readStackVM(ctx context.Context, tx *sql.Tx, stack StackRecord, instance St
 	// These rows need not exist until the respective steps of a failed launch.
 	o := lease.Owner
 	var nic, attachment, profile, profileID, attachedLease string
-	err = tx.QueryRowContext(ctx, `SELECT record,profile_name,profile_id FROM aws_ec2_vm_nic_launches WHERE account=? AND region=? AND instance=?`, o.Account, o.Region, id).Scan(&nic, &profile, &profileID)
-	if err != nil || nic != raw || profile != o.ProfileName || profileID != o.ProfileID {
+	// Admission can stop after acquisition, even before reserveVMNIC
+	// creates its table. Only a failed stack with this launch's terminal
+	// receipt and no attachment can retire without a reservation.
+	var table bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='aws_ec2_vm_nic_launches' AND type='table')`).Scan(&table); err != nil {
+		return vm, err
+	}
+	if table {
+		err = tx.QueryRowContext(ctx, `SELECT record,profile_name,profile_id FROM aws_ec2_vm_nic_launches WHERE account=? AND region=? AND instance=?`, o.Account, o.Region, id).Scan(&nic, &profile, &profileID)
+	}
+	missing := !table || errors.Is(err, sql.ErrNoRows)
+	if missing {
+		if stack.Status != "CREATE_FAILED" || vm.state != stoppedVM+vm.prepared.UUID {
+			return vm, errGuestLease
+		}
+	} else if err != nil || nic != raw || profile != o.ProfileName || profileID != o.ProfileID {
 		return vm, errGuestLease
 	}
 	err = tx.QueryRowContext(ctx, `SELECT record,profile_name,profile_id,lease FROM aws_ec2_guest_attachments WHERE account=? AND region=? AND instance=?`, o.Account, o.Region, id).Scan(&attachment, &profile, &profileID, &attachedLease)
 	if errors.Is(err, sql.ErrNoRows) && stack.Status != "CREATE_COMPLETE" {
 		return vm, nil
+	}
+	if missing {
+		return vm, errGuestLease
 	}
 	a, decodeErr := decodeEC2AttachmentRecord(attachment)
 	if err != nil || decodeErr != nil || a.Issuance.Lease != lease || profile != o.ProfileName || profileID != o.ProfileID || attachedLease != lease.Intent.Lease {
@@ -137,8 +154,7 @@ func retireStackVM(ctx context.Context, tx *sql.Tx, stack StackRecord, instance 
 	}
 	for _, table := range stackVMTables {
 		// The very first exec can fail before the attachment coordinator
-		// and NIC reservation have created their tables. A held lease
-		// already required both tables in readStackVM above.
+		// and NIC reservation have created their tables.
 		if table == "aws_ec2_vm_nic_launches" || table == "aws_ec2_guest_attachments" {
 			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)", table).Scan(&present); err != nil {
 				return err
