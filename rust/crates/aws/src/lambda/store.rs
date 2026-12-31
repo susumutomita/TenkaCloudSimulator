@@ -1,6 +1,6 @@
 //! SQLite representation shared by the Lambda API and CloudFormation.
 use super::{Error, Result};
-use crate::{parameters::wire::encode, roles};
+use crate::{roles, shared::wire::encode};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};

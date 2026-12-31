@@ -8,3 +8,8 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }

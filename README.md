@@ -818,15 +818,25 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
+
+The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+
 The [Rust port](rust/README.md) is in development. In a native build with the `console` feature, authenticated clients can read JSON reference metadata with `GET /_simulator/v1/catalog/aws`, `GET /_simulator/v1/catalog/gcp`, or `GET /_simulator/v1/catalog/azure`. Each route also requires its matching provider feature (`aws`, `gcp`, or `azure`). The entries describe the Go reference API. Check the running Rust build’s `GET /_simulator/v1/capabilities` and the [porting results](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) before using an operation.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
+
+The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` using AWS JSON 1.0 and `X-Amz-Target: DynamoDB_20120810.<operation>`. The authenticated capabilities response lists seven operations under `services.dynamodb`: `CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`. Tables have a partition key and an optional sort key. Secondary indexes are unsupported. Conditions support only `attribute_exists` and `attribute_not_exists` on the partition key. Local limits are 100 tables, 10,000 items per table and 400 KiB per item.
+
+The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
 
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 
 To choose a browser profile and its deferred assets, read `metadata.tenka.browser` from [Cargo metadata](rust/crates/browser/worker/README.md#selecting-a-browser-build).
 
 For browser Lambda, build the same package with `--features aws-lambda`. Instantiate [Simulator](rust/crates/browser/worker/README.md) inside a dedicated worker. Python loads on the first invocation. The function uses its saved execution role for each local SSM call. While Python runs synchronously, new worker messages wait until control returns. The runtime checks the invocation deadline internally.
+
+For a local REST stack, build with `--features aws-cloudformation`. This profile includes the Lambda profile and API Gateway. Check `services.cloudformation.resourceTypes` for the supported resource types. Send the template, requests to the deployed stage and the deletion request through the same worker.
 
 With Python enabled, the native Rust build runs Lambda functions from ZIP files up to 256 KiB. Use synchronous invocation or a buffered function URL. Calls to supported S3 and SSM operations use the saved execution role in the function’s region. CloudFormation can create an `AWS::Lambda::Function`.
 
@@ -838,6 +848,10 @@ With Python enabled, the native Rust build also supports these CloudFormation re
 
 - For `AWS::ApiGateway::RestApi`, explicitly set `EndpointConfiguration.Types` to `["REGIONAL"]`. Use `AWS::ApiGateway::Resource` and `AWS::ApiGateway::Method` for routes. Methods require `AuthorizationType: NONE`, no API key and a Lambda `AWS_PROXY` integration with `IntegrationHttpMethod: POST`. Create an `AWS::ApiGateway::Deployment` after its methods and point an `AWS::ApiGateway::Stage` at that deployment.
 - Use `AWS::Lambda::Function` with inline Python 3.12 source. For API Gateway, grant `lambda:InvokeFunction` with `AWS::Lambda::Permission` and a scoped local `SourceArn`. An `AWS::Lambda::Url` targets an unqualified local function and supports only `AuthType: NONE` and buffered responses. Public access requires both a URL invocation grant and a function invocation grant restricted to that URL.
+
+The native Rust SNS endpoint accepts Query/XML 2010-03-31 requests up to 1 MiB at `POST /`. Select SNS with `X-Simulator-Service: sns` or the local SDK signing scope. See `services.sns` in the authenticated capabilities response for the 11 topic, subscription and publish operations. Publication to local Standard SQS queues requires `sqs:SendMessage` on every destination. Delivery is atomic. The simulator records HTTP and HTTPS subscriptions without contacting the endpoints. FIFO publication is unsupported.
+
+The native Rust build with AWS enabled supports Standard SQS queues through AWS JSON 1.0. Send `POST /` with `X-Amz-Target: AmazonSQS.<operation>`. The authenticated capabilities endpoint lists ten operations under `services.sqs`: `CreateQueue`, `ListQueues`, `GetQueueUrl`, `DeleteQueue`, `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch`, `ChangeMessageVisibility`, `GetQueueAttributes`. Local limits are 1,000 queues, 320 KiB per request, 256 KiB per message and 10 entries per batch deletion. FIFO queues and the Query protocol are unsupported.
 
 The Rust CloudWatch Logs endpoint accepts AWS JSON 1.1 requests with the `Logs_20140328.` target prefix. You can create, describe and delete log groups and streams, put and get log events, and set or remove group retention policies.
 

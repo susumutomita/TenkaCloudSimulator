@@ -2,6 +2,95 @@
 
 pub const PREFIX: &str = "/_simulator/providers/";
 
+/// Routing names only, including the pinned Google discovery catalog.
+/// Keep unknown paths distinct from known, unbundled APIs. This list
+/// grants no permissions and never contributes to capabilities.
+pub fn google_service(path: &str) -> Option<&'static str> {
+    if path.starts_with("/upload/storage/v1/")
+        || path.starts_with("/download/storage/v1/")
+        || path == "/batch/storage/v1"
+    {
+        return Some("storage");
+    }
+    let name = path.strip_prefix('/')?.split('/').next()?;
+    const NAMES: &[&str] = &[
+        "alloydb",
+        "apigateway",
+        "appengine",
+        "artifactregistry",
+        "backupdr",
+        "batch",
+        "biglake",
+        "bigquery",
+        "bigtable",
+        "bigtableadmin",
+        "blockchainnodeengine",
+        "cloudbuild",
+        "clouddeploy",
+        "clouderrorreporting",
+        "cloudfunctions",
+        "cloudkms",
+        "cloudlocationfinder",
+        "cloudprofiler",
+        "cloudscheduler",
+        "cloudtasks",
+        "cloudtrace",
+        "composer",
+        "compute",
+        "dataflow",
+        "dataform",
+        "datafusion",
+        "dataplex",
+        "dataproc",
+        "datastream",
+        "datastudio",
+        "developerconnect",
+        "dns",
+        "earthengine",
+        "eventarc",
+        "file",
+        "firebaseapphosting",
+        "firebaserules",
+        "firebasestorage",
+        "firestore",
+        "gkebackup",
+        "hypercomputecluster",
+        "ids",
+        "licensemanager",
+        "logging",
+        "looker",
+        "lustre",
+        "managedkafka",
+        "memcache",
+        "metastore",
+        "monitoring",
+        "netapp",
+        "networkconnectivity",
+        "networkmanagement",
+        "networksecurity",
+        "networkservices",
+        "osconfig",
+        "parametermanager",
+        "privateca",
+        "pubsub",
+        "redis",
+        "secretmanager",
+        "securesourcemanager",
+        "servicedirectory",
+        "spanner",
+        "sqladmin",
+        "storage",
+        "telcoautomation",
+        "universalledger",
+        "vmwareengine",
+        "workflowexecutions",
+        "workflows",
+        "workloadmanager",
+        "workstations",
+    ];
+    NAMES.iter().copied().find(|n| *n == name)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegistrationError {
     Invalid,

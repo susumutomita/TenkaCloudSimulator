@@ -1,7 +1,7 @@
 //! Guest data is always a download. Only harmless application metadata can
 //! cross into the console origin, even for non-success status codes.
 use super::{LIMIT, Output};
-use crate::parameters::wire::{encode, normalize};
+use crate::shared::wire::{encode, normalize};
 use base64::{
     Engine, alphabet,
     engine::{GeneralPurpose, general_purpose::PAD},

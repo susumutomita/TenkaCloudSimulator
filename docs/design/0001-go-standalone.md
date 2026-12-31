@@ -1,14 +1,24 @@
 # Go単一バイナリの設計
 
+Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
+
+Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
+
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
+
+AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
+
+AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 
 ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。
 
 ブラウザー版の `aws-lambda` は、Simulator と同じ専用 Worker で初回呼び出し時に Python を読み込む。実行中に SQLite の借用を保持せず、SSM の呼び出しごとに実行ロールの現在の権限を確認する。同期実行中は Worker が新しいメッセージを処理できないため、処理系内で期限を確認する。JSPI や共有メモリーは不要。
+
+ブラウザー版の `aws-cloudformation` は `aws-lambda` に CloudFormation と API Gateway を追加する。配備前に全リソースの型を検査し、対象外の型を含む場合はその型を返す。スタックとステージは同一 Worker の SQLite で管理する。ステージの呼び出しは保存済みのデプロイ、関数の許可と実行ロールを照合し、関数の制限時間と REST の 29 秒の短い方を適用する。ページの表示は呼び出し側が担当する。
 
 Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
 
@@ -20,6 +30,10 @@ Python を有効にしたネイティブの Rust 版は、スタックの作成�
 
 - `AWS::ApiGateway::RestApi` は `EndpointConfiguration.Types` に `["REGIONAL"]` を明示します。経路には `AWS::ApiGateway::Resource` と `AWS::ApiGateway::Method` を使います。メソッドは `AuthorizationType: NONE`、API キー不要、Lambda の `AWS_PROXY` 統合に限り、`IntegrationHttpMethod` は `POST` です。メソッドを作成してから `AWS::ApiGateway::Deployment` を作成し、`AWS::ApiGateway::Stage` でその配備を指定します。
 - `AWS::Lambda::Function` には Python 3.12 のソースを直接記述します。API Gateway からの呼び出しには `AWS::Lambda::Permission` でローカルの `SourceArn` を限定して `lambda:InvokeFunction` を許可します。`AWS::Lambda::Url` は修飾子のないローカル関数を対象とし、`AuthType: NONE` とバッファリングした応答だけに対応します。公開するには URL の呼び出し許可と、URL 経由に限定した関数の呼び出し許可が両方必要です。
+
+ネイティブ Rust 版の SNS は Query/XML 2010-03-31 の `POST /` を 1 MiB まで受け付けます。`X-Simulator-Service: sns` またはローカル SDK の署名スコープで SNS を指定します。認証後の機能一覧の `services.sns` にトピック、購読、発行の 11 操作を掲載します。ローカルの Standard SQS キューには、呼び出し元が全宛先の `sqs:SendMessage` 権限を持つときに同一トランザクションで配信します。HTTP と HTTPS の購読は記録のみで、外部へ送信しません。FIFO 発行には対応しません。
+
+AWS を有効にしたネイティブ Rust 版の SQS は Standard キューに対応します。AWS JSON 1.0 の `POST /` で `X-Amz-Target: AmazonSQS.<操作名>` を指定します。認証後の `GET /_simulator/v1/capabilities` の `services.sqs` に次の 10 操作を掲載します。`CreateQueue`, `ListQueues`, `GetQueueUrl`, `DeleteQueue`, `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch`, `ChangeMessageVisibility`, `GetQueueAttributes`。ローカル上限はキュー 1,000 個、リクエスト 320 KiB、メッセージ 256 KiB、一括削除 10 件です。FIFO キューと Query プロトコルには対応しません。
 
 Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭に `Logs_20140328.` を指定します。ロググループとストリームの作成・一覧取得・削除、ログイベントの書き込みと取得、ロググループの保持期間の設定と解除ができます。
 

@@ -53,6 +53,21 @@ sets. For example, `aws-ssm` covers SSM alone. `aws-lambda` adds IAM, Lambda and
 Logs and enables `aws-ssm` automatically. Build the chosen feature with
 `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda`.
 
+For a local stack, select `aws-cloudformation`. It adds API Gateway and CloudFormation
+to `aws-lambda`. The worker accepts the following types in an inline template.
+
+- `AWS::IAM::Role`
+- `AWS::Lambda::Function` and `AWS::Lambda::Permission`
+- `AWS::ApiGateway::RestApi`, `AWS::ApiGateway::Method`, `AWS::ApiGateway::Deployment` and `AWS::ApiGateway::Stage`
+
+Check `services.cloudformation.resourceTypes` before creating a stack. Use the
+same instance for CloudFormation Query requests and for requests to
+`/_simulator/providers/aws/_execute-api/{region}/{apiId}/{stage}/`.
+The response body is data. Keep the download headers and isolate any rendering
+from the trusted worker. After preparing the Python assets below, run
+`node --no-addons --test crates/browser/worker/stack.test.mjs` from `rust/`
+with the combined browser module built in release mode.
+
 When a feature declares `lazyPython`, use its `package`, `feature` and
 `crateType` to build the host. The native library stays unchanged.
 
