@@ -1,0 +1,340 @@
+use super::*;
+use base64::engine::general_purpose::STANDARD;
+use serde::{
+    Deserialize, Serialize,
+    de::{MapAccess, Visitor},
+};
+use std::fmt;
+use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Property {
+    t: String,
+    v: String,
+}
+pub(super) type Props = BTreeMap<String, Property>;
+pub(super) struct Entity {
+    pub partition: String,
+    pub row: String,
+    pub tick: i64,
+    pub props: Props,
+}
+
+struct Properties;
+impl<'de> Visitor<'de> for Properties {
+    type Value = BTreeMap<String, Value>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("flat Table properties")
+    }
+    fn visit_map<M: MapAccess<'de>>(self, mut m: M) -> std::result::Result<Self::Value, M::Error> {
+        let mut result = BTreeMap::new();
+        while let Some((name, v)) = m.next_entry::<String, Value>()? {
+            if v.is_array() || v.is_object() {
+                return Err(serde::de::Error::custom("nested"));
+            }
+            if result.len() > 515 {
+                return Err(serde::de::Error::custom("count"));
+            }
+            if result.insert(name, v).is_some() {
+                return Err(serde::de::Error::custom("duplicate"));
+            }
+        }
+        Ok(result)
+    }
+}
+pub(super) fn object(body: &[u8]) -> Result<BTreeMap<String, Value>> {
+    use serde::Deserializer;
+    let mut d = serde_json::Deserializer::from_slice(body);
+    let props = (&mut d).deserialize_map(Properties).map_err(|e| {
+        match e.to_string().split_whitespace().next() {
+            Some("duplicate") => Error(400, "DuplicatePropertiesSpecified"),
+            Some("count") => Error(400, "TooManyProperties"),
+            _ => INVALID,
+        }
+    })?;
+    d.end().map_err(|_| INVALID)?;
+    Ok(props)
+}
+pub(super) fn valid_name(name: &str) -> Result<()> {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}]*$").unwrap()
+    });
+    if name.encode_utf16().count() > 255 {
+        return Err(Error(400, "PropertyNameTooLong"));
+    }
+    if !NAME.is_match(name) {
+        return Err(Error(400, "PropertyNameInvalid"));
+    }
+    Ok(())
+}
+fn instant(d: OffsetDateTime) -> String {
+    let d = d.to_offset(UtcOffset::UTC);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:07}Z",
+        d.year(),
+        u8::from(d.month()),
+        d.day(),
+        d.hour(),
+        d.minute(),
+        d.second(),
+        d.nanosecond() / 100
+    )
+}
+fn trim_time(s: &str) -> String {
+    format!(
+        "{}Z",
+        s.trim_end_matches('Z')
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+    )
+}
+impl Property {
+    fn parse(value: &Value, annotation: &str) -> Result<Self> {
+        let natural = match value {
+            Value::Bool(_) => "Edm.Boolean",
+            Value::String(_) => "Edm.String",
+            Value::Number(n) if n.is_f64() => "Edm.Double",
+            Value::Number(_) => "Edm.Int32",
+            _ => return Err(INVALID),
+        };
+        let kind = if annotation.is_empty() {
+            natural
+        } else {
+            annotation
+        };
+        if kind != natural
+            && !(natural == "Edm.Int32" && kind == "Edm.Double")
+            && !(natural == "Edm.String" && !matches!(kind, "Edm.Boolean" | "Edm.Int32"))
+        {
+            return Err(INVALID);
+        }
+        let mut v = value
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| value.to_string());
+        let large = Error(400, "PropertyValueTooLarge");
+        match kind {
+            "Edm.Boolean" => {}
+            "Edm.String" => {
+                if v.encode_utf16().count() > 32768 {
+                    return Err(large);
+                }
+            }
+            "Edm.Int32" => {
+                v = v.parse::<i32>().map_err(|_| INVALID)?.to_string();
+            }
+            "Edm.Int64" => {
+                if v.starts_with('+') {
+                    return Err(INVALID);
+                }
+                v = v.parse::<i64>().map_err(|_| INVALID)?.to_string();
+            }
+            "Edm.Binary" => {
+                if v.len() > 87384 {
+                    return Err(large);
+                }
+                let bytes = STANDARD.decode(&v).map_err(|_| INVALID)?;
+                if bytes.len() > 65536 {
+                    return Err(large);
+                }
+                v = STANDARD.encode(bytes);
+            }
+            "Edm.Guid" => {
+                static GUID: LazyLock<Regex> = LazyLock::new(|| {
+                    Regex::new("^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$").unwrap()
+                });
+                if !GUID.is_match(&v) {
+                    return Err(INVALID);
+                }
+                v.make_ascii_lowercase();
+            }
+            "Edm.DateTime" => {
+                if v.len() == 10 {
+                    v.push_str("T00:00:00Z");
+                } else if v.len() >= 19 && !v.get(19..).ok_or(INVALID)?.contains(['Z', '+', '-']) {
+                    v.push('Z');
+                }
+                let d = OffsetDateTime::parse(&v, &Rfc3339)
+                    .map_err(|_| INVALID)?
+                    .to_offset(UtcOffset::UTC);
+                if d.year() < 1601 {
+                    return Err(Error(400, "OutOfRangeInput"));
+                }
+                v = instant(d);
+            }
+            "Edm.Double" => {
+                if !matches!(v.as_str(), "NaN" | "Infinity" | "-Infinity") {
+                    let n = serde_json::from_str::<f64>(&v).map_err(|_| INVALID)?;
+                    if !n.is_finite() {
+                        return Err(INVALID);
+                    }
+                    v = if n == 0.0 {
+                        "0.0".into()
+                    } else if !(1e-6..1e21).contains(&n.abs()) {
+                        let s = format!("{n:e}");
+                        let (a, b) = s.split_once('e').ok_or(INVALID)?;
+                        format!(
+                            "{a}{}e{:+03}",
+                            if a.contains('.') { "" } else { ".0" },
+                            b.parse::<i32>().map_err(|_| INVALID)?
+                        )
+                    } else {
+                        let s = n.to_string();
+                        if s.contains('.') { s } else { s + ".0" }
+                    };
+                }
+            }
+            _ => return Err(INVALID),
+        }
+        Ok(Self { t: kind.into(), v })
+    }
+    fn wire(&self) -> Result<(Value, bool)> {
+        Ok(match self.t.as_str() {
+            "Edm.Boolean" | "Edm.Int32" => {
+                (serde_json::from_str(&self.v).map_err(|_| INTERNAL)?, false)
+            }
+            "Edm.Double" if !matches!(self.v.as_str(), "NaN" | "Infinity" | "-Infinity") => {
+                (serde_json::from_str(&self.v).map_err(|_| INTERNAL)?, false)
+            }
+            "Edm.DateTime" => (json!(trim_time(&self.v)), true),
+            "Edm.String" => (json!(self.v), false),
+            "Edm.Guid" | "Edm.Binary" | "Edm.Int64" | "Edm.Double" => (json!(self.v), true),
+            _ => return Err(INTERNAL),
+        })
+    }
+    fn size(&self) -> usize {
+        match self.t.as_str() {
+            "Edm.String" => 2 * self.v.encode_utf16().count(),
+            "Edm.Boolean" => 1,
+            "Edm.Int32" => 4,
+            "Edm.Binary" => self.v.len() / 4 * 3,
+            "Edm.Guid" => 16,
+            _ => 8,
+        }
+    }
+}
+impl Entity {
+    pub fn parse(body: &[u8], keys: Option<(&str, &str)>) -> Result<Self> {
+        let given = object(body)?;
+        let mut props = Props::new();
+        for (k, v) in &given {
+            if k.ends_with("@odata.type") {
+                if !v.is_string() {
+                    return Err(INVALID);
+                }
+                continue;
+            }
+            if k.starts_with("odata.") || k == "Timestamp" || v.is_null() {
+                continue;
+            }
+            valid_name(k)?;
+            let kind = given
+                .get(&format!("{k}@odata.type"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            props.insert(k.clone(), Property::parse(v, kind)?);
+        }
+        let mut take = |k: &str, address: Option<&str>| -> Result<String> {
+            let s = match props.remove(k) {
+                Some(p) if p.t == "Edm.String" && address.is_none_or(|a| a == p.v) => p.v,
+                Some(_) => return Err(INVALID),
+                None => address.ok_or(Error(400, "PropertiesNeedValue"))?.to_owned(),
+            };
+            if !key(&s) {
+                return Err(Error(400, "OutOfRangeInput"));
+            }
+            Ok(s)
+        };
+        Ok(Self {
+            partition: take("PartitionKey", keys.map(|p| p.0))?,
+            row: take("RowKey", keys.map(|p| p.1))?,
+            tick: 0,
+            props,
+        })
+    }
+    pub fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let raw = row.get::<_, String>(3)?;
+        let props = serde_json::from_str(&raw).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(e))
+        })?;
+        Ok(Self {
+            partition: row.get(0)?,
+            row: row.get(1)?,
+            tick: row.get(2)?,
+            props,
+        })
+    }
+    pub fn time(&self) -> Result<String> {
+        Ok(trim_time(&instant(
+            OffsetDateTime::from_unix_timestamp_nanos(i128::from(self.tick) * 100)
+                .map_err(|_| INTERNAL)?,
+        )))
+    }
+    pub fn tag(&self) -> Result<String> {
+        Ok(format!(
+            "W/\"datetime'{}'\"",
+            self.time()?.replace(':', "%3A")
+        ))
+    }
+    pub fn save(&mut self, tx: &Transaction<'_>, host: &dyn Host, id: i64) -> Result<()> {
+        if self.props.len() > 252 {
+            return Err(Error(400, "TooManyProperties"));
+        }
+        let units = |s: &str| 2 * s.encode_utf16().count();
+        if units(&self.partition)
+            + units(&self.row)
+            + self
+                .props
+                .iter()
+                .map(|(k, v)| units(k) + v.size())
+                .sum::<usize>()
+            > 1 << 20
+        {
+            return Err(Error(400, "EntityTooLarge"));
+        }
+        let raw = encoded(&self.props)?;
+        let size = self.partition.len() + self.row.len() + raw.len();
+        let now = i64::try_from(host.unix_nanos() / 100).map_err(|_| INTERNAL)?;
+        self.tick=tx.query_row("UPDATE azure_table_scope SET tick=max(tick+1,?) WHERE singleton=1 AND tick<9223372036854775807 RETURNING tick",[now],|r|r.get(0))?;
+        one(tx.execute("INSERT INTO azure_table_entities VALUES(?,?,?,?,?,?) ON CONFLICT(table_id,partition_key,row_key) DO UPDATE SET tick=excluded.tick,size=excluded.size,properties=excluded.properties",params![id,self.partition,self.row,self.tick,size as i64,raw])?)?;
+        if tx.query_row(
+            "SELECT count(*)>10000 OR sum(size)>67108864 FROM azure_table_entities",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err(QUOTA);
+        }
+        Ok(())
+    }
+    pub fn describe(&self, fields: &[&str], metadata: bool) -> Result<Value> {
+        let mut doc = json!({});
+        let names = if fields.is_empty() {
+            ["PartitionKey", "RowKey", "Timestamp"]
+                .into_iter()
+                .chain(self.props.keys().map(String::as_str))
+                .collect::<Vec<_>>()
+        } else {
+            fields.to_vec()
+        };
+        for name in names {
+            doc[name] = match name {
+                "PartitionKey" => json!(self.partition),
+                "RowKey" => json!(self.row),
+                "Timestamp" => json!(self.time()?),
+                _ => {
+                    if let Some(p) = self.props.get(name) {
+                        let (v, typed) = p.wire()?;
+                        if typed && metadata {
+                            doc[format!("{name}@odata.type")] = json!(p.t);
+                        }
+                        v
+                    } else {
+                        Value::Null
+                    }
+                }
+            };
+        }
+        Ok(doc)
+    }
+}
