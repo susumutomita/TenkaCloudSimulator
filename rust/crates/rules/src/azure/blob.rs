@@ -1,4 +1,4 @@
-//! Azure GET Blob. Header cardinality, dates and ETags are parsed by the
+//! Azure Blob conditions, properties and downloads. Header cardinality, dates and ETags are parsed by the
 //! adapter. Check CRC64 header admission after authorization but before load.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -40,6 +40,19 @@ pub struct Conditions<'a> {
     pub if_match: Option<&'a str>,
     pub if_none_match: Option<&'a str>,
     pub modified_since: Option<i64>,
+}
+
+impl Conditions<'_> {
+    /// An absent blob can be created unless an existing revision was required.
+    /// A matching If-None-Match on a write is always 412, never 304.
+    pub fn check_write(&self, current: Option<&str>) -> Result<(), Refusal> {
+        let matches = |tag: &str| current.is_some_and(|stored| tag == "*" || tag == stored);
+        if self.if_match.is_some_and(|tag| !matches(tag)) || self.if_none_match.is_some_and(matches)
+        {
+            return Err(Refusal::ConditionNotMet);
+        }
+        Ok(())
+    }
 }
 
 impl<'a> Headers<'a> {
@@ -133,18 +146,21 @@ impl Admitted<'_> {
     }
 }
 
+pub const MAX_METADATA_BYTES: usize = 8 << 10;
+pub const MAX_METADATA_FIELDS: usize = 32;
+
 /// Validate already decoded, canonical stored fields. The adapter must
 /// separately compare the original bytes with the canonical JSON encoding.
 pub fn stored_metadata<'a>(
     encoded_len: usize,
     fields: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> bool {
-    if !(2..=8192).contains(&encoded_len) {
+    if !(2..=MAX_METADATA_BYTES).contains(&encoded_len) {
         return false;
     }
     let mut previous = None;
     for (index, (key, value)) in fields.into_iter().enumerate() {
-        if index >= 32
+        if index >= MAX_METADATA_FIELDS
             || previous.is_some_and(|p| p >= key)
             || key.len() > 128
             || !matches!(key.as_bytes().first(), Some(b'a'..=b'z' | b'_'))

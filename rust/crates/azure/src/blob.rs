@@ -138,6 +138,9 @@ fn canonical(fields: &Fields) -> Result<String> {
         .replace('&', "\\u0026")
         .replace('<', "\\u003c")
         .replace('>', "\\u003e");
+    if fields.len() > MAX_METADATA_FIELDS || raw.len() > MAX_METADATA_BYTES {
+        return Err(Error(400, "MetadataTooLarge"));
+    }
     if !stored_metadata(
         raw.len(),
         fields.iter().map(|(k, v)| (k.as_str(), v.as_str())),
@@ -175,7 +178,7 @@ impl Entity {
         Ok(Self { tag, date, fields })
     }
     fn load(tag: String, date: String, raw: String) -> Result<Self> {
-        if !stored_tag(&tag) || seconds(&date).is_err() || raw.len() > 8192 {
+        if !stored_tag(&tag) || seconds(&date).is_err() || raw.len() > MAX_METADATA_BYTES {
             return Err(INTERNAL);
         }
         let fields = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
@@ -192,6 +195,14 @@ impl Entity {
             b = b.header(format!("x-ms-meta-{k}"), v)
         }
         b
+    }
+
+    fn empty_blob_reply(&self, status: u16, sum: &str) -> Result<Reply> {
+        let mut reply = self.response().status(status).header("content-md5", sum);
+        if status == 304 {
+            reply = reply.header("x-ms-error-code", "NotModified");
+        }
+        reply.body(vec![]).map_err(|_| INTERNAL)
     }
 }
 
@@ -279,23 +290,53 @@ fn container(tx: &Transaction<'_>, host: &dyn Host, req: &Input, name: &str) -> 
         .map_err(|_| INTERNAL)
 }
 
-fn put(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str) -> Result<Reply> {
-    if header(req, "x-ms-blob-type")? != Some("BlockBlob") {
-        return Err(Error(400, "InvalidBlobType"));
+// The shared wire parser checks parameter syntax. Reject repeated names
+// separately because its form mode does not check conflicting values.
+fn content_type(value: &str) -> bool {
+    if value.len() > 256
+        || !value.bytes().all(|b| (0x20..=0x7e).contains(&b))
+        || tenka_sim_wire::local::form_media_type(value.as_bytes()).is_none()
+    {
+        return false;
     }
-    let ty = header(req, "x-ms-blob-content-type")?
-        .or(header(req, "content-type")?)
-        .unwrap_or("application/octet-stream");
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut parts = value.split(|c| {
+        if escaped {
+            escaped = false;
+        } else if quoted && c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        }
+        c == ';' && !quoted
+    });
+    let base = parts.next().unwrap_or_default().trim();
+    let mut names = std::collections::BTreeSet::new();
     let token = |s: &str| {
         !s.is_empty()
             && s.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b))
     };
-    if !ty
-        .split_once('/')
+    base.split_once('/')
         .is_some_and(|(a, b)| token(a) && token(b))
-        || ty.len() > 256
-    {
+        && parts.all(|pair| {
+            pair.trim().is_empty()
+                || pair
+                    .split_once('=')
+                    .is_some_and(|(key, _)| names.insert(key.trim().to_ascii_lowercase()))
+        })
+}
+
+fn put(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str) -> Result<Reply> {
+    if header(req, "x-ms-blob-type")? != Some("BlockBlob") {
+        return Err(Error(400, "InvalidBlobType"));
+    }
+    let ty = header(req, "x-ms-blob-content-type")?
+        .filter(|s| !s.is_empty())
+        .or(header(req, "content-type")?.filter(|s| !s.is_empty()))
+        .unwrap_or("application/octet-stream");
+    if !content_type(ty) {
         return Err(HEADER);
     }
     if req.body().len() > 8 << 20 {
@@ -308,17 +349,18 @@ fn put(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str) -
         }
     }
     let e = Entity::new(host, req)?;
-    tx.execute("INSERT INTO azure_blob_objects VALUES(?,?,?,?,?,?,?,?,?,?)
+    let changed = tx.execute(
+        "INSERT INTO azure_blob_objects VALUES(?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(environment,account,container,name) DO UPDATE SET
              body=excluded.body,etag=excluded.etag,
              modified=excluded.modified,metadata=excluded.metadata,content_type=excluded.content_type,md5=excluded.md5",
- params![ENV,ACCOUNT,c,key,req.body(),e.tag,e.date,canonical(&e.fields)?,ty,sum])?;
+        params![ENV, ACCOUNT, c, key, req.body(), e.tag, e.date, canonical(&e.fields)?, ty, sum],
+    )?;
+    if changed != 1 {
+        return Err(INTERNAL);
+    }
     budget(tx)?;
-    e.response()
-        .status(201)
-        .header("content-md5", sum)
-        .body(vec![])
-        .map_err(|_| INTERNAL)
+    e.empty_blob_reply(201, &sum)
 }
 
 fn refusal(e: Refusal) -> Error {
@@ -364,9 +406,7 @@ fn object(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str
         if req.method() != "PUT" {
             return Err(MISSING);
         }
-        if cond.if_match.is_some() {
-            return Err(CONDITION);
-        }
+        cond.check_write(None).map_err(refusal)?;
         return put(tx, host, req, c, key);
     };
     let e = Entity::load(tag, date, raw)?;
@@ -376,11 +416,7 @@ fn object(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str
         return Err(INTERNAL);
     }
     if matches!(req.method().as_str(), "PUT" | "DELETE") {
-        if cond.if_match.is_some_and(|t| t != "*" && t != e.tag)
-            || cond.if_none_match.is_some_and(|t| t == "*" || t == e.tag)
-        {
-            return Err(CONDITION);
-        }
+        cond.check_write(Some(&e.tag)).map_err(refusal)?;
         if req.method() == "PUT" {
             return put(tx, host, req, c, key);
         }
@@ -392,7 +428,7 @@ fn object(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str
         {
             return Err(INTERNAL);
         }
-        return e.response().status(202).body(vec![]).map_err(|_| INTERNAL);
+        return e.empty_blob_reply(202, &sum);
     }
     let data = tx.query_row(
         "SELECT body FROM azure_blob_objects WHERE environment=? AND account=?
@@ -403,6 +439,12 @@ fn object(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str
     if data.len() as i64 != len || md5(&data) != sum {
         return Err(INTERNAL);
     }
+    // Only the authorized, integrity-checked revision may supply validators.
+    let selected = match h.select(&data, &e.tag, seconds(&e.date)?, cond) {
+        Ok(selected) => selected,
+        Err(Refusal::NotModified) => return e.empty_blob_reply(304, &sum),
+        Err(err) => return Err(refusal(err)),
+    };
     let mut res = e
         .response()
         .header("x-ms-blob-type", "BlockBlob")
@@ -415,10 +457,7 @@ fn object(tx: &Transaction<'_>, host: &dyn Host, req: &Input, c: &str, key: &str
         )
         .header("x-content-type-options", "nosniff");
     let structured = header(req, "x-ms-version")? == Some(STRUCTURED);
-    let bytes = match h
-        .select(&data, &e.tag, seconds(&e.date)?, cond)
-        .map_err(refusal)?
-    {
+    let bytes = match selected {
         Download::Full(body) => {
             if !structured {
                 res = res.header("content-md5", sum);
@@ -492,7 +531,8 @@ pub fn capabilities() -> Value {
         "operations":["CreateContainer","ListContainers","GetContainerProperties","DeleteContainer",
                       "PutBlob","GetBlob","GetBlobProperties","ListBlobs","DeleteBlob"],
         "authorization":"Local configured account owner only",
-        "unsupported":["Azure credentials and SharedKey","SAS","block staging and commit","other accounts"]
+        "metadata":{"write":["CreateContainer","PutBlob"],"list":"include=metadata","replaceWithBody":true},
+        "unsupported":["Set Blob Metadata","Azure credentials and SharedKey","SAS","block staging and commit","other accounts"]
     })
 }
 
@@ -522,14 +562,14 @@ impl Account {
         let get = |k: &str| q.get(k).map_or("", String::as_str);
         let limit = q
             .get("maxresults")
+            .filter(|s| !s.is_empty())
             .map_or(Ok(1000), |s| s.parse::<i64>().map_err(|_| QUERY))?
             .min(1000);
         let prefix = get("prefix");
-        if limit < 1
-            || prefix.chars().any(char::is_control)
-            || prefix.chars().count() > 1024
-            || !matches!(get("include"), "" | "metadata")
-        {
+        if !matches!(get("include"), "" | "metadata") {
+            return Err(Error(400, "UnsupportedQueryParameter"));
+        }
+        if limit < 1 || (!prefix.is_empty() && !blob_name(prefix)) || get("marker").len() > 16000 {
             return Err(QUERY);
         }
         let (kind, sql) = if container.is_empty() {
@@ -624,6 +664,7 @@ impl Account {
         }
         Response::builder()
             .header("content-type", "application/xml")
+            .header("content-length", xml.len())
             .body(xml.into_bytes())
             .map_err(|_| INTERNAL)
     }
@@ -657,6 +698,9 @@ impl Account {
                 || req.headers().contains_key("x-ms-range-get-content-md5"))
         {
             return Err(HEADER);
+        }
+        if header(req, "content-encoding")?.is_some_and(|s| !s.is_empty()) {
+            return Err(Error(400, "UnsupportedHeader"));
         }
         let put = key.is_some() && verb == "PUT";
         if !put && !req.body().is_empty() {
@@ -745,13 +789,23 @@ impl Account {
             if !constant_time_eq::constant_time_eq(&self.0, &bound.0) {
                 return Err(INTERNAL);
             }
-            let reply = self.serve(&tx, host, req)?;
+            let id = header(req, "x-ms-client-request-id")?.unwrap_or_default();
+            if id.len() > 1024 || !id.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+                return Err(HEADER);
+            }
+            let mut reply = self.serve(&tx, host, req)?;
+            if !id.is_empty() {
+                reply.headers_mut().insert(
+                    "x-ms-client-request-id",
+                    req.headers()["x-ms-client-request-id"].clone(),
+                );
+            }
             tx.commit()?;
             Ok(reply)
         })();
         let mut reply = result.unwrap_or_else(|e| failure(e, req.method() == "HEAD"));
         let version = if header(req, "x-ms-version").ok().flatten() == Some(STRUCTURED)
-            && reply.status().is_success()
+            && (reply.status().is_success() || reply.status() == 304)
         {
             STRUCTURED
         } else {
@@ -761,5 +815,39 @@ impl Account {
             .headers_mut()
             .insert("x-ms-version", http::HeaderValue::from_static(version));
         reply
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conditional_replies_keep_the_revision_without_media() {
+        let entity = Entity {
+            tag: "\"0x0123456789abcdef0123456789abcdef\"".into(),
+            date: "Mon, 02 Jan 2023 00:00:00 GMT".into(),
+            fields: Fields::from([("label".into(), "new & retained".into())]),
+        };
+        let sum = md5(b"body");
+        for status in [201, 304, 202] {
+            let reply = entity.empty_blob_reply(status, &sum).ok().unwrap();
+            assert_eq!(reply.status(), status);
+            assert!(reply.body().is_empty());
+            let headers = reply.headers();
+            assert_eq!(headers["etag"], entity.tag);
+            assert_eq!(headers["last-modified"], entity.date);
+            assert_eq!(headers["x-ms-meta-label"], "new & retained");
+            assert_eq!(headers["content-md5"], sum);
+            assert_eq!(headers.contains_key("x-ms-error-code"), status == 304);
+        }
+        assert!(content_type("text/plain; charset=utf-8; note=\"a;b\""));
+        for bad in [
+            "text",
+            "text/plain; broken",
+            "text/plain; charset=utf-8; CHARSET=ascii",
+        ] {
+            assert!(!content_type(bad));
+        }
     }
 }

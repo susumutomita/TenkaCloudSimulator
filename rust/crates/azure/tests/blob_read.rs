@@ -156,3 +156,27 @@ fn a_blob_path_is_not_a_container_name() {
         assert!(blob::blob_name(key));
     }
 }
+
+#[test]
+fn metadata_replacement_and_delete_require_the_selected_revision() {
+    for (current, required, excluded, expected) in [
+        (None, Some("*"), None, Err(ConditionNotMet)),
+        (None, None, Some("*"), Ok(())),
+        (Some("a"), None, Some("*"), Err(ConditionNotMet)),
+        (Some("a"), None, Some("a"), Err(ConditionNotMet)),
+        (Some("a"), None, Some("b"), Ok(())),
+        (Some("a"), Some("b"), None, Err(ConditionNotMet)),
+        (Some("a"), Some("a"), None, Ok(())),
+        (Some("a"), Some("*"), None, Ok(())),
+    ] {
+        assert_eq!(
+            Conditions {
+                if_match: required,
+                if_none_match: excluded,
+                modified_since: None
+            }
+            .check_write(current),
+            expected
+        );
+    }
+}
