@@ -12,9 +12,10 @@ workspace = true
 [features]
 default = ["full"]
 full = ["aws", "gcp", "azure", "entra", "sakura", "partners", "console", "python", "containers", "vm", "official-aws"]
+aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-ssm = ["dep:tenka-sim-aws"]
-aws = ["aws-ssm", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-web?/aws"]
+aws = ["aws-ssm", "tenka-sim-aws/dynamodb", "dep:tenka-sim-cognito", "dep:tenka-sim-aws-catalog", "tenka-sim-web?/aws"]
 gcp = ["dep:tenka-sim-gcp", "tenka-sim-web?/gcp"]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
@@ -32,7 +33,7 @@ rusqlite.workspace = true
 http = "1"
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
-tenka-sim-aws = { version = "0.1.0", path = "../aws", optional = true }
+tenka-sim-aws = { version = "0.1.0", path = "../aws", optional = true, default-features = false }
 tenka-sim-cognito = { version = "0.1.0", path = "../cognito", optional = true }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true }
 tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true }

@@ -20693,6 +20693,7 @@ for _worker_lambda in (
             'rust/crates/browser/src/lib.rs',
             'rust/crates/browser/worker/README.md',
             'rust/crates/browser/worker/lambda.test.mjs',
+            'rust/crates/browser/worker/profile-check.mjs',
             'rust/crates/browser/worker/simulator.mjs',
             'rust/crates/browser/worker/simulator.test.mjs',
             'rust/crates/python/Cargo.toml',
@@ -20710,3 +20711,483 @@ for _worker_lambda in (
             'rust/crates/simulator/src/ingress/worker.rs',
             'rust/crates/simulator/src/schema.rs',
         })
+
+# Browser REST stack exercises the shared permission and cleanup paths.
+for _browser_stack in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTRouteMatching',
+    'RESTProxyEventBoundary',
+    'CFNFinalCleanupACK',
+    'StackOwnership',
+    'NativeIAMOwnership',
+    'GatewayMethods',
+):
+    if _browser_stack in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_stack].add('rust/crates/browser/worker/stack.test.mjs')
+
+# SQS lifecycle
+if 'SQSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSStorageBudget' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSStorageBudget'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSBatchDeletion'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/sqs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/sqs.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sqs.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/sqs.rs',
+    })
+
+# DynamoDB regional admission and generation-bound state.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBAdmission'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBConsoleEpoch'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/logs.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/dynamodb.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/rules/src/dynamodb.rs',
+    })
+
+# S2-08 SNS
+if 'SQSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSLifecycle'].update({
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/sns.rs',
+    })
+if 'SQSStorageBudget' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSStorageBudget'].update({
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/sns.rs',
+    })
+if 'SNSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/sns.rs',
+    })
+if 'SNSSubscriptionReadback' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSSubscriptionReadback'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSConsoleResponseAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSConsoleResponseAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSNotificationPolicyLifetime' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSNotificationPolicyLifetime'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/schema.rs',
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/sns.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sns.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/sns.rs',
+    })
+
+if 'SNSAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSAdmission'].update({
+        'rust/crates/aws/src/unique.rs',
+    })
+
+if 'SNSNotificationPolicyLifetime' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSNotificationPolicyLifetime'].update({
+        'rust/crates/aws/src/unique.rs',
+    })
+
+# SimpleDB Query admission, state and CLI cancellation
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/rules/src/simpledb.rs',
+    })
+if 'SimpleDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBPageCursor' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBPageCursor'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBQueryAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBDomainMetadata' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBDomainMetadata'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBAttributeDelete' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBAttributeDelete'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectPage' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectPage'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/simpledb.rs',
+        'rust/crates/rules/src/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/simpledb.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/rules/src/simpledb.rs',
+    })

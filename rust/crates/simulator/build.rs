@@ -95,6 +95,16 @@ fn main() {
             if feature == "core"
                 || (cfg!(feature = "aws-ssm") && ssm_schema(name))
                 || (cfg!(feature = "aws-lambda") && lambda_schema(name))
+                || (cfg!(feature = "aws-cloudformation")
+                    && (name.starts_with("aws_apigateway_")
+                        || matches!(
+                            name,
+                            "aws_cfn_delete_tokens"
+                                | "aws_cfn_event_history"
+                                | "aws_cfn_events"
+                                | "aws_wafv2_associations"
+                                | "aws_wafv2_acls"
+                        )))
                 || env::var_os(format!("CARGO_FEATURE_{}", feature.to_uppercase())).is_some()
             {
                 // SQLite strips IF NOT EXISTS when writing sqlite_master.

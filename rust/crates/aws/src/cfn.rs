@@ -1,5 +1,8 @@
 //! Native CloudFormation Query API.
-#[cfg(all(feature = "python", not(target_family = "wasm")))]
+#[cfg(all(
+    feature = "python",
+    any(not(target_family = "wasm"), feature = "browser-stack")
+))]
 mod api;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod callback;
@@ -86,9 +89,40 @@ fn escape(s: &str) -> String {
     crate::roles::xml::escape(&clean)
 }
 
+#[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+pub const RESOURCE_TYPES: [&str; 7] = [
+    "AWS::IAM::Role",
+    "AWS::Lambda::Function",
+    "AWS::Lambda::Permission",
+    "AWS::ApiGateway::RestApi",
+    "AWS::ApiGateway::Method",
+    "AWS::ApiGateway::Deployment",
+    "AWS::ApiGateway::Stage",
+];
+
+fn check_template(t: &tenka_sim_rules::cfn::Object) -> Result<()> {
+    declarations::check(t)?;
+    #[cfg(all(feature = "browser-stack", target_family = "wasm"))]
+    if let Some(resources) = t.get("Resources").and_then(Value::object) {
+        for resource in resources.values() {
+            let kind = resource
+                .object()
+                .and_then(|v| v.get("Type"))
+                .ok_or_else(internal)?
+                .text();
+            if !RESOURCE_TYPES.contains(&kind) {
+                return Err(Error::validation(format!(
+                    "Resource type not included in this build: {kind}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate(body: &str) -> Result<String> {
     let t = yaml::parse(body).map_err(Error::validation)?;
-    declarations::check(&t).map_err(Error::validation)?;
+    check_template(&t)?;
     let empty = Default::default();
     let defs = t
         .get("Parameters")

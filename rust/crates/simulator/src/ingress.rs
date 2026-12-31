@@ -44,6 +44,8 @@ pub struct Simulator<H> {
     access: Option<Access>,
     remote: bool,
     persistent: bool,
+    #[cfg(feature = "aws")]
+    simpledb_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(any(
@@ -194,6 +196,8 @@ impl<H: Host> Simulator<H> {
             access: Some(Access::new(operator)?),
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
+            #[cfg(feature = "aws")]
+            simpledb_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -235,6 +239,8 @@ impl<H: Host> Simulator<H> {
             access: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
+            #[cfg(feature = "aws")]
+            simpledb_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -519,7 +525,13 @@ impl<H: Host> Simulator<H> {
                         }
                         #[cfg(feature = "aws")]
                         {
+                            capabilities["services"]["dynamodb"] =
+                                tenka_sim_aws::dynamodb::capabilities();
+                            capabilities["services"]["simpledb"] =
+                                tenka_sim_aws::simpledb::capabilities();
                             capabilities["services"]["iam"] = tenka_sim_aws::roles::capabilities();
+                            capabilities["services"]["sns"] = tenka_sim_aws::sns::capabilities();
+                            capabilities["services"]["sqs"] = tenka_sim_aws::sqs::capabilities();
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             #[cfg(all(
                                 feature = "aws",
@@ -549,6 +561,12 @@ impl<H: Host> Simulator<H> {
                             capabilities["services"]["logs"] = tenka_sim_aws::logs::capabilities();
                             capabilities["services"]["logs"]["automaticLambdaDelivery"] =
                                 serde_json::json!(true);
+                            #[cfg(feature = "aws-cloudformation")]
+                            {
+                                capabilities["services"]["cloudformation"] = serde_json::json!({"resourceTypes":tenka_sim_aws::cfn::RESOURCE_TYPES});
+                                capabilities["services"]["apigateway"] =
+                                    tenka_sim_aws::apigateway::capabilities();
+                            }
                             #[cfg(not(feature = "aws"))]
                             {
                                 capabilities["services"]["logs"]["cloudFormation"] =
@@ -621,6 +639,16 @@ impl<H: Host> Simulator<H> {
                     if let Some(reply) = self.function(actor, &request) {
                         return Self::service_headers(reply);
                     }
+                    if tenka_sim_aws::simpledb::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::simpledb::handle(
+                            &self._state,
+                            &self.host,
+                            &self.simpledb_key,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
+                            &request,
+                        ));
+                    }
                     let Ok(mut db) = self._state.lock() else {
                         return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
                     };
@@ -672,6 +700,14 @@ impl<H: Host> Simulator<H> {
                             });
                         }
                     }
+                    if actor.console_scope.is_none() && tenka_sim_aws::dynamodb::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::dynamodb::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        ));
+                    }
                     if let Some(reply) = actor
                         .console_scope
                         .is_none()
@@ -692,6 +728,17 @@ impl<H: Host> Simulator<H> {
                     if tenka_sim_aws::lambda::matches(&request) {
                         drop(db);
                         return Self::service_headers(context().handle(&request));
+                    }
+                    // SNS and CloudFormation share the form-encoded Query transport.
+                    // Match the explicit service before the generic Query handler.
+                    if actor.console_scope.is_none() && tenka_sim_aws::sns::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::sns::handle(
+                            &mut db,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                            &self.sequence,
+                        ));
                     }
                     if let Some(reply) = actor
                         .console_scope
@@ -721,6 +768,15 @@ impl<H: Host> Simulator<H> {
                                 .store(true, std::sync::atomic::Ordering::Release);
                         }
                         reply
+                    } else if actor.console_scope.is_none() && tenka_sim_aws::sqs::matches(&request)
+                    {
+                        drop(db);
+                        tenka_sim_aws::sqs::handle(
+                            &self._state,
+                            &self.host,
+                            &actor.selected,
+                            &request,
+                        )
                     } else if request
                         .headers()
                         .get("x-amz-target")
@@ -777,6 +833,16 @@ impl<H: Host> Simulator<H> {
                                 &actor.selected,
                                 &request,
                                 &self.sequence,
+                            ) {
+                                return Self::service_headers(reply);
+                            }
+                            #[cfg(feature = "aws-cloudformation")]
+                            if let Some(reply) = tenka_sim_aws::cfn::handle(
+                                &mut db,
+                                &self.host,
+                                &actor.selected,
+                                !actor.is_operator(),
+                                &request,
                             ) {
                                 return Self::service_headers(reply);
                             }
@@ -857,6 +923,29 @@ mod tests {
             let body = String::from_utf8_lossy(reply.body());
             assert!(body.contains(expected), "{path}: {body}");
         };
+        // Explicit SimpleDB selection must not displace earlier native routes.
+        for (scope, expected) in [
+            ("sts", "Use root POST with STS Query parameters."),
+            ("logs", "Use JSON 1.1 root POST without query parameters."),
+            ("iam", "Use root POST with IAM Query parameters."),
+        ] {
+            let response = sim.handle(
+                Request::post("/invalid")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header("x-simulator-service", "sdb")
+                    .header(
+                        header::AUTHORIZATION,
+                        format!("Credential=local/date/us-east-1/{scope}/aws4_request"),
+                    )
+                    .body(Vec::new())
+                    .unwrap(),
+            );
+            assert_eq!(response.status(), 400);
+            assert!(
+                String::from_utf8_lossy(response.body()).contains(expected),
+                "{scope}"
+            );
+        }
         let path = "/_simulator/providers/aws/%5Fexecute-api/invalid";
         call(
             path,
@@ -883,6 +972,82 @@ mod tests {
             "",
             "Use an HTTP method and /_lambda-url/",
         );
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn empty_queue_waits_without_an_async_runtime() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let call = |op: &str, data: serde_json::Value| {
+            let reply = sim.handle(
+                Request::post("/")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header(header::CONTENT_TYPE, "application/x-amz-json-1.0")
+                    .header("x-amz-target", format!("AmazonSQS.{op}"))
+                    .header("x-simulator-region", "us-east-1")
+                    .body(serde_json::to_vec(&data).unwrap())
+                    .unwrap(),
+            );
+            assert_eq!(reply.status(), StatusCode::OK);
+            serde_json::from_slice::<serde_json::Value>(reply.body()).unwrap()
+        };
+        let queue = call("CreateQueue", serde_json::json!({"QueueName":"local-sync"}));
+        let start = sim.host.elapsed();
+        let empty = call(
+            "ReceiveMessage",
+            serde_json::json!({"QueueUrl":queue["QueueUrl"], "WaitTimeSeconds":1}),
+        );
+        assert_eq!(empty, serde_json::json!({}));
+        assert!(sim.host.elapsed() - start >= std::time::Duration::from_secs(1));
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn simpledb_select_counts_connection_wait_and_recovers() {
+        use std::time::Duration;
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = std::sync::Arc::new(Simulator::new(host, &token, db).unwrap());
+        let call = |fields: &str| {
+            Request::post("/")
+                .header(header::HOST, "localhost")
+                .header("x-simulator-token", &token)
+                .header("x-simulator-service", "sdb")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(format!("Version=2009-04-15&{fields}").into_bytes())
+                .unwrap()
+        };
+        assert_eq!(
+            sim.handle(call("Action=CreateDomain&DomainName=Sample"))
+                .status(),
+            200
+        );
+        let select = || call("Action=Select&SelectExpression=select+%2A+from+Sample");
+        let (send, recv) = std::sync::mpsc::channel();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let held = sim._state.lock().unwrap();
+        let worker = sim.clone();
+        let query = select();
+        let job = runtime.spawn_blocking(move || {
+            let start = worker.host.elapsed();
+            let reply = worker.handle(query);
+            send.send((reply, worker.host.elapsed() - start)).unwrap();
+        });
+        let result = recv.recv_timeout(Duration::from_secs(7));
+        drop(held);
+        runtime.block_on(job).unwrap();
+        let (reply, elapsed) = result.expect("Select blocked on the database");
+        assert!(elapsed >= Duration::from_secs(5));
+        assert_eq!(reply.status(), 408);
+        let body = std::str::from_utf8(reply.body()).unwrap();
+        assert!(body.contains("<Code>QueryTimeout</Code>"));
+        assert!(!body.contains("<Item>") && !body.contains("<NextToken>"));
+        assert_eq!(sim.handle(select()).status(), 200);
     }
 
     #[test]

@@ -109,3 +109,6 @@ pub fn decision(
         None => policy.evaluate(action, resource),
     }
 }
+
+#[cfg(feature = "aws")]
+pub(crate) use validate::is_printable;
