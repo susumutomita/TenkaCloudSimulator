@@ -14122,6 +14122,7 @@ REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/codeguruprofiler.json',
+    'rust/crates/aws-catalog/src/table/profiler.rs',
     'test/e2e/catalog_fixtures/codeguruprofiler.json',
     'test/e2e/codeguruprofiler_agent.py',
     'formal/CodeGuruProfilerAggregates.tla',

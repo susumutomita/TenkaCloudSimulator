@@ -54,6 +54,7 @@ mod mediatailor;
 pub(crate) mod msk;
 mod networkmanager;
 pub(crate) mod odb;
+mod profiler;
 #[path = "checks/resiliencehub.rs"]
 mod resiliencehub;
 #[path = "checks/resource_groups.rs"]
@@ -367,6 +368,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && !crate::forecast::delete_spec(&d.model, spec)
         && crate::frauddetector::dependency(&d.model, spec).is_none()
         && !(media && matches!(name, "DeleteQueue" | "UpdateQueue"))
+        && !profiler::list(service, spec)
         && !crate::ivs_realtime::handles(service, name, spec)
         && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && !schema_hook
@@ -461,7 +463,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || (crate::project::hooks::view(model, resource, "", false).is_some()
-            && !(media && resource == "queue"))
+            && !(media && resource == "queue")
+            && !profiler::group(service, spec))
     {
         return false;
     }
@@ -543,7 +546,7 @@ impl Executor for Tables<'_> {
     fn execute(
         &mut self,
         call: &Context<'_>,
-        input: Input,
+        mut input: Input,
         decision: &mut Option<String>,
     ) -> Option<std::result::Result<Fields, Failure>> {
         if !supported(call.service, call.name) {
@@ -573,6 +576,11 @@ impl Executor for Tables<'_> {
             {
                 return Some(Err(e.into()));
             }
+        } else if profiler::list(call.service, call.spec) {
+            // Like Go profilingList, always return names and descriptions together.
+            fields.remove("includeDescription");
+            // The list cursor is bound to the same normalized input as in Go.
+            input.remove("includeDescription");
         } else if !tag_check
             && !text(call.spec, "Check").is_empty()
             && !(call.name == "TagResource" && ivschat::handles(call.service, call.name, call.spec))
@@ -664,10 +672,17 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         return crate::frauddetector::event::put(q);
     }
     let mut counts = mediaconvert::Counts(q.db);
+    let mut status = profiler::Status(q.db);
     let mut empty = ();
     let mut out = Projection {
         call,
-        hooks: if media { &mut counts } else { &mut empty },
+        hooks: if media {
+            &mut counts
+        } else if profiler::group(call.service, call.spec) {
+            &mut status
+        } else {
+            &mut empty
+        },
     };
     let kind = text(call.spec, "Kind");
     if matches!(kind, "tag" | "untag" | "list-tags") {
