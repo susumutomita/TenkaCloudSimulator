@@ -318,7 +318,11 @@ pub const PENDING_WARNING: &str = "The simulator has no database server, so this
 
 #[derive(Clone, Copy)]
 pub enum Action<'a> {
+    Flags,
     Tiers,
+    Operations,
+    Operation(&'a str),
+    Patch(&'a str),
     Insert,
     List,
     Get(&'a str),
@@ -327,10 +331,11 @@ pub enum Action<'a> {
 impl Action<'_> {
     pub fn permission(self) -> &'static str {
         match self {
-            Self::Tiers => "",
+            Self::Tiers | Self::Flags => "",
             Self::Insert => "cloudsql.instances.create",
-            Self::List => "cloudsql.instances.list",
-            Self::Get(_) => "cloudsql.instances.get",
+            Self::List | Self::Operations => "cloudsql.instances.list",
+            Self::Patch(_) => "cloudsql.instances.get, cloudsql.instances.update",
+            Self::Get(_) | Self::Operation(_) => "cloudsql.instances.get",
             Self::Delete(_) => "cloudsql.instances.delete",
         }
     }
@@ -357,3 +362,46 @@ impl Action<'_> {
         Ok(())
     }
 }
+
+pub const STORED_WARNING: &str = "The simulator has no database server, so only the stored configuration has changed. Cloud SQL itself accepts databases, users, backups and changes only when the instance runs.";
+
+#[derive(Clone, Copy)]
+pub enum Change {
+    Create,
+    Update,
+    Delete,
+}
+impl Change {
+    pub fn record(self, now: &str) -> (&'static str, &str) {
+        match self {
+            Self::Create => ("CREATE", ""),
+            Self::Update => ("UPDATE", now),
+            Self::Delete => ("DELETE", now),
+        }
+    }
+}
+
+pub fn warning(kind: &str, ended: &str) -> Option<&'static str> {
+    if ended.is_empty() {
+        Some(PENDING_WARNING)
+    } else if kind == "UPDATE" {
+        Some(STORED_WARNING)
+    } else {
+        None
+    }
+}
+
+pub fn page_size(value: &str) -> Result<usize, Error> {
+    if value.is_empty() {
+        return Ok(100);
+    }
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .map(|n| n.min(100) as usize)
+        .ok_or_else(|| invalid("maxResults must be a positive integer."))
+}
+
+#[path = "cloudsql/flags.rs"]
+pub mod flags;
