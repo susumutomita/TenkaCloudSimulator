@@ -6,9 +6,14 @@ use tenka_sim_rules::gcp::{
     self as rules, Binding, ENVIRONMENT, NUMBER, OWNER, PROJECT, Service, Usage,
 };
 
+pub fn bind_catalog(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute("INSERT OR IGNORE INTO gcp_catalog_sequence VALUES(1,1)", [])?;
+    Ok(())
+}
+
 pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     storage(tx)?;
-    tx.execute("INSERT OR IGNORE INTO gcp_catalog_sequence VALUES(1,1)", [])?;
+    bind_catalog(tx)?;
     dns(tx, host)?;
     for (table, service) in [
         ("gcp_trace_projects", Service::Trace),

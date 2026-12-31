@@ -12,6 +12,14 @@ AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の 
 
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
+AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（ELBv2）は、Query/XML の 8 操作に対応します。`X-Simulator-Service: elasticloadbalancing` を指定し、`Version=2015-12-01` と `Action` をフォーム形式で `POST /` に送ります。
+
+- ターゲットグループの操作は `CreateTargetGroup`、`DescribeTargetGroups`、`ModifyTargetGroup`、`DeleteTargetGroup` です。新規作成は `TargetType=lambda` に限ります。
+- タグの操作は `AddTags`、`RemoveTags`、`DescribeTags` です。
+- `DescribeLoadBalancers` で保存済みのロードバランサーを一覧できます。
+
+設定はリージョンごとに SQLite に保存します。ターゲットの登録、Lambda 関数の呼び出し、トラフィック転送、能動的なヘルスチェックは行いません。署名付き SDK セッションには対応していません。
+
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 
 ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。

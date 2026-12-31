@@ -830,6 +830,14 @@ The native Rust build with AWS enabled accepts DynamoDB requests at `POST /` usi
 
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
 
+The native Rust build with AWS enabled supports eight Elastic Load Balancing v2 (ELBv2) Query/XML operations. Send a form-encoded `POST /` with `X-Simulator-Service: elasticloadbalancing` and `Version=2015-12-01`.
+
+- Manage target groups with `CreateTargetGroup`, `DescribeTargetGroups`, `ModifyTargetGroup` and `DeleteTargetGroup`. New groups require `TargetType=lambda`.
+- Manage tags with `AddTags`, `RemoveTags` and `DescribeTags`.
+- List saved load balancers with `DescribeLoadBalancers`.
+
+This API stores regional configuration in SQLite. It does not register targets, invoke Lambda functions, forward traffic or run active health checks. Signed SDK sessions are unsupported.
+
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 
 To choose a browser profile and its deferred assets, read `metadata.tenka.browser` from [Cargo metadata](rust/crates/browser/worker/README.md#selecting-a-browser-build).
