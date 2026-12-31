@@ -1,13 +1,13 @@
 //! Derive Translate terminology metadata from the decoded inline file.
-//! The catalog adapter supplies shape-checked inputs. On success it replaces
-//! TerminologyData and MergeStrategy with these properties before the put.
+use alloc::vec::Vec;
+
 const FORMAT: &str = "The simulator imports only UNI-directional CSV or TSV terminology files.";
 const ROWS: &str =
     "The terminology file needs a header row of language codes and at least one term row.";
 const HEADER: &str = "The terminology header must list language codes.";
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Properties<'a> {
+pub struct Properties<'a> {
     pub source_language_code: &'a str,
     pub target_language_codes: Vec<&'a str>,
     pub term_count: usize,
@@ -19,7 +19,7 @@ pub(super) struct Properties<'a> {
 
 /// Failures map to InvalidParameterValueException. Check all record widths
 /// before language codes to preserve the Go reader's error order.
-pub(super) fn terminology_file<'a>(
+pub fn terminology_file<'a>(
     file: &'a [u8],
     format: &'a str,
     directionality: &str,
@@ -42,7 +42,7 @@ pub(super) fn terminology_file<'a>(
 }
 
 fn language(bytes: &[u8]) -> Option<&str> {
-    let code = std::str::from_utf8(bytes).ok()?.trim();
+    let code = core::str::from_utf8(bytes).ok()?.trim();
     let base = if let Some((base, suffix)) = code.split_once('-') {
         if !(2..=4).contains(&suffix.len()) || !suffix.bytes().all(|b| b.is_ascii_alphabetic()) {
             return None;
