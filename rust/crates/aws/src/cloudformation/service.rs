@@ -11,11 +11,30 @@ service! {
                 | "aws_wafv2_acls"
         )
     },
-    capabilities: |_, _out| {
-        #[cfg(all(feature = "aws-cloudformation", target_family = "wasm"))]
-        {
-            _out["services"]["cloudformation"] =
-                serde_json::json!({"resourceTypes":aws::cloudformation::RESOURCE_TYPES});
+    capabilities: |_sim, out| {
+        out["services"]["cloudformation"] =
+            serde_json::json!({"resourceTypes":aws::cloudformation::RESOURCE_TYPES});
+        // The signed SDK and console both require an access authority.
+        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+        if _sim.access.is_some() {
+            use tenka_sim_rules::sdk::Service;
+            let signed = [
+                Service::Sts,
+                Service::Iam,
+                Service::CloudFormation,
+                Service::Ssm,
+                #[cfg(feature = "python")]
+                Service::Lambda,
+                Service::S3,
+            ];
+            out["nativeSdk"] = serde_json::json!({
+                "version": 1, "services": signed.map(Service::as_str)
+            });
+            #[cfg(feature = "console")]
+            {
+                out["consoleHandoff"] =
+                    serde_json::json!({"version": 1, "services": ["ssm-parameter"]});
+            }
         }
     },
     before: None,
