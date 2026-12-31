@@ -26,6 +26,7 @@ pub const SECTORS: &[&str] = &[
 
 pub mod admit;
 pub mod authorize;
+mod bcm_data_exports;
 mod deadline;
 pub mod describe;
 mod detail;

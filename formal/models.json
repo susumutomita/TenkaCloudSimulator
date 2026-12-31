@@ -8968,6 +8968,7 @@
         "rust/crates/aws-catalog/src/project/tests.rs",
         "rust/crates/aws-catalog/src/remove.rs",
         "rust/crates/aws-catalog/src/remove/tests.rs",
+        "rust/crates/aws-catalog/src/bcm_data_exports.rs",
         "rust/crates/aws-catalog/src/checks/msk.rs",
         "rust/crates/aws-catalog/src/checks/stepfunctions.rs",
         "rust/crates/aws-catalog/src/table/odb.rs",

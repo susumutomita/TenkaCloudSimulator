@@ -102,6 +102,19 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         ("amplify", "create", _, "") if amplify::handles(service, text(spec, "Name"), spec) => {
             Some(amplify::validate)
         }
+        ("bcm-data-exports", "create", "bcm-data-exports.CreateExport.check", "")
+            if spec["Name"] == "CreateExport"
+                && spec["Resource"] == "export"
+                && spec["From"] == "Export"
+                && spec["Merged"].is_null() =>
+        {
+            Some(crate::bcm_data_exports::create)
+        }
+        ("bcm-data-exports", "update", _, "")
+            if crate::bcm_data_exports::handles_update(service, spec) =>
+        {
+            Some(crate::bcm_data_exports::update)
+        }
         ("appmesh", _, _, "") => (service.input_check?)(text(spec, "Name"), spec),
         ("ivschat", _, _, "") if ivschat::handles(service, text(spec, "Name"), spec) => {
             Some(ivschat::validate)
@@ -289,6 +302,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                         && !(key == "Merged" && crate::kinesisvideo::retention_spec(&d.model, spec))
                         && !(key == "Merged" && crate::deadline::merged(&d.model, spec))
                         && service.is_callback(v)
+                        && !(key == "Merged"
+                            && crate::bcm_data_exports::handles_update(service, spec))
                 })
             }))
     {
