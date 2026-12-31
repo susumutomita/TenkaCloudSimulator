@@ -6,6 +6,13 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
+標準のネイティブ Rust CLI は `tenka-simulator` の `azure-appconfig` を有効にします。ローカルの Azure Resource Manager（ARM）に既にある構成ストアが対象です。コンソールのセッション外で、選択した主体が設定済みのローカル Azure 所有者の場合に限り、機能一覧の `azureData.services.azure-appconfig` に次の2操作を表示します。ストアの存在を調べる前に所有者とセッションの条件を確認し、条件を満たさない要求には 403 を返します。ストアの公開ネットワーク設定でアクセスが禁止されている場合も 403 を返します。
+
+- `GetKeys` は `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01` でキー名を一覧します。
+- `GetLabels` は `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01` でラベル名を一覧します。
+
+どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
+
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
 AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
