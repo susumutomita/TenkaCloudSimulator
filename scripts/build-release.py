@@ -19,16 +19,33 @@ def run(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
+def check_native(binary, system, arch):
+    """Check little-endian ELF64 e_machine or thin Mach-O 64 cputype."""
+    with binary.open('rb') as stream:
+        header = stream.read(32)
+    if system == 'linux':
+        matches = (header[:6] == b'\x7fELF\x02\x01'
+                   and int.from_bytes(header[18:20], 'little') == {'amd64': 62, 'arm64': 183}[arch])
+    else:
+        matches = (header[:4] == bytes.fromhex('cffaedfe')
+                   and int.from_bytes(header[4:8], 'little') == {'amd64': 0x1000007, 'arm64': 0x100000C}[arch])
+    if len(header) != 32 or not matches:
+        raise ValueError(f'expected native executable for {system}/{arch}')
+
+
 def native_rust(root, output, commit, version):
     system = {'Linux': 'linux', 'Darwin': 'darwin'}[platform.system()]
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[platform.machine()]
     name = f'tenkacloud-simulator-rust_{system}_{arch}'
+    cpu = {'amd64': 'x86_64', 'arm64': 'aarch64'}[arch]
+    target = cpu + {'linux': '-unknown-linux-gnu', 'darwin': '-apple-darwin'}[system]
     project = root / 'rust'
     messages = run('cargo', 'build', '--locked', '--release', '-p', 'tenkacloud-simulator',
-                   '--message-format=json-render-diagnostics', cwd=project)
+                   '--target', target, '--message-format=json-render-diagnostics', cwd=project)
     executable, = (item['executable'] for item in map(json.loads, messages.splitlines())
                    if item.get('executable') and item['target']['name'] == 'tenkacloud-simulator')
     binary = output / name
+    check_native(Path(executable), system, arch)
     shutil.copy2(executable, binary)
     with binary.open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -45,6 +62,7 @@ def assemble(directory, native, commit, version):
         raise ValueError('expected four native binaries and their build receipts')
     for name in sorted(names):
         binary = native / name
+        check_native(binary, *name.rsplit('_', 2)[1:])
         with binary.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         receipt = (native / (name + '.receipt')).read_text()

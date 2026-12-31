@@ -808,7 +808,13 @@ else:
         native = self.root / 'native'
         native.mkdir()
         for name in verify.RUST:
-            payload = ('native-fixture-' + name).encode()
+            system, arch = name.rsplit('_', 2)[1:]
+            if system == 'linux':
+                header = bytes.fromhex('7f454c460201').ljust(18, b'\0')
+                header += bytes.fromhex('3e00' if arch == 'amd64' else 'b700')
+            else:
+                header = bytes.fromhex('cffaedfe' + ('07000001' if arch == 'amd64' else '0c000001'))
+            payload = header.ljust(32, b'\0') + ('native-fixture-' + name).encode()
             (native / name).write_bytes(payload)
             (native / (name + '.receipt')).write_text(
                 f'{self.commit}  v0.1.0  {hashlib.sha256(payload).hexdigest()}  {name}\n')
@@ -828,6 +834,15 @@ else:
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 verify.verify(self.output, self.commit, with_rust=True)
             path.write_bytes(payload)
+
+    def test_wrong_native_platform_is_rejected(self):
+        native = self.native_candidates()
+        for target in verify.TARGETS:
+            system, arch = target.split('_')
+            for other in verify.TARGETS:
+                if other != target:
+                    with self.assertRaisesRegex(ValueError, 'expected native executable'):
+                        build.check_native(native / ('tenkacloud-simulator-rust_' + other), system, arch)
 
     def test_native_receipts_bind_source_version_name_and_content(self):
         native = self.native_candidates()
