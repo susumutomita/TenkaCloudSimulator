@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
-serde_json = { workspace = true, features = ["unbounded_depth"] }
+serde_json.workspace = true
 base64.workspace = true
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes","alloc"] }
 hmac = "0.13"
@@ -38,6 +38,9 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [features]
+default = ["dynamodb"]
+# Only DynamoDB decodes beyond serde_json's default after its own depth check.
+dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
 python = ["dep:tenka-sim-python"]
 
