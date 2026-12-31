@@ -28,6 +28,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod change;
+#[path = "checks/lattice.rs"]
+mod lattice;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
@@ -69,6 +71,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         return (kind == "create" && check == h.check && record == h.record).then_some(h.validate);
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("vpc-lattice", "create", "vpc-lattice.CreateServiceNetwork.check", "")
+            if spec["Name"] == "CreateServiceNetwork" && spec["Resource"] == "serviceNetwork" =>
+        {
+            Some(lattice::service_network)
+        }
         ("stepfunctions", "create", "stepfunctions.CreateStateMachine.check", "")
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)

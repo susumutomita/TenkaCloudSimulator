@@ -11874,6 +11874,7 @@ REQUIRED_SOURCE_SCOPES['VPCLatticeRequestPath'] = {
     'formal/VPCLatticeRequestPath.tla',
     'formal/VPCLatticeRequestPath.cfg',
     'internal/aws/catalog/lattice.go',
+    'rust/crates/aws-catalog/src/checks/lattice.rs',
     'internal/aws/catalog/lattice_auth.go',
     'internal/aws/catalog/lattice_traffic.go',
     'internal/aws/catalog/lattice_test.go',
@@ -22258,3 +22259,6 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/lattice.rs')
