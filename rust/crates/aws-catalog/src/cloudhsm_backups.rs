@@ -10,6 +10,7 @@ pub enum Fault {
     Invalid,
     Denied,
     Missing,
+    Dependents,
     Storage,
     Limit,
 }
@@ -222,18 +223,40 @@ pub fn change(
 pub mod clusters;
 
 fn tags(tx: &Transaction<'_>, arn: &str) -> Result<BTreeMap<String, String>> {
-    let text:String=tx.query_row("SELECT tags FROM aws_catalog_resources WHERE arn=? AND service='cloudhsmv2' AND kind='backup'",[arn],|r|r.get(0))?;
+    let text:String=tx.query_row("SELECT tags FROM aws_catalog_resources WHERE arn=? AND service='cloudhsmv2' AND kind IN ('cluster','backup')",[arn],|r|r.get(0))?;
     Ok(serde_json::from_str(&text)?)
 }
 fn backup_view(tx: &Transaction<'_>, row: Row) -> Result<Value> {
     let mut doc = public(row.doc)?;
-    doc["TagList"] = Value::Array(
-        tags(tx, &row.arn)?
-            .into_iter()
-            .map(|(k, v)| json!({"Key":k,"Value":v}))
-            .collect(),
-    );
+    doc["TagList"] = render(tags(tx, &row.arn)?);
     Ok(doc)
 }
 #[path = "cloudhsm_copy.rs"]
 pub mod copy;
+
+fn render(tags: BTreeMap<String, String>) -> Value {
+    Value::Array(
+        tags.into_iter()
+            .map(|(k, v)| json!({"Key":k,"Value":v}))
+            .collect(),
+    )
+}
+
+// The Go catalog keeps the last value of a repeated tag key.
+fn supplied(list: &Value) -> Result<BTreeMap<String, String>> {
+    let items = list
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or(Fault::Invalid)?;
+    if items.len() > 50 {
+        return Err(Fault::Limit);
+    }
+    items
+        .iter()
+        .map(|item| {
+            let key = item["Key"].as_str().ok_or(Fault::Invalid)?;
+            let value = item["Value"].as_str().ok_or(Fault::Invalid)?;
+            Ok((key.to_owned(), value.to_owned()))
+        })
+        .collect()
+}

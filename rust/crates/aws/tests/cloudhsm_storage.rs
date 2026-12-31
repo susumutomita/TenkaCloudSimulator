@@ -297,3 +297,132 @@ fn copy_authorizes_inherited_tags_and_rolls_back_quota_eviction() {
     assert_eq!(copy["TagList"], json!([{"Key":"team","Value":"blue"}]));
     assert!(copy.get("simulatorClusterCertificate").is_none());
 }
+
+#[test]
+fn tags_and_cluster_deletion_leave_backups_independent() {
+    use backups::clusters::{Scope, TagOperation::*, delete, resource_tags};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path()).unwrap();
+    setup(&db);
+    let scope = Scope {
+        account: "000000000000",
+        region: REGION,
+    };
+    let id = "cluster-aaaaaaaaaaa";
+    let cluster_arn = format!("arn:aws:cloudhsm:{REGION}:000000000000:cluster/{id}");
+    let tx = db.transaction().unwrap();
+    tx.execute_batch(
+        "DELETE FROM aws_catalog_resources WHERE kind='cluster';
+        INSERT INTO aws_catalog_sequence VALUES(1,4);",
+    )
+    .unwrap();
+    let subnet = "subnet-0000000a";
+    let doc = json!({"ID":subnet,"Region":REGION,"Kind":"AWS::EC2::Subnet","StackID":"ec2:native","Revision":1,"VPCID":"vpc-1","AvailabilityZone":"us-east-1a"});
+    tx.execute(
+        "INSERT INTO aws_ec2_network_resources VALUES(?,?,'ec2:native','AWS::EC2::Subnet',?,1)",
+        params![REGION, subnet, doc.to_string()],
+    )
+    .unwrap();
+    let tags = json!([{"Key":"stage","Value":"dev"},{"Key":"team","Value":"a"},{"Key":"team","Value":"b"}]);
+    let request =
+        json!({"Mode":"NON_FIPS","HsmType":"hsm2m.medium","SubnetIds":[subnet],"TagList":tags});
+    let made = backups::clusters::create(
+        &tx,
+        &scope,
+        &request,
+        id,
+        Duration::from_secs(1793966400),
+        |_, _| true,
+    )
+    .unwrap();
+    assert_eq!(made["Cluster"]["TagList"][1]["Value"], "b");
+    for (resource, target) in [(id, cluster_arn.as_str()), ("backup-aaaaaaaaaaa", ARN)] {
+        let lookup = json!({"ResourceId":resource});
+        let input = json!({"ResourceId":resource,"TagList":tags});
+        assert_eq!(
+            resource_tags(&tx, &scope, &input, Tag, |_, _| false),
+            Err(Fault::Denied)
+        );
+        assert_eq!(
+            resource_tags(&tx, &scope, &input, Tag, |a, r| a == "cloudhsm:TagResource"
+                && r == target)
+            .unwrap(),
+            json!({})
+        );
+        let list = || {
+            resource_tags(&tx, &scope, &lookup, List, |a, r| {
+                a == "cloudhsm:ListTags" && r == target
+            })
+            .unwrap()
+        };
+        let before = json!({"TagList":[{"Key":"stage","Value":"dev"},{"Key":"team","Value":"b"}]});
+        assert_eq!(list(), before);
+        let too_many: Vec<_> = (0..49)
+            .map(|i| json!({"Key":i.to_string(),"Value":"a"}))
+            .collect();
+        assert_eq!(
+            resource_tags(
+                &tx,
+                &scope,
+                &json!({"ResourceId":resource,"TagList":too_many}),
+                Tag,
+                |_, _| true
+            ),
+            Err(Fault::Limit)
+        );
+        assert_eq!(list(), before);
+        resource_tags(
+            &tx,
+            &scope,
+            &json!({"ResourceId":resource,"TagList":[{"Key":"stage","Value":"test"}]}),
+            Tag,
+            |_, _| true,
+        )
+        .unwrap();
+        resource_tags(
+            &tx,
+            &scope,
+            &json!({"ResourceId":resource,"TagKeyList":["team"]}),
+            Untag,
+            |a, r| a == "cloudhsm:UntagResource" && r == target,
+        )
+        .unwrap();
+    }
+    assert_eq!(delete(&tx, &scope, id, |_, _| false), Err(Fault::Denied));
+    tx.execute("INSERT INTO aws_catalog_resources VALUES('cloudhsmv2',?,'hsm',?,'child','child','child',json_object('ClusterId',?),'{}',4,1)",[REGION,id,id]).unwrap();
+    assert_eq!(delete(&tx, &scope, id, |_, _| true), Err(Fault::Dependents));
+    tx.execute("DELETE FROM aws_catalog_resources WHERE arn='child'", [])
+        .unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    let removed = delete(&tx, &scope, id, |a, r| {
+        a == "cloudhsm:DeleteCluster" && r == cluster_arn
+    })
+    .unwrap();
+    let expected = json!([{"Key":"stage","Value":"test"}]);
+    assert_eq!(removed["Cluster"]["State"], "DELETE_IN_PROGRESS");
+    assert_eq!(removed["Cluster"]["TagList"], expected);
+    tx.commit().unwrap();
+    drop(db);
+    let mut db = Connection::open(file.path()).unwrap();
+    let tx = db.transaction().unwrap();
+    assert_eq!(delete(&tx, &scope, id, |_, _| true), Err(Fault::Missing));
+    assert!(
+        backups::clusters::describe(&tx, &scope, &BTreeMap::new(), |_, _| true)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        resource_tags(
+            &tx,
+            &scope,
+            &json!({"ResourceId":"backup-aaaaaaaaaaa"}),
+            List,
+            |_, _| true
+        )
+        .unwrap()["TagList"],
+        expected
+    );
+}

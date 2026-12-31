@@ -4,7 +4,7 @@
 use super::{Fault, Result, budget, clusters::Scope, date, rows, stamp, tags};
 use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
 fn make_room(tx: &Transaction<'_>, region: &str) -> Result<()> {
     let existing = rows(tx, region, "backup")?;
@@ -63,17 +63,7 @@ pub fn run(
         return Err(Fault::Invalid);
     }
     let copied_tags = if let Some(list) = input.get("TagList") {
-        let mut given = BTreeMap::new();
-        for t in list
-            .as_array()
-            .filter(|v| !v.is_empty())
-            .ok_or(Fault::Invalid)?
-        {
-            let key = t["Key"].as_str().ok_or(Fault::Invalid)?;
-            let value = t["Value"].as_str().ok_or(Fault::Invalid)?;
-            given.insert(key.to_owned(), value.to_owned());
-        }
-        given
+        super::supplied(list)?
     } else {
         tags(tx, &source_arn)?
     };

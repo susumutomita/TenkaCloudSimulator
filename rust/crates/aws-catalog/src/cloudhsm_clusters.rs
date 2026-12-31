@@ -65,17 +65,7 @@ fn view(tx: &Transaction<'_>, scope: &Scope<'_>, row: &Row) -> Result<Value> {
         return Err(Fault::Storage);
     }
     let mut out = row.doc.clone();
-    let tags: String = tx.query_row(
-        "SELECT tags FROM aws_catalog_resources WHERE arn=?",
-        [&row.arn],
-        |r| r.get(0),
-    )?;
-    let tags: BTreeMap<String, String> = serde_json::from_str(&tags)?;
-    out["TagList"] = Value::Array(
-        tags.into_iter()
-            .map(|(k, v)| json!({"Key":k,"Value":v}))
-            .collect(),
-    );
+    out["TagList"] = super::render(super::tags(tx, &row.arn)?);
     let mut stmt = tx.prepare(
         "SELECT document FROM aws_catalog_resources WHERE service='cloudhsmv2'
         AND kind='hsm' AND region=? AND parent=? ORDER BY seq",
@@ -123,18 +113,11 @@ pub fn create(
         return Err(Fault::Denied);
     }
     let target = arn(scope, "cluster", id);
-    let mut tags = BTreeMap::new();
-    if let Some(items) = input.get("TagList") {
-        for tag in items.as_array().ok_or(Fault::Invalid)? {
-            let key = tag["Key"].as_str().ok_or(Fault::Invalid)?;
-            if tags
-                .insert(key, tag["Value"].as_str().ok_or(Fault::Invalid)?)
-                .is_some()
-            {
-                return Err(Fault::Invalid);
-            }
-        }
-    }
+    let tags = input
+        .get("TagList")
+        .map(super::supplied)
+        .transpose()?
+        .unwrap_or_default();
     if !tags.is_empty() && !allow("cloudhsm:TagResource", &target) {
         return Err(Fault::Denied);
     }
@@ -247,4 +230,104 @@ pub fn describe(
         .filter(|r| filter.matches(|key| r.doc[key].as_str()))
         .map(|r| view(tx, scope, r))
         .collect()
+}
+
+/// Delete only the cluster. Backups are independent regional resources.
+pub fn delete(
+    tx: &Transaction<'_>,
+    scope: &Scope<'_>,
+    id: &str,
+    allow: impl FnOnce(&str, &str) -> bool,
+) -> Result<Value> {
+    let target = arn(scope, "cluster", id);
+    if !allow("cloudhsm:DeleteCluster", &target) {
+        return Err(Fault::Denied);
+    }
+    let row = rows(tx, scope.region, "cluster")?
+        .into_iter()
+        .find(|r| r.arn == target && r.id == id)
+        .ok_or(Fault::Missing)?;
+    let mut out = view(tx, scope, &row)?;
+    if out["Hsms"] != json!([]) {
+        return Err(Fault::Dependents);
+    }
+    if tx.execute("DELETE FROM aws_catalog_resources
+        WHERE service='cloudhsmv2' AND region=? AND kind='cluster' AND arn=? AND seq=? AND generation=?",
+        params![scope.region,target,row.seq,row.generation])?!=1 {
+        return Err(Fault::Storage);
+    }
+    out["State"] = json!("DELETE_IN_PROGRESS");
+    Ok(json!({"Cluster":out}))
+}
+
+pub enum TagOperation {
+    List,
+    Tag,
+    Untag,
+}
+
+/// After model validation and regional preflight, in the caller's transaction.
+pub fn resource_tags(
+    tx: &Transaction<'_>,
+    scope: &Scope<'_>,
+    input: &Value,
+    op: TagOperation,
+    allow: impl FnOnce(&str, &str) -> bool,
+) -> Result<Value> {
+    let id = input["ResourceId"].as_str().ok_or(Fault::Invalid)?;
+    let kind = match id.split_once('-') {
+        Some((kind @ ("backup" | "cluster"), _)) => kind,
+        _ => return Err(Fault::Invalid),
+    };
+    let target = arn(scope, kind, id);
+    let action = match op {
+        TagOperation::List => "cloudhsm:ListTags",
+        TagOperation::Tag => "cloudhsm:TagResource",
+        TagOperation::Untag => "cloudhsm:UntagResource",
+    };
+    if !allow(action, &target) {
+        return Err(Fault::Denied);
+    }
+    let row = rows(tx, scope.region, kind)?
+        .into_iter()
+        .find(|r| r.arn == target && r.id == id)
+        .ok_or(Fault::Missing)?;
+    let mut tags = super::tags(tx, &target)?;
+    match op {
+        TagOperation::List => {
+            if input.get("NextToken").is_some() || input.get("MaxResults").is_some() {
+                return Err(Fault::Invalid);
+            }
+            return Ok(json!({"TagList":super::render(tags)}));
+        }
+        TagOperation::Tag => tags.extend(super::supplied(&input["TagList"])?),
+        TagOperation::Untag => {
+            for key in input["TagKeyList"]
+                .as_array()
+                .filter(|v| !v.is_empty())
+                .ok_or(Fault::Invalid)?
+            {
+                tags.remove(key.as_str().ok_or(Fault::Invalid)?);
+            }
+        }
+    }
+    if tags.len() > 50 {
+        return Err(Fault::Limit);
+    }
+    if tx.execute(
+        "UPDATE aws_catalog_resources SET tags=?,generation=generation+1
+        WHERE service='cloudhsmv2' AND region=? AND arn=? AND seq=? AND generation=?",
+        params![
+            serde_json::to_string(&tags)?,
+            scope.region,
+            target,
+            row.seq,
+            row.generation
+        ],
+    )? != 1
+    {
+        return Err(Fault::Storage);
+    }
+    budget(tx)?;
+    Ok(json!({}))
 }
