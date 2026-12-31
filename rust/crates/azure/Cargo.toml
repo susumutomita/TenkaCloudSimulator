@@ -13,3 +13,10 @@ workspace = true
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["azure"] }
+base64 = { workspace = true, optional = true }
+http = { version = "1", optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+[features]
+appconfig = ["dep:base64", "dep:http", "dep:serde_json", "dep:sha2"]

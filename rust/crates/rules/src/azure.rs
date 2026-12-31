@@ -110,3 +110,5 @@ mod tests {
         assert!(capacity(1000).is_err());
     }
 }
+
+pub mod appconfig;

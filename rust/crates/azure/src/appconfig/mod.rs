@@ -1,6 +1,8 @@
 //! App Configuration operations within the caller's authorized ARM transaction.
 //! The caller checks the addressed body, supplies Host time and fresh ETags,
 //! and rolls back the transaction on any error, including a late quota failure.
+mod names;
+pub use names::handle;
 use rusqlite::{Transaction, params};
 use tenka_sim_rules::azure::appconfig::{
     Action, Change, Conditions, Fields, Record, Refusal, address, decide,

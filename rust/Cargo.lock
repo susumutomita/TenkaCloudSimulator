@@ -1623,7 +1623,11 @@ dependencies = [
 name = "tenka-sim-azure"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "http",
  "rusqlite",
+ "serde_json",
+ "sha2 0.10.9",
  "tenka-sim-core",
  "tenka-sim-rules",
 ]
