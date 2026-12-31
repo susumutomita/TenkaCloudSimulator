@@ -1234,7 +1234,7 @@ place.
 With stack provisioning enabled, Tenka prepares templates larger than 51,200
 bytes on CreateStack, UpdateStack and CreateChangeSet. It replaces a property
 expression only when the entire Join or Sub uses strings and the request
-region. It skips transforms, parameter references (including NoEcho), dynamic
+region. It skips templates that already need another adaptation, transforms, parameter references (including NoEcho), dynamic
 references and resource dependencies. GetTemplate uses the sealed original.
 Use `--disable-stack-folding` to turn off this step.
 

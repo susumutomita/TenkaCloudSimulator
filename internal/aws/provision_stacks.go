@@ -563,8 +563,10 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		custom = append(custom, changed...)
 	}
-	folded := !s.disableFolding && len(source) > inlineTemplateLimit && template.FoldStrings()
 	unchanged := !zoned && !adapted && !replaced && !connected && !dropped && !counted && !typed && len(custom) == 0 && len(replacements) == 0
+	// Do not rewrite expressions belonging to a prepared helper. In
+	// particular a Lambda stand-in keeps its ZipFile in a structured Join.
+	folded := unchanged && !s.disableFolding && len(source) > inlineTemplateLimit && template.FoldStrings()
 	if unchanged && !folded {
 		if present == nil || !deep {
 			return nil, nil
@@ -583,7 +585,7 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	rendered, err := template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
 	// An optional optimization must not push an otherwise valid S3
 	// template over the size limit when we attach the original.
-	if unchanged && folded && err != nil && len(rendered) > 1<<20 {
+	if folded && err != nil && len(rendered) > 1<<20 {
 		rendered, err = nil, nil
 	}
 	if err != nil || present == nil || !deep {
