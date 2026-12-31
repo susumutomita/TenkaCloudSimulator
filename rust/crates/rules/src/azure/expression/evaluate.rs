@@ -20,7 +20,69 @@ pub enum Data {
 }
 use Data::*;
 
+#[path = "collections.rs"]
+mod collections;
+
+/// Pure conversions supplied by the expression adapter. The evaluator charges
+/// source bytes and rendered values, and the adapter visits each decoded node.
+pub trait ValueConversions {
+    fn read(
+        &self,
+        text: &str,
+        visit: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<Data, String>;
+    fn render(&self, value: &Data) -> Result<String, String>;
+}
+
 impl Data {
+    fn convert(&self, name: &str) -> Result<Self, String> {
+        let target = match name {
+            "bool" => {
+                match self {
+                    Boolean(v) => return Ok(Boolean(*v)),
+                    Integer(n) => return Ok(Boolean(*n != 0)),
+                    Text(s) if s == "1" || s.eq_ignore_ascii_case("true") => {
+                        return Ok(Boolean(true));
+                    }
+                    Text(s) if s == "0" || s.eq_ignore_ascii_case("false") => {
+                        return Ok(Boolean(false));
+                    }
+                    _ => {}
+                }
+                "a boolean"
+            }
+            "int" => {
+                match self {
+                    Integer(n) => return Ok(Integer(*n)),
+                    Decimal(n) if n.abs() < 9_007_199_254_740_992.0 => {
+                        return Ok(Integer(*n as i64));
+                    }
+                    Text(s) => {
+                        if let Ok(n) = excerpt(s).trim().parse() {
+                            return Ok(Integer(n));
+                        }
+                    }
+                    _ => {}
+                }
+                "an integer"
+            }
+            _ => {
+                if let Some(n) = self.number() {
+                    return Ok(Decimal(n));
+                }
+                if let Text(s) = self
+                    && s.len() <= 64
+                    && let Ok(n) = s.trim().parse::<f64>()
+                    && n.is_finite()
+                {
+                    return Ok(Decimal(n));
+                }
+                "a number"
+            }
+        };
+        Err(format!("{} cannot be converted to {target}.", self.kind()))
+    }
+
     fn integer_arg(&self) -> Result<i64, String> {
         self.index()
             .ok_or_else(|| format!("expected an integer, got {}.", self.kind()))
@@ -63,6 +125,7 @@ impl Data {
 }
 
 pub struct Budget<'a> {
+    conversions: Option<&'a dyn ValueConversions>,
     steps: usize,
     text: usize,
     ticks: u8,
@@ -78,12 +141,18 @@ impl<'a> Budget<'a> {
         check: &'a mut dyn FnMut() -> Result<(), String>,
     ) -> Self {
         Self {
+            conversions: None,
             steps,
             text,
             ticks: 0,
             spent: None,
             check,
         }
+    }
+
+    pub fn with_conversions(mut self, conversions: &'a dyn ValueConversions) -> Self {
+        self.conversions = Some(conversions);
+        self
     }
 
     pub fn spent(&self) -> Option<&str> {
@@ -208,53 +277,63 @@ impl<'a> Budget<'a> {
         for access in &node.path {
             let key = self.eval(&access.key, dialect)?;
             let shown = access.key.shown();
-            let item = match &mut data {
-                Object(map) => {
-                    let Text(name) = key else {
-                        return Err(format!(
-                            "An object property is read by its name, not by {}.",
-                            key.kind()
-                        ));
-                    };
-                    let name = self.property(map, &name)?.map(String::from);
-                    name.and_then(|k| map.remove(&k))
-                }
-                Array(items) => {
-                    let n = key.index().ok_or_else(|| {
-                        format!(
-                            "An array element is read by an integer index, not by {}.",
-                            key.kind()
-                        )
-                    })?;
-                    usize::try_from(n)
-                        .ok()
-                        .filter(|&i| i < items.len())
-                        .map(|i| items.swap_remove(i))
-                }
-                Null if access.safe => None,
-                _ => {
-                    return Err(format!(
-                        "The property '{shown}' cannot be read from {}.",
-                        data.kind()
-                    ));
-                }
-            };
-            data = match item {
-                Some(v) => v,
-                None if access.safe => Null,
-                None if matches!(data, Object(_)) => {
-                    return Err(format!(
-                        "The language expression property '{shown}' doesn't exist."
-                    ));
-                }
-                None => {
-                    return Err(format!(
-                        "The language expression property array index '{shown}' is out of bounds."
-                    ));
-                }
-            };
+            data = self.member(data, key, &shown, access.safe)?;
         }
         Ok(data)
+    }
+
+    fn member(
+        &mut self,
+        mut data: Data,
+        key: Data,
+        shown: &str,
+        safe: bool,
+    ) -> Result<Data, String> {
+        let item = match &mut data {
+            Object(map) => {
+                let Text(name) = key else {
+                    return Err(format!(
+                        "An object property is read by its name, not by {}.",
+                        key.kind()
+                    ));
+                };
+                let name = self.property(map, &name)?.map(String::from);
+                name.and_then(|k| map.remove(&k))
+            }
+            Array(items) => {
+                let n = key.index().ok_or_else(|| {
+                    format!(
+                        "An array element is read by an integer index, not by {}.",
+                        key.kind()
+                    )
+                })?;
+                usize::try_from(n)
+                    .ok()
+                    .filter(|&i| i < items.len())
+                    .map(|i| items.swap_remove(i))
+            }
+            Null if safe => None,
+            _ => {
+                return Err(format!(
+                    "The property '{shown}' cannot be read from {}.",
+                    data.kind()
+                ));
+            }
+        };
+        Ok(match item {
+            Some(v) => v,
+            None if safe => Null,
+            None if matches!(data, Object(_)) => {
+                return Err(format!(
+                    "The language expression property '{shown}' doesn't exist."
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "The language expression property array index '{shown}' is out of bounds."
+                ));
+            }
+        })
     }
 
     fn condition(&mut self, n: &Node, dialect: Dialect) -> Result<bool, String> {
@@ -270,7 +349,18 @@ impl<'a> Budget<'a> {
     fn call(&mut self, name: &str, args: &[Node], dialect: Dialect) -> Result<Data, String> {
         let valid = match name {
             "if" => args.len() == 3,
-            "and" | "or" | "coalesce" | "concat" | "min" | "max" => !args.is_empty(),
+            "and" | "or" | "coalesce" | "concat" | "min" | "max" | "union" | "intersection" => {
+                !args.is_empty()
+            }
+            "tryget" if dialect == Dialect::Template => args.len() >= 2,
+            "indexfromend" | "tryindexfromend" if dialect == Dialect::Template => args.len() == 2,
+            "int" | "bool" | "float" | "json" | "string" => args.len() == 1,
+            "join" | "contains" => args.len() == 2,
+            "distinct" | "items" | "objectkeys" | "shallowmerge"
+                if dialect == Dialect::Template =>
+            {
+                args.len() == 1
+            }
             "substring" => (2..=3).contains(&args.len()),
             "length" | "array" | "not" | "empty" | "first" | "last" | "trim" => args.len() == 1,
             "createarray" => true,
@@ -435,6 +525,69 @@ impl<'a> Budget<'a> {
         ))
     }
 
+    fn as_text(&mut self, arg: &Data) -> Result<String, String> {
+        Ok(match arg {
+            Null => String::new(),
+            Text(s) => s.clone(),
+            Boolean(true) => "True".into(),
+            Boolean(false) => "False".into(),
+            Integer(n) => n.to_string(),
+            Decimal(n) => decimal_text(*n),
+            Array(_) | Object(_) => {
+                self.measure(arg)?;
+                self.conversions
+                    .ok_or("The expression value adapter is unavailable.")?
+                    .render(arg)?
+            }
+        })
+    }
+
+    fn join(&mut self, args: &[Data]) -> Result<Data, String> {
+        let Array(items) = &args[0] else {
+            return Err(format!("expected an array, got {}.", args[0].kind()));
+        };
+        let sep = args[1].text_arg()?;
+        self.step(items.len())?;
+        let mut size = sep.len().saturating_mul(items.len().saturating_sub(1));
+        let mut parts = Vec::new();
+        for item in items {
+            let s = self.as_text(item)?;
+            size = size.saturating_add(s.len());
+            parts.push(s);
+        }
+        self.grow(size)?;
+        Ok(Text(parts.join(sep)))
+    }
+
+    fn contains(&mut self, args: &[Data]) -> Result<Data, String> {
+        Ok(Boolean(match &args[0] {
+            Array(items) => {
+                for item in items {
+                    if self.equal(item, &args[1])? {
+                        return Ok(Boolean(true));
+                    }
+                }
+                false
+            }
+            Object(map) => {
+                let k = self.as_text(&args[1])?;
+                self.property(map, &k)?.is_some()
+            }
+            Text(s) => {
+                let needle = self.as_text(&args[1])?;
+                self.grow(s.len())?;
+                self.step(1 + s.len().saturating_add(needle.len()) / 64)?;
+                s.contains(&needle)
+            }
+            v => {
+                return Err(format!(
+                    "expected an array, an object or a string, got {}.",
+                    v.kind()
+                ));
+            }
+        }))
+    }
+
     fn apply(&mut self, name: &str, mut args: Vec<Data>) -> Result<Data, String> {
         match name {
             "less" | "lessorequals" | "greater" | "greaterorequals" => {
@@ -493,6 +646,49 @@ impl<'a> Budget<'a> {
                 let s = args[0].text_arg()?;
                 self.grow(s.len())?;
                 Ok(Text(s.trim().into()))
+            }
+            "union" | "intersection" => self.sets(args, name == "intersection"),
+            "distinct" | "items" | "objectkeys" | "shallowmerge" => {
+                self.members(name, args.swap_remove(0))
+            }
+            "contains" => self.contains(&args),
+            "join" => self.join(&args),
+            "tryget" => {
+                let mut it = args.into_iter();
+                let mut value = it.next().unwrap();
+                for key in it {
+                    if value == Null {
+                        break;
+                    }
+                    value = self.member(value, key, "(computed)", true)?;
+                }
+                Ok(value)
+            }
+            "indexfromend" | "tryindexfromend" => {
+                let safe = name == "tryindexfromend";
+                if safe && args[0] == Null {
+                    return Ok(Null);
+                }
+                let mut items = args.swap_remove(0).into_array()?;
+                let len = items.len();
+                let from = args[0].integer_arg()?;
+                if !(1..=len as i64).contains(&from) {
+                    return if safe {
+                        Ok(Null)
+                    } else {
+                        Err("the index is out of bounds.".into())
+                    };
+                }
+                Ok(items.swap_remove(len - from as usize))
+            }
+            "int" | "bool" | "float" => args[0].convert(name),
+            "string" => self.as_text(&args[0]).map(Text),
+            "json" => {
+                let text = args[0].text_arg()?;
+                self.grow(text.len())?;
+                self.conversions
+                    .ok_or("The expression value adapter is unavailable.")?
+                    .read(text, &mut || self.step(1))
             }
             "true" | "false" => Ok(Boolean(name == "true")),
             "null" => Ok(Null),
@@ -562,11 +758,39 @@ impl<'a> Budget<'a> {
     }
 }
 
+/// Produce the shortest round-tripping digits, choosing the even digit when
+/// two shortest representations are equally close. Rust's default shortest
+/// display rounds such ties up. Explicit precision rounds them to even.
+pub fn decimal_digits(n: f64, scientific: bool) -> String {
+    let shortest = if scientific {
+        format!("{n:e}")
+    } else {
+        n.to_string()
+    };
+    let base = shortest
+        .split_once('e')
+        .map_or(shortest.as_str(), |(b, _)| b);
+    let Some((_, fraction)) = base.split_once('.') else {
+        return shortest;
+    };
+    let precision = fraction.len();
+    let rounded = if scientific {
+        format!("{n:.precision$e}")
+    } else {
+        format!("{n:.precision$}")
+    };
+    if rounded == shortest || rounded.parse::<f64>() == Ok(n) {
+        rounded
+    } else {
+        shortest
+    }
+}
+
 fn decimal_text(n: f64) -> String {
     if n == 0.0 || (1e-4..1e6).contains(&n.abs()) {
-        return n.to_string();
+        return decimal_digits(n, false);
     }
-    let scientific = format!("{n:e}");
+    let scientific = decimal_digits(n, true);
     if let Some((base, exponent)) = scientific.split_once('e')
         && let Ok(power) = exponent.parse::<i32>()
     {
