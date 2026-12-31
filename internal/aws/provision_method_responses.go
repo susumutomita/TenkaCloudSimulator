@@ -190,6 +190,7 @@ func snapshotKey(id, generation string) string {
 	return id + ":" + generation
 }
 
+var gatewayDeploymentID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 var redeployment = regexp.MustCompile(` \(` + provision.MethodResponsesType + ` for ([A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?)\)$`)
 
 // redeploy makes each new deployment once after the method writes. Stages
@@ -287,7 +288,7 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 		if !exists && !rollback {
 			return about(changesResponse, "StageName", errMissing)
 		}
-		if exists && present != target(stage) {
+		if wanted := target(stage); exists && (wanted == "" || present != wanted) {
 			grants = append(grants, stackAction{name: "apigateway:PATCH", resource: arn + "/stages/" + stage.StageName})
 		}
 	}
@@ -336,6 +337,9 @@ func (c *provisionChannel) redeploy(ctx context.Context, region string, request 
 		var one gatewayDeployment
 		if err := call("CreateDeployment", http.MethodPost, "/deployments", nil, map[string]string{"description": description}, &one); err != nil {
 			return err
+		}
+		if !gatewayDeploymentID.MatchString(one.ID) {
+			return about("CreateDeployment", "DeploymentId", errMissing)
 		}
 		made[key] = one.ID
 	}

@@ -317,8 +317,12 @@ func TestAStackNeedsThePermissionToChangeResponses(t *testing.T) {
 		}
 	}
 	refused = "apigateway:PATCH " + arn + harborAPI + "/stages/prod"
-	if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || slices.Contains(c.asked, "POST /deployments") {
-		t.Errorf("%+v after %q", got, c.asked)
+	for _, current := range []string{"first", ""} {
+		c.stages["prod"] = current
+		asked = nil
+		if got := c.send(t, channel, "Create", tableUpdate, wanted, nil); got.Status != "FAILED" || !slices.Contains(asked, refused) || len(c.asked) != 0 {
+			t.Errorf("stage on %q: %+v after %q", current, got, c.asked)
+		}
 	}
 }
 
@@ -533,5 +537,17 @@ func TestDeploymentPreflightAndRollback(t *testing.T) {
 	delete(c.deployments, "stale")
 	if got := c.send(t, channel, "Update", tableUpdate, after, before); got.Status != "FAILED" || len(c.asked) != 0 || !strings.Contains(got.Reason, "StageName") {
 		t.Errorf("missing stage: %+v after %v", got, c.asked)
+	}
+	c.stages["prod"] = "current"
+	handler := c.more
+	c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation == "POST "+harborAPI+"/deployments" {
+			_, _ = io.WriteString(w, `{"id":""}`)
+			return true
+		}
+		return handler(w, r, operation, form, body)
+	}
+	if got := c.send(t, channel, "Update", tableUpdate, after, before); got.Status != "FAILED" || !strings.Contains(got.Reason, "DeploymentId") || c.stages["prod"] != "current" {
+		t.Errorf("invalid deployment: %+v after %v", got, c.asked)
 	}
 }
