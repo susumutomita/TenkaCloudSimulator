@@ -9,6 +9,7 @@ use tenka_sim_rules::gcp::{
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod spec;
+pub use spec::capabilities;
 mod store;
 #[cfg(test)]
 mod tests;

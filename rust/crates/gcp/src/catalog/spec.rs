@@ -47,6 +47,28 @@ fn has_hooks(binding: &Value, c: &Value) -> bool {
         || c.get("Hooks").is_some()
 }
 
+fn selected(spec: &Value, method_id: &str, binding: &Value, model: &Value) -> Option<Action> {
+    let key = spec["Key"].as_str()?;
+    let collection = binding["Collection"].as_str()?;
+    let c = &spec["Collections"][collection];
+    if spec["Scope"] != "project"
+        || c["ShortName"] != true
+        || c["IDField"] != "name"
+        || c["IDPattern"] != catalog::ID_PATTERN
+        || c["Generate"] != json!({"createTime":"$now","updateTime":"$now"})
+        || model["methods"][method_id]["flatPath"].as_str().is_none()
+    {
+        return None;
+    }
+    Action::select(
+        key,
+        collection,
+        binding["Kind"].as_str()?,
+        binding["DefinitionOnly"] == true,
+        has_hooks(binding, c),
+    )
+}
+
 pub(super) fn resolve(req: &Request<Vec<u8>>) -> Result<Operation<'_>> {
     let model = &*LOGGING;
     let api = model["name"].as_str().ok_or_else(internal)?;
@@ -68,25 +90,11 @@ pub(super) fn resolve(req: &Request<Vec<u8>>) -> Result<Operation<'_>> {
         _ => return Err(unsupported()),
     };
     let c = &spec["Collections"][collection];
-    if spec["Scope"] != "project"
-        || c["ShortName"] != true
-        || c["IDField"] != "name"
-        || c["IDPattern"] != catalog::ID_PATTERN
-        || c["Generate"] != json!({"createTime":"$now","updateTime":"$now"})
-    {
-        return Err(unsupported());
-    }
     for (method_id, b) in spec["Bindings"].as_object().ok_or_else(internal)? {
         if b["Collection"] != collection {
             continue;
         }
-        let Some(action) = Action::select(
-            &key,
-            collection,
-            b["Kind"].as_str().unwrap_or_default(),
-            b["DefinitionOnly"] == true,
-            has_hooks(b, c),
-        ) else {
+        let Some(action) = selected(spec, method_id, b, model) else {
             continue;
         };
         let m = &model["methods"][method_id];
@@ -236,4 +244,26 @@ fn inventory_limits_selection_to_reviewed_bindings() {
         }
     }
     assert_eq!(counts, [5, 616, 174]);
+}
+
+pub fn capabilities() -> Value {
+    let model = &*LOGGING;
+    let mut apis = Vec::new();
+    for api in INVENTORY.iter().filter(|a| a["Key"] == "logging.v2") {
+        let methods = api["Bindings"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(id, b)| selected(api, id, b, model).is_some())
+            .count();
+        if methods > 0 {
+            apis.push(json!({
+                "name":model["name"], "version":model["version"],
+                "title":api["Title"], "issues":api["Issues"], "methods":methods,
+                "officialMethods":model["routes"].as_object().map_or(0,|m|m.len()),
+                "endpoint":"/_simulator/providers/gcp/logging/"
+            }));
+        }
+    }
+    json!({"apis":apis,"project":PROJECT,"projectNumber":tenka_sim_rules::gcp::NUMBER,"endpoint":"/_simulator/providers/gcp/{api}/"})
 }
