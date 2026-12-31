@@ -25,7 +25,9 @@ fn literal_evaluation_separates_failed_jobs_from_refused_submissions() {
 
 #[test]
 fn tokens_expire_before_statements_and_cleanup_is_regional_and_atomic() {
-    let mut db = store::testing::db();
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+        .unwrap();
     for region in ["west", "east"] {
         db.execute(
             "INSERT INTO aws_redshift_data_statements(

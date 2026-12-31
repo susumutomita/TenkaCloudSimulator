@@ -17,7 +17,7 @@ pub(super) fn single(q: &Lookup, now: i64) -> Result<Value> {
             id,
             q.call.region,
             q.call.principal,
-            now - 24 * HOUR
+            rules::statement_cutoff(now)
         ])
         .map_err(store::Error::from)?;
     let r = rows
@@ -112,12 +112,11 @@ pub(super) fn list(q: &Lookup, input: &Input, key: &[u8; 32], now: i64) -> Resul
             .ok_or_else(|| invalid("The NextToken was not issued for this request."))?,
         None => (i64::MAX, i64::MAX),
     };
-    let status = get(q.input, "Status")
-        .filter(|s| !s.is_empty())
-        .unwrap_or("FINISHED");
-    let limit = number(q.input, "MaxResults")
-        .filter(|n| *n > 0)
-        .unwrap_or(100);
+    let max = match q.input.get("MaxResults") {
+        Some(Raw::Number(n)) => n.parse().ok(),
+        _ => None,
+    };
+    let (status, limit) = rules::list_options(get(q.input, "Status"), max);
     let mut stmt = q.db.prepare(
         "SELECT id,query,status,created_ms,updated_ms,statement_name,rowid
          FROM aws_redshift_data_statements
@@ -132,7 +131,7 @@ pub(super) fn list(q: &Lookup, input: &Input, key: &[u8; 32], now: i64) -> Resul
     ).map_err(store::Error::from)?;
     let mut rows = stmt
         .query(named_params! {
-            ":region": page.region, ":principal": page.principal, ":expiry": now - 24 * HOUR,
+            ":region": page.region, ":principal": page.principal, ":expiry": rules::statement_cutoff(now),
             ":status": status, ":name": field(q.input, "StatementName"),
             ":cluster": get(q.input, "ClusterIdentifier"), ":group": get(q.input, "WorkgroupName"),
             ":db": get(q.input, "Database"), ":ms": ms, ":seq": seq, ":limit": limit + 1

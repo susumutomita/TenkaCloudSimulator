@@ -1,5 +1,6 @@
 use super::*;
-use crate::{
+use rusqlite::Connection;
+use tenka_sim_aws_catalog::{
     generate::Generator,
     mutation,
     store::{
@@ -7,9 +8,8 @@ use crate::{
         read::{find_arn, find_by},
     },
 };
-use rusqlite::Connection;
 
-const LIMIT: usize = 32 << 20;
+use rules::LIMIT;
 const SERVERLESS: &str = "redshift-serverless";
 
 #[derive(Default)]
@@ -99,35 +99,23 @@ impl Target {
             return Ok((field(&ns.document, "dbName").into(), String::new()));
         }
         let name = &self.cluster;
-        let mut row = optional(find_by(db, "redshift", region, "cluster", "", name, "id"))?
+        let row = optional(find_by(db, "redshift", region, "cluster", "", name, "id"))?
             .ok_or_else(|| {
                 missing(
                     name,
                     format!("Cluster {name} does not exist in this Region."),
                 )
             })?;
-        ClusterView(now).status(&mut row.document);
-        let status = field(&row.document, "ClusterStatus");
-        if status != "available" {
-            return Err(invalid(format!(
-                "Cluster {name} is not available (its status is {status})."
-            ))
-            .into());
-        }
-        let node = field(&row.document, "NodeType");
-        if !matches!(
-            node,
-            "rg.large"
-                | "rg.xlarge"
-                | "rg.4xlarge"
-                | "rg.12xlarge"
-                | "ra3.large"
-                | "ra3.xlplus"
-                | "ra3.4xlarge"
-                | "ra3.16xlarge"
-        ) {
-            return Err(invalid(format!("Cluster {name} has node type {node}: the Data API serves provisioned clusters of the rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge and ra3.16xlarge node types.")).into());
-        }
+        let elapsed = OffsetDateTime::parse(field(&row.document, "ClusterCreateTime"), &Rfc3339)
+            .ok()
+            .map(|created| (now - created).whole_milliseconds());
+        rules::check_cluster(
+            name,
+            field(&row.document, "ClusterStatus"),
+            elapsed,
+            field(&row.document, "NodeType"),
+        )
+        .map_err(invalid)?;
         Ok((
             field(&row.document, "DBName").into(),
             field(&row.document, "MasterUsername").into(),
@@ -143,14 +131,36 @@ impl Target {
 pub(super) fn expire(db: &rusqlite::Transaction, region: &str, now: i64) -> store::Result<()> {
     db.execute(
         "DELETE FROM aws_redshift_data_statements WHERE region=? AND created_ms<=?",
-        params![region, now - 24 * HOUR],
+        params![region, rules::statement_cutoff(now)],
     )?;
     db.execute(
         "UPDATE aws_redshift_data_statements SET client_token=NULL
          WHERE region=? AND client_token IS NOT NULL AND created_ms<=?",
-        params![region, now - 8 * HOUR],
+        params![region, rules::token_cutoff(now)],
     )?;
     Ok(())
+}
+
+// Match Go's %q for the validated database and user names. Unlike the
+// protocol's short diagnostic labels these stored values are never clipped.
+fn quote(name: &str) -> String {
+    use std::fmt::Write;
+    static PRINTABLE: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"[\pL\pM\pN\pP\pS]").unwrap());
+    let mut out = String::from("\"");
+    for c in name.chars() {
+        match c {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if c.is_ascii() || PRINTABLE.is_match(c.encode_utf8(&mut [0; 4])) => out.push(c),
+            c if c as u32 <= 0xffff => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => write!(out, "\\U{:08x}", c as u32).unwrap(),
+        }
+    }
+    out.push('"');
+    out
 }
 
 // The error text is durable and its encoded length counts toward the regional limit.
@@ -161,7 +171,6 @@ pub(super) fn failure_reason(
     expected_user: &str,
     syntax: Option<String>,
 ) -> Option<String> {
-    use crate::handover::quote;
     if database != expected_db {
         Some(format!("database {} does not exist", quote(database)))
     } else if user != expected_user {
@@ -210,14 +219,11 @@ pub(super) fn execute(q: &mut Lookup, input: &Input, now: i64) -> Result<Value> 
     }
     let (db, user) = t.connect(&tx, region, q.env.now)?;
     let error = failure_reason(database, &db, &t.user, &user, syntax);
-    let (status, rows, result) = if error.is_some() {
-        ("FAILED", -1, None)
+    let (status, rows) = rules::terminal(error.is_some());
+    let result = if error.is_none() {
+        Some(serde_json::to_string(&columns).map_err(|_| internal())?)
     } else {
-        (
-            "FINISHED",
-            1,
-            Some(serde_json::to_string(&columns).map_err(|_| internal())?),
-        )
+        None
     };
     let stored: i64 = tx
         .query_row(

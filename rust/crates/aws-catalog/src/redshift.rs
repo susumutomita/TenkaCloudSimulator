@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod cluster;
-pub(crate) mod data;
+use tenka_sim_rules::aws::redshift_data as data;
 pub(crate) mod serverless;
 #[cfg(test)]
 mod tests;
