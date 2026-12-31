@@ -4,10 +4,10 @@ Sakura is **disabled by default**. This optional provider implements local IaaS
 API 1.1 configuration records: disks, servers, and the
 [network and shared resources](#network-and-shared-resources) beside them. It does
 not allocate storage, create VMs, boot an OS, move packets, provide SSH/block I/O,
-or report physical `Availability`. The local Scalar reference documents the five
-Disk operations and `GET /server`. The original local configuration console uses the
-Disk operations and configured owner. Neither the console nor this reference claims
-authenticated real Sakura console fidelity.
+or report physical `Availability`. The Disk reference covers five Disk operations and
+`GET /server`. The [network console](#network-console) has a separate Scalar
+reference. The local views follow public documentation. We have not compared
+them with an authenticated Sakura console.
 The same opt-in enables [Object Storage](sakura-object-storage.md) with its
 [management console](sakura-object-storage.md#local-console) and S3-compatible API and the configuration API and [console for AppRun](sakura-apprun.md#local-console). AWS
 CreateBucket is not Sakura Object Storage.
@@ -92,6 +92,70 @@ local slice requires Plan4/SizeMB20480 for empty metadata creation, rejects null
 descriptions, and omits physical/readiness fields. No live-cloud differential
 comparison is implied by using the same endpoint names.
 
+## Network console
+
+Sign in as the configured owner and choose **Sakura Cloud → Network**. The
+console uses the same fixed zone and SQLite records as the native API.
+
+1. Choose **Bridge** under **Resource type** and create a bridge. Create a
+   **Switch** and select the bridge on the switch's detail page.
+2. Create a **Packet filter**. Add rules in evaluation order. The simulator
+   stores the order without applying any rules to traffic. If another editor
+   changed the rules, use **Refresh** to review their changes before editing.
+3. Choose **Interface** and enter an existing local server ID. To obtain one,
+   send `POST /server` to the local IaaS API with
+   `{"Server":{"Name":"web","ServerPlan":{"CPU":2,"MemoryMB":4096}}}`
+   and use `Server.ID` from the response. The optional read-only server
+   console can stay disabled. **User IP address** is a note.
+   Connect the interface to the switch and the packet filter. Only the first
+   interface on a server can use the shared segment instead of a switch.
+4. Disconnect the interface and the bridge before deleting the switch.
+   Confirm each deletion by entering the resource ID. Refresh reads the
+   current configuration without repeating a write.
+
+**API reference** opens `/_simulator/docs/sakura-network.html`. It documents the
+console fields for 20 list, create, get, update and delete operations, plus
+seven connection operations. Sign in directly as the owner. The reference
+uses the browser session and cannot inherit a different identity chosen in
+the console's account menu. **Test Request → Send Request** adds the public
+Basic marker. Writes affect the same exercise state.
+The network view excludes notes, icons, SSH keys and advanced switch settings.
+The native API supports additional fields and paths listed below.
+
+See Sakura's [switch](https://manual.sakura.ad.jp/cloud/network/switch/router-switch.html),
+[NIC](https://manual.sakura.ad.jp/cloud/server/nic.html) and
+[packet filter](https://manual.sakura.ad.jp/cloud/network/packet-filter-instruction.html)
+instructions and the [Interface API](https://manual.sakura.ad.jp/cloud-api/1.1/interface/).
+
+## Regions, zones and plans
+
+With Sakura enabled, `sakuraDirectory` in `/_simulator/v1/capabilities` lists
+the following read-only operations. Append the path to the returned endpoint
+for the zone chosen at startup. On a simulator started with `--sakura-zone=is1a`,
+a request for `/zone/21001` at that endpoint reads the record for `tk1a`.
+The request does not change the configured zone. Moving the request itself to
+`/cloud/zone/tk1a/...` returns 404.
+
+| List | Detail | Local records |
+| --- | --- | --- |
+| `GET /region` | `GET /region/{id}` | Tokyo (210) and Ishikari (310) |
+| `GET /zone` | `GET /zone/{id}` | Tokyo `tk1a` and `tk1b`, Ishikari `is1a`, `is1b` and `is1c`, and the sandbox `tk1v`. Each row includes its region. |
+| `GET /product/disk` | `GET /product/disk/{id}` | SSD plan 4, 20480 MB. Use its ID as `Plan.ID` and the size as `SizeMB` when creating a disk. |
+| `GET /product/server` | `GET /product/server/{id}` | One local plan with lookup ID 1. Supply `CPU` 2, `MemoryMB` 4096 and `Commitment` `standard` in `ServerPlan` when creating a server. Creation requires the plan fields. The lookup ID is only used for reads. |
+
+The lists share [IaaS search](#search). For example, `GET /zone` with the
+JSON query `{"Filter":{"Region.ID":"310"},"Sort":["Name"]}` returns the three
+Ishikari zones. A detail request accepts a positive decimal ID with no query.
+Malformed IDs return 400, missing entries return 404, and writes to the listed
+paths return 405. Other product families return 501.
+
+These records describe the [facility](https://manual.sakura.ad.jp/cloud-api/1.1/facility/)
+and [product](https://manual.sakura.ad.jp/cloud-api/1.1/product/) routes.
+Zone names and IDs follow the [pinned SDK](sakura-sdk-compatibility.md).
+The plans describe the local create operations only. No availability, pricing,
+name servers, VNC or FTP addresses are returned. Reads require the same owner
+and marker as other IaaS requests and do not allocate an ID or write to SQLite.
+
 ## Network and shared resources
 
 These records use the same mount, owner check, Basic marker, error envelope and
@@ -159,7 +223,7 @@ the documented `Index`.
 ### Not implemented
 
 Archives and ISO images need disk contents and an FTPS upload, which this provider
-does not have. Routers, global addresses, appliances, plan and zone lookup, tag
+does not have. Routers, global addresses, appliances, other plan families, tag
 lists, disk copies and edits, and SSH key generation are refused with an error, HTTP501
 for a documented resource that is missing here.
 

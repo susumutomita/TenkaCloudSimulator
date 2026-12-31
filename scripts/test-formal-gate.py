@@ -1681,6 +1681,14 @@ class FormalGateTests(unittest.TestCase):
             load_registry(self.root)
         path.write_text(original)
 
+    def test_ecr_source_scopes(self):
+        scopes = {m['id']: set(m['source_scope']) for m in load_registry(self.root)['models']}
+        self.assertLessEqual({'internal/aws/catalog/ecr_images.go', 'internal/aws/catalog/ecr_registry.go'},
+                             scopes['CatalogResourceLifecycle'])
+        self.assertLessEqual({'internal/aws/catalog/ecr_stack.go', 'internal/aws/ecr_cloudformation.go'},
+                             scopes['StackOwnership'])
+        self.assertIn('internal/aws/sts_registry.go', scopes['STSSessionLifecycle'])
+
     def test_sts_registry_guards_and_source_scope_are_required(self):
         path = self.root / 'formal/models.json'
         original = path.read_text()
@@ -3139,6 +3147,7 @@ class FormalGateTests(unittest.TestCase):
             'SakuraAppRunConsole',
             'ROSAClusters',
             'SakuraObjectStorageConsole',
+            'SakuraNetworkConsole',
         })
 
         for model in registry['models']:
@@ -6218,9 +6227,13 @@ class FormalGateTests(unittest.TestCase):
                                                      'internal/workload/guestvm/nic_unix.go',
                                                      'internal/workload/guestvm/prepare.go',
                                                      'internal/workload/guestvm/recover.go',
+                                                     'internal/workload/guestvm/exit_linux.go',
+                                                     'internal/workload/guestvm/exit_darwin.go',
+                                                     'internal/workload/guestvm/exit_other.go',
                                                      'internal/workload/qmp/client.go',
                                                      'internal/workload/qmp/protocol.go',
                                                      'internal/aws/cloudformation_instance.go',
+                                                     'internal/aws/cloudformation_instance_cleanup.go',
                                                      'internal/aws/ec2_instance_cloudformation.go',
                                                      'tools/stack-user-data/main.go',
                                                      'internal/aws/ec2_web.go',

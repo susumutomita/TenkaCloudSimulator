@@ -188,8 +188,7 @@ func (g *cloudShellGuest) Stop(ctx context.Context) error {
 	return g.runtime.forgetShells(ctx, id)
 }
 
-// shellMachineTables have a row for every machine that has ever started, up to a limit.
-var shellMachineTables = []string{"aws_ec2_vm_nic_launches", "aws_ec2_guest_attachments", "aws_ec2_guest_leases", "aws_ec2_vm_backend_intents", "aws_ec2_instance_runtime"}
+var shellMachineTables = stackVMTables
 
 // forgetShells removes the records of the machine, and those of machines that an
 // earlier process of the simulator could not remove. Nothing refers to them.

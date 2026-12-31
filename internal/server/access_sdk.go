@@ -64,9 +64,22 @@ func (a *Access) ServeInstances(api *aws.InstanceAPI) {
 
 // serveInstance answers a request from inside a virtual machine. Such a request
 // names an AWS endpoint as its host, so it does not pass ServeHTTP: it has no
-// page, access token, cookie or operator key, only the signature of a role session.
+// page, access token, cookie or operator key, only the signature of a role session,
+// or the registry password that such a session asked for.
 func (a *Access) serveInstance(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if region, ok := catalog.RegistryRegion(r.Host); ok {
+		request, identity, err := a.sdk.AuthenticateRegistry(r, region)
+		if err == nil {
+			request, ok = withPrincipal(request, identity.Principal)
+		}
+		if err != nil || !ok || !strings.HasPrefix(r.Host, "000000000000.") {
+			catalog.RefuseRegistry(w, r)
+			return
+		}
+		a.next.ServeHTTP(w, request)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/_simulator/") || !strings.Contains(r.Header.Get("Authorization"), " Credential=TCSIMASIA") {
 		sdkAuthenticationError(w, r, aws.ErrInstanceCaller)
 		return

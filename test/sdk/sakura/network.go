@@ -26,11 +26,19 @@ const zone = "is1a"
 
 // networkRoute keeps the network calls inside the IaaS resources that they are about.
 func networkRoute(req *http.Request) bool {
-	tail, ok := strings.CutPrefix(req.URL.Path, "/cloud/zone/is1a/api/cloud/1.1/")
+	const base = "/cloud/zone/is1a/api/cloud/1.1/"
+	tail, ok := strings.CutPrefix(req.URL.Path, base)
 	kind, _, _ := strings.Cut(tail, "/")
 	switch kind {
 	case "switch", "interface", "packetfilter", "bridge", "note", "icon", "sshkey", "server", "disk":
 		return ok && req.URL.User == nil && req.URL.Fragment == "" && req.URL.EscapedPath() == req.URL.Path
+	}
+	if req.Method == http.MethodGet {
+		for _, path := range []string{"zone", "region", "product/disk", "product/server"} {
+			if serverMetadataRoute(req, base+path) {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -44,10 +52,56 @@ func named(name string) *iaas.FindCondition {
 	return &iaas.FindCondition{Filter: search.Filter{search.Key("Name"): search.ExactMatch(name)}}
 }
 
+func directory(ctx context.Context, c iaas.APICaller) (*iaas.DiskPlan, *iaas.ServerPlan) {
+	zones, regions := iaas.NewZoneOp(c), iaas.NewRegionOp(c)
+	all, err := zones.Find(ctx, nil)
+	require(err == nil && all.Total == len(types.ZoneIDs) && len(all.Zones) == all.Total, "zone list")
+	seen := map[string]bool{}
+	for _, z := range all.Zones {
+		id, known := types.ZoneIDs[z.Name]
+		require(known && !seen[z.Name] && id == z.ID && z.IsDummy == (id == types.ZoneTk1vID), "zone identity")
+		seen[z.Name] = true
+	}
+	page, err := zones.Find(ctx, &iaas.FindCondition{
+		Filter: search.Filter{search.Key("Name"): search.PartialMatch("is1")},
+		Sort:   search.SortKeys{search.SortKeyDesc("Name")}, From: 2, Count: 1,
+	})
+	require(err == nil && page.Total == 3 && page.From == 2 && page.Count == 1 && len(page.Zones) == 1 && page.Zones[0].ID == types.ZoneIs1aID, "zone search and page")
+	local, err := zones.Read(ctx, types.ZoneIs1aID)
+	require(err == nil && local.ID == types.ZoneIs1aID && local.Name == zone && local.Region != nil && local.Region.ID == 310, "zone read")
+	_, err = zones.Read(ctx, 999)
+	require(status(err, 404), "missing zone")
+
+	rs, err := regions.Find(ctx, named("石狩"))
+	require(err == nil && rs.Total == 1 && len(rs.Regions) == 1 && rs.Regions[0].ID == local.Region.ID, "region list")
+	region, err := regions.Read(ctx, local.Region.ID)
+	require(err == nil && region.ID == 310 && region.Name == "石狩" && region.Name == rs.Regions[0].Name, "region read")
+	_, err = regions.Read(ctx, 999)
+	require(status(err, 404), "missing region")
+
+	disks := iaas.NewDiskPlanOp(c)
+	ds, err := disks.Find(ctx, zone, nil)
+	require(err == nil && ds.Total == 1 && len(ds.DiskPlans) == 1 && ds.DiskPlans[0].ID == types.DiskPlans.SSD, "disk plan list")
+	disk, err := disks.Read(ctx, zone, ds.DiskPlans[0].ID)
+	require(err == nil && disk.ID == types.DiskPlans.SSD && disk.Availability == "" && len(disk.Size) == 1 && disk.Size[0].SizeMB == 20480 && disk.Size[0].Availability == "", "disk plan read")
+	_, err = disks.Read(ctx, zone, 999)
+	require(status(err, 404), "missing disk plan")
+
+	servers := iaas.NewServerPlanOp(c)
+	ss, err := servers.Find(ctx, zone, nil)
+	require(err == nil && ss.Total == 1 && len(ss.ServerPlans) == 1 && ss.ServerPlans[0].ID == 1, "server plan list")
+	server, err := servers.Read(ctx, zone, ss.ServerPlans[0].ID)
+	require(err == nil && server.ID == 1 && server.CPU == 2 && server.MemoryMB == 4096 && server.Commitment == types.Commitments.Standard && server.Availability == "", "server plan read")
+	_, err = servers.Read(ctx, zone, 999)
+	require(status(err, 404), "missing server plan")
+	return disk, server
+}
+
 // network creates a small network, checks every relation and refusal, and leaves
 // "kept-switch" with one interface of "kept-server" for networkAfterRestart.
 func network(ctx context.Context, client *saclient.Client) {
 	c := iaas.NewClientFromSaclient(client)
+	diskPlan, serverPlan := directory(ctx, c)
 	switches, interfaces, filters := iaas.NewSwitchOp(c), iaas.NewInterfaceOp(c), iaas.NewPacketFilterOp(c)
 	bridges, notes, icons, keys := iaas.NewBridgeOp(c), iaas.NewNoteOp(c), iaas.NewIconOp(c), iaas.NewSSHKeyOp(c)
 	servers, disks := iaas.NewServerOp(c), iaas.NewDiskOp(c)
@@ -69,7 +123,7 @@ func network(ctx context.Context, client *saclient.Client) {
 	found, err = switches.Find(ctx, zone, &iaas.FindCondition{Count: 1, From: 1, Sort: search.SortKeys{search.SortKeyDesc("Name")}, Filter: search.Filter{search.Key("Name"): search.PartialMatch("switch")}})
 	require(err == nil && found.Total == 2 && found.From == 1 && found.Count == 1 && found.Switches[0].ID == kept.ID, "switch sort and page")
 
-	server, err := servers.Create(ctx, zone, &iaas.ServerCreateRequest{CPU: 2, MemoryMB: 4096, Name: "kept-server", Tags: types.Tags{"web"}, ConnectedSwitches: []*iaas.ConnectedSwitch{{Scope: types.Scopes.Shared}, {ID: kept.ID}, nil}})
+	server, err := servers.Create(ctx, zone, &iaas.ServerCreateRequest{CPU: serverPlan.CPU, MemoryMB: serverPlan.MemoryMB, Name: "kept-server", Tags: types.Tags{"web"}, ConnectedSwitches: []*iaas.ConnectedSwitch{{Scope: types.Scopes.Shared}, {ID: kept.ID}, nil}})
 	require(err == nil && len(server.Interfaces) == 3 && server.Interfaces[0].SwitchScope == types.Scopes.Shared && server.Interfaces[1].SwitchID == kept.ID && server.Interfaces[2].SwitchID.IsEmpty() && len(server.Tags) == 1, "server with interfaces")
 	require(server.Availability == "" && server.InstanceStatus == "" && server.Interfaces[0].IPAddress == "", "no invented power state or address")
 	_, err = servers.Create(ctx, zone, &iaas.ServerCreateRequest{CPU: 2, MemoryMB: 4096, Name: "never", ConnectedSwitches: []*iaas.ConnectedSwitch{{ID: 999}}})
@@ -105,7 +159,7 @@ func network(ctx context.Context, client *saclient.Client) {
 	require(interfaces.DisconnectFromPacketFilter(ctx, zone, nic.ID) == nil && filters.Delete(ctx, zone, filter.ID) == nil, "packet filter delete")
 
 	// Of many attempts for the same free place, exactly one gets it.
-	disk, err := disks.Create(ctx, zone, &iaas.DiskCreateRequest{DiskPlanID: 4, SizeMB: 20480, Name: "data", Tags: types.Tags{"db"}, IconID: icon.ID}, nil, 0)
+	disk, err := disks.Create(ctx, zone, &iaas.DiskCreateRequest{DiskPlanID: diskPlan.ID, SizeMB: diskPlan.Size[0].SizeMB, Name: "data", Tags: types.Tags{"db"}, IconID: icon.ID}, nil, 0)
 	require(err == nil && disk.ServerID.IsEmpty() && disk.IconID == icon.ID, "disk with labels")
 	var won, lost int
 	var mu sync.Mutex

@@ -747,6 +747,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 
+CloudFormation の DeleteStack は VM の終了を確認してから、スタックと同じトランザクションで該当する実行記録を削除する。通常停止時はプロセスの終了待ちが成功した UUID を保存する。終了記録がない旧版や強制終了後は、取得済みのリースと起動記録を照合し、元のホストで該当する UUID のプロセスが残っていないかを確認する。確認できない場合は削除を拒否する。[復旧手順](../cloudformation-rest.md)
+
 CloudFormation の EC2 インスタンスは、同じスタックで宣言・所有する一つの VPC のサブネットとセキュリティグループにだけ配置できる。作成トランザクションの確定前に宣言、保存行、所有権を照合し、不整合はスタックもイベントも残さず拒否する。実際の VM の起動・準備完了の確認は従来どおりコミット後に行う。
 
 任意の Battle VM 実行環境で、既存の capability resolve はチームの正規 DB に保存された `CREATE_COMPLETE` の Stack ID と EC2 所有権を、起動時の保持済みレシート・ready 記録・lease と照合する。起動コールバックは CloudFormation の確定を待たない。先に到達した resolve は 409 になり、後から再試行できる。seal と既存の NIC 認可は変わらない。この照合は新しい通信経路や RDS の動作を保証しない。
@@ -799,6 +801,33 @@ CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetPa
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
 
+
+### Amazon ECR
+
+CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
+
+[Battle バンドル](../../test/battle/README.md)を新しい `offline_web.py` で作り直し、AWS CLI と Docker が使える仮想マシンを起動する。次の例では東京リージョンに `team/app` を作っておき、仮想マシン内にある `app:v1` を送る。`uri` はスタックから取得した `RepositoryUri` に合わせる。
+
+```sh
+uri=000000000000.dkr.ecr.ap-northeast-1.amazonaws.com/team/app
+aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "${uri%%/*}"
+docker tag app:v1 "$uri:v1"
+docker push "$uri:v1"
+aws ecr describe-images --region ap-northeast-1 --repository-name team/app
+docker pull "$uri:v1"
+```
+
+インスタンスロールには `ecr:GetAuthorizationToken` を `*` に対して許可する。レジストリは操作ごとに対象リポジトリの ARN と、発行元ロールの現在の権限を照合する。
+
+| 操作 | リポジトリに対して許可するアクション |
+|---|---|
+| 送信 | `ecr:BatchCheckLayerAvailability`、`ecr:InitiateLayerUpload`、`ecr:UploadLayerPart`、`ecr:CompleteLayerUpload`、`ecr:PutImage`、既存のマニフェストを調べる場合は `ecr:BatchGetImage` |
+| 取得 | `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer` |
+| 一覧・詳細・削除 | 呼び出す API に応じて `ecr:ListImages`、`ecr:DescribeImages`、`ecr:BatchDeleteImage` |
+
+仮想マシンのプロキシは `<アカウント>.dkr.ecr.<リージョン>.amazonaws.com` への要求を `169.254.169.254` の Simulator に流す。起動の録画中は AWS への呼び出しを記録して 403 を返す。パスワードは発行したリージョンで 12 時間有効で、ロールの削除や Simulator の再起動で使えなくなる。仮想マシンから管理者のパスワードは使えない。
+
+Docker と OCI のレイヤーは分割して SQLite に書き、受信した全体の SHA-256 が指定されたダイジェストと一致したらリポジトリに紐付ける。マニフェストも受信したバイト列からダイジェストを計算する。同じレイヤーや同じマニフェストはリポジトリをまたいで共有する。転送中のデータを含む合計が Simulator ごとに 4 GiB（状態ファイルがなければ 512 MiB）を超える書き込みは拒否する。レイヤーの転送とマニフェストの登録には Docker のレジストリ API を使う。SDK のレイヤー操作と `PutImage`、イメージのスキャンや実行には対応しない。
 
 ### AWS 署名サービス別の接続先
 
@@ -1020,7 +1049,11 @@ AWS HealthLake のデータストア、インポートジョブ、エクスポ�
 
 ### さくらのクラウドの IaaS 構成
 
+[リージョン、ゾーン、プランの参照](../sakura.md#regions-zones-and-plans)は、起動時のゾーンと所有者を確認した後、IaaS の共通検索で 2 リージョン、6 ゾーン、ディスクとサーバーの構成を返す。一覧と詳細は同じ読み取り専用のデータを使い、他のゾーンを参照しても操作先は変わらない。プランは作成 API が受け付ける構成に限定し、実機の空き状況や接続先は返さない。
+
 さくらのクラウドは、明示的に有効にしたときだけ、設定した所有者を確認し、IaaS API 1.1 のサーバー、ディスク、スイッチ、NIC、パケットフィルタ、ブリッジ、ノート、アイコン、公開鍵の構成を SQLite に保存する。資源の間の接続は外部キーで守り、使用中の資源の削除を断る。VM、通信、ディスクの中身はなく、電源や監視の操作は断る。検索は行を読むところだけをトランザクションに入れ、1 回の語、値、キー、アスタリスクを合計 100 個までとする。アイコンは受け付けたときに一度だけ復号する。[さくらの仕様](../sakura.md)
+
+所有者が「ネットワーク」を開くと、スイッチ、ブリッジ、NIC、パケットフィルタを操作できる。画面と API リファレンスは起動時に指定した同じゾーンの IaaS API を使う。リファレンスは、各資源の一覧、作成、詳細、更新、削除と、接続・切断の計 27 操作を扱う。接続先の組み合わせと上限は API の資源定義から取得する。NIC の作成には既存のサーバー ID を指定する。ルールの更新時は、取得時のハッシュを渡し、競合したときは再取得を促す。保存後に読み込みが失敗しても、画面の更新で書き込みは繰り返さない。
 
 ### さくらのオブジェクトストレージと AppRun
 

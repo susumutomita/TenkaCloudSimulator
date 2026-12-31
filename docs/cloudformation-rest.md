@@ -315,7 +315,27 @@ and give it a [PostgreSQL database](aws-rds.md#a-database-in-a-cloudformation-st
 Creation first commits `CREATE_IN_PROGRESS`, then obtains actual backend readiness
 outside SQL. Only the same still-live stack incarnation may become
 `CREATE_COMPLETE`. Launch failure records `CREATE_FAILED`; a restart does not
-replay or adopt an unfinished launch. Cleanup requires retained runtime ownership.
+replay or adopt an unfinished launch.
+
+[DeleteStack](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeleteStack.html)
+stops the retained instance and waits for process exit. Normal shutdown also
+records that wait against the VM UUID. After a restart, deletion checks the
+stack generation, instance claim, runtime plan, held lease, preparation and
+network records. A completed launch without an exit receipt (including
+v0.2.0–v0.3.7) requires a check for the exact QEMU `-uuid` on the original
+machine. Run the simulator as the same user, in the same PID namespace with
+full process visibility. Do not move the database or use an isolated process
+view for recovery. The original supervisor requests termination on owner loss.
+If the VM remains, verify the UUID in the error on that host, stop the
+corresponding QEMU process and retry. The simulator never signals a PID found
+by scanning. Incomplete visibility or inconsistent launch evidence blocks
+cleanup. Neither `seal_pending` nor `locally_drained` proves exit.
+
+Deletion removes the matching runtime, lease, backend, NIC and attachment
+records with the native resources in one transaction. Normal deleted stack
+event history and IAM generation tombstones remain. This does not sweep
+orphan rows or delete disk images from a guessed directory.
+
 A `.simulator.invalid` hostname is a reserved local alias resolved only against an
 actual retained Host receipt, never public DNS or an external HTTP fallback.
 

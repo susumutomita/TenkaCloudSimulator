@@ -1,0 +1,25 @@
+.sakura-network {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sakura-network bdi {white-space:break-spaces}
+.sakura-network h2 {font-size:21px;margin:24px 0 12px}
+.sakura-network .sakura-toolbar {align-items:center}
+.sakura-network .sakura-toolbar h2 {margin:0 auto 0 0}
+.sakura-network .sakura-toolbar label {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;font-weight:600}
+.sakura-network select {font:inherit;font-weight:400;color:inherit;min-width:0;max-width:100%;background:white;border:1px solid #8194a3;min-height:42px;border-radius:3px;padding:8px}
+.sakura-network .sakura-table-wrap table {table-layout:fixed}
+.sakura-network .sakura-table-wrap th:first-child {width:27%}
+.sakura-network .sakura-table-wrap th[scope=row] {background:white;font-weight:400;font-size:inherit}
+.sakura-network button:is(.sakura-primary,.sakura-danger):disabled {color:#596671;background:#edf0f2;border-color:#c3cbd1}
+.sakura-network button.sakura-danger:hover:enabled {background:#831a1a}
+.sakura-network .network-link {display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0;padding:16px;background:white;border:1px solid var(--sakura-line);border-radius:5px}
+.sakura-network .network-link :is(label,div) {min-width:0;flex:1 1 240px}
+.sakura-network .network-link label {font-weight:600}
+.sakura-network :is(.network-link,.sakura-form) label :is(input,select) {display:block;width:100%;margin-top:5px;font-weight:400}
+.sakura-network .network-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0 16px}
+.sakura-network .sakura-form fieldset {margin:16px 0;border-top:1px solid var(--sakura-line)}
+.sakura-network .sakura-form legend {margin:0;padding-right:10px}
+.sakura-network .sakura-form .sakura-actions {margin:16px 0 0}
+@media(max-width:760px) {
+  .sakura-network .sakura-toolbar label {flex-basis:100%}
+  .sakura-network .sakura-table-wrap :is(th,td):nth-child(3) {max-width:none;word-break:normal}
+  .sakura-network .network-link button {flex:1 1 auto}
+}

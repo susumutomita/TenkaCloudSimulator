@@ -20,7 +20,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing", "ec2", dataChannelService}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail", "wafv2", "elasticloadbalancing", "ec2", "ecr", dataChannelService}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -172,8 +172,8 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		if !cloudTrailSignedLookup(r) {
 			return fail()
 		}
-	case s.service == "wafv2":
-		if !strings.HasPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]) || r.Header.Get("Content-Type") != "application/x-amz-json-1.1" {
+	case s.service == "wafv2" || s.service == "ecr":
+		if !strings.HasPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]) || r.Header.Get("Content-Type") != "application/x-amz-json-1.1" {
 			return fail()
 		}
 	case s.service == "ssm":
@@ -220,7 +220,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	if !seen["host"] || !seen["x-amz-date"] || r.Header.Get("X-Amz-Security-Token") != "" && !seen["x-amz-security-token"] {
 		return fail()
 	}
-	if (s.service == cognitoUserPoolsSigningName || s.service == "kms" || s.service == "cloudtrail" || s.service == "wafv2") && !seen["content-type"] {
+	if (s.service == cognitoUserPoolsSigningName || s.service == "kms" || s.service == "cloudtrail" || s.service == "wafv2" || s.service == "ecr") && !seen["content-type"] {
 		return fail()
 	}
 	// Signed dispatch and identity selectors cannot be injected after signing.
