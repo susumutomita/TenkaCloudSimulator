@@ -59,6 +59,8 @@ AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（EL
 
 設定はリージョンごとに SQLite に保存します。ターゲットの登録、Lambda 関数の呼び出し、トラフィック転送、能動的なヘルスチェックは行いません。署名付き SDK セッションには対応していません。
 
+Rust の AWS カタログは MediaPackage VOD のグループと暗号化を伴わないパッケージ設定を SQLite に保存する。各リソースの作成、取得、一覧、削除と共通の TagResource、UntagResource、ListTagsForResource の計11操作を扱う。リージョンごとに最大10グループ、各グループに最大10設定を保存できる。グループの削除前に配下の設定を削除する。Authorization 指定、UpdatePackagingGroup、アセット、ログ設定、メディア処理、配信には対応しない。
+
 ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
 
 ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。

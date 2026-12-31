@@ -153,6 +153,9 @@ pub(super) fn update(
 /// row in place of an absent workflow.
 pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &str) -> bool {
     match action {
+        "create" if model == "mediapackage-vod" => {
+            (kind, name) != ("packagingGroup", "CreatePackagingGroup")
+        }
         "create" => matches!(
             (model, kind),
             (
@@ -162,7 +165,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     | "m2"
                     | "workspaces-thin-client"
                     | "grafana"
-                    | "mediapackage-vod"
                     | "appflow",
                 _
             ) | (

@@ -15858,6 +15858,7 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
     'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
+    'rust/crates/aws-catalog/src/mediapackage_vod.rs',
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',
     'internal/aws/catalog/mediapackage_hls.go',
@@ -19289,6 +19290,7 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws-catalog/src/deadline/jobs.rs',
         'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
     })
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/mediapackage_vod.rs')
 
 # Native Python invocation and bounded capability exchange.
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:

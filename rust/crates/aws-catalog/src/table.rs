@@ -151,6 +151,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             Some(stepfunctions::state_machine_definition)
         }
         ("deadline", _, _, "") => crate::deadline::check(spec),
+        ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
+            if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
+        {
+            Some(crate::mediapackage_vod::group)
+        }
+        (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
+            Some(crate::mediapackage_vod::tags)
+        }
         _ => None,
     }
 }
@@ -184,7 +192,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     }
     if kind == OperationKind::Handler {
-        return crate::deadline::jobs::handles(&d.model, name, spec);
+        return crate::deadline::jobs::handles(&d.model, name, spec)
+            || crate::mediapackage_vod::handles(&d.model, name, spec);
     }
     // A dedicated model without its operator configuration is not a
     // substitute for the registered implementation, even for reads.
@@ -194,6 +203,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
         && !crate::ivs_realtime::handles(service, name, spec)
+        && !crate::mediapackage_vod::group_delete(&d.model, spec)
         && (validator(service, spec).is_none()
             || spec.as_object().is_none_or(|fields| {
                 fields.iter().any(|(key, v)| {
@@ -412,6 +422,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     q.auth.pass_roles()?;
     if crate::deadline::jobs::handles(&call.service.definition().model, call.name, call.spec) {
         return crate::deadline::jobs::run(q, input);
+    }
+    if crate::mediapackage_vod::handles(&call.service.definition().model, call.name, call.spec) {
+        return crate::mediapackage_vod::run(q);
     }
     let mut out = Projection {
         call,

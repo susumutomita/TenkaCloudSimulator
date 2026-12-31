@@ -882,6 +882,8 @@ The native Rust build with AWS enabled supports eight Elastic Load Balancing v2 
 
 This API stores regional configuration in SQLite. It does not register targets, invoke Lambda functions, forward traffic or run active health checks. Signed SDK sessions are unsupported.
 
+The Rust AWS catalog stores MediaPackage VOD metadata in SQLite. Create, describe, list and delete packaging groups and unencrypted packaging configurations. Use TagResource, UntagResource and ListTagsForResource on either resource. Each Region allows ten groups and each group allows ten configurations. Delete the configurations before deleting their group. Authorization settings, UpdatePackagingGroup, assets, log configuration, media processing and delivery are unavailable.
+
 For an in-memory browser build with SSM, run `cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm` from `rust/`. Check `GET /_simulator/v1/capabilities` after authentication for supported operations. This profile lists only SSM. Parameters support String and StringList. For large documents, reserve one request frame with `tenka_reserve` (up to 17 MiB including headers), call `tenka_send` once and copy the bytes from `tenka_reply` before the next request. Refresh the memory view after growth.
 
 To choose a browser profile and its deferred assets, read `metadata.tenka.browser` from [Cargo metadata](rust/crates/browser/worker/README.md#selecting-a-browser-build).

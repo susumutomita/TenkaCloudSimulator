@@ -39,6 +39,7 @@ mod ivs_realtime;
 mod kinesisvideo;
 pub mod list;
 pub mod lookup;
+mod mediapackage_vod;
 mod mediapackagev2;
 pub mod members;
 pub mod model;
