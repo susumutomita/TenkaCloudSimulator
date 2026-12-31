@@ -923,6 +923,29 @@ mod tests {
             let body = String::from_utf8_lossy(reply.body());
             assert!(body.contains(expected), "{path}: {body}");
         };
+        // Explicit SimpleDB selection must not displace earlier native routes.
+        for (scope, expected) in [
+            ("sts", "Use root POST with STS Query parameters."),
+            ("logs", "Use JSON 1.1 root POST without query parameters."),
+            ("iam", "Use root POST with IAM Query parameters."),
+        ] {
+            let response = sim.handle(
+                Request::post("/invalid")
+                    .header(header::HOST, "127.0.0.1:9000")
+                    .header("x-simulator-service", "sdb")
+                    .header(
+                        header::AUTHORIZATION,
+                        format!("Credential=local/date/us-east-1/{scope}/aws4_request"),
+                    )
+                    .body(Vec::new())
+                    .unwrap(),
+            );
+            assert_eq!(response.status(), 400);
+            assert!(
+                String::from_utf8_lossy(response.body()).contains(expected),
+                "{scope}"
+            );
+        }
         let path = "/_simulator/providers/aws/%5Fexecute-api/invalid";
         call(
             path,

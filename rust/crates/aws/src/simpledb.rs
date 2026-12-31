@@ -27,15 +27,27 @@ type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 
 pub fn matches(r: &Input) -> bool {
-    // STS Query precedes SimpleDB when the signing scope selects STS.
-    !r.headers()
+    let Some(service) = r
+        .headers()
+        .get("x-simulator-service")
+        .filter(|v| *v == "sdb")
+    else {
+        return false;
+    };
+    // Select is dispatched before waiting for the DB. Preserve the precedence
+    // of STS, Logs and IAM when the native selectors disagree.
+    let auth = r
+        .headers()
         .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.contains("/sts/aws4_request"))
-        && r.headers()
-            .get("x-simulator-service")
-            .is_some_and(|v| v == "sdb")
-        && r.headers().get("x-amz-target").is_none_or(|v| v.is_empty())
+        .map(|h| h.as_bytes())
+        .unwrap_or_default();
+    r.headers().get("x-amz-target").is_none_or(|v| v.is_empty())
+        && !std::str::from_utf8(auth).is_ok_and(|v| v.contains("/sts/aws4_request"))
+        && !crate::logs::matches(r)
+        && !tenka_sim_rules::roles::http::matches(
+            service.as_bytes(),
+            &String::from_utf8_lossy(auth),
+        )
 }
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("simpledb/capabilities.json")).expect("SimpleDB capabilities")
