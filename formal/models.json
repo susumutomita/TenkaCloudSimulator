@@ -8915,6 +8915,7 @@
         "rust/crates/aws-catalog/src/project/tests.rs",
         "rust/crates/aws-catalog/src/remove.rs",
         "rust/crates/aws-catalog/src/remove/tests.rs",
+        "rust/crates/aws-catalog/src/checks/iotsitewise.rs",
         "rust/crates/aws-catalog/src/checks/stepfunctions.rs",
         "rust/crates/aws-catalog/src/table.rs",
         "rust/crates/aws-catalog/src/table/change.rs",
