@@ -1,5 +1,5 @@
 //! App Mesh virtual service metadata. Provider-backed routing is unsupported.
-use super::{Failure, Fields, Service, Validate, Value, text};
+use super::{Failure, Fields, Service, Validator, Value, text};
 use crate::raw::{Fault, Raw};
 
 impl Service {
@@ -11,7 +11,7 @@ impl Service {
     }
 }
 
-fn resolve(name: &str, spec: &Value) -> Option<Validate> {
+fn resolve(name: &str, spec: &Value) -> Option<Validator> {
     if text(spec, "Resource") != "virtualService" || text(spec, "Parent") != "meshName" {
         return None;
     }
@@ -48,7 +48,7 @@ fn virtual_service_checks_are_registered_for_both_writes() {
         let crate::Route::Declared { spec, .. } = service.route(name) else {
             panic!()
         };
-        let validate = super::input_check(&service, name, spec).unwrap();
+        let validate = super::validator(&service, spec).unwrap();
         for input in ["{}", r#"{"spec":{}}"#, r#"{"spec":{"provider":null}}"#] {
             validate(&crate::raw::json_object(input.as_bytes()).unwrap()).unwrap();
         }
