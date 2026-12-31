@@ -15,6 +15,7 @@ unicode-case-mapping = "=0.5.0"
 
 [features]
 aws = []
+dynamodb = ["aws"]
 azure = []
 gcp = []
 hybrid = []

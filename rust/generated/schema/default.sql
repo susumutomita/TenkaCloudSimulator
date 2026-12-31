@@ -202,6 +202,38 @@ CREATE TABLE aws_ec2_prefix_list_entries(
  since INTEGER NOT NULL, until INTEGER NOT NULL,
  PRIMARY KEY(region, list, cidr, since)) WITHOUT ROWID;
 CREATE INDEX aws_ec2_prefix_list_entries_until ON aws_ec2_prefix_list_entries(region, list, until);
+CREATE TABLE aws_ecr_blobs(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, digest TEXT UNIQUE, size INTEGER NOT NULL CHECK(size >= 0),
+ upload TEXT UNIQUE, repository TEXT REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, started INTEGER,
+ CHECK((digest IS NULL) = (upload IS NOT NULL)), CHECK((upload IS NULL) = (repository IS NULL)));
+CREATE TABLE aws_ecr_parts(
+ blob INTEGER NOT NULL REFERENCES aws_ecr_blobs(id) ON DELETE CASCADE, start INTEGER NOT NULL, data BLOB NOT NULL,
+ PRIMARY KEY(blob, start)) WITHOUT ROWID;
+CREATE TABLE aws_ecr_layers(
+ repository TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ blob INTEGER NOT NULL REFERENCES aws_ecr_blobs(id), PRIMARY KEY(repository, blob)) WITHOUT ROWID;
+CREATE INDEX aws_ecr_layers_blob ON aws_ecr_layers(blob);
+CREATE TRIGGER aws_ecr_last_link AFTER DELETE ON aws_ecr_layers
+ WHEN NOT EXISTS(SELECT 1 FROM aws_ecr_layers WHERE blob=OLD.blob)
+ BEGIN DELETE FROM aws_ecr_blobs WHERE id=OLD.blob; END;
+CREATE TABLE aws_ecr_manifests(
+ digest TEXT PRIMARY KEY, manifest BLOB NOT NULL) WITHOUT ROWID;
+CREATE TABLE aws_ecr_images(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, repository TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ digest TEXT NOT NULL REFERENCES aws_ecr_manifests(digest), media TEXT NOT NULL, artifact TEXT NOT NULL, pushed INTEGER NOT NULL,
+ UNIQUE(repository, digest));
+CREATE INDEX aws_ecr_images_digest ON aws_ecr_images(digest);
+CREATE TRIGGER aws_ecr_last_image AFTER DELETE ON aws_ecr_images
+ WHEN NOT EXISTS(SELECT 1 FROM aws_ecr_images WHERE digest=OLD.digest)
+ BEGIN DELETE FROM aws_ecr_manifests WHERE digest=OLD.digest; END;
+CREATE TABLE aws_ecr_image_layers(
+ image INTEGER NOT NULL REFERENCES aws_ecr_images(id) ON DELETE CASCADE,
+ repository TEXT NOT NULL, blob INTEGER NOT NULL, PRIMARY KEY(image, blob),
+ FOREIGN KEY(repository, blob) REFERENCES aws_ecr_layers(repository, blob)) WITHOUT ROWID;
+CREATE INDEX aws_ecr_image_layers_blob ON aws_ecr_image_layers(repository, blob);
+CREATE TABLE aws_ecr_tags(
+ repository TEXT NOT NULL, tag TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(repository, tag),
+ FOREIGN KEY(repository, digest) REFERENCES aws_ecr_images(repository, digest) ON DELETE CASCADE) WITHOUT ROWID;
 CREATE TABLE aws_iam_roles (
  name TEXT PRIMARY KEY COLLATE NOCASE, role_id TEXT NOT NULL, trust TEXT NOT NULL,
  created TEXT NOT NULL, description TEXT NOT NULL, duration INTEGER NOT NULL,

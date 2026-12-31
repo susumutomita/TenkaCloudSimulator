@@ -1,0 +1,217 @@
+//! Preserve document numbers and Query tokens until shape validation.
+mod encode;
+pub use encode::encode;
+use serde_json::value::RawValue;
+use std::{borrow::Cow, collections::BTreeMap};
+pub const MAX_DEPTH: usize = 24;
+pub const MAX_NODES: usize = 4096;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Raw {
+    /// A non-JSON wire string that must fail only during shape validation.
+    InvalidUtf8,
+    /// Beyond the modeled decoder depth. Keep the source for diagnostics.
+    Deferred(String),
+    Null,
+    Bool(bool),
+    Number(String),
+    String(String),
+    Array(Vec<Raw>),
+    Object(BTreeMap<String, Raw>),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    pub kind: String,
+    pub message: String,
+}
+impl Fault {
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self {
+            kind: "validation".into(),
+            message: message.into(),
+        }
+    }
+    fn serialization() -> Self {
+        Self {
+            kind: "serialization".into(),
+            message: "Expected one JSON request object.".into(),
+        }
+    }
+}
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for Fault {}
+/// Go applies the coarse scanner only to large requests carrying a blob.
+pub fn bounded_json(data: &[u8]) -> bool {
+    let mut values = 1;
+    let mut quoted = false;
+    let mut iter = data.iter();
+    while let Some(c) = iter.next() {
+        match c {
+            b'\\' if quoted => {
+                iter.next();
+            }
+            b'"' => quoted = !quoted,
+            b',' | b'[' | b'{' if !quoted => {
+                values += 1;
+                if values > MAX_NODES {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+// Go replaces each malformed UTF-8 byte and each unpaired surrogate.
+pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
+    fn unit(s: &[u8]) -> Option<u16> {
+        let digits = s.strip_prefix(b"\\u")?.get(..4)?;
+        if !digits.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    }
+    let mut result = if std::str::from_utf8(bytes).is_ok() {
+        Cow::Borrowed(bytes)
+    } else {
+        let mut out = Vec::new();
+        for chunk in bytes.utf8_chunks() {
+            out.extend_from_slice(chunk.valid().as_bytes());
+            for _ in chunk.invalid() {
+                out.extend_from_slice("\u{fffd}".as_bytes());
+            }
+        }
+        Cow::Owned(out)
+    };
+    let mut i = 0;
+    let mut inside = false;
+    while let Some(&b) = result.get(i) {
+        if b == b'"' {
+            inside = !inside;
+        }
+        if !inside || b != b'\\' {
+            i += 1;
+            continue;
+        }
+        let Some(first) = unit(&result[i..]) else {
+            i += 2;
+            continue;
+        };
+        i += 6;
+        if (0xd800..=0xdbff).contains(&first)
+            && unit(&result[i..]).is_some_and(|u| (0xdc00..=0xdfff).contains(&u))
+        {
+            i += 6;
+        } else if (0xd800..=0xdfff).contains(&first) {
+            result.to_mut()[i - 4..i].copy_from_slice(b"fffd");
+        }
+    }
+    result
+}
+pub(crate) fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
+    let s = v.get();
+    let err = |_| Fault::serialization();
+    if depth > MAX_DEPTH {
+        return Ok(Raw::Deferred(s.into()));
+    }
+    Ok(match s.as_bytes()[0] {
+        b'{' => Raw::Object(
+            serde_json::from_str::<BTreeMap<String, &RawValue>>(s)
+                .map_err(err)?
+                .into_iter()
+                .map(|(k, v)| Ok((k, read(v, depth + 1)?)))
+                .collect::<Result<_, Fault>>()?,
+        ),
+        b'[' => Raw::Array(
+            serde_json::from_str::<Vec<&RawValue>>(s)
+                .map_err(err)?
+                .into_iter()
+                .map(|v| read(v, depth + 1))
+                .collect::<Result<_, _>>()?,
+        ),
+        b'"' => Raw::String(serde_json::from_str(s).map_err(err)?),
+        b'n' => Raw::Null,
+        b'f' => Raw::Bool(false),
+        b't' => Raw::Bool(true),
+        _ => Raw::Number(s.into()),
+    })
+}
+pub fn json_object(data: &[u8]) -> Result<BTreeMap<String, Raw>, Fault> {
+    let data = normalize(data);
+    if std::str::from_utf8(&data).is_ok_and(|s| s.trim().is_empty()) {
+        return Ok(BTreeMap::new());
+    }
+    let mut iter = serde_json::Deserializer::from_slice(&data).into_iter::<&RawValue>();
+    let Some(Ok(root)) = iter.next() else {
+        return Err(Fault::serialization());
+    };
+    // The reference JSON scanner has a separate limit, applied even to
+    // fields subsequently refused by the shape decoder.
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut bytes = root.get().bytes();
+    while let Some(c) = bytes.next() {
+        match c {
+            b'\\' if quoted => {
+                bytes.next();
+            }
+            b'"' => quoted = !quoted,
+            b'[' | b'{' if !quoted => {
+                depth += 1;
+                if depth > 10_000 {
+                    return Err(Fault::serialization());
+                }
+            }
+            b']' | b'}' if !quoted => depth -= 1,
+            _ => {}
+        }
+    }
+    // json.Decoder.More stops on either closing delimiter.
+    if data[iter.byte_offset()..]
+        .iter()
+        .find(|c| !matches!(c, b' ' | b'\n' | b'\r' | b'\t'))
+        .is_some_and(|c| !matches!(c, b']' | b'}'))
+    {
+        return Err(Fault::serialization());
+    }
+    let Raw::Object(map) = read(root, 0)? else {
+        return Err(Fault::serialization());
+    };
+    Ok(map)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn syntax_before_shape_depth() {
+        let nested = |n| format!(r#"{{"unknown":{}1{}}}"#, "[".repeat(n), "]".repeat(n));
+        assert!(json_object(nested(9999).as_bytes()).is_ok());
+        assert_eq!(
+            json_object(nested(10000).as_bytes()).unwrap_err().kind,
+            "serialization"
+        );
+    }
+    #[test]
+    fn exact_numbers_and_go_replacement() {
+        let m = json_object(br#"{"n":0,"n":1.50,"s":"\ud800","a":[1e999]}"#).unwrap();
+        assert_eq!(m["n"], Raw::Number("1.50".into()));
+        assert_eq!(m["s"], Raw::String("�".into()));
+        assert_eq!(m["a"], Raw::Array(vec![Raw::Number("1e999".into())]));
+        for data in ["{}{}", "null", "[]", "{", "false", "{\"a\":01}"] {
+            assert_eq!(
+                json_object(data.as_bytes()).unwrap_err().kind,
+                "serialization"
+            );
+        }
+        assert!(json_object(b" \t ").unwrap().is_empty());
+        assert!(bounded_json(&vec![b'['; MAX_NODES - 1]));
+        assert!(!bounded_json(&vec![b'['; MAX_NODES]));
+        assert!(bounded_json(
+            format!("\"{}\"", ",".repeat(MAX_NODES)).as_bytes()
+        ));
+    }
+}
