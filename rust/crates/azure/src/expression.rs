@@ -41,10 +41,10 @@ fn decode(
     Ok(match text.as_bytes()[0] {
         b'n' => Data::Null,
         b't' | b'f' => Data::Boolean(text == "true"),
-        b'"' => Data::Text(serde_json::from_str(text).map_err(|_| INVALID)?),
+        b'"' => Data::Text(serde_json::from_str::<String>(text).map_err(|_| INVALID)?.into()),
         b'[' => {
             let list: Vec<&RawValue> = serde_json::from_str(text).map_err(|_| INVALID)?;
-            Data::Array(
+            Data::array(
                 list.into_iter()
                     .map(|item| decode(item, depth + 1, visit))
                     .collect::<Result<_, _>>()?,
@@ -53,7 +53,7 @@ fn decode(
         b'{' => {
             let map: BTreeMap<String, &RawValue> =
                 serde_json::from_str(text).map_err(|_| INVALID)?;
-            Data::Object(
+            Data::object(
                 map.into_iter()
                     .map(|(k, v)| Ok((k, decode(v, depth + 1, visit)?)))
                     .collect::<Result<_, String>>()?,

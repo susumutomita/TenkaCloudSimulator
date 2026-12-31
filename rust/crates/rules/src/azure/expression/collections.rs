@@ -20,7 +20,7 @@ impl Key {
             Boolean(b) => Self::Bool(*b),
             Integer(n) => Self::Number(n.to_string()),
             Decimal(n) => Self::Number(n.to_string()),
-            Text(s) => Self::Text(s.clone()),
+            Text(s) => Self::Text(s.to_string()),
             Array(a) => Self::List(a.iter().map(Self::of).collect()),
             Object(o) => Self::Map(o.iter().map(|(k, v)| (k.clone(), Self::of(v))).collect()),
         }
@@ -64,7 +64,7 @@ impl Budget<'_> {
                 out = kept;
             }
         }
-        Ok(Array(out))
+        Ok(Data::array(out))
     }
 
     fn overlay(
@@ -74,11 +74,13 @@ impl Budget<'_> {
     ) -> Result<(), String> {
         self.step(src.len())?;
         for (key, value) in src {
-            match (dest.get_mut(&key), value) {
+            match (dest.remove(&key), value) {
                 (Some(Object(prior)), Object(next)) => {
                     // The original members also count when rebuilding a merged object.
                     self.step(prior.len())?;
-                    self.overlay(prior, next)?;
+                    let mut merged = prior.owned();
+                    self.overlay(&mut merged, next.owned())?;
+                    dest.insert(key, Data::object(merged));
                 }
                 (_, value) => {
                     dest.insert(key, value);
@@ -93,8 +95,8 @@ impl Budget<'_> {
         let mut maps = Vec::new();
         for arg in args {
             match arg {
-                Array(list) => lists.push(list),
-                Object(map) => maps.push(map),
+                Array(list) => lists.push(list.owned()),
+                Object(map) => maps.push(map.owned()),
                 v => return Err(format!("expected arrays or objects, got {}.", v.kind())),
             }
         }
@@ -126,7 +128,7 @@ impl Budget<'_> {
                 self.overlay(&mut out, map)?;
             }
         }
-        Ok(Object(out))
+        Ok(Data::object(out))
     }
 
     pub(super) fn members(&mut self, name: &str, arg: Data) -> Result<Data, String> {
@@ -139,19 +141,19 @@ impl Budget<'_> {
                     self.step(map.len())?;
                     out.extend(map);
                 }
-                Ok(Object(out))
+                Ok(Data::object(out))
             }
             _ => {
                 let map = arg.into_object()?;
                 self.step(map.len())?;
-                Ok(Array(
+                Ok(Data::array(
                     map.into_iter()
                         .map(|(k, v)| {
                             if name == "objectkeys" {
-                                Text(k)
+                                Text(k.into())
                             } else {
-                                Object(BTreeMap::from([
-                                    ("key".into(), Text(k)),
+                                Data::object(BTreeMap::from([
+                                    ("key".into(), Text(k.into())),
                                     ("value".into(), v),
                                 ]))
                             }
@@ -166,14 +168,14 @@ impl Budget<'_> {
 impl Data {
     pub(super) fn into_array(self) -> Result<Vec<Self>, String> {
         if let Array(v) = self {
-            Ok(v)
+            Ok(v.owned())
         } else {
             Err(format!("expected an array, got {}.", self.kind()))
         }
     }
-    fn into_object(self) -> Result<BTreeMap<String, Self>, String> {
+    pub(super) fn into_object(self) -> Result<BTreeMap<String, Self>, String> {
         if let Object(v) = self {
-            Ok(v)
+            Ok(v.owned())
         } else {
             Err(format!("expected an object, got {}.", self.kind()))
         }
@@ -195,11 +197,11 @@ mod tests {
         for (src, want) in [
             (
                 "union(createArray(2,1,2),createArray(3,2))",
-                Array(alloc::vec![Integer(2), Integer(1), Integer(3)]),
+                Data::array(alloc::vec![Integer(2), Integer(1), Integer(3)]),
             ),
             (
                 "intersection(createArray(2,1,2),range(1,3),createArray(2,2))",
-                Array(alloc::vec![Integer(2)]),
+                Data::array(alloc::vec![Integer(2)]),
             ),
             (
                 "length(distinct(createArray(1,float(1),'1',true())))",

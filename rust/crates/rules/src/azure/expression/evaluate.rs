@@ -5,23 +5,53 @@ use alloc::{
     collections::BTreeMap,
     format,
     string::{String, ToString},
+    sync::Arc,
     vec::Vec,
 };
 
-#[derive(Debug, PartialEq)]
+// A lambda can reuse the same input in many result positions. Keep these
+// immutable and cheap to bind. Cache depth so repeated reductions cannot
+// create an arbitrarily deep value before the next budgeted traversal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shared<T> {
+    value: Arc<T>,
+    depth: usize,
+}
+impl<T> core::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+impl<T: Clone> Shared<T> {
+    fn owned(self) -> T {
+        Arc::unwrap_or_clone(self.value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Data {
     Null,
     Boolean(bool),
     Integer(i64),
     Decimal(f64),
-    Text(String),
-    Array(Vec<Data>),
-    Object(BTreeMap<String, Data>),
+    Text(Arc<str>),
+    Array(Shared<Vec<Data>>),
+    Object(Shared<BTreeMap<String, Data>>),
 }
 use Data::*;
 
 #[path = "collections.rs"]
 mod collections;
+#[path = "lambda.rs"]
+mod lambda;
+#[path = "text.rs"]
+mod text;
+
+fn same_name(a: &str, b: &str) -> bool {
+    let fold = |c: char| unicode_case_mapping::case_folded(c).map_or(c as u32, |v| v.get());
+    a.chars().map(fold).eq(b.chars().map(fold))
+}
 
 /// Pure conversions supplied by the expression adapter. The evaluator charges
 /// source bytes and rendered values, and the adapter visits each decoded node.
@@ -35,16 +65,38 @@ pub trait ValueConversions {
 }
 
 impl Data {
+    fn depth(&self) -> usize {
+        match self {
+            Array(a) => a.depth,
+            Object(m) => m.depth,
+            _ => 0,
+        }
+    }
+    pub fn array(items: Vec<Data>) -> Self {
+        let depth = items.iter().map(Self::depth).max().map_or(0, |d| d + 1);
+        Array(Shared {
+            value: Arc::new(items),
+            depth,
+        })
+    }
+    pub fn object(map: BTreeMap<String, Data>) -> Self {
+        let depth = map.values().map(Self::depth).max().map_or(0, |d| d + 1);
+        Object(Shared {
+            value: Arc::new(map),
+            depth,
+        })
+    }
+
     fn convert(&self, name: &str) -> Result<Self, String> {
         let target = match name {
             "bool" => {
                 match self {
                     Boolean(v) => return Ok(Boolean(*v)),
                     Integer(n) => return Ok(Boolean(*n != 0)),
-                    Text(s) if s == "1" || s.eq_ignore_ascii_case("true") => {
+                    Text(s) if s.as_ref() == "1" || s.eq_ignore_ascii_case("true") => {
                         return Ok(Boolean(true));
                     }
-                    Text(s) if s == "0" || s.eq_ignore_ascii_case("false") => {
+                    Text(s) if s.as_ref() == "0" || s.eq_ignore_ascii_case("false") => {
                         return Ok(Boolean(false));
                     }
                     _ => {}
@@ -126,6 +178,9 @@ impl Data {
 
 pub struct Budget<'a> {
     conversions: Option<&'a dyn ValueConversions>,
+    bindings: Vec<(Arc<str>, Data)>,
+    literals: alloc::collections::BTreeSet<Arc<str>>,
+    copies: Option<(&'a str, &'a BTreeMap<String, i64>)>,
     steps: usize,
     text: usize,
     ticks: u8,
@@ -142,6 +197,9 @@ impl<'a> Budget<'a> {
     ) -> Self {
         Self {
             conversions: None,
+            bindings: Vec::new(),
+            literals: Default::default(),
+            copies: None,
             steps,
             text,
             ticks: 0,
@@ -152,6 +210,13 @@ impl<'a> Budget<'a> {
 
     pub fn with_conversions(mut self, conversions: &'a dyn ValueConversions) -> Self {
         self.conversions = Some(conversions);
+        self
+    }
+
+    /// Install only the active loop name and its enclosing zero-based indices.
+    /// As in ARM, the caller supplies the names in lower case.
+    pub fn with_copies(mut self, active: &'a str, copies: &'a BTreeMap<String, i64>) -> Self {
+        self.copies = Some((active, copies));
         self
     }
 
@@ -200,12 +265,12 @@ impl<'a> Budget<'a> {
         match value {
             Text(s) => self.grow(s.len())?,
             Array(items) => {
-                for item in items {
+                for item in items.iter() {
                     self.measure_at(item, depth + 1)?;
                 }
             }
             Object(items) => {
-                for (name, item) in items {
+                for (name, item) in items.iter() {
                     self.grow(name.len())?;
                     self.measure_at(item, depth + 1)?;
                 }
@@ -224,10 +289,10 @@ impl<'a> Budget<'a> {
             return Ok(Some(name));
         }
         self.step(1 + object.len() / 8)?;
-        let fold = |c: char| unicode_case_mapping::case_folded(c).map_or(c as u32, |v| v.get());
+
         Ok(object
             .keys()
-            .find(|k| k.chars().map(fold).eq(key.chars().map(fold)))
+            .find(|k| same_name(k, key))
             .map(String::as_str))
     }
 
@@ -235,7 +300,7 @@ impl<'a> Budget<'a> {
         self.step(1)?;
         match (a, b) {
             (Array(x), Array(y)) if x.len() == y.len() => {
-                for (l, r) in x.iter().zip(y) {
+                for (l, r) in x.iter().zip(y.iter()) {
                     if !self.equal(l, r)? {
                         return Ok(false);
                     }
@@ -243,7 +308,7 @@ impl<'a> Budget<'a> {
                 Ok(true)
             }
             (Object(x), Object(y)) if x.len() == y.len() => {
-                for (name, v) in x {
+                for (name, v) in x.iter() {
                     let Some(k) = self.property(y, name)? else {
                         return Ok(false);
                     };
@@ -270,10 +335,25 @@ impl<'a> Budget<'a> {
             Value::Integer(n) => Integer(*n),
             Value::Decimal(n) => Decimal(*n),
             Value::Boolean(b) => Boolean(*b),
-            Value::Text(s) => Text(s.clone()),
+            Value::Text(s) if !self.bindings.is_empty() => {
+                let literal = if let Some(text) = self.literals.get(s.as_str()) {
+                    text.clone()
+                } else {
+                    let text: Arc<str> = Arc::from(s.as_str());
+                    self.literals.insert(text.clone());
+                    text
+                };
+                Text(literal)
+            }
+            Value::Text(s) => Text(Arc::from(s.as_str())),
             Value::Null => Null,
             Value::Call { name, args } => self.call(name, args, dialect)?,
         };
+        if data.depth() > 64 {
+            return Err(
+                self.end("The expressions produce a value that nests more than 64 levels.".into())
+            );
+        }
         for access in &node.path {
             let key = self.eval(&access.key, dialect)?;
             let shown = access.key.shown();
@@ -282,14 +362,8 @@ impl<'a> Budget<'a> {
         Ok(data)
     }
 
-    fn member(
-        &mut self,
-        mut data: Data,
-        key: Data,
-        shown: &str,
-        safe: bool,
-    ) -> Result<Data, String> {
-        let item = match &mut data {
+    fn member(&mut self, data: Data, key: Data, shown: &str, safe: bool) -> Result<Data, String> {
+        let item = match &data {
             Object(map) => {
                 let Text(name) = key else {
                     return Err(format!(
@@ -297,8 +371,7 @@ impl<'a> Budget<'a> {
                         key.kind()
                     ));
                 };
-                let name = self.property(map, &name)?.map(String::from);
-                name.and_then(|k| map.remove(&k))
+                self.property(map, &name)?.and_then(|k| map.get(k).cloned())
             }
             Array(items) => {
                 let n = key.index().ok_or_else(|| {
@@ -310,7 +383,7 @@ impl<'a> Budget<'a> {
                 usize::try_from(n)
                     .ok()
                     .filter(|&i| i < items.len())
-                    .map(|i| items.swap_remove(i))
+                    .map(|i| items[i].clone())
             }
             Null if safe => None,
             _ => {
@@ -352,10 +425,22 @@ impl<'a> Budget<'a> {
             "and" | "or" | "coalesce" | "concat" | "min" | "max" | "union" | "intersection" => {
                 !args.is_empty()
             }
+            "lambdavariables" if dialect == Dialect::Template => args.len() == 1,
+            "filter" | "map" | "groupby" | "mapvalues" | "sort" if dialect == Dialect::Template => {
+                args.len() == 2
+            }
+            "reduce" if dialect == Dialect::Template => args.len() == 3,
+            "toobject" if dialect == Dialect::Template => (2..=3).contains(&args.len()),
+            "copyindex" if dialect == Dialect::Template && self.copies.is_some() => args.len() <= 2,
             "tryget" if dialect == Dialect::Template => args.len() >= 2,
             "indexfromend" | "tryindexfromend" if dialect == Dialect::Template => args.len() == 2,
             "int" | "bool" | "float" | "json" | "string" => args.len() == 1,
-            "join" | "contains" => args.len() == 2,
+            "join" | "contains" | "indexof" | "lastindexof" | "split" | "startswith"
+            | "endswith" => args.len() == 2,
+            "tolower" | "toupper" => args.len() == 1,
+            "replace" => args.len() == 3,
+            "like" if dialect == Dialect::Template => args.len() == 2,
+            "padleft" if dialect == Dialect::Template => (2..=3).contains(&args.len()),
             "distinct" | "items" | "objectkeys" | "shallowmerge"
                 if dialect == Dialect::Template =>
             {
@@ -382,6 +467,14 @@ impl<'a> Budget<'a> {
             ));
         }
         match name {
+            "lambdavariables" => return self.variable(&args[0]),
+            "filter" | "map" | "groupby" | "mapvalues" | "sort" | "reduce" | "toobject" => {
+                let result = self.over(name, args);
+                if self.bindings.is_empty() {
+                    self.literals.clear();
+                }
+                return result;
+            }
             "if" => {
                 let chosen = if self.condition(&args[0], dialect)? {
                     1
@@ -410,12 +503,24 @@ impl<'a> Budget<'a> {
             }
             _ => {}
         }
-        let values = args
+        let values: Vec<Data> = args
             .iter()
             .map(|arg| self.eval(arg, dialect))
             .collect::<Result<Vec<_>, _>>()?;
-        self.apply(name, values)
-            .map_err(|e| format!("The template function '{name}' failed: {e}"))
+        if name == "copyindex"
+            && let Some((active, copies)) = self.copies
+        {
+            copy_index(active, copies, &values)
+        } else {
+            self.apply(name, values)
+        }
+        .map_err(|e| {
+            if e.starts_with("The template function") {
+                e
+            } else {
+                format!("The template function '{name}' failed: {e}")
+            }
+        })
     }
 
     fn compare(&mut self, a: &Data, b: &Data) -> Result<core::cmp::Ordering, String> {
@@ -435,10 +540,8 @@ impl<'a> Budget<'a> {
     }
 
     fn extreme(&mut self, name: &str, mut args: Vec<Data>) -> Result<Data, String> {
-        if args.len() == 1
-            && let Array(items) = &mut args[0]
-        {
-            args = core::mem::take(items);
+        if args.len() == 1 && matches!(args[0], Array(_)) {
+            args = args.swap_remove(0).into_array()?;
         }
         self.step(args.len())?;
         let preferred = if name == "max" {
@@ -473,7 +576,7 @@ impl<'a> Budget<'a> {
             );
         }
         self.step(count as usize)?;
-        Ok(Array((start..start + count).map(Integer).collect()))
+        Ok(Data::array((start..start + count).map(Integer).collect()))
     }
 
     fn portion(&mut self, mut value: Data, count: i64, skip: bool) -> Result<Data, String> {
@@ -486,19 +589,19 @@ impl<'a> Budget<'a> {
                     .char_indices()
                     .nth(cut(text.len()))
                     .map_or(text.len(), |(i, _)| i);
-                if skip {
-                    text.drain(..at);
+                *text = if skip {
+                    Arc::from(&text[at..])
                 } else {
-                    text.truncate(at);
-                }
+                    Arc::from(&text[..at])
+                };
             }
             Array(items) => {
                 let at = cut(items.len());
-                if skip {
-                    items.drain(..at);
+                value = Data::array(if skip {
+                    items[at..].to_vec()
                 } else {
-                    items.truncate(at);
-                }
+                    items[..at].to_vec()
+                });
             }
             v => return Err(format!("expected an array or a string, got {}.", v.kind())),
         }
@@ -521,23 +624,25 @@ impl<'a> Budget<'a> {
             text.chars()
                 .skip(start as usize)
                 .take(size.unwrap_or(len - start) as usize)
-                .collect(),
+                .collect::<String>()
+                .into(),
         ))
     }
 
-    fn as_text(&mut self, arg: &Data) -> Result<String, String> {
+    fn as_text(&mut self, arg: &Data) -> Result<Arc<str>, String> {
         Ok(match arg {
-            Null => String::new(),
+            Null => "".into(),
             Text(s) => s.clone(),
             Boolean(true) => "True".into(),
             Boolean(false) => "False".into(),
-            Integer(n) => n.to_string(),
-            Decimal(n) => decimal_text(*n),
+            Integer(n) => n.to_string().into(),
+            Decimal(n) => decimal_text(*n).into(),
             Array(_) | Object(_) => {
                 self.measure(arg)?;
                 self.conversions
                     .ok_or("The expression value adapter is unavailable.")?
                     .render(arg)?
+                    .into()
             }
         })
     }
@@ -550,19 +655,19 @@ impl<'a> Budget<'a> {
         self.step(items.len())?;
         let mut size = sep.len().saturating_mul(items.len().saturating_sub(1));
         let mut parts = Vec::new();
-        for item in items {
+        for item in items.iter() {
             let s = self.as_text(item)?;
             size = size.saturating_add(s.len());
             parts.push(s);
         }
         self.grow(size)?;
-        Ok(Text(parts.join(sep)))
+        Ok(Text(parts.join(sep).into()))
     }
 
     fn contains(&mut self, args: &[Data]) -> Result<Data, String> {
         Ok(Boolean(match &args[0] {
             Array(items) => {
-                for item in items {
+                for item in items.iter() {
                     if self.equal(item, &args[1])? {
                         return Ok(Boolean(true));
                     }
@@ -577,7 +682,7 @@ impl<'a> Budget<'a> {
                 let needle = self.as_text(&args[1])?;
                 self.grow(s.len())?;
                 self.step(1 + s.len().saturating_add(needle.len()) / 64)?;
-                s.contains(&needle)
+                s.contains(needle.as_ref())
             }
             v => {
                 return Err(format!(
@@ -623,17 +728,12 @@ impl<'a> Budget<'a> {
                             s.chars().next()
                         }
                         .into_iter()
-                        .collect(),
+                        .collect::<String>()
+                        .into(),
                     )),
-                    Array(items) => {
-                        let mut values = items.into_iter();
-                        Ok(if last {
-                            values.next_back()
-                        } else {
-                            values.next()
-                        }
-                        .unwrap_or(Null))
-                    }
+                    Array(items) => Ok(if last { items.last() } else { items.first() }
+                        .cloned()
+                        .unwrap_or(Null)),
                     v => Err(format!("expected an array or a string, got {}.", v.kind())),
                 }
             }
@@ -653,6 +753,12 @@ impl<'a> Budget<'a> {
             }
             "contains" => self.contains(&args),
             "join" => self.join(&args),
+            "indexof" | "lastindexof" => self.find(&args, name == "lastindexof"),
+            "split" => self.split(&args),
+            "padleft" => self.pad(&args),
+            "tolower" | "toupper" | "startswith" | "endswith" | "replace" | "like" => {
+                self.texts(name, &args)
+            }
             "tryget" => {
                 let mut it = args.into_iter();
                 let mut value = it.next().unwrap();
@@ -698,7 +804,7 @@ impl<'a> Budget<'a> {
             },
             "equals" => Ok(Boolean(self.equal(&args[0], &args[1])?)),
             "array" if matches!(args[0], Array(_)) => Ok(args.swap_remove(0)),
-            "array" | "createarray" => Ok(Array(args)),
+            "array" | "createarray" => Ok(Data::array(args)),
             "createobject" => {
                 if !args.len().is_multiple_of(2) {
                     return Err("expected pairs of a name and a value.".into());
@@ -709,9 +815,9 @@ impl<'a> Budget<'a> {
                     let Text(key) = key else {
                         return Err(format!("expected a string, got {}.", key.kind()));
                     };
-                    map.insert(key, value);
+                    map.insert(key.to_string(), value);
                 }
-                Ok(Object(map))
+                Ok(Data::object(map))
             }
             "length" => Ok(Integer(match &args[0] {
                 Text(s) => {
@@ -734,28 +840,58 @@ impl<'a> Budget<'a> {
                         return Err(format!("expected an array, got {}.", arg.kind()));
                     };
                     self.step(items.len())?;
-                    all.extend(items);
+                    all.extend(items.owned());
                 }
-                Ok(Array(all))
+                Ok(Data::array(all))
             }
             "concat" => {
-                let mut parts = Vec::new();
-                for arg in args {
-                    parts.push(match arg {
-                        Text(s) => s,
-                        Boolean(true) => "True".into(),
-                        Boolean(false) => "False".into(),
-                        Integer(n) => n.to_string(),
-                        Decimal(n) => decimal_text(n),
-                        v => return Err(format!("expected strings or arrays, got {}.", v.kind())),
-                    });
+                let mut parts = Vec::with_capacity(args.len());
+                let mut bytes = 0usize;
+                for arg in &args {
+                    if matches!(arg, Null | Array(_) | Object(_)) {
+                        return Err(format!("expected strings or arrays, got {}.", arg.kind()));
+                    }
+                    let part = self.as_text(arg)?;
+                    bytes = bytes.saturating_add(part.len());
+                    parts.push(part);
                 }
-                self.grow(parts.iter().map(String::len).sum())?;
-                Ok(Text(parts.concat()))
+                self.grow(bytes)?;
+                Ok(Text(parts.join("").into()))
             }
             _ => arithmetic(name, &args[0], &args[1]),
         }
     }
+}
+
+fn copy_index(active: &str, copies: &BTreeMap<String, i64>, args: &[Data]) -> Result<Data, String> {
+    let named;
+    let (key, rest) = match args {
+        [Text(name), rest @ ..] => {
+            named = text::lower(name);
+            (named.as_str(), rest)
+        }
+        _ => (active, args),
+    };
+    let offset =
+        match rest {
+            [] => 0,
+            [Integer(n)] if *n >= 0 => *n,
+            [_] => return Err(
+                "The offset of the template function 'copyIndex' must be a non-negative integer."
+                    .into(),
+            ),
+            _ => {
+                return Err(
+                    "The template function 'copyIndex' accepts a loop name and an offset.".into(),
+                );
+            }
+        };
+    let index = copies.get(key).ok_or(concat!(
+        "The template function 'copyIndex' is not expected at this location. ",
+        "The function can only be used in a resource with copy specified. ",
+        "Please see https://aka.ms/arm-copy for usage details."
+    ))?;
+    Ok(Integer(index.wrapping_add(offset)))
 }
 
 /// Produce the shortest round-tripping digits, choosing the even digit when
