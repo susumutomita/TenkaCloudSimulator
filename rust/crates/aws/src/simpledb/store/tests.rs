@@ -1,3 +1,4 @@
+use super::super::SelectBudget;
 use super::*;
 use std::{
     sync::atomic::{AtomicI64, AtomicU8, Ordering::Relaxed},
@@ -104,16 +105,20 @@ fn cursors_are_bound_to_scope_and_order() {
     let expr = "select itemName() from foo where itemName()>='10' order by itemName() desc limit 1";
     let plan = parse_select(expr).unwrap();
     assert_eq!(
-        s.select(&clock, &plan, expr, false, &token).unwrap_err(),
+        s.select(&SelectBudget::start(&clock), &plan, expr, false, &token)
+            .unwrap_err(),
         "InvalidNextToken"
     );
     let mut next = String::new();
     for expected in ["3", "2", "10"] {
-        let (items, after) = s.select(&clock, &plan, expr, false, &next).unwrap();
+        let (items, after) = s
+            .select(&SelectBudget::start(&clock), &plan, expr, false, &next)
+            .unwrap();
         assert_eq!(items, [format!("<Item><Name>{expected}</Name></Item>")]);
         if !after.is_empty() {
             assert_eq!(
-                s.select(&clock, &plan, expr, true, &after).unwrap_err(),
+                s.select(&SelectBudget::start(&clock), &plan, expr, true, &after)
+                    .unwrap_err(),
                 "InvalidNextToken"
             );
         }
@@ -136,9 +141,13 @@ fn nonmatches_consume_scan_budget() {
     let expr = "select * from foo where v='128'";
     let plan = parse_select(expr).unwrap();
     let clock = Clock::default();
-    let (rows, next) = s.select(&clock, &plan, expr, false, "").unwrap();
+    let (rows, next) = s
+        .select(&SelectBudget::start(&clock), &plan, expr, false, "")
+        .unwrap();
     assert!(rows.is_empty() && !next.is_empty());
-    let (rows, next) = s.select(&clock, &plan, expr, false, &next).unwrap();
+    let (rows, next) = s
+        .select(&SelectBudget::start(&clock), &plan, expr, false, &next)
+        .unwrap();
     assert_eq!(rows.len(), 1);
     assert!(rows[0].contains("i128") && next.is_empty());
 }

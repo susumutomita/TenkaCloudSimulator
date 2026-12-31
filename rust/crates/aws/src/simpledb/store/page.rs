@@ -10,7 +10,6 @@ use rules::Plan;
 use rusqlite::params_from_iter;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use std::time::Duration;
 
 const BAD: &str = "InvalidNextToken";
 const SELECT: &[u8] = b"SimpleDB:Select:v1\0";
@@ -105,20 +104,13 @@ impl Store<'_> {
 
     pub(crate) fn select(
         &self,
-        host: &dyn Host,
+        budget: &super::super::SelectBudget<'_>,
         p: &Plan,
         expr: &str,
         consistent: bool,
         token: &str,
     ) -> Result<(Vec<String>, String)> {
-        let started = host.elapsed();
-        let check_time = || {
-            if host.elapsed().saturating_sub(started) >= Duration::from_secs(5) {
-                Err("QueryTimeout")
-            } else {
-                Ok(())
-            }
-        };
+        budget.remaining()?;
         let scope = encode(&[
             self.account,
             self.region,
@@ -171,7 +163,7 @@ impl Store<'_> {
         let mut consumed = 0;
         let mut more = false;
         while let Some(row) = rows.next().map_err(sql)? {
-            check_time()?;
+            budget.remaining()?;
             if consumed >= SCAN || read >= 1 << 20 {
                 more = true;
                 break;
@@ -208,7 +200,7 @@ impl Store<'_> {
             consumed += 1;
             after = name;
         }
-        check_time()?;
+        budget.remaining()?;
         let next = if more {
             self.sign(
                 &SelectCursor {

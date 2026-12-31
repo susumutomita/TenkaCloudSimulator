@@ -639,6 +639,16 @@ impl<H: Host> Simulator<H> {
                     if let Some(reply) = self.function(actor, &request) {
                         return Self::service_headers(reply);
                     }
+                    if tenka_sim_aws::simpledb::matches(&request) {
+                        return Self::service_headers(tenka_sim_aws::simpledb::handle(
+                            &self._state,
+                            &self.host,
+                            &self.simpledb_key,
+                            &actor.selected,
+                            actor.console_scope.is_some(),
+                            &request,
+                        ));
+                    }
                     let Ok(mut db) = self._state.lock() else {
                         return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
                     };
@@ -713,16 +723,6 @@ impl<H: Host> Simulator<H> {
                         .flatten()
                     {
                         return Self::service_headers(reply);
-                    }
-                    if tenka_sim_aws::simpledb::matches(&request) {
-                        return Self::service_headers(tenka_sim_aws::simpledb::handle(
-                            &mut db,
-                            &self.host,
-                            &self.simpledb_key,
-                            &actor.selected,
-                            actor.console_scope.is_some(),
-                            &request,
-                        ));
                     }
                     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
                     if tenka_sim_aws::lambda::matches(&request) {
@@ -978,6 +978,53 @@ mod tests {
         );
         assert_eq!(empty, serde_json::json!({}));
         assert!(sim.host.elapsed() - start >= std::time::Duration::from_secs(1));
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn simpledb_select_counts_connection_wait_and_recovers() {
+        use std::time::Duration;
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = std::sync::Arc::new(Simulator::new(host, &token, db).unwrap());
+        let call = |fields: &str| {
+            Request::post("/")
+                .header(header::HOST, "localhost")
+                .header("x-simulator-token", &token)
+                .header("x-simulator-service", "sdb")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(format!("Version=2009-04-15&{fields}").into_bytes())
+                .unwrap()
+        };
+        assert_eq!(
+            sim.handle(call("Action=CreateDomain&DomainName=Sample"))
+                .status(),
+            200
+        );
+        let select = || call("Action=Select&SelectExpression=select+%2A+from+Sample");
+        let (send, recv) = std::sync::mpsc::channel();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let held = sim._state.lock().unwrap();
+        let worker = sim.clone();
+        let query = select();
+        let job = runtime.spawn_blocking(move || {
+            let start = worker.host.elapsed();
+            let reply = worker.handle(query);
+            send.send((reply, worker.host.elapsed() - start)).unwrap();
+        });
+        let result = recv.recv_timeout(Duration::from_secs(7));
+        drop(held);
+        runtime.block_on(job).unwrap();
+        let (reply, elapsed) = result.expect("Select blocked on the database");
+        assert!(elapsed >= Duration::from_secs(5));
+        assert_eq!(reply.status(), 408);
+        let body = std::str::from_utf8(reply.body()).unwrap();
+        assert!(body.contains("<Code>QueryTimeout</Code>"));
+        assert!(!body.contains("<Item>") && !body.contains("<NextToken>"));
+        assert_eq!(sim.handle(select()).status(), 200);
     }
 
     #[test]

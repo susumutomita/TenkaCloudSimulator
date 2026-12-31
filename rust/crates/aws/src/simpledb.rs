@@ -7,9 +7,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{Request, Response};
 use rusqlite::Connection;
 use std::sync::{
-    Arc, OnceLock,
+    Arc, Mutex, OnceLock, TryLockError,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Duration;
 use tenka_sim_core::{
     Host,
     id::random_hex,
@@ -26,9 +27,14 @@ type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 
 pub fn matches(r: &Input) -> bool {
-    r.headers()
-        .get("x-simulator-service")
-        .is_some_and(|v| v == "sdb")
+    // STS Query precedes SimpleDB when the signing scope selects STS.
+    !r.headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("/sts/aws4_request"))
+        && r.headers()
+            .get("x-simulator-service")
+            .is_some_and(|v| v == "sdb")
         && r.headers().get("x-amz-target").is_none_or(|v| v.is_empty())
 }
 pub fn capabilities() -> serde_json::Value {
@@ -70,7 +76,50 @@ fn page(tag: &str, body: String, token: &str) -> String {
     };
     format!("<{tag}Result>{body}{next}</{tag}Result>")
 }
-fn run(s: &store::Store<'_>, host: &dyn Host, q: &input::Form) -> Result<String> {
+struct SelectBudget<'a> {
+    host: &'a dyn Host,
+    started: Duration,
+}
+
+impl<'a> SelectBudget<'a> {
+    fn start(host: &'a dyn Host) -> Self {
+        Self {
+            host,
+            started: host.elapsed(),
+        }
+    }
+
+    fn remaining(&self) -> Result<Duration> {
+        Duration::from_secs(5)
+            .checked_sub(self.host.elapsed().saturating_sub(self.started))
+            .filter(|left| !left.is_zero())
+            .ok_or("QueryTimeout")
+    }
+
+    fn acquire<'b>(
+        &self,
+        state: &'b Mutex<Connection>,
+    ) -> Result<std::sync::MutexGuard<'b, Connection>> {
+        loop {
+            let remaining = self.remaining()?;
+            match state.try_lock() {
+                Ok(db) => return Ok(db),
+                Err(TryLockError::Poisoned(_)) => return Err(INTERNAL),
+                Err(TryLockError::WouldBlock) => self
+                    .host
+                    .blocking_sleep(remaining.min(Duration::from_millis(5)))
+                    .map_err(|_| INTERNAL)?,
+            }
+        }
+    }
+}
+
+fn run(
+    s: &store::Store<'_>,
+    host: &dyn Host,
+    q: &input::Form,
+    budget: Option<&SelectBudget<'_>>,
+) -> Result<String> {
     let d = &q.domain;
     let item = &q.item;
     let token = q.token.as_deref().unwrap_or_default();
@@ -115,7 +164,7 @@ fn run(s: &store::Store<'_>, host: &dyn Host, q: &input::Form) -> Result<String>
                 return Err("InvalidNextToken");
             }
             let (items, next) = s.select(
-                host,
+                budget.ok_or(INTERNAL)?,
                 q.plan.as_ref().ok_or(INTERNAL)?,
                 &q.expression,
                 q.consistent,
@@ -145,7 +194,7 @@ fn admitted(r: &Input) -> bool {
 }
 
 pub fn handle(
-    db: &mut Connection,
+    state: &Mutex<Connection>,
     host: &dyn Host,
     key: &OnceLock<[u8; 32]>,
     principal: &str,
@@ -175,6 +224,11 @@ pub fn handle(
             return Err(INVALID);
         }
         let q = input::parse(r.body())?;
+        let budget = q.plan.as_ref().map(|_| SelectBudget::start(host));
+        let mut db = match &budget {
+            Some(budget) => budget.acquire(state)?,
+            None => state.lock().map_err(|_| INTERNAL)?,
+        };
         let tx = db.transaction().map_err(|_| INTERNAL)?;
         let snapshot = if let Some(role) = r.extensions().get::<Verified>().and_then(Verified::role)
         {
@@ -212,7 +266,10 @@ pub fn handle(
             let _ = key.set(fresh);
         }
         let s = store::Store::new(&tx, ACCOUNT, REGION, key.get().ok_or(INTERNAL)?);
-        let out = run(&s, host, &q)?;
+        let out = run(&s, host, &q, budget.as_ref())?;
+        if let Some(budget) = &budget {
+            budget.remaining()?;
+        }
         if r.extensions()
             .get::<Arc<AtomicBool>>()
             .is_some_and(|v| v.load(Ordering::Acquire))
