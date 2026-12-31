@@ -149,3 +149,204 @@ fn scoped_cursors_and_workflow_cleanup() -> rusqlite::Result<()> {
     );
     Ok(())
 }
+
+use http::Request;
+use projects::{fixture::import, http_api::serve};
+use serde_json::Value;
+const SPACE: &str = "/v1/spaces/demo";
+const PROJECTS: &str = "/v1/spaces/demo/projects";
+const FLOWS: &str = "/v1/spaces/demo/projects/sample/workflows";
+const SEED: &str = r#"{"spaces":[{"name":"demo","regionName":"us-west-2","displayName":"Demo","description":"A & B","projects":[{"displayName":"Sample","workflows":[{"id":"ea19b496-a377-4501-9f34-946fe5eae154","name":"Build","sourceRepositoryName":"repo","sourceBranchName":"main","definition":{"path":".codecatalyst/workflows/build.yaml"},"status":"ACTIVE","runMode":"QUEUED"},{"id":"91112016-c2e9-4156-86ef-de5d9f0874e1","name":"Lint","sourceRepositoryName":"repo","sourceBranchName":"main","definition":{"path":".codecatalyst/workflows/lint.yaml"},"status":"INVALID","runMode":"PARALLEL"}]}]}]}"#;
+fn actor() -> Actor<'static> {
+    Actor {
+        operator: true,
+        authenticated: "simulator-admin",
+        selected: "simulator-admin",
+        temporary: false,
+    }
+}
+fn request(method: &str, path: &str, body: &str) -> Request<Vec<u8>> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header("content-type", "application/json")
+        .header("x-simulator-service", "codecatalyst")
+        .body(body.as_bytes().to_vec())
+        .unwrap()
+}
+fn call(db: &mut Connection, method: &str, path: &str, body: &str, status: u16) -> Value {
+    let reply = serve(db, &actor(), &request(method, path, body), || {
+        Ok("new-cursor".into())
+    });
+    assert_eq!(
+        reply.status(),
+        status,
+        "{method} {path}: {:?}",
+        String::from_utf8_lossy(reply.body())
+    );
+    assert_eq!(reply.headers()["content-type"], "application/json");
+    if status >= 400 {
+        assert!(reply.headers().contains_key("x-amzn-errortype"))
+    }
+    serde_json::from_slice(reply.body()).unwrap()
+}
+fn seed(db: &mut Connection, data: &str) -> Result<(), Error> {
+    let mut n = 0;
+    import(db, data.as_bytes(), 1750000000123, || {
+        n += 1;
+        Ok(format!("cursor-{n}"))
+    })
+}
+#[test]
+fn rest_lifecycle_is_atomic_and_deletions_survive_import() -> rusqlite::Result<()> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mut db = Connection::open(file.path())?;
+    let tx = db.transaction()?;
+    tx.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+    tx.commit()?;
+    assert_eq!(
+        seed(&mut db, &SEED.replace("lint.yaml", "../lint.yaml")),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        call(&mut db, "POST", "/v1/spaces", "", 200),
+        json!({"items":[]})
+    );
+    seed(&mut db, SEED).unwrap();
+    assert_eq!(
+        seed(&mut db, &SEED.replace("A & B", "Other")),
+        Err(Error::Conflict)
+    );
+    assert_eq!(
+        call(&mut db, "POST", "/v1/spaces", "{}", 200)["items"][0]["name"],
+        "demo"
+    );
+    assert_eq!(call(&mut db, "GET", SPACE, "", 200)["description"], "A & B");
+    let changed = call(&mut db, "PATCH", SPACE, r#"{"description":"Changed"}"#, 200);
+    assert_eq!(
+        changed,
+        json!({"name":"demo","description":"Changed","displayName":"Demo"})
+    );
+    call(&mut db, "DELETE", SPACE, "", 409);
+    let created = call(
+        &mut db,
+        "PUT",
+        PROJECTS,
+        r#"{"displayName":"Team Site"}"#,
+        201,
+    );
+    assert_eq!(created["name"], "team-site");
+    let project = format!("{PROJECTS}/team-site");
+    call(
+        &mut db,
+        "PATCH",
+        &project,
+        r#"{"description":"Edited"}"#,
+        200,
+    );
+    assert_eq!(
+        call(&mut db, "GET", &project, "", 200)["description"],
+        "Edited"
+    );
+    assert_eq!(
+        call(&mut db, "POST", PROJECTS, "{}", 200)["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let page = call(&mut db, "POST", &format!("{FLOWS}?maxResults=1"), "{}", 200);
+    assert_eq!(page["items"][0]["name"], "Lint");
+    let next = format!(
+        "{FLOWS}?maxResults=1&nextToken={}",
+        page["nextToken"].as_str().unwrap()
+    );
+    let page = call(&mut db, "POST", &next, "", 200);
+    assert_eq!(page["items"][0]["name"], "Build");
+    assert!(page.get("nextToken").is_none());
+    let flow = format!("{FLOWS}/EA19B496-A377-4501-9F34-946FE5EAE154");
+    let w = call(&mut db, "GET", &flow, "", 200);
+    assert_eq!(w["createdTime"], "2025-06-15T15:06:40.123Z");
+    assert_eq!(w["spaceName"], "demo");
+    assert_eq!(w["projectName"], "sample");
+    let sample = format!("{PROJECTS}/sample");
+    db.execute_batch("CREATE TRIGGER stop_delete AFTER DELETE ON aws_cc_projects BEGIN SELECT RAISE(ABORT,'halt'); END")?;
+    call(&mut db, "DELETE", &sample, "", 500);
+    db.execute_batch("DROP TRIGGER stop_delete")?;
+    drop(db);
+    let mut db = Connection::open(file.path())?;
+    import(&mut db, SEED.as_bytes(), 0, || panic!()).unwrap();
+    assert_eq!(call(&mut db, "GET", &flow, "", 200), w);
+    assert_eq!(
+        call(&mut db, "GET", SPACE, "", 200)["description"],
+        "Changed"
+    );
+    call(&mut db, "DELETE", &sample, "", 200);
+    call(&mut db, "GET", &flow, "", 404);
+    call(&mut db, "DELETE", &project, "", 200);
+    call(&mut db, "DELETE", SPACE, "", 200);
+    import(&mut db, SEED.as_bytes(), 0, || panic!()).unwrap();
+    assert_eq!(
+        call(&mut db, "POST", "/v1/spaces", "{}", 200),
+        json!({"items":[]})
+    );
+    Ok(())
+}
+#[test]
+fn failed_requests_do_not_access_storage() {
+    let mut db = Connection::open_in_memory().unwrap();
+    for body in [
+        r#"{"spaces":[],"spaces":[]}"#,
+        r#"{"spaces":null}"#,
+        r#"{"spaces":[{"Name":"one"}]}"#,
+        r#"{"spaces":[["demo","eu-west-1","Demo","",[]]]}"#,
+    ] {
+        assert_eq!(seed(&mut db, body), Err(Error::Invalid));
+    }
+    for body in [
+        r#"{"DisplayName":"Demo"}"#,
+        r#"{"displayName":"Demo","description":null}"#,
+        r#"{"displayName":"a","displayName":"Demo"}"#,
+        r#"{"displayName":"Demo","role":"owner"}"#,
+        r#"{"displayName":"Demo","description":"\ud800"}"#,
+        "{}{}",
+        &" ".repeat(16385),
+    ] {
+        call(&mut db, "PUT", PROJECTS, body, 400);
+    }
+    for query in [
+        "maxResults=-1",
+        "maxResults=1&maxResults=3",
+        "nextToken=",
+        "filters=x",
+        "maxResults=01",
+        "nextToken=%ZZ",
+    ] {
+        call(&mut db, "POST", &format!("{FLOWS}?{query}"), "{}", 400);
+    }
+    call(&mut db, "POST", FLOWS, r#"{"maxResults":1}"#, 400);
+    call(&mut db, "DELETE", SPACE, "{}", 400);
+    call(&mut db, "POST", "/v1/accessTokens", "{}", 501);
+    let mut req = request("POST", "/v1/spaces", "{}");
+    for a in [
+        Actor {
+            temporary: true,
+            ..actor()
+        },
+        Actor {
+            selected: "reader",
+            ..actor()
+        },
+        Actor {
+            operator: false,
+            ..actor()
+        },
+    ] {
+        let reply = serve(&mut db, &a, &req, || panic!());
+        assert_eq!(reply.status(), 403);
+        assert_eq!(reply.headers()["x-amzn-errortype"], "AccessDeniedException");
+    }
+    req.headers_mut()
+        .insert("authorization", "".parse().unwrap());
+    assert_eq!(serve(&mut db, &actor(), &req, || panic!()).status(), 403);
+}
