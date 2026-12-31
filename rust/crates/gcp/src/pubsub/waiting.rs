@@ -81,11 +81,15 @@ impl Engine {
                 };
                 attempt(&mut db, host, actor, req, Some(&mut wait))
             };
+            let wake = reply.extensions().get::<super::WakePulls>().is_some();
+            if wake {
+                self.notify(false);
+            }
             if !reply.status().is_success() {
                 return reply;
             }
             let Some(delay) = wait else {
-                if req.method() != "GET" && !req.uri().path().ends_with(":pull") {
+                if !wake && req.method() != "GET" && !req.uri().path().ends_with(":pull") {
                     self.notify(false)
                 }
                 return reply;

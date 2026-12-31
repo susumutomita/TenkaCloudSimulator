@@ -63,14 +63,7 @@ fn read(q: &Checked<'_>, subscriptions: &[Subscription]) -> Result<Vec<Message>>
         if total > MAX_BYTES {
             return Err(INVALID);
         }
-        // Go encoding/json escapes these characters in the stored quota charge.
-        let attributes = v["attributes"]
-            .to_string()
-            .replace('&', "\\u0026")
-            .replace('<', "\\u003c")
-            .replace('>', "\\u003e")
-            .replace('\u{2028}', "\\u2028")
-            .replace('\u{2029}', "\\u2029");
+        let attributes = encode_attributes(&v["attributes"]);
         result.push(Message {
             data,
             attributes,
@@ -90,38 +83,73 @@ pub(super) fn publish(
     topic: i64,
     now: i64,
 ) -> Result<Value> {
+    let messages = read(q, &targets(tx, topic)?)?;
+    let ids = store(tx, topic, now, &messages, None)?;
+    Ok(json!({"messageIds":ids}))
+}
+fn encode_attributes(value: &Value) -> String {
+    // Go encoding/json escapes these characters in the stored quota charge.
+    value
+        .to_string()
+        .replace('&', "\\u0026")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+fn targets(tx: &Transaction<'_>, topic: i64) -> Result<Vec<Subscription>> {
     let mut stmt = tx.prepare(
         "SELECT id FROM gcp_pubsub_subscriptions
          WHERE project=? AND topic=? AND detached=0 ORDER BY id",
     )?;
-    let subscriptions = stmt
-        .query_map(params![PROJECT, topic], |r| r.get::<_, String>(0))?
+    stmt.query_map(params![PROJECT, topic], |r| r.get::<_, String>(0))?
         .map(|id| subscription(tx, &id?))
-        .collect::<Result<Vec<_>>>()?;
-    let messages = read(q, &subscriptions)?;
+        .collect()
+}
+fn store(
+    tx: &Transaction<'_>,
+    topic: i64,
+    now: i64,
+    mut messages: &[Message],
+    partial: Option<&mut std::collections::BTreeSet<i64>>,
+) -> Result<Vec<String>> {
     let keep: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots WHERE topic=?)",
         [topic],
         |r| r.get(0),
     )?;
-    let n = messages.len() as i64;
+
     // Even filtered-out messages consume IDs. Only retained ones consume quota.
     let retained = messages.iter().filter(|m| keep || !m.targets.is_empty());
     let count = retained.clone().count() as i64;
     if count > 0 {
         let size = retained.map(Message::bytes).sum::<usize>() as i64;
-        let full: bool = tx.query_row(
-            "SELECT count(*)+?3>10000 OR coalesce(sum(bytes),0)+?4>67108864
-            OR count(*) FILTER(WHERE topic=?2)+?3>2000
-            OR coalesce(sum(bytes) FILTER(WHERE topic=?2),0)+?4>16777216
-            FROM gcp_pubsub_messages WHERE project=?1",
-            params![PROJECT, topic, count, size],
-            |r| r.get(0),
+        let (room, bytes): (i64, i64) = tx.query_row(
+            "SELECT min(10000-count(*),2000-count(*) FILTER(WHERE topic=?2)),
+ min(67108864-coalesce(sum(bytes),0),16777216-coalesce(sum(bytes) FILTER(WHERE topic=?2),0))
+ FROM gcp_pubsub_messages WHERE project=?1",
+            params![PROJECT, topic],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        if full {
-            return Err(FULL);
+        if count > room || size > bytes {
+            let full = partial.ok_or(FULL)?;
+            full.insert(topic);
+            let mut remaining = bytes;
+            let fit = messages
+                .iter()
+                .take(room.max(0) as usize)
+                .take_while(|m| {
+                    remaining -= m.bytes() as i64;
+                    remaining >= 0
+                })
+                .count();
+            messages = &messages[..fit];
         }
     }
+    if messages.is_empty() {
+        return Ok(Vec::new());
+    }
+    let n = messages.len() as i64;
     let last: i64 = tx.query_row(
         "INSERT INTO gcp_pubsub_issued(id,message) VALUES(1,?)
         ON CONFLICT(id) DO UPDATE SET message=message+excluded.message RETURNING message",
@@ -132,7 +160,7 @@ pub(super) fn publish(
         return Err(INTERNAL);
     }
     let mut ids = Vec::new();
-    for (i, m) in messages.into_iter().enumerate() {
+    for (i, m) in messages.iter().enumerate() {
         let seq = last - n + 1 + i as i64;
         ids.push(seq.to_string());
         if !keep && m.targets.is_empty() {
@@ -140,7 +168,7 @@ pub(super) fn publish(
         }
         one(tx.execute("INSERT INTO gcp_pubsub_messages(seq,project,topic,published,bytes,ordering,attributes,data)
             VALUES(?,?,?,?,?,?,?,?)",params![seq,PROJECT,topic,now,m.bytes() as i64,m.ordering,m.attributes,m.data])?)?;
-        for target in m.targets {
+        for target in &m.targets {
             one(tx.execute(
                 "INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
                 VALUES(?,?,'ready',0)",
@@ -148,7 +176,7 @@ pub(super) fn publish(
             )?)?;
         }
     }
-    Ok(json!({"messageIds":ids}))
+    Ok(ids)
 }
 pub(super) fn stamp(ms: i64) -> Result<String> {
     let instant = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
@@ -181,7 +209,7 @@ pub(super) fn pull(
         .ok_or(INVALID)?
         .min(MAX_MESSAGES as i64);
     let mut statement = tx.prepare(
-        "SELECT m.seq,m.published,m.bytes,m.ordering,m.attributes,m.data,d.state,d.due
+        "SELECT m.seq,m.published,m.bytes,m.ordering,m.attributes,m.data,d.state,d.due,d.failures
         FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_messages m ON m.seq=d.message
         WHERE d.subscription=? AND d.state<>'acked' AND m.project=? AND m.topic=?
         ORDER BY m.seq",
@@ -224,7 +252,7 @@ pub(super) fn pull(
         if !data.is_empty() {
             message["data"] = json!(STANDARD.encode(data))
         }
-        out.push((seq, message));
+        out.push((seq, message, row.get::<_, i64>(8)?));
     }
     drop(rows);
     // Never hold a database transaction while waiting for publishers.
@@ -232,9 +260,9 @@ pub(super) fn pull(
         if doc["returnImmediately"] != true {
             let wake = wait.ok_or(UNSERVED)?;
             let due: Option<i64> = tx.query_row(
-                "SELECT min(due) FROM gcp_pubsub_deliveries
-                WHERE subscription=? AND state='leased'",
-                [s.seq],
+                "SELECT min(d.due) FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_subscriptions s ON d.subscription=s.seq
+                WHERE s.project=? AND (d.state='leased' OR (d.subscription=? AND d.state='ready' AND d.due>?))",
+                params![PROJECT,s.seq,now],
                 |row| row.get(0),
             )?;
             let delay = due.map_or(10000, |t| t.saturating_sub(now).clamp(10, 10000));
@@ -243,7 +271,7 @@ pub(super) fn pull(
         return Ok(json!({}));
     }
     let mut received = Vec::new();
-    for (seq, message) in out {
+    for (seq, message, failures) in out {
         let mut nonce = [0u8; 12];
         host.random(&mut nonce).map_err(|_| INTERNAL)?;
         let lease = URL_SAFE_NO_PAD.encode(nonce);
@@ -255,7 +283,11 @@ pub(super) fn pull(
             WHERE subscription=? AND message=? AND state='ready'",
             params![now + s.deadline * 1000, lease, s.seq, seq],
         )?)?;
-        received.push(json!({"ackId":URL_SAFE_NO_PAD.encode(id),"message":message}));
+        let mut item = json!({"ackId":URL_SAFE_NO_PAD.encode(id),"message":message});
+        if s.policy.dead.is_some() {
+            item["deliveryAttempt"] = json!(failures + 1)
+        }
+        received.push(item);
     }
     Ok(json!({"receivedMessages":received}))
 }
@@ -281,7 +313,8 @@ pub(super) fn answer(
         .as_array()
         .filter(|a| !a.is_empty())
         .ok_or(INVALID)?;
-    let mut failed = Vec::new();
+    let mut stale = json!({});
+    let mut current = std::collections::BTreeSet::new();
     for id in ids {
         let text = id.as_str().filter(|s| s.len() <= 43).ok_or(INVALID)?;
         let raw = URL_SAFE_NO_PAD.decode(text).map_err(|_| INVALID)?;
@@ -290,35 +323,164 @@ pub(super) fn answer(
         }
         let seq = i64::from_be_bytes(raw[8..16].try_into().map_err(|_| INVALID)?);
         let lease = std::str::from_utf8(&raw[16..]).map_err(|_| INVALID)?;
-        let action = match update {
-            Some(0) => {
-                "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1,due=?4"
-            }
-            Some(_) => "UPDATE gcp_pubsub_deliveries SET due=?4",
-            None if s.ordered => "UPDATE gcp_pubsub_deliveries SET state='held',lease=''",
-            None if s.retain => "UPDATE gcp_pubsub_deliveries SET state='acked',lease=''",
-            None => "DELETE FROM gcp_pubsub_deliveries",
-        };
-        let sql = format!(
-            "{action} WHERE subscription=?1 AND message=?2 AND lease=?3 AND state='leased'"
-        );
-        if let Some(seconds) = update {
-            let changed = tx.execute(
-                &sql,
-                params![subscription, seq, lease, now + seconds * 1000],
-            )?;
-            if seconds == 0 && changed == 1 {
-                failed.push(seq);
-            }
-        } else {
-            tx.execute(&sql, params![subscription, seq, lease])?;
+        let active: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_deliveries
+            WHERE subscription=? AND message=? AND lease=? AND state='leased' AND due>?)",
+            params![subscription, seq, lease, now],
+            |r| r.get(0),
+        )?;
+        if active {
+            current.insert(seq);
+        } else if s.policy.exact {
+            stale[text] = json!("PERMANENT_FAILURE_INVALID_ACK_ID");
         }
     }
-    if update.is_none() {
-        ordering::advance(tx, s)?;
+    if update == Some(0) {
+        fail(
+            tx,
+            s,
+            current.into_iter().map(|seq| (seq, now)).collect(),
+            now,
+            &mut Default::default(),
+        )?;
     } else {
-        ordering::replay(tx, s, &failed)?;
+        for seq in current {
+            if let Some(seconds) = update {
+                one(tx.execute(
+                    "UPDATE gcp_pubsub_deliveries SET due=? WHERE subscription=? AND message=?",
+                    params![now + seconds * 1000, s.seq, seq],
+                )?)?;
+            } else if s.ordered {
+                one(tx.execute("UPDATE gcp_pubsub_deliveries SET state='held',lease='' WHERE subscription=? AND message=?",params![s.seq,seq])?)?;
+            } else {
+                finish(tx, s, seq)?;
+            }
+        }
+        if update.is_none() {
+            ordering::advance(tx, s)?;
+        }
     }
     collect(tx)?;
+    // Unlike malformed input, stale IDs report a failure *after* committing valid IDs.
+    if stale != json!({}) {
+        return Ok(
+            json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Some acknowledgment IDs in the request were invalid. This could be because the acknowledgment IDs have expired or the acknowledgment IDs were malformed.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"EXACTLY_ONCE_ACKID_FAILURE","domain":"pubsub.googleapis.com","metadata":stale}]}}),
+        );
+    }
     Ok(json!({}))
+}
+fn finish(tx: &Transaction<'_>, s: &Subscription, seq: i64) -> Result<()> {
+    let sql = if s.retain {
+        "UPDATE gcp_pubsub_deliveries SET state='acked',lease='' WHERE subscription=? AND message=?"
+    } else {
+        "DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message=?"
+    };
+    one(tx.execute(sql, params![s.seq, seq])?)
+}
+
+pub(super) fn expire(tx: &Transaction<'_>, now: i64) -> Result<bool> {
+    let mut groups = std::collections::BTreeMap::<String, Vec<(i64, i64)>>::new();
+    let mut stmt = tx.prepare(
+        "SELECT s.id,d.message,d.due FROM gcp_pubsub_deliveries d
+         JOIN gcp_pubsub_subscriptions s ON s.seq=d.subscription
+         WHERE d.state='leased' AND d.due<=? AND s.project=? ORDER BY d.due LIMIT 1000",
+    )?;
+    let mut rows = stmt.query(params![now, PROJECT])?;
+    while let Some(row) = rows.next()? {
+        groups
+            .entry(row.get(0)?)
+            .or_default()
+            .push((row.get(1)?, row.get(2)?));
+    }
+    drop(rows);
+    let mut full = Default::default();
+    let mut forwarded = false;
+    for (id, entries) in groups {
+        forwarded |= fail(tx, &subscription(tx, &id)?, entries, now, &mut full)?;
+    }
+    Ok(forwarded)
+}
+fn fail(
+    tx: &Transaction<'_>,
+    s: &Subscription,
+    mut entries: Vec<(i64, i64)>,
+    now: i64,
+    full: &mut std::collections::BTreeSet<i64>,
+) -> Result<bool> {
+    entries.sort_unstable();
+    let mut failed = vec![];
+    let mut dead = vec![];
+    let mut release = tx.prepare(
+        "UPDATE gcp_pubsub_deliveries SET state='ready',lease='',failures=failures+1
+         WHERE subscription=? AND message=? AND state='leased' RETURNING failures",
+    )?;
+    for (seq, at) in entries {
+        let Some(count) = release
+            .query_row(params![s.seq, seq], |r| r.get::<_, i64>(0))
+            .optional()?
+        else {
+            continue;
+        };
+        one(tx.execute(
+            "UPDATE gcp_pubsub_deliveries SET due=? WHERE subscription=? AND message=?",
+            params![at + s.policy.delay(count), s.seq, seq],
+        )?)?;
+        failed.push(seq);
+        if s.policy
+            .dead
+            .as_ref()
+            .is_some_and(|(_, limit)| count >= *limit)
+        {
+            dead.push((seq, count));
+        }
+    }
+    ordering::replay(tx, s, &failed)?;
+    if !dead.is_empty()
+        && let Some((id, _)) = &s.policy.dead
+    {
+        let to = match topic(tx, id) {
+            Err(Error(404, _)) => return Ok(false),
+            other => other?,
+        };
+        if full.contains(&to) {
+            return Ok(false);
+        }
+        let subs = targets(tx, to)?;
+        let mut read=tx.prepare("SELECT ordering,attributes,data,published FROM gcp_pubsub_messages WHERE seq=? AND topic=?")?;
+        let mut batch = Vec::new();
+        for &(seq, count) in &dead {
+            let (ordering, raw, data, at): (String, String, Vec<u8>, i64) = read
+                .query_row(params![seq, s.topic], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })?;
+            let mut attrs: Value = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
+            if !attrs.is_null() && !attrs.is_object() {
+                return Err(INTERNAL);
+            }
+            attrs["CloudPubSubDeadLetterSourceDeliveryCount"] = json!(count.to_string());
+            attrs["CloudPubSubDeadLetterSourceSubscription"] = json!(s.id);
+            attrs["CloudPubSubDeadLetterSourceSubscriptionProject"] = json!(PROJECT);
+            attrs["CloudPubSubDeadLetterSourceTopicPublishTime"] = json!(stamp(at)?);
+            batch.push(Message {
+                data,
+                ordering,
+                attributes: encode_attributes(&attrs),
+                targets: subs
+                    .iter()
+                    .filter(|target| target.filter.matches(&attrs))
+                    .map(|target| target.seq)
+                    .collect(),
+            });
+        }
+        let moved = store(tx, to, now, &batch, Some(full))?.len();
+        for &(seq, _) in &dead[..moved] {
+            finish(tx, s, seq)?;
+        }
+        if moved > 0 {
+            ordering::advance(tx, s)?;
+            collect(tx)?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

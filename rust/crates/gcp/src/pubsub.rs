@@ -19,6 +19,8 @@ mod filter;
 use filter::Filter;
 mod messages;
 mod ordering;
+mod policy;
+use policy::Policy;
 mod snapshots;
 mod waiting;
 pub use waiting::Engine;
@@ -67,6 +69,11 @@ fn api() -> Api<'static> {
         (
             "PUT subscriptions/*",
             "pubsub.subscriptions.create",
+            CONTROL,
+        ),
+        (
+            "PATCH subscriptions/*",
+            "pubsub.subscriptions.update",
             CONTROL,
         ),
         ("GET subscriptions/*", "pubsub.subscriptions.get", 0),
@@ -121,6 +128,9 @@ pub fn handle(
 ) -> Response<Vec<u8>> {
     attempt(db, host, actor, req, None)
 }
+#[derive(Clone)]
+struct WakePulls;
+
 fn attempt(
     db: &mut Connection,
     host: &dyn Host,
@@ -165,12 +175,16 @@ fn attempt(
         if !(0..=253402300799999 - EXPIRY_MS).contains(&now) {
             return Err(INTERNAL);
         }
-        settle(&tx, now)?;
+        let forwarded = settle(&tx, now)?;
         let answer = serve(&tx, host, &q, now, wait)?;
         tx.commit()?;
+        if forwarded || answer.get("error").is_some() {
+            response.extensions_mut().unwrap().insert(WakePulls);
+        }
         Ok(answer)
     });
     let (code, body) = match result {
+        Ok(doc) if doc.get("error").is_some() => (400, doc),
         Ok(doc) => (200, doc),
         Err(Error(code, status)) => (
             code,
@@ -206,8 +220,16 @@ fn topic(tx: &Transaction<'_>, id: &str) -> Result<i64> {
     }
     Ok(seq)
 }
-fn spec(seconds: i64, retention: i64, retain: bool, filter: &Filter, ordered: bool) -> Value {
+fn spec(
+    seconds: i64,
+    retention: i64,
+    retain: bool,
+    filter: &Filter,
+    ordered: bool,
+    policy: &Policy,
+) -> Value {
     let mut doc = json!({"ackDeadlineSeconds":seconds,"expirationPolicy":{"ttl":"2678400s"},"messageRetentionDuration":format!("{}s",retention/1000)});
+    policy.write(&mut doc);
     if !filter.text.is_empty() {
         doc["filter"] = json!(filter.text)
     }
@@ -243,6 +265,8 @@ fn active(tx: &Transaction<'_>, id: &str, now: i64) -> Result<Subscription> {
     Ok(s)
 }
 struct Subscription {
+    id: String,
+    policy: Policy,
     seq: i64,
     topic: i64,
     deadline: i64,
@@ -267,13 +291,16 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
     let filter =
         Filter::parse(saved["filter"].as_str().unwrap_or_default()).map_err(|_| INTERNAL)?;
     let ordered = saved["enableMessageOrdering"] == true;
+    let policy = Policy::parse(&saved).map_err(|_| UNSERVED)?;
     if detached
         || deadline(seconds) != Some(seconds)
-        || saved != spec(seconds, retention, retain, &filter, ordered)
+        || saved != spec(seconds, retention, retain, &filter, ordered, &policy)
     {
         return Err(UNSERVED);
     }
     Ok(Subscription {
+        id: id.into(),
+        policy,
         seq,
         topic,
         deadline: seconds,
@@ -285,7 +312,7 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
 }
 
 // Fail closed on stored policies for which expiry or delivery rules differ.
-fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
+fn settle(tx: &Transaction<'_>, now: i64) -> Result<bool> {
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_topics WHERE project=?1 AND spec<>'{}')",
         [PROJECT],
@@ -312,17 +339,9 @@ fn settle(tx: &Transaction<'_>, now: i64) -> Result<()> {
         if trimmed > 0 {
             ordering::advance(tx, &s)?;
         }
-        let mut expire = tx.prepare_cached(
-            "UPDATE gcp_pubsub_deliveries
-            SET state='ready',lease='',failures=failures+1
-            WHERE state='leased' AND due<=? AND subscription=? RETURNING message",
-        )?;
-        let failed = expire
-            .query_map(params![now, s.seq], |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<i64>>>()?;
-        ordering::replay(tx, &s, &failed)?;
     }
-    collect(tx)
+    collect(tx)?;
+    messages::expire(tx, now)
 }
 fn collect(tx: &Transaction<'_>) -> Result<()> {
     tx.execute("DELETE FROM gcp_pubsub_messages WHERE project=? AND NOT EXISTS
@@ -349,7 +368,14 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
             |r| r.get::<_, String>(0),
         )
         .optional()?;
-    let mut doc = spec(s.deadline, s.retention, s.retain, &s.filter, s.ordered);
+    let mut doc = spec(
+        s.deadline,
+        s.retention,
+        s.retain,
+        &s.filter,
+        s.ordered,
+        &s.policy,
+    );
     doc["topic"] = json!(
         parent
             .map(|id| resource("topics", &id))
@@ -425,6 +451,7 @@ fn serve(
         return list(tx, q, collection);
     };
     match q.key() {
+        "PATCH subscriptions/*" => policy::patch(tx, q, id, now),
         "PUT snapshots/*" => snapshots::create(tx, q, id, now),
         "GET snapshots/*" | "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
         "DELETE snapshots/*" | "DELETE topics/*" | "DELETE subscriptions/*" => {
@@ -442,16 +469,7 @@ fn serve(
             let fields: &[(&str, Shape<'_>)] = if collection == "topics" {
                 &[("name", Text)]
             } else {
-                &[
-                    ("name", Text),
-                    ("topic", Text),
-                    ("ackDeadlineSeconds", Integer),
-                    ("retainAckedMessages", Boolean),
-                    ("messageRetentionDuration", Text),
-                    ("pushConfig", Object(&[])),
-                    ("filter", Text),
-                    ("enableMessageOrdering", Boolean),
-                ]
+                policy::FIELDS
             };
             let body = object(q, fields)?;
             if body["name"]
@@ -486,8 +504,9 @@ fn serve(
                     .filter(|s| valid_id("topics", s))
                     .ok_or(INVALID)?;
                 let seq = topic(tx, parent)?;
-                let seconds =
-                    deadline(body["ackDeadlineSeconds"].as_i64().unwrap_or(0)).ok_or(INVALID)?;
+                let policy = Policy::parse(&body)?;
+                let seconds = policy.deadline(&body)?;
+                policy.check(tx, seq, None)?;
                 if tx.query_row(
                     "SELECT count(*)>=20 FROM gcp_pubsub_subscriptions WHERE topic=?",
                     [seq],
@@ -507,6 +526,7 @@ fn serve(
                     body["retainAckedMessages"] == true,
                     &filter,
                     body["enableMessageOrdering"] == true,
+                    &policy,
                 );
                 one(tx.execute(
                     "INSERT INTO gcp_pubsub_subscriptions(project,id,topic,expires,spec)
@@ -557,6 +577,97 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn delivery_policies_retry_forward_and_commit_only_current_ids() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1800000000120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, body: Value, code: u16| {
+            let req = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap();
+            assert_eq!(handle(&mut db, &host, "another", &req).status(), 403);
+            let reply = handle(&mut db, &host, OWNER, &req);
+            assert_eq!(reply.status(), code, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+
+        call("PUT", "topics/jobs", json!({}), 200);
+        call("PUT", "topics/dead", json!({}), 200);
+        let source = "subscriptions/jobs";
+        let dead = resource("topics", "dead");
+        call("PUT", "subscriptions/sink", json!({"topic":dead}), 200);
+        let created = call(
+            "PUT",
+            source,
+            json!({"topic":resource("topics","jobs"),
+ "enableExactlyOnceDelivery":true,"retryPolicy":{"minimumBackoff":"0.250s"},
+ "deadLetterPolicy":{"deadLetterTopic":dead}}),
+            200,
+        );
+        assert_eq!(created["ackDeadlineSeconds"], 60);
+        assert_eq!(created["deadLetterPolicy"]["maxDeliveryAttempts"], 5);
+        for (max, code) in [("0.5s", 200), ("0.1s", 400)] {
+            call(
+                "PATCH",
+                source,
+                json!({"updateMask":"retryPolicy.maximumBackoff","subscription":{"retryPolicy":{"maximumBackoff":max}}}),
+                code,
+            );
+        }
+        call(
+            "POST",
+            "topics/jobs:publish",
+            json!({"messages":[{"data":"YQ=="},{"data":"Yg=="}]}),
+            200,
+        );
+        let pull = json!({"returnImmediately":true,"maxMessages":2});
+        let path = "subscriptions/jobs:pull";
+        let first = call("POST", path, pull.clone(), 200);
+        let ids = &first["receivedMessages"];
+        let ack = "subscriptions/jobs:acknowledge";
+        call("POST", ack, json!({"ackIds":[ids[0]["ackId"],"bad"]}), 400);
+        call("POST", ack, json!({"ackIds":[ids[0]["ackId"]]}), 200);
+        let stale = ids[0]["ackId"].as_str().unwrap();
+        let mut current = ids[1].clone();
+        for attempt in 1..=5 {
+            assert_eq!(current["deliveryAttempt"], attempt);
+            let err = call(
+                "POST",
+                "subscriptions/jobs:modifyAckDeadline",
+                json!({"ackIds":[stale,current["ackId"]],"ackDeadlineSeconds":0}),
+                400,
+            );
+            assert_eq!(
+                err["error"]["details"][0]["metadata"],
+                json!({(stale):"PERMANENT_FAILURE_INVALID_ACK_ID"})
+            );
+            host.now
+                .set(host.now.get() + if attempt == 1 { 249 } else { 499 });
+            assert_eq!(call("POST", path, pull.clone(), 200), json!({}));
+            host.now.set(host.now.get() + 1);
+            if attempt < 5 {
+                current = call("POST", path, pull.clone(), 200)["receivedMessages"][0].clone();
+            }
+        }
+        let forwarded = call("POST", "subscriptions/sink:pull", pull, 200);
+        let message = &forwarded["receivedMessages"][0]["message"];
+        assert_eq!(message["data"], "Yg==");
+        assert_eq!(
+            message["attributes"]["CloudPubSubDeadLetterSourceDeliveryCount"],
+            "5"
+        );
+        assert_eq!(
+            message["attributes"]["CloudPubSubDeadLetterSourceSubscription"],
+            "jobs"
+        );
     }
 
     #[test]
