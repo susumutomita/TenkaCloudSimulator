@@ -30,7 +30,8 @@ fn index() -> &'static Index {
             let mut selected = services;
             for name in catalog::names() {
                 if !selected.iter().any(|s| s.definition().model == name) {
-                    selected.push(catalog::load(name).expect("embedded catalog declaration"));
+                    let service = catalog::load(name).expect("embedded catalog declaration");
+                    selected.push(service.with_service_checks());
                 }
             }
             selected

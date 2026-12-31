@@ -821,6 +821,8 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
+The native Rust build with AWS enabled stores AWS App Mesh configuration locally. Use `CreateMesh`, `DescribeMesh`, `ListMeshes` and `DeleteMesh` for meshes, and `CreateVirtualService`, `DescribeVirtualService`, `ListVirtualServices`, `UpdateVirtualService` and `DeleteVirtualService` for their virtual services. Omit `spec.provider` on create and update. A non-null provider returns `BadRequestException`. The simulator does not resolve DNS names, configure Envoy or route traffic.
+
 With AWS enabled, the native Rust CLI supports MediaPackage v2 channel groups, channels and tags. `CreateChannel` defaults to HLS. Both `CreateChannel` and `UpdateChannel` require CMAF input if the resulting settings enable `MQCSInputSwitching` or `PublishMQCS`. The simulator stores settings only. It provides no ingest URLs, origin endpoints or media delivery.
 
 The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.

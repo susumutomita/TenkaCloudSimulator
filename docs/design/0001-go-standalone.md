@@ -2,6 +2,8 @@
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+AWS を有効にしたネイティブ Rust 版では、AWS App Mesh の設定をローカルに保存します。メッシュは `CreateMesh`、`DescribeMesh`、`ListMeshes`、`DeleteMesh`、配下の仮想サービスは `CreateVirtualService`、`DescribeVirtualService`、`ListVirtualServices`、`UpdateVirtualService`、`DeleteVirtualService` で管理できます。仮想サービスの作成・更新で `spec.provider` に null 以外を指定すると `BadRequestException` を返します。DNS 名前解決、Envoy への設定配信、トラフィック転送は行いません。
+
 AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネルグループ、チャネル、タグを管理します。`CreateChannel` の既定入力は HLS です。作成時と `UpdateChannel` による更新時に設定を検査し、変更後に `MQCSInputSwitching` または `PublishMQCS` が有効になる場合は CMAF 入力を要求します。設定だけを保存し、取り込み URL やオリジンエンドポイントの発行、映像の配信は行いません。
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
