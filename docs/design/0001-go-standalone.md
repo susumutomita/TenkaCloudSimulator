@@ -49,6 +49,8 @@ Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLit
 
 このほか CreateJob、GetJob、ListJobs、UpdateJob とステップ・タスクの取得、一覧、更新の計10操作は、独立した1ステップ・1タスクのメタデータに限る。最大64 KiB の JSON 形式の jobtemplate-2023-09 を受け付ける。必須の onRun コマンドは存在を検査し、保存も実行もしない。ジョブ単位で既存の認可判定を使い、優先度と READY・SUSPENDED の状態を SQLite に保存する。保持期間は120日で、キュー削除時には連動して削除する。ジョブ一覧は最大100件の1ページのみ。YAML、パラメーター、依存関係、添付、既存ジョブの複製、アーカイブ、ワーカー確保、レンダリングには対応しない。
 
+Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
+
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
 AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（ELBv2）は、Query/XML の 8 操作に対応します。`X-Simulator-Service: elasticloadbalancing` を指定し、`Version=2015-12-01` と `Action` をフォーム形式で `POST /` に送ります。

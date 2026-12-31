@@ -872,6 +872,8 @@ The native Rust AWS catalog stores Deadline Cloud render settings in SQLite. Cre
 
 The Rust catalog also accepts CreateJob, GetJob, ListJobs, UpdateJob and the get, list and update operations for steps and tasks. Use a JSON jobtemplate-2023-09 document of at most 64 KiB with one independent step and one task. The required onRun command is checked for presence, never stored or executed. Updates support priority and READY or SUSPENDED status. Jobs expire after 120 days and are deleted with their queue. Only single-page lists of up to 100 jobs are supported. YAML, parameters, dependencies, attachments, copying from another job, archiving, worker provisioning and rendering are unavailable.
 
+Deadline job names allow 1–128 Unicode scalar values and step names allow 1–64. Static names accept ASCII letters, digits, spaces, periods, underscores and hyphens, Han, hiragana and katakana letters, the long vowel mark ー and the punctuation `・、。（）「」『』【】［］`. For example, a job named 月次・集計 can contain a step named 集計（東京）. Control characters and other symbols remain unsupported.
+
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
 
 The native Rust build with AWS enabled supports eight Elastic Load Balancing v2 (ELBv2) Query/XML operations. Send a form-encoded `POST /` with `X-Simulator-Service: elasticloadbalancing` and `Version=2015-12-01`.

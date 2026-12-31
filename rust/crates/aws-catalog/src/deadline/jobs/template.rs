@@ -7,9 +7,9 @@ use crate::{
 };
 fn name(input: &Fields, limit: usize) -> Result<String> {
     // Count Unicode scalar values like Go's dlName. Keep the static-name
-    // punctuation subset and allow Japanese letters and the long vowel mark.
+    // ASCII subset and list the supported Japanese punctuation explicitly.
     static NAME: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"\A[a-zA-Z0-9 ._ー[\p{Letter}&&[\p{Han}\p{Hiragana}\p{Katakana}]]-]+\z")
+        regex::Regex::new(r"\A[a-zA-Z0-9 ._ー・、。（）「」『』【】［］[\p{Letter}&&[\p{Han}\p{Hiragana}\p{Katakana}]]-]+\z")
             .unwrap()
     });
     let s = field(input, "name");
@@ -78,4 +78,11 @@ fn japanese_names_use_character_limits() {
         let input = Fields::from([("name".into(), Raw::String(text.clone()))]);
         assert_eq!(name(&input, limit).unwrap(), text);
     }
+}
+
+#[test]
+fn japanese_punctuation_in_static_names() {
+    let text = "【月次・集計】「東京」『大阪』［確定］（報告、完了。）";
+    let input = Fields::from([("name".into(), Raw::String(text.into()))]);
+    assert_eq!(name(&input, 64).unwrap(), text);
 }

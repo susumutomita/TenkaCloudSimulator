@@ -45,6 +45,10 @@
   {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${monthlyJob}"}, "expect": {"name": "月次集計"}},
   {"op": "list_steps", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${monthlyJob}"}, "expect": {"steps#count": 1, "steps[0].name": "集計"}, "save": {"monthlyStep": "steps[0].stepId"}},
   {"op": "get_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${monthlyJob}", "stepId": "${monthlyStep}"}, "expect": {"name": "集計"}},
+  {"op": "create_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "template": "{\"specificationVersion\": \"jobtemplate-2023-09\", \"name\": \"月次・集計\", \"steps\": [{\"name\": \"集計（東京）\", \"script\": {\"actions\": {\"onRun\": {\"command\": \"metadata-only\"}}}}]}", "templateType": "JSON", "priority": 20}, "save": {"tokyoJob": "jobId"}},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${tokyoJob}"}, "expect": {"name": "月次・集計"}},
+  {"op": "list_steps", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${tokyoJob}"}, "expect": {"steps#count": 1, "steps[0].name": "集計（東京）"}, "save": {"tokyoStep": "steps[0].stepId"}},
+  {"op": "get_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${tokyoJob}", "stepId": "${tokyoStep}"}, "expect": {"name": "集計（東京）"}},
   {"op": "tag_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}", "tags": {"extra": "1"}}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}"}, "expect": {"tags": {"team": "a", "extra": "1"}}},
   {"op": "untag_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}", "tagKeys": ["extra"]}},
@@ -58,6 +62,8 @@
  "after_restart": [
   {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${monthlyJob}"}, "expect": {"name": "月次集計"}},
   {"op": "get_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${monthlyJob}", "stepId": "${monthlyStep}"}, "expect": {"name": "集計"}},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${tokyoJob}"}, "expect": {"name": "月次・集計"}},
+  {"op": "get_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${tokyoJob}", "stepId": "${tokyoStep}"}, "expect": {"name": "集計（東京）"}},
   {"op": "get_queue", "args": {"farmId": "${farm}", "queueId": "${queue}"}, "expect": {"defaultBudgetAction": "STOP_SCHEDULING_AND_CANCEL_TASKS"}},
   {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}"}, "expect": {"lifecycleStatus": "ARCHIVED", "taskRunStatusCounts.SUCCEEDED": 3}}
  ],
