@@ -1,3 +1,5 @@
+#[cfg(feature = "blob")]
+pub mod blob;
 pub const COMPONENT: &str = "azure";
 #[cfg(feature = "resource-groups")]
 pub mod resource_groups;
