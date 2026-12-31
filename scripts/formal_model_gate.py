@@ -22237,10 +22237,18 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
     })
 
 if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/catalog/mod.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/catalog/spec.rs',
+        'rust/crates/gcp/src/catalog/store.rs',
+        'rust/crates/gcp/src/catalog/tests.rs',
+        'rust/crates/rules/src/gcp/catalog/mod.rs',
+        'rust/crates/simulator/tests/gcp_catalog.rs',
         'rust/crates/gcp/src/cloudsql/patch.rs',
     })

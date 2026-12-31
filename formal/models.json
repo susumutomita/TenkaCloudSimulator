@@ -71548,6 +71548,7 @@
         "rust/crates/aws-catalog/src/mutation.rs",
         "rust/crates/simulator/src/catalog.rs",
         "rust/crates/catalog-integration/src/codeconnections/service.rs",
+        "rust/crates/gcp/src/catalog/service.rs",
         "rust/crates/gcp/src/cloudsql/service.rs"
       ],
       "mutants": [

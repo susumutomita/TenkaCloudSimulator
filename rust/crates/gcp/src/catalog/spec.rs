@@ -140,9 +140,17 @@ impl Operation<'_> {
             return Err(invalid("Malformed query parameters."));
         }
         let mut alt = false;
+        let mut xgafv = false;
         for (key, value) in form_urlencoded::parse(raw) {
             if key == "alt" && value == "json" && !alt {
                 alt = true;
+                continue;
+            }
+            if key == "prettyPrint" {
+                continue;
+            }
+            if key == "$.xgafv" && matches!(value.as_ref(), "1" | "2") && !xgafv {
+                xgafv = true;
                 continue;
             }
             if self.method["parameters"][key.as_ref()]["location"] != "query"

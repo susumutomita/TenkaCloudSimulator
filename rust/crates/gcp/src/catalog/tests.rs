@@ -157,3 +157,17 @@ fn unported_bindings_have_no_state_effects() {
     let compute = Request::get("/compute/v1/projects").body(vec![]).unwrap();
     assert!(!handles(&compute));
 }
+
+#[test]
+fn standard_google_parameters_keep_list_response() {
+    let mut db = setup();
+    for version in ["1", "2"] {
+        let req=Request::get(format!("/logging/v2/projects/tenkacloud-local/exclusions?prettyPrint=false&%24.xgafv={version}&alt=json")).body(vec![]).unwrap();
+        let res = handle(&mut db, &Clock, OWNER, false, &req).unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(
+            serde_json::from_slice::<Value>(res.body()).unwrap(),
+            json!({"exclusions":[]})
+        );
+    }
+}
