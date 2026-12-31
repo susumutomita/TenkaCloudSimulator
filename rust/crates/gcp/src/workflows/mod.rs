@@ -123,7 +123,10 @@ impl Store<'_> {
         stamp: &str,
         next: impl FnOnce(&str) -> Result<String>,
     ) -> Result<()> {
-        let old = self.read(View::Workflow(&w.id))?.pop().ok_or(Error::Missing)?;
+        let old = self
+            .read(View::Workflow(&w.id))?
+            .pop()
+            .ok_or(Error::Missing)?;
         let changed = self.tx.execute(
             "UPDATE gcp_workflows SET description=?,labels=?,log_level=?,history_level=?,updated=?
              WHERE project=? AND location=? AND id=?",
@@ -170,7 +173,8 @@ impl Store<'_> {
         // revision or a revision still referenced by unfinished work.
         const SPARE: &str = " AND seq NOT IN (SELECT revision FROM gcp_workflows WHERE project=?1)
             AND seq NOT IN (SELECT revision FROM gcp_workflows_executions WHERE project=?1 AND ended='')";
-        let by_count = "DELETE FROM gcp_workflows_revisions WHERE project=?1 AND location=?2 AND workflow=?3
+        let by_count =
+            "DELETE FROM gcp_workflows_revisions WHERE project=?1 AND location=?2 AND workflow=?3
             AND seq<=(SELECT seq FROM gcp_workflows_revisions WHERE project=?1 AND location=?2
             AND workflow=?3 ORDER BY seq DESC LIMIT 1 OFFSET ?4)";
         self.tx.execute(
@@ -199,7 +203,8 @@ impl Store<'_> {
         if self.tx.execute(
             "DELETE FROM gcp_workflows WHERE project=? AND location=? AND id=?",
             [self.project, self.location, id],
-        )? != 1 {
+        )? != 1
+        {
             return Err(Error::Missing);
         }
         Ok(())
@@ -214,7 +219,7 @@ mod tests {
     fn definition_history() -> Result<()> {
         let mut db = rusqlite::Connection::open_in_memory()?;
         db.pragma_update(None, "foreign_keys", true)?;
-        db.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
         let tx = db.transaction()?;
         let store = Store {
             tx: &tx,
