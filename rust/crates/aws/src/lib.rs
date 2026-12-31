@@ -8,6 +8,7 @@ pub mod cloudformation;
 pub mod cloudfront;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
+pub mod ec2;
 pub mod iam;
 #[cfg(feature = "python")]
 pub mod lambda;
