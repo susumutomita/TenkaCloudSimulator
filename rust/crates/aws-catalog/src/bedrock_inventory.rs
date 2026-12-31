@@ -27,3 +27,6 @@ pub fn execute(
         Reply::Details(model) => json!({"modelDetails":row(model)}),
     })
 }
+
+#[path = "bedrock_guardrail.rs"]
+pub mod guardrail;

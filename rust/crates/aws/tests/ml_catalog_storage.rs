@@ -222,3 +222,27 @@ fn import_replace_and_train_after_restart() {
         4
     );
 }
+
+#[test]
+fn draft_replaces_old_policies_and_preserves_generated_metadata() {
+    use bedrock_foundation::Error;
+    use bedrock_inventory::guardrail::{draft, replace};
+    let seed = json!({"guardrailId":"demo","createdAt":"first","version":"DRAFT"});
+    let mut req = json!({"name":"fixture","description":"old","blockedInputMessaging":"in","blockedOutputsMessaging":"out","topicPolicyConfig":{"topicsConfig":[{"name":"example"}]}});
+    let initial = replace(&seed, &req, "first").unwrap();
+    assert_eq!(initial["topicPolicy"]["topics"][0]["name"], "example");
+    req = json!({"name":"renamed","blockedInputMessaging":"in","blockedOutputsMessaging":"out","contentPolicyConfig":{"filtersConfig":[{"type":"HATE"}]}});
+    let changed = replace(&initial, &req, "second").unwrap();
+    assert!(changed.get("topicPolicy").is_none() && changed.get("description").is_none());
+    assert_eq!(changed["contentPolicy"]["filters"][0]["type"], "HATE");
+    assert_eq!(changed["createdAt"], "first");
+    assert_eq!(changed["updatedAt"], "second");
+    assert_eq!(changed["guardrailId"], "demo");
+    req["kmsKeyId"] = json!("alias/example");
+    assert_eq!(replace(&initial, &req, "second"), Err(Error::InvalidInput));
+    assert_eq!(
+        draft(&json!({"guardrailVersion":"1"})),
+        Err(Error::NotFound)
+    );
+    assert!(draft(&json!({"guardrailVersion":"DRAFT"})).is_ok());
+}
