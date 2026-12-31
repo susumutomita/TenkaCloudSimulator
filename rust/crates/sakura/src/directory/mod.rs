@@ -1,6 +1,6 @@
 //! Read-only facility and plan metadata for the configured Sakura zone.
 //! Call after provider admission. The transport owns the zone prefix, body
-//! limits, query decoding and error envelope. It must reject unmapped options.
+//! limits and error envelope. Unmapped search options fail closed.
 mod catalog;
 
 struct Directory {
@@ -16,44 +16,51 @@ struct Row {
     name_only: &'static str,
 }
 
-#[derive(Default, Clone, Copy)]
-pub enum Order {
-    #[default]
-    Catalog,
-    Id,
-    DescendingId,
+use serde::Deserialize;
+use tenka_sim_rules::sakura::directory::{self as rules, Error, Order, Search};
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
+struct Options {
+    from: i64,
+    count: i64,
+    filter: Filter,
+    sort: Vec<String>,
+    include: Vec<String>,
+}
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Filter {
+    #[serde(rename = "Region.ID")]
+    region: Option<String>,
 }
 
-/// Decoded list options. Count zero is unbounded within this fixed directory.
-#[derive(Default, Clone, Copy)]
-pub struct Search<'a> {
-    pub from: i64,
-    pub count: i64,
-    pub region_id: Option<&'a str>,
-    pub order: Order,
-    pub name_only: bool,
+/// Called with the admitted relative path and the original URI query.
+pub fn response(method: &str, path: &str, query: Option<&str>) -> Result<String, Error> {
+    let Some(raw) = query.filter(|q| !q.is_empty()) else {
+        return read(method, path, None);
+    };
+    if raw.len() > 8192 {
+        return Err(Error::QueryLimit);
+    }
+    let q = serde_json::from_str::<Options>(raw)
+        .or_else(|_| {
+            let bytes = percent_encoding::percent_decode_str(raw).collect::<Vec<_>>();
+            serde_json::from_slice(&bytes)
+        })
+        .map_err(|_| Error::InvalidQuery)?;
+    let search = rules::options(
+        q.from,
+        q.count,
+        q.filter.region.as_deref(),
+        &q.sort,
+        &q.include,
+    )?;
+    read(method, path, Some(search))
 }
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Error {
-    UnsupportedResource,
-    UnsupportedOperation,
-    InvalidId,
-    GetOnly,
-    DetailQuery,
-    InvalidPage,
-    InvalidRegionFilter,
-    NotFound(&'static str),
-}
-
 impl Directory {
     fn page(&self, search: Search<'_>) -> Result<(usize, Vec<&Row>), Error> {
-        if search.from < 0 || search.count < 0 {
-            return Err(Error::InvalidPage);
-        }
-        if search.region_id.is_some() && self.path != "zone" {
-            return Err(Error::InvalidRegionFilter);
-        }
+        rules::page(self.path, search)?;
         let mut rows: Vec<_> = self
             .rows
             .iter()
@@ -76,7 +83,7 @@ impl Directory {
 
 /// Relative path without a leading slash, e.g. "product/disk/4".
 /// Pass None only when the raw query is empty, even for detail requests.
-pub fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<String, Error> {
+fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<String, Error> {
     let (directory, suffix) = catalog::DIRECTORIES
         .iter()
         .find_map(|d| {
@@ -88,29 +95,9 @@ pub fn read(method: &str, path: &str, query: Option<Search<'_>>) -> Result<Strin
             }
         })
         .ok_or(Error::UnsupportedResource)?;
-    let id = if let Some(suffix) = suffix {
-        let (text, extra) = suffix
-            .split_once('/')
-            .map_or((suffix, false), |(s, _)| (s, true));
-        if text.starts_with('0') || !text.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Error::InvalidId);
-        }
-        let id = text.parse::<i64>().map_err(|_| Error::InvalidId)?;
-        if extra {
-            return Err(Error::UnsupportedOperation);
-        }
-        Some(id)
-    } else {
-        None
-    };
-    if method != "GET" {
-        return Err(Error::GetOnly);
-    }
+    let id = rules::detail(method, suffix, query.is_some())?;
     let kind = directory.kind;
     if let Some(id) = id {
-        if query.is_some() {
-            return Err(Error::DetailQuery);
-        }
         let row = directory
             .rows
             .iter()
