@@ -201,6 +201,8 @@ Amazon MQ は、ブローカーの設定とライフサイクルだけをチー�
 
 AWS IoT SiteWise は、アセットモデル、アセット、アセットの関連付け、アセットプロパティ値をチームごとの SQLite に保存する。モデルとアセットの状態は保存せず、読み取り時のエンジン時計から CREATING を経て ACTIVE と評価する。BatchPutAssetPropertyValue はエントリごとに認可し、[-7 日, +10 分] の時刻範囲、データ型、品質、同一時刻の上書き、文書化された 1 秒あたりの上限を検査して保存し、GetAssetPropertyValue と GetAssetPropertyValueHistory は保存した値から答える。変換やメトリクスの数式、複合モデル、外部 ID、プロパティエイリアス、集計、他の AWS サービスへの転送は提供せず拒否する。[仕様](../aws-iot-sitewise.md)
 
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で IoT SiteWise のゲートウェイ設定を保存・取得・一覧表示できます。`gatewayPlatform` には `greengrass`、`greengrassV2`、`siemensIE` のうち 1 種類だけを指定します。実機への接続、ゲートウェイ機能の設定同期、ゲートウェイ経由のデータ取り込みは行いません。
+
 Amazon MemoryDB は、クラスター、ACL、ユーザー、サブネットグループ、パラメータグループをチームごとの SQLite に保存する。クラスターと ACL の状態は保存せず、読み取り時のエンジン時計から creating、updating、modifying を経て available または active と評価する。アカウントの default ユーザーと変更できない open-access ACL はコードから提供し、保存しない。ノード数の上限、エンジンのアップグレード経路、TLS を無効にしたクラスターは open-access ACL を使う規則は公式文書に従う。クラスターは[ローカルポート](../local-ports.md)で Redis クライアントに応答し、1 つのノードが全スロットを持つクラスターモードで動く。open-access ACL のクラスターはシミュレーターの資格情報、それ以外は IAM 認証トークンでサインインし、どちらも `memorydb:Connect` を求める。ユーザーのアクセス文字列はコマンドごとに評価し、評価できない規則を持つユーザーのサインインは断る。Redis OSS や Valkey のエンジンは動かさず、スナップショット、マルチリージョンクラスター、KMS、SNS 通知は拒否する。[仕様](../aws-memorydb.md)
 
 Amazon Lightsail は、インスタンス、ブロックストレージのディスク、静的 IP と、それらのアタッチをチームごとの SQLite に記録する。仮想マシンは起動しない。作成または開始したインスタンスは `pending` のまま `running` にならず、操作レコードは `Started` のまま理由を示す。停止すると `stopped` になる。テーブルの制約は、ほかの状態と二重のアタッチを受け付けない。起動以外の変更は即座に完了し、`Succeeded` の操作レコードを返す。ブループリントとバンドルは AWS CLI リファレンスの例にある各 3 件に固定する。再起動、ポート、キーペア、スナップショットなど他の操作は HTTP 501 を返す。Issue #104 のうち、ワークロードの実行は満たさない。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
