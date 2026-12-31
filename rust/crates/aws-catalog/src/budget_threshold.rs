@@ -69,6 +69,9 @@ impl Decimal {
             .then(self.digits.cmp(&other.digits))
     }
 }
+pub(super) fn stored_limit(raw: &str) -> Result<()> {
+    Decimal::parse(raw).map(|_| ()).map_err(|_| Fault::Storage)
+}
 pub(super) fn crossed(bytes: i64, limit: &str, rule: &Value) -> Result<bool> {
     let mut threshold = Decimal::parse(&rule["Threshold"].to_string())?;
     match rule["ThresholdType"].as_str() {

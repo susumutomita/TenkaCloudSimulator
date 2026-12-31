@@ -198,6 +198,13 @@ pub fn execute_with_targets(
     if input["AccountId"] != ctx.account {
         return Err(Fault::Invalid);
     }
+    // The observation month and receipt timestamps must use the same UTC instant.
+    let utc = OffsetDateTime::parse(ctx.now, &Rfc3339)
+        .map_err(|_| Fault::Storage)?
+        .to_offset(time::UtcOffset::UTC)
+        .format(&Rfc3339)
+        .map_err(|_| Fault::Storage)?;
+    let ctx = &Context { now: &utc, ..*ctx };
     let prefix = format!("arn:aws:budgets::{}:budget/", ctx.account);
     let create = op == "CreateBudget";
     let supplied = match op {

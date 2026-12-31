@@ -186,6 +186,8 @@ impl Runtime {
         let limit = doc["BudgetLimit"]["Amount"]
             .as_str()
             .ok_or(Fault::Storage)?;
+        // Even absolute thresholds must refuse edits against damaged owner state.
+        threshold::stored_limit(limit)?;
         let mut triggered = Vec::new();
         for n in self.notifications.iter_mut().flatten() {
             n.alarm = threshold::crossed(self.bytes, limit, &n.rule)?;

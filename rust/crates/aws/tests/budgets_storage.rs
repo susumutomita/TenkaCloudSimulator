@@ -131,6 +131,11 @@ fn monthly_receipts_and_subscriber_ownership() {
     .unwrap();
     let update = json!({"AccountId":ACCOUNT,"NewBudget":v["Budget"]});
     call("UpdateBudget", &update).unwrap();
+    let same_month = Context {
+        now: "2026-02-01T00:30:00+09:00",
+        ..CTX
+    };
+    execute(&tx, &same_month, "UpdateBudget", &update, &grant).unwrap();
     assert_eq!(runtime(&tx), {
         let mut x = before;
         x["Notifications"][0]["Subscribers"] = json!([email("one"), email("three")]);
@@ -264,4 +269,34 @@ fn manual_proposals_recheck_live_identity_and_keep_history() {
         execute(&tx, &next, "DescribeBudgetActionsForBudget", &key(), &grant).unwrap()["Actions"],
         json!([])
     );
+}
+
+#[test]
+fn invalid_owner_limit_blocks_even_absolute_threshold_edits() {
+    let mut db = Connection::open_in_memory().unwrap();
+    setup(&db);
+    let tx = db.transaction().unwrap();
+    let call = |op: &str, v: &Value| execute(&tx, &CTX, op, v, &grant);
+    let mut v = create();
+    let rule = json!({"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":1,"ThresholdType":"ABSOLUTE_VALUE"});
+    v["NotificationsWithSubscribers"] = json!([{"Notification":rule,"Subscribers":[email("one")]}]);
+    call("CreateBudget", &v).unwrap();
+    let before = runtime(&tx);
+    tx.execute("UPDATE aws_catalog_resources SET document=json_set(document,'$.BudgetLimit.Amount','unreadable') WHERE kind='budget'",[]).unwrap();
+    let mut sub = key();
+    sub["Notification"] = rule;
+    sub["Subscriber"] = email("two");
+    assert_eq!(call("CreateSubscriber", &sub), Err(Fault::Storage));
+    assert_eq!(runtime(&tx), before);
+    assert_eq!(
+        call("DescribeBudget", &key()).unwrap()["Budget"]["BudgetLimit"]["Amount"],
+        "unreadable"
+    );
+    call(
+        "UpdateBudget",
+        &json!({"AccountId":ACCOUNT,"NewBudget":v["Budget"]}),
+    )
+    .unwrap();
+    call("CreateSubscriber", &sub).unwrap();
+    assert_eq!(runtime(&tx)["NextEvent"], 1);
 }
