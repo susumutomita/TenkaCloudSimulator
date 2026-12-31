@@ -28,6 +28,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod change;
+pub(crate) mod ivschat;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
 
@@ -75,7 +76,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "codeconnections" && service.hooks.is_none() {
         return false;
     }
-    if kind == OperationKind::Hooks {
+    if kind == OperationKind::Hooks && !ivschat::handles(service, name, spec) {
         let Some(h) = service.hooks else { return false };
         if text(spec, "Kind") != "create"
             || text(spec, "Check") != h.check
@@ -224,7 +225,14 @@ impl Executor for Tables<'_> {
         if let Err(e) = members::check_account(call.service, &fields, self.account) {
             return Some(Err(e.into()));
         }
-        if let Some(check) = call
+        if ivschat::handles(call.service, call.name, call.spec) {
+            // TagResource runs its check at the tagging entry point.
+            if call.name != "TagResource"
+                && let Err(e) = ivschat::validate(&fields)
+            {
+                return Some(Err(e));
+            }
+        } else if let Some(check) = call
             .spec
             .get("Check")
             .and_then(Value::as_str)
