@@ -11,6 +11,8 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+// Keep the signature implementation inside the SDK privacy boundary.
+#[path = "../../s3/sdk/mod.rs"]
 mod s3;
 mod sessions;
 pub use sessions::Session;

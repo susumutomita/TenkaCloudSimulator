@@ -5,7 +5,12 @@ service! {
     capabilities: |_, _| {},
     before: None,
     handle: |sim, _, request, db| {
-        Ok(aws::sts::sts(db.get()?, &sim.host, sim.access.as_ref().map(|a| &a.authority),
-            request, &sim.sequence))
+        Ok(aws::sts::sts(
+            db.get()?,
+            &sim.host,
+            sim.access.as_ref().map(|a| &a.authority),
+            request,
+            &sim.sequence,
+        ))
     },
 }

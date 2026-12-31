@@ -5,8 +5,15 @@ service! {
     capabilities: |_, out| out["services"]["sqs"] = aws::sqs::capabilities(),
     before: None,
     handle: |sim, actor, request, db| {
-        if actor.console_scope.is_some() || !aws::sqs::matches(request) { return Ok(None); }
+        if actor.console_scope.is_some() || !aws::sqs::matches(request) {
+            return Ok(None);
+        }
         drop(db.guard.take());
-        Ok(Some(aws::sqs::handle(&sim._state, &sim.host, &actor.selected, request)))
+        Ok(Some(aws::sqs::handle(
+            &sim._state,
+            &sim.host,
+            &actor.selected,
+            request,
+        )))
     },
 }

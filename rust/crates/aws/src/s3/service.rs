@@ -12,9 +12,14 @@ service! {
     before: None,
     handle: |sim, actor, request, db| {
         if actor.console_scope.is_some() {
-            return Ok(Some(error(StatusCode::FORBIDDEN, "Request outside console session scope")));
+            return Ok(Some(error(
+                StatusCode::FORBIDDEN,
+                "Request outside console session scope",
+            )));
         }
-        Ok(Some(aws::s3::handle(db.get()?, &sim.host, &actor.selected, "us-east-1", request)
-            .unwrap_or_else(|| handle_public(request))))
+        Ok(Some(
+            aws::s3::handle(db.get()?, &sim.host, &actor.selected, "us-east-1", request)
+                .unwrap_or_else(|| handle_public(request)),
+        ))
     },
 }

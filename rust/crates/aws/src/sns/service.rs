@@ -8,6 +8,12 @@ service! {
         if actor.console_scope.is_some() || !aws::sns::matches(request) {
             return Ok(None);
         }
-        Ok(Some(aws::sns::handle(db.get()?, &sim.host, &actor.selected, request, &sim.sequence)))
+        Ok(Some(aws::sns::handle(
+            db.get()?,
+            &sim.host,
+            &actor.selected,
+            request,
+            &sim.sequence,
+        )))
     },
 }

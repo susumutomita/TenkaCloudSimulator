@@ -8,6 +8,11 @@ service! {
         if actor.console_scope.is_some() || !aws::dynamodb::matches(request) {
             return Ok(None);
         }
-        Ok(Some(aws::dynamodb::handle(db.get()?, &sim.host, &actor.selected, request)))
+        Ok(Some(aws::dynamodb::handle(
+            db.get()?,
+            &sim.host,
+            &actor.selected,
+            request,
+        )))
     },
 }
