@@ -3781,7 +3781,8 @@
         "rust/crates/aws/src/autoscaling-plans/mod.rs",
         "rust/crates/aws/src/autoscaling-plans/capabilities.json",
         "rust/crates/rules/src/aws/autoscaling-plans/mod.rs",
-        "rust/crates/aws/src/ssm/parameters/wire.rs"
+        "rust/crates/aws/src/ssm/parameters/wire.rs",
+        "rust/crates/aws/src/autoscaling-plans/service.rs"
       ],
       "mutants": [
         {
@@ -4882,7 +4883,8 @@
         "rust/crates/aws/src/elb/traffic.rs",
         "rust/crates/aws/src/cloudformation/elb.rs",
         "rust/crates/aws/src/cloudformation/elb/declaration.rs",
-        "rust/crates/aws/src/cloudformation/elb/tests.rs"
+        "rust/crates/aws/src/cloudformation/elb/tests.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -10288,7 +10290,8 @@
         "rust/crates/aws/src/cloudwatch/incident/contacts.rs",
         "rust/crates/aws/src/cloudwatch/incident/tests.rs",
         "rust/crates/aws/src/cloudwatch/store/alarms.rs",
-        "rust/crates/rules/src/aws/cloudwatch/mod.rs"
+        "rust/crates/rules/src/aws/cloudwatch/mod.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs"
       ],
       "mutants": [
         {
@@ -12380,7 +12383,8 @@
         "rust/crates/aws/src/shared/sdk/mod.rs",
         "rust/crates/rules/src/aws/shared/sdk.rs",
         "rust/crates/aws/src/shared/sdk/sessions.rs",
-        "rust/crates/aws/src/shared/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/shared/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -12512,7 +12516,8 @@
         "rust/crates/aws/src/cloudformation/elb.rs",
         "rust/crates/aws/src/cloudformation/elb/declaration.rs",
         "rust/crates/aws/src/cloudformation/elb/tests.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -12617,7 +12622,8 @@
         "rust/crates/aws/src/cloudformation/elb.rs",
         "rust/crates/aws/src/cloudformation/elb/declaration.rs",
         "rust/crates/aws/src/cloudformation/elb/tests.rs",
-        "rust/crates/aws/src/elb/capabilities.json"
+        "rust/crates/aws/src/elb/capabilities.json",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -15156,7 +15162,8 @@
         "rust/crates/aws/src/cloudwatch/incident/contacts.rs",
         "rust/crates/aws/src/cloudwatch/incident/tests.rs",
         "rust/crates/aws/src/cloudwatch/store/alarms.rs",
-        "rust/crates/rules/src/aws/cloudwatch/mod.rs"
+        "rust/crates/rules/src/aws/cloudwatch/mod.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs"
       ],
       "mutants": [
         {
@@ -23000,7 +23007,10 @@
         "rust/crates/aws/src/cloudformation/ecs.rs",
         "rust/crates/aws/src/cloudformation/ecs/input.rs",
         "rust/crates/aws/src/cloudformation/ecs/tests.rs",
-        "rust/crates/rules/src/aws/cloudformation/ecs.rs"
+        "rust/crates/rules/src/aws/cloudformation/ecs.rs",
+        "rust/crates/aws/src/autoscaling-plans/service.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -24946,7 +24956,8 @@
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/aws/autoscaling-plans/mod.rs",
         "rust/crates/rules/src/aws/autoscaling-plans/instruction.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/autoscaling-plans/service.rs"
       ],
       "mutants": [
         {
@@ -40530,7 +40541,8 @@
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/aws/autoscaling-plans/mod.rs",
         "rust/crates/rules/src/aws/autoscaling-plans/instruction.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/autoscaling-plans/service.rs"
       ],
       "mutants": [
         {
@@ -48241,7 +48253,8 @@
         "rust/crates/rules/src/aws/cloudwatch/alarm_form.rs",
         "rust/crates/rules/src/aws/cloudwatch/form.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/rules/src/aws/logs/mod.rs"
+        "rust/crates/rules/src/aws/logs/mod.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs"
       ],
       "mutants": [
         {
@@ -48445,7 +48458,8 @@
         "rust/crates/rules/src/aws/cloudwatch/alarm_form.rs",
         "rust/crates/rules/src/aws/cloudwatch/form.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/rules/src/aws/logs/mod.rs"
+        "rust/crates/rules/src/aws/logs/mod.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs"
       ],
       "mutants": [
         {
@@ -53263,7 +53277,8 @@
         "rust/crates/aws/src/cloudformation/ecs/tests.rs",
         "rust/crates/rules/src/aws/cloudformation/ecs.rs",
         "rust/crates/rules/src/policy.rs",
-        "rust/crates/rules/src/policy/validate.rs"
+        "rust/crates/rules/src/policy/validate.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -64187,7 +64202,8 @@
         "rust/crates/aws/src/shared/schema.rs",
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/aws/cloudwatch/mod.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs"
       ],
       "mutants": [
         {
@@ -76300,7 +76316,10 @@
         "rust/crates/aws-catalog/src/rds/endpoints.rs",
         "rust/crates/aws/src/shared/sdk/ports/scram.rs",
         "rust/crates/cli/src/ports/docdb.rs",
-        "rust/crates/simulator/src/ingress/ports/docdb.rs"
+        "rust/crates/simulator/src/ingress/ports/docdb.rs",
+        "rust/crates/aws/src/autoscaling-plans/service.rs",
+        "rust/crates/aws/src/cloudwatch/service.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -77414,7 +77433,8 @@
         "rust/crates/aws/src/cloudformation/elb.rs",
         "rust/crates/aws/src/cloudformation/elb/declaration.rs",
         "rust/crates/aws/src/cloudformation/elb/tests.rs",
-        "rust/crates/aws/src/shared/sdk/sessions/tests.rs"
+        "rust/crates/aws/src/shared/sdk/sessions/tests.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
@@ -101702,7 +101722,8 @@
         "rust/crates/aws/src/elb/traffic.rs",
         "rust/crates/aws/src/cloudformation/elb.rs",
         "rust/crates/aws/src/cloudformation/elb/declaration.rs",
-        "rust/crates/aws/src/cloudformation/elb/tests.rs"
+        "rust/crates/aws/src/cloudformation/elb/tests.rs",
+        "rust/crates/aws/src/wafv2/service.rs"
       ],
       "mutants": [
         {
