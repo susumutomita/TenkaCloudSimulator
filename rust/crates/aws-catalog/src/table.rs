@@ -53,7 +53,7 @@ pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
 mod medialive;
 #[path = "checks/mediatailor.rs"]
-mod mediatailor;
+pub(crate) mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
