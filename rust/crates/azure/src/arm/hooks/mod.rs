@@ -15,6 +15,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     net::IpAddr,
 };
+use tenka_sim_core::Host;
 use tenka_sim_rules::policy::lower;
 
 mod balancer;
@@ -48,6 +49,7 @@ pub(super) struct Change<'a> {
     pub key: &'a str,
     pub tx: &'a Transaction<'a>,
     pub taken: Option<Taken>,
+    pub host: &'a dyn Host,
 }
 
 /// Who has each static private address of a subnet, and the virtual networks
