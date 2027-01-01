@@ -12,6 +12,8 @@ Each request goes to both. The script sees the answer of Go. Values that a
 simulator makes up, such as IDs, are paired when they stand in the same place,
 and a later request carries the value of the simulator that it goes to. So a
 different ID is no difference, but an ID that changes between two answers is.
+A word that the client was the first to say must come back as it was, and a list
+may have another order only when each simulator sorts it by a made-up value.
 Times may differ by two minutes. Every other difference is real.
 
 Requests that the client signs with a secret made by Go cannot be compared:
@@ -73,7 +75,7 @@ def made_up(a, b):
     if len(a) == 5:
         return False
     if len(a) >= 16:
-        return not (a.isupper() and '_' in a)
+        return any(c.isdigit() for c in a) or '_' not in a or not (a.isupper() or a.islower())
     return any(c.isdigit() for c in a + b) or len({c.isupper() for c in a if c.isalpha()}) == 2
 
 
@@ -82,13 +84,20 @@ class Pairs:
 
     def __init__(self, path):
         self.path, self.lock = path, threading.Lock()
-        self.rust = json.loads(path.read_text()) if path.exists() else {}
+        self.rust, given, answered = json.loads(path.read_text()) if path.exists() else ({}, [], [])
+        # The words that the client made up, and those that Go was the first to say.
+        self.given, self.answered = set(given), set(answered)
 
     def save(self):
-        self.path.write_text(json.dumps(self.rust))
+        self.path.write_text(json.dumps([self.rust, sorted(self.given), sorted(self.answered)]))
 
     def pair(self, a, b):
+        if a in self.given:
+            return a == b
         return self.rust.setdefault(a, b) == b
+
+    def hear(self, text, first, other):
+        first.update(word for word in WORD.findall(urllib.parse.unquote(text)) if word not in other)
 
     def translate(self, text):
         for go in sorted((go for go in self.rust if go in text or urllib.parse.quote(go, safe='') in text), key=len, reverse=True):
@@ -139,6 +148,10 @@ class Pairs:
                     return f'{at}.{key}: only in Rust: {json.dumps(b[key])[:200]}'
                 if other not in b:
                     return f'{at}.{key}: only in Go: {json.dumps(a[key])[:200]}'
+                # The position in a list is the business of each simulator.
+                texts = isinstance(a[key], str) and isinstance(b[other], str) and min(len(a[key]), len(b[other])) >= 20
+                if texts and key.lower().endswith('token') and self.pair(a[key], b[other]):
+                    continue
                 found = self.differ(a[key], b[other], f'{at}.{key}')
                 if found:
                     return found
@@ -155,19 +168,44 @@ class Pairs:
                     break
             if first is None:
                 return None
-            # A list in the order of made-up values has another order.
-            rest = list(b)
+            # A list that each simulator sorts by a value that it made up has another order.
+            rest, before = list(b), dict(self.rust)
             for x in a:
                 for y in rest:
-                    before = dict(self.rust)
+                    last = dict(self.rust)
                     if self.differ(x, y) is None:
                         rest.remove(y)
                         break
-                    self.rust = before
+                    self.rust = last
                 else:
-                    return first
+                    break
+            if rest or not self.sorted(a, b):
+                self.rust = before
+                return first
             return None
         return None if self.text(a, b) else f'{at}: {a[:300]} | {b[:300]}'
+
+    def sorted(self, a, b):
+        """Whether one made-up member of the items puts both lists in their order."""
+        go, rust = [dict(leaves(x)) for x in a], [dict(leaves(y)) for y in b]
+        for at in go[0]:
+            if not all(at in item for item in go + rust):
+                continue
+            x, y = [item[at] for item in go], [item[at] for item in rust]
+            words = [WORD.findall(STAMP.sub('', text)) for text in x]
+            if all(any(self.rust.get(word, word) != word for word in [text, *found]) for text, found in zip(x, words)):
+                if any(sorted(x, reverse=way) == x and sorted(y, reverse=way) == y for way in (False, True)):
+                    return True
+        return False
+
+
+def leaves(value, at=()):
+    """The texts in an answer with their places."""
+    if isinstance(value, str):
+        yield at, value
+    elif isinstance(value, (dict, list)):
+        for key, item in value.items() if isinstance(value, dict) else enumerate(value):
+            yield from leaves(item, (*at, key))
 
 
 def parsed(data):
@@ -335,11 +373,13 @@ def serve(options, rest):
                 except UnicodeDecodeError:
                     sent = body
                 moved = {k: pairs.translate(v) for k, v in headers.items()}
+                pairs.hear(' '.join([path, body.decode('utf-8', 'replace'), *headers.values()]), pairs.given, pairs.answered)
                 # Both wait at the same time when a request waits for a message.
                 there = workers.submit(rust.send, method, pairs.translate(path), moved, sent)
                 # Each puts its own address into the URLs that it gives out.
                 a, b = ((status, [(k, v.replace(at, here)) for k, v in head], data.replace(at.encode(), here.encode()))
                         for (status, head, data), at in ((go.send(method, path, headers, body), go.address), (there.result(), rust.address)))
+                pairs.hear(' '.join([a[2].decode('utf-8', 'replace'), *(v for _, v in a[1])]), pairs.answered, pairs.given)
                 found = None
                 if a[0] != b[0]:
                     found = f'status {a[0]} {a[2][:300].decode("utf-8", "replace")} | {b[0]} {b[2][:300].decode("utf-8", "replace")}'
