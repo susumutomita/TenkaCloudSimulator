@@ -7,6 +7,7 @@ mod deliver;
     not(target_family = "wasm")
 ))]
 pub mod program;
+mod role;
 #[cfg(all(feature = "containers", not(target_family = "wasm")))]
 pub mod worker;
 use crate::{
@@ -367,6 +368,14 @@ impl catalog::attach::Platform for Neighbors<'_> {
         Ok(Some(Box::new(move |action, resource| {
             policy.decision(action, resource).as_str() == "allowed"
         })))
+    }
+
+    fn role_objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        read: &catalog::attach::RoleRead<'_>,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        role::objects(tx, read)
     }
 
     fn object(
