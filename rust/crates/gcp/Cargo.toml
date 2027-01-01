@@ -13,10 +13,14 @@ workspace = true
 base64.workspace = true
 form_urlencoded = "1"
 http = "1"
+md-5 = "0.10.6"
 percent-encoding = "2"
+regex.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }

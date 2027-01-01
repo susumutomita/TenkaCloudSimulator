@@ -190,7 +190,11 @@ mod tests {
         let (product, initial) =
             Validated::try_from(input(5000))?.create(scope, name, &["demo".into()])?;
         let lower = Validated::try_from(input(3))?;
-        assert!(lower.update(name, &product, initial.clone(), "currentBillingInfo").is_err());
+        assert!(
+            lower
+                .update(name, &product, initial.clone(), "currentBillingInfo")
+                .is_err()
+        );
         let scheduled =
             Validated::try_from(input(3))?.update(name, &product, initial, "nextBillingInfo")?;
         assert_eq!((scheduled.current, scheduled.next), (5000, 3));

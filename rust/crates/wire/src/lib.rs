@@ -14,4 +14,5 @@ pub fn json(status: StatusCode, body: &'static [u8]) -> Response<Vec<u8>> {
 #[cfg(not(target_family = "wasm"))]
 pub mod websocket;
 
+pub mod google_azure_json;
 pub mod local;

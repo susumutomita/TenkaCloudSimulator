@@ -5,7 +5,7 @@ use rusqlite::{Transaction, params};
 use tenka_sim_rules::gcp::workflows::{self as rules, Refusal};
 
 #[derive(Debug)]
-pub(crate) enum Error {
+pub enum Error {
     Sql(rusqlite::Error),
     Refused(Refusal),
     Missing,
@@ -20,7 +20,7 @@ impl From<rusqlite::Error> for Error {
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Definition {
+pub struct Definition {
     pub id: String,
     pub description: String,
     pub labels: String,
@@ -35,14 +35,14 @@ pub(crate) struct Definition {
     pub revision_created: String,
 }
 
-pub(crate) enum View<'a> {
+pub enum View<'a> {
     Current,
     Workflow(&'a str),
     Revisions(&'a str),
     Revision(&'a str, &'a str),
 }
 
-pub(crate) struct Store<'a> {
+pub struct Store<'a> {
     pub tx: &'a Transaction<'a>,
     pub project: &'a str,
     pub location: &'a str,

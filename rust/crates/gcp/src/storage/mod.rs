@@ -15,15 +15,41 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
 #[derive(Clone, Copy)]
-struct Error(u16, &'static str);
+/// HTTP code, Google's name of the reason, and the text for the reader.
+struct Error(u16, &'static str, &'static str);
+impl Error {
+    fn because(self, text: &'static str) -> Self {
+        Self(self.0, self.1, text)
+    }
+}
 type Result<T> = std::result::Result<T, Error>;
-const INVALID: Error = Error(400, "invalid");
-const DENIED: Error = Error(403, "forbidden");
-const MISSING: Error = Error(404, "notFound");
-const CONFLICT: Error = Error(409, "conflict");
-const QUOTA: Error = Error(429, "rateLimitExceeded");
-const INTERNAL: Error = Error(500, "internalError");
-const UNSERVED: Error = Error(501, "notImplemented");
+const INVALID: Error = Error(
+    400,
+    "invalid",
+    "The request is not valid, or uses a field that the simulator does not support.",
+);
+const DENIED: Error = Error(
+    403,
+    "forbidden",
+    "The selected identity does not have access to this resource, or it may not exist.",
+);
+const MISSING: Error = Error(404, "notFound", "The requested resource was not found.");
+const CONFLICT: Error = Error(409, "conflict", "The resource already exists or is in use.");
+const QUOTA: Error = Error(
+    429,
+    "rateLimitExceeded",
+    "The local limit of this exercise is reached.",
+);
+const INTERNAL: Error = Error(
+    500,
+    "internalError",
+    "The local operation did not complete.",
+);
+const UNSERVED: Error = Error(
+    501,
+    "notImplemented",
+    "The simulator does not serve this method.",
+);
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         INTERNAL
@@ -85,11 +111,11 @@ pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, req: &Input) ->
         tx.commit()?;
         Ok(reply)
     })();
-    result.unwrap_or_else(|Error(code, reason)| {
-        let detail = json!({"domain":"global","reason":reason,"message":reason});
+    result.unwrap_or_else(|Error(code, reason, text)| {
+        let detail = json!({"domain":"global","reason":reason,"message":text});
         json_reply(
             code,
-            json!({"error":{"code":code,"message":reason,"errors":[detail]}}),
+            json!({"error":{"code":code,"message":text,"errors":[detail]}}),
         )
     })
 }
@@ -244,11 +270,13 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8], q: &Query) -> Resu
         )
         || doc.get("storageClass").is_some_and(|v| v != "STANDARD")
     {
-        return Err(INVALID);
+        return Err(
+            INVALID.because("Invalid or unsupported bucket name, location or storage class.")
+        );
     }
     match bucket(tx, name) {
-        Ok(_) => return Err(CONFLICT),
-        Err(Error(404, _)) => {}
+        Ok(_) => return Err(CONFLICT.because("The globally named bucket already exists.")),
+        Err(Error(404, ..)) => {}
         Err(e) => return Err(e),
     }
     if tx.query_row(
@@ -547,7 +575,11 @@ fn object_input(raw: &[u8]) -> Result<Value> {
     Ok(doc)
 }
 
-const TOO_LARGE: Error = Error(413, "uploadTooLarge");
+const TOO_LARGE: Error = Error(
+    413,
+    "uploadTooLarge",
+    "The object is larger than the limit of the local store.",
+);
 
 fn header<'a>(req: &'a Input, key: &str) -> Result<&'a str> {
     let mut values = req.headers().get_all(key).iter();
@@ -675,7 +707,11 @@ fn upload_error(error: UploadError) -> Error {
 
 fn resume(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query) -> Result<Reply> {
     if !matches!(req.method().as_str(), "PUT" | "POST" | "DELETE") {
-        return Err(Error(405, "methodNotAllowed"));
+        return Err(Error(
+            405,
+            "methodNotAllowed",
+            "This path does not take this HTTP method.",
+        ));
     }
     q.allow(&["uploadType", "upload_id"])?;
     if q.get("uploadType") != "resumable" {
@@ -865,7 +901,13 @@ fn preconditions(q: &Query, o: Option<&Object>) -> Result<()> {
         q.number("ifGenerationMatch")?,
         q.number("ifMetagenerationMatch")?,
     )
-    .map_err(|_| Error(412, "conditionNotMet"))
+    .map_err(|_| {
+        Error(
+            412,
+            "conditionNotMet",
+            "The generation or metageneration condition is not met.",
+        )
+    })
 }
 
 fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query) -> Result<Reply> {
@@ -951,7 +993,11 @@ struct Payload<'a> {
 fn object_changes(body: &[u8], patch: bool) -> Result<Value> {
     use Shape::*;
     if body.len() > 65536 {
-        return Err(Error(413, "uploadTooLarge"));
+        return Err(Error(
+            413,
+            "uploadTooLarge",
+            "The object is larger than the limit of the local store.",
+        ));
     }
     if body.is_empty() {
         return Ok(json!({}));
@@ -1045,7 +1091,11 @@ fn copy_object(
     route: [&str; 4],
 ) -> Result<Reply> {
     if req.method() != "POST" {
-        return Err(Error(405, "methodNotAllowed"));
+        return Err(Error(
+            405,
+            "methodNotAllowed",
+            "This path does not take this HTTP method.",
+        ));
     }
     let [from, operation, target, name] = route;
     let (from, target, name) = (decoded(from)?, decoded(target)?, decoded(name)?);
@@ -1070,7 +1120,7 @@ fn copy_object(
     // A denial on either side takes precedence over a missing bucket.
     let src = bucket(tx, b);
     let dst = bucket(tx, &target);
-    if let Err(Error(403, _)) = dst {
+    if let Err(Error(403, ..)) = dst {
         return Err(DENIED);
     }
     src?;
@@ -1079,8 +1129,13 @@ fn copy_object(
     if selected.is_some_and(|n| n != source.generation) {
         return Err(MISSING);
     }
-    check_version(Some((source.generation, source.meta)), generation, meta)
-        .map_err(|_| Error(412, "conditionNotMet"))?;
+    check_version(Some((source.generation, source.meta)), generation, meta).map_err(|_| {
+        Error(
+            412,
+            "conditionNotMet",
+            "The generation or metageneration condition is not met.",
+        )
+    })?;
     let ty = doc["contentType"].as_str().filter(|s| !s.is_empty());
     let keep = ty.is_none() && doc["metadata"].is_null();
     let (content, raw) = if keep {
@@ -1371,7 +1426,7 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         .or_else(|| path.strip_prefix("/download"))
         .unwrap_or(path)
         .strip_prefix("/storage/v1/b/")
-        .ok_or(UNSERVED)?;
+        .ok_or(MISSING)?;
     let (b, rest) = tail.split_once('/').unwrap_or((tail, ""));
     let b = decoded(b)?;
     if path.starts_with("/storage/")
@@ -1395,6 +1450,11 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         return Err(UNSERVED);
     }
     if rest.is_empty() {
+        if matches!(method, "PUT" | "PATCH") {
+            return Err(UNSERVED.because(
+                "The simulator does not serve changes of a bucket (buckets.patch and buckets.update).",
+            ));
+        }
         q.allow(&[])?;
         return match method {
             "GET" => Ok(q.reply(info)),
@@ -1405,7 +1465,7 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
                     [ENV, &b],
                     |r| r.get::<_, bool>(0),
                 )? {
-                    return Err(CONFLICT);
+                    return Err(CONFLICT.because("Bucket is not empty."));
                 }
                 tx.execute(
                     "DELETE FROM gcp_storage_buckets WHERE environment=? AND name=?",
@@ -1494,7 +1554,7 @@ mod tests {
 
     fn storage_db() -> Connection {
         let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
             .unwrap();
         let tx = db.transaction().unwrap();
         crate::schema::bind(&tx, &Clock).unwrap();

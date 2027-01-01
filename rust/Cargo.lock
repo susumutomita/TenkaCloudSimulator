@@ -1913,12 +1913,16 @@ dependencies = [
  "base64",
  "form_urlencoded",
  "http",
+ "md-5",
  "percent-encoding",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "time",
 ]
 

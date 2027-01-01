@@ -1,6 +1,6 @@
 //! Local Pub/Sub v1 pull subscriptions. The caller supplies the authenticated
 //! principal and the request relative to the GCP provider mount.
-use crate::rest::{Api, Checked, Request as RestRequest};
+use crate::rest::{self, Api, Checked};
 use base64::{
     Engine as Base64Engine,
     engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
@@ -23,17 +23,34 @@ mod policy;
 use policy::Policy;
 mod snapshots;
 mod waiting;
-pub use waiting::Engine;
+pub use waiting::handle;
 
 #[derive(Debug, Clone, Copy)]
-struct Error(u16, &'static str);
+/// HTTP code, Google's name of the reason, and the text for the reader.
+struct Error(u16, &'static str, &'static str);
 type Result<T> = std::result::Result<T, Error>;
-const INVALID: Error = Error(400, "INVALID_ARGUMENT");
-const CONFLICT: Error = Error(409, "ALREADY_EXISTS");
-const MISSING: Error = Error(404, "NOT_FOUND");
-const FULL: Error = Error(429, "RESOURCE_EXHAUSTED");
-const INTERNAL: Error = Error(500, "INTERNAL");
-const UNSERVED: Error = Error(501, "UNIMPLEMENTED");
+const INVALID: Error = Error(
+    400,
+    "INVALID_ARGUMENT",
+    "The request is not valid, or uses a field that the simulator does not support.",
+);
+const CONFLICT: Error = Error(
+    409,
+    "ALREADY_EXISTS",
+    "The resource already exists or is in use.",
+);
+const MISSING: Error = Error(404, "NOT_FOUND", "The requested resource was not found.");
+const FULL: Error = Error(
+    429,
+    "RESOURCE_EXHAUSTED",
+    "The local limit of this exercise is reached.",
+);
+const INTERNAL: Error = Error(500, "INTERNAL", "The local operation did not complete.");
+const UNSERVED: Error = Error(
+    501,
+    "UNIMPLEMENTED",
+    "The simulator does not serve this method.",
+);
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         INTERNAL
@@ -44,6 +61,27 @@ fn one(n: usize) -> Result<()> {
 }
 
 pub const PREFIX: &str = "/pubsub/v1/";
+/// The served methods, with their names in the Google API description.
+pub const METHODS: &[&str] = &[
+    "projects.snapshots.create",
+    "projects.snapshots.delete",
+    "projects.snapshots.get",
+    "projects.snapshots.list",
+    "projects.subscriptions.acknowledge",
+    "projects.subscriptions.create",
+    "projects.subscriptions.delete",
+    "projects.subscriptions.get",
+    "projects.subscriptions.list",
+    "projects.subscriptions.modifyAckDeadline",
+    "projects.subscriptions.patch",
+    "projects.subscriptions.pull",
+    "projects.subscriptions.seek",
+    "projects.topics.create",
+    "projects.topics.delete",
+    "projects.topics.get",
+    "projects.topics.list",
+    "projects.topics.publish",
+];
 const CONTROL: usize = 64 << 10;
 fn api() -> Api<'static> {
     let methods = [
@@ -120,50 +158,32 @@ fn api() -> Api<'static> {
         },
     }
 }
-pub fn handle(
-    db: &mut Connection,
-    host: &dyn Host,
-    actor: &str,
-    req: &Request<Vec<u8>>,
-) -> Response<Vec<u8>> {
-    attempt(db, host, actor, req, None)
+pub fn capabilities() -> Value {
+    json!({
+        "console": false, "project": PROJECT,
+        "endpoint": "/_simulator/providers/gcp/pubsub/v1",
+        "methods": METHODS
+    })
 }
-#[derive(Clone)]
-struct WakePulls;
 
+fn failed(Error(code, status, text): Error) -> Response<Vec<u8>> {
+    rest::error(code, status, text)
+}
+
+/// Answer once. A pull that may wait leaves the time to look again in `wait`.
 fn attempt(
     db: &mut Connection,
     host: &dyn Host,
     actor: &str,
     req: &Request<Vec<u8>>,
-    wait: Option<&mut Option<std::time::Duration>>,
+    wait: &mut Option<std::time::Duration>,
 ) -> Response<Vec<u8>> {
-    let mut response = Response::builder().header("content-type", "application/json");
     let api = api();
-    let mut types = req.headers().get_all("content-type").iter();
-    let is_json = types.next().is_some_and(|ty| {
-        ty.to_str().is_ok_and(|s| {
-            s.split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .eq_ignore_ascii_case("application/json")
-                && tenka_sim_wire::local::form_media_type(ty.as_bytes()).is_some()
-        })
-    }) && types.next().is_none();
-    let request = RestRequest {
-        method: req.method().as_str(),
-        escaped_path: req.uri().path(),
-        raw_query: req.uri().query().unwrap_or_default(),
-        body: req.body(),
-        is_json,
+    let q = match api.admit(actor, req) {
+        Ok(q) => q,
+        Err(refusal) => return *refusal,
     };
-    let checked = api.check(Some(actor), request);
-    if let Some(permission) = checked.as_ref().err().and_then(|e| e.permission) {
-        response = response.header("X-Simulator-GCP-Permission", permission);
-    }
-    let result = checked.map_err(|e| Error(e.code, e.status));
-    let result = result.and_then(|q| {
+    let result = (|| {
         if !req.uri().path().starts_with(PREFIX)
             || req.uri().path().contains("/projects//")
             || req.uri().path().ends_with(':')
@@ -175,26 +195,15 @@ fn attempt(
         if !(0..=253402300799999 - EXPIRY_MS).contains(&now) {
             return Err(INTERNAL);
         }
-        let forwarded = settle(&tx, now)?;
+        settle(&tx, now)?;
         let answer = serve(&tx, host, &q, now, wait)?;
         tx.commit()?;
-        if forwarded || answer.get("error").is_some() {
-            response.extensions_mut().unwrap().insert(WakePulls);
-        }
         Ok(answer)
-    });
-    let (code, body) = match result {
-        Ok(doc) if doc.get("error").is_some() => (400, doc),
-        Ok(doc) => (200, doc),
-        Err(Error(code, status)) => (
-            code,
-            json!({"error":{"code":code,"status":status,"message":status}}),
-        ),
-    };
-    response
-        .status(code)
-        .body(body.to_string().into_bytes())
-        .unwrap()
+    })();
+    match result {
+        Ok(doc) => rest::reply(if doc.get("error").is_some() { 400 } else { 200 }, &doc),
+        Err(refusal) => failed(refusal),
+    }
 }
 
 fn object(q: &Checked<'_>, fields: &[(&str, Shape<'_>)]) -> Result<Value> {
@@ -433,7 +442,7 @@ fn serve(
     host: &dyn Host,
     q: &Checked<'_>,
     now: i64,
-    wait: Option<&mut Option<std::time::Duration>>,
+    wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
     use Shape::*;
     let collection = match q.key() {
@@ -752,6 +761,14 @@ mod tests {
             0
         );
     }
+    fn handle(
+        db: &mut Connection,
+        host: &dyn Host,
+        actor: &str,
+        req: &Request<Vec<u8>>,
+    ) -> Response<Vec<u8>> {
+        attempt(db, host, actor, req, &mut None)
+    }
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
@@ -763,88 +780,71 @@ mod tests {
         db
     }
     #[test]
-    fn waiting_pulls_release_the_database_and_wake_after_commit() {
+    #[allow(clippy::disallowed_methods)] // This test needs the real clock and a second thread.
+    fn a_waiting_pull_releases_the_database_and_sees_the_next_message() {
         use std::{
-            sync::{
-                Arc, Mutex,
-                atomic::{AtomicBool, Ordering},
-            },
-            task::{Context, Poll, Wake, Waker},
+            sync::Mutex,
+            time::{Duration, Instant},
         };
-        struct Signal(AtomicBool);
-        impl Wake for Signal {
-            fn wake(self: Arc<Self>) {
-                self.0.store(true, Ordering::SeqCst)
+        struct Clock(Instant);
+        impl Host for Clock {
+            fn unix_millis(&self) -> i64 {
+                1_800_000_000_120
             }
+            fn elapsed(&self) -> Duration {
+                self.0.elapsed()
+            }
+            fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
+                bytes.fill(1);
+                Ok(())
+            }
+            fn sleep(&self, _: Duration) -> tenka_sim_core::Task {
+                Box::pin(async {})
+            }
+            fn blocking_sleep(&self, duration: Duration) -> std::result::Result<(), String> {
+                std::thread::sleep(duration);
+                Ok(())
+            }
+            fn spawn(&self, _: tenka_sim_core::Task) {}
+            fn log(&self, _: &str) {}
         }
-        let host = Fixture {
-            now: Cell::new(1_800_000_000_120),
-            counter: Cell::new(0),
-        };
-        let db = Arc::new(Mutex::new(database()));
-        let engine = Engine::new(db.clone());
-        let req = |method: &str, path: &str, body: Value| {
-            Request::builder()
+        let host = Clock(Instant::now());
+        let db = Mutex::new(database());
+        let call = |method: &str, path: &str, body: Value| {
+            let request = Request::builder()
                 .method(method)
                 .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
                 .header("content-type", "application/json")
                 .body(body.to_string().into_bytes())
-                .unwrap()
+                .unwrap();
+            let reply = super::handle(&db, &host, OWNER, &request);
+            assert_eq!(reply.status(), 200);
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
         };
-        let immediate = |r: &Request<Vec<u8>>| {
-            let mut request = Box::pin(engine.handle(&host, OWNER, r));
-            let Poll::Ready(response) = request
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop()))
-            else {
-                panic!("unexpected wait")
-            };
-            assert_eq!(response.status(), 200);
-            serde_json::from_slice::<Value>(response.body()).unwrap()
-        };
-        immediate(&req("PUT", "topics/jobs", json!({})));
-        immediate(&req(
+        call("PUT", "topics/jobs", json!({}));
+        call(
             "PUT",
             "subscriptions/reader",
             json!({"topic":resource("topics","jobs")}),
-        ));
-        let request = req(
-            "POST",
-            "subscriptions/reader:pull",
-            json!({"maxMessages":1}),
         );
-        let signal = Arc::new(Signal(AtomicBool::new(false)));
-        let waker = Waker::from(signal.clone());
-        let mut cx = Context::from_waker(&waker);
-        let mut pending = (0..32)
-            .map(|_| Box::pin(engine.handle(&host, OWNER, &request)))
-            .collect::<Vec<_>>();
-        for call in &mut pending {
-            assert!(call.as_mut().poll(&mut cx).is_pending())
-        }
-        assert!(db.try_lock().unwrap().is_autocommit());
-        assert_eq!(immediate(&request), json!({}));
-        pending.clear();
-        let mut waiting = Box::pin(engine.handle(&host, OWNER, &request));
-        assert!(waiting.as_mut().poll(&mut cx).is_pending());
-        immediate(&req(
-            "POST",
-            "topics/jobs:publish",
-            json!({"messages":[{"data":"AQ=="}]}),
-        ));
-        assert!(signal.0.load(Ordering::SeqCst));
-        let Poll::Ready(reply) = waiting.as_mut().poll(&mut cx) else {
-            panic!("lost notification")
-        };
-        let doc: Value = serde_json::from_slice(reply.body()).unwrap();
-        assert_eq!(doc["receivedMessages"][0]["message"]["messageId"], "1");
-        let mut stop = Box::pin(engine.handle(&host, OWNER, &request));
-        assert!(stop.as_mut().poll(&mut cx).is_pending());
-        engine.stop();
-        assert_eq!(
-            stop.as_mut().poll(&mut cx).map(|r| r.into_body()),
-            Poll::Ready(b"{}".to_vec())
-        );
+        let received = std::thread::scope(|scope| {
+            let pull = scope.spawn(|| {
+                call(
+                    "POST",
+                    "subscriptions/reader:pull",
+                    json!({"maxMessages":1}),
+                )
+            });
+            std::thread::sleep(Duration::from_millis(120));
+            assert!(!pull.is_finished());
+            call(
+                "POST",
+                "topics/jobs:publish",
+                json!({"messages":[{"data":"AQ=="}]}),
+            );
+            pull.join().unwrap()
+        });
+        assert_eq!(received["receivedMessages"][0]["message"]["messageId"], "1");
     }
     #[test]
     fn snapshot_keeps_backlog_and_new_messages_across_subscription_deletion() {

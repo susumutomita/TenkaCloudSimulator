@@ -79,7 +79,11 @@ pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) 
         .checked_add(RETENTION_MS)
         .ok_or(INTERNAL)?;
     if expires < now + 3600000 {
-        return Err(Error(400, "FAILED_PRECONDITION"));
+        return Err(Error(
+            400,
+            "FAILED_PRECONDITION",
+            "The subscription does not keep the messages that this needs.",
+        ));
     }
     let seq:i64=tx.query_row("INSERT INTO gcp_pubsub_snapshots(project,id,topic,after,expires,labels)
         VALUES(?,?,?,coalesce((SELECT message FROM gcp_pubsub_issued WHERE id=1),0),?,'null') RETURNING seq",

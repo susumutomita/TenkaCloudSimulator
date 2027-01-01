@@ -94,7 +94,8 @@ pub fn select<'a>(project: &str, input: Config<'a>) -> Result<Selection<'a>, Err
         };
         if !slot.is_empty() || filter.value.is_empty() {
             return Err(Error::Invalid(format!(
-                "The filter for {} needs one value.", filter.attribute
+                "The filter for {} needs one value.",
+                filter.attribute
             )));
         }
         *slot = filter.value;
@@ -164,25 +165,34 @@ impl Selection<'_> {
             && previous_type != self.event_type
         {
             return Err(Error::Invalid(format!(
-                "The type of a trigger cannot change. Create another trigger for {}.", self.event_type
+                "The type of a trigger cannot change. Create another trigger for {}.",
+                self.event_type
             )));
         }
         let short = || self.bucket.chars().take(100).collect::<String>();
         let Some(at) = bucket_location else {
             return Err(Error::Invalid(format!(
-                "The bucket {:?} does not exist in the project.", short()
+                "The bucket {:?} does not exist in the project.",
+                short()
             )));
         };
         if at.to_lowercase() != location {
             return Err(Error::Invalid(format!(
                 "The bucket {:?} is in {} and the trigger in {location}. A trigger is in the location of its bucket.",
-                short(), at.to_lowercase()
+                short(),
+                at.to_lowercase()
             )));
         }
         match change {
             Change::Create { exists: true, .. } => Err(Error::AlreadyExists),
-            Change::Create { project_count: 50.., .. } => Err(Error::Exhausted),
-            _ => Ok(format!("workflows/{}/{}", self.workflow_location, self.workflow_id)),
+            Change::Create {
+                project_count: 50..,
+                ..
+            } => Err(Error::Exhausted),
+            _ => Ok(format!(
+                "workflows/{}/{}",
+                self.workflow_location, self.workflow_id
+            )),
         }
     }
 }
@@ -238,7 +248,13 @@ mod tests {
             (&[kind][..], "filter for the attribute bucket"),
             (&[kind, bucket, bucket][..], "needs one value"),
         ] {
-            let result = select("demo-shop", Config { filters: bad, ..input });
+            let result = select(
+                "demo-shop",
+                Config {
+                    filters: bad,
+                    ..input
+                },
+            );
             assert!(matches!(result, Err(Error::Invalid(message)) if message.contains(want)));
         }
         assert!(select("another", input).is_err());
@@ -246,21 +262,32 @@ mod tests {
         assert!(!valid_trigger_id("Upper", true));
         assert!(!valid_trigger_id("made-", true));
 
-        let create = |exists, project_count| Change::Create { exists, project_count };
+        let create = |exists, project_count| Change::Create {
+            exists,
+            project_count,
+        };
         let destination = |change| selected.destination("us", Some("US"), change);
-        assert_eq!(destination(create(false, 49)).unwrap(), "workflows/us-central1/greet");
+        assert_eq!(
+            destination(create(false, 49)).unwrap(),
+            "workflows/us-central1/greet"
+        );
         assert_eq!(destination(create(true, 50)), Err(Error::AlreadyExists));
         assert_eq!(destination(create(false, 50)), Err(Error::Exhausted));
         assert!(matches!(
             selected.destination("us", Some("US-EAST1"), create(true, 50)),
             Err(Error::Invalid(message)) if message.contains("is in us-east1")
         ));
-        let patch = Change::Patch { previous_type: "google.cloud.storage.object.v1.deleted" };
+        let patch = Change::Patch {
+            previous_type: "google.cloud.storage.object.v1.deleted",
+        };
         assert!(matches!(
             selected.destination("us", None, patch),
             Err(Error::Invalid(message)) if message.contains("cannot change")
         ));
-        assert_eq!(delete("functions/us/f", "old", 1, "stamp"), Err(Error::FunctionOwned));
+        assert_eq!(
+            delete("functions/us/f", "old", 1, "stamp"),
+            Err(Error::FunctionOwned)
+        );
         assert_eq!(delete("", "old", 1, "stamp"), Err(Error::StaleEtag));
         assert_eq!(delete("", "1-stamp", 1, "stamp"), Ok(()));
         assert_eq!(delete("", "", 1, "stamp"), Ok(()));

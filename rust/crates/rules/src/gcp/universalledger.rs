@@ -90,10 +90,22 @@ mod tests {
         let endpoint = Endpoint {
             name: "projects/demo/locations/us-central1/endpoints/local-testing".into(),
         };
-        assert_eq!(get(Read::Location(LOCATION)), Ok(Inventory::Location(location)));
-        assert_eq!(get(Read::Endpoint(LOCATION, ENDPOINT)), Ok(Inventory::Endpoint(endpoint)));
-        assert!(matches!(get(Read::Locations), Ok(Inventory::Locations { .. })));
-        assert!(matches!(get(Read::Endpoints(LOCATION)), Ok(Inventory::Endpoints { .. })));
+        assert_eq!(
+            get(Read::Location(LOCATION)),
+            Ok(Inventory::Location(location))
+        );
+        assert_eq!(
+            get(Read::Endpoint(LOCATION, ENDPOINT)),
+            Ok(Inventory::Endpoint(endpoint))
+        );
+        assert!(matches!(
+            get(Read::Locations),
+            Ok(Inventory::Locations { .. })
+        ));
+        assert!(matches!(
+            get(Read::Endpoints(LOCATION)),
+            Ok(Inventory::Endpoints { .. })
+        ));
         assert_eq!(get(Read::Location("")), Err(Error::NotFound));
         assert_eq!(get(Read::Endpoint(LOCATION, "other")), Err(Error::NotFound));
         assert_eq!(
