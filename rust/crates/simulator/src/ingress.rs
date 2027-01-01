@@ -14,6 +14,8 @@ use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub mod builds;
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub mod containers;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]

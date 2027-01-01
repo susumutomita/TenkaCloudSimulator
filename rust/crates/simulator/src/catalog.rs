@@ -152,6 +152,8 @@ pub struct Runtime {
     /// Runs the builds that wait for an answer.
     #[cfg(all(feature = "aws", unix))]
     pub build_worker: Option<crate::ingress::builds::Worker>,
+    #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+    pub builds: Option<tenka_sim_workload::codebuild::Builds>,
 }
 
 pub fn handle(

@@ -114,6 +114,11 @@ fn setup(
             tenka_sim_aws::schema::bind_sequence(tx)?;
             #[cfg(feature = "aws")]
             tenka_sim_aws::schema::bind(tx, host)?;
+            #[cfg(feature = "aws")]
+            tenka_sim_catalog_compute::codebuild::container::store::abandon(
+                tx,
+                host.unix_millis(),
+            )?;
         }
         #[cfg(all(feature = "aws-lambda", not(feature = "aws")))]
         tenka_sim_aws::schema::bind_logs(tx, host)?;
