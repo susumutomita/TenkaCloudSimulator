@@ -15,6 +15,15 @@ pub fn bounds_itself(path: &str) -> bool {
     })
 }
 
+/// The data planes of Azure refuse a body without hanging up, as long as little
+/// of it is left to read.
+pub fn keeps_connection(path: &str, body: usize) -> bool {
+    path.strip_prefix(PREFIX).is_some_and(|rest| {
+        let name = rest.split('/').next().unwrap_or_default();
+        name.starts_with("azure") && name != "azure-arm"
+    }) && body < 256 << 10
+}
+
 /// Routing names only, including the pinned Google discovery catalog.
 /// Keep unknown paths distinct from known, unbundled APIs. This list
 /// grants no permissions and never contributes to capabilities.
