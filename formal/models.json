@@ -1937,6 +1937,7 @@
         "rust/crates/browser/src/lib.rs",
         "rust/crates/simulator/src/access/handoff.rs",
         "rust/crates/simulator/src/access/handoff/scope.rs",
+        "rust/crates/simulator/src/access/vmware.rs",
         "rust/crates/rules/src/access.rs",
         "rust/crates/rules/src/handoff.rs",
         "rust/crates/browser/Cargo.toml",
@@ -9788,6 +9789,7 @@
         "rust/crates/aws/src/shared/sdk/ports/scram.rs",
         "rust/crates/cli/src/ports/docdb.rs",
         "rust/crates/simulator/src/ingress/ports/docdb.rs",
+        "rust/crates/simulator/src/access/vmware.rs",
         "rust/crates/aws-catalog/src/rds/stack.rs",
         "rust/crates/aws-catalog/src/rds/stack/placement.rs",
         "rust/crates/aws-catalog/src/rds/stack/tests.rs",
@@ -9828,6 +9830,13 @@
         "rust/crates/catalog-security/tests/cloudhsm_storage.rs",
         "rust/crates/azure/src/dataplane.rs",
         "rust/crates/azure/src/resource_groups/write.rs",
+        "rust/crates/azure/src/expression/mod.rs",
+        "rust/crates/azure/src/storage.rs",
+        "rust/crates/azure/src/table/batch.rs",
+        "rust/crates/azure/src/table/entity.rs",
+        "rust/crates/azure/src/table/filter.rs",
+        "rust/crates/azure/src/table/mod.rs",
+        "rust/crates/azure/src/table/service.rs",
         "rust/crates/gcp/src/alloydb/mod.rs",
         "rust/crates/gcp/src/material.rs",
         "rust/crates/gcp/src/protowire.rs",
@@ -9835,12 +9844,31 @@
         "rust/crates/gcp/src/page.rs",
         "rust/crates/rules/src/azure/dataplane.rs",
         "rust/crates/rules/src/azure/groups.rs",
+        "rust/crates/rules/src/azure/expression/collections.rs",
+        "rust/crates/rules/src/azure/expression/date.rs",
+        "rust/crates/rules/src/azure/expression/evaluate.rs",
+        "rust/crates/rules/src/azure/expression/formatting.rs",
+        "rust/crates/rules/src/azure/expression/lambda.rs",
+        "rust/crates/rules/src/azure/expression/mod.rs",
+        "rust/crates/rules/src/azure/expression/text.rs",
+        "rust/crates/rules/src/azure/table.rs",
         "rust/crates/rules/src/gcp/alloydb.rs",
         "rust/crates/rules/src/gcp/rest.rs",
         "rust/crates/rules/src/gcp/rest/mask.rs",
         "rust/crates/rules/src/gcp/retry.rs",
+        "rust/crates/rules/src/partners.rs",
+        "rust/crates/rules/src/partners/vmware_cloud/mod.rs",
+        "rust/crates/rules/src/partners/vmware_cloud/network.rs",
         "rust/crates/wire/src/google_azure_json.rs",
-        "rust/crates/wire/tests/google_azure.rs"
+        "rust/crates/wire/tests/google_azure.rs",
+        "rust/crates/partners/src/vmware_cloud/account.rs",
+        "rust/crates/partners/src/vmware_cloud/check.rs",
+        "rust/crates/partners/src/vmware_cloud/mod.rs",
+        "rust/crates/partners/src/vmware_cloud/sddc.rs",
+        "rust/crates/partners/src/vmware_cloud/service.rs",
+        "rust/crates/partners/src/vmware_cloud/spec.rs",
+        "rust/crates/partners/src/vmware_cloud/store.rs",
+        "rust/crates/partners/src/vmware_cloud/tests.rs"
       ],
       "mutants": [
         {
@@ -28399,7 +28427,11 @@
         "internal/server/azure_queue_test.go",
         "rust/crates/azure/src/schema.rs",
         "rust/crates/azure/src/lib.rs",
-        "rust/crates/rules/src/azure.rs"
+        "rust/crates/azure/src/queue/mod.rs",
+        "rust/crates/azure/src/queue/service.rs",
+        "rust/crates/azure/src/storage.rs",
+        "rust/crates/rules/src/azure.rs",
+        "rust/crates/rules/src/azure/queue.rs"
       ],
       "mutants": [
         {
@@ -28524,7 +28556,10 @@
         "rust/crates/web/src/reference/azure_data.rs",
         "rust/crates/web/src/reference/azure_data/queue.rs",
         "rust/crates/web/src/reference/azure/descriptors/types.rs",
-        "rust/crates/web/src/reference/azure/descriptors.rs"
+        "rust/crates/web/src/reference/azure/descriptors.rs",
+        "rust/crates/azure/src/queue/mod.rs",
+        "rust/crates/azure/src/queue/service.rs",
+        "rust/crates/azure/src/storage.rs"
       ],
       "mutants": [
         {
@@ -40696,7 +40731,8 @@
         "rust/crates/aws/src/support/service.rs",
         "rust/crates/aws/src/support/store.rs",
         "rust/crates/rules/src/aws/support/mod.rs",
-        "rust/crates/aws/tests/support_notifications.rs"
+        "rust/crates/aws/tests/support_notifications.rs",
+        "rust/crates/cli/src/official/settings.rs"
       ],
       "mutants": [
         {
@@ -76454,6 +76490,9 @@
         "rust/crates/aws-catalog/src/rds/endpoints.rs",
         "rust/crates/aws/src/shared/sdk/ports/scram.rs",
         "rust/crates/cli/src/ports/docdb.rs",
+        "rust/crates/cli/src/official.rs",
+        "rust/crates/cli/src/official/settings.rs",
+        "rust/crates/cli/src/official/tests.rs",
         "rust/crates/simulator/src/ingress/ports/docdb.rs",
         "rust/crates/aws/src/autoscaling-plans/service.rs",
         "rust/crates/aws/src/cloudwatch/service.rs",

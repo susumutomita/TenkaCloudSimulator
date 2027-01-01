@@ -26170,3 +26170,47 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure Queue, Table and expressions, VMware Cloud and the official emulator's process
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/cli/src/official.rs',
+            'rust/crates/cli/src/official/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'SupportCaseLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/official/settings.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/azure/queue.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/mod.rs',
+            'rust/crates/azure/src/queue/service.rs',
+            'rust/crates/azure/src/storage.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
