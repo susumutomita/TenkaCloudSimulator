@@ -26613,6 +26613,9 @@ for _owners, _files in (
 for _owner in ('CatalogResourceLifecycle', 'GCPServiceOperations'):
     if _owner in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_owner].update({
+            'rust/crates/gcp/src/batch/http_api.rs',
+            'rust/crates/gcp/src/batch/service.rs',
+            'rust/crates/simulator/tests/gcp_batch.rs',
             'rust/crates/gcp/src/batch/mod.rs',
             'rust/crates/gcp/src/batch/tests.rs',
         })

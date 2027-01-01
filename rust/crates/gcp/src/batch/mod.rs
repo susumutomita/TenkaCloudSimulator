@@ -1,8 +1,10 @@
-//! Read-only projections of the Go Batch tables. These are not complete Job
-//! resources. Never read the job spec (runnables and environment) for inventory.
+//! Read-only Batch inventory. The HTTP layer adds the saved specification only
+//! for admitted requests. No job worker or execution runtime is registered.
+mod http_api;
 use crate::PROJECT;
 use crate::front::{Result, missing, wrong};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+pub use http_api::{capabilities, handle, owns};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

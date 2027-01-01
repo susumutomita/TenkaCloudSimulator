@@ -2,7 +2,7 @@ use super::*;
 use crate::front::Fault;
 use rusqlite::Connection;
 
-// Deliberately omit spec: all read paths must work without job instructions.
+// Deliberately omit spec: inventory helpers must work without job instructions.
 fn fixture(tx: &Transaction<'_>) -> Result<()> {
     tx.execute_batch(
         "CREATE TABLE gcp_batch_jobs(
@@ -203,5 +203,121 @@ fn job_page_limits() -> Result<()> {
     assert_eq!(last.jobs.len(), 1);
     assert_eq!(last.jobs[0].uid, "uid-0");
     assert!(last.next_page_token.is_none());
+    Ok(())
+}
+
+// The HTTP reader needs only a clock. Any attempt to start work fails this test.
+struct Clock;
+impl tenka_sim_core::Host for Clock {
+    fn unix_millis(&self) -> i64 {
+        1_767_225_605_000
+    }
+    fn elapsed(&self) -> std::time::Duration {
+        unreachable!()
+    }
+    fn random(&self, _: &mut [u8]) -> std::result::Result<(), String> {
+        unreachable!()
+    }
+    fn sleep(&self, _: std::time::Duration) -> tenka_sim_core::Task {
+        unreachable!()
+    }
+    fn spawn(&self, _: tenka_sim_core::Task) {
+        unreachable!()
+    }
+    fn log(&self, _: &str) {
+        unreachable!()
+    }
+}
+
+#[test]
+fn read_saved_job_through_batch_http() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
+    let parent = parent("us-central1");
+    let base = format!("/batch/v1/{parent}/jobs");
+    let name = format!("{parent}/jobs/a");
+    let spec = json!({
+        "priority":"8",
+        "taskGroups":[{"taskCount":"1","parallelism":"1","schedulingPolicy":"IN_ORDER",
+            "taskSpec":{"maxRetryCount":2,"maxRunDuration":"10s",
+                "runnables":[{"script":{"text":"#!/usr/bin/env python3\n# synthetic metadata"},"timeout":"5s"}]}}]
+    });
+    let started = "2026-01-01T00:00:00.250000Z";
+    let finished = "2026-01-01T00:00:01.500000Z";
+    let events =
+        json!([{"type":"STATUS_CHANGED","description":"Job completed.","eventTime":finished}]);
+    let mut unsupported = spec.clone();
+    unsupported["taskGroups"][0]["taskSpec"]["environment"] = json!({"variables":{"COLOR":"blue"}});
+    for (seq, id, state, document, end, history) in [
+        (1, "a", "SUCCEEDED", &spec, finished, events.clone()),
+        (2, "b", "RUNNING", &spec, "", json!([])),
+        (3, "c", "QUEUED", &unsupported, "", json!([])),
+    ] {
+        db.execute("INSERT INTO gcp_batch_jobs(seq,project,location,id,uid,priority,state,spec,events,created,updated,started,ended)
+            VALUES(?,?,'us-central1',?,?,8,?,?,?,?,?,?,?)",
+            params![seq,PROJECT.get(),id,format!("uid-{id}"),state,document.to_string(),history.to_string(),started,finished,started,end])?;
+        db.execute(
+            "INSERT INTO gcp_batch_tasks(job,task,state,events) VALUES(?,0,?,'[]')",
+            params![seq, if seq == 3 { "PENDING" } else { state }],
+        )?;
+    }
+    db.execute_batch("PRAGMA query_only=ON")?;
+    let mut get = |uri: &str, expected: u16, permission: &str| {
+        assert!(owns(uri));
+        let request = http::Request::get(uri).body(Vec::new()).unwrap();
+        let reply = handle(&mut db, &Clock, crate::OWNER.get(), &request);
+        assert_eq!(reply.status(), expected, "{uri}");
+        assert_eq!(
+            reply.headers()["content-type"],
+            "application/json; charset=utf-8"
+        );
+        assert_eq!(reply.headers()["x-simulator-gcp-permission"], permission);
+        serde_json::from_slice::<Value>(reply.body()).unwrap()
+    };
+    let mut expected = spec.clone();
+    expected["taskGroups"][0]["name"] = json!(format!("{name}/taskGroups/group0"));
+    expected["name"] = json!(name);
+    expected["uid"] = json!("uid-a");
+    expected["createTime"] = json!(started);
+    expected["updateTime"] = json!(finished);
+    expected["status"] = json!({"state":"SUCCEEDED","statusEvents":events,
+        "runDuration":"1.25s","taskGroups":{"group0":{"counts":{"SUCCEEDED":"1"}}}});
+    assert_eq!(get(&format!("{base}/a"), 200, "batch.jobs.get"), expected);
+    let first = get(
+        &format!("{base}?orderBy=name&pageSize=1"),
+        200,
+        "batch.jobs.list",
+    );
+    assert_eq!(first["jobs"], json!([expected]));
+    let token = first["nextPageToken"].as_str().unwrap();
+    let next = get(
+        &format!("{base}?orderBy=name&pageSize=1&pageToken={token}"),
+        200,
+        "batch.jobs.list",
+    );
+    assert_eq!(next["jobs"][0]["status"]["runDuration"], "4.75s");
+    assert!(next["jobs"][0]["status"].get("statusEvents").is_none());
+    get(&format!("{base}/absent"), 404, "batch.jobs.get");
+    get(
+        &base.replace("us-central1", "unknown"),
+        404,
+        "batch.jobs.list",
+    );
+    get(&format!("{base}/c"), 501, "batch.jobs.get");
+    get(&format!("{base}?orderBy=name"), 501, "batch.jobs.list");
+    assert_eq!(
+        get(
+            &base.replace("us-central1", "us-east1"),
+            200,
+            "batch.jobs.list"
+        ),
+        json!({"jobs":[]})
+    );
+    assert!(!owns("/batch/storage/v1"));
+    let create = http::Request::post(base).body(Vec::new()).unwrap();
+    assert_eq!(
+        handle(&mut db, &Clock, crate::OWNER.get(), &create).status(),
+        501
+    );
     Ok(())
 }
