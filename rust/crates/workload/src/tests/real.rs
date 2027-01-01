@@ -88,7 +88,7 @@ async fn a_build_runs_in_a_container_of_a_real_engine() {
             "--all",
             "--quiet",
             "--filter",
-            "name=tenkacloud-build-",
+            "name=tenkacloud-build-0000000[45]-",
         ]);
         String::from_utf8(list.output().unwrap().stdout).unwrap()
     };
@@ -103,4 +103,46 @@ async fn a_build_runs_in_a_container_of_a_real_engine() {
     stand.until(&id, building).await;
     stand.builds.close().await;
     assert_eq!((&*stand.course(&id).status, &*containers()), ("FAULT", ""));
+}
+
+/// The engine gives this build control over its host.
+#[tokio::test]
+#[ignore = "set TENKACLOUD_BUILD_ENGINE and TENKACLOUD_DOCKER_IMAGE, which also has dockerd"]
+async fn a_privileged_build_has_a_docker_daemon() {
+    let set = |name: &str| std::env::var(name).expect(name);
+    let options = Options {
+        engine: set("TENKACLOUD_BUILD_ENGINE"),
+        images: vec![format!(
+            "aws/codebuild/*={}",
+            set("TENKACLOUD_DOCKER_IMAGE")
+        )],
+        privileged: true,
+        ..Options::default()
+    };
+    let harbour = Harbour {
+        lifetime: Duration::from_secs(3600),
+        ..Harbour::default()
+    };
+    let stand = Stand::new(options, harbour, |port| port).await;
+    let project = |privileged: bool| {
+        serde_json::json!({
+            "environment": {"type": "LINUX_CONTAINER", "image": "aws/codebuild/standard:7.0", "privilegedMode": privileged},
+            "source": {"type": "NO_SOURCE", "buildspec": "version: 0.2
+phases:
+  build:
+    commands:
+      - printf 'FROM scratch\\nCOPY note.txt /\\n' > Dockerfile; echo tide > note.txt
+      - docker build --tag tides:1 . && docker save tides:1 | tar -tf - | grep -c manifest.json
+"},
+            "artifacts": {"type": "NO_ARTIFACTS"},
+        })
+        .to_string()
+    };
+    for (number, privileged, status) in [(6, true, "SUCCEEDED"), (7, false, "FAILED")] {
+        let id = stand.start(number, &project(privileged));
+        let course = stand.ended(&id).await;
+        let log = stand.harbour.log();
+        assert_eq!(course.status, status, "{:?}\n{log}", failures(&course));
+    }
+    stand.builds.close().await;
 }
