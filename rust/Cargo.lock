@@ -2114,6 +2114,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "http-body-util",
+ "httparse",
  "hyper",
  "hyper-util",
  "openssl",
