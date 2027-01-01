@@ -932,6 +932,10 @@ The Rust catalog also stores Deadline job metadata in SQLite. Use `CreateJob`, `
 
 Deadline job names allow 1–128 Unicode scalar values and step names allow 1–64. Static names accept ASCII letters, digits, spaces, periods, underscores and hyphens, Han, hiragana and katakana letters, the long vowel mark ー and the punctuation `・、。（）「」『』【】［］`. For example, a job named 月次・集計 can contain a step named 集計（東京）. Control characters and other symbols remain unsupported.
 
+In the Rust catalog, use WorkSpaces Secure Browser (`workspaces-web`) to create, get, list and update local portal records. Use a full portal ARN to get or update a record. The simulator does not open a browser session. Portal authentication settings, customer-managed encryption and portal deletion are outside this subset.
+
+In AWS Telco Network Builder (`tnb`), create, get and list empty function and network packages. A new record stays in the `CREATED` onboarding state. Creation stores metadata only. It does not upload package contents or start a network instance.
+
 The Rust CodeCommit catalog supports repository metadata. Create, get, list and delete repositories, update their descriptions, and add, list or remove tags. `CreateRepository` rejects names ending in the literal suffix `.git`. The Go simulator's file, commit and branch operations are outside this Rust subset.
 
 The native Rust build with AWS enabled supports SimpleDB Query/XML 2009-04-15 in `us-east-1`. The authenticated capabilities response lists the eight operations under `services.simpledb`. You can create, list and delete domains, read domain metadata, read, write or delete attributes and run Select queries.
