@@ -110,7 +110,7 @@ impl<H: Host> Simulator<H> {
         (title.into(), targets())
     }
     // Keep the snapshot from the issuing authority, including role session restrictions.
-    fn redis_policy(&self, db: &Connection, id: &PortIdentity) -> Option<Snapshot> {
+    pub(super) fn redis_policy(&self, db: &Connection, id: &PortIdentity) -> Option<Snapshot> {
         let access = self.port_access()?;
         match &id.0 {
             Proof::Token(key, expected) => {

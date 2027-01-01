@@ -192,7 +192,23 @@ impl<H: Host> Simulator<H> {
         if self.catalog.build_worker.is_some() {
             request.extensions_mut().insert(handoff.clone());
         }
-        let reply = serve(request, db)?;
+        let turn = crate::catalog::turn(request, &self.catalog);
+        #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+        let guest = crate::catalog::guest::turn(request, &self.catalog);
+        let mut reply = serve(request, db)?;
+        // Nobody else waits for the database while the local model generates or the
+        // code of a service runs.
+        if let Some(turn) = turn.filter(|turn| turn.asked()) {
+            db.release();
+            crate::catalog::generate(&turn, request, &self.catalog);
+            reply = serve(request, db)?;
+        }
+        #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+        while guest.asked() {
+            db.release();
+            crate::catalog::guest::work(&guest, request, &self.lambda_context("", false));
+            reply = serve(request, db)?;
+        }
         #[cfg(all(feature = "aws", unix))]
         if let Some(job) = handoff.take() {
             db.release();

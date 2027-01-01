@@ -1,6 +1,6 @@
 //! Actual service sources pending shared catalog registration.
 use budgets::{Context, Fault, execute};
-use cost_explorer::{record, report};
+use cost_explorer::{Unrecorded, record, report};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tenka_sim_catalog_management::budgets;
@@ -136,14 +136,19 @@ fn latest_daily_and_two_sample_mean_reopen() {
     let tx = db.transaction().unwrap();
     assert_eq!(
         record(&tx, NOW, 1000, &|a, _| a != "s3:GetBucketTagging"),
-        Err(Fault::Denied)
+        Err(Unrecorded::Fault(Fault::Denied))
     );
     record(&tx, NOW, 1000, &grant).unwrap();
     record(&tx, NOW + 1, 1000, &grant).unwrap();
     tx.execute("UPDATE objects SET data=X'01020304050607'", [])
         .unwrap();
     record(&tx, NOW + 2, 1000, &grant).unwrap();
-    assert_eq!(record(&tx, NOW, 1000, &grant), Err(Fault::Invalid));
+    assert_eq!(
+        record(&tx, NOW, 1000, &grant),
+        Err(Unrecorded::Refused(
+            "The Cost Explorer observation clock regressed."
+        ))
+    );
     tx.commit().unwrap();
     drop(db);
     let mut db = Connection::open(file.path()).unwrap();

@@ -22,6 +22,11 @@ pub struct Event<'a> {
     pub address: &'a str,
 }
 
+/// On a reply, the message that its event keeps in place of the one that the
+/// caller gets.
+#[derive(Clone)]
+pub struct Recorded(pub String);
+
 fn read_only(kind: &str, name: &str) -> bool {
     match kind {
         "read" | "list" | "list-tags" => true,
@@ -144,7 +149,9 @@ pub fn record(
         record.insert("errorCode".into(), string(clip(code)));
         // Both JSON protocols expose the common writer's message in one of
         // these modeled fields. Never retain the payload itself.
-        if let Ok(body) = serde_json::from_slice::<serde_json::Value>(reply.body())
+        if let Some(Recorded(message)) = reply.extensions().get() {
+            record.insert("errorMessage".into(), string(clip(message)));
+        } else if let Ok(body) = serde_json::from_slice::<serde_json::Value>(reply.body())
             && let Some(message) = body
                 .get("message")
                 .or_else(|| body.get("Message"))

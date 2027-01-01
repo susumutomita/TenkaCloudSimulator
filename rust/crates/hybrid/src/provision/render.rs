@@ -10,8 +10,8 @@ use super::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::sync::Arc;
 use tenka_sim_rules::{
+    aws::deflate::{self, Level},
     cfn::{Object, Value},
-    deflate::{self, Level},
 };
 
 /// A resource that does a part of the work of another one.
@@ -246,7 +246,7 @@ impl Template {
 /// part of the template, so CloudFormation compares it.
 fn gzip(source: &[u8]) -> Vec<u8> {
     let mut packed = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
-    packed.extend(deflate::compress(source, Level::Gzip));
+    packed.extend(deflate::compress(source, Level::Default));
     packed.extend(crc32fast::hash(source).to_le_bytes());
     packed.extend((source.len() as u32).to_le_bytes());
     packed

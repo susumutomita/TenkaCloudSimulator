@@ -1,15 +1,11 @@
 //! AWS CodePipeline between its catalog service and this process: the local
 //! roles and objects of its actions, and its work beside the requests.
-use crate::Host;
 use tenka_sim_aws::buckets::pipeline::{self as buckets, Refused};
 use tenka_sim_aws_catalog::{
     attach::{Allows, ObjectFault, PipelineObject, PipelineStore, Platform},
     authorize::internal,
     value::Failure,
 };
-
-/// The native IAM and S3 stores of this process.
-pub(super) struct Local<'a>(pub &'a dyn Host);
 
 fn fault(refused: Refused) -> ObjectFault {
     match refused {
@@ -21,14 +17,15 @@ fn fault(refused: Refused) -> ObjectFault {
     }
 }
 
-impl PipelineStore for Local<'_> {
+/// The native IAM and S3 stores of this process.
+impl PipelineStore for super::Neighbors<'_> {
     fn role(
         &self,
         tx: &rusqlite::Transaction<'_>,
         _pipeline: &str,
         role: &str,
     ) -> std::result::Result<Option<Allows>, Failure> {
-        super::Neighbors(Self(self.0)).service_role(tx, role, "codepipeline.amazonaws.com")
+        self.service_role(tx, role, "codepipeline.amazonaws.com")
     }
 
     fn versioned(

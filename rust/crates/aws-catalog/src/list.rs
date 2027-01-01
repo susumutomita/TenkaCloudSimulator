@@ -189,7 +189,9 @@ pub fn run(
         .map_err(Failure::from)?;
     authorize(q, res, parent.as_ref())?;
     let kind = text(res, "Kind");
-    let mut rows = if spec["EveryRegion"] == true {
+    let mut rows = if let Some(rows) = q.supplied(res)? {
+        rows
+    } else if spec["EveryRegion"] == true {
         read::list_kind(q.db, service, kind)?
     } else if spec["EveryParent"] == true && parent.is_none() {
         read::list_region(q.db, service, &call.region, kind)?
@@ -223,7 +225,7 @@ pub fn run(
         Some(Hook::Keep(keep)) => Some(keep),
         _ => None,
     };
-    if !res["Supplied"].is_null() || (!spec["Keep"].is_null() && !schema_filter && kept.is_none()) {
+    if !spec["Keep"].is_null() && !schema_filter && kept.is_none() {
         return Err(unsupported(call));
     }
     if service == "rds" {

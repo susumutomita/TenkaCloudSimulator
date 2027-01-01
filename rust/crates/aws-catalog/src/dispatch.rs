@@ -66,6 +66,11 @@ fn fail(s: &Service, name: &str, err: Failure, id: &str) -> Reply {
     crate::detail::error(s, name, &code, status, &message, id, &err)
 }
 
+/// Refuse a request that is served beside the operations, in the way of one.
+pub fn refuse(s: &Service, name: &str, err: Failure, id: &str) -> Reply {
+    fail(s, name, err, id)
+}
+
 fn unavailable(service: &Service, name: &str, id: &str) -> Reply {
     response::error(
         Some(service.model()),
