@@ -52,14 +52,26 @@ pub(crate) fn options(raw: &str) -> Option<BTreeMap<String, Vec<String>>> {
     }
     Some(out)
 }
-/// Text and attribute values of XML.
+/// Text and attribute values of XML, where a character that XML cannot hold
+/// becomes a replacement character.
 pub(crate) fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&#34;")
-        .replace('\'', "&#39;")
-        .replace('\r', "&#xD;")
-        .replace('\n', "&#xA;")
-        .replace('\t', "&#x9;")
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        out.push_str(match c {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => "&#34;",
+            '\'' => "&#39;",
+            '\r' => "&#xD;",
+            '\n' => "&#xA;",
+            '\t' => "&#x9;",
+            '\0'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => "\u{fffd}",
+            _ => {
+                out.push(c);
+                continue;
+            }
+        });
+    }
+    out
 }
