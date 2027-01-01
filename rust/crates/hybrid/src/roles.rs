@@ -7,6 +7,7 @@ mod owned;
 mod policies;
 mod policy;
 pub mod read;
+mod topics;
 
 pub use calls::RoleCalls;
-pub use policies::RolePolicies;
+pub use policies::{RolePolicies, SIMULATED_RESOURCES};

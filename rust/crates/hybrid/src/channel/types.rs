@@ -5,7 +5,7 @@ use super::{
     request::{Attributes, CustomRequest},
 };
 use crate::{clock::Ctx, provision as types};
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 /// Does the work of one request and returns the attributes of the resource. It names
 /// the physical ID as soon as it knows it, also for a change that fails afterwards.
@@ -31,24 +31,6 @@ pub fn performer(kind: &str) -> Option<Perform> {
         _ => return None,
     })
 }
-
-// Each of these gets a file of its own: the file has the method in `impl Channel`, and
-// its stand-in here goes away.
-macro_rules! unported {
-    ($($name:ident)*) => { impl Channel { $(
-        pub(super) fn $name(
-            &self,
-            _ctx: &Ctx,
-            _region: &str,
-            _request: &CustomRequest,
-            _physical: &mut String,
-        ) -> Result<Attributes> {
-            bail!(concat!(stringify!($name), " is not ported yet"))
-        }
-    )* } };
-}
-// Lane "stacks", which also has pool_mfa and distribution_domain.
-unported!(bucket_deployment);
 
 impl Channel {
     /// The rules are in the tables of this simulator, which another part has.

@@ -95,7 +95,12 @@ impl Channel {
     }
 
     /// None if there is no pipeline with this name.
-    fn present_pipeline(&self, ctx: &Ctx, region: &str, name: &str) -> Result<Option<Present>> {
+    pub(super) fn present_pipeline(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        name: &str,
+    ) -> Result<Option<Present>> {
         if !valid_name(name) {
             return Ok(None);
         }
