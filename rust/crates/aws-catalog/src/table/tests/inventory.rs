@@ -313,16 +313,22 @@ fn optimizer_reads_regional_enrollment_timestamp() {
 #[test]
 fn connection_summaries_apply_stored_filters() {
     let db = store::testing::db();
+    let mut arns = Vec::new();
     for seq in [1, 2] {
         let id = format!("link{seq}");
-        seed(
+        arns.push(seed(
             &db,
             "interconnect",
             "connection",
             &id,
             seq,
-            json!({"id":id,"state":"requested","description":"test","environmentId":format!("cloud-{seq}"),"provider":{"cloudServiceProvider":"Example Cloud"}}),
-        );
+            json!({
+                "id": id, "state": "requested", "description": "test",
+                "ownerAccount": "000000000000",
+                "environmentId": format!("cloud-{seq}"),
+                "provider": {"cloudServiceProvider": "Example Cloud"}
+            }),
+        ));
     }
     let mut send = json_service(&db, "interconnect", "Interconnect");
     let result = send(
@@ -332,11 +338,20 @@ fn connection_summaries_apply_stored_filters() {
     );
     assert_eq!(result["connections"].as_array().unwrap().len(), 1);
     assert_eq!(result["connections"][0]["description"], "test");
+    assert_eq!(result["connections"][0]["id"], "link1");
+    assert!(result["connections"][0].get("ownerAccount").is_none());
     assert!(result["connections"][0].get("activationKey").is_none());
-    assert!(!supported(
-        &crate::load("interconnect").unwrap(),
-        "GetConnection"
-    ));
+
+    let service = crate::load("interconnect").unwrap();
+    assert!(!supported(&service, "GetConnection"));
+    let stored = store::read::find_arn(&db, "interconnect", &arns[0]).unwrap();
+    let document = crate::raw::Raw::Object(stored.document);
+    let Some(crate::raw::Raw::Object(detail)) =
+        crate::value::project(service.model(), "Connection", &document, 0)
+    else {
+        panic!("expected a connection detail");
+    };
+    assert_eq!(crate::attach::text(&detail, "ownerAccount"), "000000000000");
 }
 
 #[test]
