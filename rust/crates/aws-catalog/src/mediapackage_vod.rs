@@ -120,10 +120,15 @@ pub(crate) fn unused(db: &Connection, row: &Row) -> references::Result<()> {
 fn load(db: &Connection, region: &str, kind: &str, id: &str) -> store::Result<Row> {
     match read::find_by(db, MODEL, region, kind, "", id, "id") {
         Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            let label = match kind {
+                CONFIG => "Packaging configuration",
+                "packagingGroup" => "Packaging group",
+                _ => kind,
+            };
             Err(store::Error::Modeled(
                 Fault {
                     kind: "notfound".into(),
-                    message: format!("{kind} {id} does not exist."),
+                    message: format!("{label} {id} does not exist."),
                 },
                 "NotFoundException",
             ))
