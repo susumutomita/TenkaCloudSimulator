@@ -1,7 +1,10 @@
 //! Each step reads one generation and commits its next request before the
 //! interpreter starts. A pending request after restart is never replayed as Create.
+//! The instance of a stack is one more request: it starts after all custom
+//! resources, which cannot wait for it, and it stops before they are removed.
 use super::{
     Result, callback, custom, custom_s3, events, internal,
+    machines::{self, LIVE, Machines, Requested, STARTING},
     records::{Pending, Record},
     store,
 };
@@ -9,6 +12,12 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tenka_sim_core::Host;
 mod request;
 mod settle;
+#[cfg(all(
+    test,
+    feature = "stack-rds",
+    any(target_os = "linux", target_os = "macos")
+))]
+mod tests;
 pub(crate) use request::Work;
 use settle::{failed, settle};
 use std::sync::Mutex;
@@ -17,6 +26,16 @@ pub(crate) struct Outcome {
     pub reason: String,
     pub started: bool,
     pub interrupted: bool,
+}
+enum Call {
+    Function(Box<Work>),
+    Start(Requested),
+    Stop(Requested),
+}
+/// What the last call did. `Stop` holds why a machine may still run.
+enum Last {
+    Called(Outcome),
+    Stop(std::result::Result<(), String>),
 }
 fn reason(text: &str) -> String {
     let mut clean: String = text
@@ -84,8 +103,27 @@ pub(super) fn begin_delete(
     change(tx, host, stack, "DELETE_IN_PROGRESS", "")?;
     save(tx, stack)
 }
+/// Whether a stack changes in steps, and not in the request alone.
+pub(super) fn steps(stack: &Record) -> bool {
+    machines::of(stack).is_some() || stack.resources.iter().any(|r| r.custom.is_some())
+}
 fn unfinished(stack: &Record) -> bool {
-    stack.status.ends_with("_IN_PROGRESS") && stack.resources.iter().any(|r| r.custom.is_some())
+    stack.status.ends_with("_IN_PROGRESS") && steps(stack)
+}
+fn load(db: &Connection, id: &str) -> Result<Option<Record>> {
+    db.query_row(
+        "SELECT document FROM aws_cfn_stacks WHERE id=?",
+        [id],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()?
+    .map(|doc| serde_json::from_str(&doc).map_err(|_| internal()))
+    .transpose()
+}
+/// A start is unwanted as soon as somebody deletes the stack.
+fn creating(db: &Mutex<Connection>, id: &str) -> bool {
+    db.lock()
+        .is_ok_and(|db| matches!(load(&db, id), Ok(Some(s)) if s.status == "CREATE_IN_PROGRESS"))
 }
 pub fn pending(db: &Mutex<Connection>) -> Result<Vec<String>> {
     let db = db.lock().map_err(|_| internal())?;
@@ -102,42 +140,38 @@ pub fn pending(db: &Mutex<Connection>) -> Result<Vec<String>> {
 }
 pub fn drive(
     context: &crate::lambda::Context<'_>,
+    machines: Option<&dyn Machines>,
     id: &str,
     stopping: impl Fn() -> bool,
 ) -> Result<()> {
-    let mut last = Outcome {
+    let mut last = Last::Called(Outcome {
         interrupted: true,
         started: false,
         reason: "The simulator stopped before the function answered.".into(),
-    };
+    });
     while !stopping() {
         let mut abandon = false;
         let work = loop {
             let mut db = context.state.lock().map_err(|_| internal())?;
             let tx = db.transaction()?;
-            let Some(doc) = tx
-                .query_row(
-                    "SELECT document FROM aws_cfn_stacks WHERE id=?",
-                    [id],
-                    |r| r.get::<_, String>(0),
-                )
-                .optional()?
-            else {
+            let Some(mut stack) = load(&tx, id)? else {
                 return Ok(());
             };
-            let mut stack: Record = serde_json::from_str(&doc).map_err(|_| internal())?;
             if !unfinished(&stack) {
                 return Ok(());
             }
-            for i in 0..stack.resources.len() {
-                if stack.resources[i]
-                    .custom
-                    .as_ref()
-                    .is_some_and(|c| c.request.is_some())
-                {
-                    settle(&tx, context.host, &mut stack, i, &last)?;
+            if let Last::Called(last) = &last {
+                for i in 0..stack.resources.len() {
+                    if stack.resources[i]
+                        .custom
+                        .as_ref()
+                        .is_some_and(|c| c.request.is_some())
+                    {
+                        settle(&tx, context.host, &mut stack, i, last)?;
+                    }
                 }
             }
+            settle::machine(&tx, context.host, &mut stack, &last)?;
             if abandon {
                 stack.outputs.clear();
                 stack.deferred = None;
@@ -167,12 +201,31 @@ pub fn drive(
             tx.commit()?;
             break work;
         };
-        let Some(work) = work else { break };
-        last = context.run_custom(work, &stopping);
+        last = match work {
+            None => break,
+            Some(Call::Function(work)) => Last::Called(context.run_custom(*work, &stopping)),
+            Some(Call::Start(machine)) => {
+                let unwanted = || stopping() || !creating(context.state, id);
+                let result = machines
+                    .ok_or_else(|| NO_MACHINES.to_owned())
+                    .and_then(|m| m.start(&machine, &unwanted));
+                Last::Called(Outcome {
+                    started: result.is_ok(),
+                    interrupted: false,
+                    reason: result.err().unwrap_or_default(),
+                })
+            }
+            Some(Call::Stop(machine)) => Last::Stop(
+                machines
+                    .ok_or_else(|| NO_MACHINES.to_owned())
+                    .and_then(|m| m.stop(&machine)),
+            ),
+        };
     }
     Ok(())
 }
-fn next(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<(Option<Work>, bool)> {
+const NO_MACHINES: &str = "This simulator runs without the option for virtual machines.";
+fn next(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<(Option<Call>, bool)> {
     if stack.status == "CREATE_IN_PROGRESS" {
         for i in 0..stack.resources.len() {
             if stack.resources[i]
@@ -183,13 +236,29 @@ fn next(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<(Op
                 continue;
             }
             match request::prepare(tx, host, stack, i, "Create")? {
-                Ok(work) => return Ok((Some(work), false)),
+                Ok(work) => return Ok((Some(Call::Function(Box::new(work))), false)),
                 Err(msg) => {
                     failed(tx, host, stack, i, &msg, false, true)?;
                     break;
                 }
             }
         }
+    }
+    if stack.status == "CREATE_IN_PROGRESS"
+        && let Some(i) = machines::of(stack)
+        && stack.resources[i].launch.is_empty()
+    {
+        events::append(
+            tx,
+            host,
+            stack,
+            Some(&stack.resources[i]),
+            "CREATE_IN_PROGRESS",
+            "",
+        )?;
+        stack.resources[i].launch = STARTING.into();
+        let machine = Requested::new(stack, &stack.resources[i]);
+        return Ok((Some(Call::Start(machine)), false));
     }
     if stack.status == "CREATE_IN_PROGRESS" {
         match custom::finish(stack) {
@@ -205,6 +274,12 @@ fn next(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<(Op
     }
     if !unfinished(stack) {
         return Ok((None, false));
+    }
+    if let Some(i) = machines::of(stack)
+        && matches!(stack.resources[i].launch.as_str(), STARTING | LIVE)
+    {
+        let machine = Requested::new(stack, &stack.resources[i]);
+        return Ok((Some(Call::Stop(machine)), false));
     }
     for i in (0..stack.resources.len()).rev() {
         let r = &mut stack.resources[i];
@@ -225,7 +300,7 @@ fn next(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) -> Result<(Op
             continue;
         }
         match request::prepare(tx, host, stack, i, "Delete")? {
-            Ok(work) => return Ok((Some(work), false)),
+            Ok(work) => return Ok((Some(Call::Function(Box::new(work))), false)),
             Err(msg) => {
                 failed(tx, host, stack, i, &msg, false, false)?;
                 return Ok((None, false));

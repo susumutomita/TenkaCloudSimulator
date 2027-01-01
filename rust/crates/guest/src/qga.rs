@@ -6,6 +6,8 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::Instant;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod boot;
 mod context;
 mod error;
 mod protocol;

@@ -26711,3 +26711,212 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Machines that run: EC2 instances, their commands and terminals.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+            'IAMConditionEvaluation',
+            'ParticipantSessionLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/aws/s3/sdk/endpoint.rs',
+        ),
+    ),
+    (
+        (
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/guest/src/qga/boot.rs',
+            'rust/crates/simulator/src/vm.rs',
+            'rust/crates/wire/src/private.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/qemu.rs',
+            'rust/crates/aws/src/ec2/machine/receipt.rs',
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'InstanceMetadataTokens',
+        ),
+        (
+            'rust/crates/simulator/src/ingress/guest.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/commands.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/card.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/instances.rs',
+        ),
+    ),
+    (
+        (
+            'ConsoleHandoff',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/terminal/bound.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/terminals.rs',
+            'rust/crates/aws/src/ssm/sessions.rs',
+            'rust/crates/aws/src/ssm/sessions/tests.rs',
+            'rust/crates/rules/src/aws/ssm/session.rs',
+            'rust/crates/simulator/src/vm/terminal.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The web ports of a machine, and the way of a load balancer to them.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/web.rs',
+            'rust/crates/rules/src/aws/ec2/mod.rs',
+            'rust/crates/rules/src/aws/ec2/web.rs',
+            'rust/crates/wire/src/outbound.rs',
+        ),
+    ),
+    (
+        (
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/traffic/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The database of a stack in its machine, and a port that closes while it runs.
+for _owners, _files in (
+    (
+        (
+            'CFNCustomResourceStack',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNEventHistory',
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/rds/engine.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/engine.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+            'rust/crates/aws/src/ec2/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

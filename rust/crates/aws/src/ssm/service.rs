@@ -34,13 +34,17 @@ service! {
         {
             return Ok(None);
         }
-        let db = db.get()?;
         let session = request.extensions().get::<aws::sdk::Session>();
         use aws::shared::Principal;
         let who = match session {
             Some(session) => Principal::Live(session, actor.console_scope.as_ref()),
             None => Principal::Local(&actor.selected),
         };
+        db.release();
+        if let Some(reply) = sim.machine_request(who, request) {
+            return Ok(Some(reply));
+        }
+        let db = db.get()?;
         let reply = if request
             .headers()
             .get("x-amz-target")

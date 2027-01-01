@@ -67,10 +67,7 @@ pub struct Snapshot {
     pub vpc_id: String,
 }
 
-pub struct PrivateSource {
-    pub address: IpAddr,
-    pub groups: Vec<String>,
-}
+pub use tenka_sim_rules::aws::ec2::web::PrivateSource;
 
 struct Prefix(Ipv4Addr, u32);
 impl Prefix {

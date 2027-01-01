@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(has_machines)]
+pub(crate) mod guest;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
@@ -101,6 +103,10 @@ pub struct Simulator<H> {
     python: std::sync::OnceLock<Option<tenka_sim_python::Native>>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     stack_wake: std::sync::atomic::AtomicBool,
+    #[cfg(any(feature = "aws", feature = "aws-cloudformation"))]
+    machines: Option<std::sync::Arc<dyn tenka_sim_aws::cloudformation::machines::Machines>>,
+    #[cfg(has_machines)]
+    vm: Option<std::sync::Arc<crate::vm::Machines>>,
     #[cfg(feature = "aws-codeconnections")]
     connections: std::sync::Arc<tenka_sim_catalog_integration::codeconnections::Connections>,
     _state: std::sync::Arc<Mutex<schema::Database>>,
@@ -306,6 +312,10 @@ impl<H: Host> Simulator<H> {
             python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
+            #[cfg(any(feature = "aws", feature = "aws-cloudformation"))]
+            machines: None,
+            #[cfg(has_machines)]
+            vm: None,
             #[cfg(feature = "aws-codeconnections")]
             connections: Default::default(),
             _state: std::sync::Arc::new(Mutex::new(state)),
@@ -371,6 +381,10 @@ impl<H: Host> Simulator<H> {
             python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
+            #[cfg(any(feature = "aws", feature = "aws-cloudformation"))]
+            machines: None,
+            #[cfg(has_machines)]
+            vm: None,
             #[cfg(feature = "aws-codeconnections")]
             connections: Default::default(),
             _state: std::sync::Arc::new(Mutex::new(state)),
@@ -415,6 +429,37 @@ impl<H: Host> Simulator<H> {
         }
         self.connections = std::sync::Arc::new(connections);
         Ok(self)
+    }
+    /// Gives one more owner of the state to what runs beside the requests.
+    #[cfg(has_machines)]
+    pub fn state(&self) -> &std::sync::Arc<Mutex<schema::Database>> {
+        &self._state
+    }
+    /// Runs the instances of stacks. Without it such a stack is refused.
+    #[cfg(has_machines)]
+    pub fn with_vm(mut self, vm: Option<std::sync::Arc<crate::vm::Machines>>) -> Self {
+        self.machines = vm.as_ref().map(|vm| vm.instances().clone() as _);
+        self.vm = vm;
+        self
+    }
+    /// Requests for the inside of a machine wait for it, without the state.
+    #[cfg(feature = "aws-ssm")]
+    #[allow(unused_variables, reason = "a build without virtual machines")]
+    fn machine_request(
+        &self,
+        principal: tenka_sim_aws::shared::Principal<'_>,
+        request: &Request<Vec<u8>>,
+    ) -> Option<Reply> {
+        #[cfg(has_machines)]
+        if let Some(vm) = &self.vm {
+            use tenka_sim_rules::ssm::Native;
+            let target = request.headers().get("x-amz-target")?;
+            return match Native::parse(target.as_bytes())? {
+                Native::Command => Some(vm.run_command(principal, request)),
+                Native::Session => None,
+            };
+        }
+        None
     }
     /// Import the spaces of a team once. The same file again changes nothing.
     #[cfg(feature = "aws-codecatalyst")]
@@ -505,7 +550,18 @@ impl<H: Host> Simulator<H> {
     }
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn check_targets(&self, stopping: impl Fn() -> bool) {
-        tenka_sim_aws::elb::check_targets(&self.lambda_context("", false), stopping);
+        let ctx = self.lambda_context("", false);
+        tenka_sim_aws::elb::check_targets(self.targets(&ctx), stopping);
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    fn targets<'a>(
+        &'a self,
+        functions: &'a tenka_sim_aws::lambda::Context<'a>,
+    ) -> tenka_sim_aws::elb::Targets<'a> {
+        tenka_sim_aws::elb::Targets {
+            functions,
+            machines: self.machines.as_deref(),
+        }
     }
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn close_lambda(&self) {
@@ -567,7 +623,9 @@ impl<H: Host> Simulator<H> {
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn drive_stack(&self, id: &str, stopping: impl Fn() -> bool) {
         let context = self.lambda_context("", false);
-        if tenka_sim_aws::cfn::driver::drive(&context, id, stopping).is_err() {
+        if tenka_sim_aws::cfn::driver::drive(&context, self.machines.as_deref(), id, stopping)
+            .is_err()
+        {
             self.host.log("Could not advance CloudFormation stack");
             self.stack_wake
                 .store(true, std::sync::atomic::Ordering::Release);
@@ -613,10 +671,33 @@ impl<H: Host> Simulator<H> {
             ));
         reply
     }
+    #[cfg(has_machines)]
+    fn terminal(
+        &self,
+        bound: &super::access::terminal::bound::Bound,
+        request: Request<Vec<u8>>,
+    ) -> Reply {
+        Self::service_headers(match &self.vm {
+            Some(vm) => vm.terminal(bound, request),
+            None => error(StatusCode::FORBIDDEN, "Participant terminal unavailable"),
+        })
+    }
     fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
+        #[allow(unused_mut, reason = "a build without virtual machines")]
+        let mut terminal_page = false;
         if self.access.is_some() {
             if let Err((status, msg)) = validate(&request, self.remote) {
                 return error(status, msg);
+            }
+            #[cfg(has_machines)]
+            if let Some(access) = &self.access {
+                use super::access::terminal::bound::Use;
+                match access.terminal(&self.host, &request, &self._state) {
+                    Some(Use::Reply(reply)) => return reply,
+                    Some(Use::Page) => terminal_page = true,
+                    Some(Use::Request(bound)) => return self.terminal(&bound, request),
+                    None => {}
+                }
             }
             if let Some(reply) = self
                 .access
@@ -642,7 +723,7 @@ impl<H: Host> Simulator<H> {
             && (path.ends_with(".js") || path.ends_with(".css"));
         #[cfg(all(feature = "console", not(target_family = "wasm")))]
         let asset = asset || tenka_sim_web::landing::is_public(path);
-        if !login && !asset {
+        if !login && !asset && !terminal_page {
             let actor = match &self.access {
                 #[cfg(has_aws)]
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
@@ -730,6 +811,17 @@ impl<H: Host> Simulator<H> {
                         );
                         return Self::service_headers(reply);
                     }
+                    #[cfg(has_machines)]
+                    if let Some(bound) = request.extensions_mut().remove() {
+                        return self.terminal(&bound, request);
+                    }
+                    #[cfg(has_machines)]
+                    if let Some(vm) = &self.vm
+                        && request.uri().path().starts_with(crate::vm::PATH)
+                    {
+                        let operator = principal.is_operator();
+                        return Self::service_headers(vm.capabilities(operator, request));
+                    }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);
                     }
@@ -800,6 +892,10 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(has_machines)]
+                        if let Some(vm) = &self.vm {
+                            vm.describe(&mut capabilities["services"]["ssm"]);
+                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
@@ -855,33 +951,7 @@ impl<H: Host> Simulator<H> {
             || delivery
             || (!path.starts_with("/_simulator/") && self.providers.names().contains(&"aws"))
         {
-            let google = path
-                .strip_prefix(PREFIX)
-                .and_then(|p| p.strip_prefix("gcp"))
-                .and_then(tenka_sim_rules::registry::google_service);
-            return Self::service_headers(match self.providers.route(request) {
-                Ok((Provider::External(handler), request)) => handler(request),
-                #[cfg(has_services)]
-                Ok((Provider::Builtin(provider), mut request)) => {
-                    let Some(actor) = request
-                        .extensions()
-                        .get::<std::sync::Arc<super::Principal>>()
-                        .cloned()
-                    else {
-                        return error(StatusCode::UNAUTHORIZED, "Unauthorized");
-                    };
-                    match self.dispatch_services(provider, &actor, &mut request) {
-                        Ok(response) => response,
-                        Err(_) => {
-                            return error(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                "Internal Server Error",
-                            );
-                        }
-                    }
-                }
-                Err(missing) => google.map_or_else(|| missing.response(), missing_google_service),
-            });
+            return self.provide(request);
         }
         // Unmatched management routes use the same 404 as the Go HTTP mux.
         // Paths owned by the provider registry keep their protocol response.
@@ -889,6 +959,36 @@ impl<H: Host> Simulator<H> {
             return Self::service_headers(error(StatusCode::NOT_FOUND, "404 page not found"));
         }
         Self::service_headers(handle_public(&request))
+    }
+
+    /// The request has an authenticated actor.
+    fn provide(&self, request: Request<Vec<u8>>) -> Reply {
+        let google = request
+            .uri()
+            .path()
+            .strip_prefix(PREFIX)
+            .and_then(|p| p.strip_prefix("gcp"))
+            .and_then(tenka_sim_rules::registry::google_service);
+        Self::service_headers(match self.providers.route(request) {
+            Ok((Provider::External(handler), request)) => handler(request),
+            #[cfg(has_services)]
+            Ok((Provider::Builtin(provider), mut request)) => {
+                let Some(actor) = request
+                    .extensions()
+                    .get::<std::sync::Arc<super::Principal>>()
+                    .cloned()
+                else {
+                    return error(StatusCode::UNAUTHORIZED, "Unauthorized");
+                };
+                match self.dispatch_services(provider, &actor, &mut request) {
+                    Ok(response) => response,
+                    Err(_) => {
+                        return error(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
+                    }
+                }
+            }
+            Err(missing) => google.map_or_else(|| missing.response(), missing_google_service),
+        })
     }
 
     fn signed_object(headers: &http::HeaderMap) -> bool {

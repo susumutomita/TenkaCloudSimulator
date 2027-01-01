@@ -21,6 +21,8 @@ pub mod inventory;
 #[cfg(not(target_family = "wasm"))]
 pub mod keys;
 pub mod parameters;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod sessions;
 pub mod state;
 
 pub(crate) fn error(failure: Failure) -> Response<Vec<u8>> {

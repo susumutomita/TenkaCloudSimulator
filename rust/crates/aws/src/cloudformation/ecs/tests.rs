@@ -102,7 +102,7 @@ fn revisions_retention_ownership_and_drift() -> Result<()> {
     let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
     let host = Clock::default();
     let form = stack();
-    compile::create(&tx, &host, &admin, REGION, &form)?;
+    compile::create(&tx, &host, None, &admin, REGION, &form)?;
     let record = records::load(&tx, REGION, "Tasks")?.remove(0);
     assert_eq!(record.resources.len(), 2);
     let prefix = prefix(REGION, "demo");
@@ -157,7 +157,7 @@ fn pass_role_denial_and_late_failure_do_not_consume_a_revision() -> Result<()> {
     {
         let tx = db.transaction()?;
         let restricted = Identities::snapshot_in(&tx, "operator").unwrap();
-        let err = compile::create(&tx, &host, &restricted, REGION, &form).unwrap_err();
+        let err = compile::create(&tx, &host, None, &restricted, REGION, &form).unwrap_err();
         assert_eq!(err.0, "AccessDenied");
         assert_eq!(
             err.1,
@@ -166,7 +166,7 @@ fn pass_role_denial_and_late_failure_do_not_consume_a_revision() -> Result<()> {
         assert_eq!(next(&tx, REGION, "demo")?, 1);
         let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
         tx.execute_batch("CREATE TRIGGER fail_second BEFORE INSERT ON aws_cfn_ownership WHEN NEW.physical_id LIKE '%:2' BEGIN SELECT RAISE(ABORT,'later write failed'); END;")?;
-        assert!(compile::create(&tx, &host, &admin, REGION, &form).is_err());
+        assert!(compile::create(&tx, &host, None, &admin, REGION, &form).is_err());
         assert_eq!(next(&tx, REGION, "demo")?, 3);
         tx.rollback()?;
     }

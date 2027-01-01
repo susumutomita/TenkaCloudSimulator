@@ -32,15 +32,15 @@ fn state(db: &Connection, entry: &Reservation) -> String {
 fn committed_transitions_are_bound_to_the_same_incarnation() {
     let mut db = db();
     let mut first = entry(1);
-    first.persist(&mut db).unwrap();
+    first.reserve(&mut db).unwrap();
     assert_eq!(state(&db, &first), "starting");
     first.transition(&mut db, Event::ChannelReady).unwrap();
     assert_eq!(state(&db, &first), "connected");
     let mut next = entry(2);
     next.target = first.target.clone();
-    assert_eq!(next.persist(&mut db), Err(Error::Occupied));
+    assert_eq!(next.reserve(&mut db), Err(Error::Occupied));
     next.target.stack_id = "new-stack".into();
-    next.persist(&mut db).unwrap();
+    next.reserve(&mut db).unwrap();
     first.transition(&mut db, Event::ExitConfirmed).unwrap();
     assert_eq!(state(&db, &first), "terminated");
     assert_eq!(
@@ -66,7 +66,7 @@ fn refused_writes_and_altered_readbacks_never_advance_the_live_state() {
     ] {
         db.execute_batch(&format!("CREATE TRIGGER fault {trigger};"))
             .unwrap();
-        assert_eq!(session.persist(&mut db), Err(Error::NotAcknowledged));
+        assert_eq!(session.reserve(&mut db), Err(Error::NotAcknowledged));
         assert_eq!(
             db.query_row("SELECT count(*) FROM aws_ssm_sessions", [], |r| r
                 .get::<_, i64>(0))
@@ -75,7 +75,7 @@ fn refused_writes_and_altered_readbacks_never_advance_the_live_state() {
         );
         db.execute_batch("DROP TRIGGER fault").unwrap();
     }
-    session.persist(&mut db).unwrap();
+    session.reserve(&mut db).unwrap();
     db.execute_batch("CREATE TRIGGER fault AFTER UPDATE ON aws_ssm_sessions BEGIN UPDATE aws_ssm_sessions SET instance_id='i-peer' WHERE id=NEW.id; END;").unwrap();
     assert_eq!(
         session.transition(&mut db, Event::ChannelReady),
@@ -113,20 +113,20 @@ fn refused_writes_and_altered_readbacks_never_advance_the_live_state() {
 fn quota_reclaims_only_oldest_settled_row_and_rolls_back_on_busy_target() {
     let mut db = db();
     for i in 0..100 {
-        entry(i).persist(&mut db).unwrap();
+        entry(i).reserve(&mut db).unwrap();
     }
     let mut new = entry(100);
-    assert_eq!(new.persist(&mut db), Err(Error::Quota));
+    assert_eq!(new.reserve(&mut db), Err(Error::Quota));
     for n in [4, 2] {
         entry(n)
             .transition(&mut db, Event::ExitUnconfirmed)
             .unwrap();
     }
     new.target = entry(0).target;
-    assert_eq!(new.persist(&mut db), Err(Error::Occupied));
+    assert_eq!(new.reserve(&mut db), Err(Error::Occupied));
     assert_eq!(state(&db, &entry(2)), "failed");
     new.target = entry(100).target;
-    new.persist(&mut db).unwrap();
+    new.reserve(&mut db).unwrap();
     assert_eq!(state(&db, &entry(4)), "failed");
     assert_eq!(
         db.query_row(
