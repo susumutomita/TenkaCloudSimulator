@@ -176,7 +176,7 @@ pub fn refusal(error: Error) -> Result<Refusal, Error> {
 }
 
 // Unlike clipped Query parameter names, an operator region is quoted in full.
-fn quote(region: &str) -> String {
+pub(crate) fn quote(region: &str) -> String {
     use std::fmt::Write;
     static PRINTABLE: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"[\pL\pM\pN\pP\pS]").unwrap());

@@ -1,6 +1,6 @@
 //! Preserve document numbers and Query tokens until shape validation.
 mod encode;
-pub use encode::encode;
+pub use encode::{encode, escape};
 use serde_json::value::RawValue;
 use std::{borrow::Cow, collections::BTreeMap};
 pub const MAX_DEPTH: usize = 24;

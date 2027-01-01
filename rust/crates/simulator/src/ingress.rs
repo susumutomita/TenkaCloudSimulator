@@ -547,6 +547,57 @@ impl<H: Host> Simulator<H> {
         Self::response_headers(reply, auth_header)
     }
 
+    /// A control of the operator, who acts as the administrator and not as a
+    /// participant of the exercise.
+    #[cfg(feature = "aws")]
+    fn operate(
+        &self,
+        control: &tenka_sim_aws_catalog::control::Control,
+        principal: &super::Principal,
+        request: &Request<Vec<u8>>,
+    ) -> Reply {
+        use tenka_sim_aws_catalog::control::Stop;
+        if self.access.is_none()
+            || !principal.is_operator()
+            || principal.selected != principal.authenticated
+            || principal.console_scope.is_some()
+        {
+            return error(
+                StatusCode::FORBIDDEN,
+                "An authenticated team operator is required.",
+            );
+        }
+        if request.method() != "POST" {
+            let mut reply = error(StatusCode::METHOD_NOT_ALLOWED, "Use POST.");
+            reply
+                .headers_mut()
+                .insert(header::ALLOW, HeaderValue::from_static("POST"));
+            return reply;
+        }
+        if request.uri().query().is_some_and(|query| !query.is_empty()) {
+            return error(StatusCode::BAD_REQUEST, "This control takes no query.");
+        }
+        let served = match self._state.lock() {
+            Ok(db) => super::catalog::operate(control, &db, &self.host, request.body()),
+            Err(_) => Err(Stop::Internal),
+        };
+        match served {
+            Ok(body) => {
+                let mut reply = Response::new(body);
+                reply.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                reply
+            }
+            Err(Stop::Refused(refusal)) => error(refusal.status, &refusal.message),
+            Err(Stop::Internal) => error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The control could not be completed.",
+            ),
+        }
+    }
+
     fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
         let cache = !matches!(reply.status().as_u16(), 404 | 416);
         let headers = reply.headers_mut();
@@ -688,6 +739,10 @@ impl<H: Host> Simulator<H> {
                             HeaderValue::from_static("nosniff"),
                         );
                         return Self::service_headers(reply);
+                    }
+                    #[cfg(feature = "aws")]
+                    if let Some(control) = super::catalog::control(request.uri().path()) {
+                        return Self::service_headers(self.operate(control, &principal, &request));
                     }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);
