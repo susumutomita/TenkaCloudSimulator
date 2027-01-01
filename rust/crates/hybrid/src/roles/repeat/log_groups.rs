@@ -54,8 +54,10 @@ pub fn has_streams(need: &Need) -> bool {
 /// A query that names its log groups itself. Its command follows any kind of space, also
 /// one that ends a line only for some.
 static OWN_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)(^|[|(\x{b}-\x{1f}\x{7f}-\x{9f}\p{Zl}\p{Zp}])[\t\n\x0c\r \p{Z}\p{Cc}\p{Cf}\p{Co}]*source(?-u:\b)")
-        .expect("a valid pattern")
+    Regex::new(
+        r"(?im)(^|[|(\x{b}-\x{1f}\x{7f}-\x{9f}\p{Zl}\p{Zp}])[\t\n\x0c\r \p{Z}\p{C}]*source(?-u:\b)",
+    )
+    .expect("a valid pattern")
 });
 
 fn about(name: &str) -> bool {
