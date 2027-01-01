@@ -4,7 +4,7 @@ use crate::{Host, catalog::Neighbors, schema};
 use std::{sync::Mutex, time::Duration};
 use tenka_sim_aws_catalog::{authorize::internal, rds::clock, references::Result};
 use tenka_sim_catalog_integration::codepipeline::{Desk, Job, Scene};
-use tenka_sim_rules::aws::ACCOUNT;
+use tenka_sim_rules::aws::{ACCOUNT, codebuild::PipelineRegion};
 use time::OffsetDateTime;
 
 pub(crate) struct Beside<'a> {
@@ -23,9 +23,10 @@ impl Desk for Beside<'_> {
         let db = self.state.lock().map_err(|_| internal())?;
         let now = OffsetDateTime::from_unix_timestamp_nanos(self.host.unix_nanos())
             .map_err(|_| internal())?;
-        let platform = Neighbors(Local(self.host));
+        let platform = Neighbors(Local(self.host, self.runtime.elsewhere()));
         let mut extensions = http::Extensions::new();
         self.runtime.extend(&mut extensions);
+        extensions.insert(PipelineRegion(region.into()));
         let scene = Scene {
             region,
             account: ACCOUNT,

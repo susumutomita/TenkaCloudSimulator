@@ -159,8 +159,23 @@ pub struct Runtime {
     /// The repositories and the work of AWS CodePipeline.
     #[cfg(feature = "aws")]
     pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
+    /// What builds and pipelines use in the AWS Emulator.
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    pub delegation: Option<crate::ingress::delegation::Delegation>,
 }
 impl Runtime {
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    fn elsewhere(&self) -> pipelines::Elsewhere<'_> {
+        self.delegation.as_ref().map(|parts| &parts.stock)
+    }
+    #[cfg(all(
+        feature = "aws",
+        not(all(feature = "official-aws", not(target_family = "wasm")))
+    ))]
+    fn elsewhere(&self) -> pipelines::Elsewhere<'_> {
+        std::marker::PhantomData
+    }
+
     /// Give what this process has besides the database to a request, or to
     /// work beside the requests.
     pub(crate) fn extend(&self, extensions: &mut http::Extensions) {
@@ -226,7 +241,7 @@ pub fn handle(
             .set(catalog::quota::History::new(index(), key));
     }
     #[cfg(feature = "aws")]
-    let neighbors = Neighbors(pipelines::Local(host));
+    let neighbors = Neighbors(pipelines::Local(host, runtime.elsewhere()));
     #[cfg(not(feature = "aws"))]
     let neighbors = Neighbors(Default::default());
     let mut iam = Iam(policy);

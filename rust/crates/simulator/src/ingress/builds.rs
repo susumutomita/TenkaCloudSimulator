@@ -56,7 +56,8 @@ impl<H: Host> Simulator<H> {
 }
 
 /// The CloudWatch Logs of this process, written as the role of the build.
-struct LocalLogs(Arc<NativeHost>);
+#[derive(Default)]
+pub(super) struct LocalLogs(Arc<NativeHost>);
 
 impl Logs for LocalLogs {
     fn prepare(

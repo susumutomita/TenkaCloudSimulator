@@ -18,6 +18,8 @@ mod beside;
 pub mod builds;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub mod containers;
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub mod delegation;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 mod pipelines;
 #[cfg(feature = "aws")]

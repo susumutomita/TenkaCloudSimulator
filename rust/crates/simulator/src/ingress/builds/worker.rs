@@ -1,7 +1,7 @@
 //! Run the build that a request started in the isolated worker. No request
 //! holds the database meanwhile.
 use super::channel::Channel;
-use crate::{Simulator, policy::Snapshot};
+use crate::Simulator;
 use http::Request;
 use std::{collections::BTreeSet, os::unix::net::UnixStream, sync::Arc};
 use tenka_sim_aws::sdk::Verified;
@@ -38,7 +38,7 @@ pub(crate) struct Child {
     pub role: String,
     pub parent: String,
     pub action: String,
-    pub policy: Arc<Snapshot>,
+    pub policy: Arc<tenka_sim_core::policy::Policy>,
 }
 
 impl Policy for Child {
@@ -46,7 +46,7 @@ impl Policy for Child {
         if who != self.role || action != self.action || resource == self.parent {
             return Ok("implicitDeny".into());
         }
-        Ok(self.policy.decision(action, resource).as_str().into())
+        Ok(self.policy.evaluate(action, resource).as_str().into())
     }
     fn snapshot_actions(&mut self, _: &str, _: &[(&str, &str)]) -> Result<Vec<String>, Failure> {
         Err(internal())

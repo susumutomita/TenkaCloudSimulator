@@ -85,6 +85,11 @@ impl Delegated {
         config
     }
 
+    /// Whether the emulator has the service roles of the builds.
+    pub fn has_roles(&self) -> bool {
+        self.routes.divided("codebuild")
+    }
+
     /// Asks the owner of the projects. An answer that is too large is none.
     fn lookup(&self, ctx: &Ctx, call: Call<'_>) -> Option<Vec<u8>> {
         let answer = self.emulator.call(ctx, call);
