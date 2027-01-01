@@ -47,7 +47,7 @@ impl<'de> Deserialize<'de> for Members<'de> {
 
 // Simple case equivalence for field names, including long s and Kelvin sign.
 // Do not expand one character into multiple characters.
-fn fold(name: &str) -> String {
+pub fn fold(name: &str) -> String {
     name.chars()
         .map(|c| {
             if matches!(c, 'ı' | 'İ') {

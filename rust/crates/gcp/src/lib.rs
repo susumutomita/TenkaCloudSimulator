@@ -39,5 +39,6 @@ pub mod scheduler_locations;
 pub mod schema;
 pub mod storage;
 pub mod telcoautomation;
+pub mod text;
 pub mod trace;
 pub mod workflows;
