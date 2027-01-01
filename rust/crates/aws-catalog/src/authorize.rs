@@ -116,6 +116,14 @@ impl<'a> Checks<'a> {
         self.input
     }
 
+    pub fn region(&self) -> &str {
+        &self.call.region
+    }
+
+    pub fn account(&self) -> &str {
+        self.account
+    }
+
     /// The decision alone, for a workflow that records a denial as its result.
     pub fn decide(&mut self, action: &str, resource: &str) -> Result<String, Failure> {
         self.policy.decide(self.call.principal, action, resource)

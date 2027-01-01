@@ -335,6 +335,25 @@ pub trait Platform {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
     }
 
+    /// Publish a message of a service on a topic whose policy lets that
+    /// service publish, and return its ID. A refusal that is not internal says
+    /// why it was not published.
+    fn announce(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _topic: &str,
+        _message: &str,
+    ) -> std::result::Result<String, Failure> {
+        let reason = "Amazon SNS is not served by this simulator process.";
+        Err(fault("unsupported", "", reason))
+    }
+
+    /// Evaluate the alarms that start incidents.
+    fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
+        Ok(())
+    }
+
     /// The services that take a message from another one.
     fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
         &Alone
@@ -602,6 +621,20 @@ pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
 /// The clock of stored times, which have milliseconds.
 pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
     crate::rds::clock(q.env.now)
+}
+
+/// Write records to the memory store of a local Timestream table. It returns
+/// how many it stored, and the position and the reason of each of the others.
+pub fn timestream_records(
+    tx: &Transaction<'_>,
+    table: &Row,
+    now: OffsetDateTime,
+    common: &Fields,
+    records: &[Raw],
+) -> Result<(usize, Vec<(usize, &'static str)>)> {
+    let (stored, rejected) = crate::table::timestream_records(tx, table, now, common, records)?;
+    let rejected = rejected.into_iter().map(|(at, why, _)| (at, why));
+    Ok((stored, rejected.collect()))
 }
 
 /// Give a JSON reply a header that the official shape does not have.
