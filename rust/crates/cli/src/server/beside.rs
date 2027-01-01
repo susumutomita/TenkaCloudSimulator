@@ -1,6 +1,6 @@
 //! The use beside the official AWS Emulator, whose private directory the operator
 //! names.
-use anyhow::{Error, Result};
+use anyhow::{Error, Result, ensure};
 use hyper::StatusCode;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
@@ -8,8 +8,9 @@ use tenka_simulator::{
     hybrid::{
         failure::plain,
         forward::Forwarding,
-        functions::{self, egress::Egress},
+        functions::{self, containers::Containers, egress::Egress, engine},
         ports::Ports,
+        registry::Registries,
         roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
         start::Start,
@@ -26,6 +27,7 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
         let authority = opts.get("aws-lambda-host-ca").unwrap_or_default();
         functions::hosts::admissible(opts.values("aws-lambda-host"), !authority.is_empty(), false)
             .map_err(Error::msg)?;
+        engine::admissible(&runners(opts), false)?;
     }
     Ok(plan)
 }
@@ -43,16 +45,28 @@ fn owners(opts: &Options) -> Result<Option<Plan>> {
     Ok(leaves.leaves().then_some(plan))
 }
 
+/// The operator's choice to run functions with a container image.
+fn runners(opts: &Options) -> engine::Options {
+    let text = |name| opts.get(name).unwrap_or_default().to_owned();
+    engine::Options {
+        engine: text("aws-lambda-engine"),
+        agent: text("aws-lambda-agent-image"),
+        network: text("aws-lambda-network"),
+        ..engine::Options::default()
+    }
+}
+
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
     egress: Option<Arc<Egress>>,
+    images: Option<Arc<Containers>>,
     stop: watch::Sender<bool>,
 }
 
 impl Beside {
     /// Call this on the runtime of the program.
-    pub fn open(opts: &Options, plan: &Plan) -> Result<Self> {
+    pub async fn open(opts: &Options, plan: &Plan) -> Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
         let certify = Arc::new(|_: &[String]| Err(Error::msg("no certificate yet")));
@@ -71,7 +85,13 @@ impl Beside {
             opts.values("aws-lambda-host"),
             opts.get("aws-lambda-host-ca").unwrap_or_default(),
         )?;
-        let egress = Egress::open(&start, hosts, calls.clone(), None);
+        let registries = Registries::new(start.emulator.clone())?;
+        let images = engine::select(&start, runners(opts), registries).await?;
+        ensure!(
+            images.is_none() || opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty()),
+            "--aws-lambda-engine requires --aws-sdk-dir"
+        );
+        let egress = Egress::open(&start, hosts, calls.clone(), None, images.clone());
         let ports = Ports {
             calls: Some(calls),
             ..Ports::default()
@@ -81,6 +101,7 @@ impl Beside {
             start,
             forwarding,
             egress,
+            images,
             stop,
         })
     }
@@ -95,8 +116,21 @@ impl Beside {
         self.start.own.connect(address.to_string(), token, handler);
     }
 
+    /// Gives the containers of functions the HTTPS endpoint of the SDK profile.
+    pub fn attach(&self, opts: &Options, address: SocketAddr) -> Result<()> {
+        let Some(images) = &self.images else {
+            return Ok(());
+        };
+        let authority = super::containers::authority(opts)?;
+        images.attach(&address.to_string(), &authority, self.forwarding.clone())
+    }
+
     /// Ends every wait and every listener of the parts.
     pub async fn close(&self) {
+        // The functions hear first that the simulator stops.
+        if let Some(images) = self.images.clone() {
+            let _ = tokio::task::spawn_blocking(move || images.close()).await;
+        }
         self.stop.send_replace(true);
         if let Some(egress) = self.egress.clone() {
             let _ = tokio::task::spawn_blocking(move || egress.close()).await;

@@ -4,7 +4,7 @@
 pub mod admit;
 pub mod objects;
 mod operator;
-mod role;
+pub mod role;
 
 use crate::{
     Input, Reply,

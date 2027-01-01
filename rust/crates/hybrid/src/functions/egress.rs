@@ -5,6 +5,7 @@
 //! function reads or impersonates another one, whatever its role allows.
 use super::{
     client::CONTENT,
+    containers::{ANSWER, Containers, SLOTS},
     crew::Crew,
     hosts::{self, Hosts, NoAnswer},
     message::{self, Answer, NAME, Place, Queued, Request, Target},
@@ -17,6 +18,7 @@ use crate::{
     form::Form,
     grants::{Grant, Grants},
     ports::{Conditions, OwnedCall, OwnedCalls, Principal},
+    provision::IMAGE_HOST,
     sign::{Signature, Signer, hex},
     start::Start,
 };
@@ -87,6 +89,8 @@ pub struct Egress {
     pub(super) hosts: Hosts,
     pub(super) calls: Arc<dyn OwnedCalls>,
     pub(super) conditions: Option<Arc<dyn Conditions>>,
+    /// Nothing if nobody runs container images.
+    pub(super) images: Option<Arc<Containers>>,
     grants: Arc<Grants>,
     pub(super) ctx: Ctx,
     pub(super) stop: watch::Sender<bool>,
@@ -98,6 +102,20 @@ pub struct Egress {
     pub(super) state: Mutex<State>,
 }
 
+/// Whose slot a request has.
+#[derive(Clone, Copy)]
+pub(super) enum Turn {
+    Plain,
+    /// One of the container images, until this time.
+    Image(Instant),
+    /// Too many events of container images wait.
+    Crowded,
+}
+
+fn asks_image(request: &Request) -> bool {
+    Target::parse(&request.url).is_some_and(|target| target.host == IMAGE_HOST)
+}
+
 fn is_id(text: &str) -> bool {
     text.len() == 32
         && text
@@ -107,18 +125,23 @@ fn is_id(text: &str) -> bool {
 
 impl Egress {
     /// Opens the way out for functions that have one: to a selected host, to a service
-    /// that Tenka owns, or to a service whose conditions Tenka evaluates.
+    /// that Tenka owns, to a service whose conditions Tenka evaluates, or to a container
+    /// image.
     pub fn open(
         start: &Start,
         hosts: Hosts,
         calls: Arc<dyn OwnedCalls>,
         conditions: Option<Arc<dyn Conditions>>,
+        images: Option<Arc<Containers>>,
     ) -> Option<Arc<Self>> {
-        let used = !hosts.is_empty() || !calls.services().is_empty() || conditions.is_some();
+        let used = !hosts.is_empty()
+            || !calls.services().is_empty()
+            || conditions.is_some()
+            || images.is_some();
         if !start.provisions(super::FUNCTION) || !used {
             return None;
         }
-        let egress = Self::new(start, hosts, calls, conditions, PATIENCE);
+        let egress = Self::new(start, hosts, calls, conditions, images, PATIENCE);
         let me = egress.clone();
         egress.crew.start("function-resume", move || me.resume());
         Some(egress)
@@ -129,6 +152,7 @@ impl Egress {
         hosts: Hosts,
         calls: Arc<dyn OwnedCalls>,
         conditions: Option<Arc<dyn Conditions>>,
+        images: Option<Arc<Containers>>,
         patience: Duration,
     ) -> Arc<Self> {
         let (stop, stopped) = watch::channel(false);
@@ -138,6 +162,7 @@ impl Egress {
             hosts,
             calls,
             conditions,
+            images,
             grants: start.grants.clone(),
             ctx: Ctx::until_stopped(start.stop.clone()).stopped_by(stopped),
             stop,
@@ -217,6 +242,7 @@ impl Egress {
             self.retire(&region);
             let call = self.ctx.within(Duration::from_secs(20));
             let batch = self.sqs(&call, &region, "ReceiveMessage", &question);
+            let received = Instant::now();
             let Ok(batch) = batch.and_then(|batch| Ok(serde_json::from_value::<Batch>(batch)?))
             else {
                 one_more_second(&self.ctx);
@@ -235,13 +261,27 @@ impl Egress {
                 let Ok(request) = serde_json::from_str(&message.body) else {
                     continue;
                 };
-                let Some(slot) = self.take(&self.slots) else {
+                // A container image may call other functions. Its own function would hold
+                // a slot that they need, so events of images have their own. There are
+                // more than events, so the ones that run can ask for their answers.
+                let images = self.images.as_ref().filter(|_| asks_image(&request));
+                let own = images.map(|images| images.slots.clone().try_acquire_owned().ok());
+                let turn = match &own {
+                    None => Turn::Plain,
+                    Some(None) => Turn::Crowded,
+                    // The stand-in's patience also covers the time before this process
+                    // took the request.
+                    Some(Some(_)) => {
+                        Turn::Image(received + ANSWER.saturating_sub(message.waited()))
+                    }
+                };
+                let Some(slot) = own.flatten().or_else(|| self.take(&self.slots)) else {
                     return;
                 };
                 let (me, region) = (self.clone(), region.clone());
                 self.crew.start("function-request", move || {
                     let sender = &message.attributes.sender_id;
-                    me.answer(&region, sender, message.sent(), request);
+                    me.answer(&region, sender, message.sent(), request, turn);
                     drop(slot);
                 });
             }
@@ -293,6 +333,7 @@ impl Egress {
         sender: &str,
         sent: OffsetDateTime,
         mut request: Request,
+        turn: Turn,
     ) {
         if !SENDER.is_match(sender) || !is_id(&request.id) || !is_id(&request.environment) {
             return;
@@ -325,7 +366,7 @@ impl Egress {
                 "a session with the name of this function has policies, tags or MFA that cannot be evaluated. Assume the role with another session name"
             ))
         } else if whole {
-            self.send(&ctx, region, sender, &caller, request)
+            self.send(&ctx, region, sender, &caller, request, turn)
         } else {
             Answer::failed(format_args!("cannot read the request body"))
         };
@@ -436,8 +477,8 @@ impl Egress {
         sender: &str,
         caller: &Principal,
         request: Request,
+        turn: Turn,
     ) -> Answer {
-        let _ = region;
         let Some(target) = Target::parse(&request.url) else {
             return Answer::unknown();
         };
@@ -449,6 +490,17 @@ impl Egress {
             && hosts::aws_zone(&target.host)
         {
             return judge(conditions.as_ref(), ctx, sender, request, &target);
+        }
+        if let Some(images) = self.images.as_ref().filter(|_| target.host == IMAGE_HOST) {
+            let end = match turn {
+                Turn::Image(end) => end,
+                Turn::Plain | Turn::Crowded => {
+                    return Answer::failed(format_args!(
+                        "{SLOTS} requests for container images wait already"
+                    ));
+                }
+            };
+            return images.serve(&ctx.before(end), region, caller, &request, target.path());
         }
         match hosts::find(&self.hosts, &target.host) {
             Some(host) => reach(&host, ctx, request, &target),

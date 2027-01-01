@@ -8,10 +8,10 @@ use crate::{
     clock::Ctx,
     form::{Form, unescape},
     ports::Functions,
-    provision::ImageFunction,
+    provision::{IMAGE_HOST, ImageFunction},
     stacks::{at, text_at, xml},
 };
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use http::Method;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -208,8 +208,9 @@ impl Egress {
                 .iter()
                 .map(move |region| format!("{service}.{region}.amazonaws.com"))
         });
+        let images = self.images.is_some().then(|| IMAGE_HOST.to_owned());
         let judged = self.conditions.is_some().then(|| JUDGED.to_owned());
-        hosts::listed(&self.hosts, services.chain(judged))
+        hosts::listed(&self.hosts, services.chain(images).chain(judged))
     }
 
     /// Deletes the bodies that an earlier process left behind. They can hold
@@ -245,20 +246,25 @@ impl Functions for Egress {
     }
 
     fn runs_images(&self) -> bool {
-        false
+        self.images.is_some()
     }
 
     fn find_images(
         &self,
-        _: &Ctx,
+        ctx: &Ctx,
         _: &str,
-        _: &str,
+        account: &str,
         functions: &mut [ImageFunction],
     ) -> Result<()> {
-        // Nobody asks for images that this simulator does not run.
-        match functions {
-            [] => Ok(()),
-            _ => bail!("no container engine runs the images of functions"),
+        if functions.is_empty() {
+            return Ok(());
         }
+        // Nobody asks for images that this simulator does not run.
+        let images = self.images.as_ref();
+        let images = images.context("no container engine runs the images of functions")?;
+        for function in functions {
+            images.prepare(ctx, account, function)?;
+        }
+        Ok(())
     }
 }

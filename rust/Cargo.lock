@@ -2010,6 +2010,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tenka-sim-rules",
+ "tenka-sim-workload",
  "time",
  "tokio",
  "tokio-openssl",

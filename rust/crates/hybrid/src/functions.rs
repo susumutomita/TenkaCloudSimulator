@@ -5,11 +5,21 @@
     reason = "a native part with threads, whose certificates are files of the operator"
 )]
 pub mod client;
+mod command;
+pub mod containers;
 mod crew;
 pub mod egress;
+pub mod engine;
+mod environment;
+mod fault;
+mod hosted;
 pub mod hosts;
+pub mod image_update;
 pub mod message;
+mod names;
+mod pool;
 mod prepare;
+mod runtime;
 
 use crate::{clock::Ctx, start::Start};
 use anyhow::{Error, Result, anyhow};

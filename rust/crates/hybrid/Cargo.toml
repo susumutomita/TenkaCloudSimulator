@@ -37,6 +37,7 @@ time = { workspace = true, features = ["formatting", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "io-util"] }
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-workload = { version = "0.1.0", path = "../workload" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 openssl = "0.10.83"

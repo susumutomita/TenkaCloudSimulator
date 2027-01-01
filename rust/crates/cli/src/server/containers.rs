@@ -31,13 +31,17 @@ pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
 }
 
 /// Give the containers the endpoint and the CA of the SDK profile.
-#[expect(clippy::disallowed_methods, reason = "CA file of the SDK profile")]
 pub fn attach(opts: &Options, setup: Option<&Setup>, address: SocketAddr) -> Result<()> {
     let Some(setup) = setup else {
         return Ok(());
     };
-    let profile = text(opts, "aws-sdk-dir");
-    let ca = std::fs::read_to_string(Path::new(&profile).join("ca.pem"))
-        .map_err(|_| Error::msg("containers cannot use the CA of the SDK profile"))?;
+    let ca = authority(opts)?;
     setup.attach(&address.to_string(), &ca).map_err(Error::msg)
+}
+
+#[expect(clippy::disallowed_methods, reason = "CA file of the SDK profile")]
+pub fn authority(opts: &Options) -> Result<String> {
+    let profile = text(opts, "aws-sdk-dir");
+    std::fs::read_to_string(Path::new(&profile).join("ca.pem"))
+        .map_err(|_| Error::msg("containers cannot use the CA of the SDK profile"))
 }
