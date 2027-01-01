@@ -41,8 +41,9 @@ fn is_program(path: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::disallowed_methods, reason = "a search for a native command")]
 fn is_program(path: &Path) -> bool {
-    path.is_file()
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 impl Environment {

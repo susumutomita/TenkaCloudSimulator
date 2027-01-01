@@ -2,6 +2,10 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
+/// A process that another test starts can hold a script open for writing, and then
+/// nobody can run it.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 struct Computer {
     directory: tempfile::TempDir,
     environment: Environment,
@@ -58,6 +62,7 @@ impl Computer {
 
 #[tokio::test]
 async fn the_simulator_chooses_what_the_operator_leaves_open() {
+    let _turn = TURN.lock().await;
     let mut computer = Computer::new();
     let none = Choice::default();
     let (without, text) = computer.choose(&none, |_| {}).await;
@@ -135,6 +140,7 @@ async fn the_simulator_chooses_what_the_operator_leaves_open() {
 #[tokio::test]
 async fn the_emulator_gets_enough_memory() {
     const GIB: i64 = 1 << 30;
+    let _turn = TURN.lock().await;
     let computer = Computer::new();
     let updated = computer.directory.path().join("updated");
     for (name, container, limit, swap, total, end, update, told) in [
