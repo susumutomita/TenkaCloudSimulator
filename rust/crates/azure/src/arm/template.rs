@@ -736,38 +736,42 @@ impl<'c> Deployment<'c> {
         b.step(1)?;
         match value {
             Data::Text(text) => self.text(b, text, site),
-            Data::Array(items) => Ok(Data::array(
-                items
-                    .iter()
-                    .map(|item| self.evaluate(b, item, site))
-                    .collect::<Outcome<_>>()?,
-            )),
-            Data::Object(map) => {
-                let mut out = BTreeMap::new();
-                for (key, item) in map.iter() {
-                    if let Data::Array(loops) = item
-                        && same(key, "copy")
-                    {
-                        for repeat in loops.iter() {
-                            let name = label(repeat).ok_or_else(|| {
-                                "A copy loop of a property has no name.".to_owned()
-                            })?;
-                            out.insert(name.into(), self.repeat(b, name, repeat, site)?);
-                        }
-                        continue;
-                    }
-                    let Data::Text(name) = self.text(b, key, site)? else {
-                        return Err(Stop::Fault(format!(
-                            "The property name '{key}' must evaluate to a string before the deployment."
-                        )));
-                    };
-                    let item = self.evaluate(b, item, site)?;
-                    out.insert(name.to_string(), item);
-                }
-                Ok(Data::object(out))
-            }
+            Data::Array(items) => b.deeper(|b| {
+                let items = items.iter().map(|item| self.evaluate(b, item, site));
+                Ok(Data::array(items.collect::<Outcome<_>>()?))
+            }),
+            Data::Object(map) => b.deeper(|b| self.evaluate_members(b, map, site)),
             other => Ok(other.clone()),
         }
+    }
+
+    fn evaluate_members(
+        &mut self,
+        b: &mut Budget<'_>,
+        map: &BTreeMap<String, Data>,
+        site: &Rc<Site>,
+    ) -> Outcome<Data> {
+        let mut out = BTreeMap::new();
+        for (key, item) in map {
+            if let Data::Array(loops) = item
+                && same(key, "copy")
+            {
+                for repeat in loops.iter() {
+                    let name = label(repeat)
+                        .ok_or_else(|| "A copy loop of a property has no name.".to_owned())?;
+                    out.insert(name.into(), self.repeat(b, name, repeat, site)?);
+                }
+                continue;
+            }
+            let Data::Text(name) = self.text(b, key, site)? else {
+                return Err(Stop::Fault(format!(
+                    "The property name '{key}' must evaluate to a string before the deployment."
+                )));
+            };
+            let item = self.evaluate(b, item, site)?;
+            out.insert(name.to_string(), item);
+        }
+        Ok(Data::object(out))
     }
 
     fn iterations(

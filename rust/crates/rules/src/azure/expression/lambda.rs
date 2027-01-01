@@ -47,7 +47,8 @@ impl<'a> Lambda<'a> {
         let outer = b.bindings.len();
         b.bindings
             .extend(self.names.iter().cloned().zip(values.iter().cloned()));
-        let result = b.eval_with(self.body, Template, host);
+        // A lambda takes the stack of two levels: its function and its body.
+        let result = b.deeper(|b| b.eval_with(self.body, Template, host));
         b.bindings.truncate(outer);
         result
     }

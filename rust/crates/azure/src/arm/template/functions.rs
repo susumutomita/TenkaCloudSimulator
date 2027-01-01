@@ -245,11 +245,13 @@ impl Deployment<'_> {
                     fixed: true,
                     ..Site::default()
                 });
-                let result = if repeated {
-                    self.repeat(b, name, &declared, &site)
-                } else {
-                    self.evaluate(b, &declared, &site)
-                };
+                let result = b.deeper(|b| {
+                    if repeated {
+                        self.repeat(b, name, &declared, &site)
+                    } else {
+                        self.evaluate(b, &declared, &site)
+                    }
+                });
                 let secret = std::mem::replace(&mut self.secret, outer);
                 let result = result.map(|value| (value, secret));
                 if let Some(variable) = self.variables.get_mut(name) {

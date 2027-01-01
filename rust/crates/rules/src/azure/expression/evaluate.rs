@@ -233,6 +233,10 @@ impl Data {
     }
 }
 
+/// How deep evaluations nest. A chain of variables that each nest to the
+/// limit of the syntax would otherwise use up the stack of a thread.
+const NESTED: usize = 256;
+
 pub struct Budget<'a> {
     deployment_time: Option<DeploymentTime>,
     conversions: Option<&'a dyn ValueConversions>,
@@ -242,6 +246,7 @@ pub struct Budget<'a> {
     steps: usize,
     text: usize,
     ticks: u8,
+    nested: usize,
     spent: Option<String>,
     check: &'a mut dyn FnMut() -> Result<(), String>,
 }
@@ -262,6 +267,7 @@ impl<'a> Budget<'a> {
             steps,
             text,
             ticks: 0,
+            nested: 0,
             spent: None,
             check,
         }
@@ -291,6 +297,22 @@ impl<'a> Budget<'a> {
     fn end(&mut self, error: String) -> String {
         self.spent = Some(error.clone());
         error
+    }
+
+    /// Evaluate what belongs to the current value one level deeper.
+    pub fn deeper<T, E: From<String>>(
+        &mut self,
+        run: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        if self.nested == NESTED {
+            let error =
+                format!("The expressions refer to each other in more than {NESTED} levels.");
+            return Err(self.end(error).into());
+        }
+        self.nested += 1;
+        let result = run(self);
+        self.nested -= 1;
+        result
     }
 
     pub fn step(&mut self, count: usize) -> Result<(), String> {
@@ -421,7 +443,7 @@ impl<'a> Budget<'a> {
             }
             Value::Text(s) => Text(Arc::from(s.as_str())),
             Value::Null => Null,
-            Value::Call { name, args } => self.call(name, args, dialect, host)?,
+            Value::Call { name, args } => self.deeper(|b| b.call(name, args, dialect, host))?,
         };
         if data.depth() > 64 {
             return Err(
