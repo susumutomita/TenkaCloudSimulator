@@ -423,6 +423,9 @@ pub struct Operator {
     pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
     pub key: [u8; 32],
+    /// What Cost Explorer charges for a local S3 byte and day, in millionths
+    /// of a US dollar. Zero when this process records no costs.
+    pub byte_day_price: i64,
 }
 impl Operator {
     /// A process without any option.
