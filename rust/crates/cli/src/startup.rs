@@ -13,6 +13,12 @@ pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
 
+/// What Cost Explorer charges for a local S3 byte and day. Zero is off.
+pub fn byte_day_price(opts: &Options) -> Result<i64> {
+    let price = opts.get("ce-s3-microusd-per-byte-day").unwrap_or("0");
+    Ok(price.parse()?)
+}
+
 pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     ensure!(
         opts.command().is_empty(),
@@ -42,11 +48,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     validation::runtime(opts)?;
     validation::listener(opts, sakura.is_some())?;
     validation::workers(opts)?;
-    let rate = opts
-        .get("ce-s3-microusd-per-byte-day")
-        .unwrap_or("0")
-        .parse::<i64>()?;
-    let cost_explorer = standalone::cost_explorer(rate).map_err(Error::msg)?;
+    let cost_explorer = standalone::cost_explorer(byte_day_price(opts)?).map_err(Error::msg)?;
     validation::projects(opts)?;
     let license_manager = opts.get("enable-license-manager") == Some("true");
     standalone::enrollment(license_manager, opts.values("license-manager-product"))
@@ -70,6 +72,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "code-connection"
                 | "codecatalyst-fixture"
                 | "health-events-file"
+                | "continuum-package-file"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"
@@ -91,10 +94,24 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "gcp-project"
                 | "gcp-project-number"
                 | "enable-telco-automation"
+                | "bedrock-runtime-backend"
+                | "bedrock-ollama-url"
+                | "bedrock-runtime-timeout"
+                | "bedrock-runtime-concurrency"
+                | "bedrock-model"
                 | "universal-ledger-operator-key-file"
         ) {
             bail!("unsupported startup option: --{name}");
         }
+    }
+    // Amazon Bedrock Runtime itself has no connection to the backend here. An
+    // operator must not take its refusals for a model that is not mapped.
+    if let Some(mapping) = opts
+        .values("bedrock-model")
+        .iter()
+        .find(|mapping| !tenka_simulator::inference::serves(mapping))
+    {
+        bail!("unsupported startup option: --bedrock-model {mapping}");
     }
     Ok(schema::Options {
         cloud_owner: Some(cloud_owner),
@@ -125,6 +142,25 @@ mod tests {
             panic!("expected an invocation");
         };
         schema_options(&opts).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_model_is_mapped_only_to_a_service_that_uses_it() {
+        let flags = "--bedrock-runtime-backend=ollama --bedrock-model=local.amazon-q-business=a:1";
+        let args = flags.split(' ').map(String::from).collect::<Vec<_>>();
+        let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+            panic!("expected an invocation");
+        };
+        schema_options(&opts).unwrap();
+        for other in [
+            "--bedrock-model=amazon.nova-micro-v1:0=a:1",
+            "--claude-platform-model=claude-a=a:1",
+        ] {
+            assert!(
+                diagnostic(&format!("{flags} {other}"))
+                    .starts_with("unsupported startup option: --")
+            );
+        }
     }
 
     #[test]

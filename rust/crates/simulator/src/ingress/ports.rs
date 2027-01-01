@@ -1,4 +1,5 @@
 pub mod docdb;
+pub mod keyspaces;
 pub mod redis;
 use super::{Host, Simulator};
 use sha2::{Digest, Sha256};

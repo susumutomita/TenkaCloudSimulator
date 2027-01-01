@@ -1,6 +1,6 @@
 //! Standalone option invariants, evaluated before activating providers.
 use alloc::{collections::BTreeMap, format, string::String};
-use core::net::IpAddr;
+use core::net::{IpAddr, SocketAddr};
 
 pub mod flags;
 pub mod standalone;
@@ -49,24 +49,22 @@ pub fn port(value: &str) -> bool {
         && value.parse::<u16>().is_ok()
 }
 
-fn ollama_url(raw: &str) -> bool {
-    let Some((scheme, rest)) = raw.split_once("://") else {
-        return false;
-    };
+/// The loopback listener that an Ollama URL names. None when it could be any
+/// other place.
+pub fn ollama_address(raw: &str) -> Option<SocketAddr> {
+    let (scheme, rest) = raw.split_once("://")?;
     let rest = rest.strip_suffix('#').unwrap_or(rest);
-    let Some((host, number)) = rest.strip_suffix('/').unwrap_or(rest).rsplit_once(':') else {
-        return false;
-    };
+    let (host, number) = rest.strip_suffix('/').unwrap_or(rest).rsplit_once(':')?;
     let ip = match host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
         Some(ip) => ip,
         None if !host.contains(':') => host,
-        _ => return false,
+        _ => return None,
     };
-    scheme.eq_ignore_ascii_case("http")
-        && port(number)
-        && ip
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.to_canonical().is_loopback())
+    let ip = ip.parse::<IpAddr>().ok()?.to_canonical();
+    if !scheme.eq_ignore_ascii_case("http") || !port(number) || !ip.is_loopback() {
+        return None;
+    }
+    Some(SocketAddr::new(ip, number.parse().ok()?))
 }
 
 #[derive(Default)]
@@ -123,7 +121,7 @@ impl Bedrock<'_> {
                             .into(),
                     );
                 }
-                if self.url.is_some_and(|u| !ollama_url(u)) {
+                if self.url.is_some_and(|u| ollama_address(u).is_none()) {
                     return Err("--bedrock-ollama-url: the Ollama URL must be http://<numeric loopback IP>:<port>, for example http://127.0.0.1:11434".into());
                 }
             }
@@ -532,7 +530,7 @@ mod tests {
             "HTTP://[::1]:65535/",
             "http://[::ffff:127.0.0.1]:80",
         ] {
-            assert!(ollama_url(url));
+            assert!(ollama_address(url).is_some());
         }
         for url in [
             "http://localhost:1",
@@ -543,7 +541,7 @@ mod tests {
             "http://127.0.0.1:80?",
             "http://127.0.0.1:80/path",
         ] {
-            assert!(!ollama_url(url));
+            assert!(ollama_address(url).is_none());
         }
     }
 

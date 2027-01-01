@@ -1,5 +1,5 @@
 //! Admission rules for the simulator's local SDK credential surface.
-use alloc::collections::BTreeMap;
+use alloc::{collections::BTreeMap, format, string::String};
 
 pub use crate::aws::s3::sdk as s3;
 pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
@@ -7,6 +7,27 @@ pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
 /// Go sts_signature.go limits reserved SDK requests before service dispatch.
 /// This includes CloudFormation even though its Query parser accepts 1 MiB.
 pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
+
+/// The address that the connection of a request arrived on, and whether it
+/// speaks TLS. No header can change either.
+#[derive(Clone, Copy, Debug)]
+pub struct Arrived {
+    pub address: core::net::SocketAddr,
+    pub secure: bool,
+}
+impl Arrived {
+    /// The address when it is a numeric loopback one.
+    pub fn loopback(&self) -> Option<core::net::SocketAddr> {
+        (self.address.ip().is_loopback() && self.address.port() != 0).then_some(self.address)
+    }
+
+    /// Where this process serves its data planes to the same client.
+    pub fn origin(&self) -> Option<String> {
+        let scheme = if self.secure { "https" } else { "http" };
+        self.loopback()
+            .map(|address| format!("{scheme}://{address}"))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {

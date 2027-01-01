@@ -3,6 +3,7 @@
 pub mod budget;
 mod client;
 mod docdb;
+mod keyspaces;
 #[cfg(test)]
 mod tests;
 mod tls;

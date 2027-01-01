@@ -35,12 +35,8 @@ impl From<rusqlite::Error> for Fault {
     }
 }
 impl From<sns::Error> for Fault {
-    fn from(e: sns::Error) -> Self {
-        if e.0 == "InternalError" {
-            Self::Storage
-        } else {
-            Self::Refused(format!("{}: {}", e.0, e.1))
-        }
+    fn from(_: sns::Error) -> Self {
+        Self::Storage
     }
 }
 
@@ -186,20 +182,7 @@ impl Context<'_, '_> {
         );
         for arn in topics {
             let (id, reason) = self.attempt(|| {
-                if !sns::policy::grant(self.tx, arn, PUBLISHER)?.1 {
-                    return refused(format!(
-                        "The topic policy does not allow {PUBLISHER} to publish (SNS:Publish)."
-                    ));
-                }
-                let topic = sns::store::get_topic(self.tx, arn)?;
-                Ok(sns::store::publish_queues(
-                    self.tx,
-                    self.host,
-                    &topic,
-                    &body,
-                    "",
-                    &mut |_| Ok(()),
-                )?)
+                sns::announce(self.tx, self.host, PUBLISHER, arn, &body)?.map_err(Fault::Refused)
             })?;
             self.keep("notification",&record.id,&format!("{}/notification/",record.arn),
                 json!({"incidentRecordArn":record.arn,"topicArn":arn,"event":"Incident started","messageId":id,"failure":reason,"at":self.now()?}))?;

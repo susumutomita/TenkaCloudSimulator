@@ -1,6 +1,7 @@
 #[cfg(unix)]
 mod entra;
 mod identity;
+mod mqtt;
 mod profile;
 mod repair;
 mod server;

@@ -24,6 +24,7 @@ pub enum Error {
 #[derive(Debug, PartialEq)]
 pub enum Reason {
     Encoding,
+    Unread,
     Oversize,
     Http,
     Media,
@@ -39,6 +40,7 @@ impl Reason {
     fn message(&self, status: u16) -> String {
         match self {
             Self::Encoding => "The local inference request could not be encoded.",
+            Self::Unread => "The local backend response could not be read.",
             Self::Oversize => "The local backend response exceeds 1048576 bytes.",
             Self::Http => return format!("The local Ollama backend returned HTTP {status}."),
             Self::Media => "The local backend returned a non-JSON response.",
@@ -128,6 +130,24 @@ impl Stream {
 }
 
 impl Error {
+    /// Why there is no text, for a service with errors of its own.
+    pub fn reason(&self) -> String {
+        match self {
+            Self::TranslatedTooLarge => LIMIT.into(),
+            Self::LocalModelMissing => MISSING.into(),
+            Self::Busy => BUSY.into(),
+            Self::SlotsBusy(slots) => slots_message(*slots),
+            Self::Timeout(timeout) => timeout_message(*timeout),
+            Self::Unavailable => UNAVAILABLE.into(),
+            Self::Canceled => CANCELED.into(),
+            Self::Backend(status, reason) => reason.message(*status),
+            Self::Invalid(message) => message.clone(),
+            Self::Disabled | Self::Configuration | Self::MissingModel(_) | Self::TooLarge => {
+                "The local inference request is incomplete.".into()
+            }
+        }
+    }
+
     /// The caller supplies the same Claude request ID it sends in Request-Id.
     /// Invalid startup configuration must stop startup, never reach the wire.
     pub fn response(self, operation: Operation<'_>, request_id: &str) -> Option<Response<Value>> {

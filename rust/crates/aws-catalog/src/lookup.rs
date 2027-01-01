@@ -14,6 +14,7 @@ use crate::{
 use rusqlite::Connection;
 use serde_json::Value;
 mod parent;
+mod supplied;
 pub use parent::chain_id;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
@@ -184,8 +185,8 @@ impl Lookup<'_, '_, '_, '_> {
             return Ok(optional(read::find_arn(self.db, service, id))?
                 .filter(|r| r.region == region && r.kind == kind));
         }
-        if !res["Supplied"].is_null() {
-            return Err(self.unsupported());
+        if let Some(rows) = self.supplied(res)? {
+            return Ok(rows.into_iter().find(|r| r.arn == id || r.id == id));
         }
         let owner = parent.map_or("", |r| r.id.as_str());
         let by = field(spec, "By");
