@@ -4,6 +4,7 @@ pub use tenka_sim_aws_catalog::sector::COMPUTE as SECTOR;
 pub mod apprunner;
 pub mod autoscaling;
 pub mod batch;
+pub mod codebuild;
 mod imagebuilder;
 
 use tenka_sim_aws_catalog::attach::Attachment;
