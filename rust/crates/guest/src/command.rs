@@ -24,6 +24,12 @@ pub const MAX_EXECUTION_TIMEOUT: Duration = Duration::from_secs(3600);
 pub const MIN_POLL_INTERVAL: Duration = Duration::from_millis(100);
 pub const MAX_POLLS: usize = 1024;
 
+/// How long to wait with the next poll of a command that has run this long. A
+/// short command is seen at once, and the polls last for the longest one.
+pub(crate) fn pause(ran: Duration) -> Duration {
+    (ran / 100).max(MIN_POLL_INTERVAL)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Starting,

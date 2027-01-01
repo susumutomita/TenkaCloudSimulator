@@ -169,6 +169,16 @@ impl Capacity {
     }
 }
 
+/// A page of the console has the inventory of one instance and no other.
+pub fn within(only: Option<&str>, instance: &str) -> Result<()> {
+    if only.is_some_and(|id| id != instance) {
+        return Err(Failure::denied(
+            "A current local role session authorized for this inventory request is required.",
+        ));
+    }
+    Ok(())
+}
+
 /// Unlike an interactive session, native inventory requires an SSM-signed
 /// generation of a local role. Only then may a missing runtime be reported.
 pub fn admission(user_id: Option<&str>, available: bool) -> Result<&str> {
@@ -188,6 +198,14 @@ pub fn admission(user_id: Option<&str>, available: bool) -> Result<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_page_stays_with_its_instance() {
+        assert!(within(None, "i-a").is_ok() && within(Some("i-a"), "i-a").is_ok());
+        assert_eq!(
+            within(Some("i-a"), "i-b").unwrap_err().code,
+            "AccessDeniedException"
+        );
+    }
     #[test]
     fn identity_errors_precede_backend_availability() {
         let role = "AROA0000000000000001:participant";

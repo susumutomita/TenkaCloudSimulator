@@ -293,3 +293,13 @@ async fn lost_start_and_dropped_rpc_never_allow_retry() {
         Err(Error::Closed)
     ));
 }
+
+#[test]
+fn the_polls_last_for_the_longest_command() {
+    let (mut ran, mut polls) = (Duration::ZERO, 0);
+    while ran < MAX_EXECUTION_TIMEOUT {
+        ran += pause(ran);
+        polls += 1;
+    }
+    assert!(polls < MAX_POLLS, "{polls} polls");
+}

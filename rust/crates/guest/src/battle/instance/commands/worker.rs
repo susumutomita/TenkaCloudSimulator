@@ -2,12 +2,16 @@ use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Mutex as Gate;
 
+/// Ends the machine of a command whose outcome nobody can learn. It gets the
+/// reason, unless the machine was to end anyway.
+type Revoke = dyn Fn(Option<&str>) + Send + Sync;
+
 pub struct Owner {
     pub(super) lifetime: Context,
     pub(super) runtime: std::sync::OnceLock<tokio::runtime::Handle>,
     driver: command::Driver,
     current: Box<dyn Fn() -> bool + Send + Sync>,
-    revoke: Box<dyn Fn() + Send + Sync>,
+    revoke: Box<Revoke>,
     gate: Gate<()>,
     sealing: AtomicBool,
     pub(super) closed: Completion,
@@ -18,7 +22,7 @@ impl Owner {
         lifetime: Context,
         client: qga::Client,
         current: impl Fn() -> bool + Send + Sync + 'static,
-        revoke: impl Fn() + Send + Sync + 'static,
+        revoke: impl Fn(Option<&str>) + Send + Sync + 'static,
     ) -> Arc<Self> {
         let runtime = std::sync::OnceLock::new();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
@@ -34,6 +38,11 @@ impl Owner {
             sealing: AtomicBool::new(false),
             closed: watch::channel(None).0,
         })
+    }
+
+    fn lost(&self, why: &str) {
+        let asked = self.sealing.load(Ordering::Acquire);
+        (self.revoke)((!asked).then_some(why));
     }
 
     /// Close first to wake a submission blocked in QGA, then drain the gate.
@@ -142,14 +151,15 @@ pub(super) async fn run(p: &impl Provider, owner: &Owner, i: &Intent) -> Result<
     };
     let uncertain = |cause: Option<command::Error>| {
         let saved = persist(p, lifetime, &unknown(i, started));
-        (owner.revoke)();
+        let why = cause.as_ref().map(ToString::to_string);
+        owner.lost(why.as_deref().unwrap_or("it did not end in time"));
         match (cause, saved) {
             (Some(e), Err(other)) => Err(other.context(e)),
             (Some(e), Ok(())) => Err(e.into()),
             (None, result) => result,
         }
     };
-    let save = |o: Observed| persist(p, lifetime, &o).inspect_err(|_| (owner.revoke)());
+    let save = |o: Observed| persist(p, lifetime, &o).inspect_err(|e| owner.lost(&e.to_string()));
     let handle = match submission {
         Err(command::Error::Busy | command::Error::InvalidTimeout) => return rejected(),
         Err(e) => return uncertain(Some(e)),
@@ -171,13 +181,14 @@ pub(super) async fn run(p: &impl Provider, owner: &Owner, i: &Intent) -> Result<
         state: State::InProgress,
         ..Default::default()
     })?;
+    let accepted = Instant::now();
     for _ in 0..command::MAX_POLLS {
         tokio::select! {
             _=ctx.cancelled()=>{
                 let _=owner.driver.request_cancellation(&handle).await;
                 return uncertain(None);
             }
-            _=tokio::time::sleep(command::MIN_POLL_INTERVAL)=>{}
+            _=tokio::time::sleep(command::pause(accepted.elapsed()))=>{}
         }
         let mut poll = std::pin::pin!(owner.driver.poll(&ctx, &handle));
         let result = tokio::select! {

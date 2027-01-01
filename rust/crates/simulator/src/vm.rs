@@ -107,6 +107,7 @@ impl Machines {
                 Ok(OffsetDateTime::from_unix_timestamp_nanos(nanos)?)
             }),
             calls: calls.clone(),
+            log: Arc::new(|line| NativeHost::default().log(line)),
         });
         let capabilities = capabilities::registry::Registry::new(
             origin,
@@ -126,7 +127,6 @@ impl Machines {
             runtime.image_ids,
             handle.clone(),
             move |receipt| known.register_provider(receipt),
-            |line| NativeHost::default().log(line),
         )?);
         let (shells, cloudshell) = match image {
             Some(image) => {
@@ -182,13 +182,16 @@ impl Machines {
     pub(crate) fn describe(&self, document: &mut serde_json::Value) {
         let services = document.pointer_mut("/consoleHandoff/services");
         if let Some(services) = services.and_then(serde_json::Value::as_array_mut) {
-            services.push("ec2-instance".into());
+            services.extend(["ec2-instance".into(), "ssm-inventory".into()]);
         }
         crate::cloudshell::capabilities(self.cloudshell.as_deref(), document);
         let ssm = &mut document["services"]["ssm"];
         ssm["runCommand"]["enabled"] = true.into();
         ssm["runCommand"]["operations"] =
             serde_json::json!(["SendCommand", "GetCommandInvocation", "ListCommands"]);
+        ssm["customInventory"]["enabled"] = true.into();
+        ssm["customInventory"]["operations"] =
+            serde_json::json!(["PutInventory", "ListInventoryEntries"]);
         ssm["interactiveSession"]["enabled"] = self.shells.is_some().into();
         ssm["interactiveSession"]["transport"] = "signed ssmmessages data channel for the AWS session-manager-plugin; bounded local WebSocket for the console".into();
     }
@@ -201,6 +204,24 @@ impl Machines {
         let ctx = Context::until(Instant::now() + Duration::from_secs(60));
         let host = NativeHost::default();
         self.wait(self.run.handle(&ctx, &host, principal, false, request))
+    }
+    /// Answers about the inventory that roles keep for the machines.
+    pub(crate) fn inventory(
+        &self,
+        principal: Principal<'_>,
+        request: &Request<Vec<u8>>,
+    ) -> Response<Vec<u8>> {
+        let Ok(mut db) = self.db.lock() else {
+            return plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
+        };
+        let host = NativeHost::default();
+        ssm::inventory::handle_with_runtime(
+            &mut db,
+            &host,
+            principal,
+            request,
+            Some(&*self.instances),
+        )
     }
     pub async fn shutdown(&self) -> Result<()> {
         let ctx = Context::until(Instant::now() + SHUTDOWN);

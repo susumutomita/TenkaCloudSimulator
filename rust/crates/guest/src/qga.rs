@@ -29,6 +29,8 @@ pub const MAX_OUTPUT_BYTES: usize = 256 << 10;
 pub const MAX_COMMANDS: usize = 32;
 pub const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(2);
 pub const MAX_RPC_TIMEOUT: Duration = Duration::from_secs(5);
+/// For a machine that has started. Under load its agent answers late.
+const PATIENCE: Duration = Duration::from_secs(30);
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct Options {
@@ -135,6 +137,14 @@ impl Client {
             .exchange(&op, &client.closed, protocol::Request::Sync(nonce))
             .await?;
         Ok(client)
+    }
+
+    /// A start asks again after a short time, because nobody may listen yet. Once
+    /// the agent has answered, a late answer means a slow machine and not a lost
+    /// one, and to give up on it ends the machine.
+    pub fn patient(mut self) -> Self {
+        self.timeout = PATIENCE;
+        self
     }
 
     /// Close the channel only. A guest process may still be running.

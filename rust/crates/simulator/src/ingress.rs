@@ -439,6 +439,9 @@ impl<H: Host> Simulator<H> {
     #[cfg(has_machines)]
     pub fn with_vm(mut self, vm: Option<std::sync::Arc<crate::vm::Machines>>) -> Self {
         self.machines = vm.as_ref().map(|vm| vm.instances().clone() as _);
+        if let Some(access) = &mut self.access {
+            access.nodes = vm.as_ref().map(|vm| vm.instances().clone() as _);
+        }
         self.vm = vm;
         self
     }
@@ -462,6 +465,9 @@ impl<H: Host> Simulator<H> {
         if let Some(vm) = &self.vm {
             use tenka_sim_rules::ssm::Native;
             let target = request.headers().get("x-amz-target")?;
+            if tenka_sim_aws::inventory::owns(target.as_bytes()) {
+                return Some(vm.inventory(principal, request));
+            }
             return match Native::parse(target.as_bytes())? {
                 Native::Command => Some(vm.run_command(principal, request)),
                 Native::Session => vm.session(principal, request),
