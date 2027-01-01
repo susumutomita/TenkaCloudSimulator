@@ -124,6 +124,9 @@ class Pairs:
         first.update(word for word in WORD.findall(urllib.parse.unquote(text)) if word not in other)
 
     def translate(self, text):
+        # The lines of a certificate or key are escaped in a JSON body.
+        for go in [go for go in self.rust if '\n' in go]:
+            text = text.replace(json.dumps(go)[1:-1], json.dumps(self.rust[go])[1:-1])
         for go in sorted((go for go in self.rust if go in text or urllib.parse.quote(go, safe='') in text), key=len, reverse=True):
             rust = self.rust[go]
             text = text.replace(go, rust).replace(urllib.parse.quote(go, safe=''), urllib.parse.quote(rust, safe=''))
@@ -132,6 +135,9 @@ class Pairs:
     def text(self, a, b):
         if a == b:
             return True
+        # Each simulator makes its own keys and certificates.
+        if a.startswith('-----BEGIN ') and b.startswith('-----BEGIN '):
+            return a.split('\n')[0] == b.split('\n')[0] and self.pair(a, b)
         x, y = STAMP.findall(a), STAMP.findall(b)
         if x or y:
             if len(x) != len(y) or any(abs(seconds(p) - seconds(q)) > SLACK for p, q in zip(x, y)):

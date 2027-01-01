@@ -1873,8 +1873,10 @@ name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "http",
  "openssl",
  "rusqlite",
+ "serde",
  "serde_json",
  "tenka-sim-aws-catalog",
  "time",

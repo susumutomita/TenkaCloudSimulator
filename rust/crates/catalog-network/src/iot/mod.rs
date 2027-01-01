@@ -12,10 +12,13 @@ use tenka_sim_aws_catalog::{
 };
 use time::OffsetDateTime;
 
+mod audit;
 mod certificates;
+pub(crate) mod detect;
 mod groups;
 mod principals;
 mod registry;
+mod targets;
 mod x509;
 
 const PARTS: &[&[Attachment]] = &[
@@ -24,6 +27,11 @@ const PARTS: &[&[Attachment]] = &[
     groups::HOOKS,
     certificates::HOOKS,
     principals::HOOKS,
+    targets::HOOKS,
+    audit::HOOKS,
+    audit::SETTINGS,
+    audit::FINDINGS,
+    detect::HOOKS,
 ];
 
 pub(super) static HOOKS: LazyLock<Vec<Attachment>> = LazyLock::new(|| PARTS.concat());

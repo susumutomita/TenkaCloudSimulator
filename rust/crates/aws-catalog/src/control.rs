@@ -7,6 +7,7 @@ use crate::{
     operator::{Refusal, refusal},
     raw::{self, Raw},
     references::Error,
+    route::Index,
     store,
     value::Failure,
 };
@@ -30,6 +31,7 @@ pub struct Desk<'a> {
     pub db: &'a Connection,
     pub account: &'a str,
     pub regions: &'a [String],
+    pub services: &'a Index,
     pub now: OffsetDateTime,
     pub entropy: &'a mut dyn Entropy,
     pub platform: &'a dyn Platform,

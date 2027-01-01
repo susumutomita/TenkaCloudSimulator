@@ -288,6 +288,7 @@ pub fn operate(
         db,
         account: ACCOUNT,
         regions: &regions,
+        services: index(),
         now,
         entropy: &mut |bytes: &mut [u8]| host.random(bytes),
         platform: &Neighbors(host),
