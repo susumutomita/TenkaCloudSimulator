@@ -131,7 +131,7 @@ impl ServiceProvider<'_> {
         }
         let request = format!(
             "{}>{}<saml:NameID{attributes}>{}</saml:NameID>\
-             <samlp:SessionIndex>{}</samlp:SessionIndex></samlp:LogoutRequest>",
+             <samlp:SessionIndex xmlns:samlp=\"{PROTOCOL}\">{}</samlp:SessionIndex></samlp:LogoutRequest>",
             self.head("LogoutRequest", &id, &provider.sign_out),
             self.issuer(),
             xml(&name.value),

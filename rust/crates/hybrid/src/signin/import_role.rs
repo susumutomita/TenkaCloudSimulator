@@ -130,25 +130,9 @@ pub fn ready(ctx: &Ctx, emulator: &Emulator) -> Result<String> {
         }
         [] if purpose == PURPOSE => {
             let rights = [("PolicyName", RIGHTS), ("PolicyDocument", POLICY)];
-            put(ctx, emulator, &form("PutRolePolicy", &rights))?;
+            ask(ctx, emulator, "PutRolePolicy", &rights, |_| Some(()))?;
             Ok(arn)
         }
         _ => bail!(foreign()),
     }
-}
-
-/// An operation whose answer has no result.
-fn put(ctx: &Ctx, emulator: &Emulator, question: &Form) -> Result<()> {
-    let (data, status) = emulator.query(ctx, ROLE_REGION, "iam", question)?;
-    let data = String::from_utf8_lossy(&data);
-    let name = format!("{}Response", question.get("Action"));
-    let right = Document::parse(&data)
-        .is_ok_and(|document| document.root_element().tag_name().name() == name);
-    if status != 200 || !right {
-        bail!(
-            "the AWS Emulator did not answer {} (HTTP {status})",
-            question.get("Action")
-        );
-    }
-    Ok(())
 }
