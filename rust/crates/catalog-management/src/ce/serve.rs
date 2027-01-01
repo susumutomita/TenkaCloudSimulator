@@ -66,7 +66,10 @@ fn report(
 
 fn refusal(error: ReportError) -> Option<Failure> {
     let (code, message) = match error {
-        ReportError::InvalidPeriod(message) => ("ValidationException", message),
+        // CE does not list ValidationException, so the wire code comes from the fault kind.
+        ReportError::InvalidPeriod(message) => {
+            return Some(attach::fault("validation", "ValidationException", message));
+        }
         ReportError::RequestChanged => (
             "RequestChangedException",
             "The Cost Explorer query or its measured data changed between pages.",
@@ -273,7 +276,106 @@ fn period_validation_preserves_the_first_date_error_and_exclusive_end() {
         ("2024-02-29", "2024-03-08", true, forecast_window),
     ] {
         let failure = refusal(check(start, end, forecast).unwrap_err()).unwrap();
+        assert_eq!(failure.fault.kind, "validation");
         assert_eq!(failure.code.as_deref(), Some("ValidationException"));
         assert_eq!(failure.fault.message, expected, "{start} to {end}");
+    }
+}
+
+#[test]
+fn historical_period_errors_on_the_json_wire() {
+    use http::Request;
+    use serde_json::{Value, json};
+    use tenka_sim_aws_catalog::{
+        authorize::Policy, dispatch::Dispatcher, generate::Entropy, load, route::Index,
+        table::Tables,
+    };
+
+    struct Caller;
+    impl Policy for Caller {
+        fn decide(&mut self, _: &str, _: &str, _: &str) -> std::result::Result<String, Failure> {
+            Ok("allowed".into())
+        }
+    }
+    struct NoEntropy;
+    impl Entropy for NoEntropy {
+        fn fill(&mut self, _: &mut [u8]) -> anyhow::Result<()> {
+            panic!("period validation never generates identifiers")
+        }
+    }
+
+    let service = load("ce")
+        .unwrap()
+        .with_service_checks()
+        .attach(crate::hooks("ce"))
+        .unwrap();
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "practice",
+    };
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    for (operation, mut input) in [
+        (
+            "GetCostAndUsage",
+            json!({"Granularity":"DAILY","Metrics":["UsageQuantity"]}),
+        ),
+        ("GetDimensionValues", json!({"Dimension":"SERVICE"})),
+        ("GetTags", json!({})),
+    ] {
+        // With no local price configured a valid period reaches the existing
+        // unavailable-data response, while a stale period fails before it.
+        for (start, code, key, message) in [
+            (
+                "2024-01-30",
+                "DataUnavailableException",
+                "Message",
+                "The requested local Cost Explorer observations are unavailable.",
+            ),
+            (
+                "2024-01-29",
+                "ValidationException",
+                "message",
+                "Cost Explorer reads the last 31 UTC days including today.",
+            ),
+        ] {
+            input["TimePeriod"] = json!({"Start":start,"End":"2024-03-01"});
+            let request = Request::post("/")
+                .header(
+                    "x-amz-target",
+                    format!("AWSInsightsIndexService.{operation}"),
+                )
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap();
+            let response = dispatcher.serve(
+                &request,
+                "rid",
+                &mut Tables {
+                    rds: Default::default(),
+                    quota: None,
+                    objects: None,
+                    db: &db,
+                    account: "000000000000",
+                    now: time::macros::datetime!(2024-02-29 12:00 UTC),
+                    entropy: &mut NoEntropy,
+                    policy: &mut Caller,
+                    audit: &mut |_, _| {},
+                },
+            );
+            let body: Value = serde_json::from_slice(response.body()).unwrap();
+            assert_eq!(response.status(), 400, "{operation} {start}: {body}");
+            assert_eq!(
+                response.headers()["x-amzn-errortype"],
+                code,
+                "{operation} {start}"
+            );
+            assert_eq!(
+                body,
+                json!({"__type":code,key:message}),
+                "{operation} {start}"
+            );
+        }
     }
 }
