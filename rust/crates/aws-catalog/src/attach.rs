@@ -436,11 +436,6 @@ pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
     q.rds.operator.unwrap_or_else(|| Operator::none())
 }
 
-/// The other services of this process.
-pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
-    q.rds.platform.unwrap_or(&Alone)
-}
-
 /// A new identifier of a declared format such as `hex:32`.
 pub fn issue(q: &mut Lookup<'_, '_, '_, '_>, format: &str) -> Result<String> {
     crate::generate::Generator::parse(format)
