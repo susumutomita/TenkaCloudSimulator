@@ -1,5 +1,5 @@
 //! The options of the operator for builds in local containers.
-use super::companion::{self, Chosen};
+use super::companion::{self, Choice};
 use anyhow::{Error, Result, ensure};
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::containers::{self, Prepare, Routes, Setup};
@@ -14,10 +14,10 @@ fn text(opts: &Options, name: &str) -> String {
 /// role.
 pub async fn setup(
     opts: &Options,
-    chosen: &Chosen,
+    choice: &Choice,
     routes: Option<Arc<dyn Routes>>,
 ) -> Result<Option<Arc<Setup>>> {
-    let builds = &chosen.choice.builds;
+    let builds = &choice.builds;
     let when = if builds.later {
         Prepare::Later
     } else {
@@ -32,10 +32,7 @@ pub async fn setup(
         network: builds.network.clone(),
         hosts: opts.values("build-host").to_vec(),
         privileged: builds.privileged,
-        prepare: chosen
-            .support
-            .as_ref()
-            .map(|_| (when, Arc::new(progress) as _)),
+        prepare: (!choice.support.is_empty()).then(|| (when, Arc::new(progress) as _)),
     };
     let setup = containers::setup(options, routes)
         .await

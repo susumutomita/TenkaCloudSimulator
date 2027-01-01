@@ -33,6 +33,8 @@ const TARGET: &str = "agent";
 pub struct Options {
     /// The absolute path of a Docker-compatible command.
     pub engine: String,
+    /// The directory with the engine's own settings, if it does not find them.
+    pub settings: Option<PathBuf>,
     /// A local image with node. It connects a function's container to the simulator.
     pub agent: String,
     /// Prepares an image if `agent` is empty, and tells the operator about it.
@@ -87,7 +89,8 @@ pub fn admissible(options: &Options, usable: bool) -> Result<Option<Engine>> {
         return Ok(None);
     }
     let engine = Engine::new(&options.engine)
-        .context("--aws-lambda-engine must be the absolute path of a Docker-compatible command")?;
+        .context("--aws-lambda-engine must be the absolute path of a Docker-compatible command")?
+        .with_settings(options.settings.clone());
     ensure!(
         usable,
         "--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator"
@@ -143,7 +146,6 @@ pub async fn select(
     let none = || "none".to_owned();
     let parts = Parts {
         engine,
-        path: PathBuf::from(options.engine),
         network: Some(options.network)
             .filter(|name| !name.is_empty())
             .unwrap_or_else(none),
@@ -228,7 +230,7 @@ impl Containers {
             let result = match me.command(&me.ctx, question.map(str::to_owned).into()) {
                 Ok(_) => Ok(()),
                 Err(_) => image
-                    .load(&me.ctx, &me.parts.path)
+                    .load(&me.ctx, me.engine.command(["load", "--quiet"]))
                     .map_err(|e| e.to_string()),
             };
             if result.is_err() {

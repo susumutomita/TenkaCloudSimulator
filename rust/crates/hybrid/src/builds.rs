@@ -4,6 +4,7 @@
 //! a build never names the operation.
 mod documents;
 mod logs;
+pub mod places;
 mod projects;
 pub mod roles;
 pub mod routes;

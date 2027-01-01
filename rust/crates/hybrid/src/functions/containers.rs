@@ -22,7 +22,6 @@ use crate::{
 use anyhow::{Context, Result, anyhow, ensure};
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
     time::Duration,
 };
@@ -39,7 +38,6 @@ const UNUSED: Duration = Duration::from_secs(3600);
 
 pub(super) struct Parts {
     pub engine: Engine,
-    pub path: PathBuf,
     pub network: String,
     pub agent: Agent,
     /// Of the engine.

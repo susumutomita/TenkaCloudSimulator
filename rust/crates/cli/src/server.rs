@@ -428,7 +428,7 @@ pub async fn run(opts: Options) -> Result<()> {
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
     let plan = beside::plan(&opts)?;
-    let chosen = companion::open(&opts, plan.as_ref()).await?;
+    let companion::Chosen { choice, support } = companion::open(&opts, plan.as_ref()).await?;
     let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
     let identity = sdk
         .map(|_| crate::profile::Identity::create())
@@ -436,12 +436,12 @@ pub async fn run(opts: Options) -> Result<()> {
     let beside = match &plan {
         Some(plan) => {
             let tls = identity.as_ref().map(|one| one.beside.clone());
-            Some(beside::Beside::open(&opts, plan, &chosen, tls).await?)
+            Some(beside::Beside::open(&opts, plan, &choice, support, tls).await?)
         }
         None => None,
     };
     let roads = beside.as_ref().and_then(|beside| beside.routes.clone());
-    let containers = containers::setup(&opts, &chosen, roads).await?;
+    let containers = containers::setup(&opts, &choice, roads).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {

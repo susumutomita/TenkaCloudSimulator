@@ -10,6 +10,7 @@ pub mod containers;
 mod crew;
 pub mod egress;
 pub mod engine;
+pub mod entra;
 mod environment;
 mod events;
 mod fault;

@@ -1,8 +1,13 @@
 //! The use beside the official AWS Emulator, whose private directory the operator
-//! names.
-use anyhow::{Error, Result, ensure};
+//! names. This connects the parts of one start.
+mod stated;
+mod threads;
+
+use super::companion::Choice;
+use anyhow::{Result, ensure};
 use hyper::StatusCode;
 use openssl::ssl::SslAcceptor;
+use stated::{build_actions, entra, runners};
 use std::{
     io::Write,
     net::SocketAddr,
@@ -11,95 +16,49 @@ use std::{
     thread::JoinHandle,
 };
 use tenka_simulator::{
-    NativeHost, Simulator, StackTags,
+    Host, NativeHost, Simulator, StackTags,
+    containers::Routes,
+    delegation::{Delegation, natives},
     hybrid::{
-        Input, Reply,
-        clock::Ctx,
+        Input,
+        browser::{self, Browser, entra::HOSTS},
+        builds::{Delegated, places::Reached, routes::Roads, tasks::Tasks},
+        channel::{self, Channel, Times, notification_rule::NotificationRules},
         failure::plain,
         forward::Forwarding,
-        functions::{
-            self,
-            containers::Containers,
-            egress::Egress,
-            engine,
-            hosts::{NoAnswer, Way},
-        },
-        ports::{Conditions, Ports},
+        functions::{self, containers::Containers, egress::Egress, engine, entra::ToEntra},
+        pipelines::{Stock, Telegraph},
+        ports::{self, CodeChanges, Conditions, Policies, Ports, PublicLayers, Stacks},
+        prepare::{self, Preparation},
+        progress::{Reporter, Reports},
         registry::Registries,
+        resources::Resources,
         roles::{RoleCalls, RolePolicies, StandIns},
-        routes::{Assignments, Plan},
+        routes::Plan,
         signin::{self, Link, SignIn},
         start::Start,
-        support::KeptSettings,
+        support::{KeptSettings, Support},
+        zones::HostedZones,
     },
     pipeline_events::Events,
 };
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
-use tokio::{
-    runtime::{Handle, Runtime},
-    sync::watch,
-};
+use threads::Threads;
+use tokio::sync::watch;
 
-/// The owners of the AWS services, if the operator gave any to the emulator.
-pub fn plan(opts: &Options) -> Result<Option<Plan>> {
-    let plan = owners(opts)?;
-    if plan.is_none() {
-        // Nobody prepares functions then.
-        let authority = opts.get("aws-lambda-host-ca").unwrap_or_default();
-        functions::hosts::admissible(opts.values("aws-lambda-host"), !authority.is_empty(), false)
-            .map_err(Error::msg)?;
-        engine::admissible(&runners(opts, false), false)?;
-    }
-    Ok(plan)
-}
-
-fn owners(opts: &Options) -> Result<Option<Plan>> {
-    let routes = opts.values("aws-route");
-    let directory = opts.get("aws-emulator-dir").unwrap_or_default();
-    if routes.is_empty() && directory.is_empty() {
-        return Ok(None);
-    }
-    let sdk = opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty());
-    let browser = sdk && opts.get("state") == Some(":memory:");
-    let plan = Plan::of(routes, browser, SIGNING_NAMES).map_err(Error::msg)?;
-    let leaves = Assignments::of(&plan.routes, SIGNING_NAMES).map_err(Error::msg)?;
-    Ok(leaves.leaves().then_some(plan))
-}
-
-/// What is meant for a local Entra must not reach the real one.
-const ENTRA: [&str; 2] = ["graph.microsoft.com", "login.microsoftonline.com"];
-
-/// Stands where functions reach the local Entra, until its part of this simulator does.
-struct NoEntra;
-
-impl Way for NoEntra {
-    fn send(&self, _: &Ctx, _: Input) -> Result<Reply, NoAnswer> {
-        Err(NoAnswer::Unreachable(
-            "the local Entra is not connected".into(),
-        ))
-    }
-}
-
-/// The operator's choice to run functions with a container image. Such a container has no
-/// way to the local Entra.
-fn runners(opts: &Options, entra: bool) -> engine::Options {
-    let text = |name| opts.get(name).unwrap_or_default().to_owned();
-    let nowhere = ENTRA.iter().filter(|_| entra).map(|host| host.to_string());
-    engine::Options {
-        engine: text("aws-lambda-engine"),
-        agent: text("aws-lambda-agent-image"),
-        network: text("aws-lambda-network"),
-        nowhere: nowhere.collect(),
-        ..engine::Options::default()
-    }
-}
+pub use stated::plan;
 
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
-    egress: Option<Arc<Egress>>,
-    images: Option<Arc<Containers>>,
-    stop: watch::Sender<bool>,
+    /// What a build in a container needs, if this simulator can give it that.
+    pub routes: Option<Arc<dyn Routes>>,
+    policies: Arc<dyn Policies>,
+    rules: Arc<NotificationRules>,
+    parts: Arc<Parts>,
+    /// The builds that state machines of the emulator start.
+    tasks: Option<Arc<Tasks>>,
+    reports: Option<Arc<Reports>>,
     /// They evaluate the conditions of roles if the operator chose Tenka for that.
     /// Otherwise they only remove what an earlier start left. The emulator without
     /// CloudFormation has none.
@@ -107,27 +66,38 @@ pub struct Beside {
     _threads: Threads,
 }
 
-/// The threads that talk with the emulator. A request can wait for an answer of the
-/// emulator while it holds the database, and a thread of the other runtime can wait for
-/// the database. If that one had to receive the answer, both would wait for ever.
-struct Threads(Option<Runtime>);
-
-impl Threads {
-    fn start() -> Result<(Self, Handle)> {
-        let mut builder = tokio::runtime::Builder::new_multi_thread();
-        let builder = builder.worker_threads(2).thread_name("beside-emulator");
-        let runtime = builder.enable_all().build()?;
-        let handle = runtime.handle().clone();
-        Ok((Self(Some(runtime)), handle))
-    }
+/// The parts with threads and listeners of their own.
+struct Parts {
+    stop: watch::Sender<bool>,
+    browser: Arc<Browser>,
+    channel: Option<Arc<Channel>>,
+    egress: Option<Arc<Egress>>,
+    images: Option<Arc<Containers>>,
+    settings: Option<Arc<KeptSettings>>,
+    restoring: Mutex<Option<JoinHandle<()>>>,
 }
 
-impl Drop for Threads {
-    /// The end of a start that failed happens inside of the other runtime, which may not
-    /// wait for this one.
-    fn drop(&mut self) {
-        if let Some(runtime) = self.0.take() {
-            runtime.shutdown_background();
+impl Parts {
+    /// It waits for the threads.
+    fn close(&self) {
+        // The functions hear first that the simulator stops.
+        if let Some(images) = &self.images {
+            images.close();
+        }
+        self.stop.send_replace(true);
+        if let Some(channel) = &self.channel {
+            channel.close();
+        }
+        if let Some(egress) = &self.egress {
+            egress.close();
+        }
+        self.browser.close();
+        let restoring = self.restoring.lock();
+        if let Some(thread) = restoring.unwrap_or_else(PoisonError::into_inner).take() {
+            let _ = thread.join();
+        }
+        if let Some(settings) = &self.settings {
+            settings.close();
         }
     }
 }
@@ -138,35 +108,52 @@ fn linked(link: Link) {
 }
 
 impl Beside {
-    /// Call this on the runtime of the program.
-    pub async fn open(opts: &Options, plan: &Plan) -> Result<Self> {
+    /// `tls` is the certificate of the listeners that the parts open.
+    pub async fn open(
+        opts: &Options,
+        plan: &Plan,
+        choice: &Choice,
+        support: Option<Support>,
+        tls: Option<SslAcceptor>,
+    ) -> Result<Self> {
+        let (threads, runtime) = Threads::start()?;
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
-        let start = Start::open(
-            plan,
-            SIGNING_NAMES,
-            directory,
-            Handle::current(),
-            tls,
-            stopped,
-        )?;
-        let policies = Arc::new(RolePolicies(start.emulator.clone()));
-        let calls = RoleCalls::open(&start, policies);
-        let mut hosts = functions::select(
-            &start,
-            opts.values("aws-lambda-host"),
-            opts.get("aws-lambda-host-ca").unwrap_or_default(),
-        )?;
-        let registries = Registries::new(start.emulator.clone())?;
-        let entra = start.completed || opts.get("entra-directory").is_some_and(|d| !d.is_empty());
-        if entra {
-            functions::lead(&mut hosts, &ENTRA, &(Arc::new(NoEntra) as _));
+        let start = Start::open(plan, SIGNING_NAMES, directory, runtime, tls, stopped)?;
+        build_actions(opts, &start.routes)?;
+        let layers = support.as_ref().map(|support| {
+            let layers = support.layers(&start);
+            Arc::new(layers) as Arc<dyn PublicLayers>
+        });
+        let stated = opts.values("hosted-zone");
+        let zones = (!stated.is_empty())
+            .then(|| HostedZones::new(start.emulator.clone(), stated).map(Arc::new))
+            .transpose()?;
+        let directory = entra(opts, plan);
+        let authority = opts.get("aws-lambda-host-ca").unwrap_or_default();
+        let mut hosts = functions::select(&start, &choice.hosts, authority)?;
+        if let Some(directory) = &directory {
+            let way = ToEntra::new(&start, directory.clone());
+            functions::lead(&mut hosts, &HOSTS, &(Arc::new(way) as _));
         }
-        let images = engine::select(&start, runners(opts, entra), registries).await?;
+        let registries = Registries::new(start.emulator.clone())?;
+        let runners = runners(opts, choice, directory.is_some());
+        let images = engine::select(&start, runners, registries.clone()).await?;
         ensure!(
             images.is_none() || opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty()),
             "--aws-lambda-engine requires --aws-sdk-dir"
         );
+
+        // Everything from here on can send requests to the emulator.
+        let settings = support.map(|support| support.keep(&start)).transpose()?;
+        // Until every pool is as its owner wants it, requests to the user pools wait.
+        let restoring = start
+            .routes
+            .delegated("cognito-idp")
+            .then(|| signin::restore_pools(&start))
+            .transpose()?;
+        let policies: Arc<dyn Policies> = Arc::new(RolePolicies(start.emulator.clone()));
+        let calls = RoleCalls::open(&start, policies.clone());
         let stacks = start.routes.delegated("cloudformation");
         let stand_ins = stacks.then(|| StandIns::open(&start)).transpose()?;
         let conditions = stand_ins.clone().filter(|_| start.routes.conditions);
@@ -178,18 +165,93 @@ impl Beside {
             conditions.clone(),
             images.clone(),
         );
-        let ports = Ports {
+        let reports = Reports::open(&start, None);
+        let reporter = reports.clone().map(|reports| Arc::new(Reporter(reports)));
+        let authorities = opts.values("aws-saml-metadata-ca").iter();
+        let sign_in = SignIn::new(
+            &start,
+            signin::Options {
+                linked: plan.completed.then(|| Arc::new(linked) as _),
+                authorities: authorities.map(Into::into).collect(),
+                entra: directory.clone(),
+            },
+        );
+        let browser = Browser::new(
+            &start,
+            browser::Options {
+                outside: plan.completed && choice.hosts.iter().any(|host| host == "*=direct"),
+                entra: directory,
+                sign_in: sign_in.clone().map(|own| own as _),
+                registries: Some(registries.clone()),
+                tell_page: reports.clone().map(|reports| {
+                    Arc::new(move |address: &str, command: &str| reports.page(address, command))
+                        as _
+                }),
+            },
+        );
+        let rules = Arc::<NotificationRules>::default();
+        let channel = stacks.then(|| {
+            let parts = channel::Parts {
+                policies: policies.clone(),
+                names: Some(browser.clone()),
+                pipelines: start
+                    .routes
+                    .owned("codepipeline")
+                    .then(|| start.own.clone()),
+                rules: Some(rules.clone()),
+            };
+            Channel::new(&start, parts, Times::default())
+        });
+        let tasks = Tasks::open(&start, policies.clone());
+        let prepare = |channel: &Arc<Channel>| -> Result<Arc<dyn Stacks>> {
+            let parts = prepare::Parts {
+                functions: egress.clone().map(|egress| egress as _),
+                code: images.clone().map(|images| images as Arc<dyn CodeChanges>),
+                layers,
+                builds: tasks.clone().map(|tasks| tasks as _),
+                zones: zones.clone().map(|zones| zones as _),
+            };
+            let archives = opts.values("aws-lambda-layer");
+            Ok(Preparation::open(&start, channel.clone(), parts, archives)?)
+        };
+        let stacks = channel.as_ref().map(prepare).transpose()?;
+        let routes = Roads::new(
+            &start,
+            Some(policies.clone()),
+            Some(Arc::new(Reached {
+                addresses: browser.clone(),
+                registries,
+            })),
+            reporter.clone().map(|reporter| reporter as _),
+        );
+        let forwarding = Arc::new(start.forwarding(Ports {
+            stacks,
             calls: Some(calls),
             conditions,
-            ..Ports::default()
-        };
-        let forwarding = Arc::new(start.forwarding(ports));
+            settings: settings.clone().map(|kept| kept as _),
+            names: Some(browser.clone()),
+            zones: zones.map(|zones| zones as _),
+            sign_ins: sign_in.map(|own| own as _),
+            progress: reporter.map(|reporter| reporter as _),
+        }));
         Ok(Self {
             forwarding,
-            egress,
-            images,
-            stop,
+            routes: routes.map(|routes| routes as _),
+            policies,
+            rules,
+            parts: Arc::new(Parts {
+                stop,
+                browser,
+                channel,
+                egress,
+                images,
+                settings,
+                restoring: Mutex::new(restoring),
+            }),
+            tasks,
+            reports,
             stand_ins,
+            start,
             _threads: threads,
         })
     }
@@ -212,6 +274,9 @@ impl Beside {
             return Ok(None);
         }
         let rules = sim.notification_rules()?;
+        let store = rules.clone();
+        self.rules
+            .connect(Box::new(move |work| store.with(|db| work(db))));
         let notices = Box::new(move |pipeline: &str| rules.of_pipeline(pipeline));
         Ok(Some(Box::new(Telegraph::new(&self.start, notices))))
     }
@@ -234,9 +299,14 @@ impl Beside {
         }
     }
 
+    /// Opens the listeners that belong to the directory of the SDK profile.
+    pub fn serve(&self, directory: &Path, authority: &str) -> Result<()> {
+        self.parts.browser.serve(directory, authority)
+    }
+
     /// Gives the containers of functions the HTTPS endpoint of the SDK profile.
     pub fn attach(&self, opts: &Options, address: SocketAddr) -> Result<()> {
-        let Some(images) = &self.images else {
+        let Some(images) = &self.parts.images else {
             return Ok(());
         };
         let authority = super::containers::authority(opts)?;
@@ -245,14 +315,8 @@ impl Beside {
 
     /// Ends every wait and every listener of the parts.
     pub async fn close(&self) {
-        // The functions hear first that the simulator stops.
-        if let Some(images) = self.images.clone() {
-            let _ = tokio::task::spawn_blocking(move || images.close()).await;
-        }
-        self.stop.send_replace(true);
-        if let Some(egress) = self.egress.clone() {
-            let _ = tokio::task::spawn_blocking(move || egress.close()).await;
-        }
+        let parts = self.parts.clone();
+        let _ = tokio::task::spawn_blocking(move || parts.close()).await;
     }
 
     /// Waits for the work of the parts beside the requests, which `close` ends. It needs
@@ -268,5 +332,12 @@ impl Beside {
             reports.close().await;
         }
         Ok(())
+    }
+}
+
+impl Drop for Beside {
+    /// A start that fails later ends the parts, too.
+    fn drop(&mut self) {
+        self.parts.stop.send_replace(true);
     }
 }

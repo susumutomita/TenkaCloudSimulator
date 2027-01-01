@@ -45,7 +45,7 @@ pub struct Choice {
 }
 
 impl Choice {
-    fn of(opts: &Options) -> Self {
+    pub fn of(opts: &Options) -> Self {
         let text = |name: &str| opts.get(name).unwrap_or_default().to_owned();
         Self {
             support: text("aws-support-dir"),
@@ -78,17 +78,12 @@ struct Companion {
     privilege: bool,
 }
 
-/// The parts of this program that take an engine from here. Until one does, no line
-/// may promise its containers.
-const BUILDS: bool = false;
-const FUNCTIONS: bool = false;
-
 impl Companion {
     fn of(opts: &Options, routes: &Assignments) -> Self {
         Self {
             emulator: clean(opts.get("aws-emulator-dir").unwrap_or_default()),
-            buildable: BUILDS && routes.roles && routes.owned("codebuild"),
-            runnable: FUNCTIONS && routes.roles && routes.delegated("ecr"),
+            buildable: routes.roles && routes.owned("codebuild"),
+            runnable: routes.roles && routes.delegated("ecr"),
             worker: opts.get("codebuild-worker-fd").is_some_and(|fd| fd != "0"),
             privilege: opts.supplied("build-privileged"),
         }

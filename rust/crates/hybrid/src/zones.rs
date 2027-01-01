@@ -220,6 +220,10 @@ impl Zones for HostedZones {
         Ok(entered)
     }
 
+    fn template(&self, ctx: &Ctx, source: &[u8]) -> Result<Vec<u8>> {
+        Ok(self.localize(ctx, source)?.into_owned())
+    }
+
     /// A caller that has the emulator's ID, for example from an output of a stack,
     /// gets that one back.
     fn leave(&self, asked: &Input, answer: Reply) -> Reply {

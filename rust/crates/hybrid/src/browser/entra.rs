@@ -181,7 +181,7 @@ impl Directory {
         local_origin(String::from_utf8_lossy(&endpoint).trim()).context(NO_ADDRESS)
     }
 
-    async fn send(&self, request: Request<Body>) -> Result<Response<Body>, site::Error> {
+    pub(crate) async fn send(&self, request: Request<Body>) -> Result<Response<Body>, site::Error> {
         let address = self.address()?;
         let authority = read(&self.find()?.join("ca.pem"))?;
         let mut roots = X509StoreBuilder::new()?;
