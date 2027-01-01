@@ -142,16 +142,21 @@ impl ServiceRequest<'_> {
 
 /// Compares a value with a pattern of "*" and "?".
 pub fn glob(pattern: &str, value: &str) -> bool {
-    let (pattern, value) = (pattern.as_bytes(), value.as_bytes());
+    matches(pattern.as_bytes(), value.as_bytes(), b'*', b'?')
+}
+
+/// The same for a pattern of bytes or of characters. `any` stands for any number of
+/// them and `one` for one.
+pub fn matches<T: PartialEq>(pattern: &[T], value: &[T], any: T, one: T) -> bool {
     let (mut p, mut v) = (0, 0);
     let mut star = None;
-    while let Some(byte) = value.get(v) {
+    while let Some(part) = value.get(v) {
         match (pattern.get(p), star) {
-            (Some(b'*'), _) => {
+            (Some(wanted), _) if *wanted == any => {
                 star = Some((p, v));
                 p += 1;
             }
-            (Some(part), _) if *part == b'?' || part == byte => {
+            (Some(wanted), _) if *wanted == one || wanted == part => {
                 p += 1;
                 v += 1;
             }
@@ -162,7 +167,7 @@ pub fn glob(pattern: &str, value: &str) -> bool {
             (_, None) => return false,
         }
     }
-    pattern[p..].iter().all(|part| *part == b'*')
+    pattern[p..].iter().all(|wanted| *wanted == any)
 }
 
 /// Compares the six parts of two ARNs, because a wildcard does not reach beyond a
