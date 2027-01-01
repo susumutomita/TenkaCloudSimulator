@@ -372,7 +372,8 @@ pub(super) fn refresh(q: &mut Lookup, set: &str, id: &str, now: i64) -> Result<F
     // refreshes stored before those records existed.
     let (exists, recent): (bool, i64) = tx
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM aws_qs_ingestions WHERE data_set=?1 AND id=?2),
+            "SELECT EXISTS(SELECT 1 FROM aws_qs_ingestions WHERE data_set=?1 AND id=?2
+              UNION ALL SELECT 1 FROM aws_qs_refreshes WHERE data_set=?1 AND id=?2),
              (SELECT count(*) FROM (SELECT id FROM aws_qs_refreshes WHERE data_set=?1 AND created_ms>?3
               UNION SELECT id FROM aws_qs_ingestions WHERE data_set=?1 AND request_type='FULL_REFRESH' AND created_ms>?3))",
             params![set, run, since],

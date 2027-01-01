@@ -263,9 +263,23 @@ fn data_set_and_its_ingestion_are_stored_together_or_not_at_all() {
     );
     // A failed refresh keeps the rows of the last completed one.
     let refresh = json!({"DataSetId":"set","IngestionId":"r1"});
-    let out = ask(&db, &World::default(), 1, "CreateIngestion", refresh).unwrap();
-    assert_eq!(text(&out, "IngestionStatus"), Some("FAILED"));
+    let again = || {
+        ask(
+            &db,
+            &World::default(),
+            1,
+            "CreateIngestion",
+            refresh.clone(),
+        )
+    };
+    assert_eq!(text(&again().unwrap(), "IngestionStatus"), Some("FAILED"));
     assert_eq!(number(&db, "SELECT total_rows FROM aws_qs_data_sets"), 2);
+    // Its ID stays taken when later imports have pushed it out of the history.
+    db.execute("DELETE FROM aws_qs_ingestions WHERE id='r1'", [])
+        .unwrap();
+    assert!(
+        matches!(again(), Err(Error::Modeled(e)) if e.code.as_deref() == Some("ResourceExistsException"))
+    );
 }
 
 #[test]

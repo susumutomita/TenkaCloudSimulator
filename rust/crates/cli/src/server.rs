@@ -105,7 +105,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 == Some(name)
     };
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
-    let inference = tenka_simulator::bedrock_runtime_selected(&parts.headers, parts.uri.path());
+    let inference = aws_path
+        .as_deref()
+        .is_some_and(|path| tenka_simulator::bedrock_runtime_selected(&parts.headers, path));
     let claude = aws_path
         .as_deref()
         .and_then(|path| tenka_simulator::claude_platform_limit(&parts.headers, path));
