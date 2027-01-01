@@ -7,6 +7,46 @@ use std::collections::BTreeMap;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
+/// Services whose failures carry the modeled members that their functions give.
+const DETAILED: &[&str] = &[
+    "auditmanager",
+    "connect",
+    "continuum",
+    "dataexchange",
+    "deadline",
+    "devops-guru",
+    "ds-data",
+    "ecs",
+    "eks",
+    "entityresolution",
+    "evs",
+    "greengrassv2",
+    "iot",
+    "iotfleetwise",
+    "iotsitewise",
+    "neptune-graph",
+    "networkmanager",
+    "notifications",
+    "nova-act",
+    "odb",
+    "outposts",
+    "payment-cryptography",
+    "payment-cryptography-data",
+    "pinpoint-sms-voice-v2",
+    "qbusiness",
+    "redshift-data",
+    "repostspace",
+    "sagemaker-runtime",
+    "security-ir",
+    "securitylake",
+    "storagegateway",
+    "transfer",
+    "vpc-lattice",
+    "wickr",
+    "workspaces",
+    "workspaces-web",
+];
+
 /// The selected exception can differ from the preferred exception in the
 /// original failure. Some models distinguish common input errors by the latter.
 pub fn error(
@@ -149,10 +189,7 @@ pub fn error(
         }
         _ => {}
     }
-    if matches!(
-        service,
-        "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb"
-    ) {
+    if DETAILED.contains(&service) {
         for (k, v) in &failure.fields {
             if has(k) {
                 fields.insert(k.clone(), v.clone());

@@ -68,6 +68,9 @@ pub enum Hook {
     /// What an answer shows of a row besides its document. Its site is the
     /// kind itself, such as `apprunner.Resources.autoScalingConfiguration`.
     View(fn(&Viewed<'_>, &mut Fields) -> Checked),
+    /// The records of a kind that no operation creates, in place of its rows.
+    /// A record of a single Region names it in the member `$region`.
+    Supplied(fn(&Operator) -> std::result::Result<Vec<Fields>, Failure>),
 }
 
 /// A generated site such as `polly.PutLexicon.handle`. A bare
@@ -128,6 +131,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Document(_) => matches!(key, "initDocument" | "projectResponse"),
         Hook::Gone(_) => key == "gone",
         Hook::View(_) => false,
+        Hook::Supplied(_) => key == "supplied",
     }
 }
 
