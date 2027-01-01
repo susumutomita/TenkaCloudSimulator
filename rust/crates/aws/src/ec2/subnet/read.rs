@@ -226,3 +226,34 @@ pub(in crate::ec2) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
+
+/// A subnet of the account as another provider of this simulator sees it.
+pub struct LocalSubnet {
+    pub id: String,
+    pub name: String,
+    pub cidr: String,
+    pub zone: String,
+    pub zone_id: String,
+    pub vpc: String,
+    pub vpc_cidr: String,
+}
+
+/// The subnets that the EC2 API made in a Region, without those of stacks.
+pub(in crate::ec2) fn local(tx: &Transaction<'_>, region: &str) -> Result<Vec<LocalSubnet>> {
+    store::native_rows(tx, region)?
+        .iter()
+        .filter(|row| row.kind == KIND)
+        .map(|row| {
+            let mut subnet = readback(tx, row)?;
+            Ok(LocalSubnet {
+                name: subnet.tags.remove("Name").unwrap_or_default(),
+                vpc_cidr: store::load(tx, region, &subnet.vpc)?.cidr,
+                id: subnet.id,
+                cidr: subnet.cidr,
+                zone: subnet.az,
+                zone_id: subnet.zone_id,
+                vpc: subnet.vpc,
+            })
+        })
+        .collect()
+}

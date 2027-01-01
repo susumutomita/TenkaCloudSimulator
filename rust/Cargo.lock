@@ -1962,11 +1962,15 @@ dependencies = [
 name = "tenka-sim-partners"
 version = "0.1.0"
 dependencies = [
+ "form_urlencoded",
+ "http",
+ "percent-encoding",
  "rusqlite",
  "serde",
  "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]

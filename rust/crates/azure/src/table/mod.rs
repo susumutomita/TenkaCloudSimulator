@@ -170,7 +170,10 @@ impl Format {
             return Err(HEADER);
         }
         Ok(Self {
-            base: format!("http://{authority}/_simulator/providers/azure-table/{ACCOUNT}"),
+            base: format!(
+                "{}://{authority}/_simulator/providers/azure-table/{ACCOUNT}",
+                tenka_sim_wire::scheme(req)
+            ),
             level,
             prefer: header(req, "prefer")?
                 .unwrap_or("")

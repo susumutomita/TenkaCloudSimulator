@@ -95,7 +95,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         license_manager,
         telco_automation: opts.get("enable-telco-automation") == Some("true"),
         rosa,
-        vmware_cloud: vmware.is_some(),
+        vmware_cloud: vmware,
         repostspace: opts.values("repostspace-member"),
     })
 }

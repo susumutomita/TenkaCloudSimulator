@@ -2,7 +2,7 @@
 
 pub const PREFIX: &str = "/_simulator/providers/";
 
-/// The greatest body that a Google Cloud or Azure service takes: a Pub/Sub
+/// The greatest body that one of the services below takes: a Pub/Sub
 /// publish of 10 MiB in Base64.
 pub const PROVIDER_LIMIT: usize = 14 << 20;
 
@@ -11,7 +11,7 @@ pub const PROVIDER_LIMIT: usize = 14 << 20;
 pub fn bounds_itself(path: &str) -> bool {
     path.strip_prefix(PREFIX).is_some_and(|rest| {
         let name = rest.split('/').next().unwrap_or_default();
-        name == "gcp" || name == "azure" || name.starts_with("azure-")
+        matches!(name, "gcp" | "azure" | "vmware-cloud") || name.starts_with("azure-")
     })
 }
 
