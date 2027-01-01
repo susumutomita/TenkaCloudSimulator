@@ -4,7 +4,7 @@ use crate::{Arrival, Reply, Request};
 use http::{
     HeaderMap, StatusCode,
     header::{
-        CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HeaderName, HeaderValue, ORIGIN,
+        CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HOST, HeaderName, HeaderValue, ORIGIN,
         SET_COOKIE, TRANSFER_ENCODING,
     },
 };
@@ -20,9 +20,10 @@ const MOST_COOKIES: usize = 3000;
 pub fn admitted(origin: &str, request: &Request) -> Option<Vec<u8>> {
     let arrival = request.extensions().get::<Arrival>()?;
     let headers = request.headers();
+    let mut hosts = headers.get_all(HOST).iter().map(HeaderValue::as_bytes);
     let host = match request.uri().authority() {
         Some(authority) => authority.as_str().as_bytes(),
-        None => headers.get(http::header::HOST)?.as_bytes(),
+        None => hosts.next()?,
     };
     let mut origins = headers.get_all(ORIGIN).iter();
     let from = origins.next().map_or(&b""[..], HeaderValue::as_bytes);
@@ -37,6 +38,7 @@ pub fn admitted(origin: &str, request: &Request) -> Option<Vec<u8>> {
         && arrival.peer.ip() == IpAddr::V4(Ipv4Addr::LOCALHOST)
         && arrival.peer.port() != 0
         && origins.next().is_none()
+        && hosts.all(|other| other == host)
         && (from.is_empty() || from == origin.as_bytes())
         && !headers.keys().any(forwarded))
     .then(|| plain_path(request.uri().path()))?

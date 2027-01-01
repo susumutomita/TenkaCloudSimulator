@@ -75,13 +75,14 @@ impl Fixture {
         }
         let accepted = self.requested(trust, query, now);
         let (browser, flow) = (opaque(&self.host)?, opaque(&self.host)?);
-        let Some(request) = accepted else {
+        let Some((request, relay)) = accepted else {
             return self.refused(trust);
         };
         let pending = Pending {
-            expires: request.expires.min(self.expires),
+            id: request.id,
+            relay,
             browser: digest(&browser),
-            request,
+            expires: request.expires.min(self.expires),
         };
         if !self.keep(trust, state, &pending, now)? {
             return self.refused(trust);
@@ -109,7 +110,12 @@ impl Fixture {
     }
 
     /// Reads a request with the signature of the service provider.
-    fn requested(&self, trust: &Trust, query: &str, now: Nanos) -> Option<request::SignIn> {
+    fn requested(
+        &self,
+        trust: &Trust,
+        query: &str,
+        now: Nanos,
+    ) -> Option<(request::SignIn, String)> {
         let signed = Signed::read(query, false)?;
         if !trust
             .certificate
@@ -123,10 +129,7 @@ impl Fixture {
             acs: &trust.provider.acs,
         };
         let request = request::sign_in(&signed.document, &expected, now)?;
-        Some(request::SignIn {
-            relay: signed.relay,
-            ..request
-        })
+        Some((request, signed.relay))
     }
 
     /// Makes room for a request and a code for its form. A new form takes the
@@ -138,12 +141,12 @@ impl Fixture {
         new: &Pending,
         now: Nanos,
     ) -> Result<bool, String> {
-        let id = &new.request.id;
+        let id = &new.id;
         state.pending.retain(|_, pending| now < pending.expires);
         if !trust.current(now)
             || now >= new.expires
             || state.pending.len() >= MOST_PENDING
-            || state.pending.values().any(|known| known.request.id == *id)
+            || state.pending.values().any(|known| known.id == *id)
         {
             return Ok(false);
         }
@@ -216,11 +219,10 @@ impl Fixture {
         let Some(mapping) = mapping else {
             return Ok(Answer::refused(StatusCode::FORBIDDEN));
         };
-        let request = pending.request;
-        let Ok(response) = self.response(trust, state, &request.id, now, mapping) else {
+        let Ok(response) = self.response(trust, state, &pending.id, now, mapping) else {
             return Ok(Answer::refused(StatusCode::INTERNAL_SERVER_ERROR));
         };
-        let relay = Some(request.relay.as_str()).filter(|relay| !relay.is_empty());
+        let relay = Some(pending.relay.as_str()).filter(|relay| !relay.is_empty());
         let (acs, origin) = (&trust.provider.acs, &trust.acs_origin);
         let mut answer = page::back(acs, &response, relay, origin, &self.host)?;
         answer.cookies.push(cookie(&self.cookie, "", None));
