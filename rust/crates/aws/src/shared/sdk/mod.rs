@@ -13,11 +13,13 @@ type Input = Request<Vec<u8>>;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod instances;
+mod mqtt;
 pub mod ports;
 // Keep the signature implementation inside the SDK privacy boundary.
 #[path = "../../s3/sdk/mod.rs"]
 mod s3;
 mod sessions;
+pub use mqtt::presigned;
 pub use sessions::{Alive, Session};
 pub struct Authority(
     Hmac256,

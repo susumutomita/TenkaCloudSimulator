@@ -1,5 +1,6 @@
 //! Manual solution configuration. ACTIVE describes the configuration only.
 //! No solution version, training result or recommendation is created here.
+pub use crate::checks::personalize::member;
 use crate::{
     Service, admit,
     attach::{self, Attachment, Hook, Input},
@@ -13,7 +14,7 @@ use crate::{
     store::{self, Row, read},
     value::{Failure, stamp},
 };
-use rusqlite::Transaction;
+use rusqlite::{Connection, Transaction};
 use std::collections::BTreeMap;
 
 pub(crate) const HOOKS: &[Attachment] = &[
@@ -29,6 +30,16 @@ fn create(
     let arn = attach::arn(q, "solution", text(q.input, "name"))?;
     q.auth.authorize(text(q.input, "datasetGroupArn"))?;
     q.auth.authorize(&arn)?;
+    let tags = tags(q, &arn)?;
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let solution = insert_solution(&tx, q.call.service, q.env, q.input, tags)?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(out.output(&solution)?)
+}
+
+/// The tags of a request for a new resource, which need a permission of their
+/// own.
+pub fn tags(q: &mut Lookup<'_, '_, '_, '_>, arn: &str) -> Result<BTreeMap<String, String>> {
     let tags = attach::requested_tags(q, "tags");
     if tags.len() > store::write::MAX_TAGS_PER_RESOURCE {
         return Err(Failure::from(Fault {
@@ -41,12 +52,9 @@ fn create(
         .into());
     }
     if !tags.is_empty() {
-        q.auth.action("personalize:TagResource", &arn)?;
+        q.auth.action("personalize:TagResource", arn)?;
     }
-    let tx = mutation::begin(q.call.request, q.db)?;
-    let solution = insert_solution(&tx, q.call.service, q.env, q.input, tags)?;
-    mutation::commit(q.call.request, tx)?;
-    Ok(out.output(&solution)?)
+    Ok(tags)
 }
 
 fn delete(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>) -> Result<Fields> {
@@ -58,7 +66,8 @@ fn delete(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>)
     Ok(Fields::new())
 }
 
-const RECIPE: &str = "arn:aws:personalize:::recipe/aws-popularity-count";
+/// The only recipe that the simulator trains.
+pub const RECIPE: &str = "arn:aws:personalize:::recipe/aws-popularity-count";
 const GROUP_LIMIT: usize = 10;
 
 fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
@@ -224,7 +233,8 @@ pub fn delete_solution(tx: &Transaction<'_>, region: &str, arn: &str) -> Result<
     Ok(())
 }
 
-fn require_row(tx: &Transaction<'_>, region: &str, kind: &str, arn: &str) -> Result<Row> {
+/// A resource of this service in the Region, by its ARN.
+pub fn require_row(tx: &Connection, region: &str, kind: &str, arn: &str) -> Result<Row> {
     match read::find_arn(tx, "personalize", arn) {
         Ok(r) if r.kind == kind && r.region == region => Ok(r),
         Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {

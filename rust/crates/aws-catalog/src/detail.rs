@@ -7,6 +7,42 @@ use std::collections::BTreeMap;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
+/// Services whose refusals name the modeled members themselves.
+const PASSED: &[&str] = &[
+    "auditmanager",
+    "bedrock-agentcore",
+    "connect",
+    "continuum",
+    "dataexchange",
+    "devops-guru",
+    "ds-data",
+    "ecs",
+    "eks",
+    "entityresolution",
+    "evs",
+    "greengrassv2",
+    "iot",
+    "iotfleetwise",
+    "iotsitewise",
+    "neptune-graph",
+    "networkmanager",
+    "notifications",
+    "outposts",
+    "payment-cryptography",
+    "payment-cryptography-data",
+    "pinpoint-sms-voice-v2",
+    "qbusiness",
+    "redshift-data",
+    "sagemaker-runtime",
+    "security-ir",
+    "securitylake",
+    "storagegateway",
+    "transfer",
+    "wickr",
+    "workspaces",
+    "workspaces-web",
+];
+
 /// The selected exception can differ from the preferred exception in the
 /// original failure. Some models distinguish common input errors by the latter.
 pub fn error(
@@ -42,7 +78,16 @@ pub fn error(
         _ => None,
     };
     let mut fields = BTreeMap::new();
-    if service == "pcs"
+    // Aurora DSQL names the resource only in the exceptions that model it.
+    let named = match service {
+        "pcs" => true,
+        "dsql" => {
+            matches!(code, "ResourceNotFoundException" | "ConflictException")
+                && !crate::attach::text(&failure.fields, "resourceId").is_empty()
+        }
+        _ => false,
+    };
+    if named
         && let (Some(resource), Some(kind)) = (
             failure.fields.get("resourceId"),
             failure.fields.get("resourceType"),
@@ -55,7 +100,9 @@ pub fn error(
         return result;
     }
     if let Some((key, value)) = special {
-        fields.insert(key.to_owned(), Raw::String(value.to_owned()));
+        let given = failure.fields.get(key).cloned();
+        let value = given.unwrap_or_else(|| Raw::String(value.to_owned()));
+        fields.insert(key.to_owned(), value);
         let mut result = response::error_fields(Some(model), code, status, message, &fields, id);
         result.body_mut().push(b'\n');
         return result;
@@ -152,14 +199,21 @@ pub fn error(
     if matches!(
         service,
         "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb" | "security-ir"
-    ) {
+    ) || PASSED.contains(&service)
+    {
         for (k, v) in &failure.fields {
             if has(k) {
                 fields.insert(k.clone(), v.clone());
             }
         }
     }
-    response::error_fields(Some(model), code, status, message, &fields, id)
+    let mut reply = response::error_fields(Some(model), code, status, message, &fields, id);
+    // The member may quote the code of a user, which no event keeps.
+    if service == "bedrock-agentcore" && fields.contains_key("message") {
+        let message = crate::history::Recorded(message.to_owned());
+        reply.extensions_mut().insert(message);
+    }
+    reply
 }
 
 fn zonal_reason(message: &str) -> Option<&'static str> {

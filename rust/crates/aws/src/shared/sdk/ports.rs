@@ -1,7 +1,7 @@
 //! Local simulator port authentication. Only the issuing authority holds
 //! the verifier. An authenticated connection retains a weak issuance marker,
 //! with no password, token, access key ID, policy or session.
-use super::{Authority, digest_text, verify_scope};
+use super::{Authority, Session, digest_text, verify_scope};
 use constant_time_eq::constant_time_eq_32;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -37,6 +37,14 @@ pub struct Signature<'a> {
     pub query: &'a str,
     pub host: &'a str,
     pub body: &'a [u8],
+    pub signature: &'a str,
+}
+
+pub struct Proof<'a> {
+    pub access_key_id: &'a str,
+    pub scope: &'a str,
+    pub time: &'a str,
+    pub text: &'a [u8],
     pub signature: &'a str,
 }
 
@@ -154,8 +162,17 @@ impl Authority {
         // Pin the issuance before lookup. If it is replaced between these
         // reads, port_live will reject the old marker after verification.
         let identity = self.port_binding(s.access_key_id, None, millis)?;
-        let (mac, _) = self.lookup(s.access_key_id, s.session_token, millis)?;
-        let date = day(&s, now)?;
+        self.signed(&s, now)?;
+        self.port_live(&identity, db, host)?;
+        Some(identity)
+    }
+
+    /// Verify a signature of a query. The answer is the session of its key,
+    /// or none for the operator.
+    pub(super) fn signed(&self, s: &Signature<'_>, now: i128) -> Option<Option<Session>> {
+        let millis = i64::try_from(now.div_euclid(1_000_000)).ok()?;
+        let (mac, session) = self.lookup(s.access_key_id, s.session_token, millis)?;
+        let date = day(s, now)?;
         let signature = decode(s.signature)?;
         let scope = format!("{date}/{}/{}/aws4_request", s.region, s.service);
         let canonical = format!(
@@ -167,6 +184,27 @@ impl Authority {
             digest_text(s.body)
         );
         verify_scope(mac, &scope, s.time, canonical.as_bytes(), &signature)?;
+        Some(session)
+    }
+
+    /// Verify a text that a protocol lets its clients sign in place of a
+    /// request. The protocol reads the time and the scope, and its clients can
+    /// leave out the session token.
+    pub fn port_proof(
+        &self,
+        proof: &Proof<'_>,
+        db: &Connection,
+        host: &dyn Host,
+    ) -> Option<Identity> {
+        let key = proof.access_key_id;
+        let identity = self.port_binding(key, None, host.unix_millis())?;
+        let mac = if key == OPERATOR {
+            self.0.clone()
+        } else {
+            self.1.lock().ok()?.get(key)?.mac.clone()
+        };
+        let signature = decode(proof.signature)?;
+        verify_scope(mac, proof.scope, proof.time, proof.text, &signature)?;
         self.port_live(&identity, db, host)?;
         Some(identity)
     }

@@ -279,6 +279,14 @@ pub(super) fn chat(fields: Fields<'_>, local: &str, converse: bool) -> Result<Ve
     if let Some(n) = config.get("top_k") {
         options["top_k"] = json!(integer(n, "top_k", 500)?);
     }
+    encode(local, messages, options)
+}
+
+pub(super) fn encode(
+    local: &str,
+    messages: impl serde::Serialize,
+    options: Value,
+) -> Result<Vec<u8>> {
     let encoded = serde_json::to_string(
         &json!({"model":local,"messages":messages,"stream":false,"options":options}),
     )

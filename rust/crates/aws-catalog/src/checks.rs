@@ -3,7 +3,7 @@
 use crate::{dispatch::Fields, raw::Fault, value::Failure};
 use std::{collections::BTreeSet, sync::OnceLock};
 mod batch_metadata;
-mod personalize;
+pub(crate) mod personalize;
 pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
 mod sagemaker_project;

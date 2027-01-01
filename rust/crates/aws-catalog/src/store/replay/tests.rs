@@ -40,6 +40,8 @@ fn atomic_expiry_and_reuse() -> Result<()> {
         intent.create_replay(&tx, 59)?,
         Replay::Current(Box::new(row.clone()))
     );
+    assert_eq!(intent.outcome(&tx, 59)?.as_deref(), Some("arn:demo"));
+    assert_eq!(intent.outcome(&tx, 60)?, None);
     assert!(
         matches!(Intent::new(&row,"CreateJob",&args(2),"clientToken",None)?.unwrap().create_replay(&tx,59),Err(Error::Fault(f)) if f.kind=="mismatch")
     );

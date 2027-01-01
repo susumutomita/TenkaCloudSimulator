@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use time::OffsetDateTime;
 
 pub use crate::authorize::internal;
+pub use tenka_sim_rules::aws::cloudwatch::AlarmObservation;
 
 pub type Input = BTreeMap<String, Canonical>;
 pub type Checked = std::result::Result<(), Failure>;
@@ -49,6 +50,8 @@ pub enum Hook {
     Replacement(fn(&Fields, &Fields) -> Checked),
     /// The stored row and the one that replaces it, in the transaction.
     Update(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &Row) -> Result<()>),
+    /// The same, for a check that also completes the new row.
+    Amend(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &mut Row) -> Result<()>),
     /// The row in the transaction that inserts, changes or removes it.
     Stored(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &mut Row) -> Result<()>),
     /// The row that refers and the one it refers to.
@@ -68,6 +71,9 @@ pub enum Hook {
     /// What an answer shows of a row besides its document. Its site is the
     /// kind itself, such as `apprunner.Resources.autoScalingConfiguration`.
     View(fn(&Viewed<'_>, &mut Fields) -> Checked),
+    /// The records of a kind that no operation creates, in place of its rows.
+    /// A record of a single Region names it in the member `$region`.
+    Supplied(fn(&Operator) -> std::result::Result<Vec<Fields>, Failure>),
 }
 
 /// A generated site such as `polly.PutLexicon.handle`. A bare
@@ -118,7 +124,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Patch(_) => key == "patch",
         Hook::Merged(_) => key == "merged",
         Hook::Replacement(_) => key == "checkReplacement",
-        Hook::Update(_) => key == "checkUpdate",
+        Hook::Update(_) | Hook::Amend(_) => key == "checkUpdate",
         Hook::Stored(_) => matches!(key, "checkCreate" | "checkDelete" | "checkInUse" | "record"),
         Hook::Reference(_) => key == "checkRef",
         Hook::Keep(_) => key == "keep",
@@ -128,6 +134,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Document(_) => matches!(key, "initDocument" | "projectResponse"),
         Hook::Gone(_) => key == "gone",
         Hook::View(_) => false,
+        Hook::Supplied(_) => key == "supplied",
     }
 }
 
@@ -251,6 +258,32 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
 /// Whether a policy allows an action on a resource.
 pub type Allows = Box<dyn Fn(&str, &str) -> bool>;
 
+/// Whether to read an object, by its key and size.
+pub type Select<'a> = dyn Fn(&str, usize) -> bool + 'a;
+
+/// What a service reads from a local bucket with the access of a role, which
+/// has to trust that service. Without `exact` the key is a prefix, and the
+/// role has to list the bucket. Empty markers of folders are left out.
+#[derive(Clone, Copy, Default)]
+pub struct RoleRead<'a> {
+    /// The principal that the role trusts, such as `qbusiness.amazonaws.com`.
+    pub service: &'a str,
+    /// What the refusals call the role.
+    pub noun: &'a str,
+    pub role: &'a str,
+    pub region: &'a str,
+    pub bucket: &'a str,
+    pub key: &'a str,
+    pub exact: bool,
+    /// Which objects to read. With it, none is no refusal.
+    pub select: Option<&'a Select<'a>>,
+    /// Actions and resources that the role has to allow besides.
+    pub needs: &'a [(&'a str, &'a str)],
+    /// The most objects and bytes that one read returns.
+    pub objects: usize,
+    pub bytes: usize,
+}
+
 /// What the other services of the same process answer to a catalog service.
 /// Each default is the answer of a process that does not have that service.
 pub trait Platform {
@@ -281,6 +314,32 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// What the role that a job names may do for a service with a local bucket
+    /// of the Region. A refusal that is not internal is a sentence for the
+    /// owner of the job.
+    fn job_role(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _role: &str,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<Allows, Failure> {
+        Err(Fault::invalid("This simulator process has no local S3 store to read.").into())
+    }
+
+    /// The objects that a role lets a service read, in the order of their
+    /// keys. A refusal that is not internal says what the role, the bucket or
+    /// the limits do not allow.
+    fn role_objects(
+        &self,
+        _: &Transaction<'_>,
+        _: &RoleRead<'_>,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        let reason = "This simulator process serves no local S3 store to read.";
+        Err(Fault::invalid(reason).into())
+    }
+
     /// An object of a local bucket of the Region, or none when it does not
     /// exist or is larger than the limit.
     fn object(
@@ -294,9 +353,123 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// A version of an object of a local bucket of the Region, the current one
+    /// without a version ID.
+    fn object_version(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        (_bucket, _key, _version): (&str, &str, &str),
+        _limit: i64,
+    ) -> std::result::Result<crate::guest::Stored, Failure> {
+        Ok(crate::guest::Stored::Missing)
+    }
+
+    /// What runs Python code of a service, if this process can.
+    fn interpreter(&self) -> Option<&dyn crate::guest::Interpreter> {
+        None
+    }
+
+    /// Whether the Region has a local bucket of this name.
+    fn bucket(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<bool, Failure> {
+        Ok(false)
+    }
+
+    /// The objects of a local bucket whose keys start with the prefix, by
+    /// key. At most one more than the limit, so that the caller sees the rest.
+    fn objects(
+        &self,
+        _: &Transaction<'_>,
+        _bucket: &str,
+        _prefix: &str,
+        _limit: usize,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        Ok(Vec::new())
+    }
+
+    /// Store an object in a local bucket of the Region. A refusal that is not
+    /// internal says what its owner can correct.
+    fn store(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+        _key: &str,
+        _content_type: &str,
+        _data: &[u8],
+    ) -> std::result::Result<(), Failure> {
+        Err(Fault::invalid("This provider has no local object store.").into())
+    }
+
+    /// The ARN of a customer managed key of the Region, and whether it is
+    /// enabled. The key is named by its ID or its ARN.
+    fn kms_key(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _key: &str,
+    ) -> std::result::Result<Option<(String, bool)>, Failure> {
+        Ok(None)
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
+    }
+
+    /// Publish a message of a service on a topic whose policy lets that
+    /// service publish, and return its ID. A refusal that is not internal says
+    /// why it was not published.
+    fn announce(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _topic: &str,
+        _message: &str,
+    ) -> std::result::Result<String, Failure> {
+        let reason = "Amazon SNS is not served by this simulator process.";
+        Err(fault("unsupported", "", reason))
+    }
+
+    /// Evaluate the alarms that start incidents.
+    fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
+        Ok(())
+    }
+
+    /// What the last complete minute of samples says about a local alarm of the
+    /// Region. None when it does not exist.
+    fn alarm(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _name: &str,
+        _now: OffsetDateTime,
+    ) -> std::result::Result<Option<AlarmObservation>, Failure> {
+        Ok(None)
+    }
+
+    /// The services that take a message from another one.
+    fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
+        &Alone
+    }
+
+    /// The current text of the secret with this full ARN in the Region. The
+    /// caller has authorized the read. None when it does not exist.
+    fn secret(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _arn: &str,
+    ) -> std::result::Result<Option<String>, Failure> {
+        Err(refuse(
+            "SecretsErrorException",
+            "The simulator has no Secrets Manager to read the secret from.",
+        ))
     }
 }
 /// A process with the catalog alone.
@@ -387,6 +560,11 @@ pub fn within<E>(
     Ok(())
 }
 
+/// The other services of this process.
+pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
+    q.rds.platform.unwrap_or(&Alone)
+}
+
 /// What the operator of this process gave.
 pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
     q.rds.operator.unwrap_or_else(|| Operator::none())
@@ -404,10 +582,16 @@ pub fn issue(q: &mut Lookup<'_, '_, '_, '_>, format: &str) -> Result<String> {
 pub struct Operator {
     /// The model IDs that the operator maps to a local model.
     pub bedrock_models: Vec<String>,
+    /// The local model that answers for Amazon Q Business, if the operator
+    /// mapped one.
+    pub chat: Option<std::sync::Arc<dyn crate::inference::Model>>,
     /// The checked contents of operator files, by the option that names them.
     pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
     pub key: [u8; 32],
+    /// What Cost Explorer charges for a local S3 byte and day, in millionths
+    /// of a US dollar. Zero when this process records no costs.
+    pub byte_day_price: i64,
 }
 impl Operator {
     /// A process without any option.
@@ -520,6 +704,59 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }
+}
+
+/// Stored members in the official shape of the reply.
+pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.output.as_deref())
+        .unwrap_or_default();
+    match crate::value::project(model, shape, &Raw::Object(stored), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
+}
+
+/// The clock of stored times, which have milliseconds.
+pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
+    crate::rds::clock(q.env.now)
+}
+
+/// Write records to the memory store of a local Timestream table. It returns
+/// how many it stored, and the position and the reason of each of the others.
+pub fn timestream_records(
+    tx: &Transaction<'_>,
+    table: &Row,
+    now: OffsetDateTime,
+    common: &Fields,
+    records: &[Raw],
+) -> Result<(usize, Vec<(usize, &'static str)>)> {
+    let (stored, rejected) = crate::table::timestream_records(tx, table, now, common, records)?;
+    let rejected = rejected.into_iter().map(|(at, why, _)| (at, why));
+    Ok((stored, rejected.collect()))
+}
+
+/// Give a JSON reply a header that the official shape does not have.
+pub fn header(reply: &mut Fields, name: &str, value: impl Into<String>) {
+    let member = format!("{}{name}", crate::response::HEADER);
+    reply.insert(member, Raw::String(value.into()));
+}
+
+/// The declared work of the operation, for a function that only adds to it.
+pub fn generic(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    crate::table::generic(q, input, out)
+}
+
+/// The refusal that the caller sees for an error.
+pub fn refusal(error: Error) -> Failure {
+    crate::table::failure(error)
 }
 
 /// Refuse the members that neither the declaration nor the function reads.

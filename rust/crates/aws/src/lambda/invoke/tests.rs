@@ -225,7 +225,15 @@ fn nested_slot_wait_polls_the_caller_before_admission() {
                     stop: &stop,
                 }),
             );
-            let result = run(ctx, native, &f, &dest, b"{}".to_vec(), None, Some(proxy));
+            let result = run(
+                ctx,
+                native,
+                &f,
+                Owner::Function(&dest),
+                b"{}".to_vec(),
+                None,
+                Some(proxy),
+            );
             assert!(polled.get());
             assert!(result.is_err());
             release.send(()).unwrap();

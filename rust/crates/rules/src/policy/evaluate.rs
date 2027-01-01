@@ -24,6 +24,25 @@ pub fn lower(text: &str) -> String {
         .collect()
 }
 
+/// Upper case as the reference has it: one character for one, so that a
+/// character whose upper case is several stays.
+pub fn upper(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            let mut mapped = c.to_uppercase();
+            let first = mapped.next().unwrap_or(c);
+            if mapped.next().is_none() {
+                return first;
+            }
+            // Greek vowels with iota subscript also have a simple form.
+            match unicode_case_mapping::to_titlecase(c) {
+                [code, 0, 0] if code != 0 => char::from_u32(code).unwrap_or(c),
+                _ => c,
+            }
+        })
+        .collect()
+}
+
 struct Context<'a> {
     values: Option<&'a PolicyContext>,
     absent: Option<&'a [&'a str]>,
