@@ -85,7 +85,7 @@ fn a_stack_owns_its_repositories_until_they_are_empty() -> Result<()> {
         let tx = db.transaction()?;
         let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
         let refused = form("refused", scratch(properties));
-        let error = compile::create(&tx, &host, &admin, REGION, &refused).unwrap_err();
+        let error = compile::create(&tx, &host, None, &admin, REGION, &refused).unwrap_err();
         assert!(
             error.1.starts_with("Scratch: ") && error.1.contains(reason),
             "{}",
@@ -101,7 +101,7 @@ fn a_stack_owns_its_repositories_until_they_are_empty() -> Result<()> {
         Identities::new(&mut db).set("builder", &policy).unwrap();
         let tx = db.transaction()?;
         let builder = Identities::snapshot_in(&tx, "builder").unwrap();
-        let error = compile::create(&tx, &host, &builder, REGION, &images).unwrap_err();
+        let error = compile::create(&tx, &host, None, &builder, REGION, &images).unwrap_err();
         assert!(
             error.1.contains(missing) && error.1.contains(ARN),
             "{}",
@@ -111,7 +111,7 @@ fn a_stack_owns_its_repositories_until_they_are_empty() -> Result<()> {
     {
         let tx = db.transaction()?;
         let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
-        compile::create(&tx, &host, &admin, REGION, &images)?;
+        compile::create(&tx, &host, None, &admin, REGION, &images)?;
         tx.commit()?;
     }
     let stack = records::load(&db, REGION, "images")?.remove(0);
@@ -133,7 +133,7 @@ fn a_stack_owns_its_repositories_until_they_are_empty() -> Result<()> {
         let first =
             json!({"Type":"AWS::ECR::Repository","Properties":{"RepositoryName":"temporary"}});
         let conflict = form("conflict", json!({"App":first,"Last":last}));
-        let error = compile::create(&tx, &host, &admin, REGION, &conflict).unwrap_err();
+        let error = compile::create(&tx, &host, None, &admin, REGION, &conflict).unwrap_err();
         assert_eq!(error.1, "team/app already belongs to a stack.");
     }
     assert_eq!(repositories(&db)?, 2);
