@@ -34,7 +34,11 @@ pub mod registry;
 pub mod startup;
 
 #[cfg(feature = "aws")]
+pub use aws::autoscaling_plans as plans;
+#[cfg(feature = "aws")]
 pub use aws::cloudformation as cfn;
+#[cfg(feature = "aws")]
+pub use aws::cloudwatch as monitoring;
 #[cfg(feature = "aws")]
 pub use aws::iam::identity;
 #[cfg(feature = "aws")]
@@ -64,4 +68,6 @@ pub use aws::sqs;
 pub use aws::ssm;
 #[cfg(feature = "aws")]
 pub use aws::ssm::parameters;
+#[cfg(feature = "aws")]
+pub use aws::wafv2 as waf;
 pub mod terminal;

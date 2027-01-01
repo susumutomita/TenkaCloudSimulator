@@ -146,7 +146,7 @@ fn conditions(node: Node, path: &str) -> Result<Conditions> {
 
 // Go quotes unknown field names with %q. ASCII control bytes use named
 // escapes or two hex digits. Other nonprinting runes use fixed-width hex.
-fn quoted_key(key: &str) -> String {
+pub fn quoted_key(key: &str) -> String {
     use core::fmt::Write;
     let mut out = String::from("\"");
     for c in key.chars() {
@@ -344,4 +344,9 @@ pub fn validate(root: Node, role: bool) -> Result<Policy> {
 #[cfg(feature = "aws")]
 pub(crate) fn is_printable(c: char) -> bool {
     printable::printable(c)
+}
+
+#[test]
+fn unknown_field_non_printing_bytes() {
+    assert_eq!(quoted_key("A\u{a0}B\u{1}"), r#""A\u00a0B\x01""#);
 }

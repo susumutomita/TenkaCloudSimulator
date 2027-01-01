@@ -72,6 +72,9 @@ mod timestream;
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
 pub struct Tables<'a> {
+    pub rds: crate::rds::Runtime<'a>,
+    pub quota: Option<&'a crate::quota::History>,
+    pub objects: Option<&'a dyn crate::b2bi::Objects>,
     pub db: &'a Connection,
     pub account: &'a str,
     pub now: OffsetDateTime,
@@ -333,6 +336,38 @@ fn signaling_channel(fields: &Fields) -> std::result::Result<(), Failure> {
     Ok(())
 }
 
+/// Services whose every operation is bound here, including the callbacks
+/// that the generated declarations name. They need no per-operation test.
+pub const COMPLETE: &[&str] = &[
+    "rds",
+    "b2bi",
+    "elasticache",
+    "memorydb",
+    "service-quotas",
+    "ecr",
+    "emr-serverless",
+    "chime-sdk-media-pipelines",
+    "translate",
+];
+
+fn registered() -> &'static BTreeSet<String> {
+    static SITES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    SITES.get_or_init(|| {
+        let mut sites = crate::checks::sites().clone();
+        sites.extend(crate::rds::input::SITES.iter().map(|s| s.to_string()));
+        sites.extend(crate::memorydb::SITES.iter().map(|s| s.to_string()));
+        sites.extend(crate::elasticache::SITES.iter().map(|s| s.to_string()));
+        sites.insert("b2bi.StartTransformerJob.handle".to_owned());
+        sites.insert("b2bi.GetTransformerJob.handle".to_owned());
+        sites
+    })
+}
+
+pub(crate) fn complete(service: &Service) -> bool {
+    COMPLETE.contains(&service.definition().model.as_str())
+        && service.missing(registered()).next().is_none()
+}
+
 /// Resolve the callbacks actually used by this operation. A callback attached
 /// to an unrelated operation must not suppress this one.
 pub fn supported(service: &Service, name: &str) -> bool {
@@ -340,6 +375,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
+    if complete(service) {
+        return true;
+    }
     let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     let media = mediaconvert::metadata(service, name, spec);
@@ -582,7 +620,20 @@ impl Executor for Tables<'_> {
         if call.service.definition().model == "deadline" {
             crate::deadline::defaults(call.name, &mut fields);
         }
-        if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
+        if complete(call.service) {
+            if let Some(site) = call.spec["Check"].as_str()
+                && let Err(err) = crate::checks::apply(site, &mut fields)
+            {
+                return Some(Err(err));
+            }
+            if matches!(
+                call.service.definition().model.as_str(),
+                "elasticache" | "rds"
+            ) && call.spec["Kind"] == "list"
+            {
+                crate::elasticache::checks::list_input(&mut input, &fields);
+            }
+        } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
             if call.spec["Kind"] == "create"
                 && let Err(e) = crate::ivs_realtime::create(call.name, &fields)
@@ -621,10 +672,15 @@ impl Executor for Tables<'_> {
             region: &call.region,
             account: self.account,
             principal: call.principal,
-            now: self.now,
+            now: if call.service.definition().model == "rds" {
+                crate::rds::clock(self.now)
+            } else {
+                self.now
+            },
             entropy: self.entropy,
         };
         let mut q = Lookup {
+            rds: self.rds,
             db: self.db,
             call,
             input: &fields,
@@ -633,8 +689,18 @@ impl Executor for Tables<'_> {
             owner: None,
             ancestor: None,
         };
-        let result = run(&mut q, &input).map_err(|e| {
-            let mut err = failure(e);
+        let result = match (call.service.definition().model.as_str(), call.name) {
+            ("service-quotas", _) => self
+                .quota
+                .ok_or(Error::Store(store::Error::Invalid("missing quota history")))
+                .and_then(|history| history.serve(&mut q)),
+            ("b2bi", "StartTransformerJob" | "GetTransformerJob") => {
+                crate::b2bi::run(&mut q, self.objects)
+            }
+            _ => run(&mut q, &input),
+        }
+        .map_err(|e| {
+            let mut err = crate::elasticache::fault(call, failure(e));
             if call.service.definition().model == "vpc-lattice"
                 && call.name == "CreateServiceNetwork"
             {
@@ -693,18 +759,51 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if ivs::channel_read(&call.service.definition().model, call.name, call.spec) {
         return ivs::run(q, input);
     }
+    let mut cache = crate::elasticache::CacheView::new(q.env.now, q.input);
+    let mut rds = crate::rds::view::DatabaseView {
+        db: q.db,
+        now: q.env.now,
+    };
     let mut out = Projection {
         call,
         hooks: if media {
             &mut counts
         } else if profiler::group(call.service, call.spec) {
             &mut status
+        } else if call.service.definition().model == "elasticache" {
+            &mut cache
+        } else if call.service.definition().model == "rds" {
+            &mut rds
         } else {
             &mut empty
         },
     };
+    if call.service.definition().model == "memorydb" && call.spec["Handle"].is_string() {
+        return crate::memorydb::handle(q, &mut out);
+    }
+    match call.spec["Handle"].as_str() {
+        Some("rds.DescribeEvents.handle") => return crate::rds::events::run(q),
+        Some(
+            "rds.DescribeDBParameters.handle"
+            | "rds.ModifyDBParameterGroup.handle"
+            | "rds.ResetDBParameterGroup.handle",
+        ) => return crate::rds::parameters::run(q),
+        Some("rds.StopDBCluster.handle" | "rds.StartDBCluster.handle") => {
+            return crate::rds::control::start_stop(q, &mut out);
+        }
+        Some("elasticache.CreateSnapshot.handle") => {
+            return crate::elasticache::snapshots::create(q, &mut out);
+        }
+        Some(
+            "elasticache.DeleteCacheCluster.handle" | "elasticache.DeleteReplicationGroup.handle",
+        ) => return crate::elasticache::snapshots::delete(q, &mut out),
+        _ => {}
+    }
     let kind = text(call.spec, "Kind");
     if matches!(kind, "tag" | "untag" | "list-tags") {
+        if call.spec["Check"].is_string() {
+            return tagging::checked(q, &mut out);
+        }
         return tagging::run(q, &mut out);
     }
     let res = call
@@ -743,8 +842,12 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         "put" if crate::frauddetector::put_spec(&call.service.definition().model, call.spec) => {
             crate::frauddetector::put(q, res)
         }
+        "put" => change::put(q, res, input, &mut out),
         "create" => change::create(q, res, input, &mut out),
         "update" => change::update(q, res, input, &mut out),
+        "delete" if call.spec["Handle"] == "rds.DeleteDBCluster.handle" => {
+            crate::rds::control::delete_cluster(q, res, &mut out)
+        }
         "delete" => remove::run(q, res, &mut out),
         _ => Err(Failure::from(Fault {
             kind: "unimplemented".into(),

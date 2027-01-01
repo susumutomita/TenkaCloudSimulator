@@ -7,14 +7,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id};
-mod catalog;
-mod ownership;
-use ownership::{Declarations, default_acl, main_table, verify_main};
+pub(super) mod catalog;
+pub(super) mod ownership;
+#[cfg(not(target_family = "wasm"))]
+pub mod repair;
+pub(super) use ownership::{Declarations, main_id, verify_main};
+use ownership::{default_acl, main_table};
 #[cfg(test)]
 mod tests;
-const NATIVE: &str = "ec2:native";
-const VPC: &str = "AWS::EC2::VPC";
-const TABLE: &str = "AWS::EC2::RouteTable";
+pub(super) const NATIVE: &str = "ec2:native";
+pub(super) const VPC: &str = "AWS::EC2::VPC";
+pub(super) const TABLE: &str = "AWS::EC2::RouteTable";
 const PROFILE: &str = "ipv4-default-v1";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -31,7 +34,7 @@ fn zero(n: &i64) -> bool {
 // In particular the system table has null Tags and a new VPC has {}.
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "PascalCase")]
-pub(in crate::ec2) struct Network {
+pub struct Network {
     #[serde(rename = "ID")]
     pub id: String,
     pub kind: String,
@@ -45,12 +48,12 @@ pub(in crate::ec2) struct Network {
     #[serde(rename = "NativeDNSUpdates", skip_serializing_if = "zero")]
     pub native_dns_updates: i64,
     #[serde(rename = "NativeACLRules", skip_serializing_if = "Option::is_none")]
-    native_acl_rules: Option<Value>,
+    pub(super) native_acl_rules: Option<super::acl::Rules>,
     #[serde(rename = "VPCID", alias = "vpcid", alias = "VpcId")]
     pub vpc_id: String,
     #[serde(rename = "SubnetID")]
     pub subnet_id: String,
-    #[serde(rename = "GatewayID")]
+    #[serde(rename = "GatewayID", alias = "gatewayId")]
     pub gateway_id: String,
     #[serde(
         rename = "RouteTableID",
@@ -69,8 +72,12 @@ pub(in crate::ec2) struct Network {
     #[serde(rename = "PublicIP")]
     pub public_ip: bool,
     pub route_enabled: bool,
+    #[serde(
+        deserialize_with = "crate::cfn::vpc::security::deserialize_ingress",
+        serialize_with = "crate::cfn::vpc::security::serialize_ingress"
+    )]
     pub ingress: Option<Vec<Value>>,
-    tags: Option<BTreeMap<String, String>>,
+    pub(crate) tags: Option<BTreeMap<String, String>>,
     pub revision: i64,
 }
 #[derive(Debug)]
@@ -91,7 +98,7 @@ impl std::ops::Deref for Resource {
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Failure::internal()) }
 }
-fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
+pub(crate) fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>> {
     let row: Option<(String, String, String, i64)> = tx
         .query_row(
             "SELECT document,kind,stack_id,revision
@@ -116,10 +123,10 @@ fn read(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Option<Network>>
     v.validate()?;
     Ok(Some(v))
 }
-fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
+pub(crate) fn load(tx: &Transaction<'_>, region: &str, id: &str) -> Result<Network> {
     read(tx, region, id)?.ok_or_else(Failure::internal)
 }
-fn write(tx: &Transaction<'_>, v: &Network, create: bool) -> Result<()> {
+pub(crate) fn write(tx: &Transaction<'_>, v: &Network, create: bool) -> Result<()> {
     let doc = encode(v);
     let changed = if create {
         tx.execute(
@@ -218,7 +225,7 @@ pub(super) fn create(
 }
 // createEC2Network and DescribeVpcs both validate identities of all
 // existing native rows in this region before trusting the snapshot.
-fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
+pub(super) fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
     let mut stmt = tx.prepare(
         "SELECT id FROM aws_ec2_network_resources
         WHERE region=? AND stack_id=? ORDER BY id LIMIT 1001",
@@ -231,14 +238,57 @@ fn native_rows(tx: &Transaction<'_>, region: &str) -> Result<Vec<Network>> {
     Ok(out)
 }
 
+// Route inventory checks native main slots even when a table is missing.
+// Unrelated stack-owned VPCs do not belong to this projection.
+pub(super) fn route_parents(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resource>> {
+    let declared = Declarations::new(tx, region)?;
+    let mut out = Vec::new();
+    let mut stmt=tx.prepare("SELECT id FROM aws_ec2_network_resources WHERE region=? AND stack_id=? AND kind IN (?,?) ORDER BY id")?;
+    for id in stmt.query_map([region, NATIVE, VPC, TABLE], |r| r.get::<_, String>(0))? {
+        let v = load(tx, region, &id?)?;
+        if v.kind == VPC {
+            verify_main(tx, &v, &declared)?;
+            out.push(Resource::new(v));
+        } else {
+            ownership::table(tx, &v, &declared)?;
+        }
+    }
+    catalog::decorate(tx, region, &mut out)?;
+    Ok(out)
+}
 pub(super) fn describe(tx: &Transaction<'_>, region: &str) -> Result<Vec<Resource>> {
     let declared = Declarations::new(tx, region)?;
     let mut out = declared.owned(tx, region)?;
-    for v in native_rows(tx, region)? {
+    let rows = native_rows(tx, region)?;
+    if rows.iter().any(|v| {
+        matches!(
+            v.kind.as_str(),
+            super::gateway::KIND | super::gateway::LINK | "AWS::EC2::Route"
+        ) || v.id.starts_with("igwattach-")
+            || v.id.starts_with("rtbroute-")
+    }) {
+        super::gateway::validate_native(tx, region)?;
+    }
+    let mut associated = std::collections::BTreeSet::new();
+    for v in rows {
         match v.kind.as_str() {
+            "AWS::EC2::SubnetRouteTableAssociation" => {
+                super::routes::association::validate(tx, &v)?;
+                require(associated.insert(v.subnet_id))?;
+            }
+            super::gateway::KIND if super::gateway::valid(&v) => {}
+            super::gateway::LINK if super::gateway::valid_link(&v) => {}
+            "AWS::EC2::Route" => {}
             VPC => {
                 verify_main(tx, &v, &declared)?;
                 out.push(Resource::new(v));
+            }
+            "AWS::EC2::Subnet" => super::subnet::validate(tx, &v)?,
+            "AWS::EC2::SecurityGroup" => {
+                super::security::read(tx, region, &v.id)?;
+            }
+            "AWS::EC2::NetworkAcl" => {
+                super::acl::read(tx, region, &v.id)?;
             }
             TABLE => ownership::table(tx, &v, &declared)?,
             _ => return Err(Failure::internal()),
@@ -375,4 +425,172 @@ pub(super) fn delete(tx: &Transaction<'_>, region: &str, id: &str) -> Result<()>
             && ownership::acl(tx, &v, &declared)?.is_none(),
     )?;
     ownership::retired(tx, &v)
+}
+
+impl Network {
+    pub(super) fn security(
+        id: String,
+        region: String,
+        vpc_id: String,
+        description: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            description,
+            tags: Some(tags),
+            revision: 1,
+            kind: "AWS::EC2::SecurityGroup".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn acl(
+        id: String,
+        region: String,
+        vpc_id: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            tags: Some(tags),
+            revision: 1,
+            kind: "AWS::EC2::NetworkAcl".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn route_table(
+        id: String,
+        region: String,
+        vpc_id: String,
+        cidr: String,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            cidr,
+            tags: Some(tags),
+            revision: 1,
+            kind: TABLE.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn association(
+        id: String,
+        region: String,
+        vpc_id: String,
+        subnet_id: String,
+        route_table_id: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            subnet_id,
+            route_table_id,
+            revision: 1,
+            kind: "AWS::EC2::SubnetRouteTableAssociation".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn route(
+        id: String,
+        region: String,
+        vpc_id: String,
+        route_table_id: String,
+        gateway_id: String,
+        cidr: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            route_table_id,
+            gateway_id,
+            cidr,
+            route_enabled: true,
+            revision: 1,
+            kind: "AWS::EC2::Route".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn gateway(id: String, region: String, tags: BTreeMap<String, String>) -> Self {
+        Self {
+            id,
+            region,
+            tags: Some(tags),
+            revision: 1,
+            kind: super::gateway::KIND.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn gateway_link(
+        id: String,
+        region: String,
+        gateway_id: String,
+        vpc_id: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            gateway_id,
+            vpc_id,
+            revision: 1,
+            kind: super::gateway::LINK.into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(super) fn subnet(
+        id: String,
+        region: String,
+        vpc_id: String,
+        cidr: String,
+        availability_zone: String,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            vpc_id,
+            cidr,
+            availability_zone,
+            revision: 1,
+            kind: "AWS::EC2::Subnet".into(),
+            stack_id: NATIVE.into(),
+            ..Default::default()
+        }
+    }
+    pub(crate) fn stack_vpc(
+        id: String,
+        region: String,
+        stack_id: String,
+        cidr: String,
+        dns_support: bool,
+        dns_hostnames: bool,
+        tags: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            region,
+            stack_id,
+            cidr,
+            dns_support,
+            dns_hostnames,
+            tags: Some(tags),
+            kind: VPC.into(),
+            revision: 1,
+            ..Default::default()
+        }
+    }
 }

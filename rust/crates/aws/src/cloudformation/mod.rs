@@ -12,14 +12,22 @@ mod custom;
 pub(crate) mod custom_s3;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod driver;
+mod ecs;
+mod elb;
 mod events;
 mod iam;
 mod iam_compile;
+mod instance;
 mod logs;
+mod origin;
 mod pattern;
+#[cfg(feature = "stack-rds")]
+mod rds;
 pub(crate) mod records;
 mod s3;
-mod store;
+pub(crate) mod store;
+pub(crate) mod vpc;
+mod waf;
 mod yaml;
 use crate::sdk::Verified;
 use http::{Request, Response};
@@ -330,6 +338,29 @@ pub fn handle(
     Some(response)
 }
 
+/// Resolve the first enabled instance's start script without a simulator,
+/// database, resource provisioning or execution.
+pub fn stack_user_data(
+    host: &dyn Host,
+    name: &str,
+    template: &str,
+    parameters: &Form,
+) -> std::result::Result<Vec<u8>, String> {
+    if !query::valid_id(name, false) {
+        return Err("Use a valid stack name.".into());
+    }
+    let mut record = records::Record {
+        name: name.into(),
+        region: "ap-northeast-1".into(),
+        template: template.into(),
+        parameters: parameters.clone(),
+        ..Default::default()
+    };
+    compile::template(None, host, &mut record, "CAPABILITY_NAMED_IAM")
+        .and_then(|()| instance::offline::script(&record))
+        .map_err(|e| e.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,4 +389,46 @@ mod tests {
         }
         assert!(yaml::parse(&format!("x: {}x{}", "[".repeat(34), "]".repeat(34))).is_err());
     }
+}
+
+/// The Go inventory includes resource handlers that may not be compiled in.
+pub fn capabilities() -> serde_json::Value {
+    let mut caps: serde_json::Value = serde_json::from_str(include_str!("capabilities.json"))
+        .expect("CloudFormation capabilities");
+    caps["resourceTypes"]
+        .as_array_mut()
+        .expect("resource type list")
+        .retain(|kind| {
+            let k = kind.as_str().expect("resource type");
+            match k {
+                k if k.starts_with("AWS::Lambda::") || k.starts_with("AWS::ApiGateway::") => {
+                    cfg!(all(feature = "python", not(target_family = "wasm")))
+                }
+                _ => declarations::supported(k),
+            }
+        });
+    caps
+}
+
+#[test]
+fn advertised_stack_resources_follow_the_runtime() {
+    let caps = capabilities();
+    let kinds = caps["resourceTypes"].as_array().unwrap();
+    let python = cfg!(all(feature = "python", not(target_family = "wasm")));
+    assert_eq!(caps["operations"].as_array().unwrap().len(), 6);
+    assert!(kinds.iter().any(|v| v == "AWS::SSM::Parameter"));
+    assert!(kinds.iter().any(|v| v == "AWS::CloudFront::VpcOrigin"));
+    assert!(kinds.iter().any(|v| v == "AWS::ECS::TaskDefinition"));
+    for k in [
+        "AWS::Lambda::Function",
+        "AWS::Lambda::Permission",
+        "AWS::ApiGateway::Stage",
+    ] {
+        assert_eq!(kinds.iter().any(|v| v == k), python);
+    }
+    assert!(
+        kinds
+            .iter()
+            .all(|v| declarations::supported(v.as_str().unwrap()))
+    );
 }

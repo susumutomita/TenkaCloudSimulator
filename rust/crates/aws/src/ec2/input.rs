@@ -3,6 +3,19 @@ use std::collections::BTreeMap;
 pub(super) const BODY_ERROR: &str = "Query exceeds local bound or could not be read.";
 type Fields = BTreeMap<String, Vec<String>>;
 pub(super) enum Operation {
+    Block(Box<selection::blocks::Query>),
+    Instances,
+    Preflight(super::security::rules::Fields),
+    Rules(super::security::rules::Fields),
+    Acl(Box<super::acl::Query>),
+    Security(super::security::Query),
+    Association(super::routes::association::Mutation),
+    Table(super::routes::mutation::Mutation),
+    Gateway(super::gateway::Query),
+    Subnet(super::subnet::Mutation),
+    Subnets(selection::Selection),
+    Routes(super::routes::Query),
+    Tags(super::tags::Query),
     Create {
         cidr: String,
         tags: BTreeMap<String, String>,
@@ -107,6 +120,26 @@ pub(super) fn region(r: &Input, session: bool) -> Result<&str> {
 fn boolean(v: &str, message: &str) -> Result<bool> {
     v.parse().map_err(|_| bad(message))
 }
+pub(super) fn values_with_prefix(raw: &[u8], prefix: &str) -> BTreeMap<String, Vec<u8>> {
+    let mut tag_bytes = BTreeMap::new();
+    for pair in raw.split(|&b| b == b'&') {
+        let Some(pos) = pair.iter().position(|&b| b == b'=') else {
+            continue;
+        };
+        let key = percent_encoding::percent_decode(&pair[..pos]).decode_utf8_lossy();
+        if key.starts_with(prefix) {
+            let encoded: Vec<u8> = pair[pos + 1..]
+                .iter()
+                .map(|&b| if b == b'+' { b' ' } else { b })
+                .collect();
+            tag_bytes.insert(
+                key.into_owned(),
+                percent_encoding::percent_decode(&encoded).collect::<Vec<_>>(),
+            );
+        }
+    }
+    tag_bytes
+}
 pub(super) fn parse(raw: &[u8]) -> Result<Query> {
     if raw.len() > 64 << 10 {
         return Err(Failure::invalid("InvalidRequest", BODY_ERROR));
@@ -126,23 +159,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         }
     }
     let mut fields = Fields::new();
-    let mut tag_bytes = BTreeMap::new();
-    for pair in raw.split(|&b| b == b'&') {
-        let Some(pos) = pair.iter().position(|&b| b == b'=') else {
-            continue;
-        };
-        let key = percent_encoding::percent_decode(&pair[..pos]).decode_utf8_lossy();
-        if key.starts_with("TagSpecification.") {
-            let encoded: Vec<u8> = pair[pos + 1..]
-                .iter()
-                .map(|&b| if b == b'+' { b' ' } else { b })
-                .collect();
-            tag_bytes.insert(
-                key.into_owned(),
-                percent_encoding::percent_decode(&encoded).collect::<Vec<_>>(),
-            );
-        }
-    }
+    let tag_bytes = values_with_prefix(raw, "TagSpecification.");
     for (k, v) in form_urlencoded::parse(raw) {
         fields
             .entry(k.into_owned())
@@ -156,10 +173,77 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
             .map_or("", |v| v[0].as_str())
     };
     let action = one("Action");
+    if one("Version") == "2016-11-15" && super::preflight::supported(action) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Preflight(super::security::rules::fields(raw)),
+        });
+    }
+    if one("Version") == "2016-11-15"
+        && let Some(allowed) = selection::blocks::parameters(action)
+    {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Block(Box::new(selection::blocks::parse(
+                action, allowed, &fields, raw,
+            )?)),
+        });
+    }
+    if one("Version") == "2016-11-15"
+        && matches!(
+            action,
+            "AuthorizeSecurityGroupIngress"
+                | "AuthorizeSecurityGroupEgress"
+                | "RevokeSecurityGroupIngress"
+                | "RevokeSecurityGroupEgress"
+        )
+    {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Rules(super::security::rules::fields(raw)),
+        });
+    }
     if one("Version") != "2016-11-15"
         || !matches!(
             action,
             "CreateVpc"
+                | "DescribeInstances"
+                | "CreateNetworkAcl"
+                | "DescribeNetworkAcls"
+                | "DeleteNetworkAcl"
+                | "CreateNetworkAclEntry"
+                | "ReplaceNetworkAclEntry"
+                | "DeleteNetworkAclEntry"
+                | "ReplaceNetworkAclAssociation"
+                | "CreateSecurityGroup"
+                | "DeleteSecurityGroup"
+                | "DescribeSecurityGroups"
+                | "AssociateRouteTable"
+                | "DisassociateRouteTable"
+                | "ReplaceRouteTableAssociation"
+                | "CreateRouteTable"
+                | "DeleteRouteTable"
+                | "CreateRoute"
+                | "ReplaceRoute"
+                | "DeleteRoute"
+                | "CreateInternetGateway"
+                | "DescribeInternetGateways"
+                | "DeleteInternetGateway"
+                | "AttachInternetGateway"
+                | "DetachInternetGateway"
+                | "DescribeSubnets"
+                | "ModifySubnetAttribute"
+                | "CreateSubnet"
+                | "DeleteSubnet"
+                | "DescribeRouteTables"
+                | "CreateTags"
+                | "DeleteTags"
                 | "DeleteVpc"
                 | "DescribeVpcAttribute"
                 | "ModifyVpcAttribute"
@@ -169,6 +253,126 @@ pub(super) fn parse(raw: &[u8]) -> Result<Query> {
         return Err(unsupported(
             "Only DescribeInstances, DescribeVpcs, DescribeSubnets, DescribeSecurityGroups, DescribeRouteTables, CreateVpc, DeleteVpc, DescribeVpcAttribute, ModifyVpcAttribute, CreateTags, DeleteTags, CreateSubnet, DeleteSubnet, ModifySubnetAttribute, CreateSecurityGroup, DeleteSecurityGroup, CreateNetworkAcl, DescribeNetworkAcls, DeleteNetworkAcl, CreateNetworkAclEntry, ReplaceNetworkAclEntry, DeleteNetworkAclEntry, ReplaceNetworkAclAssociation, CreateRouteTable, DeleteRouteTable, AssociateRouteTable, DisassociateRouteTable, ReplaceRouteTableAssociation, CreateInternetGateway, DescribeInternetGateways, DeleteInternetGateway, AttachInternetGateway, DetachInternetGateway, CreateRoute, ReplaceRoute, DeleteRoute, CopySnapshot, CreateSnapshot, CreateVolume, DeleteSnapshot, DeleteVolume, DescribeSnapshots, DescribeVolumes, ModifyVolume version 2016-11-15 and the operations of services.catalog ec2 are supported.",
         ));
+    }
+    if matches!(action, "CreateTags" | "DeleteTags") {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Tags(super::tags::parse(action, &fields, raw)?),
+        });
+    }
+    if action == "DescribeRouteTables" {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Routes(super::routes::parse(&fields)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateSubnet" | "DeleteSubnet" | "ModifySubnetAttribute"
+    ) {
+        let q = super::subnet::parse(action, &fields)?;
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: q.dry_run,
+            op: Operation::Subnet(q),
+        });
+    }
+    if action == "DescribeSubnets" {
+        let q = selection::parse_subnet(&fields)?;
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: q.dry_run,
+            op: Operation::Subnets(q),
+        });
+    }
+    if matches!(
+        action,
+        "CreateInternetGateway"
+            | "DescribeInternetGateways"
+            | "DeleteInternetGateway"
+            | "AttachInternetGateway"
+            | "DetachInternetGateway"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Gateway(super::gateway::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateRouteTable" | "DeleteRouteTable" | "CreateRoute" | "ReplaceRoute" | "DeleteRoute"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Table(super::routes::mutation::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "AssociateRouteTable" | "DisassociateRouteTable" | "ReplaceRouteTableAssociation"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Association(super::routes::association::parse(action, &fields)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateSecurityGroup" | "DeleteSecurityGroup" | "DescribeSecurityGroups"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Security(super::security::parse(action, &fields, raw)?),
+        });
+    }
+    if matches!(
+        action,
+        "CreateNetworkAcl"
+            | "DescribeNetworkAcls"
+            | "DeleteNetworkAcl"
+            | "CreateNetworkAclEntry"
+            | "ReplaceNetworkAclEntry"
+            | "DeleteNetworkAclEntry"
+            | "ReplaceNetworkAclAssociation"
+    ) {
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Acl(Box::new(super::acl::parse(action, &fields, raw)?)),
+        });
+    }
+    if action == "DescribeInstances" {
+        for (key, values) in &fields {
+            if values.len() != 1 {
+                return Err(bad(&format!("Parameter {key} must be sent once.")));
+            }
+            if !matches!(key.as_str(), "Action" | "Version") {
+                return Err(unsupported(&format!(
+                    "Parameter {key} is not supported by local {action}; IPAM and IPv6 blocks of your own are not implemented."
+                )));
+            }
+        }
+        return Ok(Query {
+            action: action.into(),
+            id: String::new(),
+            dry: false,
+            op: Operation::Instances,
+        });
     }
     if action == "DescribeVpcs" {
         let q = selection::parse(&fields)?;

@@ -1,4 +1,5 @@
 mod profile;
+mod repair;
 mod server;
 use std::process::ExitCode;
 use tenkacloud_simulator::{Invocation, parse};
@@ -8,6 +9,8 @@ use tenkacloud_simulator::{Invocation, parse};
     reason = "Only the standalone executable writes CLI diagnostics"
 )]
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tenka_sim_guest::process::run_supervisor_if_requested();
     let Ok(args) = std::env::args_os()
         .skip(1)
         .map(|s| s.into_string())
@@ -24,6 +27,19 @@ fn main() -> ExitCode {
         Err(error) => {
             print!("{}", error.stdout);
             eprintln!("{}", error.message);
+        }
+        Ok(Invocation::Run(options))
+            if options
+                .command()
+                .starts_with("repair-ec2-native-main-route ") =>
+        {
+            match repair::run(&options) {
+                Ok(text) => {
+                    println!("{text}");
+                    return ExitCode::SUCCESS;
+                }
+                Err(e) => eprintln!("{e}"),
+            }
         }
         Ok(Invocation::Run(options)) => match server::run(options) {
             Ok(()) => return ExitCode::SUCCESS,

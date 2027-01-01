@@ -2,12 +2,9 @@
 //! checking field types, including fields the selected operation will refuse.
 use super::{Error, Result};
 use crate::shared::wire::{Fields, normalize};
-use serde::{
-    Deserialize,
-    de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor},
-};
+use serde::{Deserialize, de::DeserializeSeed};
 use serde_json::value::RawValue;
-use std::{collections::BTreeSet, fmt};
+
 use tenka_sim_rules::logs::{valid_group, valid_stream};
 
 #[derive(Debug, Default)]
@@ -71,54 +68,7 @@ pub(super) fn fields(op: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-struct Unique(u8);
-type Parsed<T, E> = std::result::Result<T, E>;
-impl<'de> DeserializeSeed<'de> for Unique {
-    type Value = ();
-    fn deserialize<D: de::Deserializer<'de>>(self, decoder: D) -> Parsed<(), D::Error> {
-        if self.0 > 32 {
-            return Err(de::Error::custom("nesting"));
-        }
-        decoder.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Unique {
-    type Value = ();
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a non-null JSON value")
-    }
-    fn visit_str<E>(self, _: &str) -> Parsed<(), E> {
-        Ok(())
-    }
-    fn visit_bool<E>(self, _: bool) -> Parsed<(), E> {
-        Ok(())
-    }
-    fn visit_i64<E>(self, _: i64) -> Parsed<(), E> {
-        Ok(())
-    }
-    fn visit_u64<E>(self, _: u64) -> Parsed<(), E> {
-        Ok(())
-    }
-    fn visit_f64<E>(self, _: f64) -> Parsed<(), E> {
-        Ok(())
-    }
-    fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Parsed<(), S::Error> {
-        while seq.next_element_seed(Unique(self.0 + 1))?.is_some() {}
-        Ok(())
-    }
-    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Parsed<(), M::Error> {
-        let mut names = BTreeSet::new();
-        while let Some(name) = map.next_key::<String>()? {
-            if !names.insert(name) {
-                return Err(de::Error::custom("duplicate field"));
-            }
-            map.next_value_seed(Unique(self.0 + 1))?;
-        }
-        Ok(())
-    }
-}
-
+use crate::unique::Unique;
 const TYPE: &str = "Invalid request object or field type.";
 fn typed<'a, T: Deserialize<'a>>(value: &'a RawValue) -> Result<T> {
     serde_json::from_str(value.get()).map_err(|_| Error::invalid(TYPE))
@@ -172,7 +122,7 @@ pub(super) fn decode(op: &str, bytes: &[u8]) -> Result<Input> {
     }
     let data = normalize(bytes);
     let mut decoder = serde_json::Deserializer::from_slice(&data);
-    Unique(0)
+    Unique::<32>(0)
         .deserialize(&mut decoder)
         .map_err(|_| Error::invalid("Expected one non-null JSON object with unique fields."))?;
     decoder

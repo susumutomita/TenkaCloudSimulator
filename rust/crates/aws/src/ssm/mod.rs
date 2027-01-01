@@ -12,6 +12,10 @@ use tenka_sim_rules::{
     ssm as rules,
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod channel;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod commands;
 pub mod documents;
 pub mod inventory;
 #[cfg(not(target_family = "wasm"))]

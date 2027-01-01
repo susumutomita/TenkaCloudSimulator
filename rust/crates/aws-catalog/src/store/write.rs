@@ -87,6 +87,17 @@ pub fn insert_row(tx: &Transaction<'_>, r: &Row) -> Result<()> {
 /// Batches can defer the full-table budget scan until all writes complete.
 pub fn insert_unchecked(tx: &Transaction<'_>, r: &Row) -> Result<()> {
     let (document, tags) = encode_row(r)?;
+    insert_encoded(tx, r, &document, &tags)
+}
+
+/// The stack adapter preserves the declared field order of its nested
+/// placement structure on first insert, after encode_row checks its size.
+pub(crate) fn insert_encoded(
+    tx: &Transaction<'_>,
+    r: &Row,
+    document: &str,
+    tags: &str,
+) -> Result<()> {
     exactly_one(tx.execute(
         &format!("INSERT INTO aws_catalog_resources({COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,1)"),
         params![

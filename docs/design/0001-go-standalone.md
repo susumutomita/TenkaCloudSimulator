@@ -1,5 +1,17 @@
 # Go単一バイナリの設計
 
+RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
+
+Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには PostgreSQL を実行する EC2 インスタンスが必要です。現在の Rust 版は宣言を検証し、VM の起動が必要になると `NotImplemented` を返します。
+
+EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
+
+認証付きのループバックでは、DocumentDB クラスタとそのインスタンスが利用可能になると、クラスタの接続先に MongoDB クライアントから TLS で接続できます。演習用のアクセスキー ID とシークレットを使い、接続先のローカル CA で証明書を検証してください。接続には対象クラスタの `rds:ModifyDBCluster` 権限が必要です。エンジンが 8.0.2 より古い場合は `retryWrites=false` を指定します。
+
+認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
+
+運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
+
 Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。

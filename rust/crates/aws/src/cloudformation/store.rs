@@ -3,7 +3,7 @@ use super::{
     Error, Result, events, iam, internal,
     query::{Form, get},
     records::{self, Record, Resource},
-    s3,
+    s3, vpc,
 };
 use rusqlite::{Transaction, params};
 use tenka_sim_core::{
@@ -14,7 +14,7 @@ const FUNCTION: &str = "AWS::Lambda::Function";
 const LOG_GROUP: &str = "AWS::Logs::LogGroup";
 const BUCKET: &str = "AWS::S3::Bucket";
 const PARAM: &str = "AWS::SSM::Parameter";
-pub(super) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Result<()> {
+pub(crate) fn authorize(policy: &Snapshot, action: &str, resource: &str) -> Result<()> {
     if policy.decision(action, resource) == Decision::Allowed {
         return Ok(());
     }
@@ -30,6 +30,9 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             continue;
         }
         match r.kind.as_str() {
+            super::instance::KIND => super::instance::permissions(policy, record, r, deleting)?,
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => super::rds::permissions(policy, record, r, deleting)?,
             #[cfg(all(
                 feature = "python",
                 any(not(target_family = "wasm"), feature = "browser-stack")
@@ -59,6 +62,14 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                     }
                 }
             }
+            super::origin::KIND => super::origin::permissions(policy, r, deleting)?,
+            k if super::elb::kind(k) => super::elb::permissions(policy, record, r, deleting)?,
+            super::ecs::KIND => super::ecs::permissions(policy, record, r, deleting)?,
+            k if super::waf::kind(k) => super::waf::permissions(policy, record, r, deleting)?,
+            vpc::KIND => vpc::permissions(policy, record, r, deleting)?,
+            k if vpc::member(k) => {
+                crate::ec2::gateway::stack_permissions(policy, record, r, deleting)?
+            }
             LOG_GROUP => super::logs::permissions(policy, record, r, deleting)?,
             BUCKET => {
                 let arn = format!("arn:aws:s3:::{}", r.physical_id);
@@ -82,6 +93,13 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
 }
 pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     match r.kind.as_str() {
+        super::instance::KIND => return format!("ec2-instance:{}", stack.region),
+        #[cfg(feature = "stack-rds")]
+        k if super::rds::kind(k) => return format!("rds:{}", stack.region),
+        super::origin::KIND => "cloudfront-vpc-origin",
+        k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
+        k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
+        k if vpc::member(k) => return format!("ec2-network:{}", stack.region),
         FUNCTION => return format!("lambda:{}", stack.region),
         LOG_GROUP => return format!("logs:{}", stack.region),
         BUCKET | iam::ROLE => "",
@@ -91,7 +109,7 @@ pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
     }
     .to_owned()
 }
-fn conflict(e: rusqlite::Error, message: &str) -> Error {
+pub(super) fn conflict(e: rusqlite::Error, message: &str) -> Error {
     if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
         Error("AlreadyExistsException", message.into())
     } else {
@@ -108,7 +126,24 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         if r.custom.is_some() {
             continue;
         }
-        events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        let waits = r.kind == super::instance::KIND
+            && r.launch.is_empty()
+            && stack.resources.iter().any(|other| other.custom.is_some());
+        if !waits {
+            events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
+        }
+        if r.kind == super::instance::KIND {
+            tx.execute("INSERT INTO aws_cfn_ownership(namespace,kind,physical_id,stack_id) VALUES(?,?,?,?)",params![namespace(stack,r),r.kind,r.physical_id,stack.id])?;
+            continue;
+        }
+        #[cfg(feature = "stack-rds")]
+        if super::rds::kind(&r.kind) {
+            super::rds::create(tx, host, stack, r)?;
+            if r.kind != super::rds::INSTANCE {
+                events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            }
+            continue;
+        }
         #[cfg(all(
             feature = "python",
             any(not(target_family = "wasm"), feature = "browser-stack")
@@ -116,6 +151,37 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if r.kind == super::ecs::KIND {
+            super::ecs::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if super::elb::kind(&r.kind) {
+            super::elb::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if vpc::member(&r.kind) {
+            vpc::create(tx, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        if r.kind == super::origin::KIND || super::waf::kind(&r.kind) {
+            if r.kind == super::origin::KIND {
+                super::origin::create(tx, host, stack, index)?;
+            } else {
+                super::waf::create(tx, host, stack, index)?;
+            }
+            events::append(
+                tx,
+                host,
+                stack,
+                Some(&stack.resources[index]),
+                "CREATE_COMPLETE",
+                "",
+            )?;
             continue;
         }
         if r.native_iam.is_some() {
@@ -246,7 +312,16 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         events::finish(tx, host, stack, false)?;
     }
     crate::roles::cfn::check(tx, stack, "created")?;
-    iam::acknowledge(tx, stack, &document)
+    super::waf::check(tx, stack, false)?;
+    iam::acknowledge(tx, stack, &document)?;
+    for r in stack
+        .resources
+        .iter()
+        .filter(|r| r.kind == super::instance::KIND)
+    {
+        super::instance::placement(tx, stack, r)?;
+    }
+    Ok(())
 }
 
 pub(super) fn delete(
@@ -287,6 +362,7 @@ pub(super) fn delete(
             let target=record.resources.iter_mut().find(|r|r.logical_id==*name&&r.custom.is_some()).ok_or_else(||Error::validation(format!("RetainResources names {name}, which is not a custom resource of the stack. The simulator can retain only custom resources.")))?;
             target.retain = true;
         }
+        super::waf::free(tx, stack)?;
         events::save_token(tx, stack, token)?;
         super::driver::begin_delete(tx, host, &mut record)?;
         return Ok(String::new());
@@ -296,6 +372,7 @@ pub(super) fn delete(
             "RetainResources requires a stack in the DELETE_FAILED state.",
         ));
     }
+    super::waf::free(tx, stack)?;
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
@@ -309,6 +386,13 @@ pub(super) fn remove_native(
     stack: &Record,
     deleting: bool,
 ) -> Result<()> {
+    if stack
+        .resources
+        .iter()
+        .any(|r| r.kind == super::instance::KIND)
+    {
+        return Err(internal());
+    }
     crate::roles::cfn::check(tx, stack, "before-delete")?;
     #[cfg(all(
         feature = "python",
@@ -332,6 +416,16 @@ pub(super) fn remove_native(
                 any(not(target_family = "wasm"), feature = "browser-stack")
             ))]
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => super::rds::remove(tx, host, stack, r)?,
+            super::origin::KIND => super::origin::remove(tx, r)?,
+            k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
+            k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
+            super::ecs::KIND if r.retain => {
+                events::append(tx, host, stack, Some(r), "DELETE_SKIPPED", "")?;
+                continue;
+            }
+            super::ecs::KIND => super::ecs::remove(tx, host, stack, r)?,
             _ if r.native_iam.is_some() => crate::roles::cfn::delete(tx, r)?,
             iam::ROLE => iam::delete_legacy(tx, &r.physical_id)?,
             #[cfg(all(
@@ -344,6 +438,7 @@ pub(super) fn remove_native(
                     [&stack.region, &r.physical_id],
                 )?;
             }
+            k if vpc::member(k) => vpc::remove(tx, stack, r)?,
             LOG_GROUP => super::logs::delete(tx, stack, r)?,
             BUCKET => s3::remove(tx, stack, r)?,
             PARAM => {
@@ -370,6 +465,7 @@ pub(super) fn remove_native(
     if remaining != i64::from(!deleting) {
         return Err(internal());
     }
+    super::waf::check(tx, stack, true)?;
     crate::roles::cfn::check(tx, stack, "deleted")?;
     for r in &stack.resources {
         #[cfg(all(
@@ -379,14 +475,39 @@ pub(super) fn remove_native(
         if super::api::kind(&r.kind) {
             continue;
         }
-        if r.custom.is_some() || r.native_iam.is_some() {
+        if r.kind == super::ecs::KIND
+            || super::waf::kind(&r.kind)
+            || r.custom.is_some()
+            || r.native_iam.is_some()
+        {
+            continue;
+        }
+        #[cfg(feature = "stack-rds")]
+        if super::rds::kind(&r.kind) {
+            if super::rds::remaining(tx, stack, r)? != 0 {
+                return Err(internal());
+            }
+            continue;
+        }
+        if super::elb::kind(&r.kind) {
+            super::elb::removed(tx, stack, r)?;
+            continue;
+        }
+        if vpc::member(&r.kind) {
+            vpc::removed(tx, stack, r)?;
             continue;
         }
         if r.kind == LOG_GROUP {
             super::logs::removed(tx, stack, r)?;
             continue;
         }
-        let remaining: i64 = if r.kind == FUNCTION {
+        let remaining: i64 = if r.kind == super::origin::KIND {
+            tx.query_row(
+                "SELECT count(*) FROM aws_cloudfront_vpc_origins WHERE id=?",
+                [&r.physical_id],
+                |row| row.get(0),
+            )?
+        } else if r.kind == FUNCTION {
             tx.query_row(
                 "SELECT count(*) FROM aws_lambda_functions WHERE region=? AND name=?",
                 [&stack.region, &r.physical_id],

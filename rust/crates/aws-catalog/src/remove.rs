@@ -111,6 +111,9 @@ pub fn run(
     if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
         crate::table::events::check_delete(&tx, &row.arn)?;
     }
+    if row.service == "rds" && spec["CheckInUse"].is_string() {
+        crate::rds::write::in_use(q, &tx, &row)?;
+    }
     references::referenced(&tx, call.service, res, &row)?;
     if crate::mediapackage_vod::group_delete(&row.service, spec) {
         crate::mediapackage_vod::unused(&tx, &row)?;
@@ -135,12 +138,24 @@ pub fn run(
     if let Some(member) = crate::table::ivs::dependency(&row.service, spec) {
         crate::table::ivs::unused(&tx, &row, member)?;
     }
+    if row.service == "memorydb" && spec["CheckInUse"].is_string() {
+        crate::memorydb::checks::group_in_use(&tx, &row)?;
+    }
+    if spec["CheckInUse"] == "elasticache.DeleteSnapshot.checkInUse" {
+        crate::elasticache::lifecycle::snapshot_deletable(
+            &crate::elasticache::current(&tx, &row)?,
+            q.env.now,
+        )?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;
     }
     if call.name == "DeleteSchemaVersion" && crate::table::schemas::handles(call.service, spec) {
         crate::table::schemas::forget(&tx, q, &row)?;
+    }
+    if row.service == "rds" {
+        crate::rds::write::delete(q, &tx, &mut row)?;
     }
     write::delete_row(&tx, &row)?;
 

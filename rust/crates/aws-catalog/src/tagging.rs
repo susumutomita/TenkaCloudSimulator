@@ -189,6 +189,17 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
             return Err(unavailable(q));
         }
     }
+    checked(q, projection)
+}
+
+/// Only the table dispatcher may enter with an already validated Check.
+pub(crate) fn checked(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    projection: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    if !q.call.spec["Handle"].is_null() {
+        return Err(unavailable(q));
+    }
     let add = match text(q.call.spec, "Kind") {
         "tag" => true,
         "untag" => false,
@@ -204,7 +215,7 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     if matches!(
         row.service.as_str(),
         "billingconductor" | "wellarchitected" | "guardduty"
-    ) || (row.service == "rds" && row.kind == "dbInstance")
+    ) || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
     {
         return Err(unavailable(q));
     }

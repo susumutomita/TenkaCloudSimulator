@@ -1,5 +1,6 @@
 //! The standalone flag boundary. Parsing opens no files or listeners and
 //! retains explicit empty values separately from omitted options.
+pub mod ports;
 pub mod startup;
 
 use std::collections::BTreeMap;

@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(feature = "aws")]
+pub mod ports;
 #[cfg(has_services)]
 mod services;
 #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
@@ -36,6 +38,12 @@ pub struct Simulator<H> {
     access: Option<Access>,
     remote: bool,
     persistent: bool,
+    #[cfg(feature = "aws")]
+    gateway_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
+    route_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(has_catalog)]
+    catalog: super::catalog::Runtime,
     #[cfg(feature = "aws")]
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
@@ -206,6 +214,12 @@ impl<H: Host> Simulator<H> {
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
+            gateway_key: Default::default(),
+            #[cfg(feature = "aws")]
+            route_key: Default::default(),
+            #[cfg(has_catalog)]
+            catalog: Default::default(),
+            #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             notification_key: Default::default(),
@@ -229,6 +243,10 @@ impl<H: Host> Simulator<H> {
     pub fn with_remote_host(mut self, enabled: bool) -> Result<Self, &'static str> {
         if enabled && self.access.is_none() {
             return Err("--unsafe-no-auth cannot be combined with --allow-remote");
+        }
+        #[cfg(feature = "aws")]
+        if enabled && self.catalog.validate_topology {
+            return Err("--rds-private-postgres-topology requires authenticated numeric loopback");
         }
         self.remote = enabled;
         Ok(self)
@@ -257,6 +275,12 @@ impl<H: Host> Simulator<H> {
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
+            gateway_key: Default::default(),
+            #[cfg(feature = "aws")]
+            route_key: Default::default(),
+            #[cfg(has_catalog)]
+            catalog: Default::default(),
+            #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
             #[cfg(feature = "aws")]
             notification_key: Default::default(),
@@ -275,6 +299,30 @@ impl<H: Host> Simulator<H> {
             connections: Default::default(),
             _state: std::sync::Arc::new(Mutex::new(state)),
         })
+    }
+
+    /// Opt in to native EC2 metadata validation for private PostgreSQL.
+    #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+    pub fn with_rds_private_postgres_topology(
+        mut self,
+        enabled: bool,
+    ) -> Result<Self, &'static str> {
+        if enabled && (self.remote || self.access.is_none()) {
+            return Err("--rds-private-postgres-topology requires authenticated numeric loopback");
+        }
+        self.catalog.validate_topology = enabled;
+        Ok(self)
+    }
+
+    #[cfg(feature = "aws")]
+    pub fn with_local_ports(
+        mut self,
+        directory: Option<tenka_sim_aws_catalog::ports::Directory>,
+    ) -> Self {
+        if self.access.is_some() && !self.remote {
+            self.catalog.ports = directory;
+        }
+        self
     }
 
     #[cfg(feature = "aws-codeconnections")]
@@ -354,6 +402,26 @@ impl<H: Host> Simulator<H> {
     }
 
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    fn lambda_context<'a>(
+        &'a self,
+        principal: &'a str,
+        bound: bool,
+    ) -> tenka_sim_aws::lambda::Context<'a> {
+        tenka_sim_aws::lambda::Context {
+            runtime: &self.lambda,
+            sequence: &self.sequence,
+            state: &self._state,
+            host: &self.host,
+            principal,
+            bound,
+            key: self.ssm_key.as_ref(),
+        }
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    pub fn check_targets(&self, stopping: impl Fn() -> bool) {
+        tenka_sim_aws::elb::check_targets(&self.lambda_context("", false), stopping);
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn close_lambda(&self) {
         self.lambda.close();
     }
@@ -377,15 +445,7 @@ impl<H: Host> Simulator<H> {
     }
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn drive_stack(&self, id: &str, stopping: impl Fn() -> bool) {
-        let context = tenka_sim_aws::lambda::Context {
-            runtime: &self.lambda,
-            state: &self._state,
-            sequence: &self.sequence,
-            host: &self.host,
-            principal: "",
-            bound: false,
-            key: self.ssm_key.as_ref(),
-        };
+        let context = self.lambda_context("", false);
         if tenka_sim_aws::cfn::driver::drive(&context, id, stopping).is_err() {
             self.host.log("Could not advance CloudFormation stack");
             self.stack_wake
@@ -504,6 +564,52 @@ impl<H: Host> Simulator<H> {
                     }
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
+                    }
+                    #[cfg(feature = "aws")]
+                    if matches!(
+                        request.uri().path(),
+                        "/_simulator/v1/local-ports" | "/_simulator/v1/local-ports/ca.pem"
+                    ) {
+                        let mut reply = if request.method() != "GET" {
+                            let mut r = error(StatusCode::METHOD_NOT_ALLOWED, "Use GET.");
+                            r.headers_mut()
+                                .insert(header::ALLOW, HeaderValue::from_static("GET"));
+                            r
+                        } else if self.access.is_none() {
+                            error(
+                                StatusCode::FORBIDDEN,
+                                "An authenticated local identity is required.",
+                            )
+                        } else if let Some(directory) = self.catalog.ports.as_ref().filter(|_| !self.remote)
+                        {
+                            match self._state.lock().ok().and_then(|db| {
+                                super::catalog::list_ports(
+                                    directory,
+                                    &db,
+                                    &principal.selected,
+                                    request.uri().path().ends_with("/ca.pem"),
+                                )
+                            }) {
+                                Some(r) => r,
+                                None => error(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    "Internal Server Error",
+                                ),
+                            }
+                        } else {
+                            error(
+                                StatusCode::NOT_IMPLEMENTED,
+                                "Local ports open only when the simulator listens on 127.0.0.1 with authentication.",
+                            )
+                        };
+                        reply.headers_mut().insert(
+                            header::X_CONTENT_TYPE_OPTIONS,
+                            HeaderValue::from_static("nosniff"),
+                        );
+                        return Self::service_headers(reply);
+                    }
+                    if let Some(reply) = super::cloudshell::unavailable(&request) {
+                        return Self::service_headers(reply);
                     }
                     #[cfg(has_aws)]
                     if super::management::iam_path(request.uri().path()) {
@@ -1073,6 +1179,71 @@ mod tests {
         assert_eq!(reply.status(), 403);
         assert_eq!(reply.body(), b"Cross-site requests are not allowed\n");
         assert!(!reply.headers().contains_key("x-simulator-authentication"));
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn private_topology_is_opt_in_and_incompatible_with_remote_in_either_order() {
+        let local = || {
+            let host = NativeHost::default();
+            let db = schema::memory(&Default::default(), &host).unwrap();
+            Simulator::new(host, &"a".repeat(64), db).unwrap()
+        };
+        let sim = local();
+        assert!(!sim.catalog.validate_topology);
+        let sim = sim.with_rds_private_postgres_topology(true).unwrap();
+        assert!(sim.catalog.validate_topology);
+        assert!(sim.with_remote_host(true).is_err());
+        assert!(
+            local()
+                .with_remote_host(true)
+                .unwrap()
+                .with_rds_private_postgres_topology(true)
+                .is_err()
+        );
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:0".parse().unwrap(), db).unwrap();
+        assert!(sim.with_rds_private_postgres_topology(true).is_err());
+    }
+
+    #[cfg(feature = "aws")]
+    #[test]
+    fn catalog_admission_selects_policy_and_audits_after_dispatch() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        let token = "a".repeat(64);
+        let sim = Simulator::new(host, &token, db).unwrap();
+        let call = |key: &str, user: &str, service: &str| {
+            sim.handle(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header(header::HOST, "localhost")
+                    .header("x-amz-target", "Textract.ListAdapters")
+                    .header("x-simulator-token", key)
+                    .header("x-simulator-principal", user)
+                    .header("x-simulator-service", service)
+                    .body(b"{}".to_vec())
+                    .unwrap(),
+            )
+        };
+        assert_eq!(call("", "", "").status(), 401);
+        assert_eq!(call(&token, "", "").status(), 200);
+        assert_eq!(call(&token, "catalog-nobody", "").status(), 403);
+        assert_ne!(call(&token, "", "ec2").status(), 200);
+        let db = sim._state.lock().unwrap();
+        let mut stmt = db
+            .prepare(
+                "SELECT username FROM aws_cloudtrail_events WHERE name='ListAdapters' ORDER BY seq",
+            )
+            .unwrap();
+        let users = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(users, ["simulator-admin", "catalog-nobody"]);
     }
 
     #[test]

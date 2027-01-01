@@ -50,7 +50,10 @@ pub fn handle(context: &Context<'_>, r: &Input) -> Output {
 pub fn begin(context: &Context<'_>, r: &Input) -> crate::lambda::Start {
     use crate::lambda::Start;
     dispatch(context, r, Start::Ready, |t| match prepare(context, r, t) {
-        Ok((function, event)) => context.begin_proxy(function, event),
+        Ok(Prepared::Run(function, event)) => context.begin_proxy(*function, event),
+        Ok(Prepared::Blocked) => {
+            Start::Ready(forbidden(false).unwrap_or_else(control::error))
+        }
         Err(e) => Start::Ready(control::error(e)),
     })
 }
@@ -109,7 +112,9 @@ pub(crate) struct Caller<'a> {
 
 #[cfg(not(target_family = "wasm"))]
 fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Caller<'_>>) -> Result<Output> {
-    let (function, event) = prepare(ctx, r, t)?;
+    let Prepared::Run(function, event) = prepare(ctx, r, t)? else {
+        return forbidden(answer.is_some());
+    };
     let result = ctx
         .execute_proxy(&function, event, answer)
         .map_err(|_| proxy())?;
@@ -122,7 +127,13 @@ fn serve(ctx: &Context<'_>, r: &Input, t: &Target, answer: Option<Caller<'_>>) -
     routing::response(&result.payload, answer.is_some())
 }
 
-fn prepare(ctx: &Context<'_>, r: &Input, t: &Target) -> Result<(functions::Function, Vec<u8>)> {
+/// A web ACL of the stage can refuse the request before the function is read.
+enum Prepared {
+    Blocked,
+    Run(Box<functions::Function>, Vec<u8>),
+}
+
+fn prepare(ctx: &Context<'_>, r: &Input, t: &Target) -> Result<Prepared> {
     let method = r.method().as_str();
     if !rules::http_method(method) || method == "ANY" || !rules::stage_name(&t.stage) {
         return Err(Error(
@@ -136,9 +147,24 @@ fn prepare(ctx: &Context<'_>, r: &Input, t: &Target) -> Result<(functions::Funct
         let tx = db.transaction()?;
         let route = routing::resolve(&tx, t, method)?;
         let event = routing::event(r, t, &route, ctx.sequence)?;
-        // Until the WAF evaluator is attached, never invoke a protected stage.
-        if tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wafv2_associations WHERE region=? AND api_id=? AND stage_name=?)", [region,&route.api.id,&route.stage.stage_name],|r|r.get::<_,bool>(0))?{return Err(proxy())}
         let integration = route.method.method_integration.as_ref().ok_or_else(proxy)?;
+        let stage = format!(
+            "arn:aws:apigateway:{region}::/restapis/{}/stages/{}",
+            route.api.id, route.stage.stage_name
+        );
+        let client = r.extensions().get::<std::net::SocketAddr>().map(|a| a.ip());
+        let traffic = tenka_sim_rules::waf::Traffic {
+            path: &t.path,
+            body: r.body(),
+            client,
+            balancer: false,
+        };
+        if crate::waf::blocked(&tx, ctx.host, region, &stage, traffic).map_err(|_| proxy())? {
+            tx.commit()?;
+            return Ok(Prepared::Blocked);
+        }
+        tx.commit()?;
+        let tx = db.transaction()?;
         let prefix = format!(
             "arn:aws:apigateway:{region}:lambda:path/2015-03-31/functions/{}",
             functions::arn(region, "")
@@ -169,11 +195,31 @@ fn prepare(ctx: &Context<'_>, r: &Input, t: &Target) -> Result<(functions::Funct
         tx.commit()?;
         (f, event)
     };
-    Ok((function, event))
+    Ok(Prepared::Run(Box::new(function), event))
 }
 
 /// Go 0044818b, GET /_simulator/v1/capabilities, services.apigateway.
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("capabilities.json"))
         .expect("checked REST capability document")
+}
+
+fn forbidden(guest: bool) -> Result<Output> {
+    routing::response(br#"{"statusCode":403,"headers":{"Content-Type":"application/json"},"body":"{\"message\":\"Forbidden\"}"}"#,guest)
+}
+
+#[cfg(test)]
+#[test]
+fn denied_stage_uses_the_same_projection_as_a_proxy_reply() {
+    let download = forbidden(false).unwrap();
+    assert_eq!(download.status(), 403);
+    assert_eq!(
+        download.headers()["content-type"],
+        "application/octet-stream"
+    );
+    assert!(download.headers().contains_key("content-security-policy"));
+    let guest = forbidden(true).unwrap();
+    assert_eq!(guest.headers()["content-type"], "application/json");
+    assert_eq!(guest.body(), br#"{"message":"Forbidden"}"#);
+    assert_eq!(guest.body(), download.body());
 }

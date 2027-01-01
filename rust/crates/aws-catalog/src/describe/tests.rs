@@ -76,7 +76,6 @@ fn partial_service_lists_only_executable_operations() {
 #[test]
 fn implicit_workflows_are_not_generic_table_operations() {
     for (model, name) in [
-        ("service-quotas", "GetServiceQuota"),
         ("sesv2", "TestRenderEmailTemplate"),
         ("scheduler", "GetScheduleGroup"),
         ("firehose", "DescribeDeliveryStream"),

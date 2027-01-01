@@ -54,6 +54,15 @@ fn admission(
         }
     }
     match (service, call.name) {
+        (
+            "rds",
+            "DescribeDBInstances"
+            | "DescribeDBClusters"
+            | "DescribeDBSnapshots"
+            | "DescribeDBClusterSnapshots",
+        ) => {
+            consumed.insert("Filters".into());
+        }
         ("kafka", "ListClusters") => {
             consumed.insert("ClusterNameFilter".into());
         }
@@ -194,7 +203,7 @@ pub fn run(
     };
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
-    if !res["At"].is_null() {
+    if service != "rds" && !res["At"].is_null() {
         if crate::table::rtb::link_clock(service, res) {
             for row in &mut rows {
                 crate::table::rtb::at(row, q.env.now);
@@ -207,6 +216,11 @@ pub fn run(
         crate::table::schemas::handles(call.service, spec) && !spec["Keep"].is_null();
     if !res["Supplied"].is_null() || (!spec["Keep"].is_null() && !schema_filter) {
         return Err(unsupported(call));
+    }
+    if service == "rds" {
+        for r in &mut rows {
+            crate::rds::instance::advance(r, q.env.now);
+        }
     }
     let filtered: Vec<&Row> = rows
         .iter()
@@ -233,12 +247,18 @@ pub fn run(
         failure_item: template.as_ref(),
         ..Default::default()
     };
-    let (selected, failures) = binding.named(input, filtered).map_err(|e| Failure {
+    let (mut selected, failures) = binding.named(input, filtered).map_err(|e| Failure {
         fault: e.fault,
         code: Some(e.code),
         fields: Fields::new(),
     })?;
-    if matches!(service, "rds" | "ec2") && q.input.contains_key("Filters") {
+    if service == "rds" {
+        selected.retain(|r| {
+            crate::rds::checks::selects_in(q.input, &r.document, |kind, id| {
+                crate::rds::arn(q, kind, id)
+            })
+        });
+    } else if service == "ec2" && q.input.contains_key("Filters") {
         return Err(unsupported(call));
     }
     let page = keys

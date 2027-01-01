@@ -12,6 +12,7 @@ use crate::{
 };
 use http::{Request, Response};
 use std::collections::BTreeMap;
+pub(crate) mod question;
 mod special;
 #[cfg(all(test, any(feature = "all-services", feature = "service-rds")))]
 mod tests;
@@ -35,6 +36,14 @@ pub trait Executor {
     /// Distinguish declaration availability from input validation.
     fn available(&self, service: &Service, name: &str) -> bool;
 
+    /// Local read-only questions are not modeled AWS mutations or audit events.
+    fn answer(&mut self, _call: &Context<'_>, _params: form::Form) -> Result<Raw, Failure> {
+        Err(Fault {
+            kind: "unimplemented".into(),
+            message: "Question unavailable.".into(),
+        }
+        .into())
+    }
     /// None means no handler is available. An empty successful output must be explicit.
     fn execute(
         &mut self,
@@ -72,6 +81,9 @@ fn unavailable(service: &Service, name: &str, id: &str) -> Reply {
 
 impl Dispatcher<'_> {
     pub fn serve(&self, r: &Request<Vec<u8>>, id: &str, executor: &mut dyn Executor) -> Reply {
+        if let Some(answer) = self.question(r, id, executor) {
+            return answer;
+        }
         if let Some(s) = self.index.cbor(r) {
             return special::cbor(s);
         }

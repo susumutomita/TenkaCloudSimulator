@@ -43,14 +43,17 @@ impl Resource {
         Err(Failure::internal())
     }
 }
-struct Block {
-    id: String,
-    vpc: String,
-    subnet: String,
-    block: String,
-    ipv4: bool,
+pub(in crate::ec2) struct Block {
+    pub(in crate::ec2) id: String,
+    pub(in crate::ec2) vpc: String,
+    pub(in crate::ec2) subnet: String,
+    pub(in crate::ec2) block: String,
+    pub(in crate::ec2) ipv4: bool,
 }
-fn blocks(tx: &Transaction<'_>, region: &str) -> Result<Vec<Block>> {
+pub(in crate::ec2) fn blocks(tx: &Transaction<'_>, region: &str) -> Result<Vec<Block>> {
+    if !present(tx, "aws_ec2_cidr_blocks")? {
+        return Ok(Vec::new());
+    }
     let mut stmt = tx.prepare(
         "SELECT id,vpc,subnet,block FROM aws_ec2_cidr_blocks WHERE region=? ORDER BY seq",
     )?;
@@ -73,12 +76,16 @@ fn blocks(tx: &Transaction<'_>, region: &str) -> Result<Vec<Block>> {
     Ok(out)
 }
 pub(super) fn decorate(tx: &Transaction<'_>, region: &str, vpcs: &mut [Resource]) -> Result<()> {
-    let mut stmt = tx.prepare("SELECT vpc,options FROM aws_ec2_vpc_dhcp_options WHERE region=?")?;
-    let options = stmt
-        .query_map([region], |r| {
+    let options = if present(tx, "aws_ec2_vpc_dhcp_options")? {
+        let mut stmt =
+            tx.prepare("SELECT vpc,options FROM aws_ec2_vpc_dhcp_options WHERE region=?")?;
+        stmt.query_map([region], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })?
-        .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()?
+    } else {
+        BTreeMap::new()
+    };
     let added = blocks(tx, region)?;
     for v in vpcs.iter_mut().filter(|v| v.stack_id == NATIVE) {
         if let Some(opt) = options.get(&v.id).filter(|s| !s.is_empty()) {
@@ -132,4 +139,14 @@ pub(super) fn release(tx: &Transaction<'_>, v: &Network) -> Result<()> {
         [&v.region, &v.id],
     )?;
     Ok(())
+}
+
+// Legacy stopped databases can predate individual optional EC2 catalog
+// tables. Missing tables contribute no rows. Query errors still propagate.
+pub(in crate::ec2) fn present(tx: &Transaction<'_>, name: &str) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=? AND type='table')",
+        [name],
+        |r| r.get(0),
+    )?)
 }

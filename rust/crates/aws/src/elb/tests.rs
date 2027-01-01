@@ -36,20 +36,7 @@ fn request(db: &mut Connection, clock: &Clock, fields: &str, status: u16, bound:
         .body(format!("Version=2015-12-01&Action={fields}").into_bytes())
         .unwrap();
     assert!(matches(&input));
-    // Exercise the original control-plane handlers, including legacy rows
-    // that the registered metadata service cannot create.
-    let mut ops = OPERATIONS.to_vec();
-    ops.extend([
-        "CreateLoadBalancer",
-        "DeleteLoadBalancer",
-        "DescribeListeners",
-        "CreateListener",
-        "DeleteListener",
-        "RegisterTargets",
-        "DeregisterTargets",
-        "DescribeTargetHealth",
-    ]);
-    let response = query::handle(db, clock, "", bound, &input, &AtomicU64::new(0), &ops);
+    let response = handle(db, clock, "", bound, &input, &AtomicU64::new(0));
     assert_eq!(
         response.status().as_u16(),
         status,
@@ -273,28 +260,4 @@ fn alb_registration_needs_the_listener_and_vpc() -> Result<()> {
     call(&format!("DeleteLoadBalancer&LoadBalancerArn={lb}"), 200);
     call(&format!("DeleteTargetGroup&TargetGroupArn={tg}"), 200);
     Ok(())
-}
-
-#[test]
-fn registered_metadata_does_not_create_listeners() {
-    let mut db = crate::schema::test_db().unwrap();
-    let input = Request::post("/")
-        .header("content-type", "application/x-www-form-urlencoded")
-        .header("x-simulator-service", "elasticloadbalancing")
-        .body(b"Version=2015-12-01&Action=CreateListener".to_vec())
-        .unwrap();
-    let response = metadata(
-        &mut db,
-        &Clock::default(),
-        "",
-        false,
-        &input,
-        &AtomicU64::new(0),
-    );
-    assert_eq!(response.status(), 400);
-    assert!(
-        std::str::from_utf8(response.body())
-            .unwrap()
-            .contains("<Code>InvalidAction</Code>")
-    );
 }

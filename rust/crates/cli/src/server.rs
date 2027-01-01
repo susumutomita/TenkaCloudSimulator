@@ -96,6 +96,13 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     let service = field("x-simulator-service");
     let auth = field("authorization");
     let signed = tenka_sim_rules::sdk::reserved(auth);
+    let selected = |name: &str| {
+        service == name
+            || auth
+                .split_once("Credential=")
+                .and_then(|(_, scope)| scope.split(',').next()?.split('/').nth(3))
+                == Some(name)
+    };
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
     let limit = if parts
         .uri
@@ -114,8 +121,19 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             || aws_path
                 .as_deref()
                 .is_some_and(|path| tenka_simulator::route53_selected(&parts.headers, path)))
+        || selected("monitoring")
     {
         (1 << 20) + 1
+    } else if parts.uri.path().starts_with("/_elb/")
+        || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
+        || selected(tenka_sim_rules::plans::SERVICE)
+        || tenka_sim_rules::waf::matches(
+            field("x-amz-target").as_bytes(),
+            service.as_bytes(),
+            auth,
+        )
+    {
+        (256 << 10) + 1
     } else if !signed
         && tenka_sim_rules::logs::matches(
             parts
@@ -147,6 +165,35 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         } else {
             tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
         }
+    } else if tenka_sim_rules::sns::selected(
+        parts
+            .headers
+            .get("x-simulator-service")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::sns::LIMIT + 1
+    } else if tenka_sim_rules::logs::matches(
+        parts
+            .headers
+            .get("x-amz-target")
+            .map_or(&[][..], |h| h.as_bytes()),
+        parts
+            .headers
+            .get("x-simulator-service")
+            .map_or(&[][..], |h| h.as_bytes()),
+        parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default(),
+    ) {
+        tenka_sim_rules::logs::LIMIT + 1
     } else if tenka_sim_rules::roles::http::matches(
         parts
             .headers
@@ -314,6 +361,9 @@ pub async fn run(opts: Options) -> Result<()> {
         std::io::stdout().write_all(include_bytes!("../../../../docs/aws-catalog-services.md"))?;
         return Ok(());
     }
+    if opts.command().is_empty() {
+        tenka_simulator::check_handed_over()?;
+    }
     if opts.command().is_empty() && opts.get("print-aws-delegation") == Some("true") {
         ensure!(
             !opts.supplied("aws-route"),
@@ -379,6 +429,16 @@ pub async fn run(opts: Options) -> Result<()> {
     let codecatalyst =
         tenkacloud_simulator::startup::codecatalyst(opts.get("codecatalyst-fixture"))
             .map_err(anyhow::Error::msg)?;
+    let local_ports =
+        if !development && !remote && opts.get("battle-runtime").unwrap_or_default().is_empty() {
+            Some(tenkacloud_simulator::ports::LocalPorts::new(
+                time::OffsetDateTime::from_unix_timestamp_nanos(
+                    tenka_simulator::Host::unix_nanos(&host),
+                )?,
+            )?)
+        } else {
+            None
+        };
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let token = if development {
@@ -394,6 +454,12 @@ pub async fn run(opts: Options) -> Result<()> {
             None => Simulator::development(host, addr, state),
         }
         .and_then(|sim| sim.with_sakura(startup.sakura))
+        .and_then(|sim| {
+            sim.with_rds_private_postgres_topology(
+                opts.get("rds-private-postgres-topology") == Some("true"),
+            )
+        })
+        .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
@@ -437,7 +503,9 @@ pub async fn run(opts: Options) -> Result<()> {
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
     let (close, closing) = tokio::sync::watch::channel(false);
+    let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
+    let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -480,6 +548,9 @@ pub async fn run(opts: Options) -> Result<()> {
     // Cancellation must also work when every blocking worker is waiting
     // for a Lambda slot, including a queued lifecycle sweep.
     sim.close_lambda();
+    if let Some(worker) = port_worker {
+        worker.await?;
+    }
     let worker_result = lifecycle.await;
     // Dropping a connection does not interrupt a running synchronous call.
     // Drain those calls as well before removing SDK files and closing state.
@@ -488,10 +559,31 @@ pub async fn run(opts: Options) -> Result<()> {
         profile.close()?;
     }
     stacks.await??;
+    health.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
     Ok(())
+}
+
+async fn health_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
+    loop {
+        tokio::select! {
+            biased;
+            _=closing.changed()=>return Ok(()),
+            _=timer.tick()=>{
+                let sim=sim.clone();
+                let stop=closing.clone();
+                tokio::task::spawn_blocking(move||sim.check_targets(||*stop.borrow())).await?;
+            }
+        }
+    }
 }
 
 // The first tick is immediate. Wait for each blocking sweep to finish before

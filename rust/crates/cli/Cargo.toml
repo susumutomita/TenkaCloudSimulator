@@ -16,11 +16,14 @@ rustix = {workspace=true, features=["fs"]}
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
-tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync", "io-util"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 anyhow.workspace = true
+rusqlite = { workspace = true, features = ["hooks"] }
+sha2.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

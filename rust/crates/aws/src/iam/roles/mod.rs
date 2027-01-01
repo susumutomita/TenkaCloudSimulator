@@ -336,3 +336,16 @@ fn dispatch(
     tx.commit()?;
     Ok(response)
 }
+
+/// Read the live profile generation in the same transaction as the lease.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn guest_profile(
+    tx: &rusqlite::Transaction<'_>,
+    name: &str,
+) -> crate::ec2::lease::Result<Option<(String, String)>> {
+    Ok(
+        profiles::state::read_with_errors::<crate::ec2::lease::Error>(tx, name)?
+            .filter(|p| !p.deleted)
+            .map(|p| (p.name, p.id)),
+    )
+}

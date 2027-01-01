@@ -1,7 +1,7 @@
-//! Native VPC filter names and the EC2 wildcard language.
-use super::{BTreeMap, BTreeSet, Failure, Resource, Result, index, invalid};
+//! VPC and subnet filter names and the EC2 wildcard language.
+use super::{BTreeMap, BTreeSet, Failure, Resource, Result, Subnet, index, invalid};
 
-const KNOWN: &[&str] = &[
+pub(super) const VPC: &[&str] = &[
     "cidr",
     "cidr-block-association.association-id",
     "cidr-block-association.cidr-block",
@@ -17,6 +17,22 @@ const KNOWN: &[&str] = &[
     "vpc-id",
 ];
 
+pub(super) const SUBNET: &[&str] = &[
+    "availability-zone",
+    "availability-zone-id",
+    "cidr-block",
+    "default-for-az",
+    "ipv6-cidr-block-association.association-id",
+    "ipv6-cidr-block-association.ipv6-cidr-block",
+    "ipv6-cidr-block-association.state",
+    "ipv6-native",
+    "map-public-ip-on-launch",
+    "owner-id",
+    "state",
+    "subnet-arn",
+    "subnet-id",
+    "vpc-id",
+];
 #[derive(Default)]
 pub(super) struct Members {
     names: BTreeMap<usize, String>,
@@ -41,12 +57,7 @@ impl Members {
             return false;
         };
         if suffix == "Name" {
-            let name = match value {
-                "cidr-block" => "cidr",
-                "isDefault" => "is-default",
-                other => other,
-            };
-            self.names.insert(n, name.into());
+            self.names.insert(n, value.into());
         } else if let Some(i) = suffix.strip_prefix("Value.").and_then(|s| index(s, 3)) {
             self.values.entry(n).or_default().insert(i, value.into());
         } else {
@@ -54,7 +65,7 @@ impl Members {
         }
         true
     }
-    pub fn parse(mut self) -> Result<Vec<Filter>> {
+    pub fn parse(mut self, names: &[&str], aliases: &[(&str, &str)]) -> Result<Vec<Filter>> {
         let mut filters = Vec::new();
         for i in 1..=self.names.len().max(self.values.len()) {
             let values = self.values.remove(&i).unwrap_or_default();
@@ -70,18 +81,28 @@ impl Members {
                 patterns: Vec::new(),
             });
         }
+        Self::validate(filters, names, aliases)
+    }
+    fn validate(
+        mut filters: Vec<Filter>,
+        known: &[&str],
+        aliases: &[(&str, &str)],
+    ) -> Result<Vec<Filter>> {
         let mut count = 0;
         let mut wild = 0;
         for filter in &mut filters {
+            if let Some((_, canonical)) = aliases.iter().find(|(alias, _)| *alias == filter.name) {
+                filter.name = (*canonical).into();
+            }
             let name = filter.name.as_str();
-            if !KNOWN.contains(&name)
+            if !known.contains(&name)
                 && name != "tag-key"
                 && name.strip_prefix("tag:").is_none_or(str::is_empty)
             {
                 return Err(invalid(&format!(
                     "The filter '{}' is invalid or is not evaluated by the simulator; use {}, tag-key or tag:<key>.",
                     clip(name),
-                    KNOWN.join(", ")
+                    known.join(", ")
                 )));
             }
             if filter.values.is_empty() {
@@ -179,7 +200,7 @@ fn matches(pattern: &[Part], text: &str) -> bool {
     reached[chars.len()]
 }
 
-pub(super) struct Filter {
+pub(in crate::ec2) struct Filter {
     pub name: String,
     pub values: Vec<String>,
     exact: BTreeSet<String>,
@@ -187,13 +208,71 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    pub fn selected(&self, v: &Resource) -> bool {
-        let test = |s: &str| self.exact.contains(s) || self.patterns.iter().any(|p| matches(p, s));
+    pub(in crate::ec2) fn catalog(
+        filters: impl Iterator<Item = (String, Vec<String>)>,
+        known: &[&str],
+    ) -> Result<Vec<Self>> {
+        Members::validate(
+            filters
+                .map(|(name, values)| Self {
+                    name,
+                    values,
+                    exact: BTreeSet::new(),
+                    patterns: Vec::new(),
+                })
+                .collect(),
+            known,
+            &[],
+        )
+    }
+
+    pub(in crate::ec2) fn test(&self, s: &str) -> bool {
+        self.exact.contains(s) || self.patterns.iter().any(|p| matches(p, s))
+    }
+
+    fn shared(
+        &self,
+        tags: &BTreeMap<String, String>,
+        ipv6: &[(String, String)],
+        vpc: &str,
+    ) -> bool {
+        let test = |s: &str| self.test(s);
         if let Some(key) = self.name.strip_prefix("tag:") {
-            return v.tags.get(key).is_some_and(|s| test(s));
+            return tags.get(key).is_some_and(|s| test(s));
         }
         match self.name.as_str() {
-            "tag-key" => v.tags.keys().any(|s| test(s)),
+            "tag-key" => tags.keys().any(|s| test(s)),
+            "owner-id" => test("000000000000"),
+            "state" => test("available"),
+            "vpc-id" => test(vpc),
+            "ipv6-cidr-block-association.association-id" => ipv6.iter().any(|(id, _)| test(id)),
+            "ipv6-cidr-block-association.ipv6-cidr-block" => {
+                ipv6.iter().any(|(_, block)| test(block))
+            }
+            "ipv6-cidr-block-association.state" => !ipv6.is_empty() && test("associated"),
+            _ => false,
+        }
+    }
+
+    pub fn subnet(&self, s: &Subnet) -> bool {
+        match self.name.as_str() {
+            "availability-zone" => self.test(&s.az),
+            "availability-zone-id" => self.test(&s.zone_id),
+            "cidr-block" => self.test(&s.cidr),
+            "default-for-az" | "ipv6-native" => self.test("false"),
+            "map-public-ip-on-launch" => self.test(if s.public_ipv4 == Some(true) {
+                "true"
+            } else {
+                "false"
+            }),
+            "subnet-arn" => self.test(&s.arn),
+            "subnet-id" => self.test(&s.id),
+            _ => self.shared(&s.tags, &s.ipv6, &s.vpc),
+        }
+    }
+    pub fn selected(&self, v: &Resource) -> bool {
+        let test = |s: &str| self.test(s);
+        match self.name.as_str() {
             "cidr" => test(&v.cidr),
             "dhcp-options-id" => test(if v.dhcp_options.is_empty() {
                 "default"
@@ -201,19 +280,11 @@ impl Filter {
                 &v.dhcp_options
             }),
             "is-default" => test("false"),
-            "owner-id" => test("000000000000"),
-            "state" => test("available"),
-            "vpc-id" => test(&v.id),
             "cidr-block-association.association-id" => v.ipv4.iter().any(|(id, _)| test(id)),
             "cidr-block-association.cidr-block" => v.ipv4.iter().any(|(_, block)| test(block)),
             "cidr-block-association.state" => !v.ipv4.is_empty() && test("associated"),
-            "ipv6-cidr-block-association.association-id" => v.ipv6.iter().any(|(id, _)| test(id)),
-            "ipv6-cidr-block-association.ipv6-cidr-block" => {
-                v.ipv6.iter().any(|(_, block)| test(block))
-            }
-            "ipv6-cidr-block-association.state" => !v.ipv6.is_empty() && test("associated"),
             "ipv6-cidr-block-association.ipv6-pool" => !v.ipv6.is_empty() && test("Amazon"),
-            _ => false,
+            _ => self.shared(&v.tags, &v.ipv6, &v.id),
         }
     }
 }
@@ -228,7 +299,7 @@ mod tests {
         assert!(m.take("Filter.1.Name", "tag:Name"));
         assert!(m.take("Filter.1.Value.1", r"a?b\**"));
         assert!(m.take("Filter.1.Value.2", r"\?"));
-        let filters = m.parse().ok().unwrap();
+        let filters = m.parse(VPC, super::super::VPCS.aliases).ok().unwrap();
         let filter = &filters[0];
         assert!(filter.exact.contains("?"));
         let pattern = &filter.patterns[0];

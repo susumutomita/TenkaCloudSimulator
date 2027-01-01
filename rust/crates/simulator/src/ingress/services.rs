@@ -182,6 +182,7 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                                 &sim.host,
                                 &actor.selected,
                                 request,
+                                &sim.catalog,
                             ))
                         },
                     };

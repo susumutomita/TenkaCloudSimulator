@@ -4,23 +4,39 @@ service! {
     owns: |name: &str| name.starts_with("aws_elb_"),
     visible: |actor: &Principal| actor.console_scope.is_none(),
     capabilities: |_, out| {
-        out["services"]["elasticloadbalancing"] = serde_json::json!({
-            "operations": aws::elb::OPERATIONS,
-            "targetTypes": ["lambda"]
-        });
+        out["services"]["elasticloadbalancing"] = aws::elb::capabilities();
     },
     before: None,
     handle: |sim, actor, request, db| {
         if !aws::elb::matches(request) {
             return Ok(None);
         }
-        if request.extensions().get::<aws::sdk::Session>().is_some()
-            || request.extensions().get::<aws::sdk::Verified>().is_some()
+        // A listener answers without a caller. A target may call back into
+        // the simulator, so the request holds no database guard.
+        #[cfg(all(feature = "python", not(target_family = "wasm")))]
+        if request.uri().path().starts_with("/_elb/")
+            && [
+                "authorization",
+                "x-simulator-service",
+                "x-simulator-region",
+                "x-simulator-principal",
+                "x-amz-target",
+                "x-amz-security-token",
+            ]
+            .iter()
+            .all(|key| request.headers().get_all(*key).iter().count() <= 1)
         {
-            return Ok(Some(error(StatusCode::FORBIDDEN, "Request outside session scope")));
+            drop(db.guard.take());
+            let ctx = sim.lambda_context("", false);
+            return Ok(Some(aws::elb::traffic(&ctx, std::mem::take(request))));
         }
-        Ok(Some(aws::elb::metadata(
-            db.get()?, &sim.host, &actor.selected, actor.console_scope.is_some(), request, &sim.sequence
+        Ok(Some(aws::elb::handle(
+            db.get()?,
+            &sim.host,
+            &actor.selected,
+            actor.console_scope.is_some(),
+            request,
+            &sim.sequence,
         )))
     },
 }

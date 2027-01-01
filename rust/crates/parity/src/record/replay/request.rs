@@ -103,10 +103,28 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
     ensure!(
         matches!(
             *service,
-            "ssm" | "s3" | "iam" | "sts" | "dynamodb" | "acm" | "acm-pca" | "route53"
-        ) || LISTS
-            .get()
-            .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
+            "sns"
+                | "sqs"
+                | "ssm"
+                | "s3"
+                | "iam"
+                | "sts"
+                | "dynamodb"
+                | "acm"
+                | "acm-pca"
+                | "route53"
+                | "elasticloadbalancing"
+                | "cloudformation"
+                | "ec2"
+                | "monitoring"
+                | "logs"
+                | "autoscaling-plans"
+                | "wafv2"
+                | "apigateway"
+        ) || (*service == "lambda" && super::lambda::active())
+            || LISTS
+                .get()
+                .is_some_and(|routes| routes.iter().any(|r| r.signing_name == *service)),
         "unsupported signing service"
     );
     ensure!(
@@ -121,8 +139,38 @@ fn scope(auth: &str) -> Result<(&str, &str, &str)> {
 
 pub(super) fn operation(e: &Exchange) -> Result<String> {
     let Some(auth) = header(e, "authorization")? else {
+        // SimpleDB uses SigV2 form fields, without an Authorization header.
+        if e.method == "POST" && e.target == "/" && header(e, "x-simulator-service")? == Some("sdb")
+        {
+            let mut actions = text(&e.request.body)?
+                .split('&')
+                .filter_map(|v| v.strip_prefix("Action="));
+            let action = actions.next().context("missing SimpleDB action")?;
+            ensure!(
+                actions.next().is_none()
+                    && matches!(
+                        action,
+                        "CreateDomain"
+                            | "ListDomains"
+                            | "DeleteDomain"
+                            | "DomainMetadata"
+                            | "GetAttributes"
+                            | "PutAttributes"
+                            | "DeleteAttributes"
+                            | "Select"
+                    ),
+                "invalid SimpleDB operation"
+            );
+            return Ok(format!("simpledb:{action}"));
+        }
         let path = e.target.split('?').next().unwrap_or_default();
         let name = match path {
+            _ if super::lambda::active()
+                && e.method == "GET"
+                && super::lambda::visit(&e.target) =>
+            {
+                "FunctionUrl"
+            }
             "/_simulator/health" => "Health",
             "/_simulator/v1/access" => "Access",
             "/_simulator/v1/capabilities" => "Capabilities",
@@ -156,9 +204,224 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             .context("unregistered list request")?;
         return Ok(format!("{}:{}", route.service, route.operation));
     }
+    if service == "sns" {
+        ensure!(
+            method == "POST" && path == "/" && target.is_empty(),
+            "unsupported SNS route"
+        );
+    }
+    if service == "sqs" {
+        ensure!(
+            method == "POST" && path == "/" && target.starts_with("AmazonSQS."),
+            "unsupported SQS route"
+        );
+    }
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let name = match service {
-        "iam" | "sts" => text(&e.request.body)?
+        "monitoring" | "logs" | "autoscaling-plans" => {
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected monitoring target"
+            );
+            let (service, action) = match service {
+                "monitoring" => {
+                    let body = text(&e.request.body)?;
+                    let mut actions = body.split('&').filter_map(|f| f.strip_prefix("Action="));
+                    let op = actions.next().context("missing CloudWatch action")?;
+                    ensure!(
+                        actions.next().is_none()
+                            && body
+                                .split('&')
+                                .filter(|v| v.starts_with("Version="))
+                                .eq(["Version=2010-08-01"]),
+                        "unexpected CloudWatch Query"
+                    );
+                    ("cloudwatch", op)
+                }
+                "logs" => (
+                    service,
+                    target
+                        .strip_prefix("Logs_20140328.")
+                        .context("unknown Logs target")?,
+                ),
+                _ => (
+                    service,
+                    target
+                        .strip_prefix("AnyScaleScalingPlannerFrontendService.")
+                        .context("unknown Auto Scaling Plans target")?,
+                ),
+            };
+            ensure!(
+                matches!(
+                    (service, action),
+                    (
+                        "cloudwatch",
+                        "PutMetricData"
+                            | "GetMetricStatistics"
+                            | "PutMetricAlarm"
+                            | "DescribeAlarms"
+                            | "DeleteAlarms"
+                    ) | (
+                        "logs",
+                        "CreateLogGroup"
+                            | "DeleteLogGroup"
+                            | "CreateLogStream"
+                            | "DeleteLogStream"
+                            | "DescribeLogGroups"
+                            | "DescribeLogStreams"
+                            | "PutLogEvents"
+                            | "GetLogEvents"
+                    ) | (
+                        "autoscaling-plans",
+                        "CreateScalingPlan"
+                            | "UpdateScalingPlan"
+                            | "DeleteScalingPlan"
+                            | "DescribeScalingPlans"
+                            | "DescribeScalingPlanResources"
+                    )
+                ),
+                "unsupported monitoring operation"
+            );
+            return Ok(format!("{service}:{action}"));
+        }
+        "wafv2" => {
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected WAF route"
+            );
+            let action = target
+                .strip_prefix("AWSWAF_20190729.")
+                .context("unknown WAF request")?;
+            ensure!(
+                matches!(
+                    action,
+                    "AssociateWebACL"
+                        | "CreateWebACL"
+                        | "DeleteWebACL"
+                        | "DisassociateWebACL"
+                        | "GetWebACL"
+                        | "GetWebACLForResource"
+                        | "ListResourcesForWebACL"
+                        | "ListTagsForResource"
+                        | "ListWebACLs"
+                        | "UpdateWebACL"
+                        | "GetRateBasedStatementManagedKeys"
+                ),
+                "unknown WAF operation"
+            );
+            action
+        }
+        "apigateway" => {
+            ensure!(
+                query.is_empty() && target.is_empty(),
+                "unexpected REST parameters"
+            );
+            super::gateway::operation(method, path)?
+        }
+        "lambda" => super::lambda::operation(method, path, query)?,
+        "elasticloadbalancing" | "ec2" | "cloudformation" => {
+            ensure!(
+                service != "cloudformation" || super::cloudformation::active(),
+                "unregistered stack fixture"
+            );
+            ensure!(
+                method == "POST" && path == "/" && query.is_empty(),
+                "unexpected Query target"
+            );
+            let body = text(&e.request.body)?;
+            let version = match service {
+                "ec2" => "Version=2016-11-15",
+                "cloudformation" => "Version=2010-05-15",
+                _ => "Version=2015-12-01",
+            };
+            ensure!(
+                body.split('&')
+                    .filter(|v| v.starts_with("Version="))
+                    .eq([version]),
+                "unexpected Query version"
+            );
+            let mut actions = body.split('&').filter_map(|v| v.strip_prefix("Action="));
+            let op = actions.next().context("missing Query Action")?;
+            ensure!(
+                actions.next().is_none()
+                    && matches!(
+                        (service, op),
+                        (
+                            "cloudformation",
+                            "CreateStack"
+                                | "DeleteStack"
+                                | "DescribeStacks"
+                                | "DescribeStackEvents"
+                                | "GetTemplate"
+                                | "ValidateTemplate"
+                        ) | (
+                            "ec2",
+                            "AssociateRouteTable"
+                                | "AttachInternetGateway"
+                                | "CopySnapshot"
+                                | "CreateInternetGateway"
+                                | "CreateNetworkAcl"
+                                | "CreateNetworkAclEntry"
+                                | "CreateRoute"
+                                | "CreateRouteTable"
+                                | "CreateSecurityGroup"
+                                | "CreateSnapshot"
+                                | "CreateSubnet"
+                                | "CreateTags"
+                                | "CreateVolume"
+                                | "CreateVpc"
+                                | "DeleteInternetGateway"
+                                | "DeleteNetworkAcl"
+                                | "DeleteNetworkAclEntry"
+                                | "DeleteRoute"
+                                | "DeleteRouteTable"
+                                | "DeleteSecurityGroup"
+                                | "DeleteSnapshot"
+                                | "DeleteSubnet"
+                                | "DeleteTags"
+                                | "DeleteVolume"
+                                | "DeleteVpc"
+                                | "DescribeInstances"
+                                | "DescribeInternetGateways"
+                                | "DescribeNetworkAcls"
+                                | "DescribeRouteTables"
+                                | "DescribeSecurityGroups"
+                                | "DescribeSnapshots"
+                                | "DescribeSubnets"
+                                | "DescribeVolumes"
+                                | "DescribeVpcAttribute"
+                                | "DescribeVpcs"
+                                | "DetachInternetGateway"
+                                | "DisassociateRouteTable"
+                                | "ModifySubnetAttribute"
+                                | "ModifyVolume"
+                                | "ModifyVpcAttribute"
+                                | "ReplaceNetworkAclAssociation"
+                                | "ReplaceNetworkAclEntry"
+                                | "ReplaceRoute"
+                                | "ReplaceRouteTableAssociation"
+                        ) | (
+                            "elasticloadbalancing",
+                            "CreateLoadBalancer"
+                                | "DeleteLoadBalancer"
+                                | "DescribeLoadBalancers"
+                                | "CreateListener"
+                                | "DescribeListeners"
+                                | "DeleteListener"
+                                | "CreateTargetGroup"
+                                | "ModifyTargetGroup"
+                                | "DescribeTargetGroups"
+                                | "DeleteTargetGroup"
+                                | "RegisterTargets"
+                                | "DeregisterTargets"
+                                | "DescribeTargetHealth"
+                        )
+                    ),
+                "unregistered Query action"
+            );
+            op
+        }
+        "iam" | "sts" | "sns" => text(&e.request.body)?
             .split('&')
             .find_map(|v| v.strip_prefix("Action="))
             .context("missing Query action")?,
@@ -208,6 +471,13 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
             _ => bail!("unsupported S3 fixture operation"),
         },
         "route53" => match method {
+            "GET" if path == "/2013-04-01/hostedzone" => "ListHostedZones",
+            "GET" if path == "/2013-04-01/testdnsanswer" => "TestDNSAnswer",
+            "GET" if path.starts_with("/2013-04-01/change/") => "GetChange",
+            "GET" if path.starts_with("/2013-04-01/hostedzone/") && path.ends_with("/rrset") => {
+                "ListResourceRecordSets"
+            }
+            "GET" if path.starts_with("/2013-04-01/hostedzone/") => "GetHostedZone",
             "POST" if path.ends_with("/hostedzone") => "CreateHostedZone",
             "POST" if path.ends_with("/rrset/") => "ChangeResourceRecordSets",
             "DELETE" => "DeleteHostedZone",
@@ -227,11 +497,17 @@ pub(super) fn operation(e: &Exchange) -> Result<String> {
     Ok(format!("{service}:{name}"))
 }
 
-fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<u8>> {
+fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live, host: &str) -> Result<Vec<u8>> {
     let mut body = match &e.request.body {
         Bytes::Binary { base64 } => return Ok(BASE64_STANDARD.decode(base64)?),
         Bytes::Text(v) => check.replace(v),
     };
+    if matches!(
+        op,
+        "ec2:CreateVolume" | "ec2:CreateRouteTable" | "ec2:CreateNetworkAcl"
+    ) {
+        body = check.ec2.token(op, &body)?;
+    }
     if op == "iam:UpdateAccessKey" {
         // SIMK is public metadata, never an SDK signing credential. Bind the
         // form field to both the earlier XML response and the live SQLite row.
@@ -260,6 +536,23 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<
         );
         ensure!(!body.contains("[redacted:"), "unbound IAM input marker");
     }
+    if op.starts_with("sns:") {
+        body = check.sqs.sns.rebind(&body);
+    }
+    if op.starts_with("sqs:") {
+        body = check.sqs.rebind(&body);
+    }
+    if op.starts_with("simpledb:") {
+        let value = check
+            .sdk
+            .call(json!({"action":"simpledb","body":body,"host":host}))?;
+        let signed = value.as_str().context("missing SimpleDB Query body")?;
+        ensure!(!signed.contains("[redacted:"), "unbound SimpleDB field");
+        return Ok(signed.as_bytes().to_vec());
+    }
+    if op.starts_with("wafv2:") {
+        body = check.waf.rebind(op, &body)?;
+    }
     if body.contains("[redacted:") {
         let mut data: Value = serde_json::from_str(&body)?;
         match op {
@@ -280,7 +573,13 @@ fn body(e: &Exchange, op: &str, check: &mut Check, server: &Live) -> Result<Vec<
     Ok(body.into_bytes())
 }
 
-fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Result<Vec<u8>> {
+fn encoded(
+    e: &Exchange,
+    server: &Live,
+    host: String,
+    check: &mut Check,
+    body: &[u8],
+) -> Result<Vec<u8>> {
     let req = &e.request;
     ensure!(
         req.missing_bytes == 0
@@ -288,17 +587,6 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
             && header(e, "transfer-encoding")?.is_none(),
         "fixture requires unsupported request framing"
     );
-    // The recording proxy passed the public Host to a different private
-    // port. A number of console capabilities depend on that distinction.
-    let addr = header(e, "host")?
-        .context("no Host")?
-        .parse::<SocketAddr>()?;
-    ensure!(addr.ip().is_loopback(), "not a local fixture");
-    let host = if addr.port() == server.port {
-        format!("127.0.0.1:{}", if server.port == 1 { 2 } else { 1 })
-    } else {
-        addr.to_string()
-    };
     let target = check.replace(&e.target);
     ensure!(
         target.starts_with('/')
@@ -392,8 +680,19 @@ fn encoded(e: &Exchange, server: &Live, check: &mut Check, body: &[u8]) -> Resul
 }
 
 pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> Result<Reply> {
-    let body = body(e, op, check, server)?;
-    let wire = encoded(e, server, check, &body)?;
+    // The recording proxy passed the public Host to a different private
+    // port. A number of console capabilities depend on that distinction.
+    let addr = header(e, "host")?
+        .context("no Host")?
+        .parse::<SocketAddr>()?;
+    ensure!(addr.ip().is_loopback(), "not a local fixture");
+    let host = if addr.port() == server.port {
+        format!("127.0.0.1:{}", if server.port == 1 { 2 } else { 1 })
+    } else {
+        addr.to_string()
+    };
+    let body = body(e, op, check, server, &host)?;
+    let wire = encoded(e, server, host, check, &body)?;
     // ssm_batch_delete installs a temporary abort trigger between requests.
     // Recreate the first of its two identical calls, independent of its result.
     let fault = op == "ssm:DeleteParameters"
@@ -408,6 +707,11 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     } else {
         None
     };
+    let batch = if op == "sqs:DeleteMessageBatch" {
+        check.sqs.inject(&server.db, &body)?
+    } else {
+        None
+    };
     let mut conn = TcpStream::connect_timeout(
         &([127, 0, 0, 1], server.port).into(),
         Duration::from_secs(5),
@@ -418,6 +722,9 @@ pub(super) fn send(server: &Live, e: &Exchange, op: &str, check: &mut Check) -> 
     let data = read_response(conn, &e.method)?;
     if let Some(db) = db {
         db.execute_batch("DROP TRIGGER ssm_batch_fixture_abort")?;
+    }
+    if let Some(batch) = batch {
+        batch.verify()?
     }
     http::reply(&e.method, &data)
 }

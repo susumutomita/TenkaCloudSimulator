@@ -2,7 +2,7 @@
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use std::{collections::BTreeSet, fmt};
 /// `LIMIT` is the deepest nesting that the service accepts.
-pub(crate) struct Unique<const LIMIT: u8>(pub(crate) u8);
+pub(crate) struct Unique<const LIMIT: u8 = 32>(pub(crate) u8);
 type Parsed<T, E> = std::result::Result<T, E>;
 impl<'de, const LIMIT: u8> DeserializeSeed<'de> for Unique<LIMIT> {
     type Value = ();
@@ -38,10 +38,7 @@ impl<'de, const LIMIT: u8> Visitor<'de> for Unique<LIMIT> {
         Ok(())
     }
     fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Parsed<(), S::Error> {
-        while seq
-            .next_element_seed(Unique::<LIMIT>(self.0 + 1))?
-            .is_some()
-        {}
+        while seq.next_element_seed(Self(self.0 + 1))?.is_some() {}
         Ok(())
     }
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Parsed<(), M::Error> {
@@ -50,7 +47,7 @@ impl<'de, const LIMIT: u8> Visitor<'de> for Unique<LIMIT> {
             if !names.insert(name.clone()) {
                 return Err(de::Error::custom(format!("duplicate field {name}")));
             }
-            map.next_value_seed(Unique::<LIMIT>(self.0 + 1))?;
+            map.next_value_seed(Self(self.0 + 1))?;
         }
         Ok(())
     }

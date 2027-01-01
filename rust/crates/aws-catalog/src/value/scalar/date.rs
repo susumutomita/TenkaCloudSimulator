@@ -37,7 +37,7 @@ fn pair(s: &str) -> Option<u8> {
     (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok())?
 }
 
-fn iso(s: &str) -> Option<OffsetDateTime> {
+pub(crate) fn iso(s: &str) -> Option<OffsetDateTime> {
     if !s.is_ascii() {
         return None;
     }

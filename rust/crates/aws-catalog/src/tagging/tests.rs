@@ -62,6 +62,7 @@ fn invoke(
         entropy: &mut NoEntropy,
     };
     let mut lookup = Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &input,

@@ -4,13 +4,19 @@ pub const COMPONENT: &str = "aws";
     any(not(target_family = "wasm"), feature = "browser-stack")
 ))]
 pub mod apigateway;
+#[path = "autoscaling-plans/mod.rs"]
+pub mod autoscaling_plans;
 pub mod cloudformation;
 pub mod cloudfront;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod cloudshell;
+pub mod cloudwatch;
 pub mod codecatalyst;
 #[path = "codestar-notifications/mod.rs"]
 pub mod codestar_notifications;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
+mod ebs;
 pub mod ec2;
 pub mod elb;
 pub mod iam;
@@ -28,9 +34,12 @@ pub mod sqs;
 pub mod ssm;
 pub mod sts;
 pub mod support;
+pub mod wafv2;
 
 // Keep the original module paths available to embedders.
+pub use autoscaling_plans as plans;
 pub use cloudformation as cfn;
+pub use cloudwatch as monitoring;
 pub use iam::{identity, roles};
 pub use s3 as buckets;
 pub(crate) use shared::unique;
@@ -39,3 +48,4 @@ pub use shared::{schema, sdk};
 pub use ssm::keys;
 pub use ssm::{documents, inventory, parameters};
 pub use sts as query;
+pub use wafv2 as waf;

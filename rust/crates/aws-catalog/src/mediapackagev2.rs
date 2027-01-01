@@ -47,3 +47,35 @@ pub(crate) fn validate(channel: &Fields) -> Result<(), Failure> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields(json: &str) -> Fields {
+        crate::raw::json_object(json.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn channel_requires_cmaf_only_for_enabled_switching_or_publishing() {
+        for input in [
+            "{}",
+            r#"{"InputSwitchConfiguration":{"MQCSInputSwitching":false}}"#,
+            r#"{"InputType":"HLS","OutputHeaderConfiguration":{"PublishMQCS":false}}"#,
+            r#"{"InputType":"CMAF","InputSwitchConfiguration":{"MQCSInputSwitching":true},"OutputHeaderConfiguration":{"PublishMQCS":true}}"#,
+        ] {
+            validate(&fields(input)).unwrap();
+        }
+        for input in [
+            r#"{"InputType":"HLS","InputSwitchConfiguration":{"MQCSInputSwitching":true}}"#,
+            r#"{"OutputHeaderConfiguration":{"PublishMQCS":true}}"#,
+        ] {
+            let err = validate(&fields(input)).unwrap_err();
+            assert_eq!(err.fault.kind, "validation");
+            assert_eq!(
+                err.fault.message,
+                "MQCSInputSwitching and PublishMQCS are valid only when InputType is CMAF."
+            );
+        }
+    }
+}

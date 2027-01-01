@@ -86,6 +86,9 @@ fn create_app_and_branch_preserve_configuration() {
             &request,
             "rid",
             &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
                 db: &db,
                 account: "000000000000",
                 now: time::OffsetDateTime::UNIX_EPOCH,

@@ -1,7 +1,10 @@
 //! AWS service rules and shared admission decisions.
 pub mod apigateway;
+#[path = "autoscaling-plans/mod.rs"]
+pub mod autoscaling_plans;
 pub mod cloudformation;
 pub mod cloudfront;
+pub mod cloudwatch;
 pub mod codecatalyst;
 pub mod codeconnections;
 #[path = "codestar-notifications/mod.rs"]
@@ -21,6 +24,7 @@ pub mod sqs;
 pub mod ssm;
 pub mod sts;
 pub mod support;
+pub mod wafv2;
 
 pub use repostspace as repost;
 pub use shared::*;

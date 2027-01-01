@@ -1,4 +1,4 @@
-//! Regional ELBv2 metadata stored in the caller’s transaction.
+//! Store helpers are also called by CloudFormation inside its stack transaction.
 use super::*;
 use serde::de::DeserializeOwned;
 mod list;
@@ -191,10 +191,13 @@ pub(crate) fn create_target_group(
         ));
     }
     check(&tg)?;
-    if !tg.kind.is_empty() {
-        return Err(err(
-            "UnsupportedOperation",
-            "VPC target groups require EC2 placement validation.",
+    if !tg.kind.is_empty()
+        && crate::ec2::store::read(tx, &tg.region, &tg.vpc_id)
+            .map_err(|_| internal())?
+            .is_none_or(|r| r.kind != "AWS::EC2::VPC")
+    {
+        return Err(invalid(
+            "The VPC of the target group does not exist in this region.",
         ));
     }
     tg.created = now(host)?;
