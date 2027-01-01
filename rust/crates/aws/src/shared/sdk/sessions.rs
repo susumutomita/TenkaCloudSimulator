@@ -1,6 +1,7 @@
 //! Process-local role sessions. Only the response contains the raw secret.
 //! The session keeps a keyed MAC state and a digest of the random token.
 use super::{Authority, Hmac256, Verified};
+pub mod registry;
 #[cfg(test)]
 mod tests;
 use hmac::KeyInit;

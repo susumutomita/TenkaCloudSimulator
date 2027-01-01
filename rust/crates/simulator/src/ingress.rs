@@ -13,6 +13,8 @@ use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 #[cfg(feature = "aws")]
+pub mod images;
+#[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
 mod services;
@@ -124,7 +126,7 @@ fn error(status: StatusCode, message: &str) -> Reply {
     reply
 }
 
-fn request_host(request: &Request<Vec<u8>>) -> &str {
+fn request_host<T>(request: &Request<T>) -> &str {
     request
         .headers()
         .get(header::HOST)
@@ -152,7 +154,7 @@ fn parse_origin(value: &HeaderValue) -> Option<http::Uri> {
     url.parse().ok()
 }
 
-fn validate_development(request: &Request<Vec<u8>>) -> Result<(), &'static str> {
+fn validate_development<T>(request: &Request<T>) -> Result<(), &'static str> {
     let headers = request.headers();
     let raw = headers
         .get(header::ORIGIN)
@@ -547,7 +549,7 @@ impl<H: Host> Simulator<H> {
         Self::response_headers(reply, auth_header)
     }
 
-    fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
+    fn response_headers<T>(mut reply: Response<T>, auth_header: bool) -> Response<T> {
         let cache = !matches!(reply.status().as_u16(), 404 | 416);
         let headers = reply.headers_mut();
         if cache && !Self::signed_object(headers) {
@@ -607,20 +609,11 @@ impl<H: Host> Simulator<H> {
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
                 #[cfg(not(has_aws))]
                 Some(access) => access.handle(&self.host, &request),
-                None => {
-                    let admin = tenka_sim_rules::policy::ADMINISTRATOR;
-                    let requested = request
-                        .headers()
-                        .get("x-simulator-principal")
-                        .map(|v| v.as_bytes())
-                        .unwrap_or_default();
-                    Ok(super::Principal {
-                        authenticated: admin.into(),
-                        selected: access::select(admin, requested, false)
-                            .expect("operator selection"),
-                        console_scope: None,
-                    })
-                }
+                None => Ok(super::Principal {
+                    authenticated: tenka_sim_rules::policy::ADMINISTRATOR.into(),
+                    selected: Self::development_principal(request.headers()),
+                    console_scope: None,
+                }),
             };
             match actor {
                 Ok(principal) => {
@@ -850,6 +843,16 @@ impl<H: Host> Simulator<H> {
         Self::service_headers(handle_public(&request))
     }
 
+    /// Who a request without a login acts as.
+    fn development_principal(headers: &http::HeaderMap) -> String {
+        let requested = headers
+            .get("x-simulator-principal")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default();
+        access::select(tenka_sim_rules::policy::ADMINISTRATOR, requested, false)
+            .expect("operator selection")
+    }
+
     fn signed_object(headers: &http::HeaderMap) -> bool {
         headers.contains_key("x-amz-request-id")
             && headers.get(header::VARY).is_some_and(|v| {
@@ -857,7 +860,7 @@ impl<H: Host> Simulator<H> {
             })
     }
 
-    fn service_headers(mut reply: Reply) -> Reply {
+    fn service_headers<T>(mut reply: Response<T>) -> Response<T> {
         let headers = reply.headers_mut();
         if !Self::signed_object(headers) {
             headers

@@ -16,11 +16,12 @@ pub mod ports;
 #[path = "../../s3/sdk/mod.rs"]
 mod s3;
 mod sessions;
-pub use sessions::Session;
+pub use sessions::{Session, registry::Passwords};
 pub struct Authority(
     Hmac256,
     std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
     ports::Binding,
+    Passwords,
 );
 #[derive(Clone)]
 pub struct Verified {
@@ -88,6 +89,7 @@ impl Authority {
                 .expect("arbitrary HMAC key size"),
             Default::default(),
             ports::Binding::new(token.as_bytes()),
+            Default::default(),
         )
     }
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {

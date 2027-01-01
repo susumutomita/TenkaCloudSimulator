@@ -26238,3 +26238,21 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Passwords of the Amazon ECR image registry
+for _owners, _files in (
+    (
+        (
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/sessions/registry.rs',
+            'rust/crates/aws/src/shared/sdk/sessions/registry/tests.rs',
+            'rust/crates/simulator/src/ingress/images.rs',
+            'rust/crates/simulator/src/ingress/images/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

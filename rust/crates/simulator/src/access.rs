@@ -688,6 +688,8 @@ impl Access {
             request.extensions_mut().insert(s);
         }
         request.extensions_mut().insert(proof);
+        let passwords = self.authority.passwords().clone();
+        request.extensions_mut().insert(passwords);
         Ok(Principal {
             authenticated,
             selected,

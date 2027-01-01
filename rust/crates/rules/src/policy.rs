@@ -110,5 +110,27 @@ pub fn decision(
     }
 }
 
+/// What a request on a resource whose tags are known tells a policy: the
+/// values, and the prefixes of the keys that have none.
+#[cfg(feature = "aws")]
+pub fn tagged(
+    action: &str,
+    tags: &BTreeMap<String, String>,
+    user: Option<&str>,
+) -> (PolicyContext, [String; 2]) {
+    let service = action.split(':').next().unwrap_or_default();
+    let prefixes = ["aws", service].map(|owner| alloc::format!("{owner}:ResourceTag/"));
+    let mut values = PolicyContext::new();
+    if let Some(user) = user {
+        values.insert("aws:userid".into(), user.into());
+    }
+    for (key, value) in tags {
+        for prefix in &prefixes {
+            values.insert(alloc::format!("{prefix}{key}"), value.clone());
+        }
+    }
+    (values, prefixes)
+}
+
 #[cfg(feature = "aws")]
 pub(crate) use validate::is_printable;

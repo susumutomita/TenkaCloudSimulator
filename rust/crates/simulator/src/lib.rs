@@ -80,6 +80,8 @@ pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
 #[cfg(feature = "aws")]
+pub use ingress::images;
+#[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
 pub use ingress::ports::redis;
