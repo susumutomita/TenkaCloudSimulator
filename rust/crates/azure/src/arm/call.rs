@@ -338,7 +338,8 @@ impl Call<'_> {
         Ok(())
     }
 
-    fn decode(&mut self, data: &[u8]) -> Result<()> {
+    /// Check a request body and keep it.
+    pub fn decode(&mut self, data: &[u8]) -> Result<()> {
         let large = self.bound.max_body > 0;
         let limit = if large { self.bound.max_body } else { BODY };
         if data.len() > limit {
@@ -401,6 +402,17 @@ impl Call<'_> {
             headers: RefCell::default(),
             holding: RefCell::default(),
         }
+    }
+
+    /// A request of the same caller for the resource that the variables of an
+    /// official path name.
+    pub fn on_behalf(&self, bound: &'static Bound, values: Values) -> Result<Call<'_>> {
+        let mut call = self.inner(bound, Vec::new());
+        call.group = values.get(&bound.group).cloned().unwrap_or_default();
+        call.values = values;
+        call.path()?;
+        call.authorize()?;
+        Ok(call)
     }
 
     pub fn uuid(&self) -> Result<String> {

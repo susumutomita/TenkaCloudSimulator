@@ -80,19 +80,26 @@ pub(super) fn escaped(text: &str) -> String {
         .replace('_', "\\_")
 }
 
-/// The text that Go stores for a document.
-pub(super) fn encoded(document: &Value) -> Result<String> {
+/// The text that Go writes for a document, with the longer escapes that are
+/// safe inside of HTML if asked for.
+pub(super) fn written(document: &Value, html: bool) -> String {
     let mut text = String::new();
     for c in document.to_string().chars() {
         match c {
-            '<' => text.push_str("\\u003c"),
-            '>' => text.push_str("\\u003e"),
-            '&' => text.push_str("\\u0026"),
+            '<' if html => text.push_str("\\u003c"),
+            '>' if html => text.push_str("\\u003e"),
+            '&' if html => text.push_str("\\u0026"),
             '\u{2028}' => text.push_str("\\u2028"),
             '\u{2029}' => text.push_str("\\u2029"),
             c => text.push(c),
         }
     }
+    text
+}
+
+/// The text that Go stores for a resource.
+pub(super) fn encoded(document: &Value) -> Result<String> {
+    let text = written(document, true);
     if text.len() > DOCUMENT {
         return Err(refuse(
             "The resource exceeds the simulator's 64 KiB metadata limit.",

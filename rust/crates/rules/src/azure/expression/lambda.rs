@@ -38,24 +38,34 @@ impl<'a> Lambda<'a> {
         Ok(Self { names, body })
     }
 
-    fn apply(&self, b: &mut Budget<'_>, values: &[Data]) -> Result<Data, String> {
+    fn apply(
+        &self,
+        b: &mut Budget<'_>,
+        host: &mut dyn Host,
+        values: &[Data],
+    ) -> Result<Data, String> {
         let outer = b.bindings.len();
         b.bindings
             .extend(self.names.iter().cloned().zip(values.iter().cloned()));
-        let result = b.eval(self.body, Template);
+        let result = b.eval_with(self.body, Template, host);
         b.bindings.truncate(outer);
         result
     }
-    fn truth(&self, b: &mut Budget<'_>, values: &[Data]) -> Result<bool, String> {
-        match self.apply(b, values)? {
+    fn truth(
+        &self,
+        b: &mut Budget<'_>,
+        host: &mut dyn Host,
+        values: &[Data],
+    ) -> Result<bool, String> {
+        match self.apply(b, host, values)? {
             Boolean(v) => Ok(v),
             _ => Err(
                 "The template function expects a lambda function that returns a boolean.".into(),
             ),
         }
     }
-    fn key(&self, b: &mut Budget<'_>, item: &Data) -> Result<String, String> {
-        match self.apply(b, core::slice::from_ref(item))? {
+    fn key(&self, b: &mut Budget<'_>, host: &mut dyn Host, item: &Data) -> Result<String, String> {
+        match self.apply(b, host, core::slice::from_ref(item))? {
             Text(s) => Ok(s.to_string()),
             _ => {
                 Err("The template function expects a lambda function that returns a string.".into())
@@ -65,8 +75,8 @@ impl<'a> Lambda<'a> {
 }
 
 impl Budget<'_> {
-    pub(super) fn variable(&mut self, arg: &Node) -> Result<Data, String> {
-        let value = self.eval(arg, Template)?;
+    pub(super) fn variable(&mut self, arg: &Node, host: &mut dyn Host) -> Result<Data, String> {
+        let value = self.eval_with(arg, Template, host)?;
         let name = value.text_arg()?;
         self.bindings
             .iter()
@@ -76,18 +86,23 @@ impl Budget<'_> {
             .ok_or_else(|| format!("The lambda variable '{}' is not declared.", arg.shown()))
     }
 
-    pub(super) fn over(&mut self, name: &str, args: &[Node]) -> Result<Data, String> {
+    pub(super) fn over(
+        &mut self,
+        name: &str,
+        args: &[Node],
+        host: &mut dyn Host,
+    ) -> Result<Data, String> {
         let lambda = match name {
             "reduce" => Lambda::parse(&args[2], 2, 3)?,
             "sort" => Lambda::parse(&args[1], 2, 2)?,
             "map" | "filter" => Lambda::parse(&args[1], 1, 2)?,
             _ => Lambda::parse(&args[1], 1, 1)?,
         };
-        let source = self.eval(&args[0], Template)?;
+        let source = self.eval_with(&args[0], Template, host)?;
         if name == "mapvalues" {
             let mut out = BTreeMap::new();
             for (key, v) in source.into_object()? {
-                out.insert(key, lambda.apply(self, &[v])?);
+                out.insert(key, lambda.apply(self, host, &[v])?);
             }
             return Ok(Data::object(out));
         }
@@ -103,24 +118,24 @@ impl Budget<'_> {
                 for (i, item) in items.iter().enumerate() {
                     let values = [item.clone(), Integer(i as i64)];
                     if name == "map" {
-                        out.push(lambda.apply(self, &values)?);
-                    } else if lambda.truth(self, &values)? {
+                        out.push(lambda.apply(self, host, &values)?);
+                    } else if lambda.truth(self, host, &values)? {
                         out.push(item.clone());
                     }
                 }
                 Ok(Data::array(out))
             }
             "reduce" => {
-                let mut total = self.eval(&args[1], Template)?;
+                let mut total = self.eval_with(&args[1], Template, host)?;
                 for (i, item) in items.iter().enumerate() {
-                    total = lambda.apply(self, &[total, item.clone(), Integer(i as i64)])?;
+                    total = lambda.apply(self, host, &[total, item.clone(), Integer(i as i64)])?;
                 }
                 Ok(total)
             }
             "sort" => {
                 let mut out = items.owned();
                 stable(&mut out, &mut |a, b| {
-                    lambda.truth(self, &[a.clone(), b.clone()])
+                    lambda.truth(self, host, &[a.clone(), b.clone()])
                 })?;
                 Ok(Data::array(out))
             }
@@ -128,7 +143,7 @@ impl Budget<'_> {
                 let mut groups: BTreeMap<String, Vec<Data>> = BTreeMap::new();
                 for item in items.iter() {
                     groups
-                        .entry(lambda.key(self, item)?)
+                        .entry(lambda.key(self, host, item)?)
                         .or_default()
                         .push(item.clone());
                 }
@@ -143,14 +158,14 @@ impl Budget<'_> {
                 let mut out = BTreeMap::new();
                 let mut transform = None;
                 for item in items.iter() {
-                    let key = lambda.key(self, item)?;
+                    let key = lambda.key(self, host, item)?;
                     // Go validates the optional value lambda only after the
                     // first key succeeds, never for an empty collection.
                     if args.len() == 3 && transform.is_none() {
                         transform = Some(Lambda::parse(&args[2], 1, 1)?);
                     }
                     let value = match &transform {
-                        Some(f) => f.apply(self, core::slice::from_ref(item))?,
+                        Some(f) => f.apply(self, host, core::slice::from_ref(item))?,
                         None => item.clone(),
                     };
                     out.insert(key, value);

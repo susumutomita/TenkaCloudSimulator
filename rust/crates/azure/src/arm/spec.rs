@@ -827,7 +827,7 @@ impl Engine {
         op.path.clone_from(&extra.path);
         let bound = Bound {
             provider: key,
-            id: format!("{} status", like.id),
+            id: like.id.clone(),
             kind: Kind::Handler,
             target: String::new(),
             op,

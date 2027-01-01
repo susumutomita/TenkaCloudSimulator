@@ -10,7 +10,8 @@ use super::{
     spec::{self, Kind, definition},
     store::{self, Row, children, exactly_one, find, rows},
     value::{
-        any_of, assign, carries, collect, each_object, equal, join, lookup, same, steps, text,
+        any_of, assign, carries, collect, each_object, equal, items, join, lookup, same, steps,
+        text,
     },
 };
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -35,8 +36,26 @@ struct Target {
     in_use: &'static str,
 }
 
+/// Whether a new resource of a type can have the name.
+pub(super) fn admits(t: &spec::Type, name: &str) -> Result<()> {
+    if !t.spec.names(name) {
+        return Err(fail(
+            400,
+            "InvalidResourceName",
+            format!(
+                "Resource name '{name}' is invalid. It must match {}.",
+                t.spec.name_pattern()
+            ),
+        ));
+    }
+    if t.spec.hooked("NameRule") {
+        hooks::name(&t.full, name)?;
+    }
+    Ok(())
+}
+
 impl Call<'_> {
-    fn group_missing(&self) -> Failure {
+    pub fn group_missing(&self) -> Failure {
         fail(
             404,
             "ResourceGroupNotFound",
@@ -157,26 +176,6 @@ impl Call<'_> {
         Ok(())
     }
 
-    /// Whether a new resource can have the name.
-    fn admits(&self) -> Result<()> {
-        let spec = &self.target().spec;
-        let name = self.name();
-        if !spec.names(name) {
-            return Err(fail(
-                400,
-                "InvalidResourceName",
-                format!(
-                    "Resource name '{name}' is invalid. It must match {}.",
-                    spec.name_pattern()
-                ),
-            ));
-        }
-        if spec.hooked("NameRule") {
-            hooks::name(&self.target().full, name)?;
-        }
-        Ok(())
-    }
-
     /// Create or replace the addressed resource, wherever it is kept.
     pub fn place(&self, tx: &Transaction<'_>) -> Result<Answer> {
         let spec = &self.target().spec;
@@ -189,6 +188,38 @@ impl Call<'_> {
         self.put(tx)
     }
 
+    /// The addressed resource as it is returned, wherever it is kept, and
+    /// the bytes of its text.
+    pub fn current(&self, tx: &Transaction<'_>) -> Result<Option<(Value, usize)>> {
+        let spec = &self.target().spec;
+        let found = if !spec.within.is_empty() {
+            let Some(stored) = find(tx, &self.outer()?.key())? else {
+                return Ok(None);
+            };
+            let elements = items(&stored.document, &spec.within);
+            self.element_at(elements).map(|at| elements[at].clone())
+        } else if spec.data_plane {
+            let get = self
+                .target()
+                .operation(Kind::Get)
+                .ok_or_else(super::internal)?;
+            match hooks::data_plane(&self.inner(get, self.names.clone()), tx) {
+                Ok((_, document)) => document,
+                Err(missing) if missing.status == 404 => None,
+                Err(other) => return Err(other),
+            }
+        } else {
+            return match find(tx, &self.key())? {
+                Some(row) => Ok(Some((self.observed(tx, row.document)?, row.size))),
+                None => Ok(None),
+            };
+        };
+        Ok(found.map(|document| {
+            let size = store::written(&document, true).len();
+            (document, size)
+        }))
+    }
+
     /// Create or replace the addressed resource.
     pub fn put(&self, tx: &Transaction<'_>) -> Result<Answer> {
         let mut body = self.body.clone();
@@ -196,7 +227,7 @@ impl Call<'_> {
         self.admitted(&body)?;
         let existing = find(tx, &self.key())?;
         if existing.is_none() {
-            self.admits()?;
+            admits(self.target(), self.name())?;
         }
         self.conditions(existing.as_ref().map(|row| &row.document))?;
         let (status, document) = self.write(tx, &body, body.clone(), existing.as_ref())?;

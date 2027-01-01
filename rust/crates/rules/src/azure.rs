@@ -6,6 +6,7 @@ pub mod groups;
 pub mod network;
 pub mod queue;
 pub mod table;
+pub mod template;
 use alloc::string::String;
 pub const ENV: &str = "local";
 pub const ACCOUNT: &str = "tenkacloudlocal";

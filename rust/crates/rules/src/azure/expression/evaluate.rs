@@ -38,6 +38,8 @@ pub enum Data {
     Text(Arc<str>),
     Array(Shared<Vec<Data>>),
     Object(Shared<BTreeMap<String, Data>>),
+    /// An expression that the host evaluates later. No function takes it.
+    Deferred(usize),
 }
 use Data::*;
 
@@ -50,8 +52,13 @@ pub use date::DeploymentTime;
 mod formatting;
 #[path = "lambda.rs"]
 mod lambda;
+#[path = "networks.rs"]
+mod networks;
 #[path = "text.rs"]
 mod text;
+pub use text::upper;
+#[path = "uri.rs"]
+mod uri;
 
 fn same_name(a: &str, b: &str) -> bool {
     let fold = |c: char| unicode_case_mapping::case_folded(c).map_or(c as u32, |v| v.get());
@@ -67,6 +74,43 @@ pub trait ValueConversions {
         visit: &mut dyn FnMut() -> Result<(), String>,
     ) -> Result<Data, String>;
     fn render(&self, value: &Data) -> Result<String, String>;
+    /// The functions that need a codec or a hash of their texts.
+    fn text(&self, name: &str, args: &[&str]) -> Result<String, String>;
+}
+
+/// How a function of the host is called.
+pub struct Signature {
+    pub least: usize,
+    /// None accepts any number of arguments.
+    pub most: Option<usize>,
+    /// Its errors stand for themselves, without the name of the function.
+    pub plain: bool,
+}
+
+/// The functions that read the state of the caller. They take precedence over
+/// those of the language.
+pub trait Host {
+    fn signature(&self, name: &str) -> Option<Signature>;
+    /// `shown` is the first argument as an error may repeat it. The host may
+    /// evaluate other expressions with the same budget.
+    fn call(
+        &mut self,
+        budget: &mut Budget<'_>,
+        name: &str,
+        args: Vec<Data>,
+        shown: &str,
+    ) -> Result<Data, String>;
+}
+
+/// The language without functions of a host.
+struct Alone;
+impl Host for Alone {
+    fn signature(&self, _: &str) -> Option<Signature> {
+        None
+    }
+    fn call(&mut self, _: &mut Budget<'_>, _: &str, _: Vec<Data>, _: &str) -> Result<Data, String> {
+        Ok(Null)
+    }
 }
 
 impl Data {
@@ -90,6 +134,13 @@ impl Data {
             value: Arc::new(map),
             depth,
         })
+    }
+
+    /// A member by its exact name, or else by its name without case.
+    pub fn member(&self, name: &str) -> Option<&Self> {
+        let Object(map) = self else { return None };
+        map.get(name)
+            .or_else(|| map.iter().find(|(k, _)| same_name(k, name)).map(|(_, v)| v))
     }
 
     fn convert(&self, name: &str) -> Result<Self, String> {
@@ -161,6 +212,7 @@ impl Data {
             Text(_) => "a string",
             Array(_) => "an array",
             Object(_) => "an object",
+            Deferred(_) => "an unsupported value",
         }
     }
     fn number(&self) -> Option<f64> {
@@ -186,7 +238,7 @@ pub struct Budget<'a> {
     conversions: Option<&'a dyn ValueConversions>,
     bindings: Vec<(Arc<str>, Data)>,
     literals: alloc::collections::BTreeSet<Arc<str>>,
-    copies: Option<(&'a str, &'a BTreeMap<String, i64>)>,
+    copies: Option<(&'a str, &'a BTreeMap<Arc<str>, i64>)>,
     steps: usize,
     text: usize,
     ticks: u8,
@@ -227,7 +279,7 @@ impl<'a> Budget<'a> {
 
     /// Install only the active loop name and its enclosing zero-based indices.
     /// As in ARM, the caller supplies the names in lower case.
-    pub fn with_copies(mut self, active: &'a str, copies: &'a BTreeMap<String, i64>) -> Self {
+    pub fn with_copies(mut self, active: &'a str, copies: &'a BTreeMap<Arc<str>, i64>) -> Self {
         self.copies = Some((active, copies));
         self
     }
@@ -241,7 +293,7 @@ impl<'a> Budget<'a> {
         error
     }
 
-    fn step(&mut self, count: usize) -> Result<(), String> {
+    pub fn step(&mut self, count: usize) -> Result<(), String> {
         if let Some(error) = &self.spent {
             return Err(error.clone());
         }
@@ -255,7 +307,7 @@ impl<'a> Budget<'a> {
         Ok(())
     }
 
-    fn grow(&mut self, bytes: usize) -> Result<(), String> {
+    pub fn grow(&mut self, bytes: usize) -> Result<(), String> {
         self.step(0)?;
         self.text = self.text.checked_sub(bytes).ok_or_else(|| {
             self.end("The expressions produce more text than the simulator allows.".into())
@@ -308,7 +360,7 @@ impl<'a> Budget<'a> {
             .map(String::as_str))
     }
 
-    fn equal(&mut self, a: &Data, b: &Data) -> Result<bool, String> {
+    pub fn equal(&mut self, a: &Data, b: &Data) -> Result<bool, String> {
         self.step(1)?;
         match (a, b) {
             (Array(x), Array(y)) if x.len() == y.len() => {
@@ -342,6 +394,16 @@ impl<'a> Budget<'a> {
     }
 
     pub fn eval(&mut self, node: &Node, dialect: Dialect) -> Result<Data, String> {
+        self.eval_with(node, dialect, &mut Alone)
+    }
+
+    /// Evaluate with the functions of a host.
+    pub fn eval_with(
+        &mut self,
+        node: &Node,
+        dialect: Dialect,
+        host: &mut dyn Host,
+    ) -> Result<Data, String> {
         self.step(1)?;
         let mut data = match &node.value {
             Value::Integer(n) => Integer(*n),
@@ -359,7 +421,7 @@ impl<'a> Budget<'a> {
             }
             Value::Text(s) => Text(Arc::from(s.as_str())),
             Value::Null => Null,
-            Value::Call { name, args } => self.call(name, args, dialect)?,
+            Value::Call { name, args } => self.call(name, args, dialect, host)?,
         };
         if data.depth() > 64 {
             return Err(
@@ -367,7 +429,7 @@ impl<'a> Budget<'a> {
             );
         }
         for access in &node.path {
-            let key = self.eval(&access.key, dialect)?;
+            let key = self.eval_with(&access.key, dialect, host)?;
             let shown = access.key.shown();
             data = self.member(data, key, &shown, access.safe)?;
         }
@@ -421,8 +483,13 @@ impl<'a> Budget<'a> {
         })
     }
 
-    fn condition(&mut self, n: &Node, dialect: Dialect) -> Result<bool, String> {
-        match self.eval(n, dialect)? {
+    fn condition(
+        &mut self,
+        n: &Node,
+        dialect: Dialect,
+        host: &mut dyn Host,
+    ) -> Result<bool, String> {
+        match self.eval_with(n, dialect, host)? {
             Boolean(b) => Ok(b),
             other => Err(format!(
                 "The template function expects a boolean condition, got {}.",
@@ -431,7 +498,51 @@ impl<'a> Budget<'a> {
         }
     }
 
-    fn call(&mut self, name: &str, args: &[Node], dialect: Dialect) -> Result<Data, String> {
+    fn values(
+        &mut self,
+        args: &[Node],
+        dialect: Dialect,
+        host: &mut dyn Host,
+    ) -> Result<Vec<Data>, String> {
+        args.iter()
+            .map(|arg| self.eval_with(arg, dialect, host))
+            .collect()
+    }
+
+    /// Call a function of the host. Its own evaluations do not see the
+    /// variables of the lambda functions around this one.
+    fn hosted(
+        &mut self,
+        name: &str,
+        signature: &Signature,
+        args: &[Node],
+        dialect: Dialect,
+        host: &mut dyn Host,
+    ) -> Result<Data, String> {
+        if args.len() < signature.least || signature.most.is_some_and(|most| args.len() > most) {
+            return Err(arity(name, args.len()));
+        }
+        let values = self.values(args, dialect, host)?;
+        let shown = args.first().map(Node::shown).unwrap_or_default();
+        let bindings = core::mem::take(&mut self.bindings);
+        let result = host.call(self, name, values, &shown);
+        self.bindings = bindings;
+        if signature.plain {
+            return result;
+        }
+        result.map_err(|e| failed(name, e))
+    }
+
+    fn call(
+        &mut self,
+        name: &str,
+        args: &[Node],
+        dialect: Dialect,
+        host: &mut dyn Host,
+    ) -> Result<Data, String> {
+        if let Some(signature) = host.signature(name) {
+            return self.hosted(name, &signature, args, dialect, host);
+        }
         let valid = match name {
             "if" => args.len() == 3,
             "and" | "or" | "coalesce" | "concat" | "min" | "max" | "union" | "intersection" => {
@@ -457,7 +568,18 @@ impl<'a> Budget<'a> {
             "int" | "bool" | "float" | "json" | "string" => args.len() == 1,
             "join" | "contains" | "indexof" | "lastindexof" | "split" | "startswith"
             | "endswith" => args.len() == 2,
-            "tolower" | "toupper" => args.len() == 1,
+            "tolower"
+            | "toupper"
+            | "base64"
+            | "base64tostring"
+            | "datauri"
+            | "datauritostring"
+            | "uricomponent"
+            | "uricomponenttostring" => args.len() == 1,
+            "parsecidr" | "base64tojson" if dialect == Dialect::Template => args.len() == 1,
+            "cidrhost" | "uri" if dialect == Dialect::Template => args.len() == 2,
+            "cidrsubnet" if dialect == Dialect::Template => args.len() == 3,
+            "guid" | "uniquestring" if dialect == Dialect::Template => !args.is_empty(),
             "replace" => args.len() == 3,
             "like" if dialect == Dialect::Template => args.len() == 2,
             "padleft" if dialect == Dialect::Template => (2..=3).contains(&args.len()),
@@ -481,32 +603,29 @@ impl<'a> Budget<'a> {
             }
         };
         if !valid {
-            return Err(format!(
-                "The template function '{name}' does not accept {} arguments.",
-                args.len()
-            ));
+            return Err(arity(name, args.len()));
         }
         match name {
-            "lambdavariables" => return self.variable(&args[0]),
+            "lambdavariables" => return self.variable(&args[0], host),
             "filter" | "map" | "groupby" | "mapvalues" | "sort" | "reduce" | "toobject" => {
-                let result = self.over(name, args);
+                let result = self.over(name, args, host);
                 if self.bindings.is_empty() {
                     self.literals.clear();
                 }
                 return result;
             }
             "if" => {
-                let chosen = if self.condition(&args[0], dialect)? {
+                let chosen = if self.condition(&args[0], dialect, host)? {
                     1
                 } else {
                     2
                 };
-                return self.eval(&args[chosen], dialect);
+                return self.eval_with(&args[chosen], dialect, host);
             }
             "and" | "or" => {
                 let stop = name == "or";
                 for arg in args {
-                    if self.condition(arg, dialect)? == stop {
+                    if self.condition(arg, dialect, host)? == stop {
                         return Ok(Boolean(stop));
                     }
                 }
@@ -514,7 +633,7 @@ impl<'a> Budget<'a> {
             }
             "coalesce" => {
                 for arg in args {
-                    let value = self.eval(arg, dialect)?;
+                    let value = self.eval_with(arg, dialect, host)?;
                     if value != Null {
                         return Ok(value);
                     }
@@ -523,10 +642,7 @@ impl<'a> Budget<'a> {
             }
             _ => {}
         }
-        let values: Vec<Data> = args
-            .iter()
-            .map(|arg| self.eval(arg, dialect))
-            .collect::<Result<Vec<_>, _>>()?;
+        let values = self.values(args, dialect, host)?;
         if name == "copyindex"
             && let Some((active, copies)) = self.copies
         {
@@ -534,13 +650,17 @@ impl<'a> Budget<'a> {
         } else {
             self.apply(name, values)
         }
-        .map_err(|e| {
-            if e.starts_with("The template function") {
-                e
-            } else {
-                format!("The template function '{name}' failed: {e}")
-            }
-        })
+        .map_err(|e| failed(name, e))
+    }
+
+    fn conversion(&self) -> Result<&'a dyn ValueConversions, String> {
+        self.conversions
+            .ok_or_else(|| "The expression value adapter is unavailable.".into())
+    }
+
+    fn json(&mut self, text: &str) -> Result<Data, String> {
+        self.grow(text.len())?;
+        self.conversion()?.read(text, &mut || self.step(1))
     }
 
     fn compare(&mut self, a: &Data, b: &Data) -> Result<core::cmp::Ordering, String> {
@@ -657,12 +777,9 @@ impl<'a> Budget<'a> {
             Boolean(false) => "False".into(),
             Integer(n) => n.to_string().into(),
             Decimal(n) => decimal_text(*n).into(),
-            Array(_) | Object(_) => {
+            Array(_) | Object(_) | Deferred(_) => {
                 self.measure(arg)?;
-                self.conversions
-                    .ok_or("The expression value adapter is unavailable.")?
-                    .render(arg)?
-                    .into()
+                self.conversion()?.render(arg)?.into()
             }
         })
     }
@@ -780,9 +897,23 @@ impl<'a> Budget<'a> {
             "indexof" | "lastindexof" => self.find(&args, name == "lastindexof"),
             "split" => self.split(&args),
             "padleft" => self.pad(&args),
-            "tolower" | "toupper" | "startswith" | "endswith" | "replace" | "like" => {
-                self.texts(name, &args)
-            }
+            "parsecidr" | "cidrsubnet" | "cidrhost" => networks::networks(name, &args),
+            "tolower"
+            | "toupper"
+            | "startswith"
+            | "endswith"
+            | "replace"
+            | "like"
+            | "base64"
+            | "base64tostring"
+            | "base64tojson"
+            | "datauri"
+            | "datauritostring"
+            | "uricomponent"
+            | "uricomponenttostring"
+            | "uri"
+            | "guid"
+            | "uniquestring" => self.texts(name, &args),
             "tryget" => {
                 let mut it = args.into_iter();
                 let mut value = it.next().unwrap();
@@ -815,10 +946,7 @@ impl<'a> Budget<'a> {
             "string" => self.as_text(&args[0]).map(Text),
             "json" => {
                 let text = args[0].text_arg()?;
-                self.grow(text.len())?;
-                self.conversions
-                    .ok_or("The expression value adapter is unavailable.")?
-                    .read(text, &mut || self.step(1))
+                self.json(text)
             }
             "true" | "false" => Ok(Boolean(name == "true")),
             "null" => Ok(Null),
@@ -887,7 +1015,25 @@ impl<'a> Budget<'a> {
     }
 }
 
-fn copy_index(active: &str, copies: &BTreeMap<String, i64>, args: &[Data]) -> Result<Data, String> {
+fn arity(name: &str, count: usize) -> String {
+    format!("The template function '{name}' does not accept {count} arguments.")
+}
+
+fn failed(name: &str, error: String) -> String {
+    if error.starts_with("The template function") {
+        error
+    } else {
+        format!("The template function '{name}' failed: {error}")
+    }
+}
+
+/// The function `copyIndex` in a loop with this name, given the index of
+/// each enclosing loop by its name in lower case.
+pub fn copy_index(
+    active: &str,
+    copies: &BTreeMap<Arc<str>, i64>,
+    args: &[Data],
+) -> Result<Data, String> {
     let named;
     let (key, rest) = match args {
         [Text(name), rest @ ..] => {
@@ -1037,6 +1183,55 @@ mod tests {
             "The language expression property '(computed)' doesn't exist."
         );
         assert!(run("1?.x", Dialect::Workflow).is_err());
+    }
+
+    #[test]
+    fn a_host_adds_functions_outside_of_lambda_variables() {
+        struct Outer;
+        impl Host for Outer {
+            fn signature(&self, name: &str) -> Option<Signature> {
+                matches!(name, "named" | "add").then_some(Signature {
+                    least: 1,
+                    most: Some(1),
+                    plain: name == "named",
+                })
+            }
+            fn call(
+                &mut self,
+                b: &mut Budget<'_>,
+                name: &str,
+                args: Vec<Data>,
+                shown: &str,
+            ) -> Result<Data, String> {
+                if args[0] == Null {
+                    return Err(format!("no {shown}"));
+                }
+                let inner = parse("lambdaVariables('x')", Dialect::Template)?;
+                let hidden = b.eval(&inner, Dialect::Template).is_err();
+                Ok(Boolean(hidden && name == "add"))
+            }
+        }
+        let mut check = || Ok(());
+        let mut b = Budget::new(1000, 1000, &mut check);
+        let d = Dialect::Template;
+        for (src, want) in [
+            (
+                "map(range(0,1),lambda('x',if(add(1),lambdaVariables('x'),9)))[0]",
+                Ok(Integer(0)),
+            ),
+            ("named(null())", Err("no (computed)")),
+            (
+                "add(null())",
+                Err("The template function 'add' failed: no (computed)"),
+            ),
+            (
+                "add(1,2)",
+                Err("The template function 'add' does not accept 2 arguments."),
+            ),
+        ] {
+            let got = b.eval_with(&parse(src, d).unwrap(), d, &mut Outer);
+            assert_eq!(got, want.map_err(String::from), "{src}");
+        }
     }
 
     #[test]
