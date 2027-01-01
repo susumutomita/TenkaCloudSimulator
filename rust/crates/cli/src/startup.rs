@@ -9,7 +9,7 @@ mod fixtures;
 mod validation;
 pub use connections::connections;
 pub use fixtures::{codecatalyst, operator_file};
-pub use validation::listen_host;
+pub use validation::{SIGNING_NAMES, listen_host};
 
 use tenka_sim_rules::startup::standalone;
 
@@ -70,6 +70,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
             name,
             "listen"
                 | "aws-route"
+                | "aws-emulator-dir"
                 | "unsafe-no-auth"
                 | "allow-remote"
                 | "state"

@@ -82,7 +82,7 @@ pub(super) fn unserved(r: &Input, service: &str) -> Reply {
         .unwrap()
 }
 
-pub(super) fn sdk_error(r: &Input) -> Reply {
+pub(crate) fn sdk_error(r: &Input) -> Reply {
     let h = r.headers();
     let target = h
         .get("x-amz-target")

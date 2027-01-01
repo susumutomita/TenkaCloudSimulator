@@ -21,7 +21,11 @@ pub mod provision;
 #[cfg(not(target_family = "wasm"))]
 pub mod routes;
 #[cfg(not(target_family = "wasm"))]
+pub mod serve;
+#[cfg(not(target_family = "wasm"))]
 pub mod sign;
+#[cfg(not(target_family = "wasm"))]
+pub mod start;
 mod universe;
 use std::{
     collections::BTreeSet,

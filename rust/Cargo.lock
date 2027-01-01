@@ -1994,7 +1994,6 @@ dependencies = [
  "constant_time_eq 0.4.2",
  "crc32fast",
  "flate2",
- "form_urlencoded",
  "hmac",
  "http",
  "http-body-util",

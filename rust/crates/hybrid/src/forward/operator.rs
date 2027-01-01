@@ -1,6 +1,6 @@
 //! Requests of the operator of this simulator.
 use super::{
-    Answer, Forwarding,
+    Answer, Denial, Forwarding,
     admit::{Invalid, verify},
     backend, objects, refused, stack_form,
 };
@@ -16,8 +16,11 @@ use tenka_sim_rules::sdk::{OPERATOR, routes::routed};
 impl Forwarding {
     pub(super) fn operator(&self, request: &Input, secret: &str) -> Answer {
         let headers = request.headers();
+        if headers.contains_key("x-simulator-token") {
+            return Answer::Denied(Denial::Mixed);
+        }
         let Some(signature) = Signature::of(headers) else {
-            return Answer::Denied;
+            return Answer::Denied(Denial::Header);
         };
         let service = signature.service.as_str();
         let operator = signature.key == OPERATOR;
@@ -30,9 +33,6 @@ impl Forwarding {
                 routed: operator && self.routes.enabled(service),
             };
         }
-        if headers.contains_key("x-simulator-token") {
-            return Answer::Denied;
-        }
         if !operator {
             // The emulator does not know the roles of this simulator.
             let refusal = Refusal::unserved(service);
@@ -43,7 +43,8 @@ impl Forwarding {
             Err(Invalid::Refused(refusal)) => {
                 return Answer::Reply(refusal.reply(header(headers, "content-type")));
             }
-            Err(Invalid::Signature | Invalid::Stale) => return Answer::Denied,
+            Err(Invalid::Stale) => return Answer::Denied(Denial::Stale),
+            Err(Invalid::Signature) => return Answer::Denied(Denial::Signature),
         };
         if group && !whole_group(request, service) {
             return Answer::Reply(plain(

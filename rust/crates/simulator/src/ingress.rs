@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+mod beside;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub mod builds;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
@@ -82,6 +84,8 @@ pub struct Simulator<H> {
     #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
     sequence: std::sync::atomic::AtomicU64,
     access: Option<Access>,
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    beside: Option<beside::Beside>,
     remote: bool,
     persistent: bool,
     #[cfg(feature = "aws")]
@@ -285,6 +289,8 @@ impl<H: Host> Simulator<H> {
             sequence: Default::default(),
             host,
             access: Some(Access::new(operator)?),
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            beside: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
@@ -348,6 +354,8 @@ impl<H: Host> Simulator<H> {
             sequence: Default::default(),
             host,
             access: None,
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            beside: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
@@ -591,7 +599,7 @@ impl<H: Host> Simulator<H> {
             ));
         reply
     }
-    fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
+    fn route(&self, request: Request<Vec<u8>>) -> Reply {
         if self.access.is_some() {
             if let Err((status, msg)) = validate(&request, self.remote) {
                 return error(status, msg);
@@ -603,6 +611,15 @@ impl<H: Host> Simulator<H> {
             {
                 return reply;
             }
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            if let Some(beside) = &self.beside {
+                return match beside.answer(&self.host, &request) {
+                    beside::Turn::Reply(reply) => reply,
+                    beside::Turn::Native { routed } => {
+                        beside::Beside::native(self.admitted(request), routed)
+                    }
+                };
+            }
         } else if let Err(msg) = validate_development(&request) {
             let mut reply = Self::service_headers(error(StatusCode::FORBIDDEN, msg));
             if request.uri().path().starts_with("/_simulator/docs/") {
@@ -612,6 +629,11 @@ impl<H: Host> Simulator<H> {
             }
             return reply;
         }
+        self.admitted(request)
+    }
+
+    /// Answers a request that may reach this simulator.
+    fn admitted(&self, mut request: Request<Vec<u8>>) -> Reply {
         let path = request.uri().path();
         let login =
             self.access.is_some() && request.method() == "GET" && path == "/_simulator/login";

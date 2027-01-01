@@ -22,7 +22,6 @@ hmac = "0.13"
 memchr = "2"
 regex.workspace = true
 anyhow.workspace = true
-form_urlencoded = "1"
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1"] }

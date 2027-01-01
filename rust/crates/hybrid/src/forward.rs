@@ -27,11 +27,21 @@ use tokio::sync::watch;
 /// The header that names the owner of an answer.
 pub const BACKEND: &str = "x-simulator-aws-backend";
 
+/// Why the credentials or the signature are not valid here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Denial {
+    /// There is an access token of this simulator, too.
+    Mixed,
+    /// The header is not one of this simulator.
+    Header,
+    Stale,
+    Signature,
+}
+
 /// Who answers a request.
 pub enum Answer {
     Reply(Reply),
-    /// The credentials or the signature are not valid here.
-    Denied,
+    Denied(Denial),
     /// This simulator. `routed` tells that the operator chose it for the service.
     Native { routed: bool },
 }
@@ -127,6 +137,23 @@ impl Forwarding {
             return Answer::Native { routed: false };
         }
         self.operator(request, secret)
+    }
+
+    /// The size and the time of a request that may go to the emulator. Its headers
+    /// say so, and nothing is verified yet. One more byte than the limit tells a
+    /// content that is too large.
+    pub fn bounds(&self, headers: &http::HeaderMap) -> Option<(usize, std::time::Duration)> {
+        let text = header(headers, "authorization");
+        let role = self.routes.roles && !header(headers, "x-amz-security-token").is_empty();
+        if !role && !text.contains("Credential=TCSIMOPERATOR/") {
+            return None;
+        }
+        let signature = Signature::of(headers)?;
+        let service = signature.service.as_str();
+        let target = header(headers, "x-amz-target");
+        let leaves =
+            self.routes.delegated(service) || self.routes.group_delegated(service, target);
+        leaves.then(|| (admit::limit(service) + 1, admit::time(service)))
     }
 
     fn ctx(&self, service: &str) -> Ctx {

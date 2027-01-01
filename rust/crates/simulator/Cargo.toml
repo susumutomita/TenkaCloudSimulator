@@ -101,7 +101,7 @@ console = ["dep:tenka-sim-web"]
 python = ["dep:tenka-sim-python", "tenka-sim-aws?/python"]
 containers = ["dep:tenka-sim-workload"]
 vm = ["dep:tenka-sim-guest"]
-official-aws = ["dep:tenka-sim-hybrid"]
+official-aws = ["aws", "dep:tenka-sim-hybrid"]
 
 [dependencies]
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
