@@ -10,7 +10,6 @@ use tenka_sim_guest::battle::capabilities::registry::Source;
 use tenka_sim_guest::{
     battle::{capabilities::registry::Launch, instance::fleet::LaunchResult},
     lease::{Backend, Disposition, Intent, Observation, Pending},
-    probe::attachment::Opened,
 };
 use tokio::time::Instant;
 
@@ -55,11 +54,6 @@ impl<const ID: u16> Backend for Device<ID> {
 }
 impl<const ID: u16> Machine for Device<ID> {
     type Receipt = Receipt;
-    type Stream = u16;
-    type Command = ();
-    type Output = u16;
-    type Session = ();
-    type Terminal = u16;
     fn seal_nic(&self) {
         self.receipt.0.store(true, SeqCst);
         self.stopped.store(true, SeqCst)
@@ -76,15 +70,6 @@ impl<const ID: u16> Machine for Device<ID> {
             ensure!(r.wait_cleanup(ctx).await)
         }
         Ok(())
-    }
-    async fn dial(&self, _: &Context, _: &Receipt, _: u16, _: Option<Opened<'_>>) -> Result<u16> {
-        Ok(ID)
-    }
-    async fn run(&self, _: &Context, _: &Receipt, _: ()) -> Result<u16> {
-        Ok(ID)
-    }
-    async fn terminal(&self, _: &Context, _: &Receipt, _: ()) -> Result<u16> {
-        Ok(ID)
     }
 }
 pub(in crate::ec2) fn db() -> Database {
@@ -129,9 +114,7 @@ async fn exercise<const ID: u16>() -> Result<()> {
         .await?;
     assert_eq!(state(&db), "ready");
     let target = r.target("us-east-1", &instance)?;
-    assert_eq!(target.dial(&ctx, 80, None).await?, ID);
-    assert_eq!(target.run(&ctx, ()).await?, ID);
-    assert_eq!(target.terminal(&ctx, ()).await?, ID);
+    assert!(Arc::ptr_eq(&target.receipt(&ctx)?, &receipt));
     assert!(
         r.launch(
             &ctx,
@@ -146,7 +129,7 @@ async fn exercise<const ID: u16>() -> Result<()> {
     r.seal(&ctx, "us-east-1", "stack", &instance).await?;
     assert_eq!(state(&db), "seal_pending");
     assert!(!receipt.ready());
-    assert!(target.run(&ctx, ()).await.is_err());
+    assert!(target.receipt(&ctx).is_err());
     r.wait_cleanup(&ctx, "us-east-1", "stack", &instance)
         .await?;
     r.shutdown(&ctx).await?;

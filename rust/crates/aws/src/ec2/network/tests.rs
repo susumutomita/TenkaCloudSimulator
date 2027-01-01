@@ -199,6 +199,16 @@ async fn fixed_policy_and_revoke_only_after_commit() {
         .await
         .unwrap();
     assert_eq!(read().unwrap(), 1);
+    assert!(actor.follow(&cancel, || unreachable!()).await.is_err());
+    actor
+        .follow(&ctx, || {
+            let mut rows = store.lock().unwrap();
+            rows[3].ingress.as_mut().unwrap().pop();
+            rows[3].revision += 1;
+        })
+        .await
+        .unwrap();
+    assert_eq!(read().unwrap(), 0);
     assert!(
         actor
             .revoke_ingress::<()>(&ctx, |_| {

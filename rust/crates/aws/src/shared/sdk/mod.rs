@@ -12,6 +12,8 @@ use super::query::valid_form;
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod instances;
 pub mod ports;
 // Keep the signature implementation inside the SDK privacy boundary.
 #[path = "../../s3/sdk/mod.rs"]

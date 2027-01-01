@@ -31,6 +31,10 @@ impl Registry {
             read: Arc::new(read),
         }
     }
+    /// The state of a subnet and of security groups now, without a lease.
+    pub fn snapshot(&self, ctx: &Context, scope: &Scope) -> Result<Snapshot> {
+        (self.read)(ctx, scope)
+    }
     pub fn owns(&self, lease: &Lease, region: &str, owner: &str) -> bool {
         self.actors
             .lock()
@@ -299,6 +303,19 @@ impl Actor {
         state.writing = true;
         guard.acquired = true;
         Ok(guard)
+    }
+
+    /// Runs a change that takes rules from a security group. Live leases pause
+    /// for it and follow the rules that it leaves. An open connection goes on.
+    pub async fn follow(&self, ctx: &Context, change: impl FnOnce()) -> Result<()> {
+        self.revoke_ingress(ctx, |scopes| {
+            change();
+            // The change is there. The time of the wait does not count any more.
+            let read = Context::default();
+            let rules = scopes.iter().map(|scope| (self.read)(&read, scope));
+            Ok(((), rules.collect::<Result<_>>()?))
+        })
+        .await
     }
 
     /// The only mutation that follows live leases. The adapter must supply

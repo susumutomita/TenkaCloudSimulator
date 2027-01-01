@@ -55,13 +55,8 @@ impl Reservation {
         &self.target
     }
 
-    /// Reserve after role validation and target resolution, before opening the channel.
-    pub fn reserve(
-        db: &mut Connection,
-        host: &dyn Host,
-        owner: &Session,
-        target: Target,
-    ) -> Result<Self, Error> {
+    /// Names a session after role validation and target resolution.
+    pub fn new(host: &dyn Host, owner: &Session, target: Target) -> Result<Self, Error> {
         let deadline_ms = rules::deadline(
             host.unix_millis(),
             owner.expires(),
@@ -71,19 +66,18 @@ impl Reservation {
             &target.instance_id,
         )?;
         let suffix = id::random_hex::<8>(host).map_err(|_| Error::Entropy)?;
-        let record = Self {
+        Ok(Self {
             id: format!("{}-{suffix}", owner.user_id()),
             target,
             owner_tag: owner.user_id().into(),
             owner_ref: owner.owner_ref().into(),
             deadline_ms,
             state: State::Starting,
-        };
-        record.persist(db)?;
-        Ok(record)
+        })
     }
 
-    fn persist(&self, db: &mut Connection) -> Result<(), Error> {
+    /// Keeps the instance for this session, before its channel is opened.
+    pub fn reserve(&self, db: &mut Connection) -> Result<(), Error> {
         let tx = transaction(db)?;
         let count = tx
             .query_row("SELECT count(*) FROM aws_ssm_sessions", [], |r| r.get(0))

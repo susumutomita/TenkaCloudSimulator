@@ -7,6 +7,11 @@ use alloc::format;
 pub mod chunks;
 #[derive(Clone, Copy)]
 pub struct LocalTls;
+/// The bucket that a request names in its host, as the SDKs do on AWS. Only the
+/// entrance of a virtual machine knows one: a loopback address has no such host.
+#[derive(Clone)]
+pub struct HostBucket(pub alloc::string::String);
+pub mod endpoint;
 mod target;
 pub use target::{Query, Target};
 

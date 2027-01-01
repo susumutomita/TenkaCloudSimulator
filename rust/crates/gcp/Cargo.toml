@@ -9,6 +9,12 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["python"]
+# The services that run Python of the user, such as the scripts of Batch, and
+# those that call an App Engine application.
+python = ["dep:tenka-sim-python"]
+
 [dependencies]
 base64.workspace = true
 flate2.workspace = true
@@ -18,15 +24,20 @@ http = "1"
 md-5 = "0.10.6"
 percent-encoding = "2"
 regex.workspace = true
+regex-syntax.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
+sha1 = "0.10.7"
 sha2 = "0.11"
 time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 yaml-rust2 = { version = "=0.13.2", default-features = false }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 openssl = "0.10.83"

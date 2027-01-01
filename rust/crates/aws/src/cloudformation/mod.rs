@@ -19,6 +19,7 @@ mod iam;
 mod iam_compile;
 mod instance;
 mod logs;
+pub mod machines;
 mod origin;
 mod pattern;
 #[cfg(feature = "stack-rds")]
@@ -197,6 +198,7 @@ fn dispatch(
     host: &dyn Host,
     principal: &str,
     participant: bool,
+    machines: Option<&dyn machines::Machines>,
     r: &Input,
 ) -> Result<(String, bool)> {
     let header = |name: &str| {
@@ -264,7 +266,7 @@ fn dispatch(
         "DescribeStackEvents" => {
             events::describe(&tx, region, name, get(&form, "NextToken"), authorize)?
         }
-        "CreateStack" => compile::create(&tx, host, &snapshot, region, &form)?,
+        "CreateStack" => compile::create(&tx, host, machines, &snapshot, region, &form)?,
         "DeleteStack" => store::delete(&tx, host, &snapshot, region, &form)?,
         "ValidateTemplate" => {
             authorize("*")?;
@@ -308,6 +310,7 @@ pub fn handle(
     host: &dyn Host,
     principal: &str,
     participant: bool,
+    machines: Option<&dyn machines::Machines>,
     r: &Input,
 ) -> Option<Response<Vec<u8>>> {
     if !query::matches(
@@ -320,7 +323,7 @@ pub fn handle(
     }
     let mut response = Response::builder();
     let mut changed = false;
-    let (status, body) = match dispatch(db, host, principal, participant, r) {
+    let (status, body) = match dispatch(db, host, principal, participant, machines, r) {
         Ok((body, mutation)) => {
             changed = mutation;
             (200, body)

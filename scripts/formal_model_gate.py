@@ -19356,7 +19356,7 @@ if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19420,7 +19420,7 @@ if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19434,7 +19434,7 @@ if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19486,7 +19486,7 @@ if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19558,7 +19558,7 @@ if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19602,7 +19602,7 @@ if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19692,7 +19692,7 @@ if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/logs/lambda.rs',
@@ -19708,7 +19708,7 @@ if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/rules/src/deflate.rs',
+        'rust/crates/aws/src/lambda/source/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -22347,10 +22347,8 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
-        'rust/crates/gcp/src/appengine/locations.rs',
         'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/rules/src/gcp/appengine/locations.rs',
-        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
     })
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
@@ -26143,15 +26141,12 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
             'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
-            'rust/crates/rules/src/gcp/earthengine.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
             'rust/crates/rules/src/gcp/profiler.rs',
             'rust/crates/rules/src/gcp/pubsub.rs',
             'rust/crates/rules/src/gcp/rest.rs',
             'rust/crates/rules/src/gcp/rest/mask.rs',
             'rust/crates/rules/src/gcp/retry.rs',
-            'rust/crates/rules/src/gcp/universalledger.rs',
-            'rust/crates/rules/src/gcp/workflows.rs',
             'rust/crates/wire/src/google_azure_json.rs',
             'rust/crates/wire/tests/google_azure.rs',
         ),
@@ -26615,6 +26610,317 @@ for _owners, _files in (
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
 
+# Bigtable, Dataflow and Workflows of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigtable/admin.rs',
+            'rust/crates/gcp/src/bigtable/data.rs',
+            'rust/crates/gcp/src/bigtable/mod.rs',
+            'rust/crates/gcp/src/bigtable/pattern.rs',
+            'rust/crates/gcp/src/bigtable/service.rs',
+            'rust/crates/gcp/src/bigtable/store.rs',
+            'rust/crates/gcp/src/bigtable/tests.rs',
+            'rust/crates/gcp/src/bigtable/wire.rs',
+            'rust/crates/gcp/src/dataflow/jobs.rs',
+            'rust/crates/gcp/src/dataflow/service.rs',
+            'rust/crates/gcp/src/dataflow/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/storage/source.rs',
+            'rust/crates/gcp/tests/dataflow.rs',
+            'rust/crates/rules/src/gcp/bigtable/admin.rs',
+            'rust/crates/rules/src/gcp/bigtable/filter.rs',
+            'rust/crates/rules/src/gcp/bigtable/row.rs',
+            'rust/crates/rules/src/gcp/bigtable/table.rs',
+            'rust/crates/rules/src/gcp/bigtable/tests.rs',
+            'rust/crates/rules/src/gcp/dataflow/wordcount.rs',
+            'rust/crates/rules/src/gcp/re2.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Earth Engine and Media CDN in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/earthengine/assets.rs',
+            'rust/crates/gcp/src/earthengine/imports.rs',
+            'rust/crates/simulator/tests/gcp_earthengine.rs',
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# App Engine: the whole service
+for _owners, _files in (
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/admin.rs',
+            'rust/crates/gcp/src/appengine/apps.rs',
+            'rust/crates/gcp/src/appengine/appspot.rs',
+            'rust/crates/gcp/src/appengine/deploy.rs',
+            'rust/crates/gcp/src/appengine/firewall.rs',
+            'rust/crates/gcp/src/appengine/internal.rs',
+            'rust/crates/gcp/src/appengine/model.rs',
+            'rust/crates/gcp/src/appengine/serve.rs',
+            'rust/crates/gcp/src/appengine/services.rs',
+            'rust/crates/gcp/src/appengine/store.rs',
+            'rust/crates/gcp/src/appengine/target.rs',
+            'rust/crates/gcp/src/appengine/versions.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/text.rs',
+            'rust/crates/rules/src/gcp/appengine/firewall.rs',
+            'rust/crates/rules/src/gcp/appengine/source.rs',
+            'rust/crates/rules/src/gcp/appengine/traffic.rs',
+            'rust/crates/simulator/tests/gcp_appengine.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# BigQuery: the reader of statements
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigquery/parse.rs',
+            'rust/crates/gcp/src/bigquery/value.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Machines that run: EC2 instances, their commands and terminals.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+            'IAMConditionEvaluation',
+            'ParticipantSessionLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/aws/s3/sdk/endpoint.rs',
+        ),
+    ),
+    (
+        (
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/guest/src/qga/boot.rs',
+            'rust/crates/simulator/src/vm.rs',
+            'rust/crates/wire/src/private.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/qemu.rs',
+            'rust/crates/aws/src/ec2/machine/receipt.rs',
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'InstanceMetadataTokens',
+        ),
+        (
+            'rust/crates/simulator/src/ingress/guest.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/commands.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/card.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/instances.rs',
+        ),
+    ),
+    (
+        (
+            'ConsoleHandoff',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/terminal/bound.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/terminals.rs',
+            'rust/crates/aws/src/ssm/sessions.rs',
+            'rust/crates/aws/src/ssm/sessions/tests.rs',
+            'rust/crates/rules/src/aws/ssm/session.rs',
+            'rust/crates/simulator/src/vm/terminal.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The web ports of a machine, and the way of a load balancer to them.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/web.rs',
+            'rust/crates/rules/src/aws/ec2/mod.rs',
+            'rust/crates/rules/src/aws/ec2/web.rs',
+            'rust/crates/wire/src/outbound.rs',
+        ),
+    ),
+    (
+        (
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/traffic/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The database of a stack in its machine, and a port that closes while it runs.
+for _owners, _files in (
+    (
+        (
+            'CFNCustomResourceStack',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNEventHistory',
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/rds/engine.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/engine.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+            'rust/crates/aws/src/ec2/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
 # CodeBuild, CodePipeline and stack preparation in Rust
 for _owners, _files in (
     (
@@ -26632,6 +26938,7 @@ for _owners, _files in (
         ),
         (
             'rust/crates/aws/src/logs/build.rs',
+            'rust/crates/aws/src/shared/worker.rs',
             'rust/crates/catalog-compute/src/codebuild/admit.rs',
             'rust/crates/catalog-compute/src/codebuild/build.rs',
             'rust/crates/catalog-compute/src/codebuild/buildspec.rs',
@@ -26712,6 +27019,20 @@ for _owners, _files in (
             'rust/crates/workload/src/tasks/mod.rs',
             'rust/crates/workload/src/tasks/rules.rs',
             'rust/crates/workload/src/tasks/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNCustomResourceStack',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CloudTrailEventHistory',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+        ),
+        (
+            'rust/crates/rules/src/deflate.rs',
         ),
     ),
     (
@@ -26823,22 +27144,6 @@ for _owners, _files in (
             'rust/crates/hybrid/src/provision/zip.rs',
             'rust/crates/hybrid/src/provision/zip/read.rs',
             'rust/crates/hybrid/src/provision/zip/write.rs',
-        ),
-    ),
-):
-    for _owner in _owners:
-        if _owner in REQUIRED_SOURCE_SCOPES:
-            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
-
-# The operations of the isolated build worker
-for _owners, _files in (
-    (
-        (
-            'AWSServiceRouting',
-            'CodeBuildBuildLifecycle',
-        ),
-        (
-            'rust/crates/aws/src/shared/worker.rs',
         ),
     ),
 ):

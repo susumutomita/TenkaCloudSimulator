@@ -11,9 +11,13 @@ use std::{collections::BTreeSet, net::Ipv4Addr};
 use tenka_sim_aws_catalog::rds::stack::{self, Placement};
 use tenka_sim_core::{Host, policy::Snapshot};
 use time::OffsetDateTime;
+mod engine;
 mod input;
 #[cfg(test)]
 mod tests;
+pub(super) use engine::engine;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub(super) use engine::settled;
 pub(super) use input::{INSTANCE, check, compile, kind};
 fn now(host: &dyn Host) -> Result<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| internal())
