@@ -12,7 +12,7 @@ use tenka_sim_core::id::random_text;
 
 const COLUMNS: &str = "seq, id, type, target, created, ended, failure";
 
-/// As Go reads a token: bits behind the last byte are lost.
+/// As Go reads a token: bits behind the last byte are lost, and so are line ends.
 const TOKEN: GeneralPurpose =
     GeneralPurpose::new(&URL_SAFE, NO_PAD.with_decode_allow_trailing_bits(true));
 
@@ -162,7 +162,7 @@ impl Call<'_> {
         let mut before = match first(&self.query, "pageToken") {
             "" => 1 << 62,
             token => TOKEN
-                .decode(token)
+                .decode(token.replace(['\r', '\n'], ""))
                 .ok()
                 .and_then(|raw| String::from_utf8(raw).ok())
                 .and_then(|text| text.strip_prefix(&scope)?.parse::<i64>().ok())
