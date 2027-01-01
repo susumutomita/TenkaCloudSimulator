@@ -131,11 +131,15 @@ impl<H: Host> Simulator<H> {
             crate::catalog::handle(db.get()?, &self.host, principal, request, &self.catalog)
                 .ok_or(())
         };
-        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
-        let _handoff = self.catalog.builds.attach(request.extensions_mut());
+        #[cfg(all(feature = "aws", unix))]
+        let handoff = tenka_sim_catalog_compute::codebuild::ports::Handoff::default();
+        #[cfg(all(feature = "aws", unix))]
+        if self.catalog.build_worker.is_some() {
+            request.extensions_mut().insert(handoff.clone());
+        }
         let reply = serve(request, db)?;
         #[cfg(all(feature = "aws", unix))]
-        if let Some(job) = _handoff.take() {
+        if let Some(job) = handoff.take() {
             db.release();
             let ran = self.run_build(request, job);
             request.extensions_mut().insert(ran);

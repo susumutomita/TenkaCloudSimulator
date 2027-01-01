@@ -10,47 +10,22 @@ pub use worker::Worker;
 pub(crate) mod worker;
 
 use crate::{NativeHost, Simulator};
-use http::Extensions;
 use rusqlite::Transaction;
 use std::{collections::BTreeSet, sync::Arc};
 use tenka_sim_aws::logs::build::{self as log, Event};
 use tenka_sim_aws_catalog::{authorize::internal, value::Failure};
 use tenka_sim_catalog_compute::codebuild::ports::{
-    Caller, Config, Emit, Handoff, LocalSources, LogEvent, Logs,
+    Caller, Config, Emit, LocalSources, LogEvent, Logs,
 };
 use tenka_sim_core::Host;
 
-/// The options of the isolated worker.
+/// What the operator gave the builds besides the routes.
 #[derive(Default)]
 pub struct Options {
-    /// The operations that a build may call, such as `ssm:GetParameter`.
-    pub actions: BTreeSet<String>,
     /// The variables of a request that the history of a build keeps.
     pub history: BTreeSet<String>,
     #[cfg(unix)]
     pub worker: Option<Worker>,
-}
-
-#[derive(Default)]
-pub(crate) struct Builds {
-    config: Option<Arc<Config>>,
-    #[cfg(unix)]
-    worker: Option<Worker>,
-    #[cfg(unix)]
-    actions: BTreeSet<String>,
-}
-
-impl Builds {
-    /// Give a request what its build may use, and a place for the build that
-    /// has to run before the answer.
-    pub(crate) fn attach(&self, extensions: &mut Extensions) -> Handoff {
-        let handoff = Handoff::default();
-        if let Some(config) = &self.config {
-            extensions.insert(config.clone());
-            extensions.insert(handoff.clone());
-        }
-        handoff
-    }
 }
 
 impl<H: Host> Simulator<H> {
@@ -65,7 +40,7 @@ impl<H: Host> Simulator<H> {
         let mut config = Config {
             sources: Some(Arc::new(LocalSources)),
             history: options.history,
-            ..Config::default()
+            ..Config::clone(&self.catalog.codebuild)
         };
         if enabled("logs") {
             config.logs = Some(Arc::new(LocalLogs(Arc::default())));
@@ -73,10 +48,9 @@ impl<H: Host> Simulator<H> {
         #[cfg(unix)]
         {
             config.worker = options.worker.is_some();
-            self.catalog.builds.worker = options.worker;
-            self.catalog.builds.actions = options.actions;
+            self.catalog.build_worker = options.worker;
         }
-        self.catalog.builds.config = Some(Arc::new(config));
+        self.catalog.codebuild = Arc::new(config);
         self
     }
 }

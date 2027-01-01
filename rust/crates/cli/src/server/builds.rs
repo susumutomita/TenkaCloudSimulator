@@ -1,13 +1,16 @@
 //! What the options give the builds of AWS CodeBuild.
 use anyhow::Result;
+use std::collections::BTreeSet;
 use tenka_simulator::builds;
 use tenkacloud_simulator::Options;
 
+fn set(opts: &Options, name: &str) -> BTreeSet<String> {
+    opts.values(name).iter().cloned().collect()
+}
+
 pub fn options(opts: &Options) -> Result<builds::Options> {
-    let set = |name: &str| opts.values(name).iter().cloned().collect();
     Ok(builds::Options {
-        actions: set("codebuild-allow-action"),
-        history: set("codebuild-history-env"),
+        history: set(opts, "codebuild-history-env"),
         #[cfg(unix)]
         worker: worker(opts)?,
     })
@@ -24,7 +27,8 @@ fn worker(opts: &Options) -> Result<Option<builds::Worker>> {
         return Ok(None);
     };
     let child = socket("codebuild-child-worker-fd")?;
-    Ok(Some(builds::Worker::new(main, child)))
+    let actions = set(opts, "codebuild-allow-action");
+    Ok(Some(builds::Worker::new(main, child, actions)))
 }
 
 #[cfg(unix)]

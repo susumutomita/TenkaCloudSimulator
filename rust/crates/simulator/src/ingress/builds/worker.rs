@@ -3,7 +3,7 @@
 use super::channel::Channel;
 use crate::{Simulator, policy::Snapshot};
 use http::Request;
-use std::{os::unix::net::UnixStream, sync::Arc};
+use std::{collections::BTreeSet, os::unix::net::UnixStream, sync::Arc};
 use tenka_sim_aws::sdk::Verified;
 use tenka_sim_aws_catalog::{
     authorize::{Policy, internal},
@@ -17,13 +17,16 @@ pub struct Worker {
     main: Channel,
     /// Runs the builds that a build starts.
     child: Option<Channel>,
+    /// The operations that a build may call, such as `ssm:GetParameter`.
+    pub(super) actions: BTreeSet<String>,
 }
 
 impl Worker {
-    pub fn new(main: UnixStream, child: Option<UnixStream>) -> Self {
+    pub fn new(main: UnixStream, child: Option<UnixStream>, actions: BTreeSet<String>) -> Self {
         Self {
             main: Channel::new(main),
             child: child.map(Channel::new),
+            actions,
         }
     }
 }
@@ -60,7 +63,7 @@ impl<H: Host> Simulator<H> {
     /// How the worker ended, or none when there is none for this request. Only
     /// a request that the operator signed for CodeBuild can run a project.
     fn exit(&self, request: &Request<Vec<u8>>, job: &Job) -> Option<Exit> {
-        let worker = self.catalog.builds.worker.as_ref()?;
+        let worker = self.catalog.build_worker.as_ref()?;
         let proof = request.extensions().get::<Verified>()?;
         proof.operator(&["codebuild"])?;
         let child = request.extensions().get::<Child>().is_some();
@@ -70,7 +73,7 @@ impl<H: Host> Simulator<H> {
             &worker.main
         };
         let call = |frame: &_| self.call(proof, child, job, frame);
-        let calls = !self.catalog.builds.actions.is_empty();
+        let calls = !worker.actions.is_empty();
         Some(channel.run(&self.host, job, calls.then_some(&call)))
     }
 }

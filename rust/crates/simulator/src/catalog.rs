@@ -146,8 +146,12 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
-    #[cfg(all(feature = "aws", not(target_family = "wasm")))]
-    pub builds: crate::ingress::builds::Builds,
+    /// What the builds of CodeBuild need from outside the database.
+    #[cfg(feature = "aws")]
+    pub codebuild: std::sync::Arc<tenka_sim_catalog_compute::codebuild::ports::Config>,
+    /// Runs the builds that wait for an answer.
+    #[cfg(all(feature = "aws", unix))]
+    pub build_worker: Option<crate::ingress::builds::Worker>,
 }
 
 pub fn handle(
@@ -160,6 +164,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.codebuild.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()

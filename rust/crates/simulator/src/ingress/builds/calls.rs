@@ -79,7 +79,7 @@ impl<H: Host> Simulator<H> {
         let region = proof.operator(&["codebuild", "codepipeline"])?;
         if owner != frame.service
             || region != frame.region
-            || !self.catalog.builds.actions.contains(action)
+            || !self.catalog.build_worker.as_ref()?.actions.contains(action)
         {
             return None;
         }
