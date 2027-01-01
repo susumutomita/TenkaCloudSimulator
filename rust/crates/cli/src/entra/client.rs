@@ -1,5 +1,5 @@
 //! Operator commands over the HTTPS API of a running directory.
-use super::{Result, Stop, is_id, private::PrivateDirectory};
+use super::{Result, Stop, is_id, json_text, private::PrivateDirectory};
 use crate::server::AbortOnDrop;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -114,7 +114,8 @@ impl Connection {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header(header::HOST, self.endpoint.to_string());
+            .header(header::HOST, self.endpoint.to_string())
+            .header(header::CONNECTION, "close");
         if !token.is_empty() {
             request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
@@ -122,7 +123,7 @@ impl Connection {
             Input::Nothing => String::new(),
             Input::Json(value) => {
                 request = request.header(header::CONTENT_TYPE, "application/json");
-                value.to_string()
+                json_text(&value).ok()?
             }
             Input::Form(fields) => {
                 let form = "application/x-www-form-urlencoded";
@@ -139,6 +140,7 @@ impl Connection {
         Pin::new(&mut stream).connect().await.ok()?;
         let (mut sender, connection) = http1::Builder::new()
             .max_buf_size(16 << 10)
+            .title_case_headers(true)
             .handshake(TokioIo::new(stream))
             .await
             .ok()?;
