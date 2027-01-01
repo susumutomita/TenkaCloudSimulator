@@ -15,6 +15,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "apprunner" => apprunner::HOOKS,
         "autoscaling" => autoscaling::HOOKS,
         "batch" => batch::HOOKS,
+        "codebuild" => codebuild::HOOKS,
         "imagebuilder" => imagebuilder::HOOKS,
         _ => &[],
     }

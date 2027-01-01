@@ -8,23 +8,70 @@
 pub mod admit;
 mod build;
 mod buildspec;
+mod change;
 pub mod container;
 pub mod plan;
 pub mod ports;
+mod project;
+mod read;
 pub mod settings;
+pub mod start;
 
 pub use build::{Build, Identity, Steps, active, find};
 
 use http::Extensions;
 use tenka_sim_aws_catalog::{
-    attach::{self, Platform},
+    attach::{self, Attachment, Hook, Input, Platform, internal},
+    dispatch::Fields,
     generate::Entropy,
     lookup::Lookup,
-    value::Failure,
+    raw::Raw,
+    references::Result,
+    value::{self, Failure},
 };
 use time::OffsetDateTime;
 
 pub const MODEL: &str = "codebuild";
+
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "codebuild.CreateProject.check",
+        Hook::Check(project::created),
+    ),
+    (
+        "codebuild.UpdateProject.check",
+        Hook::Check(project::updated),
+    ),
+    (
+        "codebuild.UpdateProject.merged",
+        Hook::Merged(project::merged),
+    ),
+    ("codebuild.StartBuild.check", Hook::Check(start::check)),
+    ("codebuild.StartBuild.handle", Hook::Handle(start::start)),
+    (
+        "codebuild.BatchGetBuilds.check",
+        Hook::Check(read::check_ids),
+    ),
+    (
+        "codebuild.BatchGetBuilds.handle",
+        Hook::Handle(read::batch_get),
+    ),
+    ("codebuild.StopBuild.check", Hook::Check(read::check_ids)),
+    ("codebuild.StopBuild.handle", Hook::Handle(change::stop)),
+    (
+        "codebuild.BatchDeleteBuilds.check",
+        Hook::Check(read::check_ids),
+    ),
+    (
+        "codebuild.BatchDeleteBuilds.handle",
+        Hook::Handle(change::delete),
+    ),
+    ("codebuild.ListBuilds.handle", Hook::Handle(read::list)),
+    (
+        "codebuild.ListBuildsForProject.handle",
+        Hook::Handle(read::list_for_project),
+    ),
+];
 
 /// Where and when a build is worked on, and with what.
 pub struct Scope<'a> {
@@ -82,4 +129,27 @@ pub fn not_found(message: impl Into<String>) -> Failure {
 }
 pub fn limited(message: impl Into<String>) -> Failure {
     attach::fault("limit", "AccountLimitExceededException", message)
+}
+
+/// The members of a request as a row keeps them.
+fn stored(input: &Input) -> Result<Fields> {
+    input
+        .iter()
+        .map(|(name, value)| Ok((name.clone(), value.stored().map_err(Failure::from)?)))
+        .collect()
+}
+
+/// The answer in the official output shape of the operation.
+fn answer(q: &Lookup<'_, '_, '_, '_>, out: Vec<(&str, Raw)>) -> Result<Fields> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|operation| operation.output.as_deref())
+        .ok_or_else(internal)?;
+    let out = out.into_iter().map(|(name, item)| (name.into(), item));
+    match value::project(model, shape, &Raw::Object(out.collect()), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
 }

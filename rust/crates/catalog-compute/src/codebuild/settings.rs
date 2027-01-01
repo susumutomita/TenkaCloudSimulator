@@ -28,7 +28,7 @@ const UNSERVED: [&str; 6] = [
 
 /// How a build does its work.
 pub enum Work {
-    Interpreted(Plan),
+    Interpreted(Box<Plan>),
     /// The same, once the source has been read from S3.
     Download,
     Contained(Box<dyn Container>),
@@ -240,12 +240,12 @@ pub fn interpreted(project: &Fields, input: &Fields, can: Abilities) -> Result<S
     let work = if s3 {
         Work::Download
     } else {
-        Work::Interpreted(buildspec::plan(spec, None).map_err(|error| {
+        Work::Interpreted(Box::new(buildspec::plan(spec, None).map_err(|error| {
             refuse(
                 "the buildspec",
                 &format!("is outside what the simulator runs: {error}"),
             )
-        })?)
+        })?))
     };
     let limits = limits(project, input)?;
     let mut built = source.clone();
