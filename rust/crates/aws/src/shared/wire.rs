@@ -86,3 +86,46 @@ pub(crate) fn encode(value: &impl Serialize) -> String {
         .replace('\u{2028}', r"\u2028")
         .replace('\u{2029}', r"\u2029")
 }
+
+/// The Region of a local signing scope. A stock SDK signs with a dummy
+/// `TCSIM` key; the simulator token next to it is what authenticates.
+pub fn local_region<'a>(authorization: &'a str, service: &str) -> Option<&'a str> {
+    let scope = authorization
+        .strip_prefix("AWS4-HMAC-SHA256 ")?
+        .split_once("Credential=")?
+        .1;
+    let scope = scope.split(',').next()?;
+    let mut parts = scope.split('/');
+    let (key, date, region) = (parts.next()?, parts.next()?, parts.next()?);
+    let owned = parts.next() == Some(service)
+        && parts.next() == Some("aws4_request")
+        && parts.next().is_none();
+    (owned && key.starts_with("TCSIM") && !date.is_empty()).then_some(region)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_region_reads_only_a_dummy_scope_of_the_service() {
+        let signed = |scope: &str| {
+            format!("AWS4-HMAC-SHA256 Credential={scope}, SignedHeaders=host, Signature=00")
+        };
+        let read = |scope: &str| local_region(&signed(scope), "support").map(str::to_owned);
+        assert_eq!(
+            read("TCSIMLOCAL/20270101/us-east-1/support/aws4_request").as_deref(),
+            Some("us-east-1")
+        );
+        for scope in [
+            "AKIAEXAMPLE/20270101/us-east-1/support/aws4_request",
+            "TCSIMLOCAL//us-east-1/support/aws4_request",
+            "TCSIMLOCAL/20270101/us-east-1/s3/aws4_request",
+            "TCSIMLOCAL/20270101/us-east-1/support/aws4_request/more",
+            "TCSIMLOCAL/20270101/us-east-1/support",
+        ] {
+            assert_eq!(read(scope), None, "{scope}");
+        }
+        assert_eq!(local_region("Bearer TCSIMLOCAL", "support"), None);
+    }
+}

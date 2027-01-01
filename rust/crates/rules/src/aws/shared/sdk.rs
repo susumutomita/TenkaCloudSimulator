@@ -15,6 +15,7 @@ pub enum Service {
     Lambda,
     CloudFormation,
     Ssm,
+    Kms,
     S3,
 }
 impl Service {
@@ -25,6 +26,7 @@ impl Service {
             Self::Lambda => "lambda",
             Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
+            Self::Kms => "kms",
             Self::S3 => "s3",
         }
     }
@@ -58,6 +60,11 @@ impl Service {
                     )
             }
             Self::S3 => false,
+            Self::Kms => {
+                path == "/"
+                    && target == "TrentService.DescribeKey"
+                    && mime == "application/x-amz-json-1.1"
+            }
             Self::Ssm => {
                 path == "/"
                     && target.starts_with("AmazonSSM.")
@@ -114,6 +121,7 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         "s3" => Service::S3,
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
+        "kms" => Service::Kms,
         _ => return None,
     };
     if !key.starts_with("TCSIM")

@@ -4,7 +4,7 @@ use http::{Request, Response};
 use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::{cell::Cell, sync::OnceLock};
 use store::Error;
 use tenka_sim_core::{
     Host,
@@ -16,7 +16,7 @@ const SERVICE: &str = "codestar-notifications";
 type Input = Request<Vec<u8>>;
 
 pub fn capabilities() -> Value {
-    json!({"operations":["ListNotificationRules","DeleteNotificationRule"],"protocol":"REST JSON","console":false})
+    json!({"operations":["ListNotificationRules","DeleteNotificationRule"],"protocol":"REST JSON","console":false,"reference":"/_simulator/docs/codestar-notifications.html"})
 }
 pub fn matches(r: &Input) -> bool {
     r.headers()
@@ -41,12 +41,12 @@ fn dispatch(
     key: &OnceLock<[u8; 32]>,
     actor: &str,
     r: &Input,
+    decided: &Cell<Option<&'static str>>,
 ) -> Result<Option<Value>, Error> {
     let h = r.headers();
     if actor.is_empty()
         || r.extensions().get::<crate::sdk::Session>().is_some()
-        || h.contains_key("x-amz-security-token")
-        || h.contains_key("authorization")
+        || h.get("x-amz-security-token").is_some_and(|v| !v.is_empty())
     {
         return Err(Error::AccessDeniedException);
     }
@@ -73,16 +73,26 @@ fn dispatch(
     {
         return Err(Error::ValidationException);
     }
-    let region = match h.get("x-simulator-region") {
-        None => "us-east-1",
-        Some(v) => v.to_str().map_err(|_| Error::ValidationException)?,
-    };
+    let text = |name: &str| h.get(name).map_or(Ok(""), |v| v.to_str());
+    let mut region = text("x-simulator-region").map_err(|_| Error::ValidationException)?;
+    let authorization = text("authorization").map_err(|_| Error::AccessDeniedException)?;
+    if !authorization.is_empty() {
+        let signed = crate::shared::wire::local_region(authorization, SERVICE)
+            .filter(|signed| region.is_empty() || region == *signed);
+        region = signed.ok_or(Error::AccessDeniedException)?;
+    }
+    if region.is_empty() {
+        region = "us-east-1";
+    }
     if !tenka_sim_rules::aws::REGIONS.contains(&region) {
         return Err(Error::ValidationException);
     }
     let allowed = |tx: &Connection, action: &str, resource: &str| {
-        Identities::snapshot_in(tx, actor)
-            .is_ok_and(|s| s.decision(action, resource) == Decision::Allowed)
+        Identities::snapshot_in(tx, actor).is_ok_and(|s| {
+            let decision = s.decision(action, resource);
+            decided.set(Some(decision.as_str()));
+            decision == Decision::Allowed
+        })
     };
     match r.uri().path() {
         "/listNotificationRules" => {
@@ -120,12 +130,16 @@ pub fn handle(
     bound: bool,
     r: &Input,
 ) -> Response<Vec<u8>> {
+    let decided = Cell::new(None);
     let result = if bound {
         Err(Error::AccessDeniedException)
     } else {
-        dispatch(db, host, key, actor, r)
+        dispatch(db, host, key, actor, r, &decided)
     };
     let mut builder = Response::builder().header("content-type", "application/json");
+    if let Some(decision) = decided.get() {
+        builder = builder.header("x-simulator-iam-decision", decision);
+    }
     let value = match result {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -134,14 +148,30 @@ pub fn handle(
             json!({"__type":code,"Message":"This local notification operation is unsupported."})
         }
         Err(e) => {
-            let (status, code) = match e {
-                Error::AccessDeniedException => (403, "AccessDeniedException"),
-                Error::InvalidNextTokenException => (400, "InvalidNextTokenException"),
-                Error::ValidationException => (400, "ValidationException"),
-                _ => (500, "InternalServerException"),
+            let (status, code, message) = match e {
+                Error::AccessDeniedException => (
+                    403,
+                    "AccessDeniedException",
+                    "Permission denied for this notification operation.",
+                ),
+                Error::InvalidNextTokenException => (
+                    400,
+                    "InvalidNextTokenException",
+                    "The listing continuation is invalid for this query.",
+                ),
+                Error::ValidationException => (
+                    400,
+                    "ValidationException",
+                    "The notification request is invalid for this account and region.",
+                ),
+                _ => (
+                    500,
+                    "InternalServerException",
+                    "The local notification operation could not be completed.",
+                ),
             };
             builder = builder.status(status).header("x-amzn-errortype", code);
-            json!({"__type":code,"Message":"The local notification operation could not be completed."})
+            json!({"__type":code,"Message":message})
         }
     };
     let mut body = value.to_string().into_bytes();

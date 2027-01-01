@@ -367,6 +367,9 @@ pub async fn run(opts: Options) -> Result<()> {
         .transpose()?;
     let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
         .map_err(anyhow::Error::msg)?;
+    let codecatalyst =
+        tenkacloud_simulator::startup::codecatalyst(opts.get("codecatalyst-fixture"))
+            .map_err(anyhow::Error::msg)?;
     let state = schema::open(Path::new(opts.get("state").unwrap()), &startup, &host)
         .map_err(anyhow::Error::from_boxed)?;
     let token = if development {
@@ -384,6 +387,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_sakura(startup.sakura))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
+        .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.

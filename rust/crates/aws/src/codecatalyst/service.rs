@@ -2,6 +2,7 @@ service! {
     name: "codecatalyst",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_cc_"),
+    console: |actor: &Principal| actor.is_operator(),
     capabilities: |_, out| out["services"]["codecatalyst"] = aws::codecatalyst::capabilities(),
     before: None,
     handle: |sim, actor, request, db| {

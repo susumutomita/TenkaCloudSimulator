@@ -2,6 +2,7 @@ service! {
     name: "support",
     requires: &[],
     owns: |name: &str| name.starts_with("aws_support_"),
+    console: |_: &Principal| true,
     capabilities: |_, out| out["services"]["support"] = aws::support::capabilities(),
     before: None,
     handle: |sim, actor, request, db| {

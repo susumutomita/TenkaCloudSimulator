@@ -2756,7 +2756,10 @@
         "internal/aws/kms_store.go",
         "internal/aws/kms_crypto.go",
         "internal/aws/kms_http.go",
-        "internal/aws/kms_types.go"
+        "internal/aws/kms_types.go",
+        "rust/crates/aws/src/kms/store.rs",
+        "rust/crates/aws/src/kms/store/tests.rs",
+        "rust/crates/aws/src/kms/crypto.rs"
       ],
       "mutants": [
         {
@@ -2874,7 +2877,13 @@
         "rust/crates/rules/src/aws/s3/mod.rs",
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
-        "rust/crates/aws/src/s3/xml.rs"
+        "rust/crates/aws/src/s3/xml.rs",
+        "rust/crates/aws/src/kms/mod.rs",
+        "rust/crates/aws/src/kms/service.rs",
+        "rust/crates/aws/src/kms/input.rs",
+        "rust/crates/aws/src/kms/input/tests.rs",
+        "rust/crates/rules/src/aws/kms/mod.rs",
+        "rust/crates/aws/src/shared/unique.rs"
       ],
       "mutants": [
         {
@@ -3283,7 +3292,11 @@
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
         "rust/crates/aws/src/s3/xml.rs",
-        "rust/crates/rules/src/aws/mod.rs"
+        "rust/crates/rules/src/aws/mod.rs",
+        "rust/crates/aws/src/secretsmanager/versions.rs",
+        "rust/crates/aws/src/secretsmanager/mod.rs",
+        "rust/crates/aws/src/secretsmanager/service.rs",
+        "rust/crates/aws/tests/secrets_metadata/service.rs"
       ],
       "mutants": [
         {
@@ -3423,7 +3436,8 @@
       "limits": "Finite classification of plaintext acquisition/output call sites, not Go fmt/JSON/slog, SQL, encryption, memory secrecy or implementation refinement. The private plaintext() accessor itself has no authorization: its only production writer call site must follow successful native Get authorization. Actual private-holder formatting/JSON/slog sentinel tests and native denied-Get/error/metadata tests verify the Go mechanisms independently.",
       "source_scope": [
         "internal/aws/secret_material.go",
-        "internal/aws/secret_http.go"
+        "internal/aws/secret_http.go",
+        "rust/crates/aws/src/secretsmanager/http.rs"
       ],
       "mutants": [
         {
@@ -4821,7 +4835,8 @@
         "internal/aws/secrets_manager_versions.go",
         "internal/aws/secrets_manager_versions_test.go",
         "internal/aws/secrets_manager_versions_http_test.go",
-        "internal/aws/secret_http.go"
+        "internal/aws/secret_http.go",
+        "rust/crates/aws/src/secretsmanager/list.rs"
       ],
       "mutants": [
         {
@@ -6149,7 +6164,9 @@
       "limits": "New alias selection/concrete authorization/ciphertext match/commit publication finite projection. Not AES/nonce/HMAC, raw ARN/JSON/SigV4/IAM parsing, host authority, arbitrary policies, actualSQLite locking/commit/Go refinement, retries/unbounded history, alias CRUD/capacity/pagination or full lifecycle proof. Trusted authorizer is pure captured policy or SELECT on provided transaction; immediate transaction serialization is an assumption grounded in current core store, not proved. Native crypto/error classes abstract existing KMS helper behavior. Choose phase guard is factored outside its binder by exact logical equivalence, not a state-space reduction.",
       "source_scope": [
         "internal/aws/kms_aliases.go",
-        "internal/aws/kms_store.go"
+        "internal/aws/kms_store.go",
+        "rust/crates/aws/src/kms/aliases.rs",
+        "rust/crates/aws/src/kms/store.rs"
       ],
       "mutants": [
         {
@@ -6482,7 +6499,10 @@
       ],
       "limits": "Independent bounded alias catalog CRUD/pagination abstraction, not cryptography/crypto orchestration or Go/SQLite/HTTP refinement. Fixed same-type/usage concrete keyparents; no DeleteKey/keyrecreation/aliases-as-target/managedaliases/grants/ABAC. MAC authority/integrity are abstract predicates; marker has NO expiry. Atomic write/cursor/read transitions assume sameDB Tx and pure immutable policy; no actual SQL scan/locking/RowsAffected/commit implementation proof. Four reachable seeds plus three requests are not unbounded quotas1000/50 or complete workflows. Failed request identity is intentionally canonicalized; only operation category/outcome/before-frame retained, and checked successful-input properties are success-guarded. Timestamps/birthlabels only model update identity preservation, not physicalclock/UUID entropy. Public JSON projection/wireparser/UI/hostauthentication independent.",
       "source_scope": [
-        "internal/aws/kms_aliases.go"
+        "internal/aws/kms_aliases.go",
+        "rust/crates/aws/src/kms/aliases.rs",
+        "rust/crates/aws/src/kms/aliases/page.rs",
+        "rust/crates/aws/src/kms/aliases/tests.rs"
       ],
       "mutants": [
         {
@@ -14841,7 +14861,9 @@
       "limits": "One request with captured authorization and target identity. Abstract commit acknowledgement and final metadata checks; no Go/SQL refinement, IAM/ARN/JSON/Unicode parsing, crash recovery, concurrent requests, encryption, SDK or browser proof.",
       "source_scope": [
         "internal/aws/secret_metadata_update.go",
-        "internal/aws/secret_http.go"
+        "internal/aws/secret_http.go",
+        "rust/crates/aws/src/secretsmanager/mod.rs",
+        "rust/crates/aws/tests/secrets_metadata.rs"
       ],
       "mutants": [
         {
@@ -36980,7 +37002,14 @@
         "rust/crates/rules/src/aws/s3/mod.rs",
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
-        "rust/crates/aws/src/s3/xml.rs"
+        "rust/crates/aws/src/s3/xml.rs",
+        "rust/crates/aws/src/support/files.rs",
+        "rust/crates/aws/src/support/mod.rs",
+        "rust/crates/aws/src/support/read.rs",
+        "rust/crates/aws/src/support/service.rs",
+        "rust/crates/aws/src/support/store.rs",
+        "rust/crates/rules/src/aws/support/mod.rs",
+        "rust/crates/aws/tests/support_notifications.rs"
       ],
       "mutants": [
         {
@@ -39810,7 +39839,13 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/aws/shared/mod.rs",
         "rust/crates/rules/src/aws/repostspace/mod.rs",
-        "rust/crates/rules/src/aws/mod.rs"
+        "rust/crates/rules/src/aws/mod.rs",
+        "rust/crates/aws/src/kms/grants.rs",
+        "rust/crates/aws/src/kms/grants/page.rs",
+        "rust/crates/aws/src/kms/grants/token.rs",
+        "rust/crates/aws/src/kms/grants/tests.rs",
+        "rust/crates/aws/src/shared/sdk/mod.rs",
+        "rust/crates/aws/src/shared/sdk/sessions.rs"
       ],
       "mutants": [
         {
@@ -40096,7 +40131,10 @@
         "rust/crates/aws/src/lib.rs",
         "rust/crates/rules/src/aws/shared/mod.rs",
         "rust/crates/rules/src/aws/repostspace/mod.rs",
-        "rust/crates/rules/src/aws/mod.rs"
+        "rust/crates/rules/src/aws/mod.rs",
+        "rust/crates/aws/src/kms/store/deletion.rs",
+        "rust/crates/aws/src/kms/store/list.rs",
+        "rust/crates/aws/src/kms/store/tests.rs"
       ],
       "mutants": [
         {
@@ -42731,7 +42769,14 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/aws/src/codestar-notifications/list.rs",
+        "rust/crates/aws/src/codestar-notifications/mod.rs",
+        "rust/crates/aws/src/codestar-notifications/service.rs",
+        "rust/crates/aws/src/codestar-notifications/store.rs",
+        "rust/crates/aws/src/codestar-notifications/write.rs",
+        "rust/crates/rules/src/aws/codestar-notifications/mod.rs",
+        "rust/crates/aws/tests/support_notifications.rs"
       ],
       "mutants": [
         {
@@ -95105,7 +95150,16 @@
         "rust/crates/rules/src/aws/s3/mod.rs",
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
-        "rust/crates/aws/src/s3/xml.rs"
+        "rust/crates/aws/src/s3/xml.rs",
+        "rust/crates/aws/src/codecatalyst/fixture.rs",
+        "rust/crates/aws/src/codecatalyst/http_api.rs",
+        "rust/crates/aws/src/codecatalyst/mod.rs",
+        "rust/crates/aws/src/codecatalyst/service.rs",
+        "rust/crates/aws/src/codecatalyst/store.rs",
+        "rust/crates/aws/src/codecatalyst/tests.rs",
+        "rust/crates/rules/src/aws/codecatalyst/mod.rs",
+        "rust/crates/aws/tests/codecatalyst_projects.rs",
+        "rust/crates/cli/src/startup/fixtures.rs"
       ],
       "mutants": [
         {
@@ -95624,7 +95678,10 @@
         "internal/server/apidocs/connect-decisions-init.js",
         "test/e2e/connect_decisions.py",
         "rust/crates/rules/src/local.rs",
-        "rust/crates/wire/src/local.rs"
+        "rust/crates/wire/src/local.rs",
+        "rust/crates/aws/src/connect_practice.rs",
+        "rust/crates/aws/src/connect_practice/stock.rs",
+        "rust/crates/aws/tests/connect_practice.rs"
       ],
       "mutants": [
         {
@@ -95915,7 +95972,9 @@
         "internal/server/apidocs/connect-health-appointments-init.js",
         "test/e2e/connect_health_appointments.py",
         "rust/crates/rules/src/local.rs",
-        "rust/crates/wire/src/local.rs"
+        "rust/crates/wire/src/local.rs",
+        "rust/crates/aws/src/connect_practice.rs",
+        "rust/crates/aws/tests/connect_practice.rs"
       ],
       "mutants": [
         {

@@ -10,7 +10,7 @@ fn decision(text: &str, arn: &str, publisher: &str) -> Option<bool> {
         return None;
     }
     let mut decoder = serde_json::Deserializer::from_str(text);
-    Unique(0).deserialize(&mut decoder).ok()?;
+    Unique::<32>(0).deserialize(&mut decoder).ok()?;
     let policy: rules::Policy = serde_json::from_str(text).ok()?;
     policy.allows(arn, publisher)
 }

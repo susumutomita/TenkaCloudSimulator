@@ -2,10 +2,14 @@
 pub mod apigateway;
 pub mod cloudformation;
 pub mod cloudfront;
+pub mod codecatalyst;
 pub mod codeconnections;
+#[path = "codestar-notifications/mod.rs"]
+pub mod codestar_notifications;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
 pub mod iam;
+pub mod kms;
 pub mod lambda;
 pub mod logs;
 pub mod repostspace;
@@ -16,6 +20,7 @@ pub mod sns;
 pub mod sqs;
 pub mod ssm;
 pub mod sts;
+pub mod support;
 
 pub use repostspace as repost;
 pub use shared::*;

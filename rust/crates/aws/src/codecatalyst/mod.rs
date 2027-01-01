@@ -26,5 +26,5 @@ pub fn capabilities() -> Value {
     json!({"operations":["ListSpaces","GetSpace","UpdateSpace","DeleteSpace",
         "ListProjects","CreateProject","GetProject","UpdateProject","DeleteProject",
         "ListWorkflows","GetWorkflow"], "protocol":"REST-JSON","scope":"team",
-        "console":false,"workflowExecution":false,"authorization":"local operator"})
+        "console":false,"reference":"/_simulator/docs/codecatalyst.html","workflowExecution":false,"authorization":"local operator"})
 }

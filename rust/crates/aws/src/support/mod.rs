@@ -26,7 +26,7 @@ type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 
 pub fn capabilities() -> Value {
-    json!({"operations":OPERATIONS,"protocol":"AWS JSON 1.1","region":"us-east-1","scope":"team","console":false,"attachmentBytes":65536,"attachmentFilesPerSet":3})
+    json!({"operations":OPERATIONS,"protocol":"AWS JSON 1.1","region":"us-east-1","scope":"team","console":false,"reference":"/_simulator/docs/support.html","attachmentBytes":65536,"attachmentFilesPerSet":3})
 }
 pub fn matches(r: &Input) -> bool {
     let h = r.headers();
@@ -56,8 +56,7 @@ fn operation(r: &Input) -> Result<&str, Error> {
         }
     }
     if r.extensions().get::<crate::sdk::Session>().is_some()
-        || h.contains_key("x-amz-security-token")
-        || h.contains_key("authorization")
+        || h.get("x-amz-security-token").is_some_and(|v| !v.is_empty())
     {
         return Err(Error::AccessDeniedException);
     }
@@ -74,11 +73,34 @@ fn operation(r: &Input) -> Result<&str, Error> {
     {
         return Err(Error::Invalid);
     }
+    let signed = h.get("authorization").filter(|v| !v.is_empty());
+    if signed.is_some_and(|v| {
+        v.to_str()
+            .ok()
+            .and_then(|v| crate::shared::wire::local_region(v, "support"))
+            != Some("us-east-1")
+    }) {
+        return Err(Error::AccessDeniedException);
+    }
     h.get("x-amz-target")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix(TARGET))
         .filter(|op| OPERATIONS.contains(op))
         .ok_or(Error::UnknownOperationException)
+}
+fn refusal(error: &Error) -> &'static str {
+    match error {
+        Error::CaseIdNotFound => "The requested support case does not exist.",
+        Error::CaseCreationLimitExceeded => "The local case limit has been reached.",
+        Error::AttachmentSetIdNotFound => "The requested attachment set does not exist.",
+        Error::AttachmentSetExpired => "The attachment set has expired.",
+        Error::AttachmentSetSizeLimitExceeded => {
+            "An attachment set permits three files of at most 64 KiB each."
+        }
+        Error::AttachmentLimitExceeded => "The local attachment set limit has been reached.",
+        Error::AttachmentIdNotFound => "The requested attachment does not exist.",
+        _ => "The AWS Support operation could not be completed.",
+    }
 }
 pub fn handle(
     db: &mut Connection,
@@ -142,11 +164,7 @@ pub fn handle(
                     "ValidationException".into(),
                     "Invalid AWS Support request.",
                 ),
-                _ => (
-                    400,
-                    format!("{e:?}"),
-                    "The AWS Support operation could not be completed.",
-                ),
+                _ => (400, format!("{e:?}"), refusal(&e)),
             };
             builder = builder.status(status).header("x-amzn-errortype", &code);
             json!({"__type":code,"message":message})
