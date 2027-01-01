@@ -112,11 +112,11 @@ pub use native::NativeHost;
 #[cfg(all(feature = "vm", unix))]
 pub use tenka_sim_guest::battle;
 
-#[cfg(feature = "official-aws")]
-pub use tenka_sim_hybrid::write_default as write_default_delegation;
 /// The use beside the official AWS Emulator.
 #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
 pub use tenka_sim_hybrid as hybrid;
+#[cfg(feature = "official-aws")]
+pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 

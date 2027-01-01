@@ -118,11 +118,7 @@ impl EmulatorFailure {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'.');
         let kind = if known { &self.code } else { "unknown error" };
-        new_fault(
-            Word::received(&self.operation),
-            "",
-            Word::received(kind),
-        )
+        new_fault(Word::received(&self.operation), "", Word::received(kind))
     }
 
     pub fn of(error: &anyhow::Error) -> Option<&Self> {
@@ -142,11 +138,7 @@ impl Error for EmulatorFailure {}
 /// no answer.
 pub fn unanswered(operation: impl Into<Word>, field: impl Into<Word>, status: u16) -> Fault {
     match status {
-        0 => new_fault(
-            operation,
-            field,
-            "the AWS Emulator gave no usable answer",
-        ),
+        0 => new_fault(operation, field, "the AWS Emulator gave no usable answer"),
         200 => new_fault(
             operation,
             field,
@@ -161,7 +153,10 @@ pub fn public(error: &anyhow::Error) -> Option<Fault> {
     error.chain().find_map(|e| {
         e.downcast_ref::<Fault>()
             .cloned()
-            .or_else(|| e.downcast_ref::<EmulatorFailure>().map(EmulatorFailure::fault))
+            .or_else(|| {
+                e.downcast_ref::<EmulatorFailure>()
+                    .map(EmulatorFailure::fault)
+            })
             .or_else(|| e.downcast_ref::<provision::Error>()?.fault().cloned())
     })
 }

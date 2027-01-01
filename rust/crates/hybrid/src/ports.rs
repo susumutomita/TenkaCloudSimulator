@@ -6,10 +6,14 @@ use crate::{
     emulator::Call,
     form::Form,
     grants::Grant,
+    provision::{ImageFunction, Word, new_fault},
     sign::{Signature, Signer},
 };
 use anyhow::{Context, Result};
-use std::sync::{Arc, OnceLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, OnceLock},
+};
 
 /// Sends a request with this content once more, or for the first time.
 pub type Send<'a> = &'a dyn Fn(Vec<u8>) -> Result<Reply>;
@@ -29,8 +33,7 @@ pub trait Stacks: Sync + std::marker::Send {
 
     /// Gives back the template that the owner of a stack wrote, if Tenka prepared
     /// the one in this answer to GetTemplate.
-    fn restore(&self, ctx: &Ctx, region: &str, question: &Form, answer: &[u8])
-    -> Result<Vec<u8>>;
+    fn restore(&self, ctx: &Ctx, region: &str, question: &Form, answer: &[u8]) -> Result<Vec<u8>>;
 
     /// Whether the request can change the code of a function that Tenka runs.
     fn changes_code(&self, request: &Input, service: &str) -> bool;
@@ -54,6 +57,8 @@ pub trait StandIn: std::marker::Send {
     fn sent(&self, refused: bool);
 }
 
+pub type StoodIn = Box<dyn StandIn>;
+
 /// The conditions in the policies of roles that the emulator does not evaluate.
 pub trait Conditions: Sync + std::marker::Send {
     /// The stand-in for a change of a stack, if one is needed, and its content.
@@ -63,7 +68,7 @@ pub trait Conditions: Sync + std::marker::Send {
         region: &str,
         caller: &Grant,
         body: Vec<u8>,
-    ) -> Result<(Option<Box<dyn StandIn>>, Vec<u8>)>;
+    ) -> Result<(Option<StoodIn>, Vec<u8>)>;
 
     /// Whether a refused request of this session can be sent once more.
     fn repeatable(&self, request: &Input, signature: &Signature, caller: &Grant) -> bool;
@@ -132,6 +137,123 @@ pub trait SignIns: Sync + std::marker::Send {
 /// The lines about the stacks and builds of a start.
 pub trait Progress: Sync + std::marker::Send {
     fn called(&self, region: &str, form: &Form);
+}
+
+/// A role and, if they are known, the ID that the role had and the name of the
+/// session.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Principal {
+    pub arn: String,
+    pub id: String,
+    pub session: String,
+    /// An AWS service asks in the name of the role.
+    pub forwarded: bool,
+    /// Text condition keys that only this request has, in lower case.
+    pub stated: BTreeMap<String, String>,
+}
+
+/// A policy needs a condition key that Tenka cannot state. It is in the chain of
+/// the error that `Policies::refusal` returns.
+#[derive(Debug)]
+pub struct Undetermined;
+
+impl std::fmt::Display for Undetermined {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TenkaCloud Simulator cannot determine")
+    }
+}
+
+impl std::error::Error for Undetermined {}
+
+/// What the policies of a role in the emulator allow.
+pub trait Policies: Sync + std::marker::Send {
+    /// The first resource on which the role may not perform `action`. It is an
+    /// error if the role changed or if its policies ask for something that Tenka
+    /// cannot state.
+    fn refusal(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        principal: &Principal,
+        action: &str,
+        resources: &[String],
+    ) -> Result<Option<String>>;
+
+    /// The role that has this ARN now, for a session with this name.
+    fn principal(&self, ctx: &Ctx, region: &str, arn: &str, session: &str) -> Result<Principal>;
+
+    /// Refuses what a role may not do. Everybody who may read the events of a stack
+    /// can read the reason. `role` describes the role in it, and `field` names the
+    /// property that the resources come from.
+    #[expect(clippy::too_many_arguments, reason = "the parts of one question")]
+    fn permit(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        principal: &Principal,
+        role: &'static str,
+        action: &'static str,
+        field: &'static str,
+        resources: &[String],
+    ) -> Result<()> {
+        let kind = match self.refusal(ctx, region, principal, action, resources) {
+            Ok(None) => return Ok(()),
+            Ok(Some(_)) => "is not allowed to do this",
+            Err(error) if error.chain().any(|e| e.is::<Undetermined>()) => {
+                "has a policy with a condition that TenkaCloud Simulator cannot determine"
+            }
+            Err(_) => {
+                let kind = Word::received(format!("the permissions of {role} cannot be read"));
+                return Err(new_fault(action, field, kind).into());
+            }
+        };
+        Err(new_fault(action, field, Word::received(format!("{role} {kind}"))).into())
+    }
+}
+
+/// What the functions of a stack need from Tenka while they run.
+pub trait Functions: Sync + std::marker::Send {
+    /// Prepares the way for the requests that the functions of a region send to
+    /// Tenka. Every step can be repeated, so that a new emulator gets them too.
+    fn open(&self, ctx: &Ctx, region: &str) -> Result<()>;
+
+    /// Whether this simulator runs functions with a container image.
+    fn runs_images(&self) -> bool;
+
+    /// Finds the image of each function, for which Tenka writes a stand-in, and
+    /// starts to copy it. The request fails early if an image is missing.
+    fn find_images(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        account: &str,
+        functions: &mut [ImageFunction],
+    ) -> Result<()>;
+}
+
+/// The zip files of public layers that the emulator lacks.
+pub trait PublicLayers: Sync + std::marker::Send {
+    /// Nothing if nobody states this layer version.
+    fn archive(&self, ctx: &Ctx, arn: &str) -> Result<Option<Vec<u8>>>;
+}
+
+/// The builds of Tenka that state machines of the emulator start.
+pub trait Builds: Sync + std::marker::Send {
+    /// The ARN of the activity that takes the tasks of a region.
+    fn open(&self, ctx: &Ctx, region: &str) -> Result<String>;
+    /// The ARN that the emulator gives to this simulator.
+    fn identity(&self, ctx: &Ctx, region: &str) -> Result<String>;
+}
+
+/// Which distributions of the emulator have a domain name. The others keep the
+/// address that the emulator has for them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Naming {
+    #[default]
+    None,
+    /// Those with an origin other than Amazon S3.
+    Dynamic,
+    All,
 }
 
 type Handler = Box<dyn Fn(Input) -> Reply + std::marker::Send + Sync>;

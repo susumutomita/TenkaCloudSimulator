@@ -25,6 +25,8 @@ pub mod serve;
 #[cfg(not(target_family = "wasm"))]
 pub mod sign;
 #[cfg(not(target_family = "wasm"))]
+pub mod stacks;
+#[cfg(not(target_family = "wasm"))]
 pub mod start;
 mod universe;
 use std::{
@@ -33,6 +35,13 @@ use std::{
 };
 use tenka_sim_rules::delegation::{Rule, owner};
 use universe::{BROWSER, DEFAULT, NAMESPACES, OPERATIONS, SERVICES};
+
+#[cfg(not(target_family = "wasm"))]
+/// Writes a line for the operator.
+pub fn say(line: std::fmt::Arguments<'_>) {
+    // A lost reader of the log must not end the work.
+    let _ = writeln!(io::stderr(), "{line}");
+}
 
 #[cfg(not(target_family = "wasm"))]
 pub type Input = http::Request<Vec<u8>>;

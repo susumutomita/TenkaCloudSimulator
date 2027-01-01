@@ -9,7 +9,10 @@ use crate::{
     sign::{Signature, Signer, UNSIGNED_TRAILER, header},
 };
 use anyhow::{Context, Result, bail};
-use http::{HeaderMap, Method, StatusCode, header::{CONTENT_LENGTH, CONTENT_TYPE, ETAG}};
+use http::{
+    HeaderMap, Method, StatusCode,
+    header::{CONTENT_LENGTH, CONTENT_TYPE, ETAG},
+};
 
 /// The size of a part.
 pub const PART: usize = 8 << 20;
@@ -53,7 +56,12 @@ pub fn store(send: Send<'_>, headers: HeaderMap, data: Vec<u8>) -> Result<Reply>
 }
 
 pub fn in_parts(send: Send<'_>, headers: HeaderMap, data: &[u8]) -> Result<Reply> {
-    let started = send(Method::POST, Form::of([("uploads", "")]), headers, Vec::new())?;
+    let started = send(
+        Method::POST,
+        Form::of([("uploads", "")]),
+        headers,
+        Vec::new(),
+    )?;
     if started.status() != StatusCode::OK {
         return Ok(started);
     }
@@ -151,9 +159,13 @@ pub fn relay(
             _ if !signature.signs(text) && !text.starts_with("if-") => continue,
             "x-amz-expected-bucket-owner" | "x-amz-request-payer" => &mut always,
             "if-match" | "if-none-match" => &mut last,
-            "x-amz-date" | "x-amz-content-sha256" | "x-amz-security-token"
-            | "x-amz-user-agent" => continue,
-            "content-type" | "cache-control" | "content-disposition" | "content-language"
+            "x-amz-date" | "x-amz-content-sha256" | "x-amz-security-token" | "x-amz-user-agent" => {
+                continue;
+            }
+            "content-type"
+            | "cache-control"
+            | "content-disposition"
+            | "content-language"
             | "expires" => &mut described,
             _ if text.starts_with("x-amz-") => &mut described,
             _ => continue,
@@ -164,7 +176,10 @@ pub fn relay(
     let send = |method: Method, query: Form, mut headers: HeaderMap, body: Vec<u8>| {
         let aborts = method == Method::DELETE;
         let completes = method == Method::POST && query.has("uploadId");
-        for more in [Some(&always), completes.then_some(&last)].into_iter().flatten() {
+        for more in [Some(&always), completes.then_some(&last)]
+            .into_iter()
+            .flatten()
+        {
             for (name, value) in more {
                 headers.append(name.clone(), value.clone());
             }
@@ -217,7 +232,9 @@ mod tests {
         };
         let data = vec![1; PART + 3];
         assert_eq!(
-            store(&send, HeaderMap::new(), data.clone()).unwrap().status(),
+            store(&send, HeaderMap::new(), data.clone())
+                .unwrap()
+                .status(),
             200
         );
         assert_eq!(calls.take().len(), 4);

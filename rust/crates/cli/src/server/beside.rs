@@ -3,13 +3,16 @@
 use anyhow::{Error, Result};
 use hyper::StatusCode;
 use std::{net::SocketAddr, path::Path, sync::Arc};
-use tenka_simulator::{NativeHost, Simulator, hybrid::{
-    failure::plain,
-    forward::Forwarding,
-    ports::Ports,
-    routes::{Assignments, Plan},
-    start::Start,
-}};
+use tenka_simulator::{
+    NativeHost, Simulator,
+    hybrid::{
+        failure::plain,
+        forward::Forwarding,
+        ports::Ports,
+        routes::{Assignments, Plan},
+        start::Start,
+    },
+};
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
 use tokio::{runtime::Handle, sync::watch};
 

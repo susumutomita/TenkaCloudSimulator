@@ -157,12 +157,7 @@ impl Signature {
     }
 
     /// The Authorization header of a request that `signer` sends.
-    pub fn authorization(
-        &self,
-        signer: &Signer,
-        stamp: &str,
-        request: &Canonical<'_>,
-    ) -> String {
+    pub fn authorization(&self, signer: &Signer, stamp: &str, request: &Canonical<'_>) -> String {
         format!(
             "{ALGORITHM} Credential={}/{}, SignedHeaders={}, Signature={}",
             signer.key,
@@ -193,11 +188,15 @@ impl Signature {
             && names.iter().all(|name| {
                 matches!(*name, "host" | "content-length") || request.headers().contains_key(*name)
             })
-            && request.headers().keys().map(|name| name.as_str()).all(|name| {
-                name == "x-amz-content-sha256"
-                    || !name.starts_with("x-amz-") && name != "content-type"
-                    || names.contains(&name)
-            })
+            && request
+                .headers()
+                .keys()
+                .map(|name| name.as_str())
+                .all(|name| {
+                    name == "x-amz-content-sha256"
+                        || !name.starts_with("x-amz-") && name != "content-type"
+                        || names.contains(&name)
+                })
             && names.contains(&"host")
             && names.contains(&"x-amz-date")
     }
@@ -365,8 +364,5 @@ fn a_target_is_escaped_as_each_service_signs_it() {
         canonical_target("s3", &target).unwrap(),
         ("/a%20b//c".into(), "a=&a=%2F&z=1".into())
     );
-    assert_eq!(
-        canonical_target("lambda", &target).unwrap().0,
-        "/a%2520b/c"
-    );
+    assert_eq!(canonical_target("lambda", &target).unwrap().0, "/a%2520b/c");
 }

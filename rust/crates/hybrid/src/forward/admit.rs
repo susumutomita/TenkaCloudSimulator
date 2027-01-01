@@ -149,8 +149,7 @@ pub fn verify(request: &Input, signature: &Signature, secret: &str) -> Result<St
         Err(Untimely::Stale) => return Err(Invalid::Stale),
         Err(Untimely::Wrong) => return Err(Invalid::Signature),
     }
-    let (path, query) =
-        canonical_target(service, request.uri()).ok_or(Invalid::Signature)?;
+    let (path, query) = canonical_target(service, request.uri()).ok_or(Invalid::Signature)?;
     if secret.is_empty() || !signature.covers(request) {
         return Err(Invalid::Signature);
     }

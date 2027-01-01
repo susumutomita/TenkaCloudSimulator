@@ -20,7 +20,10 @@ use crate::{
 };
 use admit::{CALL, PREPARATION, sign_in_page};
 use anyhow::Result;
-use http::{HeaderValue, StatusCode, header::{CONTENT_LENGTH, LOCATION, SET_COOKIE}};
+use http::{
+    HeaderValue, StatusCode,
+    header::{CONTENT_LENGTH, LOCATION, SET_COOKIE},
+};
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -43,7 +46,9 @@ pub enum Answer {
     Reply(Reply),
     Denied(Denial),
     /// This simulator. `routed` tells that the operator chose it for the service.
-    Native { routed: bool },
+    Native {
+        routed: bool,
+    },
 }
 
 pub struct Forwarding {
@@ -151,8 +156,7 @@ impl Forwarding {
         let signature = Signature::of(headers)?;
         let service = signature.service.as_str();
         let target = header(headers, "x-amz-target");
-        let leaves =
-            self.routes.delegated(service) || self.routes.group_delegated(service, target);
+        let leaves = self.routes.delegated(service) || self.routes.group_delegated(service, target);
         leaves.then(|| (admit::limit(service) + 1, admit::time(service)))
     }
 
@@ -241,13 +245,15 @@ impl Forwarding {
                 "Local AWS Emulator redirect refused",
             );
         }
-        let (whole, good) = (reply.status() == StatusCode::OK, reply.status().is_success());
+        let (whole, good) = (
+            reply.status() == StatusCode::OK,
+            reply.status().is_success(),
+        );
         let names = self.ports.names.as_deref();
         match service {
             "cognito-idp" => {
                 let sign_ins = self.ports.sign_ins.as_deref();
-                let own = sign_ins
-                    .and_then(|own| own.certificate(target, reply.status().as_u16()));
+                let own = sign_ins.and_then(|own| own.certificate(target, reply.status().as_u16()));
                 if let Some(certificate) = own {
                     reply.headers_mut().remove(CONTENT_LENGTH);
                     *reply.status_mut() = StatusCode::OK;
@@ -256,10 +262,12 @@ impl Forwarding {
                 }
             }
             "sts" if whole => {
-                let asked = std::str::from_utf8(request.body()).ok().and_then(Form::parse);
-                if let Some(form) = asked.filter(|form| {
-                    self.routes.roles && form.get("Action") == "AssumeRole"
-                }) && !self.grants.remember(&form, reply.body(), caller.limited)
+                let asked = std::str::from_utf8(request.body())
+                    .ok()
+                    .and_then(Form::parse);
+                if let Some(form) =
+                    asked.filter(|form| self.routes.roles && form.get("Action") == "AssumeRole")
+                    && !self.grants.remember(&form, reply.body(), caller.limited)
                 {
                     return plain(StatusCode::BAD_GATEWAY, "Invalid local STS grant");
                 }
@@ -323,7 +331,8 @@ const USER_POOLS: &str = "AWSCognitoIdentityProviderService.";
 
 /// Whether the answer to a request to the Lambda API can have a function URL.
 fn names_function_url(path: &str) -> bool {
-    path.starts_with("/2021-10-31/functions/") && (path.ends_with("/url") || path.ends_with("/urls"))
+    path.starts_with("/2021-10-31/functions/")
+        && (path.ends_with("/url") || path.ends_with("/urls"))
 }
 
 /// Changes True and False, which Amazon Cognito accepts for the two verification
@@ -363,7 +372,9 @@ fn adapt_attributes(operation: &str, body: Vec<u8>) -> Vec<u8> {
 /// The failure of a preparation for the caller of CloudFormation.
 fn refused(error: &anyhow::Error) -> Reply {
     if Failure::of(error).is_none() {
-        eprintln!("a request for a stack could not be prepared: {error:#}");
+        crate::say(format_args!(
+            "a request for a stack could not be prepared: {error:#}"
+        ));
     }
     stack_failure(error)
 }

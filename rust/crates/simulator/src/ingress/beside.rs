@@ -15,7 +15,9 @@ pub struct Beside {
 pub enum Turn {
     Reply(Reply),
     /// This simulator answers. `routed` tells that the operator chose it.
-    Native { routed: bool },
+    Native {
+        routed: bool,
+    },
 }
 
 /// Amazon S3 has answers of its own for a wrong signature.

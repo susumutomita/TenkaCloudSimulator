@@ -14,7 +14,11 @@ pub struct Keys {
 pub fn read(directory: &Path) -> Result<Keys> {
     let name = directory.file_name().and_then(|name| name.to_str());
     let port = name
-        .and_then(|name| name.parse::<u16>().ok().filter(|port| *port != 0 && port.to_string() == name))
+        .and_then(|name| {
+            name.parse::<u16>()
+                .ok()
+                .filter(|port| *port != 0 && port.to_string() == name)
+        })
         .filter(|_| directory.is_absolute())
         .context("--aws-emulator-dir must be an absolute AWS Emulator port directory")?;
     let authority = file(directory, "ca.pem", false)?;
@@ -64,7 +68,10 @@ fn bounded(file: impl Read) -> Result<Vec<u8>> {
     file.take(LIMIT + 1)
         .read_to_end(&mut data)
         .context("invalid local AWS Emulator input")?;
-    ensure!(data.len() as u64 <= LIMIT, "invalid local AWS Emulator input");
+    ensure!(
+        data.len() as u64 <= LIMIT,
+        "invalid local AWS Emulator input"
+    );
     Ok(data)
 }
 
@@ -89,7 +96,9 @@ fn signer(text: &str) -> Result<Signer> {
             _ => bail!(WRONG),
         };
         ensure!(
-            place.is_empty() && (8..=256).contains(&value.len()) && !value.contains(char::is_whitespace),
+            place.is_empty()
+                && (8..=256).contains(&value.len())
+                && !value.contains(char::is_whitespace),
             WRONG
         );
         *place = value;

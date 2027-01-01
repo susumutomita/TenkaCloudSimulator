@@ -484,7 +484,9 @@ pub async fn run(opts: Options) -> Result<()> {
         .as_ref()
         .map(|plan| beside::Beside::open(&opts, plan))
         .transpose()?;
-    let routes = plan.as_ref().map_or(opts.values("aws-route"), |plan| &plan.routes);
+    let routes = plan
+        .as_ref()
+        .map_or(opts.values("aws-route"), |plan| &plan.routes);
     let forwarding = beside.as_ref().map(|beside| &beside.forwarding);
     let sim = Arc::new(
         match &token {

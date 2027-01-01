@@ -14,7 +14,10 @@ use crate::{
     sign::{self, Canonical, Signature, Signer, canonical_target, header_block, payload_hash},
 };
 use anyhow::{Context as _, Result, bail};
-use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Uri, header::{CONTENT_LENGTH, HOST}};
+use http::{
+    HeaderMap, HeaderName, HeaderValue, Method, Request, Uri,
+    header::{CONTENT_LENGTH, HOST},
+};
 use serde_json::Value;
 use std::path::Path;
 use tokio::runtime::Handle;
@@ -231,6 +234,7 @@ impl Emulator {
     }
 
     /// A REST operation with a JSON body, or with none.
+    #[expect(clippy::too_many_arguments, reason = "the parts of one request")]
     pub fn rest(
         &self,
         ctx: &Ctx,
@@ -241,7 +245,16 @@ impl Emulator {
         query: Form,
         body: Option<Vec<u8>>,
     ) -> Result<(Vec<u8>, u16)> {
-        read(self.signed(ctx, &self.signer, region, service, method, path, query, body))
+        read(self.signed(
+            ctx,
+            &self.signer,
+            region,
+            service,
+            method,
+            path,
+            query,
+            body,
+        ))
     }
 
     /// Composes a new request for one identity. No header of a caller is copied.
@@ -309,9 +322,8 @@ impl Emulator {
         if data.is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&data).map_err(|error| {
-            anyhow::Error::from(error).context(unanswered(name(), "", status))
-        })
+        serde_json::from_slice(&data)
+            .map_err(|error| anyhow::Error::from(error).context(unanswered(name(), "", status)))
     }
 
     /// Sends a request of a caller. Without a signer, the caller's own signature

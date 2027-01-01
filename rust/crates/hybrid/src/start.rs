@@ -4,7 +4,7 @@ use crate::{
     emulator::Emulator,
     forward::Forwarding,
     grants::Grants,
-    ports::{Own, Ports},
+    ports::{Naming, Own, Ports},
     routes::{Assignments, Plan},
     serve::Certify,
 };
@@ -55,6 +55,23 @@ impl Start {
             certify,
             stop,
         })
+    }
+
+    /// Whether Tenka prepares this type in the stacks of the emulator.
+    pub fn provisions(&self, kind: &str) -> bool {
+        self.types.contains(&kind)
+    }
+
+    /// A completed start leaves the distributions of static content at their
+    /// loopback addresses, for programs that expect them there.
+    pub fn naming(&self) -> Naming {
+        if !self.provisions("AWS::CloudFront::Distribution") {
+            Naming::None
+        } else if self.completed && self.routes.viewers {
+            Naming::Dynamic
+        } else {
+            Naming::All
+        }
     }
 
     pub fn forwarding(&self, ports: Ports) -> Forwarding {

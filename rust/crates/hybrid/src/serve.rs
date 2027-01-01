@@ -4,7 +4,9 @@ use crate::{Input, Reply, clock};
 use anyhow::{Context, Result};
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::{
-    Request, Response, StatusCode, body::{Bytes, Incoming}, server::conn::http1,
+    Request, Response, StatusCode,
+    body::{Bytes, Incoming},
+    server::conn::http1,
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -163,10 +165,7 @@ async fn answer(
         crate::failure::plain(status, text)
     };
     let (parts, body) = request.into_parts();
-    let content = tokio::time::timeout(
-        limits.arrival,
-        Limited::new(body, limits.body).collect(),
-    );
+    let content = tokio::time::timeout(limits.arrival, Limited::new(body, limits.body).collect());
     let reply = match content.await {
         Err(_) => plain(StatusCode::REQUEST_TIMEOUT),
         Ok(Err(error)) if error.is::<LengthLimitError>() => plain(StatusCode::PAYLOAD_TOO_LARGE),

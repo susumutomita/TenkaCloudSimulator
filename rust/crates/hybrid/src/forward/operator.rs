@@ -117,9 +117,7 @@ impl Forwarding {
         let reply = self.finish(ctx, request, signature, &caller, stack.as_ref(), &|| {
             let reply = send(body.clone())?;
             match &self.ports.stacks {
-                Some(stacks) => {
-                    stacks.change_code(ctx, request, signature, &body, reply, &send)
-                }
+                Some(stacks) => stacks.change_code(ctx, request, signature, &body, reply, &send),
                 None => Ok(reply),
             }
         });
@@ -134,7 +132,10 @@ impl Forwarding {
 /// that service and nothing else.
 fn whole_group(request: &Input, service: &str) -> bool {
     let headers = request.headers();
-    let (media, target) = (header(headers, "content-type"), header(headers, "x-amz-target"));
+    let (media, target) = (
+        header(headers, "content-type"),
+        header(headers, "x-amz-target"),
+    );
     request.method() == Method::POST
         && request.uri().path() == "/"
         && request.uri().query().is_none_or(str::is_empty)

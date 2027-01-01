@@ -52,7 +52,9 @@ fn bundled(browser: bool) -> Result<(Vec<String>, Vec<&'static str>), String> {
             routes.push(format!("{feature}={}", backend(owner)));
         }
     }
-    let mut moved = OPERATIONS.iter().filter(|name| name.starts_with("codebuild:"));
+    let mut moved = OPERATIONS
+        .iter()
+        .filter(|name| name.starts_with("codebuild:"));
     if moved.all(|name| owner(&rules, "serve", name) == Ok("aws")) {
         routes.push(format!("{PROJECTS}=aws-emulator"));
     }
@@ -97,14 +99,22 @@ impl Plan {
             });
         }
         let (defaults, mut types) = bundled(true)?;
-        let name = |route: &str| route.split_once('=').map_or(route, |(name, _)| name).to_owned();
+        let name = |route: &str| {
+            route
+                .split_once('=')
+                .map_or(route, |(name, _)| name)
+                .to_owned()
+        };
         let mut named = flags.iter().map(|flag| name(flag)).collect::<BTreeSet<_>>();
         // These two serve new stacks only, and only the logging of web ACLs. The
         // resource types do the same for every stack.
         let mut routes = flags
             .iter()
             .filter(|flag| {
-                !matches!(name(flag).as_str(), "cloudformation.resources" | "wafv2.cloudfront")
+                !matches!(
+                    name(flag).as_str(),
+                    "cloudformation.resources" | "wafv2.cloudfront"
+                )
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -127,7 +137,10 @@ impl Plan {
                 break;
             }
         }
-        if !routes.iter().any(|route| route == "browser.endpoints=aws-emulator") {
+        if !routes
+            .iter()
+            .any(|route| route == "browser.endpoints=aws-emulator")
+        {
             types.retain(|kind| *kind != NAMED_DISTRIBUTION);
         }
         Ok(Self {
@@ -215,8 +228,7 @@ impl Assignments {
             && match self.external.get(service) {
                 Some(external) => *external,
                 None => {
-                    self.others
-                        && (!service.bytes().any(|b| b.is_ascii_uppercase()) || known())
+                    self.others && (!service.bytes().any(|b| b.is_ascii_uppercase()) || known())
                 }
             }
     }
@@ -225,11 +237,13 @@ impl Assignments {
     pub fn group_delegated(&self, service: &str, target: &str) -> bool {
         service == "codebuild"
             && self.external.get(PROJECTS) == Some(&true)
-            && target.strip_prefix("CodeBuild_20161006.").is_some_and(|operation| {
-                OPERATIONS
-                    .iter()
-                    .any(|name| name.strip_prefix("codebuild:") == Some(operation))
-            })
+            && target
+                .strip_prefix("CodeBuild_20161006.")
+                .is_some_and(|operation| {
+                    OPERATIONS
+                        .iter()
+                        .any(|name| name.strip_prefix("codebuild:") == Some(operation))
+                })
     }
 
     /// The service has operations with another owner.

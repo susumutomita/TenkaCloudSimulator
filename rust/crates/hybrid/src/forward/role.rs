@@ -100,19 +100,19 @@ impl Forwarding {
                 |error: anyhow::Error| owned(plain(StatusCode::BAD_GATEWAY, &format!("{error:#}")));
             let mut entered = zones.enter(&ctx, request).map_err(failed)?;
             let (uri, payload) = (entered.uri().clone(), payload_hash(entered.body()));
-            sign::again(&uri, &mut entered, &signature, &grant.signer, &payload)
-                .map_err(failed)?;
+            sign::again(&uri, &mut entered, &signature, &grant.signer, &payload).map_err(failed)?;
             let changed = Signature::of(entered.headers()).ok_or_else(|| owned(denied()))?;
             let reply = self.finish(&ctx, &entered, &changed, &grant, None, &|| {
                 let body = entered.body().clone();
-                self.emulator.relay(&ctx, &entered, &changed, None, "", body)
+                self.emulator
+                    .relay(&ctx, &entered, &changed, None, "", body)
             });
             return Ok(zones.leave(request, reply));
         }
         let conditions = self.ports.conditions.as_deref();
         let stacks = self.ports.stacks.as_deref();
-        let repeatable = conditions
-            .is_some_and(|conditions| conditions.repeatable(request, &signature, &grant));
+        let repeatable =
+            conditions.is_some_and(|conditions| conditions.repeatable(request, &signature, &grant));
         let changes_code = stacks.is_some_and(|stacks| stacks.changes_code(request, service));
         let interpreted = interpreted(service);
         let verified = (interpreted || repeatable || changes_code) && kept && verified();
@@ -120,7 +120,8 @@ impl Forwarding {
             // The emulator verifies it.
             return Ok(self.finish(&ctx, request, &signature, &grant, None, &|| {
                 let body = request.body().clone();
-                self.emulator.relay(&ctx, request, &signature, None, "", body)
+                self.emulator
+                    .relay(&ctx, request, &signature, None, "", body)
             }));
         }
         let stack_call = service == "cloudformation";
@@ -158,13 +159,12 @@ impl Forwarding {
             }
         }
         let mut other = None;
-        if let Some(conditions) = conditions.filter(|_| stack_call && verified && !grant.limited)
-        {
+        if let Some(conditions) = conditions.filter(|_| stack_call && verified && !grant.limited) {
             let prepare = ctx.within(PREPARATION);
             (other, body) = conditions
                 .for_change(&prepare, &signature.region, &grant, body)
                 .map_err(|error| {
-                    eprintln!("cannot evaluate the conditions of a role for a stack: {error:#}");
+                    crate::say(format_args!("cannot evaluate the conditions of a role for a stack: {error:#}"));
                     owned(stack_failure(&Failure::new("InternalFailure", "TenkaCloud Simulator cannot evaluate the conditions in the policies of this role. Its log has the reason.").into()))
                 })?;
             if let Some(other) = &other {
@@ -177,14 +177,9 @@ impl Forwarding {
                 return Err(Ended::Late.into());
             }
             let payload = payload_hash(&body);
-            let reply = self.emulator.relay(
-                &ctx,
-                request,
-                &signature,
-                signer,
-                &payload,
-                body.clone(),
-            );
+            let reply =
+                self.emulator
+                    .relay(&ctx, request, &signature, signer, &payload, body.clone());
             if let Some(other) = &other {
                 other.sent(matches!(&reply, Ok(reply) if reply.status() != StatusCode::OK));
                 return reply;
@@ -196,15 +191,17 @@ impl Forwarding {
                 None => reply,
             }
         };
-        Ok(self.finish(&ctx, request, &signature, &grant, stack.as_ref(), &|| {
-            let reply = send(signer, body.clone())?;
-            match stacks.filter(|_| verified) {
-                Some(stacks) => {
-                    let again = |body: Vec<u8>| send(Some(&grant.signer), body);
-                    stacks.change_code(&ctx, request, &signature, &body, reply, &again)
+        Ok(
+            self.finish(&ctx, request, &signature, &grant, stack.as_ref(), &|| {
+                let reply = send(signer, body.clone())?;
+                match stacks.filter(|_| verified) {
+                    Some(stacks) => {
+                        let again = |body: Vec<u8>| send(Some(&grant.signer), body);
+                        stacks.change_code(&ctx, request, &signature, &body, reply, &again)
+                    }
+                    None => Ok(reply),
                 }
-                None => Ok(reply),
-            }
-        }))
+            }),
+        )
     }
 }
