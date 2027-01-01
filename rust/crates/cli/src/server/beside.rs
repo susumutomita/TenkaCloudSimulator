@@ -13,6 +13,7 @@ use tenka_simulator::{
         ports::Ports,
         routes::{Assignments, Plan},
         start::Start,
+        zones::HostedZones,
     },
 };
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
@@ -76,8 +77,13 @@ impl Beside {
                 ..browser::Options::default()
             },
         );
+        let stated = opts.values("hosted-zone");
+        let zones = (!stated.is_empty())
+            .then(|| HostedZones::new(start.emulator.clone(), stated).map(Arc::new))
+            .transpose()?;
         let forwarding = Arc::new(start.forwarding(Ports {
             names: Some(browser.clone()),
+            zones: zones.map(|zones| zones as _),
             ..Ports::default()
         }));
         Ok(Self {

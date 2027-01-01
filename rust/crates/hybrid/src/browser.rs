@@ -15,6 +15,7 @@ pub mod outside;
 pub mod receipts;
 pub mod route;
 pub mod site;
+mod sniff;
 pub mod target;
 pub mod viewers;
 pub mod waf;
