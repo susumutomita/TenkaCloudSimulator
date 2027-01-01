@@ -26378,3 +26378,19 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# BigQuery: the reader of statements
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigquery/parse.rs',
+            'rust/crates/gcp/src/bigquery/value.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
