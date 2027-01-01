@@ -25,7 +25,8 @@ use tokio::{
 /// The host end of a cable, as the machine's owner holds it.
 struct Cable {
     read: Gate<OwnedReadHalf>,
-    write: Gate<OwnedWriteHalf>,
+    write: OwnedWriteHalf,
+    held: AtomicBool,
     closed: Context,
     refuse: AtomicBool,
     frames: AtomicUsize,
@@ -50,7 +51,10 @@ impl Resource for Cable {
             return Err(Failure::new(Error::OwnedSession));
         }
         self.frames.fetch_add(1, SeqCst);
-        apply()
+        self.held.store(true, SeqCst);
+        let outcome = apply();
+        self.held.store(false, SeqCst);
+        outcome
     }
     async fn read(&self, buf: &mut [u8]) -> Result<usize> {
         let mut stream = self.read.lock().await;
@@ -59,10 +63,16 @@ impl Resource for Cable {
             n = stream.read(buf) => n.map_err(|_| Error::Io),
         }
     }
-    async fn write(&self, buf: &[u8]) -> Result<usize> {
-        let mut stream = self.write.lock().await;
-        stream.write_all(buf).await.map_err(|_| Error::Io)?;
-        Ok(buf.len())
+    async fn writable(&self) -> Result<()> {
+        self.write.writable().await.map_err(|_| Error::Io)
+    }
+    fn deliver(&self, packet: &[u8]) -> Result<bool> {
+        assert!(self.held.load(SeqCst), "delivered without authority");
+        match self.write.try_write(packet) {
+            Ok(n) if n == packet.len() => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
+            _ => Err(Error::Io),
+        }
     }
     async fn close(&self) -> Result<()> {
         self.closed.cancel();
@@ -144,7 +154,8 @@ fn plug(stream: UnixStream) -> Bench {
     let (read, write) = stream.into_split();
     let cable = Arc::new(Cable {
         read: Gate::new(read),
-        write: Gate::new(write),
+        write,
+        held: AtomicBool::new(false),
         closed: Context::default(),
         refuse: AtomicBool::new(false),
         frames: AtomicUsize::new(0),
@@ -162,7 +173,7 @@ fn plug(stream: UnixStream) -> Bench {
             Box::new(|mut s: Stream<Cable>| {
                 Box::pin(async move {
                     let mut question = [0; 8];
-                    s.set_hop_limit(1);
+                    s.hop_limit()(1);
                     s.read_exact(&mut question).await.unwrap();
                     assert_eq!(&question, b"who am i");
                     s.write_all(b"i-1").await.unwrap();

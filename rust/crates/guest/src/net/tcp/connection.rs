@@ -11,6 +11,7 @@ const SILENCE: Duration = Duration::from_secs(30);
 
 pub(super) struct Connection {
     pub socket: SocketHandle,
+    pub generation: u64,
     pub peer_port: u16,
     pub sequence: u32,
     pub taken: bool,
@@ -33,6 +34,7 @@ impl Connection {
     pub fn accepted(socket: SocketHandle, peer_port: u16, sequence: u32) -> Self {
         Self {
             socket,
+            generation: 0,
             peer_port,
             sequence,
             taken: false,

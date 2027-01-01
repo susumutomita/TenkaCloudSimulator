@@ -164,6 +164,21 @@ fn a_service_of_the_guest_answers_and_the_port_comes_back() {
     assert_eq!(a.poll(Duration::from_secs(1)), None);
     assert!(a.gone(id, waker()).is_ready());
     assert_eq!(a.poll_at(Duration::from_secs(1)), None);
+
+    // Who still holds the old connection does not touch the next one.
+    let (old, now) = (id, Duration::from_secs(20));
+    settle(&mut a, &mut b, now);
+    b.serve(80);
+    let id = a.dial(route(40000, 80), now * 2).unwrap();
+    settle(&mut a, &mut b, now);
+    assert_eq!(read(&mut a, old), Poll::Ready(Err(Error::Closed)));
+    let sent = a.write(old, b"x", waker());
+    assert_eq!(sent, Poll::Ready(Err(Error::Closed)));
+    a.finish(old);
+    a.release(old);
+    assert!(a.gone(old, waker()).is_ready());
+    assert_eq!(a.write(id, b"ping", waker()), Poll::Ready(Ok(4)));
+    assert_eq!(a.dialed(), 1);
 }
 
 #[test]
@@ -212,7 +227,7 @@ fn the_guest_reaches_the_passive_service_with_a_hop_limit() {
     let Poll::Ready(Some(id)) = a.accept(waker()) else {
         panic!("no connection");
     };
-    assert_eq!(id, Id::Accepted(50000));
+    assert_eq!(id.port, Port::Accepted(50000));
     assert!(a.accept(waker()).is_pending());
     b.tcp(call).send_slice(b"GET").unwrap();
     settle(&mut a, &mut b, ZERO);
@@ -229,7 +244,7 @@ fn the_guest_reaches_the_passive_service_with_a_hop_limit() {
     b.tcp(call).close();
     settle(&mut a, &mut b, ZERO);
     // The closed connection keeps its port for a second, not for ever.
-    assert!(a.connections.contains_key(&id));
+    assert!(a.connections.contains_key(&id.port));
     settle(&mut a, &mut b, Duration::from_secs(1));
     assert!(a.connections.is_empty());
 }

@@ -183,14 +183,10 @@ impl<R: Resource> Nic<R> {
                 (stack.poll(now), stack.poll_at(now))
             };
             if let Some(frame) = frame {
-                let packet = frame::pack(&frame).map_err(|_| Error::Io)?;
                 self.owner
-                    .commit_frame(&self.lifetime, TcpDirection::ToPeer, &frame, || Ok(()))
+                    .send(&self.lifetime, &frame)
                     .await
                     .map_err(first)?;
-                if self.owner.write(&packet).await? != packet.len() {
-                    return Err(Error::Io);
-                }
                 continue;
             }
             let timer = async {
@@ -269,9 +265,13 @@ impl<R: Resource> Persistent for Nic<R> {
     fn begin_close(&self) {
         self.lifetime.cancel();
     }
+    /// Says that both directions have ended, not how. `wait` has the reason.
     async fn close(&self, ctx: &Context) -> Result<()> {
         self.begin_close();
-        self.wait(ctx).await
+        match self.wait(ctx).await {
+            Err(e @ (Error::DrainPending | Error::DrainUncertain)) => Err(e),
+            _ => Ok(()),
+        }
     }
     async fn wait(&self, ctx: &Context) -> Result<()> {
         let mut ended = self.ended.subscribe();

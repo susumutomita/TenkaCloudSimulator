@@ -63,12 +63,19 @@ impl std::fmt::Display for Error {
     }
 }
 
-/// A connection keeps its ID until its holder releases it. The caller never
-/// dials from a local port again while the guest may still know it.
+/// The caller never dials from a local port again while the guest may still
+/// know it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Id {
+enum Port {
     Dialed(u16),
     Accepted(u16),
+}
+/// One connection, and never a later one on the same port: who keeps it beyond
+/// the end finds nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Id {
+    port: Port,
+    generation: u64,
 }
 
 struct Budget {
@@ -102,7 +109,8 @@ fn take(left: &mut (usize, usize), n: usize) -> bool {
 pub struct Stack {
     iface: Interface,
     sockets: SocketSet<'static>,
-    connections: BTreeMap<Id, Connection>,
+    connections: BTreeMap<Port, Connection>,
+    generations: u64,
     replies: VecDeque<Vec<u8>>,
     nic: ProbeNic,
     passive: TcpRoute,
@@ -143,6 +151,7 @@ impl Stack {
             iface,
             sockets: SocketSet::new(vec![]),
             connections: BTreeMap::new(),
+            generations: 0,
             replies: VecDeque::new(),
             nic,
             passive,
@@ -158,7 +167,7 @@ impl Stack {
     /// Open one connection to a service of the guest. It ends at the given time
     /// even if it is in use.
     pub fn dial(&mut self, route: TcpRoute, expires: Duration) -> Result<Id, Error> {
-        let id = Id::Dialed(route.local_port);
+        let port = Port::Dialed(route.local_port);
         let n = &self.nic;
         if self.closed {
             return Err(Error::Closed);
@@ -171,7 +180,7 @@ impl Stack {
         ) != (n.local_ip, n.peer_ip, n.local_mac, n.peer_mac)
             || route.any_peer_port
             || !n.service_ports.contains(&route.peer_port)
-            || self.connections.contains_key(&id)
+            || self.connections.contains_key(&port)
         {
             return Err(Error::Config);
         }
@@ -184,9 +193,22 @@ impl Stack {
             )
             .map_err(|_| Error::Config)?;
         let socket = self.sockets.add(socket);
+        let c = Connection::dialed(socket, route.peer_port, expires);
+        Ok(self.know(port, c))
+    }
+    fn know(&mut self, port: Port, mut c: Connection) -> Id {
+        self.generations += 1;
+        c.generation = self.generations;
+        self.connections.insert(port, c);
+        Id {
+            port,
+            generation: self.generations,
+        }
+    }
+    fn holds(&mut self, id: Id) -> Option<&mut Connection> {
         self.connections
-            .insert(id, Connection::dialed(socket, route.peer_port, expires));
-        Ok(id)
+            .get_mut(&id.port)
+            .filter(|c| c.generation == id.generation)
     }
 
     /// Whether a frame of the guest can have an effect here. Everything else is
@@ -200,7 +222,9 @@ impl Stack {
         };
         if self.routes.classify(TcpDirection::FromPeer, frame).is_ok() {
             return p.flags & RST == 0
-                || self.connections.contains_key(&Id::Accepted(p.source_port));
+                || self
+                    .connections
+                    .contains_key(&Port::Accepted(p.source_port));
         }
         let n = &self.nic;
         (
@@ -211,7 +235,7 @@ impl Stack {
         ) == (n.peer_ip, n.peer_mac, n.local_ip, n.local_mac)
             && self
                 .connections
-                .get(&Id::Dialed(p.destination_port))
+                .get(&Port::Dialed(p.destination_port))
                 .is_some_and(|c| c.peer_port == p.source_port)
     }
 
@@ -227,19 +251,19 @@ impl Stack {
             return;
         };
         if self.routes.classify(TcpDirection::FromPeer, frame).is_err() {
-            self.charge(Id::Dialed(p.destination_port), frame.len());
+            self.charge(Port::Dialed(p.destination_port), frame.len());
             self.feed(now, frame);
             return;
         }
         if !self.service.spend(now, frame.len()) {
             return;
         }
-        let id = Id::Accepted(p.source_port);
+        let port = Port::Accepted(p.source_port);
         if p.flags & SYN != 0 {
             if p.flags != SYN || p.payload_length != 0 {
                 return;
             }
-            let admitted = match self.connections.get(&id).map(|c| c.sequence) {
+            let admitted = match self.connections.get(&port).map(|c| c.sequence) {
                 Some(known) => known == p.sequence,
                 None => self.listen(p.source_port, p.sequence),
             };
@@ -248,7 +272,7 @@ impl Stack {
             }
         }
         self.feed(now, frame);
-        if let Some(c) = self.connections.get(&id)
+        if let Some(c) = self.connections.get(&port)
             && !c.taken
             && let Some(waker) = self.acceptor.take()
         {
@@ -262,7 +286,7 @@ impl Stack {
         let known = self
             .connections
             .iter()
-            .filter(|(id, _)| matches!(id, Id::Accepted(_)))
+            .filter(|(port, _)| matches!(port, Port::Accepted(_)))
             .map(|(_, c)| c);
         let (mut open, mut all) = (0, 0);
         for c in known {
@@ -280,10 +304,8 @@ impl Stack {
             return false;
         }
         let socket = self.sockets.add(socket);
-        self.connections.insert(
-            Id::Accepted(port),
-            Connection::accepted(socket, port, sequence),
-        );
+        let c = Connection::accepted(socket, port, sequence);
+        self.know(Port::Accepted(port), c);
         true
     }
 
@@ -303,8 +325,8 @@ impl Stack {
             self.replies.push_back(frame);
         }
     }
-    fn charge(&mut self, id: Id, n: usize) {
-        if let Some(c) = self.connections.get_mut(&id)
+    fn charge(&mut self, port: Port, n: usize) {
+        if let Some(c) = self.connections.get_mut(&port)
             && let Some(left) = &mut c.left
             && !take(left, n)
         {
@@ -330,7 +352,7 @@ impl Stack {
             let passive = self.routes.classify(TcpDirection::ToPeer, &frame).is_ok();
             if let Ok(p) = parse_tcp_frame(&frame) {
                 if !passive && p.flags & RST == 0 {
-                    self.charge(Id::Dialed(p.source_port), frame.len());
+                    self.charge(Port::Dialed(p.source_port), frame.len());
                 }
                 if self.traffic.spend(now, frame.len())
                     && (!passive || self.service.spend(now, frame.len()))
@@ -379,7 +401,11 @@ impl Stack {
     }
 
     fn get(&mut self, id: Id) -> Result<(&mut Connection, &mut tcp::Socket<'static>), Error> {
-        let c = self.connections.get_mut(&id).ok_or(Error::Closed)?;
+        let c = self
+            .connections
+            .get_mut(&id.port)
+            .filter(|c| c.generation == id.generation)
+            .ok_or(Error::Closed)?;
         if let Some(e) = c.ended {
             return Err(e);
         }
@@ -393,10 +419,13 @@ impl Stack {
         if self.closed {
             return Poll::Ready(None);
         }
-        for (id, c) in &mut self.connections {
+        for (port, c) in &mut self.connections {
             if !c.taken && self.sockets.get::<tcp::Socket>(c.socket).may_send() {
                 c.taken = true;
-                return Poll::Ready(Some(*id));
+                return Poll::Ready(Some(Id {
+                    port: *port,
+                    generation: c.generation,
+                }));
             }
         }
         self.acceptor = Some(waker.clone());
@@ -444,15 +473,17 @@ impl Stack {
     }
     /// The holder is done with the connection. TCP still closes it in order.
     pub fn release(&mut self, id: Id) {
-        if let Some(c) = self.connections.get_mut(&id) {
+        if let Some(c) = self.holds(id) {
             c.released = true;
-            self.sockets.get_mut::<tcp::Socket>(c.socket).close();
+            let socket = c.socket;
+            self.sockets.get_mut::<tcp::Socket>(socket).close();
         }
     }
     /// Ready once no frame of the connection can follow.
     pub fn gone(&mut self, id: Id, waker: &Waker) -> Poll<()> {
-        match self.connections.get_mut(&id) {
-            Some(c) if !self.closed => {
+        let closed = self.closed;
+        match self.holds(id) {
+            Some(c) if !closed => {
                 if !c.gone.iter().any(|w| w.will_wake(waker)) {
                     c.gone.push(waker.clone());
                 }
@@ -485,7 +516,7 @@ impl Stack {
     pub fn dialed(&self) -> usize {
         self.connections
             .iter()
-            .filter(|(id, c)| matches!(id, Id::Dialed(_)) && !c.released)
+            .filter(|(port, c)| matches!(port, Port::Dialed(_)) && !c.released)
             .count()
     }
 }

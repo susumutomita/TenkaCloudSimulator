@@ -15,9 +15,11 @@ impl<R: Resource> Stream<R> {
     pub(super) fn new(nic: Arc<Nic<R>>, id: tcp::Id) -> Self {
         Self { nic, id }
     }
-    /// Every later answer passes at most this number of hosts.
-    pub fn set_hop_limit(&self, hops: u8) {
-        self.nic.stack().set_hop_limit(self.id, hops);
+    /// Every later answer passes at most the number of hosts given to this.
+    /// It stays usable while another owner serves the stream.
+    pub fn hop_limit(&self) -> impl Fn(u8) + Send + Sync + 'static {
+        let (nic, id) = (self.nic.clone(), self.id);
+        move |hops| nic.stack().set_hop_limit(id, hops)
     }
 }
 impl<R: Resource> Drop for Stream<R> {
