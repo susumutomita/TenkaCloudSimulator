@@ -87823,6 +87823,7 @@
       "limits": "The finite model checks that only validated content is published, that tasks start only on a published flow after both authorization checks, that the queue capacity bounds active queued tasks, that a denied request changes nothing, that expiry is evaluated against the clock on read and that StopContact ends only an active task. It abstracts the Flow language parser, contact attributes, the active task and stored contact quotas, retention, client tokens, Regions, the HTTP wire, SQLite and the console, which the Go tests in internal/aws/catalog/connect_contacts_test.go and the console unit test exercise.",
       "source_scope": [
         "internal/aws/catalog/connect_contacts.go",
+        "rust/crates/aws-catalog/src/connect.rs",
         "internal/aws/catalog/connect_flows.go",
         "internal/aws/catalog/connect_contacts_test.go",
         "internal/aws/catalog/services_business.go",

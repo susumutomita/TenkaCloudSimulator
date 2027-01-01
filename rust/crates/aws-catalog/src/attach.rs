@@ -229,6 +229,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
+        "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),

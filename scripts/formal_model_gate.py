@@ -14655,6 +14655,7 @@ REQUIRED_MUTANTS['ConnectTaskContacts'] = {
     'PublishInvalidContent',
 }
 REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'rust/crates/aws-catalog/src/connect.rs',
     'internal/aws/catalog/connect_contacts.go',
     'internal/aws/catalog/connect_flows.go',
     'internal/aws/catalog/connect_contacts_test.go',
