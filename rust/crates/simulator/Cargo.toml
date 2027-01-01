@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 default = ["full"]
-full = ["aws", "gcp", "azure-arm", "azure-appconfig", "azure-blob", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
+full = ["aws", "gcp", "azure-arm", "azure-appconfig", "azure-blob", "azure-keyvault", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
 aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-route53 = ["dep:tenka-sim-aws"]
@@ -59,6 +59,7 @@ gcp-errorreporting = ["dep:tenka-sim-gcp"]
 gcp-firebasestorage = ["gcp-storage"]
 gcp-kms = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-privateca = ["dep:tenka-sim-gcp"]
 gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
 gcp-secretmanager = ["dep:tenka-sim-gcp"]
@@ -75,6 +76,7 @@ gcp = [
     "gcp-firebasestorage",
     "gcp-kms",
     "gcp-licensemanager",
+    "gcp-privateca",
     "gcp-profiler",
     "gcp-pubsub",
     "gcp-secretmanager",
@@ -87,6 +89,7 @@ azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 azure-appconfig = ["azure", "tenka-sim-azure/appconfig"]
 azure-arm = ["azure", "tenka-sim-azure/arm"]
 azure-blob = ["azure", "tenka-sim-azure/blob"]
+azure-keyvault = ["azure", "tenka-sim-azure/keyvault"]
 azure-queue = ["azure", "tenka-sim-azure/queue"]
 azure-table = ["azure", "tenka-sim-azure/table"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]

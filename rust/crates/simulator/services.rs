@@ -14,7 +14,7 @@ pub struct Registration {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -147,6 +147,13 @@ pub fn selected() -> Vec<Registration> {
         "appconfig",
         cfg!(feature = "azure-appconfig")
     );
+    // Its keys need a library that has no WebAssembly build.
+    add!(
+        "azure-keyvault",
+        "azure",
+        "keyvault",
+        cfg!(feature = "azure-keyvault") && !wasm
+    );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
     add!(
         "gcp",
@@ -198,6 +205,12 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-secretmanager")
     );
     add!("gcp", "gcp", "kms", !wasm && cfg!(feature = "gcp-kms"));
+    add!(
+        "gcp",
+        "gcp",
+        "privateca",
+        !wasm && cfg!(feature = "gcp-privateca")
+    );
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
