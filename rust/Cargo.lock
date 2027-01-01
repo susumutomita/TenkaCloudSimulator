@@ -1754,6 +1754,7 @@ dependencies = [
  "hmac",
  "http",
  "md-5",
+ "openssl",
  "percent-encoding",
  "regex",
  "rusqlite",

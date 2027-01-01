@@ -27,6 +27,13 @@ percent-encoding = { version = "2", optional = true }
 form_urlencoded = { version = "1", optional = true }
 sha2 = { workspace = true, optional = true }
 
+# The command that owns the listeners links the same library.
+[target.'cfg(all(not(target_family = "wasm"), target_os = "macos"))'.dependencies]
+openssl = { version = "0.10.83", optional = true }
+
+[target.'cfg(all(not(target_family = "wasm"), not(target_os = "macos")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"], optional = true }
+
 [features]
 dataplane = ["dep:serde_json", "dep:tenka-sim-wire"]
 appconfig = ["dataplane", "dep:base64", "dep:http", "dep:percent-encoding", "dep:serde_json", "dep:sha2"]
@@ -35,3 +42,4 @@ workspaces = ["dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:htt
 blob = ["dep:tenka-sim-wire", "dep:base64", "dep:hmac", "dep:http", "dep:md-5", "dep:percent-encoding", "dep:serde", "dep:serde_json", "dep:sha2-blob", "dep:time"]
 queue = ["dep:http", "dep:percent-encoding", "dep:serde_json", "dep:time"]
 table = ["dep:tenka-sim-wire", "dep:base64", "dep:form_urlencoded", "dep:http", "dep:percent-encoding", "dep:regex", "dep:serde", "dep:serde_json", "dep:time"]
+keyvault = ["dataplane", "dep:base64", "dep:form_urlencoded", "dep:http", "dep:openssl", "dep:percent-encoding"]
