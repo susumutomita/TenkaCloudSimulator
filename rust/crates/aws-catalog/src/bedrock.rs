@@ -167,6 +167,7 @@ fn own(input: &mut Fields) -> Checked {
 }
 
 fn models(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>) -> Result<Fields> {
+    crate::attach::only(q, &[])?;
     let region = q.call.region.clone();
     let id = text(q.input, "modelIdentifier");
     let id = (q.call.name == "GetFoundationModel").then_some(id);

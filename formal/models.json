@@ -72531,7 +72531,8 @@
         "rust/crates/catalog-management/src/health/mod.rs",
         "rust/crates/catalog-management/src/health/query.rs",
         "rust/crates/catalog-management/src/health/serve.rs",
-        "rust/crates/catalog-management/tests/health_events.rs"
+        "rust/crates/catalog-management/tests/health_events.rs",
+        "rust/crates/simulator/tests/catalog_times.rs"
       ],
       "mutants": [
         {
@@ -83673,7 +83674,8 @@
         "rust/crates/catalog-management/tests/config/definitions.rs",
         "rust/crates/catalog-management/tests/config/management.rs",
         "rust/crates/catalog-management/tests/config_recording_storage.rs",
-        "rust/crates/rules/src/aws/config/mod.rs"
+        "rust/crates/rules/src/aws/config/mod.rs",
+        "rust/crates/simulator/tests/catalog_times.rs"
       ],
       "mutants": [
         {

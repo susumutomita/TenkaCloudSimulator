@@ -26023,3 +26023,19 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Times of catalog requests and answers
+for _owners, _files in (
+    (
+        (
+            'ConfigRecording',
+            'HealthEventVisibility',
+        ),
+        (
+            'rust/crates/simulator/tests/catalog_times.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

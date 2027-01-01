@@ -449,17 +449,59 @@ pub fn requested_tags(q: &Lookup<'_, '_, '_, '_>, member: &str) -> BTreeMap<Stri
     }
 }
 
+/// The milliseconds of a time in the input of a function on plain JSON.
+pub fn millis(time: &Value) -> Option<i64> {
+    let text = time.as_str()?;
+    let time = OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok()?;
+    i64::try_from(time.unix_timestamp_nanos().div_euclid(1_000_000)).ok()
+}
+
+/// Seconds at the places that the official shape calls times, as text. The
+/// projection reads times as the store keeps them.
+fn times(model: &crate::model::Model, shape: &str, value: &mut Raw) {
+    let Some(shape) = model.shapes.get(shape) else {
+        return;
+    };
+    match value {
+        Raw::Object(fields) => {
+            for (name, item) in fields {
+                let member = shape.members.get(name).or(shape.value.as_ref());
+                if let Some(member) = member {
+                    times(model, &member.shape, item);
+                }
+            }
+        }
+        Raw::Array(items) => {
+            if let Some(member) = &shape.member {
+                for item in items {
+                    times(model, &member.shape, item);
+                }
+            }
+        }
+        Raw::Number(seconds) if shape.kind == "timestamp" => {
+            let time = seconds.parse::<f64>().ok().and_then(|seconds| {
+                let millis = (seconds * 1000.).round() as i128;
+                OffsetDateTime::from_unix_timestamp_nanos(millis * 1_000_000).ok()
+            });
+            if let Some(time) = time {
+                *value = Raw::String(crate::value::stamp::format(time));
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The reply of a function that builds plain JSON, in the official shape.
-/// Null stands for a reply without members.
+/// Null stands for a reply without members. Times are RFC 3339 text or seconds.
 pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
     let internal = crate::authorize::internal;
     let model = q.call.service.model();
-    let fields = if value.is_null() {
+    let mut reply = Raw::Object(if value.is_null() {
         Fields::new()
     } else {
         let data = serde_json::to_vec(value).map_err(|_| internal())?;
         crate::raw::json_object(&data).map_err(|_| internal())?
-    };
+    });
     let Some(shape) = model
         .operations
         .get(q.call.name)
@@ -468,7 +510,8 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
     else {
         return Ok(Fields::new());
     };
-    match crate::value::project(model, shape, &Raw::Object(fields), 0) {
+    times(model, shape, &mut reply);
+    match crate::value::project(model, shape, &reply, 0) {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }

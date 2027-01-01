@@ -1,6 +1,7 @@
 //! The registered operations of AWS Health. The events are those of the
 //! operator's file; without it there is none.
 use super::{Catalog, Error};
+use serde_json::Value;
 use tenka_sim_aws_catalog::{
     attach::{self, Attachment, Hook, Input, refuse},
     dispatch::Fields,
@@ -53,7 +54,7 @@ fn serve(
             };
             events.read(
                 call.operation,
-                call.input,
+                &seconds(call.input),
                 call.account,
                 (now.unix_timestamp_nanos() / 1_000_000) as i64,
                 call.allow,
@@ -61,6 +62,26 @@ fn serve(
         },
         refusal,
     )
+}
+
+/// The filter with the numbers that the catalog of events compares.
+fn seconds(input: &Value) -> Value {
+    let mut input = input.clone();
+    for ranges in ["startTimes", "endTimes", "lastUpdatedTimes"] {
+        let ranges = input.pointer_mut(&format!("/filter/{ranges}"));
+        for range in ranges.and_then(Value::as_array_mut).into_iter().flatten() {
+            for time in range
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|range| range.values_mut())
+            {
+                if let Some(millis) = attach::millis(time) {
+                    *time = (millis as f64 / 1000.).into();
+                }
+            }
+        }
+    }
+    input
 }
 
 fn refusal(error: Error) -> Option<Failure> {
