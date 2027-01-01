@@ -504,3 +504,17 @@ fn portal_metadata_requires_the_whole_portal_identifier() {
         "DeletePortal"
     ));
 }
+
+#[test]
+fn empty_package_tags_preserve_go_character_limits() {
+    use crate::raw::Raw;
+    let check = |key: &str, text: &str| {
+        let tags = Fields::from([(key.into(), Raw::String(text.into()))]);
+        package_tags(&Fields::from([("tags".into(), Raw::Object(tags))]))
+    };
+    assert!(package_tags(&Fields::new()).is_ok());
+    assert!(check(&"月".repeat(128), "fixture").is_ok());
+    assert!(check(&"月".repeat(129), "fixture").is_err());
+    assert!(check("aws:reserved", "fixture").is_err());
+    assert!(check("label", "two\nlines").is_err());
+}

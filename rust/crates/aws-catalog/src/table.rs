@@ -280,6 +280,18 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(repository_name)
         }
+        ("tnb", "create", "tnb.CreateSolFunctionPackage.check", "")
+            if spec["Name"] == "CreateSolFunctionPackage"
+                && spec["Resource"] == "functionPackage" =>
+        {
+            Some(package_tags)
+        }
+        ("tnb", "create", "tnb.CreateSolNetworkPackage.check", "")
+            if spec["Name"] == "CreateSolNetworkPackage"
+                && spec["Resource"] == "networkPackage" =>
+        {
+            Some(package_tags)
+        }
         ("workspaces-web", "create", "workspaces-web.CreatePortal.check", "")
             if spec["Name"] == "CreatePortal" && spec["Resource"] == "portal" =>
         {
@@ -342,6 +354,31 @@ fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
             fault: Fault::invalid("Repository names cannot end in .git."),
             code: Some("InvalidRepositoryNameException".into()),
         });
+    }
+    Ok(())
+}
+
+// Empty package records only. Content and instance workflows have separate handlers.
+fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
+    use crate::raw::Raw;
+    let invalid = |msg: &str| Failure {
+        fields: Fields::new(),
+        fault: Fault::invalid(msg),
+        code: Some("ValidationException".into()),
+    };
+    if let Some(Raw::Object(tags)) = fields.get("tags") {
+        for (key, value) in tags {
+            if key.starts_with("aws:") || !(1..=128).contains(&key.chars().count()) {
+                return Err(invalid(
+                    "Tag keys have 1 to 128 characters and can't start with aws:.",
+                ));
+            }
+            if key.chars().any(char::is_control)
+                || matches!(value, Raw::String(text) if text.chars().any(char::is_control))
+            {
+                return Err(invalid("Tags can't contain control characters."));
+            }
+        }
     }
     Ok(())
 }
