@@ -19,19 +19,25 @@ pub struct Expression {
     pub levels: u32,
 }
 
-type Range = (u32, u32);
+/// The first and the last character of a range.
+pub type Range = (u32, u32);
 
-/// Finds a Unicode class by the name in \p{name}: the name that the regex crate
-/// has for it and the number of its ranges, with both cases if asked for.
-pub type Property = fn(&str, bool) -> Option<(String, usize)>;
+/// What the caller knows of Unicode.
+#[derive(Clone, Copy)]
+pub struct Unicode {
+    /// Finds the class of the name in \p{name}.
+    pub class: fn(&str) -> Option<Vec<Range>>,
+    /// Adds the other cases of the characters.
+    pub fold: fn(&[Range]) -> Vec<Range>,
+}
 
 /// What Go's parser takes, or None.
-pub fn read(pattern: &str, property: Property) -> Option<Expression> {
+pub fn read(pattern: &str, unicode: Unicode) -> Option<Expression> {
     let mut parser = Parser {
         rest: pattern.chars().collect(),
         flags: Flags::default(),
         open: vec![Group::default()],
-        property,
+        unicode,
     };
     // The next character is the last one of rest.
     parser.rest.reverse();
@@ -121,12 +127,13 @@ impl Group {
                 && let (Some(a), Some(b)) = (&last.class, &next.class)
             {
                 let both = joined([a.as_slice(), b].concat());
-                last.cost = class_cost(&both);
-                last.class = Some(both);
-                last.text.push('|');
-                last.text.push_str(&next.text);
-                last.whole = false;
-                last.literal = None;
+                *last = Piece::of(both, None);
+                if matches!(
+                    last.class.as_deref(),
+                    Some([(0, MOST)] | [(0, 9), (11, MOST)])
+                ) {
+                    last.cost = 1; // as of a dot
+                }
                 continue;
             }
             branches.push(next);
@@ -139,10 +146,6 @@ impl Group {
         };
         if let [one] = branches.as_slice() {
             piece = one.clone();
-            if one.class.is_some() && !one.whole {
-                piece.text = format!("(?:{})", one.text);
-                piece.whole = true;
-            }
         } else {
             let texts: Vec<&str> = branches.iter().map(|b| b.text.as_str()).collect();
             piece.text = format!("(?:{})", texts.join("|"));
@@ -171,10 +174,25 @@ fn joined(mut ranges: Vec<Range>) -> Vec<Range> {
     out
 }
 
-fn class_cost(ranges: &[Range]) -> u64 {
-    match ranges {
-        [(a, b)] if a == b => 2,
-        _ => 1 + 2 * ranges.len() as u64,
+impl Piece {
+    /// One of some characters.
+    fn of(ranges: Vec<Range>, literal: Option<bool>) -> Self {
+        let text = match elements(&ranges) {
+            nothing if nothing.is_empty() => format!("[^{}]", elements(&[(0, MOST)])),
+            some => format!("[{some}]"),
+        };
+        Self {
+            text,
+            whole: true,
+            cost: match literal {
+                Some(_) => 2,
+                None => 1 + 2 * ranges.len() as u64,
+            },
+            levels: 1,
+            class: Some(ranges),
+            literal,
+            ..Self::default()
+        }
     }
 }
 
@@ -191,28 +209,6 @@ fn complement(ranges: &[Range]) -> Vec<Range> {
         out.push((next, MOST));
     }
     out
-}
-
-/// The ranges with both cases of the ASCII letters in them, and with the two
-/// characters outside ASCII that fold to one.
-fn folded(ranges: &[Range]) -> Vec<Range> {
-    let mut out = ranges.to_vec();
-    for (low, high) in ranges {
-        for (first, last, other) in [(0x41, 0x5a, 0x61), (0x61, 0x7a, 0x41)] {
-            let (a, b) = ((*low).max(first), (*high).min(last));
-            if a <= b {
-                out.push((a - first + other, b - first + other));
-            }
-        }
-    }
-    let has = |out: &[Range], c: char| out.iter().any(|r| (r.0..=r.1).contains(&u32::from(c)));
-    for (letter, far) in [('k', '\u{212a}'), ('s', '\u{17f}')] {
-        if has(&out, letter) || has(&out, far) {
-            let upper = letter.to_ascii_uppercase();
-            out.extend([letter, upper, far].map(|c| (u32::from(c), u32::from(c))));
-        }
-    }
-    joined(out)
 }
 
 /// The ranges as the elements of a class. No text has a surrogate.
@@ -278,60 +274,12 @@ fn perl(letter: char) -> Option<Vec<Range>> {
     }
 }
 
-#[derive(Default)]
-struct Class {
-    ranges: Vec<Range>,
-    /// Elements that are Unicode classes, and the number of their ranges.
-    unicode: String,
-    count: usize,
-}
-
-impl Class {
-    fn add(&mut self, ranges: &[Range], negated: bool, fold: bool) {
-        let ranges = if fold {
-            folded(ranges)
-        } else {
-            joined(ranges.to_vec())
-        };
-        if negated {
-            self.ranges.extend(complement(&ranges));
-        } else {
-            self.ranges.extend(ranges);
-        }
-    }
-
-    fn piece(self, negated: bool, fold: bool) -> Piece {
-        let ranges = joined(self.ranges);
-        let mut text = elements(&ranges);
-        text.push_str(&self.unicode);
-        let nothing = text.is_empty();
-        if nothing {
-            text = elements(&[(0, MOST)]);
-        }
-        text = format!("[{}{text}]", if negated != nothing { "^" } else { "" });
-        if fold {
-            text = format!("(?i:{text})");
-        }
-        let ranges = if negated { complement(&ranges) } else { ranges };
-        let class = self.unicode.is_empty();
-        Piece {
-            text,
-            whole: true,
-            cost: class_cost(&ranges) + 2 * self.count as u64,
-            copies: 0,
-            levels: 1,
-            literal: matches!(ranges.as_slice(), [(a, b)] if a == b && class).then_some(fold),
-            class: class.then_some(ranges),
-        }
-    }
-}
-
 struct Parser {
     /// What is still to read, its first character last.
     rest: Vec<char>,
     flags: Flags,
     open: Vec<Group>,
-    property: Property,
+    unicode: Unicode,
 }
 
 impl Parser {
@@ -371,20 +319,35 @@ impl Parser {
     }
 
     fn literal(&mut self, code: u32) -> Option<()> {
-        let fold = self.flags.fold;
-        let mut class = Class::default();
-        class.ranges.push((code, code));
-        let mut piece = class.piece(false, fold);
-        if let Some(c) = char::from_u32(code)
-            && !fold
-        {
-            piece.text = if c.is_ascii_alphanumeric() {
-                c.into()
-            } else {
-                format!("\\x{{{code:x}}}")
-            };
-        }
-        self.push(piece)
+        let one = [(code, code)];
+        let ranges = if self.flags.fold {
+            (self.unicode.fold)(&one)
+        } else {
+            one.into()
+        };
+        self.push(Piece::of(ranges, Some(self.flags.fold)))
+    }
+
+    /// A class. Go reads one of a single letter as the letter.
+    fn characters(&mut self, ranges: Vec<Range>) -> Option<()> {
+        let literal = match ranges.as_slice() {
+            [(a, b)] if a == b => Some(false),
+            [(a, b), (c, d)] if a == b && c == d => {
+                ((self.unicode.fold)(&[(*a, *b)]) == ranges).then_some(true)
+            }
+            _ => None,
+        };
+        self.push(Piece::of(ranges, literal))
+    }
+
+    /// Adds the elements of a class that an escape or a name stands for.
+    fn add(&self, class: &mut Vec<Range>, ranges: Vec<Range>, negated: bool) {
+        let ranges = if self.flags.fold {
+            (self.unicode.fold)(&ranges)
+        } else {
+            joined(ranges)
+        };
+        class.extend(if negated { complement(&ranges) } else { ranges });
     }
 
     fn assertion(&mut self, text: &str) -> Option<()> {
@@ -443,13 +406,12 @@ impl Parser {
     }
 
     fn any(&mut self, newline: bool) -> Option<()> {
-        let mut class = Class::default();
-        if newline {
-            class.ranges.push((0, MOST));
+        let ranges = if newline {
+            vec![(0, MOST)]
         } else {
-            class.ranges = complement(&[range('\n', '\n')]);
-        }
-        let mut piece = class.piece(false, false);
+            complement(&[range('\n', '\n')])
+        };
+        let mut piece = Piece::of(ranges, None);
         piece.cost = 1;
         self.push(piece)
     }
@@ -549,14 +511,13 @@ impl Parser {
     }
 
     /// A Unicode class or one such as \d, whose "\" was read.
-    fn group_escape(&mut self, class: &mut Class) -> Option<bool> {
-        let fold = self.flags.fold;
+    fn group_escape(&mut self, class: &mut Vec<Range>) -> Option<bool> {
         let Some(letter) = self.peek(0) else {
             return Some(false);
         };
         if let Some(ranges) = perl(letter) {
             self.skip(1);
-            class.add(&ranges, letter.is_ascii_uppercase(), fold);
+            self.add(class, ranges, letter.is_ascii_uppercase());
             return Some(true);
         }
         if !matches!(letter, 'p' | 'P') {
@@ -571,10 +532,8 @@ impl Parser {
             Some(name) => (name, true),
             None => (name.as_str(), false),
         };
-        let (name, count) = (self.property)(name, fold)?;
-        let sign = if inverse == (letter == 'P') { 'p' } else { 'P' };
-        class.unicode.push_str(&format!("\\{sign}{{{name}}}"));
-        class.count += count;
+        let ranges = (self.unicode.class)(name)?;
+        self.add(class, ranges, inverse != (letter == 'P'));
         Some(true)
     }
 
@@ -595,10 +554,9 @@ impl Parser {
                 return Some(());
             }
             _ => {
-                let mut class = Class::default();
+                let mut class = Vec::new();
                 if self.group_escape(&mut class)? {
-                    let piece = class.piece(false, self.flags.fold);
-                    return self.push(piece);
+                    return self.characters(joined(class));
                 }
                 let code = self.character()?;
                 return self.literal(code);
@@ -648,8 +606,8 @@ impl Parser {
 
     /// A class whose "[" was read.
     fn class(&mut self) -> Option<()> {
-        let (fold, negated) = (self.flags.fold, self.eat("^"));
-        let mut class = Class::default();
+        let negated = self.eat("^");
+        let mut class = Vec::new();
         let mut first = true;
         while core::mem::take(&mut first) || self.peek(0) != Some(']') {
             if self.peek(0) == Some('[') && self.peek(1) == Some(':') {
@@ -662,7 +620,7 @@ impl Parser {
                         Some(name) => (name, true),
                         None => (name, false),
                     };
-                    class.add(&named(name)?, inverse, fold);
+                    self.add(&mut class, named(name)?, inverse);
                     continue;
                 }
             }
@@ -687,11 +645,11 @@ impl Parser {
             if high < low {
                 return None;
             }
-            class.add(&[(low, high)], false, fold);
+            self.add(&mut class, vec![(low, high)], false);
         }
         self.skip(1);
-        let piece = class.piece(negated, fold);
-        self.push(piece)
+        let ranges = joined(class);
+        self.characters(if negated { complement(&ranges) } else { ranges })
     }
 }
 
@@ -699,39 +657,48 @@ impl Parser {
 mod tests {
     use super::*;
 
-    /// The text and the cost of an expression. Only one Unicode class is known.
-    fn found(pattern: &str) -> Option<(String, u64)> {
-        let read = read(pattern, |name, _| {
-            (name == "Lu").then(|| ("gc=Lu".into(), 3))
-        })?;
-        Some((read.text, read.cost))
+    /// Only k has another case, and only Lu has a class.
+    const UNICODE: Unicode = Unicode {
+        class: |name| (name == "Lu").then(|| vec![range('A', 'Z')]),
+        fold: |ranges| {
+            let other = |r: &Range| (*r == range('k', 'k')).then(|| range('K', 'K'));
+            joined(
+                ranges
+                    .iter()
+                    .copied()
+                    .chain(ranges.iter().filter_map(other))
+                    .collect(),
+            )
+        },
+    };
+
+    fn text(pattern: &str) -> Option<String> {
+        read(pattern, UNICODE).map(|found| found.text)
     }
 
     #[test]
     fn go_syntax_becomes_that_of_the_regex_crate() {
-        for (pattern, text) in [
-            ("ab", "ab"),
-            ("a&", "a\\x{26}"),
+        for (pattern, expected) in [
+            ("a&", r"[\x{61}][\x{26}]"),
             (
-                "\\C|\\Qa.\\E",
-                "(?:[\\x{0}-\\x{d7ff}\\x{e000}-\\x{10ffff}]|a\\x{2e})",
+                r"\C|\Qa.\E",
+                r"(?:[\x{0}-\x{d7ff}\x{e000}-\x{10ffff}]|[\x{61}][\x{2e}])",
             ),
-            ("(?P<n>a)+?", "a+"),
-            ("^$", "(?:\\A)(?:\\z)"),
-            ("[a&&b]", "[\\x{26}\\x{61}-\\x{62}]"),
+            ("(?P<n>a)+?", r"[\x{61}]+"),
+            ("(?:ab){2}", r"(?:[\x{61}][\x{62}]){2,2}"),
+            ("^$", r"(?:\A)(?:\z)"),
+            ("a|b|d", r"[\x{61}-\x{62}\x{64}]"),
+            ("[a&&b]", r"[\x{26}\x{61}-\x{62}]"),
+            (r"[^\D]", r"[\x{30}-\x{39}]"),
+            (r"\P{^Lu}", r"[\x{41}-\x{5a}]"),
+            ("a{,2}", r"[\x{61}][\x{7b}][\x{2c}][\x{32}][\x{7d}]"),
+            ("(?i)k(?-i)k", r"[\x{4b}\x{6b}][\x{6b}]"),
             (
-                "[^\\D]",
-                "[^\\x{0}-\\x{2f}\\x{3a}-\\x{d7ff}\\x{e000}-\\x{10ffff}]",
+                r"[^\x{0}-\x{10ffff}]",
+                r"[^\x{0}-\x{d7ff}\x{e000}-\x{10ffff}]",
             ),
-            ("\\P{^Lu}", "[\\p{gc=Lu}]"),
-            ("a{,2}", "a\\x{7b}\\x{2c}2\\x{7d}"),
-            ("(?i)k", "(?i:[\\x{6b}])"),
         ] {
-            assert_eq!(
-                found(pattern).map(|f| f.0).as_deref(),
-                Some(text),
-                "{pattern}"
-            );
+            assert_eq!(text(pattern).as_deref(), Some(expected), "{pattern}");
         }
         for wrong in [
             "(",
@@ -743,24 +710,24 @@ mod tests {
             "(a{100}){11}",
             "[b-a]",
             "[a",
-            "\\8",
-            "\\Z",
-            "\\",
-            "\\x{110000}",
-            "\\pN",
+            r"\8",
+            r"\Z",
+            r"\",
+            r"\x{110000}",
+            r"\pN",
             "(?=a)",
             "(?i",
             "(?P<n-m>a)",
             "[[:foo:]]",
             "(?i)*",
         ] {
-            assert!(found(wrong).is_none(), "{wrong}");
+            assert_eq!(text(wrong), None, "{wrong}");
         }
     }
 
     #[test]
     fn repetitions_multiply_the_cost() {
-        let cost = |pattern: &str| found(pattern).map(|f| f.1);
+        let cost = |pattern: &str| read(pattern, UNICODE).map(|found| found.cost);
         assert_eq!(cost("abc"), Some(4));
         assert_eq!(cost("a{500}"), Some(1500));
         assert_eq!(
@@ -768,5 +735,8 @@ mod tests {
             cost("(?:a{10}b){1}").map(|one| one * 10)
         );
         assert_eq!(cost("[a-c]"), cost("a|b|c"));
+        let levels = |pattern: &str| read(pattern, UNICODE).map(|found| found.levels);
+        assert_eq!(levels("((a))"), levels("a"));
+        assert_eq!(levels("(?:a*b|c)*"), levels("a").map(|one| one + 4));
     }
 }
